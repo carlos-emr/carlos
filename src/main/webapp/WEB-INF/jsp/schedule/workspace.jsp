@@ -87,7 +87,7 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/skeleton.css" integrity="sha384-sAiytro9xLMfQf8aMNkYmXooOy48ExL6KyR6h0FdHU8RkDL3oPo5Mgrs3VV8hg5M">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/theme.css" integrity="sha384-7xdhOleh5U1l83HnXFluuwSBJXxV1u0WYlPtv3882h9qe0PfYsxkZrkzfDqPRL6N">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/palette.css" integrity="sha384-ZVMVedBHzTDHyYOB536g9vj90JK6iE3grgxYuRXO8bt7J+nvVgzqbkXn2tP4s+El">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-9T77EHjICfSr9/5cEprrRc9v2A5sjww0jVj/uQy0A+ZN/PpjeNb3ewGIwAuq36rU">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-1UpnmwlULQ253RxLX7mC04vgsD21ZczGr01qVvgWH5XDQHjXukpGaptTJ5NdIRx3">
 </head>
 <%-- The page's settings for the scripts: JSON from the view model, HTML-attribute encoded and read
      back through the DOM (never evaluated). It holds the caller's own settings and rights, no patient. --%>
@@ -222,9 +222,7 @@
     </c:if>
 </div>
 
-<%-- Notices the scripts raise: a failed load, a refused change, an ended session. Always present,
-     so a failure is never silent. --%>
-<div id="sw-notices" class="sw-notices noprint" role="status" aria-live="polite">
+<div class="noprint" role="status" aria-live="polite">
     <div id="sw-session-only" class="sw-notice sw-notice-info"${schedulePage.groupSessionOnly ? '' : ' hidden'}><carlos:encode value="${swSessionOnlyGroup}"/></div>
 </div>
 </div>
@@ -237,6 +235,11 @@
     <%-- The month view's last-month and next-month strip, as the legacy month page draws it. --%>
     <div id="sw-mini-months" class="sw-mini-months" hidden></div>
 </main>
+
+<%-- Notices the scripts raise: a failed load, a refused change, an ended session. Always present,
+     so a failure is never silent. They lie over the last rows of the schedule: above it, one that
+     comes or goes would move every row under the pointer. --%>
+<div id="sw-notices" class="sw-notices noprint" role="status" aria-live="polite"></div>
 </div>
 
 <div id="sw-tooltip" class="sw-tooltip" role="tooltip" hidden></div>
@@ -262,11 +265,11 @@
     </c:when>
 </c:choose>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-sCaurBK0at/bgLv9PDhhcdkKYI6tqgOOXjSpS8v+iS0saIQR15jdLYmdkLZSDjQK"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-5cYpVfw3i3swt8N/aGpUnrpCj9Tac75bVeTlE58faCzbKphcJZTnieLzRxpzAFvq"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-9AjRX5nqnuC2LLCP2EGhnTnyYwqQc5P+DGWSAUl6ad0jK7xZQHKEKJTPnU4ZwEvY"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-TCapXIBLTnz66QvMCQwyILirGVPYI9JdjjPdYPOMW6t/XWpvhQnqSPLCipTnBo3s"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-ChditPhgrLB15hRRzF/ZUNcMZc633RVpuFBO2xOW+OG2m15E0wB/ciOncFXeG952"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-oawDT0tuqE+59LjNNmOL2tTvahmPHaX26BpbcUWfhBomArnnsKyGmLkMtvcdePEd"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-3cupHqqXtNW54zlDRGaZrgkk7XPkDpCcSAYH3xfOGMr3vWGnfg7pM1QPFplUub4O"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-jvK6tfKn3kVkmAw9lO9SAr2a1oVAJ7DZCqtgEd953l7CRATTBWyISf+FChdGUBNW"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-k7E7SHCYdI403tI/jdLfJ+XOynMHUwsF1j6I3X/8qT1O17G8968w8RzGoxVwtqgO"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-83srqjawMC63lIijBYbZZ/AzvS2wb15wjxHBk8TeQuzQE69ab3KtyhmnmJH6lmZ+"></script>
 </body>
 </html>

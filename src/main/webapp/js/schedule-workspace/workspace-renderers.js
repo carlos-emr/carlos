@@ -120,6 +120,7 @@
   function linkElement(doc, link, opts) {
     var anchor = el(doc, 'a', 'sw-link sw-link-' + link.kind, link.label || '');
     anchor.href = link.url;
+    anchor.setAttribute('data-sw-control', link.kind + ' ' + (link.label || ''));
     if (link.title) {
       anchor.title = link.title;
     }
@@ -170,6 +171,8 @@
         var button = el(doc, 'button', 'sw-status');
         button.type = 'button';
         button.title = appointment.statusTitle || '';
+        // Which control this is, so that it can be found again once the visit has been drawn again.
+        button.setAttribute('data-sw-control', 'status');
         button.setAttribute('aria-label', appointment.statusTitle || appointment.status || '');
         button.appendChild(icon);
         button.addEventListener('click', function (event) {
@@ -247,6 +250,14 @@
       var site = el(doc, 'span', 'sw-appt-site', appointment.site);
       line.appendChild(site);
     }
+    // Shown only at the end of a line that is cut off, and for the mouse: the keyboard opens the line
+    // by coming to it, and a screen reader reads all of it in any case.
+    var more = el(doc, 'button', 'sw-appt-more noprint', '\u2026');
+    more.type = 'button';
+    more.tabIndex = -1;
+    more.setAttribute('aria-hidden', 'true');
+    more.setAttribute('data-sw-more', 'true');
+    holder.appendChild(more);
     return [holder];
   }
 
@@ -351,6 +362,7 @@
     var week = el(doc, 'button', 'sw-header-button', opts.label('weekLetter', 'W'));
     week.type = 'button';
     week.title = opts.label('weekView', 'Week view');
+    week.setAttribute('data-sw-control', 'week');
     week.addEventListener('click', function (event) {
       event.preventDefault();
       opts.week(resource.id);
@@ -366,6 +378,7 @@
         var flip = el(doc, 'button', 'sw-header-button sw-flip');
         flip.type = 'button';
         flip.title = link.title || '';
+        flip.setAttribute('data-sw-control', 'flip');
         flip.setAttribute('aria-label', (link.title || '') + ' \u2014 ' + resource.title);
         var flipIcon = el(doc, 'span', 'fa-solid fa-table-columns');
         flipIcon.setAttribute('aria-hidden', 'true');
@@ -380,6 +393,7 @@
       var button = el(doc, 'button', 'sw-header-button sw-header-' + link.kind, link.label || '');
       button.type = 'button';
       button.title = link.title || '';
+      button.setAttribute('data-sw-control', link.kind);
       button.addEventListener('click', function (event) {
         event.preventDefault();
         opts.open(link);
@@ -391,6 +405,7 @@
     var name = el(doc, 'button', 'sw-resource-name');
     name.type = 'button';
     name.title = opts.zoomed ? opts.label('groupView', 'View all providers in the group') : opts.label('zoomView', 'zoom view');
+    name.setAttribute('data-sw-control', 'zoom');
     name.textContent = resource.title + (day ? ' (' + day.count + ')' : '');
     name.addEventListener('click', function (event) {
       event.preventDefault();
@@ -408,6 +423,7 @@
       var reason = el(doc, 'button', 'sw-header-button sw-reason-toggle noprint', '*');
       reason.type = 'button';
       reason.title = opts.label('expandReason', 'Expand Reason');
+      reason.setAttribute('data-sw-control', 'reason');
       reason.setAttribute('aria-pressed', opts.reasonShown(resource.id) ? 'true' : 'false');
       reason.addEventListener('click', function (event) {
         event.preventDefault();

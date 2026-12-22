@@ -25,6 +25,11 @@
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
  *     row where it was; confirming sends back exactly the code the server asked about
  *     (acknowledged=overlap) and stores the move; dragging to a free slot stores the new time;
+ *   - with the two appointments side by side and no room for their links, the pointer passing from one
+ *     to the other is always on the one drawn under it, and "..." opens the rest of a line;
+ *   - a notice that goes while an appointment is being dragged moves no row: it is stored at the row it
+ *     was let go on;
+ *   - after a refresh the keyboard focus is still on the link it was on;
  *   - dragging over free time opens the booking form for the minutes selected (11:00 to 11:44,
  *     45 minutes), and nothing is booked until that form is saved;
  *   - the template strip has the code on every slot, beside the appointments, described on hover;
@@ -32,6 +37,8 @@
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
  *   - the month is the legacy sheet (ivory days, the date red on yellow) with last month and next
  *     month below it; a week of the strip opens the week view, and the strip leaves with the month;
+ *   - with weekends left out of the week view, the month still starts on Sunday and a Monday's number
+ *     opens that day (the week number once covered it);
  *   - printing, in the browser's order (beforeprint while the page still has its screen layout,
  *     then print media), leaves the toolbar off the paper and prints the whole day at its natural
  *     height, on white, headed with the date and with each appointment's status icon; afterprint
@@ -72,13 +79,17 @@ const STEP = {
   status: 'the status icon stores the next status',
   conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
   confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
+  crowded: 'pointing at one of two visits side by side never covers the other; its hidden links open from "..."',
   move: 'a drag to a free slot stores the new time',
+  notice: 'a notice that goes during a drag moves no row: the appointment is stored where it was let go',
+  focus: 'a refresh leaves the keyboard on the link it was on',
   select: 'dragging over free time opens the booking form for the minutes selected',
   template: 'the template strip names the code of every slot, and its booking rule holds from the first slot to the last',
   reason: 'the * button and the * key hide and show the reasons',
   lostChoice: 'a group choice the server does not confirm leaves the selector on the group shown, and Reload page opens the schedule',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
+  weekends: 'without weekends in the week view the month still starts on Sunday, and a Monday opens its day',
   print: 'printing leaves the toolbar off and prints the whole day under its date',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there until the schedule is asked for afresh',
@@ -364,6 +375,43 @@ async function workflow(s) {
       await cell(seeded.second).waitFor({ state: 'visible' });
     });
 
+    await s.step(STEP.crowded, async () => {
+      // Both appointments are at 09:00 now. A narrow window leaves neither line room for its links.
+      await page.setViewportSize({ width: 560, height: VIEWPORT.height });
+      try {
+        await page.waitForFunction(ids => ids.every(id => {
+          const line = document.querySelector(`[data-sw-appointment="${id}"]`);
+          return line && line.clientWidth > 0 && line.scrollWidth > line.clientWidth;
+        }), Object.values(seeded));
+        const boxes = await Promise.all(Object.values(seeded).map(async id => ({ id, box: await event(id).boundingBox() })));
+        const [left, right] = boxes.sort((a, b) => a.box.x - b.box.x);
+        h.assert(left.box.x + left.box.width <= right.box.x + 1, 'The two 09:00 appointments are not side by side');
+        const y = left.box.y + left.box.height / 2;
+        const over = x => page.evaluate(([at, height]) => {
+          const hit = document.elementFromPoint(at, height)?.closest('.sw-event')?.querySelector('[data-sw-appointment]');
+          return hit ? hit.getAttribute('data-sw-appointment') : 'nothing';
+        }, [x, y]);
+        await page.mouse.move(left.box.x + 30, y);
+        for (let x = left.box.x + 30; x < right.box.x + 60; x += 6) {
+          await page.mouse.move(x, y);
+          const expected = x < left.box.x + left.box.width ? left.id : right.id;
+          // One pixel either side of the edge belongs to whichever the browser says.
+          if (Math.abs(x - right.box.x) < 2) continue;
+          h.assert(await over(x) === expected, `At ${Math.round(x)} the pointer is on ${await over(x)}, not on ${expected}`);
+        }
+        await cell(left.id).locator('.sw-appt-more').click();
+        const link = await cell(left.id).locator('.sw-link').last().boundingBox();
+        h.assert(await page.evaluate(([x, height]) => !!document.elementFromPoint(x, height)?.closest('.sw-link'),
+          [link.x + link.width / 2, link.y + link.height / 2]), 'The last link is still hidden after "..."');
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-side-by-side');
+        await page.mouse.move(left.box.x + 30, left.box.y + 200);
+        h.assert(await page.locator('.sw-appt-open').count() === 0, 'The line stayed open after the pointer left it');
+      } finally {
+        await page.setViewportSize(VIEWPORT);
+      }
+      await settled(page);
+    });
+
     await s.step(STEP.move, async () => {
       const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
       const [response] = await Promise.all([
@@ -377,6 +425,49 @@ async function workflow(s) {
       await reload;
       await settled(page);
       await cell(seeded.second).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.notice, async () => {
+      const notice = page.locator('[data-sw-notice="moved"]');
+      await notice.waitFor({ state: 'visible' });
+      const from = await event(seeded.second).boundingBox();
+      const x = from.x + from.width - 8;
+      const calendar = () => page.locator('#sw-calendar').boundingBox();
+      const top = (await calendar()).y;
+      await page.mouse.move(x, from.y + 5);
+      await page.mouse.down();
+      await page.mouse.move(x, from.y + 11, { steps: 3 });
+      await notice.waitFor({ state: 'detached' });
+      h.assert((await calendar()).y === top, 'The schedule moved when the notice went');
+      const slot = await page.locator('[title^="10:30am - "]').first().boundingBox();
+      await page.mouse.move(x, slot.y + 5, { steps: 12 });
+      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const answered = page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST'));
+      await page.mouse.up();
+      h.assert((await answered).status() === 200, `The move was answered ${(await answered).status()}`);
+      h.assert(row(seeded.second)[1] === '10:30', `Let go on the 10:30 row, it is stored at ${row(seeded.second)[1]}`);
+      await reload;
+      await settled(page);
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-notice');
+    });
+
+    await s.step(STEP.focus, async () => {
+      const focused = () => page.evaluate(() => {
+        const node = document.activeElement;
+        const visit = node.closest('[data-sw-appointment]');
+        return `${visit ? visit.getAttribute('data-sw-appointment') : 'nothing'} ${node.getAttribute('data-sw-control')}`;
+      });
+      const link = cell(seeded.first).locator('.sw-link-encounter');
+      const drawn = await link.elementHandle();
+      await link.focus();
+      const before = await focused();
+      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await page.evaluate(() => window.refresh());
+      await reload;
+      await page.waitForFunction(node => !node.isConnected, drawn);
+      await settled(page);
+      h.assert(before.startsWith(`${seeded.first} `) && await focused() === before,
+        `The keyboard was on "${before}" and is on "${await focused()}" after the refresh`);
     });
 
     await s.step(STEP.select, async () => {
@@ -602,6 +693,40 @@ async function workflow(s) {
       await settled(page);
       h.assert(await page.locator('[data-sw-view="day"]').getAttribute('aria-pressed') === 'true',
         'Today from the week view did not open the day view');
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.weekends, async () => {
+      const property = `provider_no=${owner} AND name='schedule.week_view_weekends'`;
+      sql.execute(`DELETE FROM property WHERE ${property};
+        INSERT INTO property (name,value,provider_no) VALUES ('schedule.week_view_weekends','false',${owner})`);
+      const [year, month] = today.split('-').map(Number);
+      await assertNoViolations(page, 'the workspace before the month without weekends');
+      try {
+        await page.goto(`${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace?mode=month&year=${year}&month=${month}&day=1`,
+          { waitUntil: 'domcontentloaded' });
+        await settled(page);
+        const [sunday, saturday] = [await page.locator('.sw-dow-sun').first().boundingBox(),
+          await page.locator('.sw-dow-sat').first().boundingBox()];
+        h.assert(sunday && saturday && sunday.x < saturday.x, 'The month sheet does not start on Sunday');
+        // The second Monday of the month: in the first column, the week number would cover it.
+        const first = new Date(year, month - 1, 1);
+        const monday = new Date(year, month - 1, 1 + ((8 - first.getDay()) % 7) + 7);
+        const date = `${year}-${String(month).padStart(2, '0')}-${String(monday.getDate()).padStart(2, '0')}`;
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-month-without-weekends');
+        await page.locator('.sw-month-day .sw-month-date').filter({ hasText: new RegExp(`^\\s*0?${monday.getDate()}\\s*$`) })
+          .first().click();
+        await page.waitForFunction(() => new URLSearchParams(location.search).get('mode') === 'day');
+        const opened = new URL(page.url()).searchParams;
+        const asked = [opened.get('year'), opened.get('month').padStart(2, '0'), opened.get('day').padStart(2, '0')].join('-');
+        h.assert(asked === date, `The Monday ${date} opened ${asked}`);
+        await settled(page);
+        await assertNoViolations(page, 'the month without weekends');
+      } finally {
+        sql.execute(`DELETE FROM property WHERE ${property}`);
+      }
+      await page.goto(`${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`, { waitUntil: 'domcontentloaded' });
+      await settled(page);
       await cell(seeded.first).waitFor({ state: 'visible' });
     });
 

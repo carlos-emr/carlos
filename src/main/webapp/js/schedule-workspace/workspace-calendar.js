@@ -47,12 +47,19 @@
   /** What a column needs besides for times of its own (schedule-workspace.css, .sw-slot-time). */
   var OWN_TIMES_WIDTH = 36;
 
+  /** The room a scroll bar may take at the calendar's right edge, in pixels. */
+  var SCROLLBAR = 17;
+
   /** The top menu's counts are not read again within this many milliseconds, whatever loads. */
   var ALERTS_PAUSE = 15000;
 
+  /** Minutes as the HH:mm:ss FullCalendar takes for a length or a time of the day. */
+  function clock(count) {
+    return String(Math.floor(count / 60)).padStart(2, '0') + ':' + String(count % 60).padStart(2, '0') + ':00';
+  }
+
   function minutes(count) {
-    var value = Math.max(1, Math.min(240, Number(count) || 15));
-    return String(Math.floor(value / 60)).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0') + ':00';
+    return clock(Math.max(1, Math.min(240, Number(count) || 15)));
   }
 
   function hour(value, fallback) {
@@ -155,6 +162,10 @@
     var pendingReload = false;
     // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
     var pendingRedraw = false;
+    // The server refused the view while a drag or a move held it: its visits go once that settles.
+    var refusedView = false;
+    // A change above the calendar asked for meanwhile: it would move the grid from under the pointer.
+    var heldLayout = null;
     var stopped = false;
     var pollTimer = null;
     var shownNotices = {};
@@ -217,6 +228,17 @@
       }
       delete shownNotices[kind];
     }
+
+    // The notices lie over the calendar's last rows, so that one that comes or goes moves nothing under
+    // the pointer. A drag that starts on the calendar goes on beneath them until it is let go.
+    host.addEventListener('pointerdown', function () {
+      notices.setAttribute('data-sw-under', 'true');
+    });
+    ['pointerup', 'pointercancel'].forEach(function (end) {
+      doc.addEventListener(end, function () {
+        notices.removeAttribute('data-sw-under');
+      });
+    });
 
     function sessionEnded() {
       stopped = true;
@@ -481,6 +503,20 @@
         });
       });
       return common;
+    }
+
+    /**
+     * The end of the hours shown. Where columns differ in slot length the shared axis is divided finer
+     * than its slots, and FullCalendar draws a last slot that runs past the end at its full height but
+     * takes no click or selection on the part past it. So the hours run to the end of that slot.
+     */
+    function wholeSlotsEnd() {
+      if (snapMinutes() === range.slotMinutes) {
+        return range.slotMaxTime;
+      }
+      var first = render.clockMinute(range.slotMinTime);
+      var slots = Math.ceil((render.clockMinute(range.slotMaxTime) - first) / range.slotMinutes);
+      return clock(Math.min(1440, first + slots * range.slotMinutes));
     }
 
     /**
@@ -850,6 +886,8 @@
           // CSRF guard, a lost session, a missing right) stored nothing, and a stale or missing
           // appointment has already been reloaded by report().
           if (!failure || failure.kind === 'network' || failure.kind === 'failed') {
+            // Held until then: the place it was put back to may no longer be its own.
+            outdated[appointment.id] = true;
             pendingReload = true;
           }
           flushReload();
@@ -1013,10 +1051,85 @@
       });
     }
 
+    // The element each visit, provider heading and day heading is drawn in, by a key it keeps.
+    var drawn = {};
+
+    /** What has the keyboard focus: the visit or heading, and which of its controls. Else null. */
+    function focusHeld() {
+      var node = doc.activeElement;
+      var id = Object.keys(drawn).filter(function (key) {
+        return drawn[key].contains(node);
+      })[0];
+      return id ? {id: id, control: node.getAttribute('data-sw-control')} : null;
+    }
+
+    /**
+     * Gives the focus back to the control that had it before its visit or heading was drawn again, or
+     * to the visit when the control is gone: from the top of the page, the keyboard would have to come
+     * all the way back after every status change and every refresh.
+     */
+    function restoreFocus(held) {
+      var part = held && drawn[held.id];
+      if (!part || part.contains(doc.activeElement)) {
+        return;
+      }
+      var control = held.control && Array.prototype.filter.call(part.querySelectorAll('[data-sw-control]'), function (node) {
+        return node.getAttribute('data-sw-control') === held.control;
+      })[0];
+      (control || part).focus({preventScroll: true});
+    }
+
+    // Marks each visit whose one line has no room for all of it: "…" at its end offers the rest.
+    var lineSizes = new root.ResizeObserver(function (entries) {
+      entries.forEach(function (entry) {
+        entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
+      });
+    });
+
+    /**
+     * Shows a visit's whole line, over what is beside it: when its "…" is clicked or the keyboard comes
+     * to it, and never for the pointer passing over. The line would then cover the visit the pointer is
+     * on its way to, and the click would open the wrong patient's.
+     */
+    function openableLine(visit) {
+      var cell = visit.querySelectorAll('[data-sw-appointment]')[0];
+      if (!cell) {
+        return;
+      }
+      lineSizes.observe(cell);
+      function open() {
+        cell.classList.add('sw-appt-open');
+        // The last column has no room to its right.
+        cell.classList.toggle('sw-appt-open-back',
+          cell.firstChild.getBoundingClientRect().right > host.getBoundingClientRect().right - SCROLLBAR);
+      }
+      function close() {
+        cell.classList.remove('sw-appt-open');
+        cell.classList.remove('sw-appt-open-back');
+      }
+      cell.querySelectorAll('[data-sw-more]')[0].addEventListener('click', function (event) {
+        // Not the visit's own click, which opens its edit form.
+        event.stopPropagation();
+        open();
+      });
+      visit.addEventListener('mouseleave', close);
+      visit.addEventListener('focusin', function (event) {
+        if (event.target.matches(':focus-visible')) {
+          open();
+        }
+      });
+      visit.addEventListener('focusout', function (event) {
+        if (!visit.contains(event.relatedTarget)) {
+          close();
+        }
+      });
+    }
+
     /** Puts the current range on the calendar in one batch. */
     function apply(force) {
       // The cell a tooltip belongs to is about to be replaced.
       hideTooltip();
+      var held = focusHeld();
       var own = ownSlots();
       var slot = range ? [range.slotMinutes, range.slotMinTime, range.slotMaxTime, snapMinutes(), own].join('|') : '';
       var nextResources = JSON.stringify(range ? range.resources : []);
@@ -1039,6 +1152,7 @@
         calendar.removeAllEventSources();
         calendar.addEventSource({id: 'sw', events: events()});
       });
+      restoreFocus(held);
       if (state.mode === 'week' && range && range.resources.length === 1) {
         // The week's provider need not have been on the view it was opened from.
         setWeekName(range.resources[0]);
@@ -1167,7 +1281,11 @@
       if (interacting()) {
         return;
       }
-      if (pendingReload) {
+      if (heldLayout) {
+        heldLayout();
+        heldLayout = null;
+      }
+      if (pendingReload || refusedView) {
         // The load draws the waiting redraw with its range.
         pendingReload = false;
         load();
@@ -1204,6 +1322,14 @@
         // This read is the one that was waiting, if any was.
         pendingReload = false;
       }
+      if (refusedView) {
+        // Never inside eventDragStop itself: the drop it reports next is a move, and is waited for.
+        Promise.resolve().then(function () {
+          if (refusedView && !interacting()) {
+            clearView();
+          }
+        });
+      }
       if (inFlight) {
         inFlight.abort();
       }
@@ -1229,6 +1355,8 @@
         }
         range = answer;
         rangeKey = JSON.stringify(parameters);
+        refusedView = false;
+        range.slotMaxTime = wholeSlotsEnd();
         outdated = {};
         var force = pendingRedraw;
         pendingRedraw = false;
@@ -1410,6 +1538,14 @@
     }
 
     /**
+     * The first day of a view's weeks: Monday for a week without weekends, Sunday for every other
+     * view. FullCalendar 7 reads it from the calendar's own option; one inside views does nothing.
+     */
+    function firstDay(mode) {
+      return mode === 'week' && !config.weekends ? 1 : 0;
+    }
+
+    /**
      * The date a week view opens on. Without weekends the week runs from Monday to Friday, and a
      * Sunday means the week after it: the row it starts on the month sheet, and the week the legacy
      * page shows. FullCalendar would take the week before.
@@ -1445,6 +1581,7 @@
         rangeKey = null;
         calendar.batchRendering(function () {
           calendar.removeAllEventSources();
+          calendar.setOption('firstDay', firstDay(mode));
           calendar.setOption('weekends', mode === 'week' ? !!config.weekends : true);
           calendar.setOption('dayMinWidth', COLUMN_WIDTHS[mode]);
           calendar.changeView(VIEWS[mode], date);
@@ -1476,6 +1613,15 @@
       }
     }
 
+    /** Takes a refused view's visits off the screen now: the read that takes their place may fail. */
+    function clearView() {
+      refusedView = false;
+      viewsShown++;
+      range = null;
+      rangeKey = null;
+      calendar.removeAllEventSources();
+    }
+
     /**
      * A week and a zoomed view name their provider, and the server refuses one that the group or site
      * now in use does not offer: another tab chose it, or an access rule changed. What is on the screen
@@ -1488,16 +1634,13 @@
       }
       if (interacting()) {
         // Not under a drag or an unanswered move: this is read, and refused, again after it.
+        refusedView = true;
         pendingReload = true;
         beginWait();
         return true;
       }
       state.weekProvider = null;
-      // The refused view's visits go now: the read that takes their place may fail.
-      viewsShown++;
-      range = null;
-      rangeKey = null;
-      calendar.removeAllEventSources();
+      clearView();
       var before = sequence;
       unzoomTo(state.date, state.mode === 'week' ? 'day' : state.mode);
       if (sequence === before) {
@@ -1675,7 +1818,13 @@
       submitContext(fields, select, function (answer) {
         var sessionOnly = doc.getElementById('sw-session-only');
         if (sessionOnly && answer && 'group' in fields) {
-          sessionOnly.hidden = answer.persisted !== false;
+          heldLayout = function () {
+            sessionOnly.hidden = answer.persisted !== false;
+          };
+          if (!interacting()) {
+            heldLayout();
+            heldLayout = null;
+          }
         }
         state.zoomProvider = null;
         resourcesKey = '';
@@ -1788,7 +1937,9 @@
     function headerNodes(resource, date) {
       var dto = resource.extendedProps.sw;
       var options = Object.assign({}, headerOptions, {zoomed: !!state.zoomProvider});
-      return {domNodes: render.resourceHeaderNodes(doc, dto, dayOf(dto, date || parseDay(state.date)), options)};
+      var nodes = render.resourceHeaderNodes(doc, dto, dayOf(dto, date || parseDay(state.date)), options);
+      drawn['h' + dto.id] = nodes[0];
+      return {domNodes: nodes};
     }
 
     function parseDay(value) {
@@ -1837,7 +1988,7 @@
       height: '100%',
       expandRows: false,
       allDaySlot: false,
-      firstDay: config.weekends ? 0 : 1,
+      firstDay: firstDay(state.mode),
       weekends: state.mode === 'week' ? !!config.weekends : true,
       slotDuration: minutes(config.everyMin),
       slotHeaderInterval: minutes(config.everyMin),
@@ -1874,7 +2025,7 @@
       // week view and a day number the day sheet.
       dayMinWidth: COLUMN_WIDTHS[state.mode],
       views: {
-        dayGridMonth: {firstDay: 0, weekNumbers: true, navLinks: !!config.canDay}
+        dayGridMonth: {weekNumbers: true, navLinks: !!config.canDay}
       },
       weekNumberCalculation: monthRow,
       navLinkWeekClick: openWeek,
@@ -2002,10 +2153,12 @@
         var holder = render.el(doc, 'div', 'sw-week-day');
         var button = render.el(doc, 'button', 'sw-week-day-link', arg.text);
         button.type = 'button';
+        button.setAttribute('data-sw-control', 'day');
         button.addEventListener('click', function () {
           navigateTo(render.isoDate(arg.date), 'day');
         });
         holder.appendChild(button);
+        drawn['d' + render.isoDate(arg.date)] = holder;
         var day = dayOf(resourceById(state.weekProvider), arg.date);
         if (day) {
           holder.appendChild(render.el(doc, 'span', 'sw-week-count', '(' + day.count + ')'));
@@ -2075,6 +2228,18 @@
       },
       eventMouseEnter: showTooltip,
       eventMouseLeave: hideTooltip,
+      eventDidMount: function (arg) {
+        // Not the copy that follows the pointer during a drag.
+        if (arg.event.extendedProps.kind === 'appointment' && !arg.isMirror) {
+          drawn[arg.event.id] = arg.el;
+          openableLine(arg.el);
+        }
+      },
+      eventWillUnmount: function (arg) {
+        if (drawn[arg.event.id] === arg.el) {
+          delete drawn[arg.event.id];
+        }
+      },
       // FullCalendar calls the Stop before the Drop or Resize, which counts its move before any
       // load that the Stop let through can answer (answers are handled later, never inside it).
       eventDragStart: function () {

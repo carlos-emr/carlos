@@ -28,6 +28,7 @@ body.sw-page {
 /* ------------------------------------------------------------------ frame */
 
 .sw-frame {
+    position: relative;
     display: flex;
     flex-direction: column;
     height: 100vh;
@@ -233,10 +234,30 @@ body.sw-page {
 
 /* -------------------------------------------------------- notices, banners */
 
+/* Over the last rows of the schedule, never above it in the page: a notice that came or went would
+   move every row, and an appointment being dragged would be let go on the row beside the one meant. */
 .sw-notices {
+    position: absolute;
+    right: 20px;
+    bottom: 20px;
+    z-index: 30;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
+    max-width: min(640px, calc(100% - 40px));
+    pointer-events: none;
+}
+
+.sw-notices .sw-notice {
+    border: 1px solid;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+    pointer-events: auto;
+}
+
+/* A drag that started on the calendar goes on beneath them. */
+.sw-notices[data-sw-under] .sw-notice {
+    pointer-events: none;
 }
 
 .sw-notice {
@@ -589,8 +610,9 @@ body.sw-page {
 }
 
 /* A visit one line high keeps to that line: a second one, where the links would go, has no room and
-   would be cut off. What does not fit (two visits side by side, many form links) shows while the
-   pointer or the focus is on the visit. */
+   would be cut off. What does not fit (two visits side by side, many form links) is behind the "…" at
+   its end, and shows while the keyboard is on the visit. Never for the pointer passing over: the line
+   would cover the visit the pointer is on its way to, and the click would open the wrong patient's. */
 .sw-event-line .sw-appt-line,
 .sw-event-line .sw-appt-links {
     flex-wrap: nowrap;
@@ -601,15 +623,50 @@ body.sw-page {
     flex-shrink: 0;
 }
 
-.sw-event-line:hover,
-.sw-event-line:focus-within,
-.sw-event-line:hover .sw-appt,
-.sw-event-line:focus-within .sw-appt {
+.sw-appt-more {
+    display: none;
+}
+
+.sw-event-line .sw-appt-cut:not(.sw-appt-open) {
+    position: relative;
+}
+
+.sw-event-line .sw-appt-cut:not(.sw-appt-open) .sw-appt-more {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    display: block;
+    padding: 0 4px;
+    border: 0;
+    border-inline-start: 1px solid #767676;
+    background-color: var(--fc-event-color);
+    color: #00283c;
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.sw-event-line .sw-appt-more:hover {
+    background-color: #00283c;
+    color: #ffffff;
+}
+
+.sw-event-line:has(.sw-appt-open),
+.sw-event-line .sw-appt-open {
     overflow: visible;
 }
 
-.sw-event-line:hover .sw-appt-line,
-.sw-event-line:focus-within .sw-appt-line {
+/* The last column has no room to its right: the line ends where the visit does. */
+.sw-event-line .sw-appt-open-back {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.sw-event-line .sw-appt-open-back .sw-appt-line {
+    flex: none;
+}
+
+.sw-event-line .sw-appt-open .sw-appt-line {
     width: max-content;
     min-width: 100%;
     background-color: var(--fc-event-color);
@@ -619,10 +676,8 @@ body.sw-page {
 
 /* Over the visits beside it and the next column. FullCalendar sets both layers in a way only
    !important overrides: a style attribute on the visit, and an !important rule of its own. */
-.sw-lane-events > :has(.sw-event-line:hover),
-.sw-lane-events > :has(.sw-event-line:focus-within),
-.sw-lane:has(.sw-event-line:hover),
-.sw-lane:has(.sw-event-line:focus-within) {
+.sw-lane-events > :has(.sw-event-line .sw-appt-open),
+.sw-lane:has(.sw-event-line .sw-appt-open) {
     z-index: 5 !important;
 }
 

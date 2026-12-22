@@ -179,11 +179,15 @@ free, and it is not shown at all.
   which shows that provider alone. In the week view the times do not book, because they stand beside
   several days: click the day's own column.
 - Where the window is too narrow for the columns, the calendar scrolls sideways. An appointment with
-  more links than its column has room for (two at the same time, say) shows them all while you point
-  at it.
+  more on its line than its column has room for (two at the same time, say) ends in **…**: click it
+  to see the whole line, over what is beside it, until the pointer leaves it. With the keyboard, the
+  line opens when you come to the appointment. Pointing at an appointment never covers the one
+  beside it.
 - If CARLOS does not answer when you move an appointment or change its status, the page reads the
   schedule again and says that the change may not have been saved. The message stays until you
-  close it.
+  close it, and the appointment cannot be dragged or changed until the schedule has been read.
+- Messages appear over the last rows at the bottom right, so that one that comes or goes never moves
+  the schedule under the pointer. Close one with **×** to see what is behind it.
 - Drag over free time in one column to book the time you selected: the booking form opens with
   that start, end and length. As with a click, a reserved or on-call slot in the selection asks
   first, and a same-day or same-week slot you may not book yet is refused. A selection stays
@@ -201,7 +205,8 @@ free, and it is not shown at all.
   Alt+A administration, Alt+D documents, Alt+E resources, Alt+H help, Alt+W workflow; Alt+B billing
   in the month view; Ctrl+Q logs out). Shortcuts do nothing while you type in a field.
 - On an appointment, Tab reaches the status icon, the `!` marker and each link; Enter opens the one
-  that has the focus.
+  that has the focus. When the schedule is read again, after a status change or in the background,
+  the focus stays where it was.
 - `*` shows or hides the reasons, when the clinic has
   `TOGGLE_REASON_BY_PROVIDER` on. The choice is remembered per provider in the browser, as on the
   legacy page. A change made while you drag an appointment, or while a move is being saved, shows
@@ -246,6 +251,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   each slot's code beside the appointments. The calendar scrolls sideways to the fifth provider.
 - [Providers with 10 and 15 minute slots](../images/schedule-workspace/15-workspace-own-slots.png), with
   `receptionist_alt_view=yes`: every column has its own times.
+- [Two visits at the same time in narrow columns](../images/schedule-workspace/20-workspace-side-by-side.png):
+  each line ends in **…**, and the second one has been opened. The message at the bottom right lies
+  over the schedule.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
   the date has moved on, the day's appointments and template are still being read, and the click
   books nothing and says so.

@@ -84,6 +84,8 @@ test('openable allows CARLOS addresses, and outside addresses only for the resou
   assert.equal(shortcuts.openable({kind: 'admin', url: 'https://evil.example/'}, '/carlos'), false);
   assert.equal(shortcuts.openable({kind: 'resources', url: 'https://clinic.example/r'}, '/carlos'), true);
   assert.equal(shortcuts.openable({kind: 'help', url: 'http://clinic.example/h'}, '/carlos'), true);
+  assert.equal(shortcuts.openable({kind: 'help', url: '/clinic-help/'}, '/carlos'), true, 'elsewhere on the clinic\'s server');
+  assert.equal(shortcuts.openable({kind: 'resources', url: '/\\evil.example/r'}, '/carlos'), false);
   assert.equal(shortcuts.openable({kind: 'help', url: 'javascript:alert(1)'}, '/carlos'), false);
   assert.equal(shortcuts.openable({kind: 'help', url: '//evil.example/h'}, '/carlos'), false);
   assert.equal(shortcuts.openable({kind: 'help', url: ''}, '/carlos'), false);

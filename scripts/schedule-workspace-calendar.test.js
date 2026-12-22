@@ -1323,3 +1323,210 @@ test('a visit with no status colour gets an edge, so it is not taken for free ti
     assert.ok(!classes({background}).includes('sw-event-white'), String(background));
   }
 });
+
+test('a week without weekends starts on Monday, and the month sheet on Sunday whatever the week does', async () => {
+  const month = startCalendar({config: {mode: 'month', weekends: false}});
+  await month.answer(rangeAnswer({mode: 'month'}));
+  assert.equal(month.calendar.view.activeStart.getDay(), 0, 'opened as a month');
+  month.calendar.options.navLinkWeekClick(new Date(2026, 11, 6));
+  assert.equal(month.calendar.view.activeStart.getDay(), 1, 'the week opened from it');
+  month.controller.changeMode('month');
+  assert.equal(month.calendar.view.activeStart.getDay(), 0, 'the month opened from the week');
+
+  const week = startCalendar({config: {mode: 'week', weekProvider: '999998'}});
+  assert.equal(week.calendar.view.activeStart.getDay(), 0, 'a week with weekends');
+});
+
+test('the focus stays on the same control of the same visit when the schedule is drawn again', async () => {
+  const link = {kind: 'encounter', label: 'E', url: '/carlos/encounter/x'};
+  const two = () => rangeAnswer({appointments: [appointment({id: 'a-9'}), appointment({links: [link]})]});
+  const page = startCalendar();
+  await page.answer(two());
+  const control = (name) => all(page.visit('aa-1'), (node) => node.className.split(' ').includes(name))[0];
+  for (const name of ['sw-link', 'sw-status']) {
+    const before = control(name);
+    before.focus();
+    page.controller.refresh();
+    await page.answer(two());
+    assert.notEqual(control(name), before, 'the visit was drawn again');
+    assert.equal(page.doc.activeElement, control(name), name);
+  }
+  page.visit('aa-1').focus();
+  page.controller.refresh();
+  await page.answer(two());
+  assert.equal(page.doc.activeElement, page.visit('aa-1'), 'the visit itself');
+
+  control('sw-status').focus();
+  page.controller.refresh();
+  await page.answer(rangeAnswer({appointments: [appointment({nextStatus: null})]}));
+  assert.equal(page.doc.activeElement, page.visit('aa-1'), 'its visit, when the control has gone');
+
+  page.controller.refresh();
+  await page.answer(rangeAnswer({appointments: [appointment({id: 'a-9'})]}));
+  assert.equal(page.doc.activeElement, page.doc.body, 'nothing else takes the focus of a visit that has gone');
+});
+
+test('a provider heading drawn again keeps the focus on the same button', async () => {
+  const page = await shown();
+  const heading = () => {
+    const nodes = page.calendar.options.resourceDayHeaderContent(
+      {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(2026, 11, 21)}).domNodes;
+    return all({childNodes: nodes}, (node) => node.className === 'sw-resource-name')[0];
+  };
+  heading().focus();
+  let again = null;
+  // FullCalendar asks for the heading again within the batch, when the provider's count has changed.
+  page.calendar.setOption = function (name, value) {
+    this.options[name] = value;
+    if (name === 'resources') again = heading();
+  };
+  page.controller.refresh();
+  const answer = rangeAnswer({appointments: [appointment()]});
+  answer.resources[0].days[0].count = 2;
+  await page.answer(answer);
+  assert.equal(page.doc.activeElement, again);
+});
+
+test('a refresh leaves the focus alone when it is not on a visit', async () => {
+  const page = await shown();
+  const search = element('input');
+  search.focus();
+  page.controller.refresh();
+  await page.answer(rangeAnswer({appointments: [appointment()]}));
+  assert.equal(page.doc.activeElement, search);
+});
+
+test('a visit whose line does not fit offers the rest, and shows it only when asked', async () => {
+  const page = await shown();
+  const visit = page.visit('aa-1');
+  const cell = all(visit, (node) => node.className === 'sw-appt')[0];
+  const shows = (name) => cell.className.split(' ').includes(name);
+  Object.assign(cell, {scrollWidth: 300, clientWidth: 120});
+  page.sized(cell);
+  assert.ok(shows('sw-appt-cut'));
+  visit.fire('mouseenter');
+  assert.ok(!shows('sw-appt-open'), 'pointing at it covers no other visit');
+  all(visit, (node) => node.className.split(' ').includes('sw-appt-more'))[0].fire('click');
+  assert.ok(shows('sw-appt-open'));
+  visit.fire('mouseleave');
+  assert.ok(!shows('sw-appt-open'), 'closed once the pointer has left it');
+
+  Object.assign(cell, {scrollWidth: 120, clientWidth: 120});
+  page.sized(cell);
+  assert.ok(!shows('sw-appt-cut'), 'a wider column has room for it');
+});
+
+test('the keyboard opens the line of the visit it is on, and a mouse click does not', async () => {
+  const page = await shown();
+  const visit = page.visit('aa-1');
+  const cell = all(visit, (node) => node.className === 'sw-appt')[0];
+  const button = all(visit, (node) => node.className === 'sw-status')[0];
+  const open = () => cell.className.split(' ').includes('sw-appt-open');
+  page.keyboard(false);
+  button.focus();
+  assert.equal(open(), false);
+  page.keyboard(true);
+  button.focus();
+  assert.equal(open(), true);
+  visit.fire('focusout', {relatedTarget: button});
+  assert.equal(open(), true, 'the next control of the same visit');
+  visit.fire('focusout', {relatedTarget: null});
+  assert.equal(open(), false);
+});
+
+test('a drag passes under the notices until it is let go', async () => {
+  const page = await shown();
+  const under = () => page.byId('sw-notices').getAttribute('data-sw-under');
+  assert.equal(under(), null);
+  page.byId('sw-calendar').fire('pointerdown');
+  assert.equal(under(), 'true');
+  page.pageEvent('pointerup');
+  assert.equal(under(), null);
+  page.byId('sw-calendar').fire('pointerdown');
+  page.pageEvent('pointercancel');
+  assert.equal(under(), null);
+});
+
+test('the group\'s session-only note does not move the schedule under a drag', async () => {
+  const page = await shown({groups: ['999998', '_grp_FAKE']});
+  page.byId('sw-session-only').hidden = true;
+  page.controller.setGroup('_grp_FAKE');
+  await page.settle();
+  page.calendar.options.eventDragStart();
+  page.posts[0].resolve({persisted: false});
+  await page.settle();
+  assert.equal(page.byId('sw-session-only').hidden, true, 'it is above the schedule: showing it moves every row');
+  page.calendar.options.eventDragStop();
+  assert.equal(page.byId('sw-session-only').hidden, false);
+});
+
+test('an appointment whose move may have been stored is held until the schedule is read', async () => {
+  for (const lost of [{kind: 'network', status: 0}, {kind: 'failed', status: 500}]) {
+    const page = await shown();
+    const dto = appointment();
+    const allowed = () => page.calendar.options.eventAllow({}, {extendedProps: {kind: 'appointment', sw: dto}});
+    drop(page, dto);
+    page.posts[0].reject(lost);
+    await page.settle();
+    assert.equal(allowed(), false, 'the place it was put back to may no longer be its own');
+    await page.refuse({kind: 'network', status: 0});
+    assert.equal(allowed(), false, 'and the read that would tell has failed');
+    page.controller.refresh();
+    await page.answer(rangeAnswer({appointments: [dto]}));
+    assert.equal(allowed(), true);
+  }
+});
+
+test('a week refused during a drag or a move leaves the screen once that is over, though nothing more can be read', async () => {
+  const config = {mode: 'week', weekProvider: '999997'};
+  const forbidden = {kind: 'forbidden', status: 403};
+  const dragged = await shown({config});
+  dragged.controller.refresh();
+  dragged.calendar.options.eventDragStart();
+  await dragged.refuse(forbidden);
+  assert.notEqual(dragged.calendar.events().length, 0, 'not from under the drag');
+  dragged.calendar.options.eventDragStop();
+  await dragged.settle();
+  assert.deepEqual(dragged.calendar.events(), []);
+  await dragged.refuse({kind: 'network', status: 0});
+  assert.deepEqual(dragged.calendar.events(), []);
+
+  const moved = await shown({config});
+  moved.controller.refresh();
+  moved.calendar.options.eventDragStart();
+  await moved.refuse(forbidden);
+  moved.calendar.options.eventDragStop();
+  drop(moved, appointment());
+  await moved.settle();
+  assert.notEqual(moved.calendar.events().length, 0, 'the drop that ended the drag is still to be answered');
+  moved.posts[0].reject(forbidden);
+  await moved.settle();
+  assert.deepEqual(moved.calendar.events(), []);
+});
+
+test('a week that can be read again after a refusal during a drag is drawn', async () => {
+  const page = await shown({config: {mode: 'week', weekProvider: '999997'}});
+  page.controller.refresh();
+  page.calendar.options.eventDragStart();
+  await page.refuse({kind: 'forbidden', status: 403});
+  page.calendar.options.eventDragStop();
+  await page.settle();
+  await page.answer(rangeAnswer({appointments: [appointment()]}));
+  assert.notEqual(page.calendar.events().length, 0);
+  assert.equal(page.controller.state().mode, 'week');
+});
+
+test('the last slot of a mixed axis is a whole one, so that all of it can be booked', async () => {
+  const day = (slotMinutes) => [{date: '2026-12-21', count: 0, scheduled: true, slotMinutes}];
+  const provider = (id, slotMinutes) => ({id, title: 'FAKE-' + id, order: 0, days: day(slotMinutes)});
+  const end = async (slotMinutes, resources, hours) => {
+    const page = startCalendar();
+    await page.answer(rangeAnswer(Object.assign({slotMinutes, resources}, hours)));
+    return [page.calendar.options.snapDuration, page.calendar.options.slotMaxTime];
+  };
+  const mixed = [provider('999998', 45), provider('101', 60)];
+  assert.deepEqual(await end(45, mixed), ['00:15:00', '19:15:00'], '18:30 to 19:15, not half a slot');
+  assert.deepEqual(await end(45, mixed, {slotMaxTime: '24:00:00'}), ['00:15:00', '24:00:00'], 'never past the day');
+  assert.deepEqual(await end(45, mixed.slice(0, 1)), ['00:45:00', '19:00:00'], 'one length: each slot is one piece');
+  assert.deepEqual(await end(15, [provider('999998', 15), provider('101', 60)]), ['00:15:00', '19:00:00']);
+});

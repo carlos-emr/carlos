@@ -22,17 +22,24 @@ const api = require(path.join(moduleDir, 'workspace-api.js'));
 const render = require(path.join(moduleDir, 'workspace-renderers.js'));
 const toolbar = require(path.join(moduleDir, 'workspace-toolbar.js'));
 
+/** The element with the focus, and whether the keyboard put it there; startCalendar starts it afresh. */
+const focused = {node: null, keyboard: true};
+
 /** Elements with just what the calendar and the renderers touch. */
 function element(tag) {
   const attributes = {};
   const listeners = {};
   const node = {
     tagName: String(tag).toUpperCase(), nodeType: 1, childNodes: [], style: {}, className: '', hidden: false,
-    parentNode: null, value: '', offsetWidth: 0, offsetHeight: 0,
+    parentNode: null, value: '', offsetWidth: 0, offsetHeight: 0, scrollWidth: 0, clientWidth: 0,
     classList: {
       add(name) { node.className = node.className ? node.className + ' ' + name : name; },
       contains(name) { return node.className.split(/\s+/).includes(name); },
-      toggle() {}
+      remove(name) { node.className = node.className.split(/\s+/).filter((value) => value && value !== name).join(' '); },
+      toggle(name, force) {
+        node.classList.remove(name);
+        if (force) node.classList.add(name);
+      }
     },
     get firstChild() { return node.childNodes[0] || null; },
     setAttribute(name, value) { attributes[name] = String(value); },
@@ -43,6 +50,18 @@ function element(tag) {
       const name = /^\[([\w-]+)\]$/.exec(selector)[1];
       return all(node, (child) => child.getAttribute(name) !== null);
     },
+    contains(other) {
+      for (let at = other; at; at = at.parentNode) {
+        if (at === node) return true;
+      }
+      return false;
+    },
+    /** As the browser's: whatever had the focus loses it, and says so. */
+    focus() {
+      focused.node = node;
+      for (let at = node; at; at = at.parentNode) if (at.fire) at.fire('focusin', {target: node});
+    },
+    matches(selector) { return selector === ':focus-visible' && focused.node === node && focused.keyboard; },
     appendChild(child) { child.parentNode = node; node.childNodes.push(child); return child; },
     removeChild(child) { node.childNodes = node.childNodes.filter((c) => c !== child); child.parentNode = null; return child; },
     addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
@@ -50,7 +69,7 @@ function element(tag) {
       const event = Object.assign({preventDefault() {}, stopPropagation() {}}, extra);
       (listeners[type] || []).forEach((listener) => listener(event));
     },
-    getBoundingClientRect() { return {top: 0, bottom: 10, left: 0}; },
+    getBoundingClientRect() { return {top: 0, bottom: 10, left: 0, right: 0}; },
     get textContent() { return node.childNodes.map((child) => child.textContent).join(''); },
     set textContent(value) { node.childNodes = [{nodeType: 3, textContent: String(value)}]; }
   };
@@ -79,16 +98,17 @@ function addDays(date, days) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 }
 
-/** The dates FullCalendar would show for a view and a date (weeks start on Sunday here). */
-function viewRange(type, date) {
+/** The dates FullCalendar would show for a view and a date, whose weeks start on firstDay. */
+function viewRange(type, date, firstDay) {
   const day = startOfDay(date);
+  const weekOf = (from) => addDays(from, -((from.getDay() - firstDay + 7) % 7));
   if (type === 'timeGridWeek') {
-    const start = addDays(day, -day.getDay());
+    const start = weekOf(day);
     return {start, end: addDays(start, 7), currentStart: start};
   }
   if (type === 'dayGridMonth') {
     const first = new Date(day.getFullYear(), day.getMonth(), 1);
-    const start = addDays(first, -first.getDay());
+    const start = weekOf(first);
     return {start, end: addDays(start, 42), currentStart: first};
   }
   return {start: day, end: addDays(day, 1), currentStart: day};
@@ -100,12 +120,15 @@ class FakeCalendar {
     this.options = options;
     this.sources = [];
     this.sourceAdds = 0;
+    this.host = host;
+    this.drawn = [];
     this.view = null;
     FakeCalendar.last = this;
   }
 
   show(type, date) {
-    const range = viewRange(type, date);
+    // FullCalendar 7 builds its weeks from the calendar's own firstDay: one inside views does nothing.
+    const range = viewRange(type, date, this.options.firstDay || 0);
     this.view = {type, activeStart: range.start, activeEnd: range.end, currentStart: range.currentStart,
       title: 'FAKE ' + type};
     this.options.datesSet({start: range.start, end: range.end, view: this.view});
@@ -120,8 +143,26 @@ class FakeCalendar {
   batchRendering(fn) { fn(); }
   unselect() { this.unselects = (this.unselects || 0) + 1; }
   setOption(name, value) { this.options[name] = value; }
-  removeAllEventSources() { this.sources = []; }
-  addEventSource(source) { this.sources.push(source); this.sourceAdds++; }
+  removeAllEventSources() {
+    this.sources = [];
+    this.drawn.splice(0).forEach(({event, el}) => {
+      this.options.eventWillUnmount({event, el});
+      this.host.removeChild(el);
+      if (el.contains(focused.node)) focused.node = null;
+    });
+  }
+  /** Draws each appointment into an element of its own, as FullCalendar does within the batch. */
+  addEventSource(source) {
+    this.sources.push(source);
+    this.sourceAdds++;
+    source.events.filter((event) => event.extendedProps.kind === 'appointment').forEach((event) => {
+      const el = element('div');
+      this.options.eventContent({event}).domNodes.forEach((node) => el.appendChild(node));
+      this.host.appendChild(el);
+      this.drawn.push({event, el});
+      this.options.eventDidMount({event, el});
+    });
+  }
   events() { return this.sources.flatMap((source) => source.events); }
 }
 
@@ -135,6 +176,8 @@ class FakeCalendar {
  * passes for the page in clock.now.
  */
 function startCalendar(options = {}) {
+  focused.node = null;
+  focused.keyboard = true;
   const config = Object.assign({
     contextPath: '/carlos', mode: 'day', date: '2026-12-21', today: '2026-12-21', providerNo: '999998',
     canDay: true, canMonth: true, canEdit: true, everyMin: 15, startHour: 8, endHour: 18, weekends: true,
@@ -153,6 +196,7 @@ function startCalendar(options = {}) {
     }
     return ids[id];
   };
+  const pageListeners = [];
   const doc = {
     readyState: 'complete', hidden: false,
     body: Object.assign(element('body'), {
@@ -165,7 +209,8 @@ function startCalendar(options = {}) {
       submit() { submitted.push(this); }
     }) : element(tag)),
     createTextNode: (value) => ({nodeType: 3, textContent: String(value)}),
-    addEventListener() {}
+    get activeElement() { return focused.node || doc.body; },
+    addEventListener(type, listener) { pageListeners.push({type, listener}); }
   };
   const requests = [];
   const posts = [];
@@ -190,7 +235,14 @@ function startCalendar(options = {}) {
     static now() { return clock.now; }
   }
   let syncOptions = null;
+  const sizeWatchers = [];
+  class SizeWatcher {
+    constructor(callback) { sizeWatchers.push(callback); }
+    observe() {}
+    unobserve() {}
+  }
   const sandbox = {
+    ResizeObserver: SizeWatcher,
     refreshAllTabAlerts: () => alertReads.push(clock.now),
     URL, URLSearchParams, JSON, Math, Date: PageDate, Object, Array, String, Number, Promise, console,
     AbortController,
@@ -247,6 +299,14 @@ function startCalendar(options = {}) {
   return {
     config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, questions, reloads, opened, submitted, settle,
     shownMessages, shownWeek, alertReads, clock,
+    /** Something that happens on the page as a whole. */
+    pageEvent: (type) => pageListeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener({})),
+    /** Whether the keyboard put the focus where it is (:focus-visible). */
+    keyboard: (used) => { focused.keyboard = used; },
+    /** The element an appointment is drawn in. */
+    visit: (id) => calendar.drawn.find((entry) => entry.event.id === id).el,
+    /** What a ResizeObserver tells the page once an element has its size. */
+    sized: (node) => sizeWatchers.forEach((tell) => tell([{target: node}])),
     /** The refresh timer's turn. */
     poll: () => timers.forEach((callback) => callback()),
     /** What the page handed to workspace-sync.js: refresh and reloadPage, for windows it opened. */

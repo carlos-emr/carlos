@@ -99,7 +99,9 @@
       return false;
     }
     if (url.charAt(0) === '/') {
-      return url.charAt(1) !== '/' && url.indexOf((contextPath || '') + '/') === 0;
+      // The clinic's own pages may be anywhere on its server, as the legacy schedule opens them.
+      return url.charAt(1) !== '/'
+        && (EXTERNAL.indexOf(shortcut.kind) !== -1 || url.indexOf((contextPath || '') + '/') === 0);
     }
     if (EXTERNAL.indexOf(shortcut.kind) === -1) {
       return false;

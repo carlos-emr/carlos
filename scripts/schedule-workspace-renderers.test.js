@@ -394,3 +394,16 @@ test('the month strip lays a month out by week, with week and day links only whe
   assert.equal(byClass([plain], 'sw-mini-link').length, 0, 'a login that may not open them sees plain numbers');
   assert.equal(byClass([plain], 'sw-mini-text').length, 5 + 31);
 });
+
+test('every control names itself, so that the focus can find it again, and the "..." is for the mouse alone', () => {
+  const opts = {contextPath: '/carlos', canEdit: true, showReason: true, label: (key, fallback) => fallback, open() {}, changeStatus() {}};
+  const nodes = render.appointmentNodes(fakeDocument(), {id: 'a-1', status: 't', nextStatus: 'H', statusIcon: 'images/starbill.gif',
+    name: 'FAKE-PATIENT', badges: [], links: [{kind: 'encounter', label: 'E', url: '/carlos/e'},
+      {kind: 'form', label: 'F1', url: '/carlos/f1'}, {kind: 'form', label: 'F2', url: '/carlos/f2'}]}, opts);
+  const controls = all(nodes, node => ['A', 'BUTTON'].includes(node.tagName));
+  assert.deepEqual(controls.map(node => node.getAttribute('data-sw-control')), ['status', 'encounter E', 'form F1', 'form F2', null]);
+  const more = controls.at(-1);
+  assert.equal(more.getAttribute('data-sw-more'), 'true');
+  assert.equal(more.tabIndex, -1, 'the keyboard opens the line by coming to the visit');
+  assert.equal(more.getAttribute('aria-hidden'), 'true', 'a screen reader reads the whole line in any case');
+});
