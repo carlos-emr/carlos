@@ -35,8 +35,11 @@ final class Continuation {
     final Set<String> notes = new LinkedHashSet<>();
     final Set<String> refused = new LinkedHashSet<>();
 
-    /** Keeps the complete text and returns the reference to print in its place. */
+    /** Keeps the complete text and returns the reference to print in its place. An answer that several sheets show is listed once. */
     String keep(String label, String text) {
+        for (Entry known : overflowing) {
+            if (known.label().equals(label) && known.text().equals(text)) return known.reference();
+        }
         String reference = "(" + letters(overflowing.size()) + ")";
         overflowing.add(new Entry(reference, label, text));
         return reference;

@@ -281,7 +281,9 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         if (lines == null) lines = place(foot, "", number);
         lines.blocks().forEach(block -> draw(foot.page(), block));
         if (warning.isEmpty()) return;
-        Block head = FootLines.head(foot.ink().apply(Edge.UPPER), foot.taken(), foot.page().getWidth(), foot.page().getHeight(), warning);
+        // A package can have the line with the number in the upper margin.
+        var around = Stream.concat(foot.taken().stream(), lines.areas().stream()).toList();
+        Block head = FootLines.head(foot.ink().apply(Edge.UPPER), around, foot.page().getWidth(), foot.page().getHeight(), warning);
         // Better over the edge of the form than a paper that anybody takes for the record.
         if (head == null && lines.blocks().isEmpty()) head = FootLines.edge(foot.page().getWidth(), foot.page().getHeight(), warning);
         if (head != null) draw(foot.page(), head);

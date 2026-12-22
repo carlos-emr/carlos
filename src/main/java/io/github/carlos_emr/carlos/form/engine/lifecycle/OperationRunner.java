@@ -38,7 +38,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -143,12 +143,17 @@ public class OperationRunner {
             if (missing(operation, input) != null) return unanswered(use, context);
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
-            return result.state() == OperationResult.State.OK ? new OperationResult(result.state(), result.rows(), text(result.remarks(), null, language))
+            var rows = worded(result.rows(), language);
+            // The words of the package for a refusal are not said here: they may name the form that the user may not see.
+            if (result.incomplete() != null && PlanIndex.of(context.known().plan()).drawn().contains(use.name())) {
+                return new OperationResult(result.state(), rows, messages.remark(language, result.incomplete(), null), result.incomplete());
+            }
+            return result.state() == OperationResult.State.OK ? new OperationResult(result.state(), rows, text(result.remarks(), null, language))
                     : unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {
             if (failure.input() != null) return unanswered(use, context);
             // The package says what is missing on this form, the operation what is wrong in the chart.
-            String reason = text(failure.reason(), null, language);
+            String reason = messages.remark(language, failure.reason(), null);
             String text = use.unavailable() == null ? reason : unavailable(Missing.FAILED, use, context).message() + ' ' + reason;
             return new OperationResult(OperationResult.State.FAILED, List.of(), text);
         } catch (SecurityException _) {
@@ -217,13 +222,13 @@ public class OperationRunner {
             String told = text(result.remarks(), name(label, context), language);
             String lacks = unreadable.details().isEmpty() ? null
                     : messages.engine(language, "operation.lacks", messages.entry(context.known().plan(), language, unreadable.details()));
-            return new OperationResult(result.state(), result.rows(), joined(Stream.of(told, lacks)));
+            return new OperationResult(result.state(), worded(result.rows(), language), joined(Stream.of(told, lacks)));
         } catch (SecurityException _) {
             // Otherwise the clinician would have been asked before the save, and only the entry would be left out.
             MiscUtils.getLogger().warn("Form operation {} needs a right that it does not state", id);
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
-            throw refusal(failure.input() == null ? text(failure.reason(), name(label, context), language)
+            throw refusal(failure.input() == null ? messages.remark(language, failure.reason(), name(label, context))
                     : sentenceAbout(failure.reason().key(), failure.input(), bound, context));
         }
     }
@@ -240,31 +245,25 @@ public class OperationRunner {
         var earlier = input(operation, effect.input(), before, Map.of());
         if (missing(operation, earlier) != null) return null;
         OperationResult.Remark remark = operation.leftBehind(call, earlier, now == null ? null : input(operation, effect.input(), now, Map.of()));
-        return remark == null ? null : text(remark, name(effect.label(), before), before.known().language());
+        return remark == null ? null : messages.remark(before.known().language(), remark, name(effect.label(), before));
     }
 
     private String name(Message label, FormContext context) {
         return messages.text(context.known().plan(), context.known().language(), label, context);
     }
 
-    /** @param entry what the package calls the entry in the chart. Without it the sentence has a neutral word */
-    private String text(OperationResult.Remark remark, String entry, String language) {
-        var arguments = new ArrayList<String>();
-        if (remark.isAboutEntry()) arguments.add(entry == null ? messages.engine(language, "operation.entryName") : entry);
-        remark.arguments().forEach(argument -> arguments.add(argument(argument, entry, language)));
-        return messages.engine(language, "operation." + remark.key(), arguments.toArray());
-    }
-
-    private String argument(Object argument, String entry, String language) {
-        return switch (argument) {
-            case OperationResult.Remark words -> text(words, entry, language);
-            case List<?> several -> several.stream().map(each -> argument(each, entry, language)).collect(Collectors.joining(", "));
-            default -> argument.toString();
-        };
+    /** What an operation says in a row, beside a value. From here on it is a text like the others. */
+    private List<Map<String, Object>> worded(List<Map<String, Object>> rows, String language) {
+        return rows.stream().map(row -> {
+            if (row.values().stream().noneMatch(OperationResult.Remark.class::isInstance)) return row;
+            var words = new LinkedHashMap<>(row);
+            words.replaceAll((_, value) -> value instanceof OperationResult.Remark remark ? messages.remark(language, remark, null) : value);
+            return Collections.unmodifiableMap(words);
+        }).toList();
     }
 
     private String text(List<OperationResult.Remark> remarks, String entry, String language) {
-        return joined(remarks.stream().map(remark -> text(remark, entry, language)));
+        return joined(remarks.stream().map(remark -> messages.remark(language, remark, entry)));
     }
 
     /** Null when there is nothing to tell. */

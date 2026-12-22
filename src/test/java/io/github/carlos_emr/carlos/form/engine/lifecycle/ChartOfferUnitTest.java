@@ -75,6 +75,21 @@ class ChartOfferUnitTest {
         assertThat(site.open(FORM, "1").record().answers().values()).containsAllEntriesOf(values("name", "FAKE-Old", "born", "1980-01-02"));
     }
 
+    /** Nobody could store it, so it would only be a question that leads nowhere. */
+    @Test
+    void shouldOfferNothing_toAReaderAndForANewRecord() throws FormRefusal {
+        assertThat(visit("offer").chartRefresh()).hasSize(3);
+
+        OpenedForm read = site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, FakeClinic.PATIENT, "1", null, null, null, null, Map.of(), true));
+
+        assertThat(read.token()).isNull();
+        assertThat(read.chartRefresh()).isEmpty();
+        OpenedForm fresh = site.open(FORM, "new");
+        assertThat(fresh.chartRefresh()).isEmpty();
+        assertThat(site.refused(edit(fresh.token()).refresh("name")).code()).isEqualTo(Code.INVALID);
+        assertThat(site.records()).hasSize(1);
+    }
+
     @Test
     void shouldRefuseAnyOtherValue_ofAnAnswerThatNobodyCanType() throws FormRefusal {
         String token = visit("offer").token();

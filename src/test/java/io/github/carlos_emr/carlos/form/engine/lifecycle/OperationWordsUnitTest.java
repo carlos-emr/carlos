@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -97,15 +98,15 @@ class OperationWordsUnitTest {
     /** Only an entry has a name in the package. A sentence about something else keeps its own arguments. */
     @Test
     void shouldPlaceTheArguments_ofTheOperation() throws FormRefusal {
-        refuse("measurementUnit", "FAKE weight", List.of("\"in lbs\"", Remark.of("noUnit")), "\"in kg\"");
+        refuse("measurementUnit", "FAKE weight", List.of(Remark.of("quoted", "in lbs"), Remark.of("noUnit")), Remark.of("quoted", "in kg"));
         assertThat(site.refused(changed()).getMessage()).startsWith("This clinic measures FAKE weight like this: \"in lbs\", without a unit. This form gives it like this: \"in kg\". It was not entered,");
         site.user.setLocale(Locale.CANADA_FRENCH);
-        assertThat(site.refused(changed()).getMessage()).contains("\"in lbs\", sans unité. Ce formulaire");
+        assertThat(site.refused(changed()).getMessage()).contains("«\u00a0in lbs\u00a0», sans unité. Ce formulaire");
     }
 
     @Test
     void shouldNameTheEntry_whenTheOperationKeepsSomethingElse() throws FormRefusal {
-        change.behaviour = (_, _) -> new OperationResult(State.OK, List.of(), null, List.of(Remark.of("entry.stateKept"), Remark.of("dueDateUnusable", "0202-05-01")));
+        change.behaviour = (_, _) -> OperationResult.ok(List.of(), List.of(Remark.of("entry.stateKept"), Remark.of("dueDateUnusable", "0202-05-01")));
         assertThat(site.save(changed()).notices()).containsExactly(new Notice("warning", "The FAKE loan of a cane was changed by somebody else after the form was opened. The newer state stays."
                 + " The due date in the chart was not changed, because 0202-05-01 is not a usable date."));
     }
@@ -127,9 +128,23 @@ class OperationWordsUnitTest {
 
     @Test
     void shouldTellWhatTheRowsDoNotSay_inTheLanguageOfTheForm() throws FormRefusal {
-        last.behaviour = (_, _) -> new OperationResult(State.OK, List.of(), null, List.of(Remark.of("withheld"), Remark.of("measurementOtherMore", 2)));
+        last.behaviour = (_, _) -> OperationResult.ok(List.of(), List.of(Remark.of("withheld"), Remark.of("measurementOtherMore", 2)));
         assertThat(site.open(FORM, "new").results().get("last").message()).isEqualTo("Some entries of the chart are not shown, because you are not allowed to read them. The same is true of 2 more.");
         site.user.setLocale(Locale.CANADA_FRENCH);
         assertThat(site.open(FORM, "new").results().get("last").message()).startsWith("Certaines inscriptions au dossier ne sont pas affichées").endsWith("Autres mesures dans le même cas\u00a0: 2.");
+    }
+
+    /** The package shows the remark beside the value, so it is a text of the form. The stored text of an unknown status is none of ours. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "en-CA | This result is not offered, because the laboratory later marked it as \"wrong\". Not offered: 4.1 of 2026-02-03 (the laboratory has corrected it to \"3.1\").",
+            "fr-CA | Ce résultat n'est pas proposé, car le laboratoire l'a ensuite marqué comme «\u00a0erroné\u00a0». Non proposé\u00a0: 4.1 du 2026-02-03 (le laboratoire l'a corrigé en «\u00a03.1\u00a0»)."})
+    void shouldWordARow_inTheLanguageOfTheForm(String user, String expected) throws FormRefusal {
+        site.user.setLocale(Locale.forLanguageTag(user));
+        var other = Remark.of("result.leftOut", Remark.of("readingDay", "4.1", LocalDate.of(2026, 2, 3)), Remark.of("result.correctedTo", Remark.of("quoted", "3.1")));
+        var remark = Remark.of("result.both", Remark.of("result.notOffered", Remark.of("result.laterMarked", Remark.of("quoted", Remark.of("status.wrong")))), Remark.of("result.others", List.of(other)));
+        last.behaviour = (_, _) -> OperationResult.ok(List.of(Map.of("state", remark), Map.of("state", "FAKE status")));
+
+        assertThat(site.open(FORM, "new").results().get("last").rows()).containsExactly(Map.of("state", expected), Map.of("state", "FAKE status"));
     }
 }

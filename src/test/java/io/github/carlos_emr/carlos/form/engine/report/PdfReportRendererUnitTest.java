@@ -571,12 +571,24 @@ class PdfReportRendererUnitTest {
         /** "*1" beside a printed "kg" was read as a weight of 1 kg. */
         @Test
         void shouldNameContinuation_withLettersOnly() throws Exception {
-            String marks = IntStream.range(0, 28).mapToObj(i -> "{kind: 'text', value: {item: 'name'}, x: 50, y: " + (50 + 25 * i) + ", width: 9}, {kind: 'caption', text: 'kg', x: 70, y: " + (50 + 25 * i) + "}")
-                    .collect(Collectors.joining(", "));
-            byte[] pdf = print(sheet(marks), Map.of("name", LONG));
+            byte[] pdf = print(sheet("{kind: 'rows', from: {rows: 'drugs'}, step: 25, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 50, width: 9}, {kind: 'caption', text: 'kg', x: 70, y: 50}]}"),
+                    Map.of("drugs", Collections.nCopies(28, Map.of("drug", LONG))));
             var signs = PrintedPdf.runs(pdf).stream().filter(run -> run.page() == 1 && run.x() < 60 && run.y() > 45).map(run -> run.text().replace(" kg", "").strip()).toList();
             assertThat(signs).hasSize(28).doesNotHaveDuplicates().contains("(a)", "(b)", "(z)", "(aa)", "(ab)").allSatisfy(sign -> assertThat(sign).matches("\\([a-z]{1,2}\\)"));
-            assertThat(String.join("\n", PrintedPdf.pages(pdf).subList(1, PrintedPdf.pages(pdf).size()))).contains("(a) Name " + LONG, "(z) Name " + LONG, "(aa) Name " + LONG, "(ab) Name " + LONG);
+            assertThat(String.join("\n", PrintedPdf.pages(pdf).subList(1, PrintedPdf.pages(pdf).size())))
+                    .contains("(a) Drug (row 1) " + LONG, "(z) Drug (row 26) " + LONG, "(aa) Drug (row 27) " + LONG, "(ab) Drug (row 28) " + LONG);
+        }
+
+        /** The mother's telephone number stands on every part of an antenatal record. */
+        @Test
+        void shouldListALongAnswerOnce_whenSeveralSheetsShowIt() throws Exception {
+            String name = "{kind: 'text', value: {item: 'name'}, x: 50, y: 700, width: 60}";
+            var form = report("sheets: [{id: 'a', marks: [" + name + "]}, {id: 'b', marks: [{kind: 'text', value: {item: 'note'}, x: 50, y: 600, width: 60}, " + name + "]}]");
+            var pages = PrintedPdf.pages(print(form, Map.of("name", LONG, "note", LONG)));
+            assertThat(pages).hasSize(3);
+            assertThat(pages.get(0)).contains("See (a)");
+            assertThat(pages.get(1)).contains("See (a)", "See (b)");
+            assertThat(pages.get(2)).contains("(a) Name " + LONG, "(b) Note " + LONG).doesNotContain("(c)");
         }
 
         /** Smaller letters are better than a broken word, and a break after a hyphen is better than one inside a syllable. */
@@ -1181,6 +1193,81 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(pdf)).last().asString().contains(REASON);
         }
 
+        /** A curve with missing points must never look complete, also when others could be read. Two charts that overlap say it once. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSayWhy_onAChartWithoutThePointsOfWithheldRecords(boolean some) throws Exception {
+            String plot = "{x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: LOW, to: HIGH}, series: [{points: POINTS}]}";
+            String read = plot.replace("POINTS", "{from: {result: 'list'}, x: 1, y: 2}");
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'below'}, {kind: 'plot', plot: 'above'}]},
+                      {id: 'c', size: [600, 800], marks: [{kind: 'plot', plot: 'above'}, {kind: 'plot', plot: 'apart'}]},
+                      {id: 'b', size: [600, 800], marks: [{kind: 'plot', plot: 'other'}]}]}}, plots: {above: ABOVE, below: BELOW, apart: APART, other: OTHER}}"""
+                    .replace("ABOVE", read.replace("LOW", "300").replace("HIGH", "100"))
+                    .replace("BELOW", read.replace("LOW", "700").replace("HIGH", "250"))
+                    .replace("APART", read.replace("LOW", "700").replace("HIGH", "500"))
+                    .replace("OTHER", plot.replace("LOW", "300").replace("HIGH", "100").replace("POINTS", "[{x: 1, y: 2, label: 'FAKE point'}]")), Map.of(), folder);
+            if (some) form.results.put("list", List.of(Map.of("name", "FAKE")));
+            else form.unavailable.put("list", REASON);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+
+            byte[] pdf = print(form, Map.of());
+
+            List<String> pages = PrintedPdf.pages(pdf);
+            assertThat(pages.getFirst()).containsOnlyOnce("FAKE Some measurements are not shown.").doesNotContain(WORDS);
+            assertThat(pages.get(2)).doesNotContain("FAKE Some", WORDS);
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("FAKE Some measurements are not shown.")).allSatisfy(run -> assertThat(run.x()).isEqualTo(100))
+                    .extracting(Run::y).satisfiesExactly(overlapping -> assertThat(overlapping).isBetween(700f, 710f),
+                            above -> assertThat(above).isBetween(700f, 710f), apart -> assertThat(apart).isBetween(300f, 310f));
+            assertThat(pages).hasSize(some ? 3 : 4);
+        }
+
+        /** A plot inside another one is covered by the words above the outer one, also when it names the two reads the other way round. */
+        @Test
+        void shouldSayBothReasonsOnce_whenAPlotInsideAnotherNamesTheReadsInReverse() throws Exception {
+            String series = "{points: {from: {result: 'OF'}, x: 1, y: 2}}";
+            String list = series.replace("OF", "list");
+            String readings = series.replace("OF", "readings");
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'outer'}, {kind: 'plot', plot: 'inner'}]}]}},
+                     plots: {outer: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 600, to: 200}, series: [OUTER]},
+                             inner: {x: {min: 0, max: 10, from: 100, to: 300}, y: {min: 0, max: 50, from: 600, to: 400}, series: [INNER]}}}"""
+                    .replace("OUTER", list + ", " + readings).replace("INNER", readings + ", " + list), Map.of(), folder);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+            form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            var unread = new ReportContext.Unread(form.unavailable, form.plan);
+            var expressions = List.copyOf(form.plan.reports().expressions().values());
+
+            assertThat(unread.unshown(expressions)).isEqualTo("FAKE Some measurements are not shown. WT: This reading is in lbs. This box is in kg.")
+                    .isEqualTo(unread.unshown(expressions.reversed()));
+            assertThat(PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ')).containsOnlyOnce("FAKE Some measurements are not shown.")
+                    .containsOnlyOnce("WT: This reading is in lbs. This box is in kg.");
+        }
+
+        /** Hidden records and a reading in another unit are two reasons, and neither of them takes the place of the other or of a failed read. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSayBothReasons_onAChartOfTwoReads(boolean failed) throws Exception {
+            String series = "{points: {from: {result: 'OF'}, x: 1, y: 2}}";
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}},
+                     plots: {p: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 400, to: 200}, series: [SERIES]}}}"""
+                    .replace("SERIES", series.replace("OF", "readings") + ", " + series.replace("OF", "list")), Map.of(), folder);
+            form.unavailable.put("list", REASON);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+            if (failed) form.unavailable.put("readings", "FAKE failure");
+            else {
+                form.results.put("readings", List.of(Map.of("name", "FAKE")));
+                form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            }
+
+            String page = PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ');
+
+            assertThat(page).containsOnlyOnce("FAKE Some measurements are not shown.");
+            if (failed) assertThat(page).containsOnlyOnce(WORDS).doesNotContain("lbs");
+            else assertThat(page).containsOnlyOnce("WT: This reading is in lbs. This box is in kg.").doesNotContain(WORDS);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"requires: ['list'], sheets: [{id: 'a', marks: []}]",
                 "checks: [{refuseWhen: {gt: [{countRows: [{result: 'list'}]}, 3]}, message: 'FAKE limit'}], sheets: [{id: 'a', marks: []}]",
@@ -1388,7 +1475,7 @@ class PdfReportRendererUnitTest {
             }
         }
 
-        /** The label was finished with the size of the page behind it, so half of its watermark and its number were cut off. */
+        /** The label was finished with the size of the page behind it, so half of its warning and its number were cut off. */
         @Test
         void shouldFinishEveryPage_withItsOwnSize() throws Exception {
             var form = report("shows: 'current', sheets: [{id: 'a', size: [288, 432], marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 300}]}]");
@@ -1399,7 +1486,7 @@ class PdfReportRendererUnitTest {
                 assertThat(run.y()).isBetween(0f, 432f);
             });
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().contains("Page 1 of 2")).singleElement().satisfies(run -> assertThat(run.x() + run.width()).isLessThan(288f));
-            // The watermark begins left of the middle and below it, because it rises.
+            // The words for unsaved answers begin left of the middle at both edges.
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().startsWith("U")).isNotEmpty().first().satisfies(run -> {
                 assertThat(run.x()).isLessThan(144f);
                 assertThat(run.y()).isLessThan(216f);
@@ -1474,6 +1561,32 @@ class PdfReportRendererUnitTest {
             byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {item: 'name'}, x: 200, y: 740, width: 390, height: 60, anchor: 'bottom'}]}]", Map.of());
             assertThat(warnings(pdf, 1)).hasSize(2);
             assertThat(PrintedPdf.boldWords(pdf)).filteredOn(word -> word.y() < 48).hasSize(2).allSatisfy(word -> assertThat(word.x() + word.width()).isLessThan(199));
+        }
+
+        /** A form without room at its foot can have the line with the number at the top. Both stood over each other there. */
+        @ParameterizedTest
+        @CsvSource({"0, 2", "260, 1"})
+        void shouldSayItBesideTheNumber_whereThePackageHasThatAtTheTop(int box, int times) throws Exception {
+            String mark = box == 0 ? "" : "{kind: 'text', value: {item: 'name'}, x: 0, y: 740, width: " + box + ", height: 60, anchor: 'bottom'}";
+            byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], foot: {x: 590, y: 790, align: 'right'}, marks: [" + mark + "]}]", Map.of());
+            assertThat(warnings(pdf, 1)).hasSize(times).allSatisfy(top -> assertThat(top).isLessThan(48));
+            var words = PrintedPdf.boldWords(pdf);
+            for (Run one : words) {
+                assertThat(words).filteredOn(other -> other != one).noneSatisfy(other -> {
+                    assertThat(other.x()).isLessThan(one.x() + one.width());
+                    assertThat(one.x()).isLessThan(other.x() + other.width());
+                    assertThat(Math.abs(other.y() - one.y())).isLessThan(5);
+                });
+            }
+        }
+
+        /** Many printers leave the edge of the paper white. */
+        @ParameterizedTest
+        @CsvSource({"14, 5", "17, 8", "25, 12"})
+        void shouldSayItInSmallerLetters_beforeItComesNearerToTheEdge(int free, int distance) throws Exception {
+            byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'box', x: 0, y: 700, width: 600, height: " + (100 - free) + ", fill: '#cccccc'}]}]", Map.of());
+            var words = PrintedPdf.boldWords(pdf).stream().filter(word -> word.y() < 48).toList();
+            assertThat(words).hasSize(2).allSatisfy(word -> assertThat(word.y() - .76f * word.size()).isBetween(distance - 1f, (float) free));
         }
 
         /** A paper without these words would be taken for the record. */

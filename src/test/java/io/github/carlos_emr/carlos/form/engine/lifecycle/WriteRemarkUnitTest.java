@@ -78,7 +78,7 @@ class WriteRemarkUnitTest {
 
     /** As the operation for measurements does it. */
     private void removed() {
-        file.behaviour = (context, _) -> new OperationResult(State.OK, List.of(), null,
+        file.behaviour = (context, _) -> OperationResult.ok(List.of(),
                 context.isEntered() ? List.of() : List.of(Remark.of("measurementRemoved", "FAKE pulse", "2026-03-10")));
     }
 
@@ -153,7 +153,7 @@ class WriteRemarkUnitTest {
 
     @Test
     void shouldTellAgain_whenACommandIsRepeated() throws FormRefusal {
-        file.behaviour = (_, _) -> new OperationResult(State.OK, List.of(Map.of("id", "7")), null, List.of(Remark.of("measurementRemoved", "FAKE pulse", "2026-03-10")));
+        file.behaviour = (_, _) -> OperationResult.ok(List.of(Map.of("id", "7")), List.of(Remark.of("measurementRemoved", "FAKE pulse", "2026-03-10")));
         String token = recorded();
         String receipt = UUID.randomUUID().toString();
 

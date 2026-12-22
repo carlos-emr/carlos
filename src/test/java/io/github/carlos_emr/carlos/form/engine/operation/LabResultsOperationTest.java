@@ -19,7 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -39,6 +41,8 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -91,7 +95,11 @@ class LabResultsOperationTest {
     private List<Map<String, Object>> read(Map<String, Object> input) throws Exception {
         var result = results.execute(fixture.reading(), input);
         assertThat(result.state()).isEqualTo(OperationResult.State.OK);
-        return result.rows();
+        return result.rows().stream().map(row -> {
+            Map<String, Object> words = new HashMap<>(row);
+            words.replaceAll((_, value) -> said(value));
+            return words;
+        }).toList();
     }
 
     private static List<String> column(List<Map<String, Object>> rows, String name) {
@@ -167,8 +175,8 @@ class LabResultsOperationTest {
     /** The same codes in a report and, as a code or as the word that a message handler stores, at a filed measurement. */
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {"F, final", "f, final", "Final, final", "U, final", "Changed to Final, final", "C, corrected", "Corrected, corrected", "Edited, corrected",
-            "P, none", "Preliminary, none", "I, none", "Pending, none", "R, none", "Entered - Not Verified, none", "S, none", "Partial, none", "X, none", "DNS, none", "D, none",
-            "W, none", "A, unknown", "N, unknown", "FAKE, unknown"})
+            "P, none", "Preliminary, none", "I, none", "Pending, none", "R, none", "Entered - Not Verified, none", "S, none", "Partial, none", "X, withdrawn", "DNS, withdrawn",
+            "D, withdrawn", "W, withdrawn", "A, unknown", "N, unknown", "FAKE, unknown"})
     void shouldNameStatus_andGiveNoValueForAnUnknownOne(String stored, String status) throws Exception {
         reported(withStatus(1, "2026-02-01T08:30", "2.4", stored));
         filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "olis_status", stored);
@@ -176,6 +184,10 @@ class LabResultsOperationTest {
             var rows = read(input).stream().filter(row -> input != INR || "reports".equals(row.get("origin"))).toList();
             if (status == null) {
                 assertThat(rows).isEmpty();
+            } else if (status.equals("withdrawn")) {
+                var word = Map.of("X", "not obtainable", "DNS", "not to be shown", "D", "deleted", "W", "wrong").get(stored);
+                assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsAllEntriesOf(Map.of("status", "withdrawn", "statusText", word, "issue", "withdrawn",
+                        "reason", "the laboratory marked it as \"" + word + '"')).containsKeys("date", "labId").doesNotContainKeys("value", "reported", "unit", "range", "abnormal"));
             } else if (status.equals("unknown")) {
                 assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsAllEntriesOf(Map.of("status", "unknown", "statusText", stored, "issue", "status"))
                         .doesNotContainKeys("value", "unit", "range", "abnormal"));
@@ -197,11 +209,85 @@ class LabResultsOperationTest {
     }
 
     @Test
-    void shouldAskToLookUp_whenACorrectionDiffersFromTheResult() throws Exception {
-        reported(withStatus(1, "2026-02-01T08:30", "2.4", "F"), withStatus(2, "2026-02-01T08:30", "4.2", "C"), withStatus(3, "2026-02-02T08:30", "2.4", "F"),
+    void shouldAskToLookUp_whenACorrectionOfAnotherTimeDiffersFromTheResult() throws Exception {
+        reported(withStatus(1, "2026-02-01T08:30", "2.4", "F"), withStatus(2, "2026-02-01T09:30", "4.2", "C"), withStatus(3, "2026-02-02T08:30", "2.4", "F"),
                 withStatus(4, "2026-02-02T08:30", "2.6", "P"));
         assertThat(column(read(INR), "issue")).containsExactly("several", "null");
         assertThat(column(read(INR), "value")).containsExactly("null", "2.4");
+    }
+
+    private static Reported from(int report, int id, String value, String status, boolean shared) {
+        return new Reported(Integer.toString(id), "INR", LocalDateTime.parse("2026-02-01T08:30"), value, "ratio", "0.9-1.1", "H", status, Integer.toString(report), shared);
+    }
+
+    /** The first result has the number 1 and arrived in report 500, the second one in report 501. {@code ResultVersionsTest} has more orders. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "final, then corrected|F 2.4 3|C 3.1 5|-, replaced|3.1|the laboratory has corrected it to \"3.1 ratio\"",
+            "corrected, then a late copy of the final one|C 3.1 5|F 2.4 3|-, replaced|3.1|the laboratory has corrected it to \"3.1 ratio\"",
+            "final, then wrong|F 2.4 3|W 2.4 5|withdrawn|-|the laboratory later marked it as \"wrong\"",
+            "wrong arrives before the final one|W 2.4 5|F 2.4 3|withdrawn|-|the laboratory later marked it as \"wrong\"",
+            "corrected on an unknown day|F 2.4 3|C 3.1 -|unclear, unclear|-|a report has \"3.1 ratio\" for the same time, marked as \"corrected\", and it is not clear which one counts"})
+    @DisplayName("COR-199: should let the last word of the laboratory count, and name the other result with its value")
+    void shouldFollowTheOrderOfTheReports_whenAResultIsCorrectedOrTakenBack(String name, String first, String second, String issues, String value, String reason) throws Exception {
+        var sent = new HashMap<String, LocalDateTime>();
+        var rows = new ArrayList<Reported>();
+        for (var written : List.of(first, second)) {
+            var parts = written.split(" ");
+            int report = 500 + rows.size();
+            if (!parts[2].equals("-")) sent.put(Integer.toString(report), LocalDateTime.of(2026, 2, Integer.parseInt(parts[2]), 9, 0));
+            rows.add(from(report, rows.size() + 1, parts[1], parts[0], false));
+        }
+        reported(rows.toArray(Reported[]::new));
+        when(reports.reports(Set.of("500", "501"))).thenReturn(sent);
+
+        var read = read(Map.of("codes", List.of("INR"), "origin", "reports"));
+
+        assertThat(read.stream().map(row -> (String) row.getOrDefault("issue", "-")).sorted().toList()).as(name).containsExactly(issues.split(", "));
+        assertThat(read.stream().map(row -> row.get("value")).filter(Objects::nonNull).findFirst().orElse(null)).as(name).isEqualTo(value);
+        assertThat(read).as(name).filteredOn(row -> row.containsKey("issue")).allSatisfy(row -> assertThat(row).containsKeys("reported", "reason", "labId", "date", "status").doesNotContainKeys("value", "unit", "range", "abnormal"));
+        assertThat(read).as(name).filteredOn(row -> "2.4".equals(row.get("reported"))).singleElement().satisfies(row -> assertThat(row).containsEntry("reason", reason));
+        var daily = read(Map.of("codes", List.of("INR"), "origin", "reports", "onePerDay", true));
+        assertThat(daily).as(name).singleElement().satisfies(row -> assertThat(row).returns(value, one -> one.get("value")));
+    }
+
+    @Test
+    @DisplayName("COR-199: should name a withdrawn result by itself where no other result of its time says so")
+    void shouldNameAWithdrawnResult_onlyWhereNoOtherDoes() throws Exception {
+        reported(withStatus(1, "2026-02-01T08:30", "2.4", "F"), withStatus(2, "2026-02-01T09:30", "2.4", "W"), withStatus(3, "2026-02-02T08:30", "2.4", "F"),
+                withStatus(4, "2026-02-02T08:30", "2.4", "X"), withStatus(5, "2026-02-03T08:30", "2.4", "P"), withStatus(6, "2026-02-03T08:30", "2.4", "D"));
+        assertThat(read(Map.of("codes", List.of("INR")))).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"))
+                .containsExactly(tuple("1", "2.4", null), tuple("2", null, "withdrawn"), tuple("3", "2.4", null), tuple("6", null, "withdrawn"));
+        assertThat(read(INR)).as("one row for a day").extracting(row -> row.get("id"), row -> row.get("issue"))
+                .containsExactly(tuple("2", "withdrawn"), tuple("3", null), tuple("6", "withdrawn"));
+    }
+
+    @Test
+    @DisplayName("COR-199: should not repeat the value of a report that also belongs to somebody else")
+    void shouldNotRepeatAValue_ofAReportInAnotherChart() throws Exception {
+        reported(from(500, 1, "2.4", "F", false), from(501, 2, "3.1", "C", true));
+        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
+
+        var read = read(Map.of("codes", List.of("INR"), "origin", "reports"));
+
+        assertThat(read).noneMatch(row -> row.containsKey("value") || row.containsValue("3.1")).extracting(row -> row.get("issue")).containsExactly("replaced", "unverified");
+        assertThat(read.getFirst()).containsEntry("reason", "the laboratory has corrected it").containsEntry("reported", "2.4");
+    }
+
+    @Test
+    @DisplayName("COR-199: should follow the messages from which measurements were filed")
+    void shouldFollowTheOrderOfTheMessages_forFiledResults() throws Exception {
+        filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "olis_status", "F");
+        filed(2, "FAKE-HbA1c", "0.09", "lab_no", "89", "olis_status", "C");
+        when(reports.messages(Set.of("88", "89"))).thenReturn(Map.of("88", LocalDateTime.of(2026, 2, 3, 9, 0), "89", LocalDateTime.of(2026, 2, 5, 9, 0)));
+
+        assertThat(read(Map.of("codes", List.of("FAKE-HbA1c"), "origin", "measurements"))).extracting(row -> row.get("value"), row -> row.get("issue"), row -> row.get("reported"))
+                .containsExactly(tuple(null, "replaced", "0.07"), tuple("0.09", null, null));
+    }
+
+    @Test
+    void shouldAskForTheReason_whereAPackageShowsWhatWasReported() {
+        assertThat(results.explained(Map.of())).isEqualTo(Map.of("reported", "reason"));
     }
 
     @Test

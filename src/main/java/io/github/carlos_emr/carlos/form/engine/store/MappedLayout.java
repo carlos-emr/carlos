@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.FixedColumn;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Moment;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
@@ -127,6 +128,27 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         return new Scope(table, Resolver.column(table, record.id()), Resolver.column(table, record.patient()), Resolver.match(table, record.match()));
     }
 
+    /** @param granted relation {@code record} of the source */
+    static void requireGranted(Storage.RecordColumns columns, Relation granted, String source) throws StorageMismatch {
+        requireGranted(columns.id().equals(granted.id()) && columns.patient().equals(granted.patient()), source, "record");
+    }
+
+    /** @param granted relation of this role, null when the source has none */
+    static void requireGranted(Child child, Relation granted, String source, String role) throws StorageMismatch {
+        requireGranted(granted != null && child.owner().equals(granted.owner()) && Objects.equals(child.patient(), granted.patient())
+                && child.match().entrySet().containsAll(granted.match().entrySet()), source, role);
+    }
+
+    private static void requireGranted(boolean granted, String source, String role) throws StorageMismatch {
+        if (!granted) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + source + " does not grant relation " + role + " as mapped");
+    }
+
+    /** New records of a mapped form are rows of the source. Those of a continued form need a source that gets no rows any more. */
+    static void requireWritable(Storage storage, Write write, String source) throws StorageMismatch {
+        if (storage.backend() == Storage.Backend.MAPPED && write != Write.APPEND) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + source + " does not accept new records");
+        if (storage.backend() == Storage.Backend.CONTINUED && write != Write.FROZEN) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + source + " is not frozen");
+    }
+
     static MappedLayout resolve(FormPlan plan, HistorySource source, LiveTableLoader tables) throws StorageMismatch {
         return new Resolver(plan, source, tables).resolve();
     }
@@ -181,7 +203,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             tables.load(source.relations().values().stream().map(Relation::table).toList());
             var columns = storage.record();
             Relation granted = source.relations().get("record");
-            require(columns.id().equals(granted.id()) && columns.patient().equals(granted.patient()), "record");
+            requireGranted(columns, granted, source.key());
             LiveTable table = table(granted.table());
             Scope record = scope(table, granted);
             if (!record.owner().automatic()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + columns.id() + " does not number its rows");
@@ -277,8 +299,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         private void resolveChild(String role, Child child) throws StorageMismatch {
             Relation granted = source.relations().get(role);
             if (granted == null && child.optional()) return;
-            require(granted != null && child.owner().equals(granted.owner()) && Objects.equals(child.patient(), granted.patient())
-                    && child.match().entrySet().containsAll(granted.match().entrySet()), role);
+            requireGranted(child, granted, source.key(), role);
             if (child.optional() && tables.find(granted.table()).isEmpty()) {
                 lost.add(role);
                 return;
@@ -380,10 +401,6 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             names.addAll(granted.match().keySet());
             for (String name : new String[] {granted.created(), granted.edited(), granted.author()}) if (name != null) names.add(name);
             return names;
-        }
-
-        private void require(boolean granted, String role) throws StorageMismatch {
-            if (!granted) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + source.key() + " does not grant relation " + role + " as mapped");
         }
 
         private LiveTable table(String name) throws StorageMismatch {

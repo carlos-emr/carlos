@@ -67,7 +67,23 @@ abstract class ClinicalOperation implements FormOperation {
 
     /** What the rows of a read do not say about the chart. */
     List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
-        return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD))) ? List.of() : List.of(OperationResult.Remark.of("withheld"));
+        return isComplete(rows) ? List.of() : List.of(OperationResult.Remark.of("withheld"));
+    }
+
+    private static boolean isComplete(List<Map<String, Object>> rows) {
+        return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD)));
+    }
+
+    /** What a plot says instead of {@link #unshown} when it is drawn without the withheld entries, see {@link OperationResult#incomplete}. Null when nobody draws them. */
+    OperationResult.Remark withheld() {
+        return null;
+    }
+
+    /** The chart has entries, and the user may see none of them. */
+    private static final class NoneReadable extends SecurityException {
+        private NoneReadable() {
+            super("missing required sec object (_eChart)");
+        }
     }
 
     @Override
@@ -85,7 +101,9 @@ abstract class ClinicalOperation implements FormOperation {
         try {
             var values = new Input(input);
             var rows = run(context, values);
-            return OperationResult.ok(rows, unshown(context, values, rows));
+            return new OperationResult(OperationResult.State.OK, rows, null, unshown(context, values, rows), isComplete(rows) ? null : withheld());
+        } catch (NoneReadable _) {
+            return new OperationResult(OperationResult.State.DENIED, List.of(), null, withheld());
         } catch (SecurityException | AccessDeniedException _) {
             return denied();
         } catch (RuntimeException failure) {
@@ -98,7 +116,7 @@ abstract class ClinicalOperation implements FormOperation {
 
     /** Rows of which others can be withheld. When the user may read none of them the answer is a refusal, because no rows would say that the chart has none. */
     static List<Map<String, Object>> readable(List<Row> readable, boolean othersWithheld) {
-        if (readable.isEmpty() && othersWithheld) throw new SecurityException("missing required sec object (_eChart)");
+        if (readable.isEmpty() && othersWithheld) throw new NoneReadable();
         return readable.stream().map(row -> row.put(WITHHELD, othersWithheld ? true : null).map()).toList();
     }
 

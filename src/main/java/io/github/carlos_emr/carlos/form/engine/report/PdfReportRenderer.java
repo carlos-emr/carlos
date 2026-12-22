@@ -102,11 +102,11 @@ public class PdfReportRenderer implements ReportRenderer {
         boolean unsaved = isUnsaved(values, source, chosen, elsewhere, request.unsaved(), report.showsUnsaved() ? request.suggested() : Set.of());
         if (unsaved && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
         var printed = new PrintedAnswers(plan, request.answers(), Contradictions.remarks(values, request));
-        var watermarks = new ArrayList<String>();
-        if (unsaved) watermarks.add(values.word("unsaved"));
-        if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
+        var warnings = new ArrayList<String>();
+        if (unsaved) warnings.add(values.word("unsaved"));
+        if (source.flag("sampleMark", false)) warnings.add(values.word("sample"));
         String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
-        try (var paper = new Paper(values, values.message(report.title()), watermarks, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
+        try (var paper = new Paper(values, values.message(report.title()), warnings, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen, request);
             finish(values, printed, paper, continuation, source, elsewhere, request);
@@ -146,13 +146,13 @@ public class PdfReportRenderer implements ReportRenderer {
             if (holds != Holds.YES) continue;
             nothing = false;
             if (sheet.has("marks")) {
-                new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
+                new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context());
             } else if (sheet.has("body")) {
                 var document = new DocumentSheet(values, printed, artwork, documents);
                 append(paper, sheet.text("id", ""), document.render(sheet), document.pages(), AnswerTables.whose(values, source));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
-                    new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).plot(plot, values.context());
+                    new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).drawPlot(plot, values.context());
                 }
             } else {
                 var tables = new AnswerTables(values, printed, paper);

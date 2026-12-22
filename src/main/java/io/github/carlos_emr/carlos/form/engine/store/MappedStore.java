@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
-import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
@@ -73,7 +72,7 @@ class MappedStore implements FormBackend {
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
         var layout = layout(plan);
-        if (layout.source().write() != Write.APPEND) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + layout.source().key() + " does not accept new records");
+        MappedLayout.requireWritable(plan.storage(), layout.source().write(), layout.source().key());
         for (LiveTable table : layout.tables()) {
             if (!table.transactional()) throw new StorageMismatch(Reason.ENGINE, "Relation " + table.name() + " cannot take part in a transaction");
         }

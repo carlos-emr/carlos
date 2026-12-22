@@ -211,6 +211,9 @@ public class ReportService {
         var reasons = new HashMap<String, String>();
         for (Behaviour.OperationUse use : plan.behaviour().operations().values()) {
             OperationResult result = context.known().results().get(use.name());
+            // Rows that were read can lack some as well. A plot says so, because nobody sees that a point is missing.
+            boolean isTold = result != null && result.message() != null && (result.state() == OperationResult.State.OK || result.incomplete() != null);
+            if (isTold) reasons.put(ReportRequest.unshown(use.name()), result.message());
             if (result == null ? use.onOpen() : result.state() == OperationResult.State.OK) continue;
             String reason = result == null || result.message() == null ? messages.engine(context.known().language(), "operation.failed") : result.message();
             reasons.put(use.name(), reason);

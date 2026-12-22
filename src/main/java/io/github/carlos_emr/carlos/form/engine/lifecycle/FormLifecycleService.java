@@ -204,7 +204,7 @@ public class FormLifecycleService implements FormLifecycle {
         boolean isOk = result.state() == OperationResult.State.OK;
         if (!isOk && AnswerValues.same(now.asked().get(name), answered.input())) return now;
         var results = new HashMap<>(now.results());
-        results.put(name, isOk ? result : new OperationResult(result.state(), List.of(), result.message()));
+        results.put(name, isOk ? result : new OperationResult(result.state(), List.of(), result.message(), result.incomplete()));
         var asked = new HashMap<>(now.asked());
         asked.put(name, answered.input());
         return now.with(results, asked);

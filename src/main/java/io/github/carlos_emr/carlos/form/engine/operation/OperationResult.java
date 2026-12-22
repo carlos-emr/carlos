@@ -30,15 +30,20 @@ import java.util.stream.Stream;
  * @param message what the clinician reads, in the language of the form. An operation leaves it null, because it does not know
  *                that language: the lifecycle makes it of the remarks
  * @param remarks what the rows of a read do not say about the chart, or what a write did otherwise than the form says
+ * @param incomplete what a chart that is drawn from the rows says instead, when the user may not see all entries. Otherwise null
  */
-public record OperationResult(State state, List<Map<String, Object>> rows, String message, List<Remark> remarks) {
+public record OperationResult(State state, List<Map<String, Object>> rows, String message, List<Remark> remarks, Remark incomplete) {
     public OperationResult {
         rows = List.copyOf(rows);
         remarks = List.copyOf(remarks);
     }
 
     public OperationResult(State state, List<Map<String, Object>> rows, String message) {
-        this(state, rows, message, List.of());
+        this(state, rows, message, List.of(), null);
+    }
+
+    public OperationResult(State state, List<Map<String, Object>> rows, String message, Remark incomplete) {
+        this(state, rows, message, List.of(), incomplete);
     }
 
     /**
@@ -61,6 +66,11 @@ public record OperationResult(State state, List<Map<String, Object>> rows, Strin
 
         public static Remark of(String key, Object... arguments) {
             return new Remark(key, Stream.of(arguments).map(Remark::argument).toList());
+        }
+
+        /** A text of the chart or a word of a list, in the quotation marks of the language. */
+        static Remark quoted(Object text) {
+            return Remark.of("quoted", text);
         }
 
         private static Object argument(Object given) {
@@ -88,8 +98,8 @@ public record OperationResult(State state, List<Map<String, Object>> rows, Strin
         return ok(rows, List.of());
     }
 
-    static OperationResult ok(List<Map<String, Object>> rows, List<Remark> remarks) {
-        return new OperationResult(State.OK, rows, null, remarks);
+    public static OperationResult ok(List<Map<String, Object>> rows, List<Remark> remarks) {
+        return new OperationResult(State.OK, rows, null, remarks, null);
     }
 
     @Override

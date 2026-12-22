@@ -29,7 +29,7 @@ import unittest
 from pathlib import Path
 
 from defusedxml.common import DefusedXmlException
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_boxes
@@ -199,12 +199,20 @@ class Conversions(Folder):
             convert_reports.main(profile, self.root / 'out')
 
 
-def ruled(file, scale=4):
-    """A page of 200 by 100 points: upright lines at 50, 90 and 150 down to 40, and one at 120 that is only the frame of a small box at 10."""
+def ruled(file, scale=4, words=(), rows=(), sides=()):
+    """A page of 200 by 100 points: upright lines at 50, 90 and 150 down to 40, and one at 120 that is only the frame of a small box at 10.
+    words: (text, x, y) of letters that the art only draws, which begin at x on the base line y. rows: heights of ruled lines from 10 to 180.
+    sides: places of upright lines from 20 to the end of the page."""
     image = Image.new('RGB', (200 * scale, 100 * scale), 'white')
     draw = ImageDraw.Draw(image)
     for x, bottom in ((50, 40), (90, 40), (150, 40), (120, 13)):
         draw.line([(x * scale, 0), (x * scale, bottom * scale)], fill='black', width=2)
+    for text, x, y in words:
+        draw.text((x * scale, y * scale), text, fill='black', anchor='ls', font=ImageFont.truetype('DejaVuSans.ttf', 6 * scale))
+    for y in rows:
+        draw.line([(10 * scale, y * scale), (180 * scale, y * scale)], fill='black', width=2)
+    for x in sides:
+        draw.line([(x * scale, 20 * scale), (x * scale, 100 * scale)], fill='black', width=2)
     image.save(file)
 
 
@@ -225,12 +233,49 @@ class Columns(Folder):
     def test_a_text_on_a_line_belongs_to_the_column_behind_it(self):
         self.assertEqual([51, 89], self.column(49.5, 30, 8))
         self.assertEqual([1, 49], [max(at, 1) for at in self.column(47, 30, 8)])
+        self.assertEqual([51, 89], self.column(89.5, 30, 8, 'right'), 'and one that ends on a line to the column before it')
+        self.assertEqual([51, 89], self.column(91, 30, 8, 'right'))
 
     def test_lines_and_white_boxes_of_the_report_are_part_of_the_paper(self):
         paper = self.paper()
         paper.draw([{'kind': 'box', 'x': 80, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff'}, {'kind': 'line', 'x': 60, 'y': 0, 'x2': 60, 'y2': 40},
                     {'kind': 'box', 'x': 140, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff', 'when': {'item': 'some'}}])
         self.assertEqual([61, 149], [round(at) for at in paper.column(70, 30, 8)])
+
+    def test_letters_that_the_art_only_draws_end_a_column(self):
+        art = self.root / 'page.png'
+        ruled(art, words=[('cm', 74, 30), ('Name', 60, 24.5), ('Next', 60, 38)])
+        paper = Paper(art, 1, 200, 100)
+        self.assertEqual([51, 74], [round(at) for at in paper.column(54, 30, 8)], 'a word above and one below may touch the text')
+        self.assertEqual([51, 89], [round(at) for at in paper.column(54, 30, 8, drawn=False)])
+        self.assertEqual([83, 89], [round(at) for at in paper.column(86, 30, 8)])
+        self.assertEqual([51, 89], [round(at) for at in paper.column(75, 30, 8)], 'a text on a word is not beside it')
+        self.assertEqual([74, 83], [round(at) for at in paper.under(75, 30, 8)])
+        paper.draw([{'kind': 'box', 'x': 72, 'y': 20, 'width': 14, 'height': 12, 'fill': '#ffffff'}])
+        self.assertEqual([51, 89], [round(at) for at in paper.column(54, 30, 8)], 'the report hides the word')
+
+    def test_what_is_ruled_is_no_letter(self):
+        art = self.root / 'page.png'
+        ruled(art, rows=[28], words=[('.' * 20, 52, 28)])
+        self.assertEqual([], [at for at in Paper(art, 1, 200, 100).drawn(30, 8)])
+
+    def test_a_column_ends_at_the_frame_of_the_form(self):
+        art = self.root / 'page.png'
+        ruled(art, rows=[50, 60, 70])
+        paper = Paper(art, 1, 200, 100)
+        self.assertEqual([11, 180], [round(at) for at in paper.column(100, 59, 8)])
+        self.assertEqual([0, 200], [round(at) for at in paper.column(100, 90, 8)], 'below the form')
+        self.assertEqual([0, 200], [round(at) for at in paper.column(185, 90, 8)], 'beside it')
+        self.assertEqual([0, 180], [round(at) for at in paper.column(5, 59, 8)], 'the art shows only a part of the frame')
+        ruled(art, rows=[50, 60])
+        self.assertEqual([0, 200], [round(at) for at in Paper(art, 1, 200, 100).column(100, 59, 8)], 'two lines are no frame')
+
+    def test_an_upright_line_beside_the_ruled_ones_is_the_frame(self):
+        art = self.root / 'page.png'
+        ruled(art, rows=[50, 60, 70, 95], sides=[5, 190])
+        paper = Paper(art, 1, 200, 100)
+        self.assertEqual([5, 190], [round(at) for at in paper.frame()[::2]])
+        self.assertEqual([6, 189], [round(at) for at in paper.column(8, 90, 8)], 'the text may begin before the ruled lines')
 
     def test_a_cell_holds_the_lines_around_its_middle(self):
         folder = self.convert('name = left, 60, 30, 0, BaseFont.HELVETICA, 8', rules=[{'match': 'name', 'cell': {'left': 51, 'top': 20, 'right': 89, 'bottom': 38, 'leading': 8, 'align': 'center'}}])
@@ -259,6 +304,11 @@ class Columns(Folder):
         self.assertEqual([(51.2, 37)], self.width(area.format(42)), '0.7 behind the line, which ends at 50.5: it is the left one of the box')
         self.assertEqual([(6, 43)], self.width(area.format(6)), 'the greater part is in front of the line')
 
+    def test_a_box_moves_with_its_text(self):
+        for layout in 'name : left, 52, 20, 0, BaseFont.HELVETICA, 8, _, 88, 30, 8\n', 'name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n':
+            moved, there = (self.convert(layout, rules=rules)[0] for rules in ([{'match': 'name', 'dy': 2}], []))
+            self.assertEqual({**there, 'y': there['y'] + 2}, moved)
+
     def test_another_text_counts_only_in_the_same_column(self):
         two = 'name : {}, 70, 30, 0, BaseFont.HELVETICA, 8\nspare_1 : {}, {}, 30, 0, BaseFont.HELVETICA, 8\n'
         self.assertEqual([(70, 38), (100, 49)], self.width(two.format('center', 'left', 100)), 'a line stands between them')
@@ -275,13 +325,13 @@ class Boxes(Folder):
     QUESTIONS = [{'id': 'weight', 'type': 'string', 'text': 'Baby 1: birth weight'}, {'id': 'kind', 'type': 'string', 'text': 'Kind'}, {'id': 'seen', 'type': 'date', 'text': 'Seen'},
                  {'id': 'choice', 'type': 'choice', 'text': 'Choice', 'options': [{'code': 'L', 'display': 'FAKE long words'}]}, {'id': 'other', 'type': 'string', 'text': 'Remark'}]
 
-    def result(self, mark, *arguments, captions=(), **files):
-        ruled(self.root / 'page.png')
+    def result(self, mark, *arguments, captions=(), art=None, report=None, **files):
+        ruled(self.root / 'page.png', **(art or {}))
         self.file('form.json', {'pages': [{'items': self.QUESTIONS}]})
         for name, content in files.items():
             self.file(f'{name}.json', content)
         mark = {'kind': 'text', 'x': 52, 'y': 30, 'width': 20, 'minSize': 5.5, **mark}
-        self.file('reports.json', {'reports': {'print': {'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark, *captions]}]}}})
+        self.file('reports.json', {'reports': {'print': {**(report or {}), 'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark, *captions]}]}}})
         with contextlib.redirect_stdout(io.StringIO()) as out:
             fine = check_boxes.main([*arguments, str(self.root)])
         return fine, out.getvalue()
@@ -311,6 +361,34 @@ class Boxes(Folder):
         self.assertFalse(fine)
         self.assertIn('reaches 22.', words)
         self.assertIn('reaches', self.result({'value': {'item': 'weight'}, 'x': 80, 'width': 24, 'align': 'center'})[1])
+
+    def test_every_line_of_a_box_is_compared_with_the_paper(self):
+        for place in {'y': 16, 'height': 20, 'leading': 9}, {'y': 26, 'height': 30, 'leading': 9, 'anchor': 'middle'}, {'y': 30}, {'y': 34, 'height': 12, 'anchor': 'bottom'}:
+            self.assertIn('column     print/one other', self.result({'value': {'item': 'other'}, 'width': 60, **place})[1], place)
+        self.assertIn('column     print/one other', self.result({'value': {'item': 'other'}, 'width': 60, 'y': 70}, report={'origin': 'bottom'})[1])
+
+    def test_letters_that_the_art_only_draws_are_reported(self):
+        box, art = {'value': {'item': 'other'}, 'width': 30}, {'words': [('cm', 74, 30)]}
+        fine, words = self.result(box, art=art)
+        self.assertFalse(fine)
+        self.assertRegex(words, r'ink        print/one other at 52,30 width 30 reaches 8\.\d pt over drawn letters or the frame; the paper is free from 51\.\d to 73\.\d')
+        self.assertNotIn('column', words)
+        self.assertTrue(self.result({**box, 'width': 21}, art=art)[0])
+        self.assertIn('ink', self.result({**box, 'y': 21, 'height': 20, 'leading': 9}, art=art)[1], 'under the second line of the box')
+        reasons = self.file('reasons.txt', {self.root.resolve().name: {'column': {'other': 'FAKE reason'}}})
+        self.assertIn('ink', self.result(box, '--reasons', str(reasons), art=art)[1], 'a reason for a line is none for a word')
+
+    def test_a_text_that_begins_on_something_printed_is_reported(self):
+        box = {'value': {'item': 'other'}, 'width': 12}
+        self.assertRegex(self.result({**box, 'x': 76}, art={'words': [('cm', 74, 30)]})[1], r'ink +print/one other at 76,30 width 12 stands on printed letters from 74\.\d to 82\.\d')
+        self.assertIn('begins on the ruled line at 50.0', self.result({**box, 'x': 49.5})[1])
+        self.assertIn('ends on the ruled line at 90.0', self.result({**box, 'x': 90.5, 'align': 'right'})[1])
+        self.assertTrue(self.result({**box, 'x': 51})[0])
+
+    def test_a_box_that_leaves_the_frame_is_reported(self):
+        box = {'value': {'item': 'other'}, 'x': 150, 'y': 59}
+        self.assertIn('ink        print/one other at 150,59 width 34 reaches', self.result({**box, 'width': 34}, art={'rows': [50, 60, 70]})[1])
+        self.assertTrue(self.result({**box, 'width': 29}, art={'rows': [50, 60, 70]})[0])
 
     def test_an_answer_that_covers_a_caption_of_the_package_is_reported(self):
         box = {'value': {'item': 'weight'}, 'x': 56, 'width': 20}

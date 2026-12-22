@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
@@ -220,6 +221,43 @@ class RecordOperationsTest {
             assertThat(rows).containsExactly(Map.of("id", "fakeGrowth/7", "author", "102", "origin", "carlos", "created", LocalDate.of(2026, 1, 8), "edited", LocalDate.of(2026, 1, 9),
                     "answer.weight", "8.4"));
             verify(backend, times(1)).read(any(), anyInt(), any());
+        }
+
+        /** The history of a clinic that restricts the relation. */
+        @Test
+        void shouldRefuse_onlyWhenARestrictedRelationHoldsRecordsOfThePatient() throws Exception {
+            var site = new FakeForms();
+            site.describe("fakeGrowth", new HistorySource.Access(List.of("_fakeExtra"), Set.of(), false), HistorySource.Listing.LISTED);
+            site.install("fake-growth", "fakeGrowth", FakeForms.FREE, FakeForms.entry("fake-growth", "FAKE growth", true, 1));
+            var restricted = new FormEarlierOperation(fixture.security, site.history(), catalog, List.of(backend));
+            Map<String, Object> input = Map.of("form", "fakeGrowth", "fields", List.of("weight"));
+            assertThat(restricted.execute(fixture.reading(), input)).isEqualTo(OperationResult.ok(List.of()));
+
+            site.row(OperationFixture.PATIENT, "fakeGrowth", 7, "2026-01-02", "102", null);
+            var time = LocalDateTime.of(2026, 1, 2, 9, 0);
+            when(backend.read(plan, OperationFixture.PATIENT, new RecordRef("fakeGrowth", 7))).thenReturn(Optional.of(new StoredRecord(new RecordRef("fakeGrowth", 7),
+                    OperationFixture.PATIENT, "102", time, time, null, "carlos", values("weight", "8.4"), List.of(), "f", false, false, null)));
+            assertThat(restricted.execute(fixture.reading(), input)).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null, OperationResult.Remark.of("measurementsWithheld")));
+            verify(backend, never()).read(any(), anyInt(), any());
+
+            site.grants.add("_fakeExtra:r");
+            var readable = restricted.execute(fixture.reading(), input);
+            assertThat(readable.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("answer.weight", "8.4").doesNotContainKey("withheld"));
+            assertThat(readable.incomplete()).isNull();
+            assertThat(readable.remarks()).isEmpty();
+        }
+
+        @Test
+        void shouldGiveTheOthers_whenOnlySomeAreWithheld() throws Exception {
+            saved(7, OperationFixture.PATIENT, values("weight", "8.4"));
+            when(history.withheld(any(), eq(OperationFixture.PATIENT), eq("fakeGrowth"))).thenReturn(Set.of(31));
+
+            var some = earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight")));
+
+            assertThat(some.state()).isEqualTo(OperationResult.State.OK);
+            assertThat(some.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("answer.weight", "8.4").containsEntry("withheld", true));
+            assertThat(some.remarks()).containsExactly(OperationResult.Remark.of("withheld"));
+            assertThat(some.incomplete()).isEqualTo(OperationResult.Remark.of("measurementsWithheld"));
         }
 
         @Test
