@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
+import java.awt.Color;
 import java.text.Bidi;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,7 @@ final class MarkSheet {
     private static final float REFERENCE_SIZE = 7;
     /** Greatest width of text without a box that is not written level. */
     private static final float UNLIMITED = 10_000;
+    private static final Color PAPER = Color.WHITE;
 
     private final ReportValues values;
     private final PrintedAnswers printed;
@@ -105,7 +107,7 @@ final class MarkSheet {
                     canvas.lineTo(mark.number("x2", 0) * scaleX, y(mark.number("y2", 0) + shift));
                     canvas.stroke();
                 });
-                case "box" -> box(mark, x, y);
+                case "box" -> box(mark, row, x, y);
                 case "plot" -> plot(mark.text("plot", ""), scope);
                 case "rows" -> rows(mark, scope, shift);
                 default -> throw new IllegalStateException("reports.json " + mark.pointer() + " has an unknown kind");
@@ -248,8 +250,8 @@ final class MarkSheet {
         canvas.restoreState();
     }
 
-    /** x and y are the corner nearest to the origin. */
-    private void box(Located mark, float x, float y) {
+    /** x and y are the corner nearest to the origin. A box that is filled in under a condition is a mark like any other. */
+    private void box(Located mark, Row row, float x, float y) {
         float wide = mark.number("width", 0) * scaleX;
         float high = mark.number("height", 0) * scaleY;
         float bottom = fromTop ? y - high : y;
@@ -264,6 +266,8 @@ final class MarkSheet {
             canvas.rectangle(x, bottom, wide, high);
             canvas.stroke();
         });
+        boolean visible = mark.has("fill") && !PAPER.equals(ReportFont.colour(mark.text("fill", ""))) && x + wide > 0 && x < width && bottom + high > 0 && bottom < height;
+        if (visible && mark.has("when")) printed.tick(mark, values.expression(mark.at("when")), row);
     }
 
     void plot(String id, EvaluationContext scope) {

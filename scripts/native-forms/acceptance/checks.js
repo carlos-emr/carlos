@@ -1,0 +1,144 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+/**
+ * Comparisons of what a page showed with what the database holds. Every function is pure and returns findings
+ * {check, control|column, kind, expected, actual}; an empty list is the only success.
+ */
+const ON = new Set(['1', 'on', 'true', 'checked', "checked='checked'", 'x', 'yes']);
+const OFF = new Set(['', '0', 'off', 'false', 'no']);
+const NUMERIC = /^(tinyint|smallint|mediumint|int|bigint|decimal|float|double)\b/;
+const TEMPORAL = /^(date|datetime|timestamp)\b/;
+/** Columns that a new revision must change by itself. */
+const REVISION_COLUMNS = /^(id|formedited|field_edited)$/i;
+
+const lines = text => text.replace(/\r\n?/g, '\n');
+
+/** yyyy-mm-dd of a typed or stored date, or null without a year of four digits. With the year last, the format says which part is the month. */
+function isoDate(text, format) {
+    const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,4})(?:[ T][\d:.]+)?$/.exec((text || '').trim());
+    if (!parts) return null;
+    const [, a, b, c] = parts;
+    if ((a.length === 4) === (c.length === 4)) return null;
+    const [y, m, d] = a.length === 4 ? [a, b, c] : /^%m/.test(format || '') ? [c, a, b] : [c, b, a];
+    return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
+}
+
+/** How a stored value differs from the answer that was on the screen, or null if it is the same answer. */
+function difference(control, shown, type, stored) {
+    const empty = stored === null || stored === '';
+    if (control.type === 'checkbox') {
+        const text = empty ? '' : String(stored).toLowerCase();
+        const ticked = !empty && (ON.has(text) || stored === control.value) && !OFF.has(text);
+        if (ticked === shown) return empty || ticked || OFF.has(text) ? null : 'unknown-code';
+        return shown ? 'lost' : 'appeared';
+    }
+    if (shown === null || shown === '') return empty ? null : Number(stored) === 0 ? 'blank-became-zero' : 'appeared';
+    if (empty) return Number(shown) === 0 ? 'zero-became-blank' : 'lost';
+    if (TEMPORAL.test(type)) return isoDate(shown, control.dateFormat) === isoDate(stored) && isoDate(stored) ? null : 'changed';
+    if (NUMERIC.test(type) && shown.trim() !== '' && Number(shown) === Number(stored)) return null;
+    const want = lines(shown), got = lines(stored);
+    if (want === got) return null;
+    return want.startsWith(got) ? 'truncated' : 'changed';
+}
+
+/** Where the answers of a control name are kept: a column of the form's row or a row of its child relations. */
+function storedValue(control, record) {
+    const name = record.aliases && record.aliases[control] || control;
+    if (name in record.columns) return {type: record.columns[name], value: record.row[name]};
+    for (const child of record.children || []) {
+        if (name in child.values) return {type: child.type, value: child.values[name]};
+    }
+    return record.children && record.children.length ? {type: record.children[0].type, value: null, child: true} : null;
+}
+
+/** Every answer on the screen at the moment of saving is in the saved record, under its own name, and nothing else is. */
+function checkStored(controls, shown, record) {
+    const findings = [], first = new Map();
+    for (const control of controls) {
+        if (control.type === 'hidden' || !(control.key in shown) || control.disabled) continue;
+        const value = shown[control.key], place = storedValue(control.name, record);
+        if (first.has(control.name)) {
+            if (first.get(control.name) !== value) findings.push({check: 'stored', control: control.key, kind: 'shadowed', expected: value, actual: first.get(control.name)});
+            continue;
+        }
+        first.set(control.name, value);
+        if (!place) {
+            if (value !== null && value !== '' && value !== false) findings.push({check: 'stored', control: control.key, kind: 'no-column', expected: value, actual: null});
+            continue;
+        }
+        const kind = difference(control, value, place.type, place.value);
+        if (kind) findings.push({check: 'stored', control: control.key, kind, expected: value, actual: place.value});
+    }
+    // A tick that is missing in its own column and present in another one is the same mistake seen twice.
+    const lost = findings.filter(f => f.kind === 'lost' && f.expected === true), appeared = findings.filter(f => f.kind === 'appeared' && f.expected === false);
+    if (lost.length && lost.length === appeared.length) {
+        lost.forEach((finding, i) => { finding.kind = 'swapped'; finding.column = appeared[i].control; appeared[i].kind = 'swapped'; appeared[i].column = finding.control; });
+    }
+    return findings;
+}
+
+/** The reopened page shows the answers that were on the screen when it was saved. */
+function checkShown(check, controls, before, after) {
+    const findings = [], notes = [];
+    for (const control of controls) {
+        if (control.type === 'hidden' || !(control.key in before)) continue;
+        const want = before[control.key], got = after[control.key];
+        if (want === got || typeof want === 'string' && typeof got === 'string' && lines(want) === lines(got)) continue;
+        const finding = {check, control: control.key, expected: want, actual: got === undefined ? null : got};
+        if (got === undefined) findings.push({...finding, kind: 'control-missing'});
+        else if (isoDate(want, control.dateFormat) && isoDate(want, control.dateFormat) === isoDate(got, control.dateFormat)) notes.push({...finding, kind: 'date-format'});
+        else findings.push({...finding, kind: want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed'});
+    }
+    return {findings, notes};
+}
+
+const flat = record => ({...record.row, ...Object.fromEntries((record.children || []).flatMap(c => Object.entries(c.values).map(([k, v]) => [`${c.table}.${k}`, v])))});
+
+/** Two revisions hold the same values. With only, just those columns are compared, for example the ones that were not posted. */
+function checkSame(check, older, newer, only = () => true) {
+    const a = flat(older), b = flat(newer), findings = [];
+    for (const column of new Set([...Object.keys(a), ...Object.keys(b)])) {
+        if (REVISION_COLUMNS.test(column) || !only(column)) continue;
+        const want = column in a ? a[column] : undefined, got = column in b ? b[column] : undefined;
+        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : 'changed', expected: want ?? null, actual: got ?? null});
+    }
+    return findings;
+}
+
+/** Same answers for the same inputs in two programs. Names that only one program has are findings of their own. */
+function checkPrograms(a, b) {
+    const findings = [];
+    const compare = (check, left, right, ignore = () => false) => {
+        for (const name of new Set([...Object.keys(left || {}), ...Object.keys(right || {})])) {
+            if (ignore(name)) continue;
+            const x = left?.[name], y = right?.[name];
+            if (x === undefined || y === undefined) findings.push({check, control: name, kind: x === undefined ? 'only-second' : 'only-first', expected: x ?? null, actual: y ?? null});
+            else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) findings.push({check, control: name, kind: 'different', expected: x, actual: y});
+        }
+    };
+    compare('shown-at-save', a.shown, b.shown);
+    compare('row', a.record && flat(a.record), b.record && flat(b.record), name => REVISION_COLUMNS.test(name) || name === 'demographic_no');
+    compare('reopened', a.reopened, b.reopened);
+    return findings;
+}
+
+module.exports = {REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkPrograms};

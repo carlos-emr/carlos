@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import java.math.BigInteger;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,7 +35,7 @@ import java.util.Map;
 record LiveTable(String name, boolean transactional, Map<String, Column> columns) {
 
     LiveTable {
-        columns = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(columns));
+        columns = Collections.unmodifiableMap(new LinkedHashMap<>(columns));
     }
 
     enum Kind { TEXT, BINARY, INTEGER, DECIMAL, FLOAT, DATE, DATETIME, TIME, OTHER }

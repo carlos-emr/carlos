@@ -77,8 +77,7 @@ public class PdfReportRenderer implements ReportRenderer {
             var paper = new Paper(values, values.message(report.title()), watermarks);
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen);
-            all.removeAll(chosen);
-            finish(values, printed, paper, continuation, source, elsewhere(values, all), request.undisplayed());
+            finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request.undisplayed());
             return paper.finish(edited(values));
         } catch (Paper.TooLong error) {
             throw new ReportRefused(values.word("tooLong", Paper.MAX_PAGES), List.of());
@@ -164,10 +163,15 @@ public class PdfReportRenderer implements ReportRenderer {
         tables.entries(values.word("undisplayed"), undisplayed.stream().map(line -> new Continuation.Entry("", "", line)).toList());
     }
 
-    /** Questions that have their place on a sheet that was not asked for. */
-    private static Set<String> elsewhere(ReportValues values, List<Located> sheets) {
+    /** Questions that have their place on a sheet that was not asked for, or that belong to such sheets only. */
+    private static Set<String> elsewhere(ReportValues values, Located source, List<Located> chosen) {
         var items = new HashSet<String>();
-        for (Located sheet : sheets) {
+        var ids = chosen.stream().map(sheet -> sheet.text("id", "")).toList();
+        for (Located entry : source.at("unplaced").items()) {
+            if (entry.has("sheets") && entry.at("sheets").items().stream().noneMatch(sheet -> ids.contains(sheet.node().asText()))) items.add(entry.text("item", ""));
+        }
+        for (Located sheet : source.at("sheets").items()) {
+            if (ids.contains(sheet.text("id", ""))) continue;
             if (!sheet.has("marks") && !sheet.has("body")) items.addAll(values.plan().questions().keySet());
             // "item" names a question as a field, as a list beside a mark and inside an expression.
             sheet.node().findValues("item").forEach(found -> {

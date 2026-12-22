@@ -1,0 +1,127 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+/** Compares the evidence of two programs without running either, and puts their pictures side by side. */
+const fs = require('node:fs');
+const path = require('node:path');
+const checks = require('./checks');
+const outputs = require('./outputs');
+const evidence = require('./evidence');
+const {applyIntended} = require('./worklist');
+
+const LISTED = 40;   // positions of a report that are listed one by one; the total is always given
+const load = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
+const titleOf = (e, what) => `${e.build && e.build.name || e.program} - ${e.region} - ${e.label} - ${what}`;
+
+/** Two builds of the same product are only comparable under the same settings, except for one that is itself being tested. */
+function settingsUnderTest(a, b) {
+    if (!a?.settings || !b?.settings || a.build?.product !== b.build?.product) return [];
+    return [...new Set([...Object.keys(a.settings), ...Object.keys(b.settings)])].filter(name => a.settings[name] !== b.settings[name]);
+}
+
+/** Findings of two inventories: controls, types, options and starting values that differ. */
+function compareInventories(a, b) {
+    const findings = [];
+    for (const page of new Set([...Object.keys(a.pages), ...Object.keys(b.pages)])) {
+        const [left, right] = [a, b].map(e => new Map(((e.pages[page] || {}).controls || []).filter(c => c.type !== 'hidden').map(c => [c.key, c])));
+        for (const key of new Set([...left.keys(), ...right.keys()])) {
+            const x = left.get(key), y = right.get(key), add = (kind, expected, actual) => findings.push({check: 'controls', page, control: key, kind, expected, actual});
+            if (!x || !y) { add(x ? 'only-first' : 'only-second', x ? x.type : null, y ? y.type : null); continue; }
+            if (x.type !== y.type) add('type', x.type, y.type);
+            if (x.options && y.options && JSON.stringify(x.options.map(o => o.value)) !== JSON.stringify(y.options.map(o => o.value))) add('options', x.options.map(o => o.value), y.options.map(o => o.value));
+            if ((x.maxLength || null) !== (y.maxLength || null)) add('length', x.maxLength || null, y.maxLength || null);
+            const [was, is] = [a, b].map(e => e.pages[page].defaults[key]);
+            if (was !== is) add('default', was ?? null, is ?? null);
+        }
+    }
+    return findings;
+}
+
+function comparePrints(a, b, folders) {
+    const findings = [], prints = [];
+    const list = e => new Map((e.prints || []).map(p => [`${p.page} ${p.button} ${(e.prints || []).filter(q => q.page === p.page && q.button === p.button).indexOf(p)}`, p]));
+    const [left, right] = [list(a), list(b)];
+    for (const key of new Set([...left.keys(), ...right.keys()])) {
+        const x = left.get(key), y = right.get(key), add = (kind, expected, actual) => findings.push({check: 'print', page: (x || y).page, control: (x || y).button, kind, expected, actual});
+        if (!x || !y) { add(x ? 'only-first' : 'only-second', x ? x.kind : null, y ? y.kind : null); continue; }
+        if (!x.wordFile || !y.wordFile) { if (x.kind !== y.kind) add('kind', x.kind, y.kind); continue; }
+        prints.push([x, y]);
+        if (x.pageCount !== y.pageCount) add('pages', x.pageCount, y.pageCount);
+        const [p, q] = [x, y].map((e, i) => ({words: load(path.join(folders[i], e.wordFile))}));
+        const words = outputs.compareWords(p, q);
+        for (const kind of ['missing', 'extra', 'moved']) {
+            if (words[kind].length) add(`words-${kind}`, `${p.words.length} words`, {count: words[kind].length, words: words[kind].slice(0, LISTED)});
+        }
+    }
+    return {findings, prints};
+}
+
+/** Writes one comparison per scenario and returns them. The first program is the reference of the second. */
+function compare(root, workflow, region, variant, first, second, {harness, allowed = [], log = console.log}) {
+    const folders = [first, second].map(p => evidence.folderOf(root, workflow, region, variant, p)), pair = `${first}-vs-${second}`;
+    const target = evidence.folderOf(root, workflow, region, variant, pair), results = [];
+    const names = new Set(folders.flatMap(f => fs.existsSync(f) ? fs.readdirSync(f).filter(n => n.endsWith('.json') && !n.endsWith('.words.json')) : []));
+    fs.mkdirSync(target, {recursive: true});
+    for (const name of [...names].sort()) {
+        const started = new Date().toISOString(), scenario = name.slice(0, -5), [a, b] = folders.map(f => load(path.join(f, name))), files = [];
+        let result;
+        const absent = [[first, a], [second, b]].find(([, e]) => e && e.status === 'absent');
+        const unusable = [[first, a], [second, b]].find(([, e]) => !e || e.status === 'blocked' && !Object.values(e.pages || {}).some(p => p.reopened || p.controls && p.controls.length));
+        const settings = [a, b].map(e => e && e.settings), under = settingsUnderTest(a, b);
+        if (absent) result = {status: 'absent', reason: `${absent[0]} has no counterpart: ${absent[1].reason}`, findings: []};
+        else if (unusable) result = {status: 'blocked', reason: `${unusable[0]}: ${unusable[1] ? unusable[1].reason : 'no evidence'}`, findings: []};
+        else if (under.length && !under.every(name => allowed.includes(name))) result = {status: 'blocked', reason: `the installations differ in ${under.join(', ')}`, findings: []};
+        else {
+            let findings, compared = 0;
+            if (scenario === 'inventory') { findings = compareInventories(a, b); compared = Object.values(a.pages).flatMap(p => p.controls).length; }
+            else {
+                findings = [];
+                for (const page of new Set([...Object.keys(a.pages), ...Object.keys(b.pages)])) {
+                    const [x, y] = [a, b].map(e => ({shown: e.pages[page]?.shown, reopened: e.pages[page]?.reopened}));
+                    findings.push(...checks.checkPrograms(x, y).map(f => ({...f, page})));
+                    compared += Object.keys(x.shown || x.reopened || {}).length;
+                }
+                if (a.record && b.record) { findings.push(...checks.checkPrograms({record: a.record}, {record: b.record})); compared += Object.keys(a.record.row).length; }
+                if (a.status === 'blocked' || b.status === 'blocked') findings.push({check: 'saved', control: scenario, kind: 'blocked', expected: a.reason || a.status, actual: b.reason || b.status});
+            }
+            const reports = comparePrints(a, b, folders);
+            findings.push(...reports.findings);
+            const screens = [a, b].map(e => (e.files || []).map(f => f.path).filter(f => f.endsWith('.png') && !f.includes('-print-')));
+            const views = [];
+            const picture = (image, other, what) => {
+                const at = path.join(target, `${image.replace(/\.png$/, '')}-side-by-side.png`);
+                views.push({what, ...outputs.sideBySide([{title: titleOf(a, what), image: path.join(folders[0], image)}, {title: titleOf(b, what), image: path.join(folders[1], other)}], at), file: path.basename(at)});
+                files.push(at);
+            };
+            for (const image of screens[0]) if (screens[1].includes(image)) picture(image, image, image.replace(/\.png$/, ''));
+            for (const [x, y] of reports.prints) x.images.forEach((image, i) => { if (y.images[i]) picture(image, y.images[i], `print "${x.button}" page ${i + 1}`); });
+            result = {findings, compared, pictures: views};
+        }
+        const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second]});
+        const record = evidence.write(root, workflow, {kind: 'comparison', workflow: workflow.id, label: workflow.label, wave: workflow.wave, region, variant, program: pair, scenario,
+            builds: [a, b].map(e => e && e.build), settings, settingsUnderTest: under, started, harness, ...result, status: result.status || evidence.statusOf(findings, result.compared > 0), findings, finished: new Date().toISOString()}, files);
+        log(`${record.status.padEnd(7)} ${evidence.caseKey(record)}${record.reason ? ' - ' + record.reason : ''} ${Object.entries(Object.groupBy(findings, f => `${f.check}/${f.kind}`)).map(([k, v]) => `${k} ${v.length}`).join(', ')}`);
+        results.push(record);
+    }
+    return results;
+}
+
+module.exports = {compare, settingsUnderTest, compareInventories, comparePrints};

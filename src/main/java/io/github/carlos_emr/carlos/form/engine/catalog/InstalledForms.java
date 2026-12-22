@@ -45,7 +45,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -108,35 +107,50 @@ public class InstalledForms implements FormCatalog {
         return Path.of(system != null ? system : CarlosProperties.getInstance().getProperty(ROOT_PROPERTY, DEFAULT_ROOT)).toAbsolutePath().normalize();
     }
 
-    /** What all methods answer from. {@code fault} is why a newer state of the disk is not in use. */
-    private record Loaded(Generation generation, Map<String, FormPlan> active, Map<String, Installation> byManifest, Map<String, FormPlan> byAlias,
-                          Map<String, Set<FormPlan>> byTitle, Map<String, List<Route>> routes, List<HandlerProblem> refusedSources, HandlerProblem fault) {
+    /**
+     * What all methods answer from.
+     *
+     * @param current every sound active package, also one that cannot start new records because of a conflict
+     * @param fault why a newer state of the disk is not in use
+     */
+    private record Loaded(Generation generation, Map<String, FormPlan> active, List<FormPlan> current, Map<String, Installation> byManifest,
+                          Map<String, Set<FormPlan>> bySource, Map<String, Set<FormPlan>> byAlias,
+                          Map<String, Set<FormPlan>> byTitle, Map<String, List<Route>> routes,
+                          List<HandlerProblem> refusedSources, HandlerProblem fault) {
 
         static Loaded of(Generation generation, List<HandlerProblem> refusedSources) {
             var active = new LinkedHashMap<String, FormPlan>();
+            var current = new ArrayList<FormPlan>();
             var byManifest = new HashMap<String, Installation>();
-            var byAlias = new HashMap<String, FormPlan>();
+            var bySource = new HashMap<String, Set<FormPlan>>();
+            var byAlias = new HashMap<String, Set<FormPlan>>();
             var byTitle = new HashMap<String, Set<FormPlan>>();
             var routes = new HashMap<String, List<Route>>();
             for (var installation : generation.installations()) {
-                byManifest.put(installation.manifest(), installation);
+                // A release that is also listed as revoked stays revoked.
+                byManifest.merge(installation.manifest(), installation, (one, other) -> one.state().equals("revoked") ? one : other);
                 if (!installation.isActive() || installation.plan() == null) continue;
                 var plan = installation.plan();
                 var registration = plan.registration();
-                active.put(plan.id(), plan);
-                registration.aliasNames().forEach(name -> byAlias.put(name, plan));
-                registration.aliasClasses().forEach(name -> byAlias.put(name, plan));
-                var titles = new HashSet<>(registration.names().values());
-                titles.add(plan.title());
-                registration.entries().forEach(entry -> titles.add(entry.label()));
-                titles.forEach(title -> byTitle.computeIfAbsent(title, _ -> Collections.newSetFromMap(new IdentityHashMap<>())).add(plan));
+                if (installation.canStart()) active.put(plan.id(), plan);
+                current.add(plan);
+                Generation.claimedSources(plan).forEach(source -> add(bySource, source, plan));
+                registration.aliasNames().forEach(name -> add(byAlias, name, plan));
+                registration.aliasClasses().forEach(name -> add(byAlias, name, plan));
+                registration.names().values().forEach(title -> add(byTitle, title, plan));
+                registration.entries().forEach(entry -> add(byTitle, entry.label(), plan));
+                add(byTitle, plan.title(), plan);
                 for (var alias : registration.aliasPaths()) routes.computeIfAbsent(alias.path(), _ -> new ArrayList<>()).add(new Route(plan, alias));
             }
-            return new Loaded(generation, Collections.unmodifiableMap(active), byManifest, byAlias, byTitle, routes, refusedSources, null);
+            return new Loaded(generation, Collections.unmodifiableMap(active), current, byManifest, bySource, byAlias, byTitle, routes, refusedSources, null);
+        }
+
+        private static void add(Map<String, Set<FormPlan>> plans, String name, FormPlan plan) {
+            plans.computeIfAbsent(name, _ -> Collections.newSetFromMap(new IdentityHashMap<>())).add(plan);
         }
 
         Loaded with(HandlerProblem newFault) {
-            return new Loaded(generation, active, byManifest, byAlias, byTitle, routes, refusedSources, newFault);
+            return new Loaded(generation, active, current, byManifest, bySource, byAlias, byTitle, routes, refusedSources, newFault);
         }
 
         /** Faults that are known without compiling the releases for earlier records. */
@@ -251,6 +265,16 @@ public class InstalledForms implements FormCatalog {
     }
 
     @Override
+    public Optional<FormPlan> current(String formId) {
+        return only(loaded().current.stream().filter(plan -> plan.id().equals(formId)).toList());
+    }
+
+    @Override
+    public Optional<FormPlan> reader(String source) {
+        return only(loaded().bySource.getOrDefault(source, Set.of()));
+    }
+
+    @Override
     public Optional<FormPlan> release(String manifest) {
         return Optional.ofNullable(loaded().byManifest.get(manifest)).map(Installation::plan);
     }
@@ -316,10 +340,12 @@ public class InstalledForms implements FormCatalog {
     @Override
     public Optional<FormPlan> byName(String name) {
         var now = loaded();
-        var plan = now.byAlias.get(name);
-        if (plan != null) return Optional.of(plan);
-        Collection<FormPlan> titled = now.byTitle.getOrDefault(name, Set.of());
-        return titled.size() == 1 ? Optional.of(titled.iterator().next()) : Optional.empty();
+        // A contested name leads nowhere, and never to a form that only has the same title.
+        return only(now.byAlias.containsKey(name) ? now.byAlias.get(name) : now.byTitle.getOrDefault(name, Set.of()));
+    }
+
+    private static Optional<FormPlan> only(Collection<FormPlan> plans) {
+        return plans.size() == 1 ? Optional.of(plans.iterator().next()) : Optional.empty();
     }
 
     @Override
@@ -328,7 +354,7 @@ public class InstalledForms implements FormCatalog {
         var written = now.byManifest.get(manifest);
         if (written != null && written.isActive()) return Optional.ofNullable(written.plan());
         return now.generation.installations().stream()
-                .filter(line -> line.isActive() && line.texts("opens").contains(manifest) && (written == null || written.formId().equals(line.formId())))
+                .filter(line -> line.canStart() && line.texts("opens").contains(manifest) && (written == null || written.formId().equals(line.formId())))
                 .map(Installation::plan).filter(Objects::nonNull).findFirst();
     }
 

@@ -50,7 +50,7 @@ public final class StoreRefusal extends RuntimeException {
     }
 
     /** Why an answer does not fit. */
-    public enum Reason { TOO_LONG, WRONG_TYPE, NOT_AN_OPTION, OUT_OF_RANGE, UNSUPPORTED_CHARACTER, CANNOT_BE_EMPTY, NOT_AVAILABLE }
+    public enum Reason { TOO_LONG, WRONG_TYPE, NOT_AN_OPTION, OUT_OF_RANGE, UNSUPPORTED_CHARACTER, NOT_AVAILABLE }
 
     /** @param rowKey row of a repeating group, null otherwise */
     public record Item(String linkId, String rowKey, Reason reason) { }
