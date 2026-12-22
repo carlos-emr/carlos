@@ -59,6 +59,7 @@ class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
     private Date visitDate;
     private Appointment noStatus;
     private Appointment toDo;
+    private Appointment cancelled;
 
     @BeforeEach
     void setUp() {
@@ -66,7 +67,7 @@ class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
         visitDate = java.sql.Date.valueOf(visitDay);
         noStatus = persist("09:00:00", null);
         toDo = persist("10:00:00", "t");
-        persist("11:00:00", "C");
+        cancelled = persist("11:00:00", "C");
     }
 
     @Test
@@ -77,8 +78,8 @@ class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
         assertThat(oscarAppointmentDao.getAppointmentHistory(PATIENT)).extracting(Appointment::getId)
                 .containsExactly(toDo.getId(), noStatus.getId());
         // The paged list shows cancelled visits too, and leaves out only the deleted one.
-        assertThat(oscarAppointmentDao.getAppointmentHistory(PATIENT, 0, 10)).hasSize(3)
-                .extracting(Appointment::getId).contains(toDo.getId(), noStatus.getId());
+        assertThat(oscarAppointmentDao.getAppointmentHistory(PATIENT, 0, 10)).extracting(Appointment::getId)
+                .containsExactlyInAnyOrder(toDo.getId(), noStatus.getId(), cancelled.getId());
     }
 
     @Test
@@ -176,14 +177,14 @@ class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
                         + "provider_type,status,lastUpdateDate)"
                         + " VALUES (:provider,'FAKE','Sheet','','','doctor','1',CURRENT_TIMESTAMP)")
                 .setParameter("provider", PROVIDER).executeUpdate();
-        persist("12:00:00", "B");
+        Appointment billed = persist("12:00:00", "B");
         persistCancelledAndDeleted();
         String day = visitDay.toString();
 
         // The day sheet prints billed visits and leaves out only cancelled and deleted ones.
         assertThat(oscarAppointmentDao.findDaySheet(day, day, "00:00:00", "24:00:00", PROVIDER, false, "start_time"))
-                .hasSize(3).extracting(AppointmentDaySheetRow::appointmentNo)
-                .contains(noStatus.getId(), toDo.getId());
+                .extracting(AppointmentDaySheetRow::appointmentNo)
+                .containsExactlyInAnyOrder(noStatus.getId(), toDo.getId(), billed.getId());
         assertThat(oscarAppointmentDao.findBillingOnNewReportUnbilledRows(PROVIDER, day, day))
                 .extracting(BillingOnNewReportUnbilledRow::appointmentNo)
                 .containsExactly(String.valueOf(noStatus.getId()), String.valueOf(toDo.getId()));
