@@ -19,16 +19,16 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.one;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.values;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.Edit;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.FakeOperation;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class UnavailableCalculationUnitTest {
     private static final String FORM = "fake-dose";
-    private final MemorySite site = new MemorySite();
+    private final FakeClinic site = new FakeClinic();
     private FakeOperation weight;
     private FormPlan plan;
 

@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
 import io.github.carlos_emr.carlos.form.engine.store.DraftStore;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.Revision;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
@@ -69,8 +70,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -79,10 +82,10 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * A clinic in memory with FAKE patients: the real services of the lifecycle in front of stores that take part in a
- * transaction, so that a rollback is visible.
+ * A clinic with FAKE patients: the real services of the lifecycle in front of the stores of a database, or of stores in
+ * memory that take part in a transaction, so that a rollback is visible.
  */
-final class MemorySite {
+final class FakeClinic {
     static final int PATIENT = FakeForms.CHART;
     static final int OTHER_PATIENT = 8;
 
@@ -107,6 +110,10 @@ final class MemorySite {
             return copy;
         }
     }
+
+    /** @param state everything that a refused request must leave as it was */
+    record Stores(List<FormBackend> backends, RecordDirectory directory, FormLedger ledger, DraftStore drafts, DeliveryStore deliveries,
+                  PlatformTransactionManager transactions, Supplier<Object> state) { }
 
     private static final class MovableClock extends Clock {
         private Instant now = Instant.parse("2026-03-10T15:00:00Z");
@@ -170,25 +177,33 @@ final class MemorySite {
     RuntimeException failAfterAppend;
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
+    /** Patient whose forms {@link #open} opens. */
+    int patient = PATIENT;
     final FormLifecycle lifecycle;
+    private final Stores stores;
 
-    MemorySite() {
+    FakeClinic() {
+        this(null);
+    }
+
+    /** @param given null for stores in memory */
+    FakeClinic(Stores given) {
+        stores = given == null ? new Stores(List.of(new Backend()), forms, new Ledger(), new Drafts(), new Deliveries(), new Transactions(), this::memory) : given;
         when(forms.security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenAnswer(call ->
                 forms.grants.contains(call.getArgument(1) + ":" + call.getArgument(2)) && !forms.locked.contains(call.<Integer>getArgument(3)));
         when(forms.security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
                 forms.grants.contains(call.getArgument(1) + ":" + call.getArgument(2)) && !forms.locked.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(forms.security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(call -> !forms.locked.contains(call.<Integer>getArgument(1)));
-        var transactions = new Transactions();
         var messages = new MessageComposer();
-        var backend = new Backend();
         var evaluator = new PlanEvaluator(messages);
-        var records = new RecordLoader(forms, new FormAvailability(forms, List.of(backend)), forms.access(), forms.history(), forms, List.of(backend), forms.security, messages);
+        var availability = new FormAvailability(forms, stores.backends());
+        var records = new RecordLoader(forms, availability, forms.access(), forms.history(availability, stores.directory()), stores.directory(), stores.backends(), forms.security, messages);
         var runner = new OperationRunner(new Catalogue(), forms.security, messages);
-        var drafts = proxy(transactions, new DraftService(new Drafts(), records, messages, clock));
+        var drafts = proxy(new DraftService(stores.drafts(), records, messages, clock));
         var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, messages, clock);
         var edits = new EditResolver(evaluator, messages);
-        var saves = proxy(transactions, new SaveService(records, edits, evaluator, runner, new Ledger(), new Drafts(), new Deliveries(), messages, clock));
-        var invocations = proxy(transactions, new InvocationService(records, runner, new Ledger(), new Deliveries(), messages));
+        var saves = proxy(new SaveService(records, edits, evaluator, runner, stores.ledger(), stores.drafts(), stores.deliveries(), messages, clock));
+        var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages));
         var reports = new ReportService(opener, records, edits, evaluator, request -> {
             printed.add(request);
             return "%PDF-FAKE".getBytes(StandardCharsets.US_ASCII);
@@ -198,10 +213,10 @@ final class MemorySite {
 
     /** The same kind of proxy that the application makes for {@code @Transactional}. */
     @SuppressWarnings("unchecked")
-    private static <T> T proxy(Transactions transactions, T service) {
+    private <T> T proxy(T service) {
         var factory = new ProxyFactory(service);
         factory.setProxyTargetClass(true);
-        factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        factory.addAdvice(new TransactionInterceptor(stores.transactions(), new AnnotationTransactionAttributeSource()));
         return (T) factory.getProxy();
     }
 
@@ -228,7 +243,7 @@ final class MemorySite {
     // What a clinician does
 
     OpenedForm open(String form, String record) throws FormRefusal {
-        return lifecycle.open(user, session, new OpenRequest(form, PATIENT, record, null, null, null, null, Map.of(), false));
+        return lifecycle.open(user, session, new OpenRequest(form, patient, record, null, null, null, null, Map.of(), false));
     }
 
     static Edit edit(String token) {
@@ -241,19 +256,18 @@ final class MemorySite {
 
     /** The refusal of a save that must not succeed, together with proof that nothing was written. */
     FormRefusal refused(Edit edit) {
-        Tables before = tables.copy();
+        Object before = stores.state().get();
         try {
             save(edit);
         } catch (FormRefusal refusal) {
-            if (!unchangedSince(before)) throw new AssertionError("A refused save has written something");
+            if (!before.equals(stores.state().get())) throw new AssertionError("A refused save has written something");
             return refusal;
         }
         throw new AssertionError("The save was not refused");
     }
 
-    private boolean unchangedSince(Tables before) {
-        return tables.records.equals(before.records) && tables.receipts.equals(before.receipts) && tables.chart.equals(before.chart)
-                && tables.deliveries.equals(before.deliveries) && tables.drafts.equals(before.drafts);
+    private Object memory() {
+        return List.of(Map.copyOf(tables.records), List.copyOf(tables.receipts), List.copyOf(tables.chart), List.copyOf(tables.deliveries), Map.copyOf(tables.drafts));
     }
 
     List<StoredRecord> records() {
@@ -359,7 +373,7 @@ final class MemorySite {
 
     // Stores
 
-    private static void requireTransaction() {
+    static void requireTransaction() {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("No transaction");
     }
 
@@ -603,6 +617,10 @@ final class MemorySite {
         });
         operations.put(id, operation);
         return operation;
+    }
+
+    OperationCatalogue catalogue() {
+        return new Catalogue();
     }
 
     static FormOperation.Port port(ValueType type, boolean required) {

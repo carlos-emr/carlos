@@ -19,17 +19,17 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.port;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.row;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.port;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.Edit;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.FakeOperation;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
@@ -52,7 +52,7 @@ import org.junit.jupiter.api.Test;
 class ChartWritesUnitTest {
     private static final String FORM = "fake-writes";
     private static final FormOperation.Privilege WRITE = new FormOperation.Privilege("_fakeMeasure", "w");
-    private final MemorySite site = new MemorySite();
+    private final FakeClinic site = new FakeClinic();
     private FakeOperation measure;
     private FakeOperation task;
 
@@ -136,7 +136,7 @@ class ChartWritesUnitTest {
         // The host's operation for another system writes its own entry under the receipt of the save.
         var deliveries = site.deliveries();
         task.behaviour = (context, _) -> {
-            site.deliveries().add(new DeliveryStore.Delivery(UUID.fromString(context.receipt()), "reminder", "fake.task@1", MemorySite.PATIENT, 11, "101",
+            site.deliveries().add(new DeliveryStore.Delivery(UUID.fromString(context.receipt()), "reminder", "fake.task@1", FakeClinic.PATIENT, 11, "101",
                     context.record(), DeliveryStore.State.PENDING, "0", "{}", null));
             return OperationResult.ok(List.of());
         };
@@ -196,13 +196,13 @@ class ChartWritesUnitTest {
     // Printing
 
     private byte[] print(String record, String token, AnswerPatch patch, String report, String selection) throws FormRefusal {
-        return site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, MemorySite.PATIENT, record, null, token, patch, report, selection));
+        return site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, record, null, token, patch, report, selection));
     }
 
     @Test
     void shouldPrintUnsavedAnswers_whenTheReportAllowsIt() throws FormRefusal {
         String token = site.open(FORM, "new").token();
-        AnswerPatch patch = new AnswerPatch(MemorySite.values("pulse", "72"), Map.of());
+        AnswerPatch patch = new AnswerPatch(FakeClinic.values("pulse", "72"), Map.of());
 
         assertThat(print(null, token, patch, "current", "first")).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
 
@@ -211,7 +211,7 @@ class ChartWritesUnitTest {
         assertThat(printed.answers().values()).containsEntry("pulse", Answer.of("72"));
         assertThat(site.records()).isEmpty();
         assertThatThrownBy(() -> print(null, token, patch, "stored", null)).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.REPORT));
-        assertThatThrownBy(() -> print(null, token, new AnswerPatch(MemorySite.values("pulse", "400"), Map.of()), "current", null))
+        assertThatThrownBy(() -> print(null, token, new AnswerPatch(FakeClinic.values("pulse", "400"), Map.of()), "current", null))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.issues()).extracting(Issue::message).containsExactly("FAKE pulse cannot be printed"));
         assertThatThrownBy(() -> print(null, token, patch, "current", "unknown")).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
     }
@@ -233,10 +233,10 @@ class ChartWritesUnitTest {
         String token = site.save(start()).token();
 
         assertThatThrownBy(() -> site.lifecycle.report(site.user, site.session,
-                new ReportCommand(FORM, MemorySite.OTHER_PATIENT, null, null, token, null, "current", null)))
+                new ReportCommand(FORM, FakeClinic.OTHER_PATIENT, null, null, token, null, "current", null)))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND));
         assertThatThrownBy(() -> site.lifecycle.report(site.user, site.session,
-                new ReportCommand(FORM, MemorySite.OTHER_PATIENT, "1", null, null, null, "current", null)))
+                new ReportCommand(FORM, FakeClinic.OTHER_PATIENT, "1", null, null, null, "current", null)))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND));
     }
 }

@@ -19,13 +19,13 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.row;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.values;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -41,7 +41,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 class FormRulesUnitTest {
     private static final String FORM = "fake-rules";
-    private final MemorySite site = new MemorySite();
+    private final FakeClinic site = new FakeClinic();
     private FormPlan plan;
 
     @BeforeEach
