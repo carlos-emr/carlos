@@ -28,6 +28,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from defusedxml.common import DefusedXmlException
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -91,6 +92,20 @@ class Templates(unittest.TestCase):
         for source in ('$P{a}.trim()', 'new java.util.Date()', '$P{a} $P{b}', '$F{a}'):
             with self.subTest(source), self.assertRaises(Unreadable):
                 Expression.read(source)
+
+
+class TemplateFiles(Folder):
+    BODY = '<jasperReport><pageHeader height="20"><element kind="line" x="1" y="2" width="30" height="1">%s</element></pageHeader></jasperReport>'
+
+    def test_a_line_has_the_weight_of_its_pen(self):
+        for pen, weight in (('', 1), ('<pen lineStyle="Solid"/>', 1), ('<pen lineWidth="0.5"/>', 0.5)):
+            drawn, _ = legacy_layouts.template(self.file('a.jrxml', self.BODY % pen), 1)
+            self.assertEqual([{'kind': 'line', 'x': 1, 'y': 2, 'x2': 31, 'y2': 2, 'weight': weight}], drawn)
+
+    def test_a_document_type_is_refused(self):
+        path = self.file('a.jrxml', '<!DOCTYPE jasperReport [<!ENTITY a "FAKE">]>' + self.BODY % '')
+        with self.assertRaises(DefusedXmlException):
+            legacy_layouts.template(path, 1)
 
 
 class Conversions(Folder):
