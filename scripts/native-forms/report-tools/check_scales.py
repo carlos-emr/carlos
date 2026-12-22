@@ -26,15 +26,15 @@ Needs pdftoppm and pdftotext, and Pillow. The exit status is 1 when a scale does
 """
 import json
 import re
-import subprocess
 import sys
-import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-PIXELS = 4  # for each point of the art
-DARK, LINE = 130, .25  # a line is dark for a quarter of the chart
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from printed_columns import DARK, PIXELS, asset, picture  # noqa: E402
+
+LINE = .25  # a line is dark for a quarter of the chart
 NEAR = 1.5  # points between a printed line and the scale
 BESIDE = 3  # points between the middle of a printed number and its line
 SAME = 2.5  # points between numbers of one row or column
@@ -43,18 +43,8 @@ FEW, MOST = 3, 2 / 3  # numbers of a row that have to agree
 
 def art(folder, background):
     """The page as an image, and its numbers as (value, x, y) in parts of its width and height."""
-    file = folder / background['asset']
-    file = file if file.exists() else folder / 'media' / file.name
-    if file.suffix != '.pdf':
-        return Image.open(file).convert('RGB'), []
-    page = str(background.get('page', 1))
-    with tempfile.TemporaryDirectory() as made:
-        subprocess.run(['pdftoppm', '-r', str(72 * PIXELS), '-f', page, '-l', page, '-singlefile', '-png', str(file), f'{made}/page'], check=True)
-        image = Image.open(f'{made}/page.png').convert('RGB')
-    text = subprocess.run(['pdftotext', '-f', page, '-l', page, '-bbox', str(file), '-'], check=True, capture_output=True, text=True).stdout
-    width, height = (float(value) for value in re.search(r'<page width="([\d.]+)" height="([\d.]+)"', text).groups())
-    found = re.findall(r'<word xMin="([-\d.]+)" yMin="([-\d.]+)" xMax="([-\d.]+)" yMax="([-\d.]+)">(\d+(?:\.\d+)?)</word>', text)
-    return image, [(float(word), (float(left) + float(right)) / 2 / width, (float(top) + float(bottom)) / 2 / height) for left, top, right, bottom, word in found]
+    image, words = picture(asset(folder, background['asset']), background.get('page', 1))
+    return image, [(float(word), (left + right) / 2, (top + bottom) / 2) for word, left, top, right, bottom in words if re.fullmatch(r'\d+(\.\d+)?', word)]
 
 
 def place(axis, value):

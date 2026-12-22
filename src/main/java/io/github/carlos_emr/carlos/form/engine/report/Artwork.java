@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import com.github.benmanes.caffeine.cache.Cache;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -30,19 +29,17 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
-import javax.imageio.ImageIO;
 import org.openpdf.text.Image;
 import org.openpdf.text.Rectangle;
 import org.openpdf.text.pdf.PdfContentByte;
 import org.openpdf.text.pdf.PdfImportedPage;
 import org.openpdf.text.pdf.PdfReader;
 
-/** Page art of a package. Only media of the plan can be read, and only while they are the reviewed bytes. */
+/** Page art of a package. Only media of the plan can be read, and only while they are the reviewed bytes, whose size and kind the compiler has checked. */
 final class Artwork {
-    /** Greatest number of pixels that is decoded: a Letter page at 600 dpi. */
-    private static final long MAX_PIXELS = 34_000_000;
     private final Map<String, FormPlan.Asset> assets;
     private final Cache<Ink, PageInk> inks;
+    private final Paper paper;
     private final Map<String, byte[]> contents = new HashMap<>();
     private final Map<String, PdfReader> readers = new HashMap<>();
     private final Map<String, Image> images = new HashMap<>();
@@ -50,10 +47,14 @@ final class Artwork {
     /** What decides which places of a page the art prints on. */
     record Ink(String sha256, int page, float width, float height) { }
 
-    /** @param inks outlives this report, because looking at the art takes much longer than printing it */
-    Artwork(Map<String, FormPlan.Asset> assets, Cache<Ink, PageInk> inks) {
+    /**
+     * @param inks outlives this report, because looking at the art takes much longer than printing it
+     * @param paper owns every file that is opened as PDF
+     */
+    Artwork(Map<String, FormPlan.Asset> assets, Cache<Ink, PageInk> inks, Paper paper) {
         this.assets = assets;
         this.inks = inks;
+        this.paper = paper;
     }
 
     /** What the art prints at the lower edge of a page of this size. */
@@ -107,7 +108,7 @@ final class Artwork {
     }
 
     /** Fills a page of the given size. */
-    void draw(Located background, Paper paper, float width, float height) {
+    void draw(Located background, float width, float height) {
         String path = background.text("asset", "");
         PdfContentByte canvas = paper.canvas();
         if (!isPdf(path)) {
@@ -142,7 +143,7 @@ final class Artwork {
     private PdfReader reader(String path) {
         return readers.computeIfAbsent(path, key -> {
             try {
-                return new PdfReader(content(key));
+                return paper.reader(content(key));
             } catch (IOException error) {
                 throw new UncheckedIOException(key + " cannot be read as PDF", error);
             }
@@ -151,18 +152,8 @@ final class Artwork {
 
     private Image image(String path) {
         return images.computeIfAbsent(path, key -> {
-            byte[] bytes = content(key);
-            try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(bytes))) {
-                var decoders = ImageIO.getImageReaders(input);
-                if (!decoders.hasNext()) throw new IllegalStateException(key + " is not an image");
-                var decoder = decoders.next();
-                try {
-                    decoder.setInput(input, true, true);
-                    if ((long) decoder.getWidth(0) * decoder.getHeight(0) > MAX_PIXELS) throw new IllegalStateException(key + " has too many pixels");
-                } finally {
-                    decoder.dispose();
-                }
-                return Image.getInstance(bytes);
+            try {
+                return Image.getInstance(content(key));
             } catch (IOException error) {
                 throw new UncheckedIOException(key + " cannot be read as an image", error);
             }
