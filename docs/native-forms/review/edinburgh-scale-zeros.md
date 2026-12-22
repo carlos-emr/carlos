@@ -60,4 +60,4 @@ As long as you use the old forms, an open question cannot stay open. If a scale 
 the notes of the record.
 
 In the new forms, an open question stays open. An old 0 that the program may have stored will get a mark beside the question.
-The mark is decided, but not built yet (COR-134).
+The mark is built, but it is not in a delivered version yet (COR-134).
