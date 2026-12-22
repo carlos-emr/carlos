@@ -49,7 +49,6 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Logger;
-import org.openpdf.text.pdf.PdfReader;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -106,9 +105,8 @@ public class PdfReportRenderer implements ReportRenderer {
         var watermarks = new ArrayList<String>();
         if (request.unsaved()) watermarks.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
-        try {
-            String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
-            var paper = new Paper(values, values.message(report.title()), watermarks, confidential, LocalDate.now(clock.withZone(values.context().zone())));
+        String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
+        try (var paper = new Paper(values, values.message(report.title()), watermarks, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen, request);
             finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request);
@@ -137,7 +135,7 @@ public class PdfReportRenderer implements ReportRenderer {
 
     private void print(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source, List<Located> sheets,
                        ReportRequest request) throws ReportRefused {
-        var artwork = new Artwork(values.plan().assets(), inks);
+        var artwork = new Artwork(values.plan().assets(), inks, paper);
         boolean nothing = true;
         for (Located sheet : sheets) {
             Holds holds = values.holds(sheet, "when", values.context());
@@ -148,7 +146,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
             } else if (sheet.has("body")) {
                 var document = new DocumentSheet(values, printed, artwork);
-                append(paper, sheet.text("id", ""), document.render(documents, sheet));
+                append(paper, sheet.text("id", ""), document.render(documents, sheet), AnswerTables.whose(values, source));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
                     new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).plot(plot, values.context());
@@ -164,13 +162,15 @@ public class PdfReportRenderer implements ReportRenderer {
         if (nothing) throw new ReportRefused(values.word("nothing"), List.of());
     }
 
-    private static void append(Paper paper, String id, byte[] pdf) {
+    /** @param whose stands on every page after the first, which begins somewhere in the document */
+    private static void append(Paper paper, String id, byte[] pdf, String whose) {
         try {
             PageInk[] inks = PageInk.ofPages(pdf);
-            var reader = new PdfReader(pdf);
+            var reader = paper.reader(pdf);
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                 var size = reader.getPageSize(page);
                 paper.sheet(id, size.getWidth(), size.getHeight(), true, inks[page - 1], null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                if (page > 1) paper.head(whose);
             }
         } catch (IOException error) {
             throw new UncheckedIOException(error);

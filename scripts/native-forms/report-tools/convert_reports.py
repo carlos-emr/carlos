@@ -25,7 +25,8 @@ The profile names the layouts, the questions and every exception that the earlie
 questions   files with the questions of the form (form.json or questionnaire.json); extra: {"name": "type"} for other stored values
 reports     as in reports.json. A sheet has instead of its marks a "layout": {"format", "file", "page"?, "height"?}, and a "background" may name
             the file to copy under "from". Beside it "settings" and "rules" apply to that sheet, and those of the report to all of its sheets.
-settings    edge: greatest x of a line of text; line: {"within", "gap"}: text also ends before the next text on the same line; minSize, overflow;
+settings    edge: greatest x of a line of text; columns: true: a text has the printed column of the paper (see printed_columns.py), and less when another text
+            stands in the same column; line: {"within", "gap"}: which texts are on one line, and the space between two of them; minSize, overflow;
             offset: added to the number at the end of a name; page: number of the page of questions that the names of the sheet belong to: a question
             that another page has as well carries "_2" and so on behind its name
 rules       {"match": regular expression, ...}, later rules win: omit, id, right, left, width, minSize, overflow, dx, dy, box, single, value, when, code, item, symbol, font,
@@ -44,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from legacy_layouts import LINE, READERS, SYMBOLS, number, properties, read  # noqa: E402
 from pack import pretty  # noqa: E402
+from printed_columns import Paper  # noqa: E402
 import schema_check  # noqa: E402
 
 FONT = {'family': 'sans', 'bold': False, 'italic': False}
@@ -93,13 +95,19 @@ class Conversion:
             layout = sheet.pop('layout', None)
             own, extra = {**settings, **sheet.pop('settings', {})}, sheet.pop('marks', [])
             special = rules + sheet.pop('rules', [])
+            art = None
             if 'background' in sheet:
                 file = sheet['background'].pop('from', None)
                 if file:
-                    self.copies[sheet['background']['asset']] = self.folder / file
+                    self.copies[sheet['background']['asset']] = art = self.folder / file
             if layout:
                 drawn, stamps = READERS[layout['format']](self.folder / layout['file'], layout.get('height', layout.get('page', 1)))
                 drawn = [self.named(f'{name}/{sheet["id"]}', mark, own) for mark in drawn]
+                self.paper = None
+                if own.get('columns') and art:
+                    background, pixels = sheet['background'], source.get('unit') == 'px'
+                    self.paper = Paper(art, background.get('page', 1), *background.get('size', (None, None) if pixels else sheet['size']), sheet['size'][0] if pixels else None)
+                    self.paper.draw(drawn)
                 sheet['marks'] = drawn + extra + list(self.marks(f'{name}/{sheet["id"]}', stamps, own, special))
             elif extra:
                 sheet['marks'] = extra
@@ -224,8 +232,7 @@ class Conversion:
             mark.update(x=x + stamp['width'] / 2, y=y + stamp['height'] / 2, size=size, align='center', anchor='middle')
         return mark
 
-    @staticmethod
-    def room(mark, stamp, stamps, settings, rule, font):
+    def room(self, mark, stamp, stamps, settings, rule, font):
         """Width and height in which the text has to stay. x becomes the point that the alignment needs."""
         if 'width' in stamp and 'box' not in rule:
             mark.update({name: stamp[name] for name in ('width', 'height', 'leading') if name in stamp}, wrap=True)
@@ -240,21 +247,38 @@ class Conversion:
             top, bottom = sorted((stamp['y'], stamp['bottom']))
             leading, tall = stamp['leading'], bottom - top
             mark['x'] = {'left': left, 'center': (left + right) / 2, 'right': right}[align]
-            mark['width'] = round(right - left, 2)
+            width = right - left
+            if self.paper and 'box' not in rule and 'rotate' not in mark:
+                low, high = self.paper.column(mark['x'], round(top + min(tall, max(leading, size)), 2), size)
+                width = min(width, {'left': rule.get('right', high) - mark['x'], 'center': 2 * min(mark['x'] - low, high - mark['x']), 'right': mark['x'] - low}[align])
+            mark['width'] = round(rule.get('width', width), 2)
             if tall >= 2 * max(leading, size) and not rule.get('single'):
                 mark.update(y=round(top + leading, 2), leading=leading, wrap=True, height=round((tall // leading - 1) * leading + LINE * size + 0.1, 2))
             else:
                 mark['y'] = round(top + (leading if rule.get('single') else min(tall, max(leading, size))), 2)
             return
-        width = left - rule.get('left', settings.get('left', 0)) if align == 'right' else right - left
+        first, point = rule.get('left', settings.get('left', 0)), left
+        if self.paper and 'rotate' not in mark:
+            low, high = self.paper.column(point, mark['y'], size)
+            first, right = rule.get('left', max(first, low)), min(right, rule.get('right', high))
         for other in stamps if 'line' in settings else ():
-            distance = other.get('x', left) - left
-            if other is stamp or abs(other.get('y', -1000) - stamp['y']) >= settings['line']['within'] or distance == 0 or distance < 0 and align != 'center':
+            there = other.get('x', point)
+            if 'right' in other and other.get('align') == 'center':
+                there = (there + other['right']) / 2
+            if other is stamp or abs(other.get('y', -1000) - stamp['y']) >= settings['line']['within'] or there == point or not first < there < right:
                 continue
-            width = min(width, abs(distance) - settings['line']['gap'])
+            # Where nothing is printed between two texts, a centred one gets half of the way to the other.
+            middle, gap = (point + there) / 2, settings['line']['gap']
+            if there > point:
+                right = middle - gap / 2 if align == 'center' or other.get('align') == 'center' else there - gap
+            elif align == 'center':
+                first = middle + gap / 2
+        width = {'left': right - point, 'center': 2 * min(point - first, right - point), 'right': point - first}[align]
         width = rule.get('width', width)
         if width != float('inf'):
             mark['width'] = round(width, 2)
+            if width < size:
+                self.finding(f'no room at {point:g},{mark["y"]:g} for {json.dumps(mark["value"])[:60]}: {width:.1f} wide')
 
     # ---- the whole report
 

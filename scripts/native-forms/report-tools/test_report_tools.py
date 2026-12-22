@@ -32,10 +32,12 @@ from defusedxml.common import DefusedXmlException
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_boxes
 import check_scales
 import convert_reports
 import legacy_layouts
 from legacy_layouts import Expression, Unreadable
+from printed_columns import Paper
 
 
 class Folder(unittest.TestCase):
@@ -179,6 +181,121 @@ class Conversions(Folder):
         profile = self.file('profile.json', {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'sheets': [sheet]}}})
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(convert_reports.schema_check.Refused):
             convert_reports.main(profile, self.root / 'out')
+
+
+def ruled(file, scale=4):
+    """A page of 200 by 100 points: upright lines at 50, 90 and 150 down to 40, and one at 120 that is only the frame of a small box at 10."""
+    image = Image.new('RGB', (200 * scale, 100 * scale), 'white')
+    draw = ImageDraw.Draw(image)
+    for x, bottom in ((50, 40), (90, 40), (150, 40), (120, 13)):
+        draw.line([(x * scale, 0), (x * scale, bottom * scale)], fill='black', width=2)
+    image.save(file)
+
+
+class Columns(Folder):
+    def paper(self):
+        ruled(self.root / 'page.png')
+        return Paper(self.root / 'page.png', 1, 200, 100)
+
+    def column(self, *place):
+        return [round(at) for at in self.paper().column(*place)]
+
+    def test_a_text_has_the_column_between_the_ruled_lines(self):
+        self.assertEqual([51, 89], self.column(70, 30, 8))
+        self.assertEqual([91, 149], self.column(100, 30, 8), 'a line beside another row does not end this one')
+        self.assertEqual([91, 119], self.column(100, 10, 8))
+        self.assertEqual([0, 200], self.column(100, 80, 8), 'the edges of the paper')
+
+    def test_a_text_on_a_line_belongs_to_the_column_behind_it(self):
+        self.assertEqual([51, 89], self.column(49.5, 30, 8))
+        self.assertEqual([1, 49], [max(at, 1) for at in self.column(47, 30, 8)])
+
+    def test_lines_and_white_boxes_of_the_report_are_part_of_the_paper(self):
+        paper = self.paper()
+        paper.draw([{'kind': 'box', 'x': 80, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff'}, {'kind': 'line', 'x': 60, 'y': 0, 'x2': 60, 'y2': 40},
+                    {'kind': 'box', 'x': 140, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff', 'when': {'item': 'some'}}])
+        self.assertEqual([61, 149], [round(at) for at in paper.column(70, 30, 8)])
+
+    def width(self, layout, **settings):
+        ruled(self.root / 'page.png')
+        self.file('form.json', Conversions.QUESTIONS)
+        self.file('page.txt', layout)
+        sheet = {'id': 'one', 'size': [200, 100], 'background': {'asset': 'assets/page.png', 'from': 'page.png'}, 'layout': {'format': 'placement', 'file': 'page.txt', 'height': 100}}
+        profile = self.file('profile.json', {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'settings': {'columns': True, 'line': {'within': 5, 'gap': 1}, 'edge': 190}, 'sheets': [sheet], **settings}}})
+        return [(mark['x'], round(mark['width'])) for mark in convert_reports.Conversion(profile).result()['reports']['print']['sheets'][0]['marks']]
+
+    def test_a_box_is_as_wide_as_its_column(self):
+        self.assertEqual([(52, 37)], self.width('name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n'))
+        self.assertEqual([(68, 34)], self.width('name : center, 68, 30, 0, BaseFont.HELVETICA, 8\n'), 'twice the way to the nearer line')
+        self.assertEqual([(88, 37)], self.width('name : right, 88, 30, 0, BaseFont.HELVETICA, 8\n'))
+        self.assertEqual([(152, 38)], self.width('name : left, 152, 30, 0, BaseFont.HELVETICA, 8\n'), 'the last column ends at the edge')
+
+    def test_another_text_counts_only_in_the_same_column(self):
+        two = 'name : {}, 70, 30, 0, BaseFont.HELVETICA, 8\nspare_1 : {}, {}, 30, 0, BaseFont.HELVETICA, 8\n'
+        self.assertEqual([(70, 38), (100, 49)], self.width(two.format('center', 'left', 100)), 'a line stands between them')
+        self.assertEqual([(70, 9), (80, 9)], self.width(two.format('left', 'left', 80)))
+        self.assertEqual([(70, 9), (80, 9)], self.width(two.format('center', 'center', 80)), 'each has half of the way')
+
+    def test_a_width_of_the_profile_is_kept(self):
+        layout = 'name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n'
+        self.assertEqual([(52, 60)], self.width(layout, rules=[{'match': 'name', 'width': 60}]))
+        self.assertEqual([(52, 48)], self.width(layout, rules=[{'match': 'name', 'right': 100}]))
+
+
+class Boxes(Folder):
+    QUESTIONS = [{'id': 'weight', 'type': 'string', 'text': 'Baby 1: birth weight'}, {'id': 'kind', 'type': 'string', 'text': 'Kind'}, {'id': 'seen', 'type': 'date', 'text': 'Seen'},
+                 {'id': 'choice', 'type': 'choice', 'text': 'Choice', 'options': [{'code': 'L', 'display': 'FAKE long words'}]}, {'id': 'other', 'type': 'string', 'text': 'Remark'}]
+
+    def result(self, mark, *arguments, **files):
+        ruled(self.root / 'page.png')
+        self.file('form.json', {'pages': [{'items': self.QUESTIONS}]})
+        for name, content in files.items():
+            self.file(f'{name}.json', content)
+        mark = {'kind': 'text', 'x': 52, 'y': 30, 'width': 20, 'minSize': 5.5, **mark}
+        self.file('reports.json', {'reports': {'print': {'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark]}]}}})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            fine = check_boxes.main([*arguments, str(self.root)])
+        return fine, out.getvalue()
+
+    def test_a_box_takes_the_ordinary_answers_to_its_question(self):
+        self.assertTrue(self.result({'value': {'item': 'weight'}, 'width': 24})[0])
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 15})
+        self.assertFalse(fine)
+        self.assertIn('print/one weight at 52,30 width 15 does not take "3.500", "10.25", "7.5 lbs"; the paper is free from 51.', words)
+        self.assertIn('only at 5.00 pt', self.result({'value': {'item': 'weight'}, 'width': 14.6, 'minSize': 5})[1], 'smaller is possible, and somebody has to want it')
+
+    def test_every_word_that_a_question_offers_is_ordinary(self):
+        self.assertIn('"2026-12-31"', self.result({'value': {'item': 'seen'}, 'width': 30})[1])
+        self.assertIn('does not take "L"', self.result({'value': {'item': 'choice'}, 'width': 2})[1], 'without a map the code is printed')
+        self.assertIn('"FAKE long words"', self.result({'value': {'map': [{'item': 'choice'}, {'L': 'FAKE long words'}]}})[1])
+        choose = {'commands': {'pick': {'steps': [{'do': 'choose', 'options': ['ok', 'FAKE Forceps']}]}}, 'events': [{'on': 'doubleClick', 'command': {'name': 'pick', 'with': {'answer': 'kind'}}}]}
+        self.assertIn('does not take "FAKE Forceps";', self.result({'value': {'item': 'kind'}}, behaviour=choose)[1])
+        self.assertIn('"FAKE suggestion"', self.result({'value': {'item': 'kind'}}, behaviour={}, layout={'fields': {'kind': {'suggestions': [{'label': 'Other', 'value': ''}, 'FAKE suggestion']}}})[1])
+
+    def test_wrapped_text_may_break_after_a_hyphen_but_not_inside_a_word(self):
+        choice = lambda word: {'value': {'map': [{'item': 'choice'}, {'L': word}]}, 'wrap': True, 'height': 20, 'leading': 8}  # noqa: E731
+        self.assertTrue(self.result({**choice('C-section'), 'width': 23})[0])
+        self.assertFalse(self.result({**choice('Csection'), 'width': 23})[0])
+
+    def test_a_box_that_reaches_over_a_line_is_reported(self):
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 60})
+        self.assertFalse(fine)
+        self.assertIn('reaches 22.', words)
+        self.assertIn('reaches', self.result({'value': {'item': 'weight'}, 'x': 80, 'width': 24, 'align': 'center'})[1])
+
+    def test_what_is_left_needs_a_reason_that_is_still_true(self):
+        reasons = self.file('reasons.txt', {self.root.resolve().name: {'wei.*': 'FAKE reason'}})
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 15}, '--reasons', str(reasons))
+        self.assertTrue(fine, words)
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 24}, '--reasons', str(reasons))
+        self.assertFalse(fine)
+        self.assertIn('nothing is wrong with wei.*', words)
+
+    def test_a_question_of_which_nothing_is_known_is_counted(self):
+        fine, words = self.result({'value': {'item': 'other'}}, '--unknown')
+        self.assertTrue(fine, words)
+        self.assertIn('(Remark) has no ordinary answer', words)
+        self.assertIn('1 without an ordinary answer', words)
 
 
 class Scales(Folder):

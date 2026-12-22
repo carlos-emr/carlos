@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.form.engine.report.FootLines.Block;
 import io.github.carlos_emr.carlos.form.engine.report.FootLines.Point;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -53,9 +55,14 @@ import org.openpdf.text.pdf.PdfWriter;
  * each with the same heading. Every page has the confidentiality statement of the site and its number at the foot, where
  * nothing else is printed. The numbers are written last, when the number of pages is known.
  */
-final class Paper extends PdfPageEventHelper {
+final class Paper extends PdfPageEventHelper implements AutoCloseable {
     static final int MAX_PAGES = 300;
     private static final float MARGIN = 36;
+    /** The document begins 28 points below the upper edge, and many printers leave the first 10 white. */
+    private static final float HEAD_TOP = 9;
+    private static final float HEAD_ROOM = 16;
+    private static final float HEAD = 8;
+    private static final float SMALLEST_HEAD = 5;
     private static final Area MIDDLE = new Area(0, MARGIN, Float.MAX_VALUE, Float.MAX_VALUE);
 
     /** More pages than one report may have. */
@@ -117,6 +124,18 @@ final class Paper extends PdfPageEventHelper {
         return canvas();
     }
 
+    /** Writes into the upper margin of a page of a document, which {@code HtmlPdfRenderService} keeps free. */
+    void head(String line) {
+        ReportFont font = ReportFont.plain(HEAD);
+        float size = HEAD;
+        List<String> lines = font.wrap(line, (width() - 2 * MARGIN) / size);
+        while (lines.size() * size > HEAD_ROOM && size > SMALLEST_HEAD) lines = font.wrap(line, (width() - 2 * MARGIN) / (size -= 0.5f));
+        for (int i = 0; i < lines.size() && (i + 1) * size <= HEAD_ROOM; i++) {
+            boolean cut = i + 1 < lines.size() && (i + 2) * size > HEAD_ROOM;
+            PdfFonts.showTextAligned(canvas(), Element.ALIGN_LEFT, cut ? lines.get(i) + " \u2026" : lines.get(i), font.at(size), MARGIN, height() - HEAD_TOP - (i + 1) * size, 0);
+        }
+    }
+
     /** Something was drawn on the current page. */
     void taken(Area area) {
         if (area.bottom() < PageInk.STRIP) taken.add(area);
@@ -167,8 +186,14 @@ final class Paper extends PdfPageEventHelper {
         return writer.getDirectContent();
     }
 
-    PdfImportedPage imported(PdfReader reader, int page) {
+    /** Opens a file whose pages this report prints. It stays open until the report is finished or given up. */
+    PdfReader reader(byte[] pdf) throws IOException {
+        var reader = new PdfReader(pdf);
         readers.add(reader);
+        return reader;
+    }
+
+    PdfImportedPage imported(PdfReader reader, int page) {
         return writer.getImportedPage(reader, page);
     }
 
@@ -232,9 +257,14 @@ final class Paper extends PdfPageEventHelper {
     private void release(PdfReader reader) {
         try {
             writer.freeReader(reader);
-        } catch (java.io.IOException error) {
-            throw new java.io.UncheckedIOException(error);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
         }
+    }
+
+    @Override
+    public void close() {
+        readers.forEach(PdfReader::close);
     }
 
     /** @param date day of the printed revision, null when there is none */
