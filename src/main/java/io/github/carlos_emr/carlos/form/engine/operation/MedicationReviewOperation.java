@@ -53,7 +53,9 @@ class MedicationReviewOperation extends ClinicalOperation {
         var rows = described.stream().map(Row::map).toList();
         // An empty list has no row that could carry its version.
         var version = rows.isEmpty() ? null : MedicationReader.version(rows);
-        if (!Objects.equals(version, input.text("listVersion"))) throw changed("medications");
+        // Optional, because the rows prove the same: a page that read the chart again keeps older rows beside the new ones.
+        var seen = input.text("listVersion");
+        if (seen != null && !seen.equals(version)) throw changed("medications");
         if (input.flag("withAllergies", false)) {
             var known = allergies.read(context, false);
             if (!Objects.equals(known.isEmpty() ? null : known.getFirst().get("listVersion"), input.text("allergyVersion"))) throw changed("allergies");

@@ -48,6 +48,11 @@ class RequisitionLinkOperation extends ClinicalOperation {
     }
 
     @Override
+    public boolean needsRecord() {
+        return true;
+    }
+
+    @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var record = Objects.requireNonNull(context.record(), "saved record");
         var text = input.text("report");

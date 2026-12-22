@@ -42,7 +42,7 @@ class PreventionAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
             .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").required(ValueType.DATE, "date").detail(ValueType.TEXT, "extension.*")
             .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
-            .option(ValueType.TEXT, "withExtension", "episodeType")
+            .option(ValueType.TEXT, "withExtension", "episodeType").together("episodeType", "withExtension")
             .gives(ValueType.TEXT, "id").single();
     /** Length of the column that names a detail. */
     private static final int LONGEST_KEY = 20;
@@ -71,7 +71,8 @@ class PreventionAppendOperation extends ClinicalOperation {
         if (details.keySet().stream().anyMatch(key -> key.length() > LONGEST_KEY)) throw new IllegalArgumentException("Name of a prevention detail is too long");
         var carried = input.text("withExtension");
         if (carried != null && !details.containsKey(carried)) throw OperationFailure.unanswered("extension." + carried);
-        EpisodeCurrentOperation.requireOpen(episodes, context, input, details);
+        var episode = input.text("episodeType");
+        if (episode != null) EpisodeCurrentOperation.open(episodes, context, episode, details.get(carried));
         var provider = input.text("provider");
         if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
             if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");

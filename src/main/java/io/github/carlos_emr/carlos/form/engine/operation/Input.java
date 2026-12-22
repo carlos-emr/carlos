@@ -74,9 +74,13 @@ record Input(Map<String, Object> values) {
 
     /** One of the listed words of the package. */
     String word(String name, String absent, String... allowed) {
+        return text(name) == null ? absent : choice(name, allowed);
+    }
+
+    /** The same for an input that every call must have. */
+    String choice(String name, String... allowed) {
         var value = text(name);
-        if (value == null) return absent;
-        if (!List.of(allowed).contains(value)) throw new IllegalArgumentException("Unknown value for " + name);
+        if (value == null || !List.of(allowed).contains(value)) throw new IllegalArgumentException("Unknown value for " + name);
         return value;
     }
 }

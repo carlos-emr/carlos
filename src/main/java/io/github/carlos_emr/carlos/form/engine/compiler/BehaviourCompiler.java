@@ -329,6 +329,7 @@ final class BehaviourCompiler {
             if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
             var input = check.inputs(entry.at("input"), operation.input(), scope);
             if (onOpen) Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.put(entry.key(), new OperationUse(entry.key(), operation.id(), Collections.unmodifiableMap(input), onOpen,
                     check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope), arguments(entry)));
         }
@@ -384,6 +385,7 @@ final class BehaviourCompiler {
             var place = check.place(edited);
             var input = check.inputs(entry.at("input"), operation.input(), place);
             Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
                     Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned)));
         }

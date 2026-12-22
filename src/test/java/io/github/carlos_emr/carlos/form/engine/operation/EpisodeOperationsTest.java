@@ -38,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -50,6 +51,7 @@ class EpisodeOperationsTest {
     private final OperationFixture fixture = new OperationFixture();
     private final WorkFlowDao episodes = mock(WorkFlowDao.class);
     private final FormOperation current = new EpisodeCurrentOperation(fixture.security, episodes);
+    private final FormOperation list = new EpisodeListOperation(fixture.security, episodes);
     private final FormOperation advance = new EpisodeAdvanceOperation(fixture.security, episodes);
 
     private WorkFlow episode(int id, String type, String patient, String state) {
@@ -62,6 +64,7 @@ class EpisodeOperationsTest {
         episode.setCompletionDate(Row.stored(LocalDate.of(2026, 9, 1)));
         episode.setCreateDateTime(Row.stored(LocalDate.of(2026, 1, 1)));
         when(episodes.find(Integer.valueOf(id))).thenReturn(episode);
+        when(episodes.findFreshForUpdate(id)).thenReturn(episode);
         return episode;
     }
 
@@ -87,11 +90,38 @@ class EpisodeOperationsTest {
     }
 
     @Test
+    void shouldNotSayOpen_whenNoStateIsStored() throws Exception {
+        episode(4, "FAKE-rehab", PATIENT, " ");
+        assertThat(current.execute(fixture.reading(), Map.of("type", "FAKE-rehab", "id", "4")).rows().getFirst()).containsKey("id").doesNotContainKeys("closed", "state");
+    }
+
+    @Test
     void shouldNotChoose_betweenTwoOpenEpisodes() {
         var both = List.of(episode(3, "RH", PATIENT, "2"), episode(4, "RH", PATIENT, "1"));
         when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(both);
         assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "RH"))).isInstanceOf(OperationFailure.class)
                 .hasMessageContaining("More than one");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"RH", "FAKE-rehab"})
+    void shouldListEveryOpenEpisode_fromTheOldest(String type) throws Exception {
+        var undated = episode(1, type, PATIENT, "1");
+        undated.setCreateDateTime(null);
+        var latest = episode(2, type, PATIENT, "2");
+        latest.setCreateDateTime(Row.stored(LocalDate.of(2026, 2, 1)));
+        latest.setCompletionDate(java.sql.Date.valueOf("0001-01-01"));
+        var all = List.of(undated, latest, episode(4, type, PATIENT, "3"), episode(3, type, PATIENT, "1"));
+        when(episodes.findActiveByWorkflowTypeAndDemographicNo(type, PATIENT)).thenReturn(all);
+
+        var result = list.execute(fixture.reading(), Map.of("type", type));
+
+        assertThat(result.rows()).extracting(row -> row.get("id")).containsExactly("3", "4", "2", "1");
+        assertThat(result.rows().getFirst()).isEqualTo(Map.of("id", "3", "state", "1", "providerNumber", "202", "startDate", LocalDate.of(2026, 1, 1), "dueDate", LocalDate.of(2026, 9, 1)));
+        assertThat(result.rows().get(2)).isEqualTo(Map.of("id", "2", "state", "2", "providerNumber", "202", "startDate", LocalDate.of(2026, 2, 1)));
+        assertThat(list.execute(fixture.reading(), Map.of("type", "OTHER"))).isEqualTo(OperationResult.ok(List.of()));
+        fixture.deny("_form", "r");
+        assertThat(list.execute(fixture.reading(), Map.of("type", type)).state()).isEqualTo(OperationResult.State.DENIED);
     }
 
     @Test
@@ -100,7 +130,7 @@ class EpisodeOperationsTest {
 
         var result = fixture.write(advance, Map.of("type", "FAKE-rehab", "states", List.of("start", "C"), "state", "start", "dueDate", LocalDate.of(2026, 6, 1)));
 
-        assertThat(result.rows()).containsExactly(Map.of("id", "12"));
+        assertThat(result.rows()).containsExactly(Map.of("id", "12", "state", "start"));
         var opened = ArgumentCaptor.forClass(WorkFlow.class);
         verify(episodes).persist(opened.capture());
         assertThat(opened.getValue()).returns("FAKE-rehab", WorkFlow::getWorkflowType).returns(PATIENT, WorkFlow::getDemographicNo)
@@ -132,12 +162,43 @@ class EpisodeOperationsTest {
         assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
     }
 
+    /** What the page read, what it sends, what somebody else stored meanwhile, and what the episode has afterwards. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"RH, 2, 3, 2, 3, false", "RH, 2, 2, 2, 2, false", "RH, 2, 2, 4, 4, true", "RH, 2, 4, 4, 4, false", "RH, absent, 2, 4, 2, false", "RH, none, 2, none, 2, false",
+            "FAKE-rehab, 2, 2, 4, 4, true"})
+    void shouldNeverOverwriteNewerState_ofAnotherScreen(String type, String read, String sent, String found, String after, boolean told) throws Exception {
+        var open = episode(3, type, PATIENT, found);
+        var input = new HashMap<String, Object>(Map.of("type", type, "states", List.of("2", "3", "4"), "state", sent, "id", "3"));
+        if (!"absent".equals(read)) input.put("readState", read);
+        var result = fixture.write(advance, input);
+        assertThat(open.getCurrentState()).isEqualTo(after);
+        assertThat(result.rows()).containsExactly(Map.of("id", "3", "state", after));
+        assertThat(result.remark()).isEqualTo(told ? new OperationResult.Remark("episodeStateKept", List.of()) : null);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2", "none"})
+    void shouldRefuseSave_whenBothChangedTheState(String read) {
+        var open = episode(3, "RH", PATIENT, "4");
+        var input = new HashMap<String, Object>(Map.of("type", "RH", "states", List.of("2", "3", "4"), "state", "3", "id", "3"));
+        input.put("readState", read);
+        assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("Reload");
+        assertThat(open.getCurrentState()).isEqualTo("4");
+        verify(episodes, never()).merge(any());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"0202-05-01", "1899-12-31", "+10000-01-01"})
     void shouldAdvanceEpisode_whateverYearItDoesNotStore(String due) throws Exception {
         var open = episode(3, "RH", PATIENT, "2");
-        fixture.write(advance, Map.of("type", "RH", "states", List.of("2", "3"), "state", "3", "id", "3", "dueDate", LocalDate.parse(due), "setsDueDate", false));
+        var input = new HashMap<String, Object>(Map.of("type", "RH", "states", List.of("2", "3"), "state", "3", "id", "3", "dueDate", LocalDate.parse(due), "setsDueDate", false));
+        assertThat(fixture.write(advance, input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "3", "state", "3"))));
         assertThat(open.getCurrentState()).isEqualTo("3");
+        assertThat(Row.day(open.getCompletionDate())).isEqualTo(LocalDate.of(2026, 9, 1));
+
+        // Also when the clinician has just entered it. Then the clinician is told.
+        input.put("setsDueDate", true);
+        assertThat(fixture.write(advance, input).remark()).isEqualTo(new OperationResult.Remark("dueDateUnusable", List.of(due)));
         assertThat(Row.day(open.getCompletionDate())).isEqualTo(LocalDate.of(2026, 9, 1));
     }
 
@@ -145,18 +206,16 @@ class EpisodeOperationsTest {
     void shouldStoreNoDueDate_whenItsYearCannotBeMeant() throws Exception {
         doAnswer(OperationFixture.stores(12)).when(episodes).persist(any());
         var input = new HashMap<String, Object>(Map.of("type", "FAKE-rehab", "states", List.of("start"), "state", "start", "dueDate", LocalDate.of(202, 5, 1)));
-        fixture.write(advance, input);
+        assertThat(fixture.write(advance, input).remark()).isEqualTo(new OperationResult.Remark("dueDateUnusable", List.of("0202-05-01")));
         var opened = ArgumentCaptor.forClass(WorkFlow.class);
         verify(episodes).persist(opened.capture());
         assertThat(opened.getValue().getCompletionDate()).isNull();
 
         var open = episode(3, "FAKE-rehab", PATIENT, "start");
         input.putAll(Map.of("id", "3", "setsDueDate", true));
-        fixture.write(advance, input);
-        assertThat(open.getCompletionDate()).isNull();
         for (var day : List.of(LocalDate.of(1900, 1, 1), LocalDate.of(9999, 12, 31))) {
             input.put("dueDate", day);
-            fixture.write(advance, input);
+            assertThat(fixture.write(advance, input).remark()).isNull();
             assertThat(Row.day(open.getCompletionDate())).isEqualTo(day);
         }
     }

@@ -20,78 +20,59 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDaoImpl;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
-import io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriver;
-import jakarta.persistence.EntityManager;
 import java.time.LocalDate;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
-import org.hibernate.SessionFactory;
-import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.SingleConnectionDataSource;
-import org.springframework.test.util.ReflectionTestUtils;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataAccessException;
 
-/** Zero dates of old workflow rows, read and written with the driver and the options that CARLOS uses. Everything is rolled back. */
+/** Zero dates of old workflow rows, and changes by another screen while a form is saved. */
 @Tag("integration")
-@DisplayName("Dates of episodes on MariaDB")
+@DisplayName("Episodes on MariaDB")
 @EnabledIfSystemProperty(named = ChartLoadersIntegrationTest.PROPERTY, matches = "jdbc:mariadb:.+")
 class EpisodeDatesIntegrationTest {
-    private static final String OPTIONS = "&zeroDateTimeBehavior=round&useOldAliasMetadataBehavior=true&jdbcCompliantTruncation=false";
     private static final String EPISODE = "987654401";
 
     private final OperationFixture fixture = new OperationFixture();
-    private final WorkFlowDaoImpl episodes = new WorkFlowDaoImpl();
-    private SingleConnectionDataSource source;
-    private JdbcTemplate sql;
-    private SessionFactory factory;
-    private EntityManager entities;
+    private MappedChart chart;
+    private WorkFlowDaoImpl episodes;
 
     @BeforeEach
     void open() throws Exception {
-        var connection = new MariaDbCompatibilityDriver().connect(System.getProperty(ChartLoadersIntegrationTest.PROPERTY) + OPTIONS, new Properties());
-        connection.setAutoCommit(false);
-        source = new SingleConnectionDataSource(connection, true);
-        sql = new JdbcTemplate(source);
-        var configuration = new Configuration().addAnnotatedClass(WorkFlow.class);
-        configuration.getProperties().put("hibernate.connection.datasource", source);
-        factory = configuration.buildSessionFactory();
-        entities = factory.createEntityManager();
-        entities.getTransaction().begin();
-        ReflectionTestUtils.setField(episodes, "entityManager", entities);
-        sql.execute("SET SESSION sql_mode = ''");
+        chart = new MappedChart(WorkFlow.class);
+        episodes = chart.connect(new WorkFlowDaoImpl());
     }
 
     @AfterEach
     void rollBack() throws Exception {
-        if (entities != null) entities.getTransaction().rollback();
-        if (factory != null) factory.close();
-        source.getConnection().rollback();
-        source.destroy();
+        chart.close();
     }
 
     private void episode(String due) {
-        sql.update("INSERT INTO workflow (ID, workflow_type, provider_no, demographic_no, completion_date, current_state, create_date_time) "
+        chart.sql.update("INSERT INTO workflow (ID, workflow_type, provider_no, demographic_no, completion_date, current_state, create_date_time) "
                 + "VALUES (?, 'FAKE-rehab', '101', ?, ?, '1', '2026-01-02 08:00:00')", EPISODE, OperationFixture.PATIENT, due);
     }
 
     private String storedDueDate() {
-        return sql.queryForObject("SELECT CAST(completion_date AS CHAR) FROM workflow WHERE ID = ?", String.class, EPISODE);
+        return chart.sql.queryForObject("SELECT CAST(completion_date AS CHAR) FROM workflow WHERE ID = ?", String.class, EPISODE);
     }
 
     private void advance() throws Exception {
         fixture.write(new EpisodeAdvanceOperation(fixture.security, episodes), Map.of("type", "FAKE-rehab", "states", List.of("2"), "state", "2", "id", EPISODE));
-        entities.flush();
-        assertThat(sql.queryForObject("SELECT current_state FROM workflow WHERE ID = ?", String.class, EPISODE)).isEqualTo("2");
+        chart.entities.flush();
+        assertThat(chart.sql.queryForObject("SELECT current_state FROM workflow WHERE ID = ?", String.class, EPISODE)).isEqualTo("2");
     }
 
     @Test
@@ -109,11 +90,87 @@ class EpisodeDatesIntegrationTest {
     @Test
     void shouldKeepOtherDates_asTheyAreStored() throws Exception {
         for (var due : List.of("0202-05-01", "2026-09-01")) {
-            sql.update("DELETE FROM workflow WHERE ID = ?", EPISODE);
-            entities.clear();
+            chart.sql.update("DELETE FROM workflow WHERE ID = ?", EPISODE);
+            chart.entities.clear();
             episode(due);
             advance();
             assertThat(storedDueDate()).isEqualTo(due);
         }
+    }
+
+    @FunctionalInterface
+    private interface Session {
+        void use(MappedChart other) throws Exception;
+    }
+
+    /** The episode is committed, so that a second session can see it, and removed at the end. */
+    private void withAnotherScreen(Session test) throws Exception {
+        try (var other = new MappedChart(WorkFlow.class)) {
+            episode("2026-09-01");
+            chart.commit();
+            try {
+                assertThat(episodes.find(Integer.valueOf(EPISODE)).getCurrentState()).isEqualTo("1");
+                test.use(other);
+            } finally {
+                chart.undo();
+                chart.sql.update("DELETE FROM workflow WHERE ID = ?", EPISODE);
+                chart.commit();
+            }
+        }
+    }
+
+    private static void change(MappedChart other, String state) {
+        other.sql.update("UPDATE workflow SET current_state = ? WHERE ID = ?", state, EPISODE);
+        other.commit();
+    }
+
+    private static String stored(MappedChart other) {
+        return other.sql.queryForObject("SELECT current_state FROM workflow WHERE ID = ?", String.class, EPISODE);
+    }
+
+    private void requireOpen() throws OperationFailure {
+        EpisodeCurrentOperation.requireOpen(episodes, fixture.reading(), new Input(Map.of("episodeType", "FAKE-rehab", "withExtension", "FAKE-programme")),
+                Map.of("FAKE-programme", EPISODE));
+    }
+
+    /** What the form read before does not count: the other screen committed after it. */
+    @Test
+    void shouldRefuseChange_whenAnotherScreenClosedTheEpisodeMeanwhile() throws Exception {
+        withAnotherScreen(other -> {
+            change(other, "C");
+            assertThatThrownBy(this::advance).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+            assertThatThrownBy(this::requireOpen).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepEpisodeOpen_betweenCheckAndCommit(boolean advances) throws Exception {
+        withAnotherScreen(other -> {
+            if (advances) advance();
+            else requireOpen();
+            assertThatThrownBy(() -> change(other, "C")).isInstanceOf(DataAccessException.class);
+            other.undo();
+
+            chart.commit();
+            change(other, "C");
+            assertThat(stored(other)).isEqualTo("C");
+        });
+    }
+
+    @Test
+    void shouldKeepNewerState_whenTheFormDidNotChangeIt() throws Exception {
+        withAnotherScreen(other -> {
+            change(other, "4");
+            var input = new HashMap<String, Object>(Map.of("type", "FAKE-rehab", "states", List.of("1", "2", "4"), "state", "1", "readState", "1", "id", EPISODE));
+            var advance = new EpisodeAdvanceOperation(fixture.security, episodes);
+
+            assertThat(fixture.write(advance, input).rows()).containsExactly(Map.of("id", EPISODE, "state", "4"));
+            chart.commit();
+            assertThat(stored(other)).isEqualTo("4");
+
+            input.put("state", "2");
+            assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("Reload");
+        });
     }
 }
