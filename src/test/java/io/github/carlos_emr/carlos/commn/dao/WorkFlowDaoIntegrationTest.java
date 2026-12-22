@@ -57,7 +57,7 @@ public class WorkFlowDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private WorkFlowDao dao;
 
-    @PersistenceContext(unitName = "testPersistenceUnit")
+    @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
 
     @Nested
