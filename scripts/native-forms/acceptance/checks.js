@@ -124,6 +124,19 @@ function checkSame(check, older, newer, only = () => true) {
     return findings;
 }
 
+/** Answers that a save gave to questions which nobody was asked. Nothing and an empty text, or no tick and 0, are the same. */
+function checkUntouched(older, newer, touched) {
+    const before = flat(older), after = flat(newer), findings = [];
+    for (const [column, got] of Object.entries(after)) {
+        const type = newer.columns[column] || newer.children?.find(c => column.startsWith(c.table + '.'))?.type || '', want = before[column] ?? null;
+        if (REVISION_COLUMNS.test(column) || touched(column)) continue;
+        const none = value => value === null || value === '' || /^tinyint\(1\)/.test(type) && OFF.has(String(value));
+        if (want === got || none(want) && none(got)) continue;
+        findings.push({check: 'untouched', column, kind: !none(want) ? 'changed' : Number(got) === 0 ? 'blank-became-zero' : 'appeared', expected: want, actual: got});
+    }
+    return findings;
+}
+
 /** Whether a program stored (check row) or showed again (check reopened) exactly the answer that stood on its screen at Save. */
 function heldAsTyped({pages = {}, findings = []}, check, name) {
     const control = name.replace(/^[^.]*\./, ''), own = check === 'row' ? 'stored' : check;
@@ -150,4 +163,4 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkPrograms};
+module.exports = {heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};

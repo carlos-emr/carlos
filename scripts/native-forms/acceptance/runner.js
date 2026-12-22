@@ -46,17 +46,39 @@ class Runner {
         return name => shapes.map(s => s.columns[(workflow.columns || {})[name] || name] || (/^tinyint/.test(s.child) ? null : s.child)).filter(Boolean);
     }
 
-    async run(workflow, variant, patient) {
-        this.workflow = workflow;
-        this.variant = variant;
-        this.patient = patient;
-        this.pages = workflow.pages || [null];
-        this.folder = evidence.folderOf(this.root, workflow, this.program.region, variant, this.program.id);
+    begin(workflow, variant, patient) {
+        Object.assign(this, {workflow, variant, patient, pages: workflow.pages || [null], folder: evidence.folderOf(this.root, workflow, this.program.region, variant, this.program.id)});
         fs.mkdirSync(this.folder, {recursive: true});
+        this.planFile = path.join(path.dirname(this.folder), 'inputs.json');
+        this.plans = fs.existsSync(this.planFile) ? JSON.parse(fs.readFileSync(this.planFile, 'utf8')) : {base: this.program.id, kinds: {}, scenarios: {}};
+    }
+
+    keepPlans() { fs.writeFileSync(this.planFile, JSON.stringify(this.plans, null, 1) + '\n'); }
+
+    /** Fixes the answers of every case from the pages of this program without saving anything. Answers on file stay as they are. */
+    async plan(workflow, variant, patient) {
+        this.begin(workflow, variant, patient);
+        const missing = this.program.absent(workflow), controls = {};
+        if (missing) { this.log(`absent  ${workflow.id}: ${missing}`); return 0; }
+        for (const page of this.pages) {
+            const view = await this.program.open(workflow, patient, {page});
+            controls[page || 'form'] = await view.controls();
+            await view.close();
+        }
+        const names = [...inputs.scenariosFor(Object.values(controls).flat(), this.typesOf(workflow)), ...Object.keys(inputs.UNTOUCHED)];
+        for (const scenario of names) for (const [page, list] of Object.entries(controls)) {
+            if (!(scenario in inputs.UNTOUCHED) || page === (this.pages[0] || 'form')) this.planFor(scenario, page, list);
+        }
+        this.keepPlans();
+        const left = inputs.uncovered(Object.values(controls).flat(), Object.values(this.plans.scenarios).map(pages => Object.assign({}, ...Object.values(pages))));
+        this.log(`planned ${workflow.id} ${workflow.label} ${this.program.region} ${variant}: ${names.length} cases, ${Object.values(controls).flat().filter(c => c.type !== 'hidden').length} controls${left.length ? `, never chosen: ${left.join(', ')}` : ''}`);
+        return Object.values(controls).some(list => !list.length) ? 1 : 0;
+    }
+
+    async run(workflow, variant, patient) {
+        this.begin(workflow, variant, patient);
         const missing = this.program.absent(workflow);
         if (missing) return [this.write('inventory', {status: 'absent', reason: missing, proof: 'SQL on the installed database', findings: []})];
-        const planFile = path.join(path.dirname(this.folder), 'inputs.json');
-        this.plans = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : {base: this.program.id, kinds: {}, scenarios: {}};
         const results = [], started = now();
         const inventory = await this.inventory(started);
         results.push(inventory);
@@ -73,7 +95,12 @@ class Runner {
             } catch (error) {
                 results.push(this.write(scenario, {started: at, status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: [], browser: this.program.noise()}));
             }
-            fs.writeFileSync(planFile, JSON.stringify(this.plans, null, 1) + '\n');
+            this.keepPlans();
+        }
+        if (!this.only || this.only.includes('untouched')) {
+            const at = now(), result = await this.untouched().catch(error => ({status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: []}));
+            results.push(this.write('untouched', {started: at, browser: this.program.noise(), ...result}, result.files));
+            this.keepPlans();
         }
         if (!this.only || this.only.includes('history')) results.push(await this.older(observed));
         for (const entry of typed.entriesFor(workflow, this.program.region)) {
@@ -126,10 +153,11 @@ class Runner {
 
     planFor(scenario, page, controls) {
         const types = this.typesOf(this.workflow), all = this.plans.scenarios[scenario] ||= {}, plan = all[page] ||= {};
-        const kinds = this.plans.kinds[page] ||= {}, fresh = inputs.planInputs(controls, scenario, types, kinds, this.workflow.rules);
+        const kinds = this.plans.kinds[page] ||= {}, planned = () => inputs.planInputs(controls, scenario, types, kinds, this.workflow.rules);
+        const calculate = scenario in inputs.UNTOUCHED && !this.workflow.pages ? () => inputs.fewest(controls, planned(), this.workflow.rules) : planned, fresh = calculate();
         const earlier = Object.entries(all).filter(([p]) => p !== page).map(([, values]) => values);
         for (const [key, value] of Object.entries(fresh)) if (!(key in plan)) plan[key] = earlier.find(p => key in p)?.[key] ?? value;
-        return {plan, kinds, fresh: () => inputs.planInputs(controls, scenario, types, kinds, this.workflow.rules)};
+        return {plan, kinds, fresh: calculate};
     }
 
     /** Fills one page and saves it. A value that the page refuses is replaced by the next kind of value and recorded. */
@@ -201,6 +229,34 @@ class Runner {
         // The statement and the page numbers are demanded of the new forms whatever the originals did (COR-94).
         if (program.printsHostText) findings.push(...(prints || []).filter(p => p.file && p.hostText !== 'complete').map(p => ({check: 'print', page: p.page, control: p.button, kind: 'host-text-missing', expected: 'complete', actual: p.hostText})));
         return {findings, notes, pages, base: base || null, record: recordOf(saved), prints, browser: program.noise(), files};
+    }
+
+    /** The first page of a new record is answered and saved twice. Every other question must stay what it was, on every page and on paper. */
+    async untouched() {
+        const {program, workflow, patient} = this, [first] = this.pages, name = first || 'form', pages = {}, files = [], findings = [], saves = [], entered = [], steps = [], touched = new Set();
+        for (const step of Object.keys(inputs.UNTOUCHED)) {
+            const view = await program.open(workflow, patient, {record: saves.length ? saves[0].id : 0, page: first}), entry = await this.enter(view, step, name);
+            await view.close();
+            steps.push({step, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, dialogs: entry.saved.dialogs, id: entry.saved.id});
+            if (!entry.saved.id) return {status: entry.saved.unchanged ? 'absent' : 'blocked', reason: `${name} was not saved: ${entry.saved.reason}`, proof: 'the answer of the opened page to Save', findings, steps, files};
+            saves.push(program.savedRow(workflow, entry.saved.id));
+            entered.push(entry);
+            const wrong = checks.checkStored(entry.controls, entry.shown, saves.at(-1)).map(f => ({...f, page: name}));
+            findings.push(...wrong);
+            // What the page itself shows at Save, for example a sum, is an answer too, as long as it was stored like that.
+            for (const c of entry.controls) if (c.key in entry.inputs || entry.shown[c.key] && !wrong.some(f => f.control === c.key)) touched.add(c.name);
+        }
+        const columns = new Set([...touched].map(control => (workflow.columns || {})[control] || control));
+        findings.push(...checks.checkUntouched(...saves, column => columns.has(column) || columns.has(column.replace(/^[^.]*\./, ''))));
+        for (const page of this.pages) {
+            const at = page || 'form', view = await program.open(workflow, patient, {record: saves[1].id, page});
+            pages[at] = {inputs: page === first ? entered[1].inputs : {}, ...page === first && {shown: entered[1].shown}, reopened: await view.state()};
+            files.push(...await view.shoot(this.folder, `untouched-${at}`));
+            await view.close();
+        }
+        const view = await program.open(workflow, patient, {record: saves[1].id, page: first}), prints = this.print ? await this.printed(view, name, `untouched-${name}`, files) : undefined;
+        await view.close();
+        return {findings, pages, steps, saves: saves.map(recordOf), record: recordOf(saves[1]), prints, files};
     }
 
     /** Save without a change: the new revision must be the old one. */

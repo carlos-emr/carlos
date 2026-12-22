@@ -26,9 +26,12 @@
 const {createHash} = require('node:crypto');
 
 const ROTATION = 4;
-const SCENARIOS = ['blank', 'first', 'second', 'limits', 'zero', 'all'];
+/** After `all` every tick is taken away again, each box gets the other one of 0 and nothing, and the dates lie before 1970. */
+const SCENARIOS = ['blank', 'first', 'second', 'limits', 'zero', 'all', 'cleared'];
+/** Two saves of a new record in which only the first page is answered: an answer that appears anywhere else was invented. */
+const UNTOUCHED = {untouched: 'first', 'untouched-again': 'second'};
 const HOSTILE = 'É"ç\'<b>&à;%';
-const LEAP_DAY = [2024, 2, 29];
+const LEAP_DAY = [2024, 2, 29], OLD_DAY = [1968, 2, 29];
 const MAX_EXTRA = 8;
 
 const isText = control => control.type !== 'checkbox' && control.type !== 'radio' && control.type !== 'select' && control.type !== 'hidden';
@@ -51,7 +54,7 @@ const columnLength = type => { const m = /^(?:var)?char\((\d+)\)/.exec(type || '
 function textFor(control, scenario, size) {
     const id = code(control.name, scenario);
     let value;
-    if (scenario === 'zero') value = control.order % 2 ? '' : '0';
+    if (scenario === 'zero' || scenario === 'cleared') value = (scenario === 'zero') === Boolean(control.order % 2) ? '' : '0';
     else if (scenario === 'second') value = control.type === 'textarea' ? `${id} ${HOSTILE}\nline 2 ${HOSTILE}` : `${id.slice(0, 4)} ${HOSTILE}`;
     else if (scenario === 'limits') value = (id + ' FAKE ' + control.name + ' ').repeat(200).slice(0, Number.isFinite(size) ? size : 2000).replace(/\s$/, '.');
     else value = `${id.slice(0, 4)} FAKE ${control.name}`;
@@ -63,9 +66,10 @@ function numberFor(control, scenario, column, size, {scale: places}) {
     const [, digits, scale] = /\((\d+)(?:,(\d+))?\)/.exec(column || '') || [];
     const whole = /int\b/.test(column || '');
     let value;
-    if (places) return scenario === 'zero' ? (0).toFixed(places) : (scenario === 'limits' ? 9999.9 : 10 + control.order % 90 + 0.5).toFixed(places);
+    if (places) return scenario === 'zero' || scenario === 'cleared' ? (0).toFixed(places) : (scenario === 'limits' ? 9999.9 : 10 + control.order % 90 + 0.5).toFixed(places);
     // Where a page calculates with a number, a blank beside a zero is a case of its own; `blank` covers blanks.
     if (scenario === 'zero') value = control.order % 2 && !control.isNumber ? '' : '0';
+    else if (scenario === 'cleared') value = control.order % 2 && !control.isNumber ? '0' : '';
     else if (control.max !== undefined) value = String(scenario === 'limits' ? control.max : control.min + (1 + control.order) % (control.max - control.min + 1));
     else if (scenario === 'limits' && /^tinyint/.test(column || '')) value = '127';
     else if (scenario === 'limits' && whole) value = '9'.repeat(Math.min(Number(digits) || 4, 9, size));
@@ -78,8 +82,8 @@ function numberFor(control, scenario, column, size, {scale: places}) {
 
 function dateFor(control, scenario, required) {
     if (scenario === 'zero' && !required) return '';
-    let [y, m, d] = LEAP_DAY;
-    if (scenario !== 'limits') {
+    let [y, m, d] = scenario === 'cleared' ? OLD_DAY : LEAP_DAY;
+    if (scenario !== 'limits' && scenario !== 'cleared') {
         const day = new Date(Date.UTC(2026, 6, 1 + (control.order * 7 + SCENARIOS.indexOf(scenario)) % 170));
         [y, m, d] = [day.getUTCFullYear(), day.getUTCMonth() + 1, day.getUTCDate()];
     }
@@ -111,6 +115,7 @@ function scenariosFor(controls, columnsOf = () => []) {
  */
 function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario === 'blank') return {};
+    if (scenario in UNTOUCHED) return planInputs(controls, UNTOUCHED[scenario], columnsOf, kinds, rules);
     const demandsNumber = c => c.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
     if (scenario === 'too-long') {
         // A number that loses digits is worse than a text that loses letters. A page that counts its decimals accepts no longer one.
@@ -131,7 +136,8 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
             plan[control.key] = members.indexOf(control) === option % members.length;
         } else if (control.type === 'checkbox') {
             const turn = ticks++ % ROTATION;
-            if (option === step && (!control.lone || turn === step)) plan[control.key] = scenario === 'all' || turn === step;
+            if (scenario === 'cleared') plan[control.key] = false;
+            else if (option === step && (!control.lone || turn === step)) plan[control.key] = scenario === 'all' || turn === step;
         } else if (control.options) {
             if (control.options.length) plan[control.key] = control.options[option % control.options.length].value;
         } else if (option === step && (!control.readOnly || control.dateFormat)) {
@@ -142,6 +148,13 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
         }
     }
     return plan;
+}
+
+/** The plan reduced to one answer, for a form of a single page, and to what the page demands with it. */
+function fewest(controls, plan, rules = {}) {
+    const boxes = controls.filter(c => isText(c) && plan[c.key]), demanded = c => rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name) || rules.datesRequired && c.dateFormat;
+    const kept = new Set([...boxes.slice(0, 1), ...boxes.filter(demanded)].map(c => c.key));
+    return Object.fromEntries(Object.entries(plan).filter(([key, value]) => kept.has(key) || !boxes.length && value));
 }
 
 /** Next guess for a field whose value the page refused. */
@@ -159,4 +172,4 @@ function uncovered(controls, plans) {
     return result;
 }
 
-module.exports = {SCENARIOS, NEXT_KIND, overflow, isText, kindOf, columnLength, scenariosFor, planInputs, uncovered};
+module.exports = {SCENARIOS, UNTOUCHED, NEXT_KIND, fewest, overflow, isText, kindOf, columnLength, scenariosFor, planInputs, uncovered};

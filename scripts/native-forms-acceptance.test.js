@@ -32,6 +32,7 @@ const {parseWords, compareWords, hostText, otherOrder} = require('./native-forms
 const {compare, settingsUnderTest} = require('./native-forms/acceptance/compare');
 const {comparePages} = require('./native-forms/acceptance/measure');
 const {expectedCases, select} = require('./native-forms/acceptance/run');
+const {Runner} = require('./native-forms/acceptance/runner');
 const {workflows, differenceIds, applyIntended, fingerprint} = require('./native-forms/acceptance/worklist');
 
 const controls = [
@@ -113,12 +114,12 @@ test('two programs differ when an answer, a column or a control differs', () => 
 });
 
 test('every option and both sides of a pair are chosen, and what is not reached is named', () => {
-    const list = {key: 'list', name: 'list', type: 'select', order: 6, options: ['', 'a', 'b', 'c', 'd', 'e'].map(value => ({value}))};
+    const list = {key: 'list', name: 'list', type: 'select', order: 6, options: ['', 'a', 'b', 'c', 'd', 'e', 'f'].map(value => ({value}))};
     const all = [...controls, list], names = inputs.scenariosFor(all);
-    assert.deepEqual(names, [...inputs.SCENARIOS, 'option-5', 'option-6']);
+    assert.deepEqual(names, [...inputs.SCENARIOS, 'option-5', 'option-6', 'option-7']);
     const plans = names.map(name => inputs.planInputs(all, name, n => [columns[n]]));
     assert.deepEqual(inputs.uncovered(all, plans), []);
-    assert.deepEqual(inputs.uncovered(all, plans.slice(0, -1)), ['list=e']);
+    assert.deepEqual(inputs.uncovered(all, plans.slice(0, -1)), ['list=f']);
     const [, first, second] = plans;
     assert.ok(first.chestYes && !first.chestNo && !second.chestYes && second.chestNo, 'the two sides are ticked separately');
     assert.deepEqual(plans[0], {}, 'the blank scenario enters nothing');
@@ -148,7 +149,7 @@ test('a question that the page checks for one answer gets one, and a number stay
     }
     assert.deepEqual(inputs.uncovered(three, plans), []);
     const distance = {key: 'distance', name: 'distance', type: 'text', order: 0};
-    for (const s of ['first', 'second', 'limits', 'zero', 'all']) assert.match(inputs.planInputs([distance], s, () => [], {}, {numbers: 'distance', scale: 1}).distance, /^\d{1,4}\.\d$/);
+    for (const s of ['first', 'second', 'limits', 'zero', 'all', 'cleared']) assert.match(inputs.planInputs([distance], s, () => [], {}, {numbers: 'distance', scale: 1}).distance, /^\d{1,4}\.\d$/);
 });
 
 test('every box with a column of limited length gets a longer text, with the required answers beside it', () => {
@@ -159,6 +160,42 @@ test('every box with a column of limited length gets a longer text, with the req
     assert.equal(plan.distance, '11.5', 'a required answer is given as well');
     assert.ok(inputs.scenariosFor([control({maxLength: 30})], column).includes('too-long'), 'both programs get the same answers');
     assert.ok(!inputs.scenariosFor([control()], () => ['text']).includes('too-long'));
+});
+
+test('after every tick was set, each is taken away, each box gets the other one of 0 and nothing, and the dates lie before 1970', () => {
+    const box = (key, order, more) => ({key, name: key, type: 'text', order, ...more}), boxes = [box('a', 0), box('b', 1), box('hours', 2, {isNumber: true}), box('day', 3, {dateFormat: '%d/%m/%Y'})];
+    const plan = scenario => inputs.planInputs([...controls, ...boxes], scenario, name => name === 'b' ? ['int(5)'] : []);
+    const [all, zero, cleared] = ['all', 'zero', 'cleared'].map(plan);
+    assert.deepEqual([all.chestYes, cleared.chestYes, all.chestNo, cleared.chestNo], [true, false, true, false]);
+    assert.deepEqual([zero.a, zero.b, zero.hours, zero.day], ['0', '', '0', '']);
+    assert.deepEqual([cleared.a, cleared.b, cleared.hours, cleared.day], ['', '0', '', '29/02/1968']);
+});
+
+test('two saves of one answered page must not answer the others', async t => {
+    const untouched = (before, after) => only(checks.checkUntouched({row: before, columns: {}}, {row: after, columns: {mood: 'int(1)', smoker: 'tinyint(1)', note: 'text', ID: 'int(10)'}}, c => c === 'name'));
+    const first = {ID: '1', name: 'A', mood: null, smoker: null, note: null};
+    assert.deepEqual(untouched(first, {ID: '2', name: 'B', mood: null, smoker: '0', note: ''}), [], 'no tick and an empty text are no answers');
+    assert.deepEqual(untouched(first, {ID: '2', name: 'B', mood: '0', smoker: '1', note: 'x'}), ['untouched mood blank-became-zero', 'untouched smoker appeared', 'untouched note appeared']);
+    assert.deepEqual(untouched({...first, mood: '3'}, {...first, mood: null}), ['untouched mood changed'], 'nor may an answer go away');
+    assert.deepEqual(inputs.fewest([{key: 'a', type: 'text'}, {key: 'b', type: 'text'}, {key: 'miles', name: 'miles', type: 'text'}, {key: 't', type: 'checkbox'}], {a: '1', b: '2', miles: '3.0', t: true}, {numbers: 'miles'}), {a: '1', miles: '3.0'});
+
+    // A made-up form of two pages in a program that turns an empty number into 0 when it copies the record, and in one that does not.
+    const column = {one: {name: 'varchar(20)'}, two: {mood: 'int(1)'}}, form = {id: 'F99', package: 'fake', pages: ['one', 'two']};
+    const caseOf = async invents => {
+        const rows = [], root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-untouched-'));
+        t.after(() => fs.rmSync(root, {recursive: true}));
+        const view = (record, page) => {
+            const shown = Object.fromEntries(Object.keys(column[page]).map(c => [c, record ? rows[record - 1][c] ?? '' : '']));
+            return {controls: async () => Object.keys(shown).map((name, order) => ({key: name, name, type: 'text', order})), state: async () => ({...shown}), fill: async v => { Object.assign(shown, v); return {}; }, close: async () => {}, shoot: async () => [],
+                save: async () => { const old = record ? rows[record - 1] : {name: null, mood: null}; rows.push({ID: String(rows.length + 1), name: old.name, mood: invents && record && old.mood === null ? '0' : old.mood, ...shown}); return {id: rows.length, posted: Object.keys(shown), dialogs: []}; }};
+        };
+        const runner = new Runner({program: {id: 'x', noise: () => [], open: async (w, p, {record, page}) => view(record, page), savedRow: (w, id) => ({id, table: 'formFake', row: rows[id - 1], children: [], columns: {...column.one, ...column.two}})}, root, tables: () => [{columns: {...column.one, ...column.two}}], print: false});
+        Object.assign(runner, {workflow: form, patient: 1, pages: form.pages, folder: root, controls: {}, plans: {kinds: {}, scenarios: {}}});
+        return runner.untouched();
+    };
+    const [wrong, right] = [await caseOf(true), await caseOf(false)];
+    assert.deepEqual([only(wrong.findings), wrong.saves.map(s => s.row.mood), wrong.pages.two.reopened.mood], [['untouched mood blank-became-zero'], [null, '0'], '0']);
+    assert.deepEqual([right.findings, right.saves.map(s => s.row.mood), right.saves.map(s => s.row.name).every((name, i, all) => name && all.indexOf(name) === i)], [[], [null, null], true]);
 });
 
 test('text of the program around a form is told apart from the form, and its absence is reported', () => {
@@ -412,7 +449,7 @@ test('a pass needs a row, settings and a build; an absent form needs its reason 
 test('the expected cases come from the worklist, not from the evidence', () => {
     const cases = expectedCases(select('F06,F04'), ['a', 'b'], undefined, new Map());
     const of = (workflow, region) => cases.filter(c => c.workflow === workflow && c.region === region).length;
-    const each = inputs.SCENARIOS.length + 2;
+    const each = inputs.SCENARIOS.length + 3;
     assert.deepEqual([of('F06', 'ON'), of('F06', 'BC'), of('F04', 'ON'), of('F04', 'BC')], [0, 2 * each, 4 * each, 4 * each]);
     const absent = new Map([['F06/BC/female/a/inventory', {status: 'absent'}]]);
     assert.equal(expectedCases(select('F06'), ['a', 'b'], 'BC', absent).length, 1 + each);
