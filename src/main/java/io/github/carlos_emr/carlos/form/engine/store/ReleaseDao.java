@@ -22,8 +22,11 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory.SavedRelease;
 import java.util.HexFormat;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
 
 /** Releases that saved a record. They outlive their packages, with what the chart needs then: a name and the access limits. */
@@ -74,6 +77,12 @@ class ReleaseDao {
 
     Optional<String> access(String formKey) {
         return newest(formKey, "access_policy");
+    }
+
+    Map<String, SavedRelease> all() {
+        return jdbc.sql("SELECT LOWER(HEX(manifest_sha256)), form_key, form_release, label FROM native_form_release")
+                .query((row, index) -> Map.entry(row.getString(1), new SavedRelease(row.getString(2), row.getString(3), row.getString(4)))).list().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
     private Optional<String> newest(String formKey, String column) {

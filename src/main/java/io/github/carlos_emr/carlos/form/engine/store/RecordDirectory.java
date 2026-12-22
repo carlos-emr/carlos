@@ -78,6 +78,11 @@ public interface RecordDirectory {
         return Map.of();
     }
 
+    /** Releases that have saved records, by manifest, whether or not they are still installed. */
+    default Map<String, SavedRelease> savedReleases() {
+        return Map.of();
+    }
+
     /** Unfinished work of operations by state. */
     default Map<String, Long> deliveries() {
         return Map.of();
@@ -87,4 +92,6 @@ public interface RecordDirectory {
     record SourceRecords(List<RecordSummary> records, StorageMismatch failure) { }
 
     record Usage(long records, LocalDateTime lastSaved) { }
+
+    record SavedRelease(String formKey, String release, String label) { }
 }

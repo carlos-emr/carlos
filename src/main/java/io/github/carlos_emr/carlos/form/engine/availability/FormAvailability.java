@@ -79,7 +79,8 @@ public class FormAvailability {
     public Handler toStart(String formId) {
         Optional<FormPlan> plan = catalog.active(formId);
         if (plan.isPresent()) return checked(plan.get());
-        return new Handler(null, catalog.problem(formId).orElseGet(() -> HandlerProblem.of(HandlerState.MISSING, formId, null, "no installed package")));
+        return new Handler(catalog.current(formId).orElse(null),
+                catalog.problem(formId).orElseGet(() -> HandlerProblem.of(HandlerState.MISSING, formId, null, "no installed package")));
     }
 
     /**
@@ -89,7 +90,11 @@ public class FormAvailability {
      * @param manifest release that wrote it, null for a record that no release has pinned
      */
     public Handler toRead(RecordRef ref, String formKey, String manifest) {
-        if (manifest == null) return toRead(ref.source(), formKey);
+        return manifest == null ? toRead(ref.source(), formKey) : toReadRelease(formKey, manifest);
+    }
+
+    /** What opens the records that one release wrote. */
+    public Handler toReadRelease(String formKey, String manifest) {
         Optional<FormPlan> plan = catalog.presenter(manifest).or(() -> catalog.release(manifest));
         if (plan.isPresent()) return checked(plan.get());
         HandlerProblem problem = catalog.releaseProblem(manifest).orElse(null);
@@ -105,17 +110,11 @@ public class FormAvailability {
 
     /** What opens the records of one source that no release has pinned. */
     public Handler toRead(String source, String formKey) {
-        FormPlan claimed = null;
-        for (FormPlan plan : catalog.active().values()) {
-            if (!plan.registration().historySources().contains(source) && !source.equals(plan.storage().source())) continue;
-            if (catalog.grantedSources(plan.manifest()).contains(source)) return checked(plan);
-            claimed = plan;
-        }
-        Optional<HandlerProblem> problem = catalog.sourceProblem(source).or(() -> formKey == null ? Optional.empty() : catalog.problem(formKey));
-        if (problem.isPresent()) return new Handler(null, problem.get());
-        return new Handler(claimed, claimed == null
-                ? HandlerProblem.of(HandlerState.MISSING, formKey, null, "no installed package for source " + source)
-                : HandlerProblem.of(HandlerState.NOT_APPROVED, claimed.id(), claimed.title(), "source " + source + " is not granted to the package"));
+        Optional<FormPlan> reader = catalog.reader(source);
+        if (reader.isPresent()) return checked(reader.get());
+        HandlerProblem problem = catalog.sourceProblem(source).or(() -> formKey == null ? Optional.empty() : catalog.problem(formKey))
+                .orElseGet(() -> HandlerProblem.of(HandlerState.MISSING, formKey, null, "no installed package for source " + source));
+        return new Handler(problem.formId() == null ? null : catalog.current(problem.formId()).orElse(null), problem);
     }
 
     /** Failure of a source as the chart and the report show it. */
