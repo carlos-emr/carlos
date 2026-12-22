@@ -3561,7 +3561,7 @@ describe('chart information that is not available', () => {
         const page = await openData(data, {assets: directory('kite-club')});
         await fill(page, {wind: '8'});
         await button(page, 'Save').click();
-        await dialog(page).getByText('Wind in knots: not checked, because chart information that the check needs is not available. Please check it yourself.').waitFor();
+        await dialog(page).getByText('Wind: not checked, because chart information that the check needs is not available. Please check it yourself.').waitFor();
         await answer(page, 'Save anyway');
         await saved(page);
         const [body] = backend.bodies('nativeSave');
