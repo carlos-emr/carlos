@@ -727,6 +727,57 @@ describe('answers that a save has set', () => {
         assert.throws(() => form.saved(form.snapshot(), {...SAVED, assigned: {other: VALUE('17')}}), /Unknown question other/);
         assert.deepEqual(form.patch().set, {b: 'FAKE'});
     });
+
+    it('goes on with what the record holds where that is another answer than the one that was sent', () => {
+        const NO = {flag: VALUE('false')};
+        const make = more => open({questions: {flag: 'boolean', note: 'string', said: 'string', other: 'string'}, groups: {visits: {items: {done: 'boolean', name: 'string'}}}, record: {isNew: true},
+            behaviour: {calculations: [{item: 'said', value: {if: [{missing: {item: 'flag'}}, 'not asked', {text: {concat: ['asked ', {item: 'note'}]}}]}}],
+                checks: [{id: 'asked', items: ['flag'], valid: {answered: {item: 'flag'}}, on: ['save'], message: 'm'}, {id: 'touched', items: ['flag'], valid: {eq: [{item: 'flag'}, true]}, on: ['complete'], message: 'm'}],
+                dependencies: [{items: ['other'], when: {missing: {item: 'flag'}}, effect: 'show', otherwise: 'clear'}]}, ...more});
+        const form = make();
+        enter(form, 'note', 'a');
+        enter(form, 'other', 'FAKE other');
+        assert.equal(shown(form, 'said'), 'not asked');
+        form.saved(form.snapshot(), {...SAVED, rowKeys: {visits: []}, stored: {values: NO, rows: {}}});
+        assert.deepEqual([shown(form, 'flag'), form.isDirty, form.patch().set], ['false', false, {}]);
+        assert.deepEqual([shown(form, 'said'), shown(form, 'other'), form.gate(form.cell('other')).shown], ['not asked', 'FAKE other', false], 'as at an opening: nothing follows from the save itself');
+        assert.deepEqual([form.findings(['complete']).map(({id}) => id), form.cell('flag').isChangedHere], [[], false], 'nobody has changed that question');
+        enter(form, 'note', 'b');
+        assert.equal(shown(form, 'said'), 'asked b', 'the next result is made of what the record holds');
+        enter(form, 'flag', 'true');
+        enter(form, 'flag', null);
+        assert.equal(form.findings(['complete']).length, 1, 'now somebody has');
+
+        const quick = make();
+        enter(quick, 'note', 'a');
+        const sent = quick.snapshot();
+        enter(quick, 'flag', 'true');
+        quick.saved(sent, {...SAVED, rowKeys: {visits: []}, stored: {values: NO}});
+        assert.deepEqual([shown(quick, 'flag'), shown(quick, 'said'), quick.patch().set], ['true', 'asked a', {flag: true, said: 'asked a'}], 'what is entered while the save is on its way stays');
+
+        const rows = make({record: {isNew: false}, rows: {visits: [{key: '1', values: {name: VALUE('FAKE one')}}]}});
+        enter(rows, 'name', 'FAKE two', rows.addRow('visits'));
+        const both = rows.snapshot();
+        rows.removeRow(rows.rows('visits')[0]);
+        rows.saved(both, {...SAVED, rowKeys: {visits: ['7', '8']}, stored: {values: {}, rows: {visits: [{key: '7', values: {done: VALUE('false')}}, {key: '8', values: {done: VALUE('false')}}]}}});
+        assert.deepEqual(rows.rows('visits').map(({key, cells}) => [key, cells.get('done').answer.text, cells.get('done').isChanged]), [['8', 'false', false]]);
+
+        for (const stored of [{values: {name: VALUE('x')}}, {rows: {visits: [{key: '99', values: {name: VALUE('x')}}]}}, {values: {nothing: VALUE('x')}}]) {
+            const wrong = make();
+            enter(wrong, 'note', 'a');
+            assert.throws(() => wrong.saved(wrong.snapshot(), {...SAVED, rowKeys: {visits: []}, stored}), /No place for the stored answer|Unknown question/);
+            assert.equal(wrong.isDirty, true, 'nothing is taken as saved');
+        }
+    });
+
+    it('does not put an answer that a save has set in the place of one that was entered meanwhile', () => {
+        const form = open({questions: {episode: 'string', note: 'string'}});
+        enter(form, 'note', 'a');
+        const sent = form.snapshot();
+        enter(form, 'episode', 'FAKE mine');
+        form.saved(sent, {...SAVED, assigned: {episode: VALUE('17')}});
+        assert.deepEqual([shown(form, 'episode'), form.patch().set], ['FAKE mine', {episode: 'FAKE mine'}]);
+    });
 });
 
 describe('row keys after a save', () => {

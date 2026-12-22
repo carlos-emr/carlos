@@ -1311,12 +1311,14 @@ export class FormModel {
      * Makes the answers that were sent the saved ones. Everything entered after the snapshot stays an unsaved change.
      *
      * @param reply rowKeys: the keys of all rows of every group after the save, in the order in which the rows were sent.
-     *     waiting: the prefilled answers that this save left out, as in the page data. assigned: answers that this save has set
-     * @throws Error before anything is changed, when it is not known which row or which suggestion the server means
+     *     waiting: the prefilled answers that this save left out, as in the page data. assigned: answers that this save has set.
+     *     stored: like the answers of the page data, those that the record holds in another form than they were sent, for
+     *     example a "No" that its column makes of no answer. Its rows have their new keys
+     * @throws Error before anything is changed, when it is not known which row, question or suggestion the server means
      */
-    saved(snapshot, {rowKeys, waiting, assigned = {}}) {
-        const given = Object.entries(assigned).map(([id, pair]) => [this.single.get(this.question(id).id), received(pair, id)]);
-        if (given.some(([cell]) => !cell)) throw new Error('An assigned answer is in a row');
+    saved(snapshot, {rowKeys, waiting, assigned = {}, stored = {}}) {
+        const given = new Map(Object.entries(assigned).map(([id, pair]) => [this.single.get(this.question(id).id), received(pair, id)]));
+        if (given.has(undefined)) throw new Error('An assigned answer is in a row');
         for (const [id, rows] of snapshot.rows) {
             const keys = rowKeys?.[id];
             if (!Array.isArray(keys) || keys.length !== rows.length || new Set(keys).size !== rows.length) throw new Error('Row keys of ' + id + ' do not fit');
@@ -1325,21 +1327,21 @@ export class FormModel {
         const isLeftOut = cell => snapshot.suggested.has(cell) && (cell.waiting !== null ? Object.hasOwn(waiting, cell.id)
             : this.#madeOf(cell.id).some(id => Object.hasOwn(waiting, id)));
         const leftOut = new Set([...snapshot.answers.keys()].filter(isLeftOut));
+        const held = this.#heldAnswers(snapshot, rowKeys, stored);
+        const later = [];
         for (const [cell, sent] of snapshot.answers) {
             if (leftOut.has(cell)) continue;
             const now = cell.answer;
-            if (sent.state !== 'INVALID') {
-                cell.reset(sent);
-                cell.opened = sent;
+            if (sent.state !== 'INVALID' || given.has(cell)) {
+                // Nobody has changed a question by leaving it as it was, whatever its column makes of that.
+                if (held.has(cell) && sameResult(sent, cell.atOpening)) cell.atOpening = held.get(cell);
+                cell.reset(given.get(cell) ?? held.get(cell) ?? sent);
+                cell.opened = cell.base;
                 cell.waiting = null;
                 cell.isConfirmed = false;
             }
             if (same(now, sent)) cell.isFollowing = false;
-            else cell.set(now);
-        }
-        for (const [cell, stored] of given) {
-            cell.reset(stored);
-            cell.opened = stored;
+            else later.push([cell, now]);
         }
         for (const cell of snapshot.stale) cell.isAccepted = cell.isStale;
         for (const [id, rows] of snapshot.rows) {
@@ -1350,14 +1352,17 @@ export class FormModel {
             this.occurrences.get(id).base = rows;
         }
         this.#renewed.clear();
-        this.dependencies.forEach((rule, index) => { rule.based = snapshot.conditions[index]; });
+        const conditions = held.size ? this.#conditions() : snapshot.conditions;
+        this.dependencies.forEach((rule, index) => { rule.based = conditions[index]; });
+        for (const [cell, now] of later) cell.set(now);
         this.#during(seen => {
             // The save has settled what took the place of a typed value before it, not what did so while it was under way.
             for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {
                 cell.replaced = null;
                 this.#turn.cells.add(cell);
             }
-            for (const [cell] of given) {
+            // What the record holds counts from now on. A recorded result stays until something else changes, as at an opening.
+            for (const cell of new Set([...given.keys(), ...held.keys()])) {
                 this.#turn.cells.add(cell);
                 this.#touch('item:' + cell.id, seen);
                 this.#tellText(cell, seen);
@@ -1367,6 +1372,34 @@ export class FormModel {
             this.#touch('stored', seen);
             this.#touch('record', seen);
         });
+    }
+
+    /** Answers that the record holds in another form than they were sent, by their place in this window. */
+    #heldAnswers(snapshot, rowKeys, {values = {}, rows = {}}) {
+        const held = new Map();
+        const take = (answers, cellOf) => {
+            for (const [id, pair] of Object.entries(answers)) {
+                const cell = cellOf(this.question(id).id);
+                if (!cell) throw new Error('No place for the stored answer of ' + id);
+                held.set(cell, received(pair, id));
+            }
+        };
+        take(values, id => this.single.get(id));
+        for (const [group, lines] of Object.entries(rows)) for (const {key, values: answers} of lines) {
+            const row = snapshot.rows.get(this.group(group).id)[rowKeys[group].findIndex(each => String(each) === String(key))];
+            take(answers, id => row?.cells.get(id));
+        }
+        return held;
+    }
+
+    /** The conditions of the dependencies with the answers as they are now, before anything follows from these. */
+    #conditions() {
+        const shown = this.derived;
+        this.derived = new Map(shown);
+        for (const node of this.derivedNodes.values()) this.derived.set(node.name, this.value(node.value));
+        const conditions = this.dependencies.map(({when, groups}) => new Map(this.#places(groups).map(row => [row, this.isTrue(when, {row})])));
+        this.derived = shown;
+        return conditions;
     }
 
     /** Rows of a draft with the rows of this window that they mean, and the names of the groups that no longer fit. */
