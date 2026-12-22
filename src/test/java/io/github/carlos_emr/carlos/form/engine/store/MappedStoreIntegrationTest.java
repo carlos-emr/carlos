@@ -519,6 +519,115 @@ class MappedStoreIntegrationTest {
         assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("2");
     }
 
+    /** The original forms sort by this moment and name the XML copy after it. A site records the same moments with and without copies. */
+    @Test
+    void shouldGiveEachRevisionItsOwnSecond_forOnePatient() throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/record/edited/oncePerSecond", "true").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        for (boolean copies : new boolean[] {false, true}) {
+            database.sql("DELETE FROM formFakeShapes");
+            withCopies(copies, java.nio.file.Files.createDirectory(directory.resolve("copies " + copies)), () -> {
+                var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of());
+                var second = save(plan, first, Map.of("remark", Answer.of("two")), Map.of());
+                var other = database.save(database.mapped, plan, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en"));
+                assertThat(List.of(first, second, other)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:30", "2026-03-04 10:20:31", "2026-03-04 10:20:30");
+                assertThat(second.edited()).isEqualTo(LocalDateTime.of(2026, 3, 4, 10, 20, 31));
+
+                // The clock was set back by 20 seconds after the base was saved. The next revision must still come after it.
+                var afterClock = save(plan, editedAt(plan, second, "2026-03-04 10:20:50"), Map.of("remark", Answer.of("three")), Map.of());
+                assertThat(editedOf(afterClock)).isEqualTo("2026-03-04 10:20:51");
+                // A wrong date is not followed, and it does not hide the newer revision.
+                var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), Map.of());
+                assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:51");
+                assertThat(database.mapped.latest(plan, PATIENT)).contains(afterWrongDate.ref());
+                assertThat(editedOf(afterClock)).isEqualTo("2031-01-01 00:00:00");
+            });
+        }
+    }
+
+    private String editedOf(StoredRecord record) {
+        return database.one("SELECT CAST(formEdited AS CHAR) FROM formFakeShapes WHERE ID = ?", record.ref().id());
+    }
+
+    private StoredRecord editedAt(FormPlan plan, StoredRecord record, String moment) {
+        database.sql("UPDATE formFakeShapes SET formEdited = ? WHERE ID = ?", moment, record.ref().id());
+        return read(plan, record.ref().id());
+    }
+
+    @Test
+    void shouldWriteOneXmlCopyPerRevision_whenSiteKeepsCopies() throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        Path copies = java.nio.file.Files.createDirectory(directory.resolve("copies"));
+        withCopies(false, copies, () -> save(plan, null, Map.of("remark", Answer.of("no copy")), Map.of()));
+        assertThat(copies).isEmptyDirectory();
+
+        withCopies(true, copies, () -> {
+            var first = save(plan, null, Map.of("remark", Answer.of("one < two & \u00E9")), Map.of());
+            var second = save(plan, first, Map.of("remark", Answer.of("changed")), Map.of());
+            database.transaction.executeWithoutResult(status -> {
+                database.ledger.lockPatient(PATIENT);
+                database.mapped.append(plan, StoreDatabase.revision(second, changed(second, Map.of("remark", Answer.of("rolled back"))), Map.of(), NOW));
+                status.setRollbackOnly();
+            });
+
+            // The row without a copy has the second 30.
+            String name = SHAPES + "_" + PATIENT + "_202603041020";
+            assertThat(copies.toFile().list()).containsExactlyInAnyOrder(name + "31.xml", name + "32.xml");
+            assertThat(xml(copies.resolve(name + "31.xml"))).containsEntry("ID", "" + first.ref().id()).containsEntry("remark", "one < two & \u00E9").containsEntry("demographic_no", "" + PATIENT);
+            assertThat(xml(copies.resolve(name + "32.xml"))).containsEntry("ID", "" + second.ref().id()).containsEntry("remark", "changed");
+            assertThat(List.of(first, second)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:31", "2026-03-04 10:20:32");
+        });
+    }
+
+    /** The copy is written after the commit, as the original forms do it: a full disk must not cost the clinician the record. */
+    @Test
+    void shouldKeepRecord_whenXmlCopyCannotBeWritten() throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        Path missing = directory.resolve("missing");
+
+        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class)) {
+            withCopies(true, missing, () -> {
+                var saved = save(plan, null, Map.of("remark", Answer.of("FAKE kept")), Map.of());
+                assertThat(database.one("SELECT remark FROM formFakeShapes WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE kept");
+                assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND record_id = ?", SHAPES, saved.ref().id())).isEqualTo("1");
+            });
+            assertThat(log.messages()).singleElement().asString().startsWith("Unable to archive committed native form XML").doesNotContain("" + PATIENT).doesNotContain("FAKE");
+        }
+        assertThat(missing).doesNotExist();
+    }
+
+    private interface Steps {
+        void run() throws Exception;
+    }
+
+    private static void withCopies(boolean enabled, Path target, Steps steps) throws Exception {
+        var properties = io.github.carlos_emr.CarlosProperties.getInstance();
+        var before = new LinkedHashMap<String, String>();
+        for (String name : List.of("save_as_xml", "form_record_path")) before.put(name, properties.getProperty(name));
+        try {
+            properties.setProperty("save_as_xml", "" + enabled);
+            properties.setProperty("form_record_path", target.toString());
+            steps.run();
+        } finally {
+            before.forEach((name, value) -> {
+                if (value == null) properties.remove(name);
+                else properties.setProperty(name, value);
+            });
+        }
+    }
+
+    /** Text of each column in a copy. */
+    private static Map<String, String> xml(Path copy) throws Exception {
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        var fields = factory.newDocumentBuilder().parse(copy.toFile()).getElementsByTagName("Row").item(0).getChildNodes();
+        var row = new LinkedHashMap<String, String>();
+        for (int i = 0; i < fields.getLength(); i++) if (fields.item(i) instanceof org.w3c.dom.Element field) row.put(field.getTagName(), field.getTextContent());
+        return row;
+    }
+
     private static Revision finished(StoredRecord base, String state, String submission) {
         return new Revision(PATIENT, base, base == null ? new Answers(Map.of("remark", Answer.of("r")), Map.of()) : base.answers(), AnswerPatch.NONE, Map.of("layout_version", "2", "x_state", state),
                 PROVIDER, 128, null, NOW, submission, submission.equals("finalise"), "en");
