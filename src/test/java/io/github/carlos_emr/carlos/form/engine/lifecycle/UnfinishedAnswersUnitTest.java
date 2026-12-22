@@ -46,6 +46,21 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class UnfinishedAnswersUnitTest {
     private static final String FORM = "fake-unfinished";
+    private static final String PACKAGE = """
+            {"id": "fake-unfinished", "reports": {"reports": {"current": {"shows": "current"}}}, "pages": [
+              {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
+                {"id": "twice", "type": "decimal", "text": "FAKE double dose"}, {"id": "note", "type": "text", "text": "FAKE note"}]},
+              {"items": [{"id": "smoker", "type": "string", "text": "FAKE smoker", "required": true}, {"id": "packs", "type": "decimal", "text": "FAKE packs"},
+                {"id": "years", "type": "decimal", "text": "FAKE years"}, {"id": "total", "type": "decimal", "text": "FAKE pack years"}]}],
+             "behaviour": {
+              "prefill": [{"item": "smoker", "value": {"fact": "chart.smoker"}, "record": "offered"},
+                {"item": "packs", "value": {"fact": "chart.packs"}, "record": "offered"}],
+              "calculations": [
+                {"item": "dose", "value": {"mul": [{"item": "perKilo"}, {"result": "weight", "field": "kilo"}]}},
+                {"item": "twice", "value": {"mul": [{"item": "dose"}, 2]}},
+                {"item": "total", "value": {"mul": [{"item": "packs"}, {"item": "years"}]}}],
+              "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
+            """;
     private final FakeClinic site = new FakeClinic();
     private FakeOperation weight;
     private FormPlan plan;
@@ -53,21 +68,7 @@ class UnfinishedAnswersUnitTest {
     @BeforeEach
     void install() {
         weight = site.reads("fake.weight@1", (_, _) -> one("kilo", new BigDecimal("50")), Map.of()).gives(Map.of("kilo", ValueType.DECIMAL));
-        plan = site.install("""
-                {"id": "fake-unfinished", "reports": {"reports": {"current": {"shows": "current"}}}, "pages": [
-                  {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
-                    {"id": "twice", "type": "decimal", "text": "FAKE double dose"}, {"id": "note", "type": "text", "text": "FAKE note"}]},
-                  {"items": [{"id": "smoker", "type": "string", "text": "FAKE smoker", "required": true}, {"id": "packs", "type": "decimal", "text": "FAKE packs"},
-                    {"id": "years", "type": "decimal", "text": "FAKE years"}, {"id": "total", "type": "decimal", "text": "FAKE pack years"}]}],
-                 "behaviour": {
-                  "prefill": [{"item": "smoker", "value": {"fact": "chart.smoker"}, "record": "offered"},
-                    {"item": "packs", "value": {"fact": "chart.packs"}, "record": "offered"}],
-                  "calculations": [
-                    {"item": "dose", "value": {"mul": [{"item": "perKilo"}, {"result": "weight", "field": "kilo"}]}},
-                    {"item": "twice", "value": {"mul": [{"item": "dose"}, 2]}},
-                    {"item": "total", "value": {"mul": [{"item": "packs"}, {"item": "years"}]}}],
-                  "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
-                """);
+        plan = site.install(PACKAGE);
     }
 
     // Suggestions
@@ -189,8 +190,8 @@ class UnfinishedAnswersUnitTest {
         site.existing(plan, values("note", "FAKE"), Map.of());
         SaveOutcome kept = site.save(edit(token(site.open(FORM, "latest").record())).page("page-2").accept("calculation:dose", "calculation:twice"));
         assertThat(kept.record().answers().values()).containsEntry("perKilo", Answer.of("2")).doesNotContainKey("dose");
-        String id = Integer.toString(kept.record().ref().id());
         assertThat(kept.outdated()).as("the page of this window has no other way to know it").containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
+        String id = Integer.toString(kept.record().ref().id());
         assertThat(site.open(FORM, id).outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         weight.behaviour = (_, _) -> one("kilo", new BigDecimal("50"));
         assertThat(site.open(FORM, id).initial()).isEqualTo(values("dose", "100", "twice", "200"));
@@ -247,6 +248,26 @@ class UnfinishedAnswersUnitTest {
         assertThat(site.open(FORM, "1").outdated()).isEmpty();
     }
 
+    /** A later package can give up a calculation. That does not make its last result belong to the answers beside it. */
+    @Test
+    void shouldStillNameTheResult_whenThePackageCalculatesItNoLonger() throws FormRefusal {
+        accepted();
+        String twice = "{\"item\": \"twice\", \"value\": {\"mul\": [{\"item\": \"dose\"}, 2]}},";
+        assertThat(PACKAGE).contains(twice);
+        site.install(PACKAGE.replace(twice, ""));
+
+        OpenedForm later = site.open(FORM, "2");
+        assertThat(later.record().answers().values()).containsEntry("twice", Answer.of("180"));
+        assertThat(later.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
+        assertThat(remarks("2", null, null)).containsEntry(new Cell("twice", null), "Not recalculated");
+
+        // Another save does not lose the mark, and another answer ends it.
+        SaveOutcome kept = site.save(edit(later.token()).set("note", "FAKE"));
+        assertThat(kept.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
+        assertThat(site.save(edit(kept.token()).set("twice", "200")).outdated()).containsExactly(new Outdated("dose", null));
+        assertThat(site.open(FORM, "4").outdated()).containsExactly(new Outdated("dose", null));
+    }
+
     @Test
     void shouldSayOnPaper_thatAResultIsAnEarlierOne() throws FormRefusal {
         String token = accepted().token();
@@ -286,6 +307,7 @@ class UnfinishedAnswersUnitTest {
         SaveOutcome saved = site.save(edit(token).set("perKilo", "3").accept("calculation:dose", "calculation:twice"));
 
         assertThat(saved.stored()).isEqualTo(new Answers(values("dose", "120", "twice", "240"), Map.of()));
+        assertThat(saved.untouched()).as("a check of what was edited looks at both, here and on the page").isEmpty();
         assertThat(saved.outdated()).isEmpty();
     }
 

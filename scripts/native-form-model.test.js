@@ -1509,6 +1509,22 @@ describe('results that need chart information which is not available', () => {
         const states = opened => ['risk', 'next'].map(id => [shown(opened, id), opened.resultState(opened.cell(id))]);
         const both = [{item: 'risk', row: null}, {item: 'next', row: null}];
 
+        it('keeps the mark of an answer that this release no longer calculates, until there is another answer', () => {
+            const later = () => open({questions: {risk: 'decimal', more: 'decimal', sum: 'decimal'}, groups: {g: {items: {dose: 'decimal'}}}, values: {risk: VALUE('20'), more: VALUE('1'), sum: VALUE('21')},
+                rows: {g: [{key: '1', values: {dose: VALUE('5')}}]}, outdated: [{item: 'risk', row: null}, {item: 'dose', row: '1'}],
+                behaviour: {calculations: [{item: 'sum', value: {add: [{item: 'risk'}, {item: 'more'}]}}]}});
+            const opened = later();
+            const marks = form => ['risk', 'dose', 'sum'].map(id => form.resultState(form.cell(id, form.rows('g')[0])));
+            assert.deepEqual([marks(opened), opened.reasonOf(opened.cell('risk')), kinds(opened, ['save'])], [['stale', 'stale', null], 'unavailable', []]);
+            enter(opened, 'more', '2');
+            assert.deepEqual([shown(opened, 'sum'), marks(opened)], ['21', ['stale', 'stale', 'stale']], 'nothing is calculated from an old result');
+            opened.saved(opened.snapshot(), {...SAVED, rowKeys: {g: ['1']}, outdated: [{item: 'risk', row: null}, {item: 'dose', row: '1'}, {item: 'sum', row: null}]});
+            assert.deepEqual([marks(opened), kinds(opened, ['save'])], [['stale', 'stale', 'stale'], []]);
+            enter(opened, 'risk', '30');
+            enter(opened, 'dose', null, opened.rows('g')[0]);
+            assert.deepEqual([shown(opened, 'sum'), marks(opened)], ['32', [null, null, null]]);
+        });
+
         it('marks what it names, and nothing else', () => {
             for (const [outdated, stored, expected] of [[both, {}, [['20', 'stale'], ['21', 'stale']]], [[], {risk: VALUE('30')}, [['30', null], ['21', null]]], [[], {risk: VALUE('30'), next: VALUE('31')}, [['30', null], ['31', null]]]]) {
                 const opened = form('failed', {values: {a: VALUE('2'), risk: VALUE('20'), next: VALUE('21')}});

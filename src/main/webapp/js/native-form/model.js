@@ -455,8 +455,14 @@ export class FormModel {
      */
     doubtOf(json, scope) { return this.lackOfResult(json, scope) && this.#reasonIn(expression(json).keys, scope?.row); }
 
-    /** Why an earlier result is not the current one: 'unreadable' when only stored answers that nobody can read stand in the way. */
-    reasonOf(cell) { return this.#reasonIn(this.calculations.get(cell.id).keys, cell.row); }
+    /**
+     * Why an earlier result is not the current one: 'unreadable' when only stored answers that nobody can read stand in the way.
+     * A release can have given up the calculation. Its record still says that the answer does not belong to the ones beside it.
+     */
+    reasonOf(cell) {
+        const node = this.calculations.get(cell.id);
+        return node ? this.#reasonIn(node.keys, cell.row) : 'unavailable';
+    }
 
     #reasonIn(keys, row) {
         const lack = this.#lackOf(keys, row, true);
@@ -815,6 +821,8 @@ export class FormModel {
         cell.cleared = null;
         this.returned.delete(cell);
         this.#turn.cells.add(cell);
+        // Without a calculation the mark is about the recorded answer only.
+        if (cell.isStale && !this.calculations.has(cell.id)) this.#mark(cell, false, seen);
         if (this.#turn.typed !== cell || next.state !== 'INVALID') this.#tellText(cell, seen);
         const isSame = sameValue(before, cell.value);
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
@@ -1519,7 +1527,7 @@ export class FormModel {
         for (const [cell, now] of later) cell.set(now);
         this.#during(seen => {
             // The clinician has accepted these, but not what has been entered behind them since. The server may have had what was missing here.
-            const isAsSaved = cell => this.#hasOldAnswers(this.calculations.get(cell.id).sources, cell.row);
+            const isAsSaved = cell => this.#hasOldAnswers(this.calculations.get(cell.id)?.sources ?? [], cell.row);
             for (const cell of snapshot.stale.filter(({isStale}) => isStale)) {
                 cell.isAccepted = isAsSaved(cell);
                 if (cell.isAccepted && old && !leftOut.has(cell) && !old.has(cell)) this.#mark(cell, false, seen);
