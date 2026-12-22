@@ -110,8 +110,8 @@ final class ReportValues {
         return scope.unread().met() && !isDecided(source, scope) ? UNREAD : value;
     }
 
-    /** What a plot has to say about points that it does not have, such as those that the user may not see, or null. */
-    String unshown(Located plot) {
+    /** What a plot has to say about points that it does not have, such as those that the user may not see. */
+    List<String> unshown(Located plot) {
         return context.unread().unshown(drawn(plot));
     }
 

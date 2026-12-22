@@ -177,7 +177,12 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
 
     /** Something was drawn on the current page. */
     void taken(Area area) {
-        if (area.bottom() < PageInk.STRIP || area.top() > height() - PageInk.STRIP) taken.add(area);
+        taken.add(area);
+    }
+
+    /** Whether nothing was drawn on this part of the current page. What its art prints there is not looked at. */
+    boolean isFree(Area area) {
+        return taken.stream().noneMatch(other -> other.left() < area.right() && other.right() > area.left() && other.bottom() < area.top() && other.top() > area.bottom());
     }
 
     /** Sheets that have no room for a sentence of the statement, or none for the number. */
@@ -259,7 +264,9 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         if (heading != null) heading.writeSelectedRows(0, -1, MARGIN, height - MARGIN, canvas);
         PdfTemplate foot = canvas.createTemplate(width, height);
         canvas.addTemplate(foot, 0, 0);
-        feet.add(new Foot(name, foot, titled, ink, List.copyOf(taken), wanted, replaced));
+        // Only what is near the edges can be in the way of the lines there.
+        List<Area> edges = taken.stream().filter(area -> area.bottom() < PageInk.STRIP || area.top() > height - PageInk.STRIP).toList();
+        feet.add(new Foot(name, foot, titled, ink, edges, wanted, replaced));
     }
 
     private void write(Foot foot, int page) {
