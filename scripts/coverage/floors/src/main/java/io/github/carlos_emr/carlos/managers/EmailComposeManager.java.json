@@ -3,27 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/EmailComposeManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 192,
     "lines": 92.7536231884058,
     "instructions": 94.750656167979,
     "branches": 81.57894736842105,
-    "missedLines": [
-      243,
-      264,
-      265,
-      406,
-      413
-    ],
-    "missedBranchLines": [
-      150,
-      190,
-      242,
-      329,
-      373,
-      407,
-      409
-    ],
-    "executableLines": 69,
-    "sourceBlob": "c25f4a45a6caa8c4a6d42dec33884022864fc8a7"
+    "sourceBlob": "89cfcaf53d1f5955da18a360b459f636b05462ac"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

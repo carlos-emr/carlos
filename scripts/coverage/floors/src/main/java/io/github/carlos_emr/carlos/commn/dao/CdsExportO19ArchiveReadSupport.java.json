@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportO19ArchiveReadSupport.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 22,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 22,
-    "sourceBlob": "a30a92029a6dfdac8b4457282c25cb61d295df4c"
+    "sourceBlob": "34cc7497e0460d951038c7ff9cafa42d6cbe0a06"
   },
-  "evidenceSha256": "6ce45eaddcb4e5b9e224b36e39dd992f834a8a8423e35bea1e6c68c52450f57c"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

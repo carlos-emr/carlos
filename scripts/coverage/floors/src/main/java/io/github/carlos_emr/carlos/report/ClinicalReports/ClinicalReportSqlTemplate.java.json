@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlTemplate.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 113,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 96.66666666666667,
-    "missedLines": [],
-    "missedBranchLines": [
-      196,
-      199
-    ],
-    "executableLines": 113,
-    "sourceBlob": "79a1a84c7359293387f5d7f09630ec960a95eb18"
+    "branches": 96.67,
+    "sourceBlob": "1c1f150811b76663e59911e02c008b0324303e8f"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/web/AcknowledgeHrmAlert2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "d3b9cb13ccf33cc982365b5dec1d06e68d553e4a"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

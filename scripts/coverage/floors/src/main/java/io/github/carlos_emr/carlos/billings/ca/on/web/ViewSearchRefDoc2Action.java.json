@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewSearchRefDoc2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 79,
-    "lines": 11.39,
-    "instructions": 8.4,
-    "branches": 2.5,
-    "sourceBlob": "698cad910cd3f55c45f18492856b6166d1c1a864"
+    "executableLines": 83,
+    "lines": 57.83,
+    "instructions": 49.6,
+    "branches": 35.71,
+    "sourceBlob": "7399c46a52727705412217e2e043c0111f8d302e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

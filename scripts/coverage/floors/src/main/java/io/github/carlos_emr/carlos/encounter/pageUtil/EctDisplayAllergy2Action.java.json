@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayAllergy2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 43,
-    "lines": 13.95,
-    "instructions": 17.73,
+    "executableLines": 42,
+    "lines": 90.48,
+    "instructions": 93.03,
     "branches": 100.0,
-    "sourceBlob": "23801a242f515287b4e57c6d4dee07d5dc8196cb"
+    "sourceBlob": "fb7541a1e63756aee1ade7909f8e22e8ba3ac6e8"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

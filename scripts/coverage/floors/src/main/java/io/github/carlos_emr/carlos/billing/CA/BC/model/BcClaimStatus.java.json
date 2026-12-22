@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/BcClaimStatus.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 3,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 3,
-    "sourceBlob": "4d0e3f6d566d6e4bc18d966e6410637ca3859312"
+    "sourceBlob": "a6dcc630b422e1153a9110c4c90b26a721101bc0"
   },
-  "evidenceSha256": "e44ca9a517a9dcc6f3d3fdb5428e27ac3004a6e5e3c93695a7b4211167e7e88e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

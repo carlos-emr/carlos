@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/data/OscarReportProjection.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 126,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 126,
-    "sourceBlob": "e99acdf9548495e7e06f9794a4d36b66b70a7286"
+    "sourceBlob": "507559ae9748585c4411d036f0241c2c2851acd6"
   },
-  "evidenceSha256": "3513f72ce2aef069043185fc7a95619999d048f844259eb68f35ab3f9aad6881"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/chartspace/LinksWidgetType.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 46,
-    "lines": 86.96,
-    "instructions": 89.2116182572614,
+    "executableLines": 52,
+    "lines": 88.46,
+    "instructions": 90.29,
     "branches": 79.17,
-    "sourceBlob": "07810db05fff55a60e9e75b87bd93862a1ec35d5"
+    "sourceBlob": "22c14360e1955c657fb56d2284ae45518b7cbbb0"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

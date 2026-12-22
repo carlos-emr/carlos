@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 208,
+    "executableLines": 210,
     "lines": 84.62,
     "instructions": 84.7,
     "branches": 68.66,
-    "sourceBlob": "e709dd13ed974288a59cba48560c1f21bebd5761"
+    "sourceBlob": "5dc56903cf9d01f0a59185311ba715688897ed82"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }
