@@ -115,7 +115,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("links")).isEqualTo(WebFixture.json("{'chart':{'url':'/carlos/casemgmt/forward?x=1','width':800,'height':600}}"));
         assertThat(data.get("denied")).isEqualTo(WebFixture.json("['bill','measure','task']"));
         assertThat(data.get("reports")).isEqualTo(WebFixture.json("{'sheet':{'title':{'text':'printTitle'},'shows':'current',"
-                + "'selections':[{'id':'all','label':'All','when':{'isNew':true}}]}}"));
+                + "'selections':[{'id':'all','label':'All','when':{'isNew':true}},{'id':'one','label':{'text':'printOne'}}]}}"));
         assertThat(data.get("chartRefresh")).isEqualTo(WebFixture.json("[{'item':'note','label':'Note','stored':'old','chart':'new','answer':['VALUE','new code']}]"));
         assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[]"));
         assertThat(data.get("notices")).isEqualTo(WebFixture.json("[{'severity':'info','text':'FAKE notice','url':null}]"));
@@ -138,8 +138,8 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("record")).isEqualTo(WebFixture.json("{'id':'41','isNew':false,'isReadOnly':false,'isLatest':true,'created':'2026-01-30T09:05:00',"
                 + "'edited':'2026-01-31T10:15:07','author':'101','origin':'carlos','complete':null,'page':'second','firstRelease':'1.0.0'}"));
         assertThat(data.get("answers")).isEqualTo(WebFixture.json("{'values':{'note':['VALUE','FAKE']},'rows':{'items':[{'key':'7','values':{'itemName':['NULL',null]}}]}}"));
-        // The administrator's column name is not shown to a clinician.
-        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':null,'text':'kept','group':'answers'},"
+        // A value without words of its own has the name of its column, as on the paper: "1" alone says nothing.
+        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':'old_column','text':'kept','group':'answers'},"
                 + "{'label':'Day','text':'2020-02-31 (no valid date)','group':'details'}]"));
         assertThat(data.get("urls").get("form").textValue()).isEqualTo("/form/native?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");
         assertThat(data.get("urls").get("export").textValue()).isEqualTo("/form/nativeExport?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");

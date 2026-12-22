@@ -124,7 +124,7 @@ public class FormPageAssembler {
         ArrayNode undisplayed = data.putArray("undisplayed");
         if (opened.record() != null) {
             String noDate = texts.getString("form.engine.value.noDate");
-            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label())
+            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label() == null ? kept.column() : kept.label())
                     .put("text", kept.noDate() ? noDate.replace("{0}", kept.text()) : kept.text()).put("group", kept.group().name().toLowerCase(Locale.ROOT)));
         }
         var notices = new ArrayList<OpenedForm.Notice>();
