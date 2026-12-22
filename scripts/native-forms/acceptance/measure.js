@@ -84,6 +84,9 @@ function without(list, other) {
 /** Whether a comma stands in the same piece of markup as its neighbours is not visible. */
 const atCommas = words => words.flatMap(word => word.split(/(,)/).filter(Boolean));
 
+/** Words that are listed one by one, enough to read a whole form of another edition; the total is always given. */
+const LISTED = 400;
+
 /**
  * Compares heading, questions and words of two pages. No answer, picture or print may be compared before this, because a
  * wrong page can look plausible. isOther: too little is shared for these to be two versions of one page.
@@ -96,7 +99,7 @@ function comparePages(one, other) {
     let isOther = false;
     for (const kind of ['questions', 'words']) {
         const lost = without(before[kind], after[kind]), added = without(after[kind], before[kind]);
-        if (lost.length || added.length) add(kind, {only: lost.length, of: before[kind].length, first: lost.slice(0, 40)}, {only: added.length, of: after[kind].length, first: added.slice(0, 40)});
+        if (lost.length || added.length) add(kind, {only: lost.length, of: before[kind].length, first: lost.slice(0, LISTED)}, {only: added.length, of: after[kind].length, first: added.slice(0, LISTED)});
         const smaller = Math.min(before[kind].length, after[kind].length), larger = Math.max(before[kind].length, after[kind].length);
         isOther ||= larger > 0 && (before[kind].length - lost.length) * 2 < (smaller || larger);
     }

@@ -29,7 +29,7 @@ const {columnLength} = require('./inputs');
 const {applyIntended} = require('./worklist');
 const {comparePages, compareMeasures} = require('./measure');
 
-const LISTED = 40;   // positions of a report that are listed one by one; the total is always given
+const LISTED = 400;   // words of a report that are listed one by one; the total is always given
 const load = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 const titleOf = (e, what) => `${e.build && e.build.name || e.program} - ${e.region} - ${e.label} - ${what}`;
 

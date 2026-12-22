@@ -40,8 +40,9 @@ const {STYLES, measure, identity} = require('./measure');
 const LOCAL = new Set(['127.0.0.1', 'localhost']);
 const WIDTH = 1280;
 const MAX_STEPS = 12;
+const PATIENCE = Number(process.env.NF_ACCEPTANCE_PATIENCE) || 1;   // a busy machine needs longer waits; they never change a result, only a case that would be blocked
 const MARGIN = {top: '0.4in', bottom: '0.4in', left: '0.4in', right: '0.4in'};   // Chrome's default
-const settle = (page, limit = 2500) => Promise.race([page.waitForLoadState('networkidle').catch(() => {}), new Promise(done => setTimeout(done, limit))]);
+const settle = (page, limit = 2500 * PATIENCE) => Promise.race([page.waitForLoadState('networkidle').catch(() => {}), new Promise(done => setTimeout(done, limit))]);
 const file = name => name.replace(/[^A-Za-z0-9.-]+/g, '-');
 
 class View {
@@ -110,13 +111,13 @@ class View {
 
     async press(button, before, from) {
         const {db, table} = await this.program.storage(this.workflow);
-        const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000}).catch(() => null);
+        const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000 * PATIENCE}).catch(() => null);
         let request = null;
         sent.then(r => { request = r; });
         await this.agent('press', button.index).catch(() => {});
         // An alert without a request is a refusal; nothing more will come.
         const refused = () => this.dialogs.slice(from).some(text => text.startsWith('alert'));
-        for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout); waited += 50) await new Promise(done => setTimeout(done, 50));
+        for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout * PATIENCE); waited += 50) await new Promise(done => setTimeout(done, 50));
         const result = {id: null, request, dialogs: this.dialogs.slice(from)};
         if (!request) return {...result, messages: await this.messages(), reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
         const response = await request.response();
@@ -160,7 +161,7 @@ class View {
         const intercept = async route => {
             if (!(route.request().isNavigationRequest() || this.program.isReport(route.request())) || !LOCAL.has(new URL(route.request().url()).hostname)) return route.fallback();
             busy++;
-            const response = await route.fetch({timeout: 90000}).catch(error => ({error}));
+            const response = await route.fetch({timeout: 90000 * PATIENCE}).catch(error => ({error}));
             busy--;
             if (response.error) { received = {failed: response.error.message.split('\n')[0]}; return route.abort(); }
             const body = await response.body();
@@ -180,7 +181,7 @@ class View {
                 let kind = null, paper = null;
                 await new Promise(done => setTimeout(done, 700));
                 const asked = await view.agent('printDialog').catch(() => false);
-                for (let waited = 0; !kind && (waited < 8000 || busy && waited < 100000); waited += 250) {
+                for (let waited = 0; !kind && (waited < 8000 * PATIENCE || busy && waited < 100000 * PATIENCE); waited += 250) {
                     await new Promise(done => setTimeout(done, 250));
                     if (received) kind = received.failed ? 'failed' : 'program PDF';
                     else {
@@ -231,7 +232,7 @@ class WebProgram {
         this.settings = this.readSettings();
         this.browser = await chromium.launch({headless: true});
         this.context = await this.browser.newContext({viewport: {width: WIDTH, height: 1000}, deviceScaleFactor: 1, locale: 'en-CA', timezoneId: 'UTC', colorScheme: 'light'});
-        this.context.setDefaultTimeout(60000);   // the first request compiles the page
+        this.context.setDefaultTimeout(60000 * PATIENCE);   // the first request compiles the page
         await this.context.addInitScript(installAgent, this.saveWording);
         await this.context.route(url => !LOCAL.has(url.hostname) && /^(https?|wss?):$/.test(url.protocol),
             route => { this.blocked.push(new URL(route.request().url()).origin); return route.abort(); });
