@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -80,10 +82,16 @@ public final class StoreDatabase implements AutoCloseable {
     private final Connection own;
     private final List<String> created = new ArrayList<>();
 
-    /** @param mode {@code sql_mode} of every pooled connection, as the server of an installation would have it */
+    /**
+     * Skips the test when {@value #PROPERTY} names no database. A condition on the class would leave a parameterized class out
+     * of the report altogether, so nobody would see that it did not run.
+     *
+     * @param mode {@code sql_mode} of every pooled connection, as the server of an installation would have it
+     */
     public StoreDatabase(String mode) {
         this.mode = mode;
         String url = System.getProperty(PROPERTY);
+        assumeTrue(url != null && !url.isBlank(), PROPERTY + " names no database");
         pool.setUrl(url);
         pool.setMaxTotal(8);
         pool.setConnectionInitSqls(List.of("SET SESSION sql_mode='" + mode + "'"));
@@ -98,7 +106,7 @@ public final class StoreDatabase implements AutoCloseable {
         revisions = new RevisionDao(jdbc);
         var loader = new MappedRowLoader(jdbc, ledger);
         mapped = new MappedStore(jdbc, tables, inventory, loader, new MappedRowPersister(jdbc, loader), ledger, releases);
-        generic = new GenericStore(jdbc, tables, inventory, revisions, releases);
+        generic = new GenericStore(jdbc, tables, inventory, revisions, releases, ledger);
         continued = new ContinuedStore(jdbc, inventory, mapped, generic, revisions, ledger);
         directory = new RecordDirectoryDao(jdbc, tables, inventory, revisions, releases, ledger);
         drafts = new DraftDao(jdbc);
@@ -151,7 +159,7 @@ public final class StoreDatabase implements AutoCloseable {
     private void clean() {
         String patients = " IN (" + PATIENT + "," + OTHER_PATIENT + ")";
         sql("SET SESSION foreign_key_checks=0");
-        for (String table : List.of("native_form_answer", "native_form_revision", "native_form_instance", "native_form_draft", "native_form_delivery", "native_form_ledger", "demographic")) {
+        for (String table : List.of("native_form_answer", "native_form_revision", "native_form_instance", "native_form_draft", "native_form_delivery", "native_form_ledger", "native_form_note", "demographic")) {
             sql("DELETE FROM " + table + " WHERE demographic_no" + patients);
         }
         sql("SET SESSION foreign_key_checks=1");

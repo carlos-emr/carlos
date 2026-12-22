@@ -17,7 +17,7 @@
       "properties": {
         "format": {"const": 1},
         "backend": {"enum": ["mapped", "continued"]},
-        "source": {"$comment": "Key of a source in the site inventory. The inventory holds the physical relation names.", "$ref": "common.schema.json#/$defs/id"},
+        "source": {"$comment": "Key of a source in the site inventory. The inventory holds the physical relation names. The key of a relation that already exists is its table name.", "$ref": "common.schema.json#/$defs/id"},
         "record": {
           "type": "object", "additionalProperties": false, "required": ["id", "patient"],
           "properties": {

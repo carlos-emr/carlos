@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
@@ -37,13 +38,15 @@ class GenericStore implements FormBackend {
     private final SourceInventory inventory;
     private final RevisionDao revisions;
     private final ReleaseDao releases;
+    private final FormLedgerDao ledger;
 
-    GenericStore(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases) {
+    GenericStore(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
         this.jdbc = jdbc;
         this.tables = tables;
         this.inventory = inventory;
         this.revisions = revisions;
         this.releases = releases;
+        this.ledger = ledger;
     }
 
     @Override
@@ -169,6 +172,14 @@ class GenericStore implements FormBackend {
         Behaviour.Submission submission = plan.behaviour().submissions().get(row.submission());
         boolean readOnly = plan.behaviour().lifecycle().readOnlyAfterSave() || submission != null && submission.readOnlyAfter();
         return new StoredRecord(row.ref(plan.id()), demographicNo, row.provider(), AnswerText.moment(row.created()), AnswerText.moment(row.recorded()), row.manifest(), "carlos",
-                view.answers(), view.undisplayed(), row.fingerprint(), latest, readOnly, row.complete());
+                view.answers(), view.undisplayed(), row.fingerprint(), latest, readOnly, row.complete(), beginning(demographicNo, row));
+    }
+
+    /** A record that continues a source row began where that row began. */
+    private Beginning beginning(int demographicNo, RevisionDao.Row row) {
+        if (row.continued() == 0) return row.first();
+        String table = inventory.find(row.source()).map(source -> source.relations().get("record").table())
+                .orElseThrow(() -> new StoreRefusal(Code.UNAVAILABLE, "NOT_GRANTED: no source " + row.source()));
+        return ledger.chain(table, demographicNo).beginning(row.continued());
     }
 }

@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.nio.file.Path;
@@ -41,7 +42,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -49,7 +49,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** A FAKE source that is not written any more, its continuation in the engine tables, and the one list of both. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.TRADITIONAL})
 class ContinuedStoreIntegrationTest {
@@ -79,6 +78,7 @@ class ContinuedStoreIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 
@@ -145,7 +145,7 @@ class ContinuedStoreIntegrationTest {
         // The columns were there when the record was opened. A column that comes later is a change of the record and is refused.
         database.tables.forget();
         plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'")
-                .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','disclose':false}"), directory.resolve("hidden"));
+                .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','group':'details'}"), directory.resolve("hidden"));
 
         var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
@@ -161,6 +161,7 @@ class ContinuedStoreIntegrationTest {
             assertThat(kept).containsEntry("cells[9, 9, 9]", "FAKE far").containsEntry("cells[1, 1, 1]", "one+two").containsEntry("marks[gone]", "1");
             assertThat(record.answers().values()).containsEntry("edgeTop", new Answer(State.UNREPRESENTED, "one | two"));
             assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far");
+            assertThat(record.undisplayed()).filteredOn(value -> value.group() == KeptGroup.DETAILS).containsExactly(new StoredRecord.Undisplayed("x_hidden", "Hidden", "FAKE hidden ", false, KeptGroup.DETAILS));
         }
     }
 
@@ -186,6 +187,23 @@ class ContinuedStoreIntegrationTest {
         assertThat(database.directory.isWrittenByEngine("formFakeShapes")).isTrue();
         assertThat(database.directory.isWrittenByEngine("FORMFAKESHAPES")).isTrue();
         assertThat(database.directory.isWrittenByEngine("formFakeShapeMarks")).isFalse();
+    }
+
+    @Test
+    void shouldNameBeginning_throughFrozenSource() {
+        var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
+        assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(StoredRecord.Beginning.EARLIER_PROGRAM);
+
+        var started = save(null, Map.of("remark", Answer.of("new")), NOW);
+        assertThat(save(started, Map.of("remark", Answer.of("newer")), NOW.plusDays(1)).beginning()).isEqualTo(new StoredRecord.Beginning(plan.manifest(), "2.1.0"));
+
+        // This engine wrote the row before the site froze the source.
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), 'MOUNTED', 128, '7', UUID(), 0, UNHEX(REPEAT('ab', 32)), '7')", PATIENT, last, plan.manifest());
+        var continued = save(read(last), Map.of("remark", Answer.of("edited")), NOW.plusDays(2));
+        assertThat(continued.beginning()).isEqualTo(new StoredRecord.Beginning(plan.manifest(), "2.1.0"));
+        assertThat(read(continued.ref().id()).beginning()).isEqualTo(continued.beginning());
     }
 
     @Test

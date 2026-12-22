@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
 
 /** Lists records from the engine tables, the ledger and the relations of the inventory. */
@@ -119,12 +120,19 @@ class RecordDirectoryDao implements RecordDirectory {
 
     @Override
     public boolean isWrittenByEngine(String table) {
-        return jdbc.read(() -> jdbc.sql("""
-                SELECT EXISTS (SELECT 1 FROM native_form_source WHERE write_mode = 'frozen' AND LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(:table))
-                    OR EXISTS (SELECT 1 FROM native_form_ledger WHERE native_table = :table AND origin = 'MOUNTED')
-                    OR EXISTS (SELECT 1 FROM native_form_source s JOIN native_form_ledger l ON l.native_table = JSON_VALUE(s.relations, '$.record.table')
-                                WHERE LOWER(JSON_VALUE(s.relations, '$.record.table')) = LOWER(:table) AND l.origin = 'MOUNTED')""")
-                .param("table", table).query(Boolean.class).single());
+        record Known(String table, boolean frozen) { }
+        return jdbc.read(() -> {
+            var known = jdbc.sql("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)")
+                    .param(table).query((row, index) -> new Known(row.getString(1), row.getBoolean(2))).list();
+            if (known.stream().anyMatch(Known::frozen)) return true;
+            // The ledger has the exact name, and is asked through its key.
+            var names = new HashSet<>(Set.of(table));
+            known.forEach(source -> names.add(source.table()));
+            // The structured forms of earlier CARLOS releases write the same kind of row. Only this engine registers its release with every save.
+            return jdbc.sql("""
+                    SELECT EXISTS (SELECT 1 FROM native_form_ledger l JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
+                                    WHERE l.native_table IN (:tables) AND l.origin = 'MOUNTED')""").param("tables", names).query(Boolean.class).single();
+        });
     }
 
     @Override
@@ -216,9 +224,12 @@ class RecordDirectoryDao implements RecordDirectory {
         }
         continued.forEach(revision -> records.add(revision.summary()));
         records.sort(NEWEST_FIRST);
+        // A damaged ledger row cannot say what is newest. The records stay in the list, but none of them is called the latest.
+        var damaged = pins.stream().filter(pin -> pin.base() >= pin.record()).map(FormLedgerDao.Pin::record).collect(Collectors.toSet());
+        superseded.addAll(damaged);
         var newest = records.stream().map(record -> record.ref().id()).filter(id -> !superseded.contains(id)).toList();
         // Where every row is a record of its own, each of them is its own newest revision.
-        Set<Integer> latest = source.countsRevisions() ? Set.copyOf(newest.stream().limit(1).toList()) : Set.copyOf(newest);
+        Set<Integer> latest = source.countsRevisions() ? Set.copyOf(newest.stream().limit(damaged.isEmpty() ? 1 : 0).toList()) : Set.copyOf(newest);
         return new SourceRecords(records.stream().map(record -> new RecordSummary(record.ref(), record.formKey(), record.created(), record.edited(), record.author(), record.manifest(),
                 record.origin(), record.complete(), latest.contains(record.ref().id()))).toList(), null);
     }
