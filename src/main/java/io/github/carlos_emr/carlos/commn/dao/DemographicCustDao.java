@@ -49,14 +49,6 @@ public interface DemographicCustDao extends AbstractDao<DemographicCust>, CdsExp
 
     public List<DemographicCust> findMultipleNurse(Collection<Integer> demographicNos, String oldNurse);
 
-    public List<DemographicCust> findByResident(String resident);
-
-    public Integer select_demoname(String resident, String lastNameRegExp);
-
-    public Integer select_demoname1(String nurse, String lastNameRegExp);
-
-    public Integer select_demoname2(String midwife, String lastNameRegExp);
-
     public List<DemographicCust> findAllByDemographicNumber(int demographic_no);
 
     /**

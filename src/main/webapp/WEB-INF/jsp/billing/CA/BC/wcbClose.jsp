@@ -35,8 +35,6 @@
     }
 %>
 
-<%@ page
-        import="java.util.*" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -66,26 +64,3 @@
     <input type="button" value="Close" onclick="window.close();"/>
     </body>
 </html>
-
-
-<%!
-
-    String checked(String val, String str, boolean dfault) {
-        String retval = "";
-        if (str == null || str.equals("null")) {
-            str = "";
-        }
-        if (str.equals("") && dfault) {
-            retval = "CHECKED";
-        } else if (str != null && str.equalsIgnoreCase(val)) {
-            retval = "CHECKED";
-        }
-        return retval;
-    }
-
-    boolean isEmpty(ArrayList a) {
-        boolean isEmpty = false;
-        if (a.size() == 0) isEmpty = true;
-        return isEmpty;
-    }
-%>

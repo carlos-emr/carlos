@@ -213,13 +213,6 @@ public record BillingMoney(BigDecimal amount, Currency currency) implements Comp
         return amount.setScale(MONEY_SCALE, RoundingMode.HALF_UP).toPlainString();
     }
 
-    private static BigDecimal decimal(String raw) {
-        if (raw == null || raw.trim().isEmpty()) {
-            throw new BillingValidationException("BillingMoney: amount is null or blank");
-        }
-        return new BigDecimal(raw.trim());
-    }
-
     /**
      * Parse a money amount that must be non-negative. Throws
      * {@link BillingValidationException} (which Struts maps to

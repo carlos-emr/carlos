@@ -31,11 +31,7 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.Date;
-import java.util.List;
-
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
 
 public interface MeasurementsDeletedDao extends AbstractDao<MeasurementsDeleted>, CdsExportPatientTableReadDao {
-    List<MeasurementsDeleted> findDeletedAfterDatetime(Date dateTime);
 }

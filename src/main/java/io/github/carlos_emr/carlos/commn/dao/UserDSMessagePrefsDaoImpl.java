@@ -55,11 +55,6 @@ public class UserDSMessagePrefsDaoImpl extends AbstractDaoImpl<UserDSMessagePref
     }
 
     @Override
-    public void updateProp(UserDSMessagePrefs prop) {
-        this.merge(prop);
-    }
-
-    @Override
     public UserDSMessagePrefs getMessagePrefsOnType(String prov, String name) {
         Query query = entityManager.createQuery("SELECT p FROM UserDSMessagePrefs p WHERE p.providerNo=?1 and p.resourceType=?2 and p.archived=true");
         query.setParameter(1, prov);
@@ -116,12 +111,5 @@ public class UserDSMessagePrefsDaoImpl extends AbstractDaoImpl<UserDSMessagePref
             pref = list.get(0);
         }
         return pref;
-    }
-
-    @Override
-    public List<UserDSMessagePrefs> findAllByResourceId(String resourceId) {
-        Query query = createQuery("p", "p.resourceId = ?1");
-        query.setParameter(1, resourceId);
-        return query.getResultList();
     }
 }

@@ -70,7 +70,7 @@
 
 
 <%@page import="java.util.List, java.util.*, io.github.carlos_emr.CarlosProperties, io.github.carlos_emr.carlos.lab.ca.on.*" %>
-<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager, io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote, io.github.carlos_emr.carlos.casemgmt.model.Issue, io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, org.springframework.web.context.support.*" %>
+<%@page import="io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager, io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO, org.springframework.web.context.support.*" %>
 
 <%@page import="io.github.carlos_emr.carlos.commn.dao.SiteDao" %>
 <%@page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
@@ -4098,25 +4098,3 @@ function removeUnavailableHrmAttachments(button) {
     </script>
 
 </html>
-
-<%!
-    protected String listNotes(CaseManagementManager cmgmtMgr, String code, String providerNo, String demoNo) {
-        // filter the notes by the checked issues
-        List<Issue> issues = cmgmtMgr.getIssueInfoByCode(providerNo, code);
-
-        String[] issueIds = new String[issues.size()];
-        int idx = 0;
-        for (Issue issue : issues) {
-            issueIds[idx] = String.valueOf(issue.getId());
-        }
-
-        // need to apply issue filter
-        List<CaseManagementNote> notes = cmgmtMgr.getNotes(demoNo, issueIds);
-        StringBuffer noteStr = new StringBuffer();
-        for (CaseManagementNote n : notes) {
-            if (!n.isLocked() && !n.isArchived()) noteStr.append(n.getNote() + "\n");
-        }
-
-        return noteStr.toString();
-    }
-%>

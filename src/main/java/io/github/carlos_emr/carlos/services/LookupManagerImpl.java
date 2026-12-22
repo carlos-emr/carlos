@@ -32,7 +32,6 @@ import java.sql.SQLException;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.daos.LookupDao;
-import io.github.carlos_emr.carlos.model.LookupCodeValue;
 import io.github.carlos_emr.carlos.model.LookupTableDefValue;
 
 public class LookupManagerImpl implements LookupManager {
@@ -48,10 +47,6 @@ public class LookupManagerImpl implements LookupManager {
 
     public LookupTableDefValue GetLookupTableDef(String tableId) {
         return lookupDao.GetLookupTableDef(tableId);
-    }
-
-    public LookupCodeValue GetLookupCode(String tableId, String code) {
-        return lookupDao.GetCode(tableId, code);
     }
 
     public List LoadFieldDefList(String tableId) {

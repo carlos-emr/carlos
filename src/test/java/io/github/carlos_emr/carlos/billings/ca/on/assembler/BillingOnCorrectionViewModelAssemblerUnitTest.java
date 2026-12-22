@@ -102,7 +102,6 @@ class BillingOnCorrectionViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assembler = new BillingOnCorrectionViewModelAssembler(
                 new io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionAccessService(
                         securityInfoManager, providerDao, providerSiteDao, siteDao),
-                providerDao,
                 siteDao,
                 bCh1Dao,
                 raDetailDao,
