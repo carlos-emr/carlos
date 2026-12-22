@@ -41,6 +41,8 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 
 `layout.pages[i]` corresponds to `item[i]`. Every question is placed by exactly one `field` node (one per option for a `choice` shown as radio buttons), on its own page. A `mirror` shows or edits the same answer elsewhere. `text`, `value`, `button`, `icon`, `image`, `repeat`, `each`, `plot` and `element` complete the vocabulary. `element` uses a closed tag, attribute and CSS property list. There is no HTML, script, URL or event handler text anywhere.
 
+An `image` with an empty `alt` is a decoration. Any other belongs to the content, and so does the background of a `plot`: when it cannot be loaded, the page says so in its place, in a notice and on its own paper, and draws no points of the plot. So write in `alt` what the picture is, not "image".
+
 `layout.styles` is the form's own appearance. A selector is made of element names, class names, `[type=…]`, `:is() :not() :has() :first-child :last-child :nth-child() :checked :disabled :focus :hover`, and the combinators ` `, `>`, `+`, `~`. It is always applied inside the sheet, so it cannot reach the CARLOS page around it.
 
 `sheet.look` is `carlos` or `plain`. `carlos`, the default, draws controls, tables and tabs like the rest of CARLOS. `plain` starts from the browser's own defaults, for a form whose `styles` describe its complete appearance.

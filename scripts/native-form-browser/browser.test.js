@@ -1378,6 +1378,112 @@ describe('commands of a package', () => {
         await eventually(async () => assert.equal(await page.locator('.nf-plot-point').count(), 1));
         assert.match(await page.locator('.nf-plot').textContent(), /FAKE point/);
     });
+
+    describe('with a picture that cannot be loaded', () => {
+        const WORDS = 'A picture of this form could not be loaded. Do not use this part without it.';
+        const BOARD = 'assets/board.png';
+        const opened = async (change = () => {}, options) => {
+            backend.lostAssets.add(BOARD);
+            const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {wind: ['VALUE', '50'], gust: ['VALUE', '60']}, rows: {}}});
+            const picture = data.layout.pages.flatMap(({items}) => items).find(({kind}) => kind === 'image');
+            for (const page of data.layout.pages) page.items = page.items.filter(item => item !== picture);
+            data.layout.pages[0].items.push(picture);
+            delete picture.command;
+            change(data, picture);
+            return openData(data, {assets: directory('kite-club'), ...options});
+        };
+        const atPlace = page => page.locator('.nf-sheet .nf-no-picture');
+        const again = place => place.getByRole('button', {name: /Load it again$/});
+
+        for (const where of ['beside it', 'of the notice']) it('says so at its place and in a notice, and has it after the button ' + where + ' was pressed, which is no edit', async () => {
+            const page = await opened();
+            const told = notice(page, WORDS);
+            await told.waitFor();
+            assert.deepEqual([await told.getByRole('listitem').allTextContents(), await atPlace(page).allTextContents()], [['Board'], [WORDS + ' Load it again']]);
+            assert.equal(await page.getByRole('img', {name: 'Board'}).count(), 0);
+            const button = again(where === 'beside it' ? atPlace(page) : told);
+            const answered = page.waitForResponse(response => response.url().includes(encodeURIComponent(BOARD)));
+            await button.click();
+            assert.equal((await answered).status(), 404);
+            await eventually(async () => assert.deepEqual([await told.count(), await atPlace(page).isVisible(), await button.isEnabled()], [1, true, true]));
+            backend.lostAssets.clear();
+            await button.click();
+            await told.waitFor({state: 'detached'});
+            assert.equal(await atPlace(page).isVisible(), false);
+            assert.ok(await page.getByRole('img', {name: 'Board'}).evaluate(image => image.naturalWidth) > 0);
+            assert.equal(await state(page).textContent(), '');
+            await fill(page, {line1: 'FAKE typed'});
+            await button.waitFor({state: 'hidden'});
+            await page.getByRole('button', {name: 'Save', exact: true}).first().click();
+            await saved(page);
+            assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line1: 'FAKE typed'}]);
+        });
+
+        it('lets the clinician save meanwhile, and has the words on paper, without the button', async () => {
+            const page = await opened();
+            await atPlace(page).waitFor();
+            await fill(page, {line1: 'FAKE typed'});
+            await button(page, 'Save').click();
+            await saved(page);
+            await page.emulateMedia({media: 'print'});
+            assert.equal(await atPlace(page).innerText(), WORDS);
+            assert.equal(await notice(page, WORDS).isVisible(), false);
+            await page.emulateMedia({media: 'screen'});
+            backend.lostAssets.clear();
+            await again(atPlace(page)).click();
+            await atPlace(page).waitFor({state: 'hidden'});
+            await page.emulateMedia({media: 'print'});
+            assert.equal(await atPlace(page).isVisible(), false);
+        });
+
+        it('says nothing about a decoration', async () => {
+            const page = await opened((data, picture) => { picture.alt = ''; });
+            await page.waitForLoadState('networkidle');
+            assert.ok(await page.locator('.nf-sheet img').evaluate(image => image.complete && !image.naturalWidth));
+            assert.deepEqual([await page.locator('.nf-no-picture').count(), await notice(page, WORDS).count()], [0, 0]);
+        });
+
+        it('keeps the condition of its place', async () => {
+            const page = await opened((data, picture) => { picture.when = {eq: [{item: 'line1'}, 'show']}; });
+            await notice(page, WORDS).waitFor();
+            assert.equal(await atPlace(page).isVisible(), false);
+            await fill(page, {line1: 'show'});
+            await atPlace(page).waitFor();
+        });
+
+        it('draws no points of a chart without the curves behind them, and lists their values instead', async () => {
+            const page = await opened((data, picture) => {
+                picture.alt = '';
+                data.plots.windPlot.background = {asset: BOARD};
+            });
+            const plot = page.locator('.nf-plot');
+            const values = plot.getByRole('list').filter({hasText: 'This flight'});
+            const seen = async () => [await atPlace(page).isVisible(), await plot.locator('.nf-plot-area').isVisible(), (await values.boundingBox()).height > 5, await field(page, 'wind').inputValue()];
+            await atPlace(page).waitFor();
+            assert.deepEqual(await notice(page, WORDS).getByRole('listitem').allTextContents(), ['Wind and gust']);
+            assert.deepEqual(await seen(), [true, false, true, '50']);
+            await page.emulateMedia({media: 'print'});
+            assert.deepEqual([await atPlace(page).innerText(), await plot.locator('.nf-plot-area').isVisible()], [WORDS, false]);
+            await page.emulateMedia({media: 'screen'});
+            backend.lostAssets.clear();
+            await again(atPlace(page)).click();
+            await atPlace(page).waitFor({state: 'hidden'});
+            assert.deepEqual(await seen(), [false, true, false, '50']);
+            assert.ok(await plot.locator('svg').isVisible());
+            assert.ok(await plot.locator('.nf-plot-point').count() > 0);
+        });
+
+        it('says it in the window of a help text as well, and not longer than that is open', async () => {
+            const page = await opened(data => {
+                data.behaviour.commands.board = {readOnly: true, steps: [{do: 'help', title: 'FAKE board', asset: BOARD}]};
+                data.layout.pages[0].items = [{kind: 'button', command: 'board', label: 'FAKE help'}, ...data.layout.pages[0].items.filter(({kind}) => kind !== 'image')];
+            });
+            await button(page, 'FAKE help').click();
+            await dialog(page).getByText(WORDS).waitFor();
+            await answer(page, 'Close');
+            assert.equal(await notice(page, WORDS).count(), 0);
+        });
+    });
 });
 
 const notice = (page, text) => page.locator('.nf-notice', {hasText: text});

@@ -681,7 +681,10 @@ export class Commands {
         const body = view.render(items ?? [], {...scope, owner});
         if (asset) {
             const address = view.asset(asset);
-            body.push(/\.pdf$/i.test(asset) ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading}));
+            const isDocument = /\.pdf$/i.test(asset);
+            const page = isDocument ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading});
+            if (!isDocument) view.needPicture(page, heading, owner);
+            body.push(page);
         }
         const earlier = this.#beside.get(step);
         const isOpen = earlier !== undefined && !earlier.window.closed;

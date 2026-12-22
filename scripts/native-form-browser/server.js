@@ -65,6 +65,8 @@ class Backend {
         /** The session is another one than at the opening, so that no editor is known any more. */
         this.isForgetful = false;
         this.isOut = false;
+        /** Files of a package that cannot be had now. */
+        this.lostAssets = new Set();
         this.faults = [];
         this.earlier = this.forms.size;
     }
@@ -243,7 +245,7 @@ class Backend {
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));
-            return fs.existsSync(file) ? send(200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file)) : send(404, 'text/plain', '');
+            return fs.existsSync(file) && !this.lostAssets.has(url.searchParams.get('path')) ? send(200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file)) : send(404, 'text/plain', '');
         }
         if (request.method === 'POST' && form) {
             // What a window sends while it closes can arrive when the test that opened it is over.

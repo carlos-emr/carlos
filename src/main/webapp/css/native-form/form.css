@@ -874,7 +874,7 @@
     .nf-notices,
     .nf-problems,
     .nf-suggestions,
-    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-command:not(.nf-on-paper), .nf-error, .nf-counter, .nf-returned, .nf-remark .nf-link),
+    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-command:not(.nf-on-paper), .nf-error, .nf-counter, .nf-returned, :is(.nf-remark, .nf-no-picture) .nf-link),
     #native-form .nf-print-current .nf-away {
         display: none !important;
     }

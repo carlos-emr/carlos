@@ -112,6 +112,8 @@ export class FormView {
     #issues = new Map();
     #errors = new Map();
     #counters = new Map();
+    /** Pictures that the form needs and that could not be loaded. */
+    #missing = new Map();
     #growing = new Set();
     #toGrow = new Set();
     #aligned = new Map();
@@ -480,9 +482,68 @@ export class FormView {
 
     drawImage(node, place) {
         const image = dress(el('img', {src: this.asset(node.asset), alt: this.wording(node.alt, place)}), node);
-        this.#shape(image, {when: node.when}, place);
+        // An image without words is a decoration, and nobody misses it.
+        const words = image.alt ? [this.needPicture(image, image.alt, place.owner)] : [];
+        this.#shape(image, {when: node.when}, place, [image, ...words]);
         if (node.command) this.#makeButton(image, node.command, place);
         return image;
+    }
+
+    /**
+     * Watches over a picture that belongs to the content of the form, because a page without its scale or its curves can look
+     * complete. While it cannot be loaded, words stand in its place, on the screen and on paper, and a notice names it. Both have
+     * a button that asks for it again. The answers have nothing to do with it and can be saved.
+     *
+     * @param owner of what the picture is a part of
+     * @param area what cannot be used without the picture
+     * @param tell receives at each change whether the picture is missing
+     * @return the words, which stand after the area when they are needed
+     */
+    needPicture(image, name, owner, {area = image, tell = () => {}} = {}) {
+        const address = image.src;
+        let attempt = null;
+        let isOver = false;
+        const load = () => {
+            if (!attempt) {
+                attempt = {};
+                attempt.promise = new Promise(resolve => { attempt.resolve = resolve; });
+            }
+            image.src = address;
+            return attempt.promise;
+        };
+        const words = el('span', {class: 'nf-own nf-lack nf-no-picture'}, el('span', {text: say('picture.missing')}), ' ', el('button', {
+            type: 'button', class: 'nf-link', text: say('picture.again'), 'aria-label': say('answer.option', {question: name, option: say('picture.again')}), on: {click: load}
+        }));
+        const settle = isMissing => {
+            attempt?.resolve();
+            attempt = null;
+            if (isOver || !isMissing && !this.#missing.has(image)) return;
+            if (isMissing && this.#missing.has(image)) return this.announce(say('picture.missing'));
+            if (isMissing) this.#missing.set(image, {name, load});
+            else this.#missing.delete(image);
+            if (!words.parentNode) area.after(words);
+            this.hide(area, 'picture', isMissing);
+            this.hide(words, 'picture', !isMissing);
+            tell(isMissing);
+            this.#tellPictures();
+        };
+        image.addEventListener('error', () => settle(true));
+        image.addEventListener('load', () => settle(false));
+        owner.add(() => {
+            isOver = true;
+            attempt?.resolve();
+            if (this.#missing.delete(image)) this.#tellPictures();
+        });
+        return words;
+    }
+
+    #tellPictures() {
+        const missing = [...this.#missing.values()];
+        this.notice('pictures', missing.length ? {severity: 'warning', canClose: false, text: say('picture.missing'), more: [listOf([...new Set(missing.map(({name}) => name))])],
+            actions: [{label: say('picture.again'), run: async () => {
+                await Promise.all(missing.map(({load}) => load()));
+                return false;
+            }}]} : undefined);
     }
 
     drawRepeat({group, items, empty}, place) {
