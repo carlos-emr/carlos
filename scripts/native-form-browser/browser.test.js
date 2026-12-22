@@ -261,6 +261,31 @@ describe('questions and controls', () => {
         assert.deepEqual([await told.count(), await page.locator('.nf-returned').count()], [0, 0]);
     });
 
+    it('shows beside a date the text that is stored for it, until the question has another answer in the record', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {walkDate: ['VALUE', '2026-06-01']}, rows: {}}});
+        data.storedTexts = {walkDate: '1/6/2026'};
+        const page = await openData(data);
+        const remarks = () => page.locator('.nf-remark').allTextContents();
+        const type = async text => { await fill(page, {walkDate: text}); await field(page, 'walkDate').blur(); };
+        assert.deepEqual(await remarks(), ['Stored: 1/6/2026']);
+        assert.match(await description(page, 'walkDate'), /Stored: 1\/6\/2026/);
+        const shown = await field(page, 'walkDate').inputValue();
+        await type(shown.replace('01', '02'));
+        assert.deepEqual(await remarks(), []);
+        await type(shown);
+        assert.deepEqual(await remarks(), ['Stored: 1/6/2026'], 'the same day is no other answer');
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual([backend.bodies('nativeSave')[0].set, await remarks()], [{guide: 'FAKE guide'}, ['Stored: 1/6/2026']]);
+        await type(shown.replace('01', '02'));
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+        await saved(page);
+        await type(shown);
+        assert.deepEqual(await remarks(), [], 'the record has the other form no more');
+    });
+
     it('keeps the line breaks of a stored answer to a question of one line', async () => {
         const stored = 'FAKE A\rB\nC\r\nD';
         const page = await openWalk({answers: {values: {guide: ['VALUE', stored]}, rows: {}}});

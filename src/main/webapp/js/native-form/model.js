@@ -301,6 +301,7 @@ export class FormModel {
     #turn = null;
     // Operations whose result is another one than at opening, as far as stored results are concerned.
     #renewed = new Set();
+    #storedTexts;
 
     constructor(data) {
         this.data = data;
@@ -329,6 +330,8 @@ export class FormModel {
             if (!question.group) this.single.set(question.id, new Cell(question, null, received(answers?.values?.[question.id], question.id),
                 initial?.[question.id] && received(initial[question.id], question.id)));
         }
+        // Answers that were read from a text of another form, such as a date without its zeros.
+        this.#storedTexts = new Map(Object.entries(data.storedTexts ?? {}).map(([id, text]) => [this.single.get(id), text]));
         for (const [id, page] of Object.entries(data.waiting ?? {})) this.single.get(this.question(id).id).waiting = page;
         this.#hasPrefills = Object.keys(data.waiting ?? {}).length > 0;
         this.occurrences = new Map([...this.groups.values()].map(group => {
@@ -824,6 +827,9 @@ export class FormModel {
         return list(this.choices.get(cell.id)).map(({relation, members}) =>
             ({relation, others: members.filter(member => member !== cell.id).map(member => this.cell(member, cell.row)).filter(Boolean)}));
     }
+
+    /** What the record holds in the place of the shown answer, when that is another text for the same. Null once it was edited. */
+    storedText(cell) { return cell.isChanged ? null : this.#storedTexts.get(cell) ?? null; }
 
     /** Whether a yes/no question is one of several of which only one can be yes. */
     isOption(cell) { return list(this.choices.get(cell.id)).some(({relation}) => relation !== 'mirror'); }
@@ -1396,6 +1402,7 @@ export class FormModel {
             if (leftOut.has(cell)) continue;
             const now = cell.answer;
             if (sent.state !== 'INVALID' || given.has(cell)) {
+                if (!same(given.get(cell) ?? sent, cell.base)) this.#storedTexts.delete(cell);
                 // Nobody has changed a question by leaving it as it was, whatever its column makes of that.
                 if (held.has(cell) && sameResult(sent, cell.atOpening)) cell.atOpening = held.get(cell);
                 cell.reset(given.get(cell) ?? held.get(cell) ?? sent);
