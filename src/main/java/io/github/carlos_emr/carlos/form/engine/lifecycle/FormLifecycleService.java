@@ -93,6 +93,16 @@ public class FormLifecycleService implements FormLifecycle {
     }
 
     @Override
+    public void requireSame(LoggedInInfo user, HttpSession session, String token, String formId, int demographicNo) throws FormRefusal {
+        readable(user, () -> {
+            if (!editors.isOpen(session, user, token)) return null;
+            Opening opening = editors.find(session, user, token).opening();
+            if (opening.plan().id().equals(formId) && opening.demographicNo() == demographicNo) return null;
+            throw records.notFound(user);
+        });
+    }
+
+    @Override
     public SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal {
         return readable(user, () -> {
             try {

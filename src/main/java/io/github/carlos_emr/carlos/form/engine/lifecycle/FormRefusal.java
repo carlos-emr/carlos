@@ -28,6 +28,7 @@ public final class FormRefusal extends Exception {
     private static final long serialVersionUID = 1L;
     private final Code code;
     private final transient List<Issue> issues;
+    private final boolean hidden;
 
     /** Reason with its HTTP status. {@code UNCERTAIN}: nobody knows whether it was carried out, so the same receipt has to be sent again. */
     public enum Code {
@@ -56,9 +57,19 @@ public final class FormRefusal extends Exception {
     }
 
     public FormRefusal(Code code, String message, List<Issue> issues) {
+        this(code, message, issues, false);
+    }
+
+    private FormRefusal(Code code, String message, List<Issue> issues, boolean hidden) {
         super(message);
         this.code = code;
         this.issues = List.copyOf(issues);
+        this.hidden = hidden;
+    }
+
+    /** A form or record that a rule hides from this user. The answer is the same as for one that does not exist. */
+    static FormRefusal hidden(String message) {
+        return new FormRefusal(Code.NOT_FOUND, message, List.of(), true);
     }
 
     public FormRefusal(Code code, String message) {
@@ -71,5 +82,10 @@ public final class FormRefusal extends Exception {
 
     public List<Issue> issues() {
         return issues;
+    }
+
+    /** For the audit only: it exists, but the user may not know that. Never tell the browser. */
+    public boolean isHidden() {
+        return hidden;
     }
 }

@@ -183,7 +183,7 @@ class EditorAccessUnitTest {
         install("{\"require\": [{\"object\": \"_fakeCare\", \"read\": true, \"write\": true}]}");
         site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
         site.writes("fake.tell@1", Map.of());
-        assertThat(refusal(() -> site.open(FORM, "new")).code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "new")));
 
         site.forms.grants.addAll(Set.of("_fakeCare:r", "_fakeCare:w"));
         String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
@@ -192,7 +192,29 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").token()).isNull();
 
         site.forms.grants.remove("_fakeCare:r");
-        assertThat(refusal(() -> site.open(FORM, "1")).code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "1")));
+    }
+
+    /** Nobody learns from the answer that there is something to hide. Only the audit gets to know it. */
+    private void assertHidden(FormRefusal refusal) {
+        FormRefusal unknown = refusal(() -> site.open(FORM, "987"));
+        assertThat(unknown.isHidden()).isFalse();
+        assertThat(refusal.isHidden()).isTrue();
+        assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND).isEqualTo(unknown.code());
+        assertThat(refusal).hasMessage(unknown.getMessage());
+        assertThat(refusal.issues()).isEmpty();
+    }
+
+    @Test
+    void shouldCompareTheAddress_withTheEditor() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+
+        site.lifecycle.requireSame(site.user, site.session, token, FORM, FakeClinic.PATIENT);
+        assertThat(refusal(() -> site.lifecycle.requireSame(site.user, site.session, token, "fake-other", FakeClinic.PATIENT)).code()).isEqualTo(Code.NOT_FOUND);
+        assertThat(refusal(() -> site.lifecycle.requireSame(site.user, site.session, token, FORM, FakeClinic.PATIENT + 1)).code()).isEqualTo(Code.NOT_FOUND);
+        // The request itself says what is wrong with a token that nobody knows.
+        site.lifecycle.requireSame(site.user, site.session, "FAKE", FORM, FakeClinic.PATIENT);
     }
 
     /** A right can be withdrawn while a window is open. */
@@ -205,7 +227,8 @@ class EditorAccessUnitTest {
         String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
         site.forms.grants.removeAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
 
-        for (ThrowingCallable request : List.<ThrowingCallable>of(() -> site.open(FORM, "1"),
+        assertHidden(refusal(() -> site.open(FORM, "1")));
+        for (ThrowingCallable request : List.<ThrowingCallable>of(
                 () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token, null, "print", null)),
                 () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
                 () -> site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE two"), Map.of())))) {
@@ -223,7 +246,7 @@ class EditorAccessUnitTest {
         String token = site.open(FORM, "new").token();
         site.forms.describe(FORM, new HistorySource.Access(List.of("_fakeSecret"), Set.of(), false), HistorySource.Listing.LISTED);
 
-        assertThat(refusal(() -> site.open(FORM, "new")).code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "new")));
         assertThat(site.refused(edit(token).set("note", "FAKE")).code()).isEqualTo(Code.DENIED);
         site.forms.grants.add("_fakeSecret:r");
         assertThat(site.save(edit(token).set("note", "FAKE")).record()).isNotNull();
@@ -239,8 +262,7 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").token()).isNotNull();
 
         site.user = FakeClinic.user("202", 22);
-        FormRefusal refusal = refusal(() -> site.open(FORM, "1"));
-        assertThat(refusal.code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "1")));
         assertThat(site.open(FORM, "new").token()).isNotNull();
     }
 

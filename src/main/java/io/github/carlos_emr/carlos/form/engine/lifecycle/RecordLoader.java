@@ -117,7 +117,7 @@ public class RecordLoader {
         FormAccess.Chart rights = access.chart(user, demographicNo);
         // Before the state of the package: who may not know the form does not need to know what is wrong with it.
         if (handler.plan() != null && (!rights.mayList(handler.plan().registration().access()) || !rights.mayList(sourceRule(handler.plan().numbering())))) {
-            throw denied(user);
+            throw hidden(user);
         }
         FormPlan plan = usable(handler, user);
         return new Loaded(plan, null, rights.mayWrite(plan.registration().access(), null), null);
@@ -145,7 +145,7 @@ public class RecordLoader {
      * One saved record.
      *
      * @param source source key, null for the numbering of the form itself
-     * @throws FormRefusal {@code NOT_FOUND} also for a record of another patient or another form
+     * @throws FormRefusal {@code NOT_FOUND} also for a record of another patient or another form, and for one that a rule hides
      */
     Loaded load(LoggedInInfo user, int demographicNo, String formId, String source, int id) throws FormRefusal {
         RecordSummary summary = summary(demographicNo, formId, source, id, user);
@@ -153,14 +153,14 @@ public class RecordLoader {
         FormAccess.Chart rights = access.chart(user, demographicNo);
         HistorySource.Access site = sourceRule(summary.ref().source());
         if (!rights.mayRead(site, summary.author()) || handler.plan() != null && !rights.mayRead(handler.plan().registration().access(), summary.author())) {
-            throw denied(user);
+            throw hidden(user);
         }
         FormPlan plan = usable(handler, user);
         if (!plan.id().equals(formId)) throw notFound(user);
         Registration.Access rule = plan.registration().access();
         FormPlan reader = reader(plan, summary.ref().source());
         StoredRecord record = read(reader, demographicNo, summary.ref(), user);
-        if (!rights.mayRead(rule, record.author()) || !rights.mayRead(site, record.author())) throw denied(user);
+        if (!rights.mayRead(rule, record.author()) || !rights.mayRead(site, record.author())) throw hidden(user);
         FormPlan shown = presentation(plan, reader, record, user);
         if (shown != reader) record = read(shown, demographicNo, summary.ref(), user);
         String problem = onlyReadable(plan, user).orElse(null);
@@ -252,7 +252,7 @@ public class RecordLoader {
         if (engine.isPresent()) return engine.get();
         Optional<HistorySource> described = directory.source(key);
         if (described.isEmpty()) throw notFound(user);
-        if (!access.chart(user, demographicNo).mayList(described.get().access())) throw denied(user);
+        if (!access.chart(user, demographicNo).mayList(described.get().access())) throw hidden(user);
         try {
             return directory.sourceRecords(described.get(), demographicNo).stream().filter(record -> record.ref().equals(ref)).findFirst()
                     .orElseThrow(() -> notFound(user));
@@ -290,6 +290,10 @@ public class RecordLoader {
 
     FormRefusal notFound(LoggedInInfo user) {
         return new FormRefusal(Code.NOT_FOUND, messages.engine(language(user), "refusal.notFound"));
+    }
+
+    private FormRefusal hidden(LoggedInInfo user) {
+        return FormRefusal.hidden(messages.engine(language(user), "refusal.notFound"));
     }
 
     FormRefusal denied(LoggedInInfo user) {
