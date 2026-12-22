@@ -1,0 +1,31 @@
+[
+  {"name": "date-started", "workflow": "F11", "region": "BC", "cases": [
+    {"type": {"dateStart": "14/02/2026"}, "stored": {"dateStart": "2026-02-14"}},
+    {"type": {"dateStart": "2026-02-14"}, "stored": {"dateStart": "2026-02-14"}},
+    {"type": {"dateStart": "30/02/2026"}, "refused": true},
+    {"type": {"dateStart": "02/14/2026"}, "refused": true},
+    {"type": {"dateStart": "2026/02/14"}, "refused": true},
+    {"type": {"dateStart": "05/2026"}, "refused": true}]},
+  {"name": "first-ultrasound", "workflow": "F08", "region": "BC", "page": "formbcar2012pg2", "cases": [
+    {"type": {"ar2_1USoundDate": "14/02/2026"}, "stored": {"ar2_1USoundDate": "2026-02-14"}},
+    {"type": {"ar2_1USoundDate": "30/02/2026"}, "refused": true},
+    {"type": {"ar2_1USoundDate": "02/14/2026"}, "refused": true},
+    {"type": {"ar2_1USoundDate": "2026/02/14"}, "refused": true}]},
+  {"name": "second-ultrasound", "workflow": "F08", "region": "BC", "page": "formbcar2012pg2", "cases": [
+    {"type": {"ar2_2USoundDate": "14/02/2026"}, "stored": {"ar2_2USoundDate": "2026-02-14"}},
+    {"type": {"ar2_2USoundDate": "30/02/2026"}, "refused": true},
+    {"type": {"ar2_2USoundDate": "02/14/2026"}, "refused": true},
+    {"type": {"ar2_2USoundDate": "2026/02/14"}, "refused": true}]},
+  {"name": "hours", "workflow": "F34", "cases": [
+    {"type": {"timeDaily": "2", "timeWeekly": "14"}, "stored": {"timeDaily": "2", "timeWeekly": "14"}},
+    {"type": {"timeDaily": "2.5"}, "whole": true},
+    {"type": {"timeDaily": "10.5"}, "whole": true},
+    {"type": {"timeWeekly": "17.5"}, "whole": true},
+    {"type": {"timeDaily": "120"}, "whole": true}]},
+  {"name": "other-tests", "workflow": "F36", "cases": [
+    {"type": {"h_other": "FAKE reticulocytes, absolute", "i_other": "FAKE antibodies against measles", "m_other": "FAKE swab of the left ear canal"}, "whole": true}]},
+  {"name": "one-hand", "workflow": "F27", "cases": [
+    {"type": {"dom1": "30", "dom2": "31", "dom3": "34"}, "stored": {"dom1": "30", "dom2": "31", "dom3": "34", "domAvg": "31.67", "nonDom1": "", "nonDomAvg": ""}},
+    {"type": {"dom1": "30", "dom2": "31", "dom3": "33", "nonDom1": "100", "nonDom2": "101", "nonDom3": "100"}, "stored": {"domAvg": "31.33", "nonDomAvg": "100.3"}},
+    {"type": {"dom1": "30", "dom2": "31"}, "stored": {"dom1": "30", "dom2": "31", "domAvg": "", "nonDomAvg": ""}}]}
+]

@@ -151,13 +151,14 @@ test('a question that the page checks for one answer gets one, and a number stay
     for (const s of ['first', 'second', 'limits', 'zero', 'all']) assert.match(inputs.planInputs([distance], s, () => [], {}, {numbers: 'distance', scale: 1}).distance, /^\d{1,4}\.\d$/);
 });
 
-test('a box that takes more than its column gets a longer text, one with a limit does not', () => {
+test('every box with a column of limited length gets a longer text, with the required answers beside it', () => {
     const control = more => ({key: 'other', name: 'other', type: 'text', order: 0, ...more}), column = () => ['varchar(30)'];
     assert.ok(inputs.scenariosFor([control()], column).includes('too-long'));
     const plan = inputs.planInputs([control(), control({key: 'distance', name: 'distance', order: 1})], 'too-long', name => name === 'other' ? column() : ['varchar(5)'], {}, {numbers: 'distance', scale: 1});
     assert.equal(plan.other.length, 45);
     assert.equal(plan.distance, '11.5', 'a required answer is given as well');
-    assert.ok(!inputs.scenariosFor([control({maxLength: 30})], column).includes('too-long'));
+    assert.ok(inputs.scenariosFor([control({maxLength: 30})], column).includes('too-long'), 'both programs get the same answers');
+    assert.ok(!inputs.scenariosFor([control()], () => ['text']).includes('too-long'));
 });
 
 test('the closing line of the program is no answer of a form, and another order of words is reported', () => {
@@ -256,6 +257,17 @@ test('every rule for a comparison with a numbered correction says what the new f
     const open = require('./native-forms/acceptance/intended.json').filter(r => r.id.startsWith('COR-') && r.evidence !== 'run' && !r.programs.some(p => p.includes('-vs-')))
         .filter(r => ['row', 'reopened'].some(check => !r.checks || r.checks.includes(check))).filter(r => r.becomes !== 'typed' && !(r.actual && r.controls && r.workflows));
     assert.deepEqual(open, []);
+});
+
+test('a typed entry is right only with the exact stored value or a refusal that says why', () => {
+    const {judge} = require('./native-forms/acceptance/typed'), type = {started: '30/02/2026'}, kinds = (expected, seen) => judge({type, ...expected}, seen).map(f => f.kind);
+    assert.deepEqual(kinds({refused: true}, {id: 7, row: {started: '2026-03-02'}}), ['stored-anyway']);
+    assert.deepEqual(kinds({refused: true}, {id: null, message: null}), ['refused-without-a-message']);
+    assert.deepEqual(kinds({refused: true}, {id: null, message: 'message: not a date'}), []);
+    assert.deepEqual(kinds({stored: {started: '2026-02-14'}}, {id: 7, row: {started: '2026-02-15'}}), ['another-value']);
+    assert.deepEqual(kinds({stored: {started: '2026-02-14'}}, {id: null, message: 'message: not a date'}), ['refused']);
+    assert.deepEqual(kinds({whole: true}, {id: 7, shown: {hours: '2.5'}, row: {hours: '2.'}}), ['cut']);
+    assert.deepEqual(kinds({whole: true}, {id: 7, shown: {hours: '2.'}, row: {hours: '2.'}}), [], 'the person saw what the box took');
 });
 
 test('the worklist has 61 forms in six waves and every one is described', () => {

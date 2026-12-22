@@ -88,10 +88,10 @@ function dateFor(control, scenario, required) {
     return format.replace(/%Y/g, y).replace(/%y/g, two(y % 100)).replace(/%m/g, two(m)).replace(/%d/g, two(d)).replace(/%[HMS]/g, '00');
 }
 
-/** Length of the column if the page lets a person type more than it holds, else 0. */
+/** Length of a column that a longer text could overrun, else 0. A box with a limit of its own is tried as well, so that every program gets the same answers. */
 function overflow(control, types) {
     const length = Math.min(...types.map(columnLength).filter(Boolean));
-    return isText(control) && !control.readOnly && !control.dateFormat && control.max === undefined && kindOf(control, types[0]) !== 'date' && length < (control.maxLength || Infinity) && Number.isFinite(length) ? length : 0;
+    return isText(control) && !control.readOnly && !control.dateFormat && control.max === undefined && kindOf(control, types[0]) !== 'date' && Number.isFinite(length) ? length : 0;
 }
 
 /** Scenario names a form needs: the standard ones, one more per option that four choices do not reach, and too-long if a box takes more than its column. */

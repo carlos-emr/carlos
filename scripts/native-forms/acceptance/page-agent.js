@@ -173,6 +173,14 @@ function installAgent(saveWording) {
         return refused;
     };
 
+    /** Marks the box of a control, so that the keyboard can be used on it. */
+    own.mark = key => {
+        document.querySelectorAll('[data-nf-typed]').forEach(el => el.removeAttribute('data-nf-typed'));
+        const control = keyed().find(c => c.key === key);
+        if (control) control.elements[0].setAttribute('data-nf-typed', '');
+        return Boolean(control);
+    };
+
     const buttons = () => [...document.querySelectorAll('input[type=submit],input[type=button],input[type=image],button,a[onclick],a[href^="javascript"]')];
     const wording = el => tidy(el.tagName === 'INPUT' ? el.value : el.textContent) || tidy(el.title || el.alt);
     own.buttons = (pattern, disabled = false) => {
@@ -196,6 +204,11 @@ function installAgent(saveWording) {
     };
     /** Paths of the stylesheets that take part in a print. */
     own.printStyles = () => [...document.styleSheets].filter(sheet => sheet.href && /^$|print|all/.test(sheet.media.mediaText)).map(sheet => new URL(sheet.href).pathname);
+    /** What the page itself, not a dialog of the browser, says about an answer or a save. */
+    own.messages = () => {
+        const wrong = [...document.querySelectorAll('[aria-invalid=true]')].flatMap(el => (el.getAttribute('aria-describedby') || '').split(' ')).map(id => id && document.getElementById(id));
+        return [...new Set([...document.querySelectorAll('[role=alert]'), ...wrong].filter(el => el && shown(el)).map(el => tidy(el.textContent)).filter(Boolean))];
+    };
     own.focused = () => document.activeElement && (document.activeElement.dataset.item || document.activeElement.name) || null;
     /** What a person can see of the answers now. Pages that show one step at a time change this without loading. */
     own.step = () => elements().filter(shown).map(el => el.name).join(',') + '|' + tidy(document.body.innerText).length;

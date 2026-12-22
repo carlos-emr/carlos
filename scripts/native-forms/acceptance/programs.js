@@ -115,6 +115,11 @@ class NativeView extends View {
         const state = await super.state();
         return Object.fromEntries([...this.own].filter(([, c]) => c.key in state).map(([key, c]) => [key, isYesNo(c) ? state[c.key] === 'true' : state[c.key]]));
     }
+    async type(key, text) {
+        if (!this.own) await this.controls();
+        if (!this.own.has(key)) throw new Error(`the page has no control ${key}`);
+        return super.type(this.own.get(key).key, text);
+    }
     async fill(values) {
         if (!this.own) await this.controls();
         const wanted = {}, back = new Map();

@@ -64,6 +64,20 @@ class View {
         return refused;
     }
 
+    async messages() { return (await this.agent('messages').catch(() => [])).map(text => `message: ${text}`); }
+
+    /** Types a text with the keyboard. What a box does not take, it does not take. */
+    async type(key, text) {
+        if (!await this.agent('mark', key)) throw new Error(`the page has no control ${key}`);
+        const box = this.page.locator('[data-nf-typed]');
+        if (!await box.isEditable()) throw new Error(`${key} cannot be typed into`);
+        await box.click();
+        await box.press('Control+a');
+        await box.press('Delete');
+        await box.pressSequentially(text);
+        await box.press('Tab');
+    }
+
     /** Presses Save as a person would. No id means that the program did not store anything; the dialogs then say why. */
     async save() {
         const {db, table} = await this.program.storage(this.workflow);
@@ -71,7 +85,7 @@ class View {
         const [button] = await this.agent('buttons', this.program.saveWording);
         if (!button) {
             const [waiting] = await this.agent('buttons', this.program.saveWording, true);
-            return {id: null, unchanged: Boolean(waiting), reason: waiting ? 'Save is disabled as long as nothing is changed' : 'the page has no visible Save button', dialogs: []};
+            return {id: null, unchanged: Boolean(waiting), reason: waiting ? 'Save is disabled as long as nothing is changed' : 'the page has no visible Save button', dialogs: [], messages: await this.messages()};
         }
         const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000}).catch(() => null);
         let request = null;
@@ -81,7 +95,7 @@ class View {
         const refused = () => this.dialogs.slice(from).some(text => text.startsWith('alert'));
         for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout); waited += 50) await new Promise(done => setTimeout(done, 50));
         const result = {id: null, dialogs: this.dialogs.slice(from)};
-        if (!request) return {...result, reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
+        if (!request) return {...result, messages: await this.messages(), reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
         const response = await request.response();
         result.status = response ? response.status() : null;
         result.posted = this.program.postedNames(request, this.workflow);
@@ -89,7 +103,7 @@ class View {
         const added = db.ids(table, this.patient).filter(id => id > before);
         result.id = added.at(-1) || null;
         if (added.length > 1) result.added = added;
-        if (!result.id) result.reason = `HTTP ${result.status} and no new row`;
+        if (!result.id) Object.assign(result, {reason: `HTTP ${result.status} and no new row`, messages: await this.messages()});
         return result;
     }
 

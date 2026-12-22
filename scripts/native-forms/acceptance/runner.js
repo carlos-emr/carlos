@@ -26,6 +26,7 @@ const inputs = require('./inputs');
 const checks = require('./checks');
 const outputs = require('./outputs');
 const evidence = require('./evidence');
+const typed = require('./typed');
 const {applyIntended} = require('./worklist');
 const {comparePages} = require('./measure');
 
@@ -74,7 +75,13 @@ class Runner {
             }
             fs.writeFileSync(planFile, JSON.stringify(this.plans, null, 1) + '\n');
         }
-        results.push(await this.older(observed));
+        if (!this.only || this.only.includes('history')) results.push(await this.older(observed));
+        for (const entry of typed.entriesFor(workflow, this.program.region)) {
+            const scenario = `typed-${entry.name}`, at = now();
+            if (this.only && !this.only.includes(scenario)) continue;
+            try { results.push(this.write(scenario, {started: at, ...await typed.run(this.program, workflow, patient, entry), browser: this.program.noise()})); }
+            catch (error) { results.push(this.write(scenario, {started: at, status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: [], browser: this.program.noise()})); }
+        }
         return results;
     }
 
@@ -152,7 +159,7 @@ class Runner {
             this.controls[name] = entry.controls;
             await view.close();
             if (entry.saved.unchanged && (record || page !== this.pages.at(-1))) { pages[name].unchanged = true; continue; }
-            const refusal = entry.saved.unchanged ? entry.saved.reason : !entry.saved.id && (entry.saved.dialogs || []).findLast(text => text.startsWith('alert')) || undefined;
+            const refusal = entry.saved.unchanged ? entry.saved.reason : !entry.saved.id && [...entry.saved.messages || [], ...entry.saved.dialogs || []].findLast(text => /^(alert|message): /.test(text)) || undefined;
             // No blank record can exist then. A refusal of answers leaves the case open, but two programs can agree on it.
             if (refusal && (entry.saved.unchanged || scenario === 'blank')) return {status: 'absent', refusal, reason: `${name} cannot be saved: ${refusal}`, proof: 'the answer of the opened page to Save', findings, pages, browser: program.noise(), files};
             // Text that does not fit may be refused, as long as the page says so.

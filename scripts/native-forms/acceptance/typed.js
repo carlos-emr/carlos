@@ -1,0 +1,68 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+/**
+ * Entries a person makes with the keyboard and the exact result that is right, whatever the original programs did (typed.json).
+ *   stored   column -> value the new record must hold
+ *   whole    every typed text is stored as it stood in its box at Save; a box that takes less shows that while typing
+ *   refused  nothing is stored and the page says why
+ * With stored or whole, an entry counts only when it was saved, except that `whole` allows a refusal with a message.
+ */
+const ENTRIES = require('./typed.json');
+
+const entriesFor = (workflow, region, all = ENTRIES) => all.filter(e => e.workflow === workflow.id && (!e.region || e.region === region));
+
+/** What is wrong with one observed entry, as findings. seen = {id, message, shown: control -> text at Save, row: column -> value} */
+function judge(expected, seen) {
+    const typed = JSON.stringify(expected.type), finding = (kind, control, want, got) => ({check: 'typed', control, kind, typed, expected: want, actual: got ?? null});
+    const all = Object.keys(expected.type).join(' ');
+    if (!seen.id) {
+        if (expected.stored) return [finding('refused', all, JSON.stringify(expected.stored), seen.message)];
+        return seen.message ? [] : [finding('refused-without-a-message', all, 'a message', null)];
+    }
+    if (expected.refused) return [finding('stored-anyway', all, 'a message and no new record', JSON.stringify(Object.fromEntries(Object.keys(expected.type).map(c => [c, seen.row[c] ?? null]))))];
+    if (expected.whole) return Object.entries(seen.shown).filter(([c, text]) => text !== (seen.row[c] ?? '')).map(([c, text]) => finding('cut', c, text, seen.row[c]));
+    return Object.entries(expected.stored).filter(([c, value]) => value !== (seen.row[c] ?? null)).map(([c, value]) => finding('another-value', c, value, seen.row[c]));
+}
+
+/** Types one entry into a new form and saves it. */
+async function enter(program, workflow, patient, page, expected) {
+    const view = await program.open(workflow, patient, {record: 0, page}), message = saved => saved.id ? null : [...saved.dialogs || [], ...saved.messages || []].findLast(text => /^(alert|message): /.test(text)) || null;
+    try {
+        for (const [control, text] of Object.entries(expected.type)) await view.type(control, text);
+        const state = await view.state(), shown = Object.fromEntries(Object.keys(expected.type).map(c => [c, state[c]])), saved = await view.save();
+        const row = saved.id ? program.savedRow(workflow, saved.id).row : {};
+        return {type: expected.type, shown, id: saved.id, status: saved.status, message: message(saved), reason: saved.reason, dialogs: saved.dialogs, row: Object.fromEntries([...Object.keys(expected.type), ...Object.keys(expected.stored || {})].map(c => [c, row[c] ?? null]))};
+    } finally { await view.close(); }
+}
+
+/** Runs one entry of typed.json and returns {typed: observations, findings}. */
+async function run(program, workflow, patient, entry) {
+    const typed = [], findings = [];
+    for (const expected of entry.cases) {
+        const seen = await enter(program, workflow, patient, entry.page || null, expected);
+        typed.push(seen);
+        findings.push(...judge(expected, seen));
+    }
+    return {typed, findings};
+}
+
+module.exports = {entriesFor, judge, run};

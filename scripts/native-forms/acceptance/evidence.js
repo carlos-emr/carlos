@@ -112,8 +112,8 @@ function problemsOf({at, evidence: e, error}, {differenceIds, verifyFiles = true
         if (e.kind === 'run') {
             need(e.build && e.build.version, 'pass without the program build');
             need(e.settings && Object.keys(e.settings).length, 'pass without the settings of the installation');
-            need(e.pages && Object.keys(e.pages).length, 'pass without an observation');
-            need(e.scenario === 'inventory' || e.record && e.record.row, 'pass without the saved row');
+            need(e.typed ? e.typed.length : e.pages && Object.keys(e.pages).length, 'pass without an observation');
+            need(e.scenario === 'inventory' || e.typed || e.refusal || e.record && e.record.row, 'pass without the saved row');
         } else need(e.compared > 0, 'pass without anything compared');
     }
     if (e.status === 'fail') need(open.length, 'status is fail without a finding');

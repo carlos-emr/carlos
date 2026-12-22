@@ -116,7 +116,8 @@ function compareLooks(a, b, folders) {
 function compare(root, workflow, region, variant, first, second, {harness, allowed = [], log = console.log}) {
     const folders = [first, second].map(p => evidence.folderOf(root, workflow, region, variant, p)), pair = `${first}-vs-${second}`;
     const target = evidence.folderOf(root, workflow, region, variant, pair), results = [];
-    const names = new Set(folders.flatMap(f => fs.existsSync(f) ? fs.readdirSync(f).filter(n => /^[^.]+\.json$/.test(n)) : []));
+    const names = new Set(folders.flatMap(f => fs.existsSync(f) ? fs.readdirSync(f).filter(n => /^(?!typed-)[^.]+\.json$/.test(n)) : []));
+    // The entries of typed.json have an exact result of their own and are not compared.
     fs.mkdirSync(target, {recursive: true});
     for (const name of [...names].sort()) {
         const started = new Date().toISOString(), scenario = name.slice(0, -5), [a, b] = folders.map(f => load(path.join(f, name))), files = [];
