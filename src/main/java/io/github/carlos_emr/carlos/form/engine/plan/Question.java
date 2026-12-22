@@ -52,6 +52,11 @@ public record Question(String linkId, Type type, String text, String page, Strin
         return control.control().equals("hidden");
     }
 
+    /** Whether the clinician can type or choose the answer. */
+    public boolean isEditable() {
+        return !readOnly && !isHidden() && !control.control().equals("readout");
+    }
+
     /** List for a recorded answer of a hidden question. */
     public KeptGroup keptGroup() {
         return KeptGroup.of(control.source());

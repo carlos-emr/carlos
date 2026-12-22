@@ -37,6 +37,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -53,6 +56,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("FormForwardNamed2Action Tests")
@@ -98,6 +102,8 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
 
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eChart"), eq("r"), isNull()))
                 .thenReturn(true);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
         when(mockRequest.getParameter("form_link")).thenReturn("formannual.jsp");
         when(mockRequest.getParameter("demographic_no")).thenReturn("123");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formannual.jsp?demographic_no=123"))
@@ -136,6 +142,42 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         verify(mockRequest).setAttribute("savedFormUrl",
                 "/clinic/form/forwardname?form_link=formannual.jsp&demographic_no=123&formId=456");
         verify(mockDispatcher).forward(mockRequest, mockResponse);
+    }
+
+    /** A new and a saved record, a page that has a package in CARLOS and one that has none, and the answer to a save. */
+    @ParameterizedTest
+    @CsvSource({"formannual.jsp,0,", "formannual.jsp,456,", "formBCAR2020pg1.jsp,0,", "formBCAR2020pg1.jsp,456,", "formannual.jsp,456,true"})
+    void shouldRefuseAChartThatIsClosedForThisClinician_beforeAnythingIsRead(String link, String record, String saved) throws Exception {
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(false);
+        when(mockRequest.getParameter("form_link")).thenReturn(link);
+        when(mockRequest.getParameter("formId")).thenReturn(record);
+        when(mockRequest.getParameter("saved")).thenReturn(saved);
+        try (var opened = mockStatic(NativeFormController.class)) {
+            assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+            opened.verifyNoInteractions();
+        }
+        verify(mockRequest, never()).getRequestDispatcher(any());
+        verifyNoInteractions(ledger, removedForms);
+    }
+
+    @Test
+    void shouldRefuseAForm_withoutTheRightToReadForms() {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(false);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+
+        verify(mockRequest, never()).getRequestDispatcher(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "007", "+7", "7 ", "2147483648", "x"})
+    void shouldRejectAnAmbiguousPatientNumber_beforeAnythingIsRead(String patient) throws Exception {
+        when(mockRequest.getParameter("demographic_no")).thenReturn(patient);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(mockResponse).sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic number");
+        verify(mockRequest, never()).getRequestDispatcher(any());
     }
 
     @Test

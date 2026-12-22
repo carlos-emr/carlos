@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -125,8 +124,8 @@ class Rourke2009ChoiceHistoryIntegrationTest {
                 """);
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
-        var records = mock(RecordDirectory.class);
-        spring.when(() -> SpringUtils.getBean(RecordDirectory.class)).thenReturn(records);
+        var originals = mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
         var manager = mock(DemographicManager.class);
         var dao = mock(DemographicExtDao.class);

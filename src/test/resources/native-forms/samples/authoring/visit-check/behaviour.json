@@ -1,7 +1,7 @@
 {
   "format": 1,
   "prefill": [
-    {"item": "patientName", "value": {"fact": "patient.formattedName"}, "record": "always"},
+    {"item": "patientName", "value": {"fact": "patient.formattedName"}, "record": "always", "overflow": "ellipsis"},
     {"item": "birthDate", "value": {"fact": "patient.birthDate"}, "record": "always", "missing": {"text": "noBirthDate"}},
     {"item": "visitDate", "value": {"fact": "today"}, "record": "always"}
   ],

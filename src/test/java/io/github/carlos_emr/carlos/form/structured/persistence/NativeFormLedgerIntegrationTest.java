@@ -24,11 +24,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Command;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Conflict;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.ImportSource;
@@ -81,7 +82,7 @@ class NativeFormLedgerIntegrationTest {
     private final JdbcTemplate jdbc = new JdbcTemplate(dataSource);
     private AnnotationConfigApplicationContext context;
     private NativeFormLedger ledger;
-    private RecordDirectory records;
+    private OriginalFormTable originals;
 
     @EnableTransactionManagement
     static class Transactions {}
@@ -112,8 +113,8 @@ class NativeFormLedgerIntegrationTest {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class, NativeFormLedger.class, NativeFormLedgerDao.class);
         context.registerBean(SecurityInfoManager.class, () -> privileges);
-        records = mock(RecordDirectory.class);
-        context.registerBean(RecordDirectory.class, () -> records);
+        originals = mock(OriginalFormTable.class);
+        context.registerBean(OriginalFormTable.class, () -> originals);
         context.registerBean("entityManagerFactory", LocalContainerEntityManagerFactoryBean.class, () -> {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
@@ -183,7 +184,7 @@ class NativeFormLedgerIntegrationTest {
     @Test
     void shouldAppendNothing_whenTheFormsEngineKeepsTheTable() {
         ledger.save(actor, command, () -> append(51));
-        when(records.isWrittenByEngine(TABLE)).thenReturn(true);
+        doThrow(new io.github.carlos_emr.carlos.form.structured.service.RehabSubmission.Stale()).when(originals).requireWritable(TABLE);
         var next = new Command(UUID.randomUUID(), TABLE, 11, 51, RELEASE, POST);
 
         assertThatThrownBy(() -> ledger.save(actor, next, () -> append(52)))

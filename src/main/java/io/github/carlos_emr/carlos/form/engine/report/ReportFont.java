@@ -83,6 +83,11 @@ final class ReportFont {
         return unit.getBaseFont().getFontDescriptor(BaseFont.ASCENT, points);
     }
 
+    /** Height of a capital letter, which is what most lines reach. */
+    float capital(float points) {
+        return unit.getBaseFont().getFontDescriptor(BaseFont.CAPHEIGHT, points);
+    }
+
     float descent(float points) {
         return -unit.getBaseFont().getFontDescriptor(BaseFont.DESCENT, points);
     }
@@ -99,25 +104,38 @@ final class ReportFont {
                 .map(Chunk.class::cast).mapToDouble(chunk -> chunk.getFont().getBaseFont().getWidthPoint(chunk.getContent(), 1)).sum());
     }
 
-    /** Breaks at spaces and, where a word is wider than the line, inside the word. */
+    /** Where a line may end. */
+    enum Break { SPACE, HYPHEN, ANYWHERE }
+
+    /** Breaks at spaces and after hyphens and, where a word is wider than the line, inside the word. */
     List<String> wrap(String paragraph, float available) {
+        return wrap(paragraph, available, Break.ANYWHERE);
+    }
+
+    /** @return lines, of which one is wider than wanted when it has no place where it may end */
+    List<String> wrap(String paragraph, float available, Break at) {
         var lines = new ArrayList<String>();
         int start = 0;
-        int space = -1;
+        int next = 0;
         float width = 0;
         for (int i = 0, point; i < paragraph.length(); i += Character.charCount(point)) {
             point = paragraph.codePointAt(i);
             width += width(point);
-            if (width > available && i > start && point != ' ') {
-                int end = space > start ? space : i;
+            if (width > available && i > start && point != ' ' && (next > start || at == Break.ANYWHERE)) {
+                int end = next > start ? next : i;
                 lines.add(paragraph.substring(start, end).stripTrailing());
-                start = space > start ? space + 1 : i;
+                start = end;
                 width = width(paragraph.substring(start, i)) + width(point);
-                space = -1;
             }
-            if (point == ' ') space = i;
+            if (point == ' ' || at != Break.SPACE && isHyphen(paragraph, i)) next = i + 1;
         }
         lines.add(paragraph.substring(start).stripTrailing());
         return lines;
+    }
+
+    /** Between two letters or digits, so that a sign before a number stays with it. */
+    private static boolean isHyphen(String text, int at) {
+        return (text.charAt(at) == '-' || text.charAt(at) == '\u2010') && at > 0 && at + 1 < text.length()
+                && Character.isLetterOrDigit(text.codePointBefore(at)) && Character.isLetterOrDigit(text.codePointAt(at + 1));
     }
 }

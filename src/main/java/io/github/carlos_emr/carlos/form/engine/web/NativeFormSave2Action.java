@@ -48,9 +48,10 @@ public class NativeFormSave2Action extends FormRouteAction {
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         AnswerPatch patch = AnswerCodec.patch(body.object("set"), body.object("rows"));
-        SaveOutcome saved = forms.save(call.user(), call.session(), new SaveRequest(body.requiredText("token", 200), receipt(body),
-                body.requiredText("submission", 128), body.text("page", 128), patch, body.names("accepted", 5_000), body.names("refresh", 200),
-                body.flag("timed"), body.flag("keepDraft")));
+        var request = new SaveRequest(token(body), receipt(body), body.requiredText("submission", 128), body.text("page", 128), patch,
+                body.names("accepted", 5_000), body.names("refresh", 200), body.flag("timed"), body.flag("keepDraft"));
+        requireSame(forms, call, request.token());
+        SaveOutcome saved = forms.save(call.user(), call.session(), request);
         StoredRecord record = saved.record();
         audit.write(call.user(), saved.replayed() ? FormAudit.Event.REPLAYED : FormAudit.Event.SAVED, call.address().form(), record.ref().source(),
                 Integer.toString(record.ref().id()), record.demographicNo(), body.flag("timed") ? "timed" : null);

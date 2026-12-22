@@ -74,6 +74,7 @@ final class CommandCompiler {
     /** A button, key or event that starts a command. */
     void use(Cursor at, PackageScope scope, Checker place) throws SpecException {
         String name = at.node().isTextual() ? at.text() : at.text("name", null);
+        if (name == null) throw at.error(Code.SCHEMA, "needs the name of a command");
         var with = at.at("with");
         var command = commands.at(name);
         if (SIMPLE.contains(name)) {

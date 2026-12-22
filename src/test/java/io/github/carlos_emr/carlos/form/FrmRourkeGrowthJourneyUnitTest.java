@@ -21,12 +21,16 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
@@ -49,19 +53,25 @@ import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("report")
 class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
+    private static final String GROWTH = EctFormData.GROWTH_FORM_TABLE;
+    /** The clinic whose saved forms the real history lists. */
+    private final FakeForms site = new FakeForms();
     private MeasurementDao measures;
     private Rourke2009DAO historical;
-    private FormGrowth0To36Dao history;
     private Rourke2020Dao edition2020;
 
     @BeforeEach
@@ -69,7 +79,11 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         var charts = createAndRegisterMock(DemographicManager.class);
         createAndRegisterMock(DemographicExtDao.class);
         measures = createAndRegisterMock(MeasurementDao.class);
-        history = createAndRegisterMock(FormGrowth0To36Dao.class);
+        site.register("Growth 0-36m", "../form/formgrowth0_36.jsp?demographic_no=", GROWTH, 10);
+        // These journeys have no logged-in user, so the user of that clinic asks for them.
+        var history = createAndRegisterMock(FormHistory.class);
+        when(history.records(any(), anyInt(), anyString()))
+                .thenAnswer(call -> site.history().records(site.user, call.getArgument(1), call.getArgument(2)));
         historical = createAndRegisterMock(Rourke2009DAO.class);
         edition2020 = createAndRegisterMock(Rourke2020Dao.class);
         createAndRegisterMock(NativeFormLedger.class);
@@ -271,7 +285,7 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
     void stopsTheGraphIfTheListedHistoryCannotBeRead(int edition) throws Exception {
         var formRecord = recordFor(edition);
         formRecord.setGraphType("LENGTH");
-        when(history.findHistory(7)).thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)));
+        site.row(GROWTH, 20, "2021-01-15");
         var prior = mock(FrmRecord.class);
         when(prior.getFormRecord(null, 7, 20)).thenThrow(new SQLException("synthetic private data", "42000"));
         try (var _ = mockConstruction(FrmRecordFactory.class,
@@ -288,13 +302,15 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         var formRecord = recordFor(edition);
         formRecord.setGraphType("HEAD_CIRC");
         var prior = createAndRegisterMock(Growth0To36FormService.class);
-        when(history.findHistory(7)).thenReturn(List.of())
-                .thenThrow(new DataRetrievalFailureException("synthetic discovery failure"))
-                .thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)));
         when(prior.load(null, 7, 20)).thenThrow(new DataRetrievalFailureException("synthetic read failure"));
         assertThat(formRecord.getGraph(null, 7, 42)).containsEntry("c_birthDate", "15/01/2020");
+        verifyNoInteractions(prior);
+        site.failures.put(GROWTH, new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "synthetic discovery failure"));
         assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
-                .hasMessage("Could not load prior growth history");
+                .hasMessage("Could not load prior growth history").hasNoCause();
+        verifyNoInteractions(prior);
+        site.failures.clear();
+        site.row(GROWTH, 20, "2021-01-15");
         assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("Could not load prior growth history");
     }
@@ -312,15 +328,77 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         valid.setProperty("comment_2", "not a graph field");
         var malformed = new Properties();
         malformed.setProperty("date_2", "2021/02/29");
-        when(history.findHistory(7)).thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)))
-                .thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 7, null, null)))
-                .thenReturn(List.of(new FormGrowth0To36Dao.Version(20, 8, null, null)));
+        site.row(GROWTH, 20, "2021-01-15");
         when(prior.load(null, 7, 20)).thenReturn(valid).thenReturn(malformed);
         assertThat(formRecord.getGraph(null, 7, 42)).doesNotContainKeys("date_1", "comment_2")
                 .containsEntry("date_2", "29/02/2020").containsEntry("weight_2", "4.1");
         assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
                 .hasMessage("A valid visit date is required to plot prior growth history").hasNoCause();
-        assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
+        try (var forms = mockStatic(EctFormData.class)) {
+            forms.when(() -> EctFormData.getPatientFormsFromLocalAndRemote(null, "7", GROWTH))
+                    .thenReturn(new EctFormData.PatientForm[]{new EctFormData.PatientForm(GROWTH, "Growth0_36", 20, 8)});
+            assertThatThrownBy(() -> formRecord.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class);
+        }
+    }
+
+    private FrmRourke2009Record lengthGraph() {
+        when(historical.findGrowthMeasurements(7, 42)).thenReturn(Map.of("c_birthDate", "2020-01-15"));
+        var formRecord = new FrmRourke2009Record();
+        formRecord.setGraphType("LENGTH");
+        return formRecord;
+    }
+
+    private static Properties visit(String weight) {
+        var visit = new Properties();
+        visit.setProperty("date_1", "2020/03/15");
+        visit.setProperty("weight_1", weight);
+        return visit;
+    }
+
+    @Test
+    void shouldPlotTheNewestRecordOfThisChart_whenSeveralAreSaved() {
+        var prior = createAndRegisterMock(Growth0To36FormService.class);
+        site.merged.put(7, List.of(8));
+        site.row(GROWTH, 20, "2021-01-15");
+        site.row(GROWTH, 21, "2021-06-15");
+        site.row(8, GROWTH, 22, "2021-09-15", "101", null);
+        when(prior.load(null, 7, 21)).thenReturn(visit("5.4"));
+
+        assertThat(lengthGraph().getGraph(null, 7, 42)).containsEntry("date_1", "15/03/2020").containsEntry("weight_1", "5.4");
+    }
+
+    @Test
+    void shouldPlotEarlierRecords_whenTheirPackageCannotBeUsed() {
+        var prior = createAndRegisterMock(Growth0To36FormService.class);
+        when(prior.load(null, 7, 20)).thenReturn(visit("5.4"));
+        site.row(GROWTH, 20, "2021-01-15");
+        site.sourceProblems.put(GROWTH, HandlerProblem.of(HandlerState.INVALID, "growth", null, "FAKE two packages claim it"));
+
+        assertThat(lengthGraph().getGraph(null, 7, 42)).containsEntry("weight_1", "5.4");
+    }
+
+    @Test
+    void shouldStopThePlot_whenTheNewestRecordIsNotARowOfTheRelation() {
+        var prior = createAndRegisterMock(Growth0To36FormService.class);
+        when(prior.load(null, 7, 20)).thenReturn(visit("5.4"));
+        site.row(GROWTH, 20, "2021-01-15");
+        site.readers.put(GROWTH, site.install("growth"));
+        site.saved("growth", "m-growth", 20, "2021-06-15");
+        var graph = lengthGraph();
+
+        assertThatThrownBy(() -> graph.getGraph(null, 7, 42)).isInstanceOf(IllegalStateException.class)
+                .hasMessage("Growth history unavailable");
+        verifyNoInteractions(prior);
+    }
+
+    @Test
+    void shouldStopThePlot_whenTheUserMayNotSeeSavedForms() {
+        site.row(GROWTH, 20, "2021-01-15");
+        site.grants.remove("_form:r");
+        var graph = lengthGraph();
+
+        assertThatThrownBy(() -> graph.getGraph(null, 7, 42)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_form)");
     }
 
     @Test

@@ -101,16 +101,20 @@ final class Checker {
         return expression;
     }
 
+    /** Never null. A constant null is no rows either, because nothing would tell what its fields are. */
     Expression rows(Cursor at, PackageScope scope) throws SpecException {
-        return expression(at, scope, ValueType.ROWS);
+        var expression = expression(at, scope, ValueType.ROWS);
+        if (expression == null || expression.type() != ValueType.ROWS) throw at.error(Code.TYPE, "needs the rows of a repeating group or of an operation result");
+        return expression;
     }
 
     /**
-     * An expression whose result can become the answer. An original text column that is read as a number or date also takes
+     * An expression whose result can become the answer, never null. An original text column that is read as a number or date also takes
      * any other text.
      */
     Expression answer(Cursor at, PackageScope scope, Question question) throws SpecException {
         var expression = expression(at, scope, null);
+        if (expression == null) throw at.error(Code.SCHEMA, "is missing");
         var type = expression.type();
         boolean text = question.type() == Question.Type.STRING || question.type() == Question.Type.TEXT;
         if (type != ValueType.MISSING && type != question.valueType() && !(text && type == ValueType.TEXT)) {

@@ -46,6 +46,11 @@ public class FormAudit {
         }
     }
 
+    /** Word for the log. The browser hears of a hidden record only that there is none; the log says that it was refused. */
+    static String detail(FormRefusal refusal) {
+        return refusal.isHidden() ? "denied" : JsonReply.code(refusal.code());
+    }
+
     /** Best effort, like every other audit row of the forms: a full audit queue must not lose a save that is committed. */
     void write(LoggedInInfo user, Event event, FormAddress address, String detail) {
         write(user, event, address.form(), address.source(), address.namesRecord() ? address.record() : null, address.patient(), detail);

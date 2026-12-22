@@ -19,7 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form.engine.report;
 
+import java.util.Set;
+
 /** Renders a declarative report to a complete PDF. Nothing is written to a response before the document is complete. */
 public interface ReportRenderer {
+    /** Chart facts that every request brings, whether the package names them or not: pages without a name on them say whose they are. */
+    Set<String> IDENTITY = Set.of("patient.fullName", "patient.birthDate", "patient.hin", "patient.hinVersion", "patient.chartNo");
+
     byte[] render(ReportRequest request) throws ReportRefused;
 }

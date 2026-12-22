@@ -117,6 +117,13 @@ export class Commands {
         return {isOffered, isEnabled, keys: ['group:' + group.id]};
     }
 
+    /** Whether a command only opens references for which this site has no address. Its caption is then nothing but text. */
+    leadsNowhere(command) {
+        const {links, behaviour} = this.data;
+        const steps = this.#definition(command)?.steps ?? [];
+        return steps.length > 0 && steps.every(({do: name, link}) => name === 'open' && behaviour.links?.[link]?.to === 'reference' && !links?.[link]?.url);
+    }
+
     /** Wording of a built-in command for a button without its own. */
     wordingOf(name) {
         return Object.hasOwn(BUILT_IN, name) && !Object.hasOwn(this.definitions, name) && name !== 'page' ? say('action.' + name) : '';
@@ -152,7 +159,10 @@ export class Commands {
         return names.every(name => (definition ? LOCAL_STEPS : LOCAL).has(name) && (this.isPagingLocal || !['page', 'nextPage', 'previousPage'].includes(name)));
     }
 
-    press(command, place, source) { return this.start(source, () => this.execute(command, place), this.#isLocal(command)); }
+    press(command, place, source) {
+        this.session.noticesSeen();
+        return this.start(source, () => this.execute(command, place), this.#isLocal(command));
+    }
 
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {
@@ -245,9 +255,9 @@ export class Commands {
 
     // ---- answers
 
-    /** A calculated value for a question. A value that needs what is not in the chart information of this window is none. */
+    /** A calculated value for a question. A value that needs what is missing, or what nobody can read, is none: lack says why. */
     #valueFor(cell, json, scope) {
-        return {cell, value: this.model.value(json, scope), isLacking: this.model.lack(json, scope) !== null};
+        return {cell, value: this.model.value(json, scope), lack: this.model.lackOfResult(json, scope)};
     }
 
     /** Applies values that a command calculated as one edit of the clinician. */
@@ -255,7 +265,7 @@ export class Commands {
         const {model, view} = this;
         const edits = [];
         const locked = [];
-        for (const {cell, value} of changes.filter(({isLacking}) => !isLacking)) {
+        for (const {cell, value} of changes.filter(({lack}) => !lack)) {
             const text = textOf(cell.question, value);
             const next = text === null ? NULL : canonicalAnswer(cell, text);
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
@@ -264,16 +274,16 @@ export class Commands {
         model.edit(edits);
         edits.forEach(([cell]) => view.settled(cell));
         const told = [...locked.map(cell => say('problem.locked', {question: view.nameOf(cell)})),
-            ...changes.filter(({isLacking}) => isLacking).map(({cell}) => view.nameOf(cell) + ': ' + say('answer.notCalculatedHint'))];
+            ...changes.filter(({lack}) => lack).map(({cell, lack}) => view.nameOf(cell) + ': ' + say(lack === 'unreadable' ? 'answer.notCalculatedUnreadable' : 'answer.notCalculatedHint'))];
         return told.length ? inform(told) : undefined;
     }
 
     async assign({assign, confirmReplace}, scope) {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
-            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {isLacking: true} : {}}))
+            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable'} : {}}))
             .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
-        const replaces = ({cell, value, isLacking}) => !isLacking && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
+        const replaces = ({cell, value, lack}) => !lack && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
         await this.#assign(changes);
         return true;
@@ -470,25 +480,30 @@ export class Commands {
         const {current} = pages;
         if (!model.readOnly) {
             const here = cell => view.pageOf(cell) === current;
-            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page')});
+            const isSaving = pages.saveOnLeave === 'always' && model.isDirty;
+            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page'), isSaving});
             if (!already) return false;
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
                         {label: say('action.save'), value: 'save', primary: true, focus: true}]});
-                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already})) return false;
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : []})) return false;
             }
         }
         pages.show(id, true);
         return true;
     }
 
-    /** The browser's own print of the pages. */
-    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never'} = {}) {
+    /** The browser's own print of the pages. @param isAsked the clinician knows already which answers cannot be saved */
+    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;
         if (!model.readOnly) {
-            const already = await session.examine(['print'], {title: say('problem.print')});
-            if (!already || (save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true, already})) return false;
+            const wrong = model.problems();
+            // CARLOS would refuse to save them, and the paper would wait for it in vain.
+            const isSaving = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
+            if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
+            if (isSaving && !await session.save('save', {isStep: true, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
@@ -540,7 +555,7 @@ const STEPS = {
         const targets = items?.map(item => typeof item === 'string' ? item : scope.items[item.var].id);
         const blocked = this.model.calculate(targets);
         blocked.forEach(cell => this.view.settled(cell));
-        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(cell).join('. ')));
+        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(this.model, cell).join('. ')));
     },
     confirm({message}, scope) { return confirm(this.view.wording(message, scope)); },
     async alert({message, stop}, scope) {

@@ -62,7 +62,7 @@ What the clinician was asked and has confirmed is kept with the revision: one ro
 
 **Checks of what was edited.** A check with `"scope": "edited"` concerns the answers that changed since the window was opened, not only since the last save. An error that an earlier save allowed therefore still prevents the completion, and an old answer of the opened record never does. A timed save that makes a revision runs the error checks of `save`; when one fails there is no revision, and the browser keeps the answers as a private draft.
 
-**Effects** run once for each edit. What was edited before a save that does not run an effect waits for the submission that does: `save`, then `saveExit` writes the chart entry of both. A timed save never writes into the chart. The answer of a save names every waiting effect, the submissions that write it and the questions that it is about.
+**Effects** run once for each edit. An effect whose `edited` names questions of one repeating group runs once for each row in which one of them was edited, and its condition and input read the answers of that row. What was edited before a save that does not run an effect waits for the submission that does: `save`, then `saveExit` writes the chart entry of both. A timed save never writes into the chart. The answer of a save names every waiting effect, the submissions that write it and the questions that it is about.
 
 **Which record is changed.** With the generic and the continued backend a record is a chain of revisions; an older one opens for reading, with a link to the newest. A mapped source cannot say whether a row corrects another one or belongs to another day. An older row can be edited, but the page names the newer one, and the first save asks (`newer:<id>`). Opening and saving use the same rule, for the chart that was asked for; a newer record in a merged chart is a notice with a link.
 
@@ -145,6 +145,8 @@ A column that the package does not name at all is in `answers` under its own nam
 
 **The page of the last save.** `storage.record.page` names the column that keeps it and the code of each page: `{"column": "last_page", "codes": {"page-1": "pg1", "page-2": "pg2"}}`. Every revision writes the code of the page it was saved on. The record then opens on the page of the address, of the entry or address alias, of the stored code, or on the first page, in this order. A code that names no page is not changed until the next save. The page is no answer: turning it does not change the record, and it is not listed.
 
+**A list in one column.** Some old records hold a whole list as JSON text in one of their own columns. A child of the kind `list` reads it as the rows of a repeating group: `{"kind": "list", "column": "drugs", "group": "medicines", "at": "drugs"}`, with the fields `{"child": "medicines", "key": ["what"]}`. `at` names the property that holds the list when the stored text is an object; a text that is the list itself is read too. Each question of the group names one property and takes text. A property without a question is listed with its row. A text that is not such a list is never read in part: the whole text is listed, the group is unavailable and the record cannot be edited. Nothing writes such a column, so the kind needs the backend `continued`, and the column has no other purpose.
+
 A package names a source key. The key of a relation that already exists is its table name, because the migration registers every form table of the site under that name; the inventory refuses a second key for rows that a source already has, and says which key to use. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
 
 ## HTTP
@@ -157,7 +159,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 | `form/nativeSave` | POST JSON | Save. Also timed saves |
 | `form/nativeDraft` | POST JSON | Keep or discard a draft |
 | `form/nativeInvoke` | POST JSON | Read, lookup or confirmed write operation |
-| `form/nativeWindow` | POST | `token`, `open`: the page is still open, or was closed |
+| `form/nativeWindow` | POST JSON | `token`, `open`: the page is still open, or was closed |
 | `form/nativeReport` | POST | PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf` |
 | `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with `_form` r |
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version |
@@ -177,7 +179,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
  "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null, "firstRelease": "1.0.0"},
  "editor": {"token": null, "readingToken": null},
- "urls": {"save": "", "draft": "", "invoke": "", "report": "", "asset": "", "history": "", "form": ""},
+ "urls": {"save": "", "draft": "", "invoke": "", "window": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
  "groups": {"linkId": {"text": "", "page": "page-1", "items": [], "min": 0, "max": 50}},
  "layout": {}, "behaviour": {}, "plots": {}, "reports": {"id": {"title": "", "shows": "saved", "selections": [{"id": "", "label": ""}]}},
@@ -186,14 +188,16 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "width": 800, "height": 600}},
+ "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}},
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
  "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
 ```
 
-`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+
+A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 
 ### Save
 

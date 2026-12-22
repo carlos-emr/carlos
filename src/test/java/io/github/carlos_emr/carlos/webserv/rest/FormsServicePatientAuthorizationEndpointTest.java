@@ -102,10 +102,9 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
 
         SecurityInfoManagerImpl security = new SecurityInfoManagerImpl();
         injectDependency(security, "secUserRoleDao", mockRoleDao);
-        FormsService service = new FormsService();
-        injectDependency(service, "formsManager", mockFormsManager);
+        FormsService service = new FormsService(mockFormsManager,
+                new ChartHistory(site, site.availability(), site, new FormAccess(security), site.registry, site.merges));
         injectDependency(service, "securityInfoManager", security);
-        injectDependency(service, "formHistory", new ChartHistory(site, site.availability(), site, new FormAccess(security), site.registry, site.merges));
         return service;
     }
 

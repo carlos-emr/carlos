@@ -118,6 +118,15 @@ test('lists what an expression reads without duplicates', async () => {
     assert.deepEqual(read({each: ['visits', {var: 'row', field: 'place'}]}), ['group visits', 'column place']);
 });
 
+// Without a scope nothing has checked the types, and a rule that is true for every number would refuse nothing.
+test('never answers a question about a text for a number', async () => {
+    const {compile, evaluate, parseDecimal} = await language;
+    const context = {item: () => parseDecimal('12')};
+    for (const operator of ['consistsOf', 'contains', 'startsWith']) {
+        assert.throws(() => evaluate(compile({[operator]: [{item: 'x'}, '0123456789']}), context), TypeError);
+    }
+});
+
 test('has values that cannot be changed', async () => {
     const {Decimal, Day, parseDecimal, parseValue, formatValue, equal, compile} = await language;
     const number = parseDecimal('7.50');

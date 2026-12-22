@@ -33,9 +33,11 @@ package io.github.carlos_emr.carlos.prevention.pageUtil;
 import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import java.util.ArrayList;
+import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -57,8 +59,11 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.workflow.WorkFlowState;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -179,8 +184,21 @@ public class AddPrevention2Action extends ActionSupport {
         if ("null".equals(id) || "".equals(id)) id = null;
         String delete = request.getParameter("delete");
         boolean deleting = delete != null;
+        // The type in the request only says which page sent it. The stored type decides whether this is an RH injection,
+        // so that a request without a type, or with another one, cannot delete or replace an injection unchecked.
+        boolean storedInjection = isStoredInjection(id);
+        boolean injection = storedInjection || RH_INJECTION_TYPE.equals(preventionType);
+        if (storedInjection && !RH_INJECTION_TYPE.equals(preventionType)) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+        if (injection) {
+            // An injection is part of the RH form of a pregnancy, whichever page writes it.
+            PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                    demographicNo, "_form", "w");
+        }
         RhForm.Event authorized = null;
-        if (RH_INJECTION_TYPE.equals(preventionType) || request.getParameter("structuredEditor") != null) {
+        if (injection || request.getParameter("structuredEditor") != null) {
             try {
                 authorized = RhForm.authorizeEvent(request, LoggedInInfo.getLoggedInInfoFromSession(request),
                         Integer.parseInt(demographicNo), deleting).orElse(null);
@@ -353,7 +371,7 @@ public class AddPrevention2Action extends ActionSupport {
                         providerNo, providerName, preventionType, refusedFlag, nextDate, neverWarnFlag, extraData, snomedId);
             };
             final RhForm.Event event = authorized;
-            if (reservation == null && event == null) {
+            if (reservation == null && event == null && !injection) {
                 preventionId = save.get();
             } else {
                 // One outer transaction (PreventionData's own templates join it), so the claim
@@ -361,6 +379,7 @@ public class AddPrevention2Action extends ActionSupport {
                 preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                         .execute(status -> {
                             if (event != null) event.lock();
+                            if (injection) lockPregnancy(demographicNo, recordId, deleting);
                             if (reservation != null) reservation.storageStarted();
                             return save.get();
                         });
@@ -368,7 +387,7 @@ public class AddPrevention2Action extends ActionSupport {
             if (preventionId == null || preventionId <= 0) {
                 throw new IllegalStateException("Prevention was not persisted");
             }
-        } catch (java.util.ConcurrentModificationException stale) {
+        } catch (ConcurrentModificationException stale) {
             closeClaim(claim);
             NativeFormController.reject(request, response, stale);
             return NONE;
@@ -489,6 +508,47 @@ public class AddPrevention2Action extends ActionSupport {
      * alone refused every RH injection save and delete.
      */
     static final String RH_INJECTION_TYPE = "RH";
+    /** State of a workflow that has ended. */
+    private static final String CLOSED = "C";
+
+    private static boolean isStoredInjection(String id) {
+        if (id == null) return false;
+        try {
+            return RH_INJECTION_TYPE.equals(PreventionData.storedPreventionType(Integer.parseInt(id)));
+        } catch (NumberFormatException notARecord) {
+            // Answered by validate(), like every other record that does not exist.
+            return false;
+        }
+    }
+
+    /**
+     * An RH injection is added or changed only while the pregnancy that it belongs to is open. This holds with and without
+     * an installed RH package, and the pregnancy stays locked until the injection is stored, so it cannot be closed meanwhile.
+     * An injection that was recorded by mistake can be deleted at any time: a closed pregnancy cannot be opened again, and
+     * no other page lists this type.
+     *
+     * @throws ConcurrentModificationException when the pregnancy is closed, unknown, of another chart, or not the
+     *         one the stored injection belongs to
+     */
+    private void lockPregnancy(String demographicNo, String recordId, boolean deleting) {
+        String posted = request.getParameter("workflowId");
+        String workflowId = recordId == null ? posted : PreventionData.getPreventionKeyValues(recordId).get("workflowId");
+        boolean moved = recordId != null && !deleting && !Objects.equals(posted, workflowId);
+        WorkFlow pregnancy = moved || workflowId == null || !workflowId.matches("[1-9]\\d{0,8}") ? null
+                : SpringUtils.getBean(WorkFlowDao.class).findForUpdate(Integer.parseInt(workflowId));
+        if (deleting) return;
+        if (pregnancy == null || !WorkFlowState.RHWORKFLOW.equals(pregnancy.getWorkflowType())
+                || pregnancy.getCurrentState() == null || CLOSED.equals(pregnancy.getCurrentState())
+                || !isInChart(pregnancy.getDemographicNo(), demographicNo)) {
+            throw new ConcurrentModificationException();
+        }
+    }
+
+    /** The patient of this chart, or one whose chart was merged into it. */
+    private boolean isInChart(String patient, String demographicNo) {
+        return demographicNo.equals(patient) || demographicDao.getMergedDemographics(Integer.parseInt(demographicNo)).stream()
+                .anyMatch(merged -> String.valueOf(merged).equals(patient));
+    }
 
     private List<String> validate(String preventionType, String demographicNo, String id, boolean deleting) {
         List<String> result = new ArrayList<String>();

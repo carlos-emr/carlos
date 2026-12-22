@@ -69,6 +69,14 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
         return rows.isEmpty() ? null : ((Number) rows.get(0)).intValue();
     }
 
+    @Override
+    public WorkFlow findForUpdate(int workflowId) {
+        WorkFlow workflow = entityManager.find(WorkFlow.class, workflowId, LockModeType.PESSIMISTIC_WRITE);
+        // An instance that this transaction has read before keeps its earlier values without this.
+        if (workflow != null) entityManager.refresh(workflow, LockModeType.PESSIMISTIC_WRITE);
+        return workflow;
+    }
+
     public List<WorkFlow> findByWorkflowType(String type) {
         Query q = entityManager.createQuery("SELECT w FROM WorkFlow w WHERE w.workflowType=?1");
         q.setParameter(1, type);

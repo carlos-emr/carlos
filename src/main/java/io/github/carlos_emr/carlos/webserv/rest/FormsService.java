@@ -95,17 +95,19 @@ public class FormsService extends AbstractServiceImpl {
      */
     private static final String SECOBJ_FORMS = "_newCasemgmt.forms";
 
-    @Autowired
-    private FormsManager formsManager;
-
-    @Autowired
-    private FormHistory formHistory;
+    private final FormsManager formsManager;
+    private final FormHistory formHistory;
 
     @Autowired
     private AppDefinitionDao appDefinitionDao;
 
     @Autowired
     private SecurityInfoManager securityInfoManager;
+
+    public FormsService(FormsManager formsManager, FormHistory formHistory) {
+        this.formsManager = formsManager;
+        this.formHistory = formHistory;
+    }
 
     /**
      * Enforces read access on a single security object for a non-patient-scoped read (global form

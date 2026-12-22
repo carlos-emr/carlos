@@ -45,6 +45,8 @@ public record AvailabilityReport(String generation, LocalDateTime created, List<
     public static final String SHOWN_AGAIN = "SHOWN_AGAIN";
     /** A relation that this clinic does not have and does not need. */
     public static final String NOT_PRESENT = "NOT_PRESENT";
+    /** An entry of the site inventory that contradicts what the database holds. What CARLOS knew before still counts. */
+    public static final String NOT_APPLIED = "NOT_APPLIED";
 
     public enum Kind { FORM, RELEASE, SOURCE, MENU, DELIVERY, SYSTEM }
 

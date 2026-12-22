@@ -131,6 +131,8 @@ public class FrmFormRHPrevention2Action extends ActionSupport {
         try {
             var transaction = new org.springframework.transaction.support.TransactionTemplate(
                     SpringUtils.getBean(org.springframework.transaction.PlatformTransactionManager.class));
+            // What the chart shows after the patient's row was locked, not what it showed when the rights were read.
+            transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
             Integer formId = transaction.execute(status -> saveRevision(info, patient));
             request.setAttribute("demographic_no", patient);
             request.setAttribute("savedRhFormId", String.valueOf(formId));
