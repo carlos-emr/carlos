@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,7 +44,7 @@ class Growth0To36FormServiceUnitTest extends CarlosUnitTestBase {
         demographics = mock(DemographicManager.class);
         security = mock(SecurityInfoManager.class);
         actor = mock(LoggedInInfo.class);
-        service = new Growth0To36FormService(forms, demographics, security);
+        service = new Growth0To36FormService(forms, demographics, security, mock(RecordDirectory.class));
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 123)).thenReturn(true);
     }

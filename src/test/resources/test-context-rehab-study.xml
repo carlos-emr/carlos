@@ -2,11 +2,16 @@
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
        xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+    <!-- No record of these tests is kept by the forms engine. -->
+    <bean id="recordDirectory" class="io.github.carlos_emr.carlos.test.mocks.MockBeanFactory">
+        <property name="mockType" value="io.github.carlos_emr.carlos.form.engine.store.RecordDirectory"/>
+    </bean>
     <bean id="rehabStudyFormDao" class="io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao"/>
     <bean id="rehabStudyFormService" class="io.github.carlos_emr.carlos.form.RehabStudyFormService">
         <constructor-arg ref="rehabStudyFormDao"/>
         <constructor-arg ref="demographicManager"/>
         <constructor-arg ref="securityInfoManager"/>
+        <constructor-arg ref="recordDirectory"/>
     </bean>
     <!-- Restores questionnaire versions from their XML copies (archive restore test). -->
     <bean class="io.github.carlos_emr.carlos.form.service.FormXmlImportService" autowire="constructor"/>

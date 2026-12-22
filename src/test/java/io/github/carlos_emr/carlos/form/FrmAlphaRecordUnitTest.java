@@ -196,6 +196,7 @@ class FrmAlphaRecordUnitTest {
         when(row.next()).thenReturn(true, false);
         when(row.getMetaData()).thenReturn(metadata);
         when(metadata.getColumnCount()).thenReturn(schema.size());
+        when(metadata.getTableName(1)).thenReturn("formAlpha");
         int index = 0;
         for (var col : schema.entrySet()) {
             int i = ++index;
