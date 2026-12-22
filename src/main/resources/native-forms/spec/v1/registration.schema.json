@@ -19,7 +19,7 @@
       "items": {
         "type": "object", "additionalProperties": false, "required": ["id", "label"],
         "properties": {
-          "id": {"$ref": "common.schema.json#/$defs/id"},
+          "id": {"$ref": "common.schema.json#/$defs/formId"},
           "label": {"type": "string", "minLength": 1, "maxLength": 255},
           "provinces": {"type": "array", "uniqueItems": true, "maxItems": 13, "items": {"$ref": "common.schema.json#/$defs/province"}},
           "menu": {
@@ -50,7 +50,7 @@
             "properties": {
               "path": {"type": "string", "pattern": "^/[A-Za-z0-9_./-]{1,250}$", "not": {"pattern": "[.][.]"}},
               "query": {"type": "object", "maxProperties": 8, "additionalProperties": {"type": "string", "maxLength": 512}},
-              "entry": {"$ref": "common.schema.json#/$defs/id"},
+              "entry": {"$ref": "common.schema.json#/$defs/formId"},
               "page": {"$ref": "common.schema.json#/$defs/id"},
               "patient": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
               "record": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
@@ -95,7 +95,8 @@
       "properties": {
         "sources": {"$comment": "Trusted source keys whose history belongs to this form. A site grants them separately.",
                     "type": "array", "uniqueItems": true, "maxItems": 16, "items": {"$ref": "common.schema.json#/$defs/id"}},
-        "badge": {"type": "object", "additionalProperties": false, "required": ["operation"],
+        "badge": {"$comment": "Declared operation with fixed input and the output 'linked'. The chart marks the newest record while no row is linked.",
+                  "type": "object", "additionalProperties": false, "required": ["operation"],
                   "properties": {"operation": {"$ref": "common.schema.json#/$defs/id"}}}
       }
     },

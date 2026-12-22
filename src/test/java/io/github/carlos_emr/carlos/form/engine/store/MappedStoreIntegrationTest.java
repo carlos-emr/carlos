@@ -1,0 +1,609 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.OTHER_PATIENT;
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PROVIDER;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Rows of FAKE original relations before and after a save, seen by SQL of its own, under each {@code sql_mode}. */
+@Tag("integration")
+@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
+@ParameterizedClass
+@ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
+class MappedStoreIntegrationTest {
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 3, 4, 10, 20, 30, 987_000_000);
+    private static final String SHAPES = "formFakeShapes";
+    private static final String MARKS = "formFakeShapeMarks";
+    private static final String CELLS = "formFakeShapeCells";
+    private static final String WIDE = "formFakeWide";
+
+    @Parameter
+    String mode;
+    @TempDir
+    Path directory;
+    private StoreDatabase database;
+
+    @BeforeEach
+    void open() {
+        database = new StoreDatabase(mode);
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        database.close();
+    }
+
+    // ---- one wide row
+
+    private FormPlan wide() {
+        database.table(FakePlans.WIDE_TABLE);
+        database.grant(FakePlans.source("fakeWide", WIDE, "append"));
+        return FakePlans.wide();
+    }
+
+    /** A row with values that earlier releases have left behind and that a conversion through the driver would change. */
+    private int legacyWideRow() {
+        int id = database.sql("""
+                INSERT INTO formFakeWide (demographic_no, provider_no, formCreated, formEdited, w_latin, w_utf3, w_utf4, w_char, w_flag, w_nullflag, w_word, w_int, w_dec, w_double, w_float,
+                    w_free, w_date, w_stamp, w_moment, w_time, w_dmy, w_code, w_number, w_opaque, x_note, x_hidden, x_bits, x_zero, x_year, x_enum, x_blob, x_required, x_count, x_moment, x_fine)
+                VALUES (?, 7, '0000-00-00', '2019-11-03 01:30:00', 'é  ', 'line 1\\r\\nline 2 é "q" ''s''', '\\u{1F600} \\\\ 100% ', 'ab', 2, NULL, 'x', -5, 1.50, 0.1, 0.1,
+                    'about 4', '0000-00-00', '2020-02-31 00:00:00', '2020-01-02 03:04:05', '27:00:00', '1/2/2020', 'z', 7, x'00FF27', 'FAKE kept note', 'FAKE hidden', b'10101',
+                    '0000-00-00 00:00:00', 1999, '', x'0001', '', 0, '2019-11-03 01:30:00', '2020-01-02 03:04:05.000100')""".replace("\\u{1F600}", "\uD83D\uDE00"), PATIENT);
+        var fillers = FakePlans.fillers();
+        for (int i = 0; i < fillers.size(); i++) {
+            String value = i % 4 == 0 ? null : i % 4 == 1 ? "" : i % 4 == 2 ? "v" + i + " " : "\u00A0\u20AC" + i;
+            database.sql("UPDATE formFakeWide SET formEdited = formEdited, " + fillers.get(i) + " = ? WHERE ID = ?", value, id);
+        }
+        return id;
+    }
+
+    @Test
+    void shouldCopyEveryByte_whenOneAnswerChanges() {
+        FormPlan plan = wide();
+        int id = legacyWideRow();
+        var original = database.only(WIDE, "ID = " + id);
+        var base = read(plan, id);
+
+        var saved = save(plan, base, Map.of("w_int", Answer.of("12")), Map.of());
+
+        var copy = database.only(WIDE, "ID = " + saved.ref().id());
+        assertThat(copy).hasSizeGreaterThan(180).hasSameSizeAs(original);
+        assertThat(differences(original, copy)).containsExactlyInAnyOrder("ID", "provider_no", "formEdited", "w_int", "x_sum");
+        assertThat(database.rows("SELECT w_int, provider_no, x_sum, CAST(formEdited AS CHAR) AS t FROM formFakeWide WHERE ID = ?", saved.ref().id()))
+                .containsExactly(row("w_int", "12", "provider_no", PROVIDER, "x_sum", "13", "t", "2026-03-04 10:20:30"));
+        assertThat(database.only(WIDE, "ID = " + id)).isEqualTo(original);
+        var expected = new HashMap<>(base.answers().values());
+        expected.put("w_int", Answer.of("12"));
+        assertThat(saved.answers().values()).isEqualTo(expected);
+        assertThat(read(plan, saved.ref().id())).isEqualTo(saved);
+        assertThat(database.pooledMode()).isEqualTo(database.jdbc.sql("SELECT @@SESSION.sql_mode").query(String.class).single());
+    }
+
+    @Test
+    void shouldShowStoredText_whenTypeCannotExpressIt() {
+        FormPlan plan = wide();
+        var answers = read(plan, legacyWideRow()).answers().values();
+
+        assertThat(answers).containsEntry("w_latin", Answer.of("é  ")).containsEntry("w_char", Answer.of("ab")).containsEntry("w_nullflag", Answer.NULL)
+                .containsEntry("w_flag", kept("2")).containsEntry("w_word", kept("x")).containsEntry("w_free", kept("about 4")).containsEntry("w_date", kept("0000-00-00"))
+                .containsEntry("w_stamp", kept("2020-02-31 00:00:00")).containsEntry("w_time", Answer.of("27:00:00")).containsEntry("w_dmy", kept("1/2/2020"))
+                .containsEntry("w_code", kept("z")).containsEntry("w_number", kept("7")).containsEntry("w_dec", Answer.of("1.50")).containsEntry("w_double", Answer.of("0.1"))
+                .containsEntry("w_utf4", Answer.of("\uD83D\uDE00 \\ 100% ")).containsEntry("f001", Answer.NULL).containsEntry("f002", Answer.BLANK).containsEntry("f004", Answer.of("\u00A0\u20AC3"));
+    }
+
+    @Test
+    void shouldReturnValuesWithoutQuestion_forDisplay() {
+        FormPlan plan = wide();
+        var undisplayed = read(plan, legacyWideRow()).undisplayed();
+
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_note", "FAKE note", "FAKE kept note"), new StoredRecord.Undisplayed("x_year", null, "1999"),
+                new StoredRecord.Undisplayed("x_blob", null, "[2 bytes]"), new StoredRecord.Undisplayed("x_bits", null, "21"));
+        assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_hidden", "x_zero", "x_required", "w_int", "provider_no", "ID");
+    }
+
+    @Test
+    void shouldStoreEachConversion_forNewRecord() {
+        FormPlan plan = wide();
+        var answers = new LinkedHashMap<String, Answer>();
+        answers.put("w_latin", Answer.of("na\u00EFve \u20AC "));
+        answers.put("w_utf3", Answer.of("\u4E2D \"q\" 's' \\ \r\n\t"));
+        answers.put("w_utf4", Answer.of("\uD83D\uDC69\u200D\u2695\uFE0F '; DROP TABLE x; --"));
+        answers.put("w_char", Answer.of(" ab"));
+        answers.put("w_flag", Answer.YES);
+        answers.put("w_nullflag", Answer.NO);
+        answers.put("w_word", Answer.YES);
+        answers.put("w_int", Answer.of("-32768"));
+        answers.put("w_dec", Answer.of("-999.99"));
+        answers.put("w_double", Answer.of("0.1"));
+        answers.put("w_float", Answer.of("0.5"));
+        answers.put("w_free", Answer.of("007.50"));
+        answers.put("w_date", Answer.of("2024-02-29"));
+        answers.put("w_stamp", Answer.of("2024-02-29"));
+        answers.put("w_moment", Answer.of("2024-02-29 09:05"));
+        answers.put("w_time", Answer.of("9:05"));
+        answers.put("w_dmy", Answer.of("2024-02-29"));
+        answers.put("w_code", Answer.of("B"));
+        answers.put("w_number", Answer.of("2"));
+
+        var saved = save(plan, null, answers, Map.of());
+
+        var row = database.rows("SELECT *, CAST(formEdited AS CHAR) AS t, HEX(x_enum) AS e FROM formFakeWide WHERE ID = ?", saved.ref().id()).getFirst();
+        assertThat(row).containsEntry("w_latin", "na\u00EFve \u20AC ").containsEntry("w_utf3", "\u4E2D \"q\" 's' \\ \r\n\t").containsEntry("w_utf4", "\uD83D\uDC69\u200D\u2695\uFE0F '; DROP TABLE x; --")
+                .containsEntry("w_char", " ab").containsEntry("w_word", "on").containsEntry("w_int", "-32768").containsEntry("w_dec", "-999.99").containsEntry("w_free", "007.50")
+                .containsEntry("w_date", "2024-02-29").containsEntry("w_time", "09:05:00").containsEntry("w_dmy", "29/02/2024").containsEntry("w_code", "B").containsEntry("w_number", "2")
+                .containsEntry("demographic_no", Integer.toString(PATIENT)).containsEntry("provider_no", PROVIDER).containsEntry("formCreated", "2026-03-04").containsEntry("t", "2026-03-04 10:20:30")
+                .containsEntry("x_required", "").containsEntry("x_count", "0").containsEntry("x_note", null).containsEntry("f001", null).containsEntry("w_opaque", null);
+        assertThat(row.get("w_stamp")).startsWith("2024-02-29 00:00:00");
+        assertThat(row.get("w_moment")).startsWith("2024-02-29 09:05:00");
+        assertThat(database.one("SELECT CONCAT(w_flag, w_nullflag) FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("10");
+        assertThat(saved.created()).isEqualTo(LocalDate.of(2026, 3, 4).atStartOfDay());
+        assertThat(saved.edited()).isEqualTo(LocalDateTime.of(2026, 3, 4, 10, 20, 30));
+        assertThat(saved.answers().values()).containsEntry("w_moment", Answer.of("2024-02-29 09:05:00")).containsEntry("w_dmy", Answer.of("2024-02-29"));
+    }
+
+    /** Each of these would be changed without a word by a server with {@code sql_mode=''}. */
+    @Test
+    void shouldRefuseAnswer_whenColumnCannotHoldItExactly() {
+        FormPlan plan = wide();
+        var base = read(plan, legacyWideRow());
+        var refused = new LinkedHashMap<String, Map<Answer, Reason>>();
+        refused.put("w_latin", Map.of(Answer.of("12345678901"), Reason.TOO_LONG, Answer.of("\uD83D\uDE00"), Reason.UNSUPPORTED_CHARACTER, Answer.of("\u4E2D"), Reason.UNSUPPORTED_CHARACTER));
+        refused.put("w_utf3", Map.of(Answer.of("a\uD83D\uDE00"), Reason.UNSUPPORTED_CHARACTER, Answer.of("\uD83D"), Reason.UNSUPPORTED_CHARACTER, Answer.of("\u4E2D".repeat(21846)), Reason.TOO_LONG));
+        refused.put("w_char", Map.of(Answer.of("ab "), Reason.UNSUPPORTED_CHARACTER, Answer.of("abcdef"), Reason.TOO_LONG));
+        refused.put("w_int", Map.of(Answer.of("32768"), Reason.OUT_OF_RANGE, Answer.of("-32769"), Reason.OUT_OF_RANGE, Answer.of("1.5"), Reason.WRONG_TYPE, Answer.of("99999999999999999999"), Reason.OUT_OF_RANGE));
+        refused.put("w_dec", Map.of(Answer.of("1.005"), Reason.OUT_OF_RANGE, Answer.of("1000"), Reason.OUT_OF_RANGE));
+        refused.put("w_double", Map.of(Answer.of("0.12345678901234567890"), Reason.OUT_OF_RANGE));
+        refused.put("w_float", Map.of(Answer.of("16777217"), Reason.OUT_OF_RANGE));
+        refused.put("w_free", Map.of(Answer.of("12345678901"), Reason.TOO_LONG, Answer.of("about 5"), Reason.WRONG_TYPE));
+        refused.put("w_date", Map.of(Answer.of("2023-02-29"), Reason.WRONG_TYPE, Answer.of("0000-00-00"), Reason.WRONG_TYPE, Answer.of("2023-1-1"), Reason.WRONG_TYPE));
+        refused.put("w_moment", Map.of(Answer.of("2023-02-29 10:00"), Reason.WRONG_TYPE, Answer.of("2023-02-28 25:00"), Reason.WRONG_TYPE, Answer.of("soon"), Reason.WRONG_TYPE));
+        refused.put("w_time", Map.of(Answer.of("24:00"), Reason.WRONG_TYPE, Answer.of("noon"), Reason.WRONG_TYPE));
+        refused.put("w_code", Map.of(Answer.of("C"), Reason.NOT_AN_OPTION, Answer.of("a"), Reason.NOT_AN_OPTION));
+        refused.put("w_opaque", Map.of(Answer.of("x"), Reason.NOT_AVAILABLE));
+
+        refused.forEach((linkId, answers) -> answers.forEach((answer, reason) -> {
+            assertThat(refusal(plan, base, Map.of(linkId, answer)).items()).as(linkId).containsExactly(new Item(linkId, null, reason));
+            assertThat(refusal(plan, null, Map.of(linkId, answer)).items()).as(linkId).containsExactly(new Item(linkId, null, reason));
+        }));
+
+        assertThat(refusal(plan, base, Map.of("w_int", Answer.of("x"), "w_dec", Answer.of("1000"))).items()).hasSize(2);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeWide")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldClearByDeclaredRule_whenAnswerIsRemoved() {
+        FormPlan plan = wide();
+        var filled = save(plan, null, Map.of("w_utf3", Answer.of("a"), "w_utf4", Answer.of("b"), "w_flag", Answer.YES, "w_nullflag", Answer.YES, "w_word", Answer.YES, "w_dec", Answer.of("1"),
+                "w_date", Answer.of("2024-01-01"), "w_dmy", Answer.of("2024-01-01")), Map.of());
+
+        var cleared = save(plan, filled, Map.of("w_utf3", Answer.NULL, "w_utf4", Answer.NULL, "w_flag", Answer.NULL, "w_nullflag", Answer.NULL, "w_word", Answer.NO, "w_dec", Answer.NULL,
+                "w_date", Answer.NULL, "w_dmy", Answer.NULL), Map.of());
+
+        assertThat(database.rows("SELECT w_utf3, w_utf4, w_flag + 0 AS w_flag, w_nullflag + 0 AS w_nullflag, w_word, w_dec, w_date, w_dmy FROM formFakeWide WHERE ID = ?", cleared.ref().id()))
+                .containsExactly(row("w_utf3", "", "w_utf4", null, "w_flag", "0", "w_nullflag", null, "w_word", null, "w_dec", null, "w_date", null, "w_dmy", ""));
+    }
+
+    @Test
+    void shouldTellBlankFromMissing_forText() {
+        FormPlan plan = wide();
+        var blank = save(plan, null, Map.of("w_utf4", Answer.of("x")), Map.of());
+        assertThat(blank.answers().values()).containsEntry("w_latin", Answer.BLANK).containsEntry("w_utf3", Answer.NULL);
+
+        var trailing = save(plan, blank, Map.of("w_utf4", Answer.of("x ")), Map.of());
+
+        assertThat(trailing.answers().values()).containsEntry("w_utf4", Answer.of("x "));
+        assertThat(database.one("SELECT HEX(w_utf4) FROM formFakeWide WHERE ID = ?", trailing.ref().id())).isEqualTo("7820");
+    }
+
+    @Test
+    void shouldRollBack_whenDatabaseChangesWrittenValue() {
+        FormPlan plan = wide();
+        int id = legacyWideRow();
+        var original = database.only(WIDE, "ID = " + id);
+        var base = read(plan, id);
+        // A trigger does what a permissive server or a failing disk would do: the statement succeeds with another value.
+        for (String change : List.of("w_latin = 'other'", "x_note = CONCAT(NEW.x_note, ' ')", "w_int = 13", "x_moment = NEW.x_moment + INTERVAL 1 HOUR", "w_flag = 1", "x_blob = x'0002'",
+                "x_zero = '2020-01-01 00:00:00'", "f002 = NULL", "x_bits = 1")) {
+            database.sql("CREATE OR REPLACE TRIGGER formFakeWide_change BEFORE INSERT ON formFakeWide FOR EACH ROW SET NEW." + change);
+
+            var refusal = refusal(plan, base, Map.of("w_int", Answer.of("12")));
+
+            assertThat(refusal.code()).as(change).isEqualTo(Code.ALTERED);
+            assertThat(refusal.getMessage()).as(change).contains(change.substring(0, change.indexOf(' ')));
+            assertThat(database.one("SELECT COUNT(*) FROM formFakeWide")).as(change).isEqualTo("1");
+        }
+        assertThat(database.only(WIDE, "ID = " + id)).isEqualTo(original);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+    }
+
+    @Test
+    void shouldKeepUnknownColumn_whenSchemaGrows() {
+        FormPlan plan = wide();
+        int id = legacyWideRow();
+        read(plan, id);
+        database.sql("ALTER TABLE formFakeWide ADD COLUMN x_later varchar(20) DEFAULT 'none', DROP COLUMN x_hidden");
+        database.sql("UPDATE formFakeWide SET formEdited = formEdited, x_later = 'FAKE later ' WHERE ID = ?", id);
+        database.tables.forget();
+
+        var saved = save(plan, read(plan, id), Map.of("w_int", Answer.of("3")), Map.of());
+
+        assertThat(database.one("SELECT x_later FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE later ");
+    }
+
+    @Test
+    void shouldReportMismatch_whenColumnOrTypeIsMissing() {
+        FormPlan plan = wide();
+        int id = legacyWideRow();
+        database.sql("ALTER TABLE formFakeWide MODIFY w_int date DEFAULT NULL");
+        database.tables.forget();
+        assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_TYPE));
+        database.sql("ALTER TABLE formFakeWide DROP COLUMN x_sum, DROP COLUMN w_int");
+        database.tables.forget();
+        assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_MISSING));
+        assertThatThrownBy(() -> read(plan, id)).isInstanceOfSatisfying(StoreRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE));
+    }
+
+    @Test
+    void shouldOnlyRead_whenRelationIsNotTransactional() throws Exception {
+        database.table(FakePlans.WIDE_TABLE.replace("ENGINE=InnoDB", "ENGINE=MyISAM"));
+        database.grant(FakePlans.source("fakeWide", WIDE, "append"));
+        FormPlan plan = FakePlans.wide();
+        var base = read(plan, legacyWideRow());
+
+        database.mapped.verifyReadable(plan);
+        assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.ENGINE));
+        assertThat(refusal(plan, base, Map.of("w_int", Answer.of("3"))).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeWide")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldRefuseWrite_withoutGrant() {
+        database.table(FakePlans.WIDE_TABLE);
+        database.grant(FakePlans.source("fakeWide", WIDE, "none"));
+        FormPlan plan = FakePlans.wide();
+        assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.NOT_GRANTED));
+        assertThat(refusal(plan, null, Map.of()).code()).isEqualTo(Code.UNAVAILABLE);
+    }
+
+    // ---- flags, cells, a coded column
+
+    private FormPlan shapes() {
+        database.script("/native-forms/samples/tables.sql");
+        database.grant("/native-forms/samples/inventory.json");
+        return SamplePackage.plan("shape-map");
+    }
+
+    /** A record that an earlier release has written, with flags and cells that it no longer understands. */
+    private int legacyShape(int patient) {
+        int id = database.sql("INSERT INTO formFakeShapes (demographic_no, provider_no, formCreated, formEdited, measured_on, shape_size, outline, edge_sum, area, remark, layout_version, old_label) "
+                + "VALUES (?, '7', '2015-01-02', '2015-01-02 10:00:00', '0000-00-00', '9', 1, 'n/a', 'about 4', 'O''Neil \"x\"  ', '1', 'FAKE old')", patient);
+        for (Object[] mark : new Object[][] {{"circle", 2}, {"square", null}, {"unknown", 1}, {"Circle", 0}}) {
+            database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (?, 'FakeShapes', ?, ?)", id, mark[0], mark[1]);
+        }
+        database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (?, 'Other', 'circle', 1)", id);
+        database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 1, 1, 1, 'top \u4E2D '), (?, 1, 1, 2, ''), (?, 9, 9, 9, 'FAKE far'), (?, 9, 9, 8, NULL)", id, id, id, id);
+        return id;
+    }
+
+    private List<Map<String, String>> childBytes(String table, int owner) {
+        return database.bytes(table, "shape_id = " + owner + " ORDER BY id").stream().map(row -> {
+            var copy = new TreeMap<>(row);
+            copy.remove("id");
+            copy.remove("shape_id");
+            return (Map<String, String>) copy;
+        }).toList();
+    }
+
+    @Test
+    void shouldCopyChildRows_whenOneAnswerOfRecordChanges() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        var base = read(plan, id);
+        assertThat(base.answers().values()).containsEntry("circleSeen", kept("2")).containsEntry("squareSeen", Answer.NULL).containsEntry("edgeTop", Answer.of("top \u4E2D "))
+                .containsEntry("edgeLeft", Answer.BLANK).containsEntry("shapeSize", kept("9")).containsEntry("area", kept("about 4")).containsEntry("measuredOn", kept("0000-00-00"));
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far");
+        var original = database.only(SHAPES, "ID = " + id);
+
+        var saved = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
+
+        assertThat(differences(original, database.only(SHAPES, "ID = " + saved.ref().id()))).containsExactlyInAnyOrder("ID", "provider_no", "formEdited", "remark");
+        assertThat(childBytes(CELLS, saved.ref().id())).isEqualTo(childBytes(CELLS, id)).hasSize(4);
+        var marks = childBytes(MARKS, id);
+        assertThat(marks).hasSize(5);
+        // Rows of another class have the same owner number by chance. They are not part of this record.
+        assertThat(childBytes(MARKS, saved.ref().id())).isEqualTo(marks.subList(0, 4));
+        assertThat(database.only(SHAPES, "ID = " + id)).isEqualTo(original);
+    }
+
+    @Test
+    void shouldReplaceOnlyEditedChildRows_forFlagsAndCells() {
+        FormPlan plan = shapes();
+        var base = read(plan, legacyShape(PATIENT));
+
+        var saved = save(plan, base, Map.of("squareSeen", Answer.YES, "edgeTop", Answer.NULL, "edgeLeft", Answer.of("left ' ")), Map.of());
+
+        assertThat(database.rows("SELECT field_name, val FROM formFakeShapeMarks WHERE shape_id = ? ORDER BY id", saved.ref().id())).containsExactly(
+                row("field_name", "circle", "val", "2"), row("field_name", "square", "val", "1"), row("field_name", "unknown", "val", "1"), row("field_name", "Circle", "val", "0"));
+        assertThat(database.rows("SELECT CONCAT(page_no, row_no, col_no) AS place, content FROM formFakeShapeCells WHERE shape_id = ? ORDER BY id", saved.ref().id())).containsExactly(
+                row("place", "112", "content", "left ' "), row("place", "999", "content", "FAKE far"), row("place", "998", "content", null));
+        assertThat(saved.answers().values()).containsEntry("circleSeen", kept("2")).doesNotContainKey("edgeTop");
+
+        var again = save(plan, saved, Map.of("circleSeen", Answer.NO, "edgeTop", Answer.of("back")), Map.of());
+        assertThat(database.one("SELECT GROUP_CONCAT(val ORDER BY id) FROM formFakeShapeMarks WHERE shape_id = ? AND BINARY field_name = 'circle'", again.ref().id())).isEqualTo("0");
+        assertThat(database.one("SELECT content FROM formFakeShapeCells WHERE shape_id = ? AND page_no = 1 AND row_no = 1 AND col_no = 1", again.ref().id())).isEqualTo("back");
+    }
+
+    @Test
+    void shouldWriteNoChildRow_forUnansweredQuestions() {
+        FormPlan plan = shapes();
+
+        var saved = save(plan, null, Map.of("circleSeen", Answer.YES), Map.of("layout_version", "2"));
+
+        assertThat(database.rows("SELECT form_class, field_name, val FROM formFakeShapeMarks WHERE shape_id = ?", saved.ref().id()))
+                .containsExactly(row("form_class", "FakeShapes", "field_name", "circle", "val", "1"));
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapeCells WHERE shape_id = ?", saved.ref().id())).isEqualTo("0");
+        assertThat(database.rows("SELECT layout_version, outline + 0 AS outline, shape_size, edge_sum, remark, area FROM formFakeShapes WHERE ID = ?", saved.ref().id()))
+                .containsExactly(row("layout_version", "2", "outline", "0", "shape_size", null, "edge_sum", "", "remark", "", "area", null));
+        assertThat(saved.answers().values()).doesNotContainKeys("squareSeen", "edgeTop").containsEntry("outline", Answer.NO);
+    }
+
+    @Test
+    void shouldRollBack_whenDatabaseChangesChildRow() {
+        FormPlan plan = shapes();
+        var base = read(plan, legacyShape(PATIENT));
+        for (String[] change : new String[][] {{CELLS, "content = CONCAT(NEW.content, '.')"}, {MARKS, "val = 1"}, {MARKS, "field_name = 'square'"}}) {
+            database.sql("CREATE OR REPLACE TRIGGER formFake_change BEFORE INSERT ON " + change[0] + " FOR EACH ROW SET NEW." + change[1]);
+            assertThat(refusal(plan, base, Map.of("remark", Answer.of("new"))).code()).as(change[1]).isEqualTo(Code.ALTERED);
+            database.sql("DROP TRIGGER formFake_change");
+        }
+        assertThat(database.one("SELECT CONCAT((SELECT COUNT(*) FROM formFakeShapes), (SELECT COUNT(*) FROM formFakeShapeMarks), (SELECT COUNT(*) FROM formFakeShapeCells))")).isEqualTo("154");
+    }
+
+    @Test
+    void shouldUseRelationThatFits_forShortAndLongValues() {
+        database.table("CREATE TABLE formFakeShapeNotes (id int NOT NULL AUTO_INCREMENT PRIMARY KEY, shape_id int NOT NULL, page_no int NOT NULL, row_no int NOT NULL, col_no int NOT NULL, "
+                + "content varchar(100) DEFAULT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        database.script("/native-forms/samples/tables.sql");
+        var inventory = (com.fasterxml.jackson.databind.node.ObjectNode) SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'fakeShapes','label':'FAKE','names':['FakeShapes'],'write':'append','relations':{
+                 'record':{'table':'formFakeShapes','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'marks':{'table':'formFakeShapeMarks','owner':'shape_id','match':{'form_class':'FakeShapes'}},'cells':{'table':'formFakeShapeCells','owner':'shape_id'},
+                 'notes':{'table':'formFakeShapeNotes','owner':'shape_id'}}}]}""");
+        database.grant(inventory);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/children/cells/longer", "'notes'")
+                .set("storage", "/children/notes", "{'kind':'cells','owner':'shape_id','key':['page_no','row_no','col_no'],'value':'content'}"), directory);
+        String places = "SELECT CONCAT((SELECT COUNT(*) FROM formFakeShapeCells WHERE shape_id = r.ID), (SELECT COUNT(*) FROM formFakeShapeNotes WHERE shape_id = r.ID)) FROM formFakeShapes r WHERE ID = ?";
+
+        var small = save(plan, null, Map.of("edgeTop", Answer.of("s".repeat(60))), Map.of("layout_version", "2"));
+        assertThat(database.one(places, small.ref().id())).isEqualTo("10");
+        var large = save(plan, small, Map.of("edgeTop", Answer.of("l".repeat(61))), Map.of("layout_version", "2"));
+        assertThat(database.one(places, large.ref().id())).isEqualTo("01");
+        assertThat(large.answers().values()).containsEntry("edgeTop", Answer.of("l".repeat(61)));
+        var smaller = save(plan, large, Map.of("edgeTop", Answer.of("s")), Map.of("layout_version", "2"));
+        assertThat(database.one(places, smaller.ref().id())).isEqualTo("01");
+        var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), Map.of("layout_version", "2"));
+        assertThat(database.one(places, gone.ref().id())).isEqualTo("00");
+        assertThat(refusal(plan, small, Map.of("edgeTop", Answer.of("l".repeat(101)))).items()).containsExactly(new Item("edgeTop", null, Reason.TOO_LONG));
+    }
+
+    @Test
+    void shouldKeepBothRows_whenOneCellIsStoredTwice() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 1, 1, 1, 'second')", id);
+        var base = read(plan, id);
+        assertThat(base.answers().values()).containsEntry("edgeTop", kept("top \u4E2D  | second"));
+
+        var other = save(plan, base, Map.of("remark", Answer.of("r")), Map.of());
+        assertThat(childBytes(CELLS, other.ref().id())).isEqualTo(childBytes(CELLS, id));
+        var edited = save(plan, other, Map.of("edgeTop", Answer.of("one")), Map.of());
+
+        assertThat(database.rows("SELECT content FROM formFakeShapeCells WHERE shape_id = ? AND page_no = 1 AND col_no = 1", edited.ref().id())).containsExactly(row("content", "one"));
+    }
+
+    @Test
+    void shouldRefuseRecord_ofAnotherPatient() {
+        FormPlan plan = shapes();
+        int id = legacyShape(OTHER_PATIENT);
+        var ref = new RecordRef("fakeShapes", id);
+
+        assertThat(database.mapped.read(plan, PATIENT, ref)).isEmpty();
+        assertThat(database.<Object>commit(() -> database.mapped.lock(plan, PATIENT, ref))).isEqualTo(java.util.Optional.empty());
+        assertThat(database.mapped.latest(plan, PATIENT)).isEmpty();
+        assertThat(database.mapped.read(plan, OTHER_PATIENT, new RecordRef("other", id))).isEmpty();
+        var theirs = database.mapped.read(plan, OTHER_PATIENT, ref).orElseThrow();
+        var mixed = new Revision(PATIENT, theirs, theirs.answers(), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en");
+        assertThatThrownBy(() -> database.save(database.mapped, plan, mixed)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldRefuseEdit_whenBaseRowHasChanged() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        var base = read(plan, id);
+        database.sql("UPDATE formFakeShapeCells SET content = 'top \u4E2D' WHERE shape_id = ? AND col_no = 1", id);
+
+        assertThat(refusal(plan, base, Map.of("remark", Answer.of("new"))).code()).isEqualTo(Code.ALTERED);
+    }
+
+    @Test
+    void shouldPointToNewestRevision_afterEachSave() {
+        FormPlan plan = shapes();
+        var first = read(plan, legacyShape(PATIENT));
+        assertThat(first.latest()).isTrue();
+        // The clock of this save is behind the one of the base record.
+        var second = database.save(database.mapped, plan, StoreDatabase.revision(first, first.answers(), Map.of("layout_version", "2"), LocalDateTime.of(2010, 1, 1, 0, 0)));
+
+        assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(second.ref());
+        assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(second.ref());
+        assertThat(database.mapped.newest(plan, PATIENT, second.ref())).isEqualTo(second.ref());
+        assertThat(read(plan, first.ref().id()).latest()).isFalse();
+        assertThat(second.manifest()).isNull();
+        assertThat(read(plan, second.ref().id())).satisfies(record -> {
+            assertThat(record.manifest()).isEqualTo(plan.manifest());
+            assertThat(record.origin()).isEqualTo("carlos");
+            assertThat(record.latest()).isTrue();
+        });
+    }
+
+    // ---- repeated rows
+
+    private FormPlan visits() {
+        database.table("CREATE TABLE formFakeVisits (ID int NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int NOT NULL, provider_no varchar(6), formCreated date, formEdited timestamp NULL, "
+                + "patientName varchar(120), birthDate date, visitDate date, tobaccoNever tinyint(1), tobaccoFormer tinyint(1), tobaccoCurrent tinyint(1), comfortScore int, mobilityScore int, "
+                + "totalScore int, medicineChanged tinyint(1), changeNote text, contactMethod varchar(10), nextVisitWeeks decimal(4,1), comments text) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        database.table("CREATE TABLE formFakeVisitMedicines (id int NOT NULL AUTO_INCREMENT PRIMARY KEY, visit_id int NOT NULL, position int, name varchar(100), dose varchar(20), started date, "
+                + "daily tinyint(1) NOT NULL DEFAULT 0, source_note varchar(50) DEFAULT NULL) ENGINE=InnoDB DEFAULT CHARSET=latin1");
+        database.grant(SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'fakeVisits','label':'FAKE','names':['FakeVisits'],'write':'append','relations':{
+                 'record':{'table':'formFakeVisits','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'medicines':{'table':'formFakeVisitMedicines','owner':'visit_id'}}}]}"""));
+        var fields = new StringBuilder("{");
+        for (String column : List.of("patientName", "birthDate", "visitDate", "tobaccoNever", "tobaccoFormer", "tobaccoCurrent", "comfortScore", "mobilityScore", "totalScore", "medicineChanged",
+                "changeNote", "contactMethod", "nextVisitWeeks", "comments")) fields.append("'%s':{'column':'%s'},".formatted(column, column));
+        fields.append("""
+                'medicineName':{'child':'medicines','key':['name']},'medicineDose':{'child':'medicines','key':['dose']},
+                'medicineStart':{'child':'medicines','key':['started']},'medicineDaily':{'child':'medicines','key':['daily']}}""");
+        return FakePlans.compile(SamplePackage.of("visit-check").file("assets/storage.json", """
+                {"format":1,"backend":"mapped","source":"fakeVisits","record":{"id":"ID","patient":"demographic_no","author":{"column":"provider_no"},
+                 "created":{"column":"formCreated"},"edited":{"column":"formEdited"}},"children":{"medicines":{"kind":"rows","owner":"visit_id","order":"position","group":"medicines"}},
+                 "fields":%s}""".formatted(fields.toString().replace('\'', '"')).getBytes()), directory);
+    }
+
+    private static Answers.Row medicine(String key, String name, String dose) {
+        return new Answers.Row(key, Map.of("medicineName", Answer.of(name), "medicineDose", Answer.of(dose)));
+    }
+
+    private List<String> medicines(StoredRecord record) {
+        return database.rows("SELECT CONCAT_WS('|', position, name, dose, daily + 0, COALESCE(source_note, '-')) AS line FROM formFakeVisitMedicines WHERE visit_id = ? ORDER BY position, id", record.ref().id())
+                .stream().map(row -> row.get("line")).toList();
+    }
+
+    @Test
+    void shouldKeepOrderAndKeys_forRepeatedRows() {
+        FormPlan plan = visits();
+        var first = save(plan, null, new Answers(Map.of("comments", Answer.of("c")), Map.of("medicines", List.of(medicine("new-1", "FAKE A", "1"), medicine("new-2", "FAKE B", "2")))));
+        assertThat(medicines(first)).containsExactly("1|FAKE A|1|0|-", "2|FAKE B|2|0|-");
+        database.sql("UPDATE formFakeVisitMedicines SET source_note = 'FAKE hidden ' WHERE visit_id = ? AND position = 2", first.ref().id());
+        first = read(plan, first.ref().id());
+        assertThat(first.answers().rows().get("medicines")).extracting(Answers.Row::key).containsExactly("1", "2");
+        assertThat(first.undisplayed()).containsExactly(new StoredRecord.Undisplayed("medicines[2].source_note", null, "FAKE hidden "));
+
+        var rows = first.answers().rows().get("medicines");
+        var second = save(plan, first, new Answers(first.answers().values(), Map.of("medicines", List.of(rows.get(1), medicine("new-1", "FAKE C", "3")))));
+
+        assertThat(medicines(second)).containsExactly("2|FAKE B|2|0|FAKE hidden ", "3|FAKE C|3|0|-");
+        assertThat(second.answers().rows().get("medicines")).extracting(Answers.Row::key).containsExactly("2", "3");
+        assertThat(medicines(first)).hasSize(2);
+
+        var turned = second.answers().rows().get("medicines");
+        var third = save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(turned.get(1), turned.get(0)))));
+        assertThat(medicines(third)).containsExactly("1|FAKE C|3|0|-", "2|FAKE B|2|0|FAKE hidden ");
+        var none = save(plan, third, new Answers(third.answers().values(), Map.of("medicines", List.of())));
+        assertThat(medicines(none)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseRevision_whenRowsOrAnswersAreMissing() {
+        FormPlan plan = visits();
+        var first = save(plan, null, new Answers(Map.of("comments", Answer.of("c")), Map.of("medicines", List.of(medicine("new-1", "FAKE A", "1")))));
+        var values = first.answers().values();
+        var fewer = new HashMap<>(values);
+        fewer.remove("comments");
+
+        assertThatThrownBy(() -> save(plan, first, new Answers(values, Map.of()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> save(plan, first, new Answers(fewer, first.answers().rows()))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> save(plan, first, new Answers(values, Map.of("medicines", List.of(medicine("9", "x", "1")))))).isInstanceOf(IllegalArgumentException.class);
+        var tooLong = new Answers(values, Map.of("medicines", List.of(medicine("new-1", "FAKE", "d".repeat(21)))));
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(plan, first, tooLong)).items()).containsExactly(new Item("medicineDose", "new-1", Reason.TOO_LONG));
+    }
+
+    // ---- helpers
+
+    private StoredRecord read(FormPlan plan, int id) {
+        return database.mapped.read(plan, PATIENT, new RecordRef(plan.storage().source(), id)).orElseThrow();
+    }
+
+    private static Answer kept(String text) {
+        return new Answer(State.UNREPRESENTED, text);
+    }
+
+    private static Answers changed(StoredRecord base, Map<String, Answer> changes) {
+        if (base == null) return new Answers(changes, Map.of());
+        var values = new LinkedHashMap<>(base.answers().values());
+        values.putAll(changes);
+        return new Answers(values, base.answers().rows());
+    }
+
+    private StoredRecord save(FormPlan plan, StoredRecord base, Map<String, Answer> changes, Map<String, String> columns) {
+        return database.save(database.mapped, plan, StoreDatabase.revision(base, changed(base, changes), columns, NOW));
+    }
+
+    private StoredRecord save(FormPlan plan, StoredRecord base, Answers answers) {
+        return database.save(database.mapped, plan, StoreDatabase.revision(base, answers, Map.of(), NOW));
+    }
+
+    private StoreRefusal refusal(FormPlan plan, StoredRecord base, Map<String, Answer> changes) {
+        var refusal = catchThrowableOfType(StoreRefusal.class, () -> save(plan, base, changes, Map.of("layout_version", "2")));
+        assertThat(refusal).as(changes.keySet().toString()).isNotNull();
+        return refusal;
+    }
+
+    private static List<String> differences(Map<String, String> one, Map<String, String> other) {
+        return one.keySet().stream().filter(name -> !java.util.Objects.equals(one.get(name), other.get(name))).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    private static Map<String, String> row(String... pairs) {
+        var row = new LinkedHashMap<String, String>();
+        for (int i = 0; i < pairs.length; i += 2) row.put(pairs[i], pairs[i + 1]);
+        return row;
+    }
+}

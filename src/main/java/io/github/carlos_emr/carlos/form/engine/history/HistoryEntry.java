@@ -21,14 +21,37 @@ package io.github.carlos_emr.carlos.form.engine.history;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
 /**
  * One saved record in a chart list.
  *
+ * @param demographicNo chart that holds it; another number than the open chart when that chart was merged into it
  * @param formId installed form that opens it, null when none does
  * @param label form name for the chart
+ * @param latest newest record of its form in this chart
  * @param problem null when it can be opened
+ * @param url address relative to the context path that opens it or explains why it cannot be opened
+ * @param manifest release that wrote it, null for a record that no release has pinned
  */
-public record HistoryEntry(RecordRef ref, String formId, String label, LocalDateTime created, LocalDateTime edited, String author,
-                           boolean latest, Boolean complete, HandlerProblem problem) { }
+public record HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
+                           String author, boolean latest, Boolean complete, HandlerProblem problem, String url, String manifest) {
+    public HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
+                        String author, boolean latest, Boolean complete, HandlerProblem problem, String url) {
+        this(ref, demographicNo, formId, label, created, edited, author, latest, complete, problem, url, null);
+    }
+
+    /** Key that is the same for all records which a clinician knows as one form. */
+    public String form() {
+        return formId != null ? formId : problem != null && problem.formId() != null ? problem.formId() : ref.source();
+    }
+
+    /** Address for a list that stays on the screen: a revision that is saved in the meantime is opened instead of this one. */
+    public String latestUrl() {
+        if (!latest || problem != null) return url;
+        return formId == null ? url.replaceFirst("[0-9]+$", "latest")
+                : "/form/native?form=" + URLEncoder.encode(formId, StandardCharsets.UTF_8) + "&demographic_no=" + demographicNo + "&formId=latest";
+    }
+}

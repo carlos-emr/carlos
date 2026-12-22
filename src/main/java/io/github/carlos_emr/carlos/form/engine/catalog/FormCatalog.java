@@ -36,15 +36,40 @@ public interface FormCatalog {
 
     Optional<FormPlan> active(String formId);
 
+    /**
+     * Current release of a form, also when it cannot start new records because another package claims the same thing. Its
+     * saved records can be read.
+     */
+    default Optional<FormPlan> current(String formId) {
+        return active(formId);
+    }
+
+    /** The one current release that opens records of a source which no release has pinned. */
+    default Optional<FormPlan> reader(String source) {
+        return active().values().stream().filter(plan -> grantedSources(plan.manifest()).contains(source)
+                && (plan.registration().historySources().contains(source) || source.equals(plan.storage().source()))).findFirst();
+    }
+
     /** Exact release of a saved record, also when it is no longer active. */
     Optional<FormPlan> release(String manifest);
 
     /** Why {@link #active(String)} is empty. */
     Optional<HandlerProblem> problem(String formId);
 
+    /** Why {@link #release(String)} is empty. When it is present, why its records can only be read. */
     Optional<HandlerProblem> releaseProblem(String manifest);
 
     List<HandlerProblem> problems();
+
+    /** Why no active form opens the records of a source that the policy grants to an installed package. */
+    default Optional<HandlerProblem> sourceProblem(String source) {
+        return Optional.empty();
+    }
+
+    /** Every package that the policy names, in its order. */
+    default List<Installed> installed() {
+        return List.of();
+    }
 
     /** Form and entry for an original address, with the parameters it stands for. */
     Optional<Route> route(String path, Map<String, String[]> parameters);
@@ -57,6 +82,13 @@ public interface FormCatalog {
 
     /** Source keys that the site granted to this package. */
     Set<String> grantedSources(String manifest);
+
+    /**
+     * @param state {@code active}, {@code history} or {@code revoked}
+     * @param required the site expects this form
+     * @param problem null when the package can be used
+     */
+    record Installed(String formId, String release, String manifest, String state, boolean required, Set<String> sources, HandlerProblem problem) { }
 
     record Route(FormPlan plan, String entry, String page, String patient, String record, String view) { }
 }

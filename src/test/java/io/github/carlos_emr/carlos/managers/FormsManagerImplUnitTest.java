@@ -22,6 +22,12 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -44,6 +50,8 @@ import java.util.Collections;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
@@ -60,13 +68,16 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
     @Mock private LoggedInInfo loggedInInfo;
     @Mock private FormTransportContainer formTransportContainer;
 
+    private final FakeForms site = new FakeForms();
+    private final FormLifecycle lifecycle = mock(FormLifecycle.class);
+    private final NioFileManager files = mock(NioFileManager.class);
     private AutoCloseable mocks;
     private FormsManagerImpl manager;
 
     @BeforeEach
     void setUp() {
         mocks = MockitoAnnotations.openMocks(this);
-        registerMock(NioFileManager.class, org.mockito.Mockito.mock(NioFileManager.class));
+        registerMock(NioFileManager.class, files);
         EncounterForm encounterForm = new EncounterForm();
         encounterForm.setFormName("Annual");
         encounterForm.setFormTable("");
@@ -77,6 +88,10 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         manager = new FormsManagerImpl();
         injectDependency(manager, "securityInfoManager", securityInfoManager);
         injectDependency(manager, "encounterFormDao", encounterFormDao);
+        injectDependency(manager, "formHistory", site.history());
+        injectDependency(manager, "formCatalog", site);
+        injectDependency(manager, "formLifecycle", lifecycle);
+        injectDependency(manager, "nioFileManager", files);
     }
 
     @AfterEach
@@ -90,12 +105,113 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
     @DisplayName("should use demographic-scoped form read privilege when listing encounter forms")
     void shouldUseDemographicScopedPrivilege_whenListingEncounterForms() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, "123")).thenReturn(true);
-        when(encounterFormDao.findAll()).thenReturn(Collections.emptyList());
 
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true)).isEmpty();
 
         verify(securityInfoManager).hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, "123");
         verify(securityInfoManager, never()).hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, null);
+    }
+
+    @Test
+    void shouldListOnlyAttachableForm_forPrintedAttachments() {
+        savedForms();
+
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12", "11");
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true))
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12");
+    }
+
+    @Test
+    void shouldListEveryFormByName_whenPrintingIsNotAsked() {
+        savedForms();
+
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, false))
+                .extracting(EctFormData.PatientForm::getFormName).containsExactly("Annual", "Annual", "CHF", "FAKE history closed");
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, false).getLast().problem)
+                .contains("The saved record is kept");
+    }
+
+    @Test
+    void shouldFailAttachmentList_whenAttachableRecordsCannotBeRead() {
+        savedForms();
+        site.failures.put("formAnnual", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "formAnnual"));
+
+        assertThatThrownBy(() -> manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
+                .isInstanceOf(HistoryUnavailable.class);
+    }
+
+    @Test
+    void shouldRefusePrinting_whenRecordCannotBeOpened() {
+        savedForms();
+        EctFormData.PatientForm closed = manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, false).getLast();
+
+        assertThatThrownBy(() -> manager.renderForm(new MockHttpServletRequest(), new MockHttpServletResponse(), closed))
+                .isInstanceOf(PDFGenerationException.class).hasMessageContaining("FAKE history closed");
+    }
+
+    @Test
+    void shouldPrintReportOfInstalledForm_forAttachment() throws Exception {
+        MockHttpServletRequest request = installedForm("print");
+        site.saved("note", "m-note", 5, "2026-10-01");
+        Path printed = Path.of("printed.pdf");
+        when(lifecycle.report(any(), any(), eq(new ReportCommand("note", 7, "5", null, null, null, "print", null)))).thenReturn(new byte[] {'%', 'P', 'D', 'F'});
+        when(files.createTempFile(any(), org.mockito.ArgumentMatchers.argThat(content -> content != null && content.toString().equals("%PDF")))).thenReturn(printed);
+
+        assertThat(manager.renderForm(request, new MockHttpServletResponse(), new EctFormData.PatientForm("", "note-alias", 5, 7))).isSameAs(printed);
+    }
+
+    @Test
+    void shouldRefuseToGuess_whenNumberStandsForTwoRecords() {
+        MockHttpServletRequest request = installedForm("print");
+        site.describe("old");
+        site.granted.put("m-note", java.util.Set.of("old"));
+        site.saved("note", "m-note", 5, "2026-10-01");
+        site.saved(new io.github.carlos_emr.carlos.form.engine.store.RecordRef("old", 5), "note", "m-note", "2026-10-02", "101");
+
+        assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(), new EctFormData.PatientForm("", "note-alias", 5, 7)))
+                .isInstanceOf(PDFGenerationException.class);
+        org.mockito.Mockito.verifyNoInteractions(lifecycle, files);
+    }
+
+    @Test
+    void shouldFailPacket_whenInstalledFormRefusesReport() throws Exception {
+        MockHttpServletRequest request = installedForm("print");
+        site.saved("note", "m-note", 5, "2026-10-01");
+        when(lifecycle.report(any(), any(), any())).thenThrow(new FormRefusal(FormRefusal.Code.REPORT, "FAKE refusal"));
+
+        assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(), new EctFormData.PatientForm("", "note-alias", 5, 7)))
+                .isInstanceOf(PDFGenerationException.class);
+    }
+
+    @Test
+    void shouldRefuseAttachment_whenFormHasNoReportForIt() {
+        MockHttpServletRequest request = installedForm(null);
+        site.saved("note", "m-note", 5, "2026-10-01");
+
+        assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(), new EctFormData.PatientForm("", "note-alias", 5, 7)))
+                .isInstanceOf(PDFGenerationException.class);
+        org.mockito.Mockito.verifyNoInteractions(lifecycle, files);
+    }
+
+    private MockHttpServletRequest installedForm(String report) {
+        site.attachable("note", report);
+        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("7"))).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), site.user);
+        return request;
+    }
+
+    /** Two annual records of which the older was edited last, another form and one that is not installed. */
+    private void savedForms() {
+        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123"))).thenReturn(true);
+        site.register("Annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        site.register("CHF", "../form/formchf.jsp?demographic_no=", "formchf", 2);
+        site.describe("closed");
+        site.row(123, "formAnnual", 11, "2026-10-05", "101", null);
+        site.row(123, "formAnnual", 12, "2026-10-01", "101", null);
+        site.row(123, "formchf", 13, "2026-10-01", "101", null);
+        site.row(123, "closed", 14, "2026-10-01", "101", null);
     }
 
     @Test

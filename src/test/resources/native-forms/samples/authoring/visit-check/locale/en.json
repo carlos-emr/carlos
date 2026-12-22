@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "language": "en",
+  "messages": {
+    "ageAtVisit": "{years} years old at this visit",
+    "noBirthDate": "The chart has no date of birth.",
+    "changeNoteNeeded": "Describe what has changed.",
+    "visitAfterToday": "The date of the visit is after today."
+  }
+}

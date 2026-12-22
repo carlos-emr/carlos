@@ -1,0 +1,20 @@
+{
+  "$comment": "The only site and user settings that a form package can read. Never publish a password, a key, a path or anything about a patient. from: file = carlos.properties, table = property table. A user setting is always the signed-in user's own.",
+  "site": {
+    "BCAR_hospital": {"from": "file", "note": "Hospital that new records start with"},
+    "clinic_code": {"from": "file", "note": "Code of the clinic on requisitions"},
+    "clinic_no": {"from": "file", "note": "Ministry number of the clinic"},
+    "demo_uhip_status": {"from": "file", "note": "Roster status of patients of the university health insurance plan"},
+    "lab_req_include_chartno": {"from": "file", "note": "Whether requisitions show the chart number"},
+    "lab_req_override": {"from": "file", "note": "Whether requisitions leave out the family physician. Absent means true"},
+    "use_lab_clientreference": {"from": "file", "note": "Whether requisitions show their own reference number"}
+  },
+  "user": {
+    "consultation_req_paste_fmt": {"note": "Whether imported chart text is pasted as a single line. Absent means single"}
+  },
+  "references": {
+    "inr-guidance": {"setting": "native_forms_inr_guidance", "topics": false},
+    "clinical-resources": {"setting": "resource", "topics": true}
+  },
+  "orderingPractitioner": {"name": "lab_req_provider", "number": "lab_req_billing_no"}
+}

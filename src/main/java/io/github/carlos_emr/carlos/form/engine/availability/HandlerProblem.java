@@ -19,10 +19,27 @@
  */
 package io.github.carlos_emr.carlos.form.engine.availability;
 
+import java.util.Locale;
+import java.util.ResourceBundle;
+
 /**
  * Why a form or one of its records cannot be opened.
  *
  * @param clinical sentence for the clinician
  * @param detail file, rule or relation for the administrator; never an answer or a patient identifier
  */
-public record HandlerProblem(HandlerState state, String formId, String label, String clinical, String detail) { }
+public record HandlerProblem(HandlerState state, String formId, String label, String clinical, String detail) {
+    /** With the usual sentence of the state. */
+    public static HandlerProblem of(HandlerState state, String formId, String label, String detail) {
+        return new HandlerProblem(state, formId, label, sentence(state, Locale.ENGLISH), detail);
+    }
+
+    /** The same problem under the name that the reader knows, in the reader's language. */
+    public HandlerProblem in(Locale locale, String knownLabel) {
+        return new HandlerProblem(state, formId, knownLabel == null ? label : knownLabel, sentence(state, locale), detail);
+    }
+
+    private static String sentence(HandlerState state, Locale locale) {
+        return ResourceBundle.getBundle("oscarResources", locale == null ? Locale.ENGLISH : locale).getString("form.engine.state." + state);
+    }
+}

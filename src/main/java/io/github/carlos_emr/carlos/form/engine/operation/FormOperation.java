@@ -33,6 +33,10 @@ public interface FormOperation {
 
     Kind kind();
 
+    /**
+     * Inputs by name. A name ending in {@code .*} accepts any suffix. The host passes every value, also a fixed one, in the
+     * Java type of its {@link ValueType}.
+     */
     Map<String, Port> input();
 
     /** Output fields of a row, or of the single result. A name ending in {@code .*} accepts any suffix. */
@@ -45,9 +49,21 @@ public interface FormOperation {
     List<Privilege> privileges();
 
     /**
+     * A read or lookup answers {@code DENIED} or {@code FAILED} without rows. A write throws, so that the save it belongs to
+     * is rolled back: {@link SecurityException} without the privilege, {@link OperationFailure} when it is refused.
+     *
      * @throws OperationFailure with a message for the clinician that contains no patient data
      */
     OperationResult execute(OperationContext context, Map<String, Object> input) throws OperationFailure;
+
+    /** Entry for an exact name, or for the longest declared {@code prefix.*} that it starts with, or null. */
+    static <T> T named(Map<String, T> declared, String name) {
+        var exact = declared.get(name);
+        for (int dot = name.lastIndexOf('.'); exact == null && dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
+            exact = declared.get(name.substring(0, dot) + ".*");
+        }
+        return exact;
+    }
 
     /** Effect class. */
     enum Kind { READ, LOOKUP, WRITE }

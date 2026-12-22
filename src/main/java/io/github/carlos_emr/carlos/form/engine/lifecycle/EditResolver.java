@@ -1,0 +1,145 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+
+/** Puts the changes of the browser on top of the answers that the editor was opened with, and lets the rules follow. */
+@Service
+public class EditResolver {
+    private static final String NEW_ROW = "new-";
+    private final PlanEvaluator evaluator;
+    private final MessageComposer messages;
+
+    public EditResolver(PlanEvaluator evaluator, MessageComposer messages) {
+        this.evaluator = evaluator;
+        this.messages = messages;
+    }
+
+    /**
+     * @param work answers at opening and now, with all rules applied
+     * @param issues edits that the rules refuse
+     * @param edited something is different from what was opened
+     */
+    record Resolved(Evaluation work, List<Issue> issues, boolean edited) { }
+
+    /**
+     * @param refresh questions whose offered chart value the clinician accepted
+     * @throws FormRefusal {@code INVALID} for a request that no form page can send
+     */
+    Resolved resolve(Opening opening, AnswerPatch patch, Collection<String> refresh, String submission, String page) throws FormRefusal {
+        FormPlan plan = opening.plan();
+        Answers shown = opening.shown();
+        var state = new AnswerState(shown);
+        var submitted = new LinkedHashMap<Place, Answer>();
+        var issues = new ArrayList<Issue>();
+        for (var edit : patch.values().entrySet()) {
+            Question question = plan.questions().get(edit.getKey());
+            if (question == null || question.group() != null) throw invalid(opening);
+            submit(Place.of(edit.getKey()), shown.values().get(edit.getKey()), edit.getValue(), opening, submitted)
+                    .ifPresent(answer -> state.set(edit.getKey(), answer));
+        }
+        for (var change : patch.rows().entrySet()) rows(opening, change.getKey(), change.getValue(), state, submitted, issues);
+        for (String item : refresh) {
+            Answer chart = opening.refresh().get(item);
+            if (chart == null) throw invalid(opening);
+            // What the clinician typed after accepting the chart value is newer.
+            if (!submitted.containsKey(Place.of(item))) state.set(item, chart);
+        }
+        // One limit for the whole recalculation of this request.
+        var limit = new WorkLimit();
+        var known = opening.known(submission, page, limit);
+        var work = new Evaluation(new FormContext(known, new AnswerState(shown)), new FormContext(known, state), submitted, opening.renewed());
+        evaluator.settle(work);
+        issues.addAll(evaluator.verifySubmitted(work));
+        issues.addAll(evaluator.verifyChoices(work));
+        boolean edited = plan.questions().values().stream().filter(question -> question.group() == null).anyMatch(question -> work.isChanged(question.linkId()))
+                || plan.groups().keySet().stream().anyMatch(work::isChanged)
+                || submitted.keySet().stream().anyMatch(place -> opening.waiting().containsKey(place.item()));
+        return new Resolved(work, issues, edited);
+    }
+
+    /** An answer that was sent although nothing is different counts only where the clinician confirms a waiting one with it. */
+    private static Optional<Answer> submit(Place place, Answer before, Answer edit, Opening opening, Map<Place, Answer> submitted) {
+        Answer answer = edit.isRecorded() ? edit : Answer.NULL;
+        boolean unchanged = AnswerValues.unchanged(before, answer);
+        if (unchanged && !(place.row() == null && opening.waiting().containsKey(place.item()))) return Optional.empty();
+        submitted.put(place, unchanged && before != null ? before : answer);
+        return Optional.of(submitted.get(place));
+    }
+
+    private void rows(Opening opening, String name, List<Answers.Row> sent, AnswerState state, Map<Place, Answer> submitted, List<Issue> issues)
+            throws FormRefusal {
+        FormPlan.Group group = opening.plan().groups().get(name);
+        if (group == null) throw invalid(opening);
+        int before = state.rows(name).size();
+        var next = new ArrayList<Answers.Row>();
+        var keys = new HashSet<String>();
+        for (Answers.Row row : sent) {
+            Answers.Row old = state.row(name, row.key());
+            if (!keys.add(row.key()) || old == null && !row.key().startsWith(NEW_ROW) || !group.items().containsAll(row.values().keySet())) throw invalid(opening);
+            Map<String, Answer> values = new LinkedHashMap<>(old == null ? Map.of() : old.values());
+            row.values().forEach((item, edit) -> submit(new Place(item, row.key()), values.get(item), edit, opening, submitted)
+                    .ifPresent(answer -> values.put(item, answer)));
+            next.add(new Answers.Row(row.key(), values));
+        }
+        if (group.maximum() > 0 && next.size() > group.maximum() && next.size() > before) {
+            issues.add(new Issue(name, null, messages.engine(opening.language(), "rule.rows",
+                    messages.question(opening.plan(), opening.language(), name, 0), group.maximum()), false));
+        }
+        state.setRows(name, next);
+    }
+
+    /** Answers to store. A prefilled one that is still waiting stays out: the saved revision keeps what it had there. */
+    static Answers stored(Evaluation work, Answers saved, Set<String> waiting) {
+        return without(work.current().answers().answers(), saved, waiting);
+    }
+
+    static Answers without(Answers answers, Answers saved, Set<String> waiting) {
+        if (waiting.isEmpty()) return answers;
+        var values = new LinkedHashMap<>(answers.values());
+        for (String item : waiting) {
+            if (saved.values().containsKey(item)) values.put(item, saved.values().get(item));
+            else values.remove(item);
+        }
+        return new Answers(values, answers.rows());
+    }
+
+    private FormRefusal invalid(Opening opening) {
+        return new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
+    }
+}

@@ -1,0 +1,901 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+import {className, dress, packageStyles, paperStyles, TAGS} from './appearance.js';
+import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
+import {el, freeId, icon} from './dom.js';
+import {fill, say, show, wording} from './messages.js';
+import {expression, isRecorded} from './model.js';
+import {Pages} from './pages.js';
+import {drawPlot} from './plot.js';
+
+/** Closed vocabulary of the page tree. A name outside it stops the form instead of being left out silently. */
+const DRESS = ['attributes', 'style', 'classes', 'when'];
+const NODES = {
+    element: ['tag', 'region', 'collapsed', 'alignRow', 'for', 'command', 'items', 'styleWhen', ...DRESS],
+    text: ['text', 'when'],
+    field: ['item', 'option', 'label', 'editable', 'commands', 'styleWhen', ...DRESS],
+    mirror: ['item', 'option', 'label', 'editable', 'commands', 'styleWhen', ...DRESS],
+    value: ['value', 'empty', 'lines', ...DRESS],
+    button: ['command', 'label', 'items', 'icon', 'appearance', 'key', 'enabledWhen', ...DRESS],
+    icon: ['icon', 'calendar', 'label', ...DRESS],
+    image: ['asset', 'alt', 'command', ...DRESS],
+    repeat: ['group', 'items', 'empty'],
+    each: ['from', 'as', 'items', 'empty'],
+    plot: ['plot', ...DRESS]
+};
+const LAYOUT = ['sheet', 'styles', 'navigation', 'actions', 'controls', 'pages'];
+const ACTIONS = ['save', 'saveExit', 'print', 'exit'].map(command => ({kind: 'button', command}));
+
+export function known(value, names, what) {
+    for (const name of Object.keys(value ?? {})) if (!names.includes(name)) throw new Error('Unknown ' + what + ' ' + name);
+    return value ?? {};
+}
+
+/** Things that end when a part of the page is taken away. */
+export class Owner {
+    #ends = [];
+
+    add(end) { this.#ends.push(end); }
+
+    end() {
+        this.#ends.forEach(end => end());
+        this.#ends = [];
+    }
+}
+
+/** Nodes of one entry of a list, between two comments. A table row cannot have a wrapper around it. */
+class Block {
+    constructor() {
+        this.owner = new Owner();
+        this.first = document.createComment('');
+        this.last = document.createComment('');
+        this.fragment = document.createDocumentFragment();
+        this.fragment.append(this.first, this.last);
+    }
+
+    get nodes() {
+        const nodes = [this.first];
+        while (nodes.at(-1) !== this.last) nodes.push(nodes.at(-1).nextSibling);
+        return nodes;
+    }
+
+    remove() {
+        this.owner.end();
+        this.nodes.forEach(node => node.remove());
+    }
+}
+
+/**
+ * Draws the layout and keeps it in step with the model. A place is where an expression or a command is evaluated:
+ * {row, variables, items, owner}.
+ */
+export class FormView {
+    #watchers = new Map();
+    #controls = new Map();
+    #controlOf = new WeakMap();
+    #labels = new Map();
+    #reasons = new WeakMap();
+    #regions = new Map();
+    #rowNumbers = new WeakMap();
+    #issues = new Map();
+    #errors = new Map();
+    #counters = new Map();
+    #growing = new Set();
+    #toGrow = new Set();
+    #aligned = new Map();
+    #fresh = [];
+    #depth = 0;
+    #rowCount = 0;
+    #isMoved = true;
+    #isResized = true;
+    #isPlanned = false;
+    #hiddenAtOpening = new Set();
+    #hiddenNow = new Set();
+    #isPressing = false;
+    #waiting = new Set();
+    #stale = new Set();
+
+    constructor(data, model, main) {
+        this.data = data;
+        this.model = model;
+        this.main = main;
+        this.today = data.clinic?.today;
+        this.layout = known(data.layout, LAYOUT, 'layout');
+        this.sheetOptions = known(this.layout.sheet, ['style', 'print', 'look'], 'sheet');
+        this.look = this.sheetOptions.look ?? 'carlos';
+        if (!['carlos', 'plain'].includes(this.look)) throw new Error('Unknown look');
+    }
+
+    // ---- page
+
+    /** Draws everything. {@code commands} runs what the clinician presses. */
+    open(commands) {
+        this.commands = commands;
+        const {layout, main, sheetOptions} = this;
+        const owner = new Owner();
+        this.live = el('div', {class: 'visually-hidden nf-live', 'aria-live': 'polite'});
+        this.state = el('span', {class: 'nf-state', role: 'status'});
+        this.notices = el('div', {class: 'nf-notices'});
+        this.problems = el('div', {class: 'nf-problems', role: 'alert', tabindex: '-1', hidden: true});
+        this.sheet = dress(el('div', {class: 'nf-sheet nf-' + this.look}), {style: sheetOptions.style});
+        this.pages = new Pages(this, layout, owner);
+        const {placement = 'bottom', align = 'left', classes, style, items} =
+            known(layout.actions, ['placement', 'align', 'classes', 'style', 'items'], 'actions property') && (layout.actions ?? {items: ACTIONS});
+        if (!['top', 'bottom', 'both', 'none'].includes(placement) || !['left', 'center', 'right', 'justify'].includes(align)) throw new Error('Unknown placement');
+        const bar = where => {
+            if (placement !== where && placement !== 'both') return [];
+            const actions = dress(el('div', {class: 'nf-actions nf-align-' + align, role: 'group'}), {classes, style});
+            actions.append(...this.render(items, {owner}));
+            return [actions];
+        };
+        this.#depth++;
+        const top = [...this.pages.navigation('top'), ...bar('top')];
+        const pages = this.pages.draw();
+        this.sheet.append(...top, ...pages, ...bar('bottom'), ...this.pages.navigation('bottom'));
+        this.#depth--;
+        this.#complete();
+        this.header = el('div', {class: 'nf-header'}, el('h1', {class: 'nf-title', text: this.data.form.title}), this.state);
+        const styles = [paperStyles(sheetOptions.print), packageStyles(layout.styles)];
+        document.adoptedStyleSheets = [...document.adoptedStyleSheets, ...styles];
+        this.sheet.classList.add('nf-print-' + (sheetOptions.print?.pages ?? 'all'));
+        main.replaceChildren(this.header, this.notices, this.problems,
+            el('p', {class: 'nf-print-note', text: say('state.printedUnsaved')}), this.sheet, this.live);
+        for (const cell of this.model.everyCell()) if (!this.model.gate(cell).shown) this.#hiddenAtOpening.add(cell);
+        this.model.subscribe(turn => this.#follow(turn));
+        this.pages.start();
+        this.#afterwards();
+        this.#listen();
+    }
+
+    /** Runs the update now and after each change of one of the keys. */
+    watch(keys, update, owner) {
+        update();
+        for (const key of keys) {
+            let updates = this.#watchers.get(key);
+            if (!updates) this.#watchers.set(key, updates = new Set());
+            updates.add(update);
+            owner.add(() => updates.delete(update));
+        }
+    }
+
+    #watchExpressions(sources, update, owner) {
+        this.watch(new Set(sources.filter(source => source !== undefined).flatMap(source => [...expression(source).keys])), update, owner);
+    }
+
+    wording(message, place) { return wording(message, json => this.model.value(json, place)); }
+
+    #watchWording(message, place, update) {
+        const sources = typeof message !== 'object' || message === null ? [] : Object.hasOwn(message, 'value') ? [message.value] : Object.values(message.with ?? {});
+        this.#watchExpressions(sources, () => update(this.wording(message, place)), place.owner);
+    }
+
+    #follow({keys, cells, gates}) {
+        const updates = new Set();
+        for (const key of keys) for (const update of this.#watchers.get(key) ?? []) updates.add(update);
+        for (const update of updates) update();
+        const changed = new Set(cells);
+        for (const item of gates) this.model.cells(item).forEach(cell => changed.add(cell));
+        for (const cell of changed) {
+            this.#refresh(cell);
+            if (this.#growing.size) for (const {main} of this.controlsOf(cell)) this.#toGrow.add(main);
+        }
+        this.#tellStale(cells);
+        this.#isMoved ||= [...cells].some(cell => this.#hiddenNow.has(cell));
+        this.#plan();
+        this.onChange?.();
+    }
+
+    /** A result that has just become an old one is not at the place of the edit, so it is said as well as shown. */
+    #tellStale(cells) {
+        const fresh = [];
+        for (const cell of cells) {
+            const isStale = this.model.resultState(cell) === 'stale';
+            if (isStale && !this.#stale.has(cell) && this.controlsOf(cell).length) fresh.push(cell);
+            if (isStale) this.#stale.add(cell);
+            else this.#stale.delete(cell);
+        }
+        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(cell).join('. ')).join(' '));
+    }
+
+    /** Work that measures the page is done once, after everything that belongs to one edit. */
+    #plan() {
+        if (this.#isPlanned) return;
+        this.#isPlanned = true;
+        requestAnimationFrame(() => {
+            this.#isPlanned = false;
+            this.#afterwards();
+        });
+    }
+
+    #afterwards() {
+        // Measuring all growing fields after each key press would make a large page slow.
+        this.#grow([...this.#growing].filter(area => this.#isMoved || this.#isResized || this.#toGrow.has(area)));
+        this.#toGrow.clear();
+        this.#isResized = false;
+        this.#align();
+        this.#placeErrors();
+        if (this.#isMoved) this.#listHidden();
+    }
+
+    /** On a designed page a message lies on top of the page, at its question, whatever the package does with positions. */
+    #placeErrors() {
+        if (this.look !== 'plain') return;
+        const shown = [...this.#controls.values()].flat().filter(({error, main}) => error && main.offsetParent);
+        shown.forEach(({error}) => { error.style.setProperty('left', '0px'); error.style.setProperty('top', '0px'); });
+        const places = shown.map(({error, main}) => {
+            const [from, to] = [error.getBoundingClientRect(), main.getBoundingClientRect()];
+            return [to.left - from.left, to.bottom - from.top];
+        });
+        shown.forEach(({error}, index) => {
+            error.style.setProperty('left', places[index][0] + 'px');
+            error.style.setProperty('top', places[index][1] + 'px');
+        });
+    }
+
+    // ---- nodes
+
+    /** Draws nodes of the page tree at a place. */
+    render(nodes, place) {
+        this.#depth++;
+        const drawn = (nodes ?? []).flatMap(node => {
+            if (typeof node === 'string') return document.createTextNode(node);
+            const names = Object.hasOwn(NODES, node.kind) ? NODES[node.kind] : null;
+            if (!names) throw new Error('Unknown node ' + node.kind);
+            for (const name in node) if (name !== 'kind' && !names.includes(name)) throw new Error('Unknown property ' + name + ' of ' + node.kind);
+            return this['draw' + node.kind[0].toUpperCase() + node.kind.slice(1)](node, place);
+        });
+        if (--this.#depth === 0) this.#complete();
+        return drawn;
+    }
+
+    drawElement(node, place) {
+        if (!TAGS.has(node.tag)) throw new Error('Unknown element ' + node.tag);
+        const element = dress(document.createElement(node.tag), node);
+        this.#shape(element, node, place);
+        element.append(...this.render(node.items, place));
+        if (node.command) this.#makeButton(element, node.command, place);
+        if (node.for) this.#remember(this.#labels, this.#cell(node.for, place), element, place.owner);
+        if (node.alignRow) this.#remember(this.#aligned, node.alignRow, element, place.owner);
+        if (node.region) {
+            this.#remember(this.#regions, node.region, element, place.owner);
+            if (node.collapsed) this.hide(element, 'region', true);
+        }
+        return element;
+    }
+
+    drawText({text, when}, place) {
+        const target = document.createTextNode('');
+        const sources = when === undefined ? [] : [when];
+        let words = '';
+        const update = () => { target.data = this.model.isTrue(when, place) ? words : ''; };
+        this.#watchWording(text, place, value => { words = value; update(); });
+        if (sources.length) this.#watchExpressions(sources, update, place.owner);
+        return target;
+    }
+
+    drawValue(node, place) {
+        const {value, empty, lines, style, classes, when, attributes} = node;
+        const isPlain = !lines && !style && !classes && !attributes;
+        const target = isPlain ? document.createTextNode('') : dress(el('span', {class: lines ? 'nf-lines' : ''}), node);
+        const sources = [value, when, ...typeof empty === 'object' ? Object.values(empty.with ?? {value: empty.value}) : []];
+        this.#watchExpressions(sources, () => {
+            const isShown = this.model.isTrue(when, place);
+            target.textContent = isShown ? show(this.model.value(value, place)) || this.wording(empty, place) : '';
+            if (!isPlain) this.hide(target, 'when', !isShown);
+        }, place.owner);
+        return target;
+    }
+
+    drawField(node, place) {
+        const cell = this.#cell(node.item, place);
+        const control = new Control(this, cell, node);
+        const {date, counter, suggestions, autoGrow} = cell.question.control;
+        this.#remember(this.#controls, cell, control, place.owner);
+        for (const input of control.inputs.length ? control.inputs : [control.root]) this.#controlOf.set(input, control);
+        control.place = place;
+        control.parts = [control.root];
+        const {main} = control;
+        if (this.look === 'carlos') main.classList.add(...{select: ['form-select', 'form-select-sm'], checkbox: ['form-check-input'], radio: [], yesno: [], readout: [],
+            hidden: []}[control.kind] ?? ['form-control', 'form-control-sm']);
+        dress(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
+        main.dataset.kind = control.kind;
+        if (control.kind === 'date' && control.editable && (date?.picker ?? (this.look === 'carlos' || date?.typed === false)))
+            control.parts.push(calendarButton(() => control, this.nameOf(cell)));
+        if (counter && control.isEntry) control.parts.push(this.#counter(control, counter));
+        if (suggestions && control.isEntry && control.editable) {
+            const list = new Suggestions(control, suggestions);
+            place.owner.add(() => list.remove());
+        }
+        if (autoGrow && main.localName === 'textarea') {
+            this.#growing.add(main);
+            place.owner.add(() => this.#growing.delete(main));
+        }
+        this.#shape(control.root, {when: node.when, styleWhen: node.styleWhen}, place, control.parts);
+        this.#fresh.push(control);
+        return control.parts;
+    }
+
+    drawMirror(node, place) { return this.drawField(node, place); }
+
+    drawButton(node, place) {
+        const {command, label, items, key, enabledWhen, appearance = 'button'} = node;
+        if (!['button', 'link', 'plain'].includes(appearance)) throw new Error('Unknown appearance ' + appearance);
+        const button = el('button', {type: 'button', accesskey: key});
+        const name = typeof command === 'string' ? command : command.name;
+        if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
+        else if (this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : /^row[A-Z]/.test(name) ? 'btn-outline-secondary' : 'btn-secondary');
+        dress(button, node);
+        const words = document.createTextNode('');
+        const picture = node.icon ? icon(node.icon) : null;
+        const standard = this.commands.wordingOf(name);
+        if (picture) button.append(picture, ...label !== undefined || !items && standard ? [' '] : []);
+        if (items) button.append(...this.render(items, place));
+        if (label !== undefined) this.#watchWording(label, place, text => { words.data = text; });
+        else if (!items && standard) words.data = standard;
+        else if (standard && !button.textContent.trim()) button.setAttribute('aria-label', standard);
+        if (words.data || label !== undefined) button.append(words);
+        this.#shape(button, {when: node.when}, place);
+        const offer = this.commands.offer(command, place);
+        this.hide(button, 'offer', !offer.isOffered);
+        this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
+            () => { button.disabled = !offer.isEnabled() || !this.model.isTrue(enabledWhen, place); }, place.owner);
+        this.#expander(button, command);
+        button.addEventListener('click', () => this.commands.press(command, place, button));
+        return button;
+    }
+
+    drawIcon(node, place) {
+        const picture = icon(node.icon);
+        const name = node.label === undefined ? null : this.wording(node.label, place);
+        let target = dress(picture, {classes: node.classes, attributes: node.attributes, style: node.style});
+        if (node.calendar) {
+            const cell = this.#cell(node.calendar, place);
+            target = calendarButton(() => this.controlsOf(cell).find(control => control.isEntry && control.editable), this.nameOf(cell), name, node.icon);
+            target.replaceChildren(picture);
+        } else if (name) {
+            picture.removeAttribute('aria-hidden');
+            picture.setAttribute('role', 'img');
+            picture.setAttribute('aria-label', name);
+        }
+        this.#shape(target, {when: node.when}, place);
+        return target;
+    }
+
+    drawImage(node, place) {
+        const image = dress(el('img', {src: this.asset(node.asset), alt: this.wording(node.alt, place)}), node);
+        this.#shape(image, {when: node.when}, place);
+        if (node.command) this.#makeButton(image, node.command, place);
+        return image;
+    }
+
+    drawRepeat({group, items, empty}, place) {
+        const fragment = document.createDocumentFragment();
+        const end = document.createComment('');
+        fragment.append(end);
+        const blocks = new Map();
+        let vacant = null;
+        this.watch(['group:' + this.model.group(group).id], () => {
+            const rows = this.model.rows(group);
+            for (const [row, block] of blocks) if (!rows.includes(row)) {
+                block.remove();
+                blocks.delete(row);
+            }
+            let next = end;
+            for (const row of [...rows].reverse()) {
+                let block = blocks.get(row);
+                if (!block) {
+                    blocks.set(row, block = new Block());
+                    block.last.before(...this.render(items, {...place, row, owner: block.owner}));
+                }
+                // Only what stands elsewhere is moved, because moving takes the focus away.
+                if (block.last.nextSibling !== next) next.before(...block.nodes);
+                next = block.first;
+            }
+            if (empty && !rows.length && !vacant) {
+                vacant = new Block();
+                vacant.last.before(...this.render(empty, {...place, owner: vacant.owner}));
+                end.before(...vacant.nodes);
+            } else if (rows.length && vacant) {
+                vacant.remove();
+                vacant = null;
+            }
+            this.#isMoved = true;
+        }, place.owner);
+        place.owner.add(() => [...blocks.values(), vacant].forEach(block => block?.owner.end()));
+        return fragment;
+    }
+
+    drawEach({from, as = 'row', items, empty}, place) {
+        const fragment = document.createDocumentFragment();
+        const block = new Block();
+        fragment.append(block.fragment);
+        this.#watchExpressions([from], () => {
+            const rows = this.model.value(from, place) ?? [];
+            if (!Array.isArray(rows)) throw new Error('Rows are expected');
+            block.owner.end();
+            block.nodes.slice(1, -1).forEach(node => node.remove());
+            const inside = {...place, owner: block.owner};
+            block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
+                : this.render(empty, inside));
+        }, place.owner);
+        place.owner.add(() => block.owner.end());
+        return fragment;
+    }
+
+    drawPlot(node, place) {
+        if (!Object.hasOwn(this.data.plots ?? {}, node.plot)) throw new Error('Unknown plot ' + node.plot);
+        const figure = dress(drawPlot(this, this.data.plots[node.plot], place), node);
+        this.#shape(figure, {when: node.when}, place);
+        return figure;
+    }
+
+    // ---- parts of nodes
+
+    #cell(item, place) {
+        const cell = this.model.cell(item, place.row);
+        if (!cell) throw new Error('Question ' + item + ' outside its repeating group');
+        return cell;
+    }
+
+    #remember(map, key, value, owner) {
+        const values = map.get(key);
+        if (values) values.push(value);
+        else map.set(key, [value]);
+        owner.add(() => {
+            const rest = map.get(key)?.filter(other => other !== value) ?? [];
+            if (rest.length) map.set(key, rest);
+            else map.delete(key);
+        });
+    }
+
+    /** What a node does while its conditions hold: being there, and having other classes. */
+    #shape(element, {when, styleWhen}, place, parts = [element]) {
+        if (when !== undefined) this.#watchExpressions([when], () => {
+            const isHidden = !this.model.isTrue(when, place);
+            parts.forEach(part => this.hide(part, 'when', isHidden));
+        }, place.owner);
+        if (!styleWhen) return;
+        // Two conditions can name the same class: it stays while one of them holds.
+        this.#watchExpressions(styleWhen.map(rule => rule.when), () => {
+            const now = new Set(styleWhen.filter(rule => this.model.isTrue(rule.when, place)).flatMap(rule => rule.classes));
+            for (const name of new Set(styleWhen.flatMap(rule => rule.classes))) element.classList.toggle(className(name), now.has(name));
+        }, place.owner);
+    }
+
+    /** An element is hidden while there is any reason for it. */
+    hide(element, reason, isHidden) {
+        let reasons = this.#reasons.get(element);
+        if (!reasons) {
+            if (!isHidden) return;
+            this.#reasons.set(element, reasons = new Set());
+        }
+        if (isHidden) reasons.add(reason);
+        else reasons.delete(reason);
+        if (element.hidden === reasons.size > 0) return;
+        element.hidden = reasons.size > 0;
+        this.#isMoved = true;
+    }
+
+    #makeButton(element, command, place) {
+        const offer = this.commands.offer(command, place);
+        if (!offer.isOffered) return;
+        element.setAttribute('role', 'button');
+        element.tabIndex = 0;
+        element.classList.add('nf-pressable');
+        this.#expander(element, command);
+        const press = event => {
+            // A control inside keeps its own keys and clicks.
+            if (event.target !== element && event.target.closest('input, select, textarea, button')) return;
+            event.preventDefault();
+            this.commands.press(command, place, element);
+        };
+        element.addEventListener('click', press);
+        element.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') press(event); });
+    }
+
+    /** A button that opens a region tells assistive software whether it is open. */
+    #expander(element, command) {
+        const regions = this.commands.regionsOf(command);
+        if (!regions.length) return;
+        element.dataset.regions = regions.join(' ');
+        this.#fresh.push({expander: element, regions});
+    }
+
+    #updateExpanders(elements) {
+        for (const element of elements) {
+            const targets = element.dataset.regions.split(' ').flatMap(name => this.#regions.get(name) ?? []);
+            element.setAttribute('aria-expanded', String(targets.some(target => !this.#reasons.get(target)?.has('region'))));
+        }
+    }
+
+    #counter(control, {characters, lines, message}) {
+        const counter = el('span', {class: 'nf-counter', id: freeId('nf-counter')});
+        const update = () => {
+            const text = control.cell.answer.text ?? '';
+            const width = control.cell.question.control.cols;
+            const used = {characters: text.length, lines: text === '' ? 0 : text.split(/\r\n?|\n/)
+                .reduce((sum, line) => sum + Math.max(1, width ? Math.ceil(line.length / width) : 1), 0)};
+            const parts = Object.entries({characters, lines}).filter(([, limit]) => limit);
+            counter.textContent = parts.map(([name, limit]) => message ? fill(this.wording(message, control.place), {used: used[name], limit, left: limit - used[name]})
+                : say('answer.counter', {used: used[name], limit})).join(' · ');
+            counter.classList.toggle('nf-over', parts.some(([name, limit]) => used[name] > limit));
+        };
+        this.#remember(this.#counters, control.cell, update, control.place.owner);
+        control.counter = counter;
+        return counter;
+    }
+
+    /** Address of a file of the package. */
+    asset(path) {
+        if (!/^assets\/[A-Za-z0-9][A-Za-z0-9_.-]*(\/[A-Za-z0-9][A-Za-z0-9_.-]*){0,3}$/.test(path)) throw new Error('Unknown asset');
+        return this.data.urls.asset + encodeURIComponent(path);
+    }
+
+    /** Radio buttons of answers that exclude each other are one group for the keyboard. */
+    radioName(cell, isMirror) {
+        const {question} = cell;
+        const isMember = question.type === 'boolean' && (question.control.control ?? 'yesno') === 'radio';
+        const group = isMember ? this.model.choices.get(cell.id)?.find(choice => choice.relation !== 'mirror') : null;
+        if (cell.row && !this.#rowNumbers.has(cell.row)) this.#rowNumbers.set(cell.row, ++this.#rowCount);
+        return ['r', group ? group.members[0] + '-group' : cell.id, cell.row ? this.#rowNumbers.get(cell.row) : '', isMirror ? 'm' : ''].join('-');
+    }
+
+    // ---- controls
+
+    controlsOf(cell) { return this.#controls.get(cell) ?? []; }
+
+    /** Name of a question for people, with the number of its row. */
+    nameOf(cell) {
+        const {text, control} = cell.question;
+        const name = control.label === undefined ? text || cell.id : this.wording(control.label, {row: cell.row});
+        return cell.row ? say('answer.row', {question: name, row: this.model.rows(cell.row.group).indexOf(cell.row) + 1}) : name;
+    }
+
+    /** Names, first values and first states of new controls, when all their neighbours are drawn. */
+    #complete() {
+        const fresh = this.#fresh;
+        this.#fresh = [];
+        const cells = new Set();
+        const expanders = [];
+        for (const control of fresh) {
+            if (control.expander) {
+                expanders.push(control.expander);
+                continue;
+            }
+            cells.add(control.cell);
+            if (control.kind !== 'hidden') this.#name(control);
+            const own = this.data.layout.controls?.[control.cell.id]?.label;
+            if (control.cell.row) this.watch(['group:' + control.cell.row.group], () => this.#name(control), control.place.owner);
+            else if (typeof own === 'object') this.#watchWording(own, control.place, () => this.#name(control));
+        }
+        for (const cell of cells) this.#refresh(cell);
+        this.#updateExpanders(expanders);
+        this.#isMoved = true;
+        if (this.sheet?.isConnected) this.#plan();
+    }
+
+    /** The visible words are the name wherever a package has placed some, otherwise the wording of the question. */
+    #name(control) {
+        const {cell, node, main, inputs, option, kind} = control;
+        const labels = this.#labels.get(cell) ?? [];
+        const around = control.root.closest('label');
+        const own = node.label ?? (option === undefined ? cell.question.control.label : undefined);
+        for (const label of labels) {
+            if (label.localName !== 'label') label.id ||= freeId('nf-label');
+            else if (!label.contains(main) && inputs[0] && !control.isMirror) label.htmlFor ||= inputs[0].id;
+        }
+        const target = kind === 'yesno' && option === undefined || inputs.length > 1 ? control.root : main;
+        const outside = labels.filter(label => !label.contains(main));
+        target.removeAttribute('aria-label');
+        target.removeAttribute('aria-labelledby');
+        if (own !== undefined) target.setAttribute('aria-label', this.wording(own, control.place));
+        else if (option !== undefined) {
+            // The word beside a button is the answer. Without a frame around the buttons it does not tell the question.
+            const words = around?.textContent.trim() || (cell.question.type === 'boolean' ? say('answer.' + option)
+                : cell.question.options.find(({code}) => code === option).display);
+            if (!around?.closest('fieldset')?.querySelector('legend')) target.setAttribute('aria-label', say('answer.option', {question: this.nameOf(cell), option: words}));
+        } else if (outside.length && (target !== inputs[0] || control.isMirror || outside.some(label => label.localName !== 'label')))
+            target.setAttribute('aria-labelledby', outside.map(label => label.id ||= freeId('nf-label')).join(' '));
+        else if (cell.row || !around && !labels.length) target.setAttribute('aria-label', this.nameOf(cell));
+        control.labels = [...labels, around].filter(Boolean);
+    }
+
+    #refresh(cell) {
+        const controls = this.controlsOf(cell);
+        for (const control of controls) {
+            control.update();
+            const question = control.root.closest('.nf-question');
+            const around = control.root.closest('label');
+            const isAlone = around && !around.querySelectorAll('input, select, textarea, output')[1];
+            for (const part of question ? [question] : [...control.parts, ...isAlone ? [around] : [], ...control.labels ?? []]) this.hide(part, 'show', !control.gate.shown);
+            for (const label of control.labels ?? []) if (this.look === 'carlos' && control.option === undefined) label.classList.toggle('nf-required', control.gate.required);
+            question?.querySelector('legend')?.classList.toggle('nf-required', control.gate.required);
+        }
+        for (const update of this.#counters.get(cell) ?? []) update();
+        this.#showError(cell);
+        if (this.model.gate(cell).shown) this.#hiddenAtOpening.delete(cell);
+    }
+
+    /** An edit of the clinician at one question. */
+    edit(cell, answer) {
+        this.#issues.delete(cell);
+        this.model.edit([[cell, answer]]);
+        if (!this.model.problem(cell)) this.#errors.delete(cell);
+        this.#showError(cell);
+    }
+
+    /** The clinician has finished with a question for now: what is wrong with it is told. */
+    settled(cell) {
+        const problem = this.model.problem(cell);
+        if (problem) {
+            const text = this.textOf({...problem, cells: [cell]});
+            // The focus is already elsewhere, so the message has to be said.
+            if (this.#errors.get(cell) !== text) this.announce(this.nameOf(cell) + ': ' + text);
+            this.#errors.set(cell, text);
+        } else this.#errors.delete(cell);
+        for (const control of this.controlsOf(cell)) control.update();
+        this.#showError(cell);
+    }
+
+    /** Text of a finding of the model for people. */
+    textOf({kind, message, text, params, row, cells, submission}) {
+        if (kind === 'invalid') return text;
+        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
+        if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
+            {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
+        return say('problem.' + kind, params);
+    }
+
+    /** Marks one question with a message until it is edited; without a message the mark goes. */
+    setIssue(cell, message) {
+        if (message === undefined) this.#issues.delete(cell);
+        else this.#issues.set(cell, message);
+        this.#showError(cell);
+    }
+
+    clearIssues() {
+        const cells = [...this.#issues.keys()];
+        this.#issues.clear();
+        cells.forEach(cell => this.#showError(cell));
+        this.problems.hidden = true;
+        this.problems.replaceChildren();
+    }
+
+    #showError(cell) {
+        const text = this.#errors.get(cell) ?? this.#issues.get(cell);
+        const controls = this.controlsOf(cell);
+        const first = controls.find(control => !control.isMirror) ?? controls[0];
+        if (!first) return;
+        if (text !== undefined && !first.error && this.#isPressing) {
+            this.#waiting.add(cell);
+            return;
+        }
+        if (text === undefined) {
+            first.error?.remove();
+            first.error = null;
+        } else {
+            first.error ??= el('span', {class: 'nf-own nf-error', id: freeId('nf-error')});
+            if (first.error.textContent !== text) first.error.replaceChildren(icon('circle-exclamation'), el('span', {class: 'nf-error-text', text}));
+            if (!first.error.isConnected && first.root.parentNode) (first.root.closest('label') ?? first.parts.at(-1)).after(first.error);
+            this.#plan();
+        }
+        for (const control of controls) for (const input of control.inputs) {
+            if (text === undefined) input.removeAttribute('aria-invalid');
+            else input.setAttribute('aria-invalid', 'true');
+            const described = [first.error?.id, control.counter?.id, first.remark?.id].filter(Boolean).join(' ');
+            if (described) input.setAttribute('aria-describedby', described);
+            else input.removeAttribute('aria-describedby');
+        }
+    }
+
+    // ---- finding questions
+
+    #page(control) { return control.root.closest('.nf-page')?.dataset.page; }
+
+    pageOf(cell) {
+        const control = this.controlsOf(cell).find(other => !other.isMirror) ?? this.controlsOf(cell)[0];
+        return control && this.#page(control);
+    }
+
+    /** Shows a question wherever it is, and gives it the focus. */
+    focus(cell) {
+        const controls = this.controlsOf(cell).filter(control => control.kind !== 'hidden');
+        const isReachable = control => !control.root.closest('[hidden]');
+        const control = controls.find(other => isReachable(other) && this.#page(other) === this.pages.current) ?? controls.find(isReachable) ?? controls[0];
+        if (!control) return false;
+        for (let element = control.root; element && element !== this.sheet; element = element.parentElement) this.hide(element, 'region', false);
+        this.#updateExpanders(this.sheet.querySelectorAll('[data-regions]'));
+        const page = this.#page(control);
+        if (page) this.pages.show(page);
+        const target = control.inputs.find(input => input.checked && !input.disabled) ?? control.inputs.find(input => !input.disabled);
+        control.root.scrollIntoView({block: 'center'});
+        if (target) target.focus({preventScroll: true});
+        else {
+            control.root.tabIndex = -1;
+            control.root.focus({preventScroll: true});
+        }
+        return true;
+    }
+
+    toggleRegions(names, isShown) {
+        const elements = names.flatMap(name => {
+            const found = this.#regions.get(name);
+            if (!found) throw new Error('Unknown region ' + name);
+            return found;
+        });
+        for (const element of elements) this.hide(element, 'region', isShown === undefined ? !this.#reasons.get(element)?.has('region') : !isShown);
+        this.#updateExpanders(this.sheet.querySelectorAll('[data-regions]'));
+        this.#plan();
+    }
+
+    // ---- telling
+
+    /** Tells assistive software something that the page shows anyway. */
+    announce(text) {
+        this.live.textContent = '';
+        setTimeout(() => { this.live.textContent = text; }, 50);
+    }
+
+    setState(text, isUrgent) {
+        this.state.textContent = text;
+        this.state.classList.toggle('nf-urgent', isUrgent === true);
+    }
+
+    /**
+     * Shows a notice above the form, in the place of an earlier one with the same id.
+     *
+     * @param actions {label, run}: run can return false to keep the notice
+     */
+    notice(id, {severity = 'info', text, more = [], actions = [], canClose = true} = {}) {
+        if (!['info', 'success', 'warning', 'error'].includes(severity)) throw new Error('Unknown severity ' + severity);
+        const old = this.notices.querySelector('[data-notice="' + CSS.escape(id) + '"]');
+        if (text === undefined) return old?.remove();
+        const buttons = [...actions, ...canClose ? [{label: say('dialog.close')}] : []].map(({label, run}) =>
+            el('button', {type: 'button', class: 'btn btn-sm btn-outline-dark', text: label, on: {click: async event => {
+                event.currentTarget.disabled = true;
+                const {currentTarget} = event;
+                if (await run?.() === false) currentTarget.disabled = false;
+                else notice.remove();
+            }}}));
+        const colour = {info: 'info', success: 'success', warning: 'warning', error: 'danger'}[severity];
+        const notice = el('div', {class: 'nf-notice alert alert-' + colour, 'data-notice': id, role: severity === 'error' ? 'alert' : 'status'},
+            el('div', {class: 'nf-notice-text'}, el('p', {}, icon({info: 'circle-info', success: 'circle-check'}[severity] ?? 'triangle-exclamation'), ' ' + text), ...more),
+            buttons.length ? el('div', {class: 'nf-notice-buttons'}, ...buttons) : null);
+        if (old) old.replaceWith(notice);
+        else this.notices.append(notice);
+        // The button that was pressed can be far below.
+        if (severity === 'error') notice.scrollIntoView({block: 'nearest'});
+        return notice;
+    }
+
+    /** Lists what has to be looked at, with a way to each question, and moves the focus there. */
+    showProblems(title, entries, actions = []) {
+        const list = entries.map(({name, text, cells = []}) => {
+            const cell = cells.find(other => this.controlsOf(other).length);
+            if (cell) this.setIssue(cell, name ? name + ': ' + text : text);
+            const words = name || (cell ? this.nameOf(cell) : '');
+            return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, (words ? ': ' : '') + text);
+        });
+        this.problems.replaceChildren(el('p', {text: title}), ...list.length ? [el('ul', {}, ...list)] : [],
+            ...actions.map(({label, run}) => el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: run}})));
+        this.problems.hidden = false;
+        this.problems.focus({preventScroll: true});
+        this.problems.scrollIntoView({block: 'nearest'});
+    }
+
+    /** Recorded answers that no longer have a visible place are listed: nothing that is recorded disappears silently. */
+    #listHidden() {
+        this.#isMoved = false;
+        const hidden = [];
+        for (const [cell, controls] of this.#controls) {
+            if (!isRecorded(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
+            if (cell.value === false && controls.every(({kind}) => kind === 'checkbox' || kind === 'radio')) continue;
+            const visible = controls.filter(({kind}) => kind !== 'hidden');
+            if (visible.length && visible.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
+        }
+        const text = hidden.map(cell => cell.id + '\n' + cell.answer.text).join('\n');
+        if (text === this.hiddenText) return;
+        this.hiddenText = text;
+        this.#hiddenNow = new Set(hidden);
+        if (!hidden.length) return this.notice('hidden');
+        const canShow = cell => this.controlsOf(cell).some(({root}) => {
+            for (let part = root.closest('[hidden]'); part; part = part.parentElement?.closest('[hidden]')) {
+                const reasons = this.#reasons.get(part);
+                if (!reasons || reasons.size > 1 || !reasons.has('region')) return false;
+            }
+            return true;
+        });
+        this.notice('hidden', {
+            text: say('hidden.title', {count: hidden.length}), canClose: false,
+            more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.nameOf(cell) + ': ' + answerText(cell, cell.answer) + ' ',
+                canShow(cell) ? el('button', {type: 'button', class: 'nf-link', text: say('hidden.show'), on: {click: () => this.focus(cell)}}) : null)))]
+        });
+    }
+
+    // ---- measuring and printing
+
+    /** All heights are read before the first one is written: a page of growing fields is laid out only twice. */
+    #grow(areas) {
+        const shown = areas.filter(area => area.offsetParent);
+        shown.forEach(area => area.style.setProperty('height', 'auto'));
+        const heights = shown.map(area => area.scrollHeight + area.offsetHeight - area.clientHeight);
+        shown.forEach((area, index) => area.style.setProperty('height', heights[index] + 'px'));
+    }
+
+    #align() {
+        if (!this.layout.navigation?.alignRows) return;
+        const groups = [...this.#aligned.values()].filter(elements => elements.length > 1);
+        groups.flat().forEach(element => element.style.removeProperty('height'));
+        const isSide = element => !element.closest('.nf-away');
+        const heights = groups.map(elements => Math.max(...elements.filter(isSide).map(element => element.getBoundingClientRect().height)));
+        groups.forEach((elements, index) => { if (heights[index] > 0) elements.forEach(element => element.style.setProperty('height', heights[index] + 'px')); });
+    }
+
+    remeasure() {
+        this.#isResized = true;
+        this.#plan();
+    }
+
+    #listen() {
+        const {sheet} = this;
+        const from = event => this.#controlOf.get(event.target);
+        for (const [type, name] of Object.entries({change: 'change', click: 'click', dblclick: 'doubleClick', focusin: 'focus', focusout: 'leave'}))
+            sheet.addEventListener(type, event => { const control = from(event); if (control) this.commands.happen(name, control, event); });
+        document.addEventListener('keydown', event => { if (!event.defaultPrevented) this.commands.key(this.#controlOf.get(event.target), event); });
+        // Pressing a button ends the work at a question. A message that appears at that moment would move the button away
+        // from under the pointer, and the click would be lost.
+        document.addEventListener('pointerdown', () => { this.#isPressing = true; }, true);
+        const release = () => setTimeout(() => {
+            this.#isPressing = false;
+            const cells = [...this.#waiting];
+            this.#waiting.clear();
+            cells.forEach(cell => this.#showError(cell));
+        });
+        for (const type of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(type, event => { if (type !== 'blur' || event.target === window) release(); }, true);
+        addEventListener('resize', () => this.remeasure());
+        // Images and fonts change heights after the first drawing.
+        addEventListener('load', () => this.remeasure());
+        addEventListener('beforeprint', () => this.#preparePrint());
+        addEventListener('afterprint', () => { sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove()); });
+    }
+
+    print(pages) {
+        const {classList} = this.sheet;
+        const usual = [...classList].find(name => name.startsWith('nf-print-'));
+        classList.replace(usual, 'nf-print-' + pages);
+        print();
+        classList.replace('nf-print-' + pages, usual);
+    }
+
+    /** Paper cannot scroll: a text that is longer than its field is printed in full. */
+    #preparePrint() {
+        const {sheet} = this;
+        sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove());
+        for (const control of [...this.#controls.values()].flat()) {
+            const [input] = control.inputs;
+            if (!control.isEntry || !input.value) continue;
+            const isLong = input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2 ||
+                !input.offsetParent && input.value.length > (input.cols || input.size || 20) * (input.rows || 1);
+            input.classList.toggle('nf-print-long', isLong);
+            if (isLong) input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
+        }
+    }
+}
+

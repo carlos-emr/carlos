@@ -11,7 +11,7 @@
     "packages": {"type": "array", "maxItems": 5000, "items": {
       "type": "object", "additionalProperties": false, "required": ["id", "release", "manifest", "path", "state"],
       "properties": {
-        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "id": {"$ref": "common.schema.json#/$defs/formId"},
         "release": {"$ref": "common.schema.json#/$defs/release"},
         "manifest": {"$comment": "SHA-256 of the exact manifest bytes that were approved.", "$ref": "common.schema.json#/$defs/sha256"},
         "path": {"type": "string", "pattern": "^packages/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}/[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},

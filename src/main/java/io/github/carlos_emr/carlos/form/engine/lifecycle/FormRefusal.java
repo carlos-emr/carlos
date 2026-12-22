@@ -45,9 +45,15 @@ public final class FormRefusal extends Exception {
 
     /**
      * @param item link id, null when the issue is not about one question
-     * @param check id of a check that the clinician can confirm, null otherwise
+     * @param row key of the row in a repeating group, null otherwise
+     * @param check id of the check that failed, null when no check of the package is involved
+     * @param confirmable the clinician can accept it by sending {@code check} with the next save
      */
-    public record Issue(String item, String check, String message, boolean confirmable) { }
+    public record Issue(String item, String row, String check, String message, boolean confirmable) {
+        public Issue(String item, String check, String message, boolean confirmable) {
+            this(item, null, check, message, confirmable);
+        }
+    }
 
     public FormRefusal(Code code, String message, List<Issue> issues) {
         super(message);

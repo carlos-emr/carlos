@@ -1,0 +1,90 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.stereotype.Component;
+
+/**
+ * Column lists of the relations that the inventory names. They are kept until {@link #forget()}, which every failed or
+ * explicit check calls, because the schema of a running site changes only during an upgrade.
+ */
+@Component
+class LiveTableLoader {
+    private final StoreJdbc jdbc;
+    private final Map<String, Optional<LiveTable>> known = new ConcurrentHashMap<>();
+
+    LiveTableLoader(StoreJdbc jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    void forget() {
+        known.clear();
+    }
+
+    Optional<LiveTable> find(String name) {
+        var cached = known.get(name);
+        if (cached != null) return cached;
+        load(List.of(name));
+        return known.getOrDefault(name, Optional.empty());
+    }
+
+    void load(Collection<String> names) {
+        var missing = names.stream().filter(name -> !known.containsKey(name)).distinct().toList();
+        if (missing.isEmpty()) return;
+        jdbc.read(() -> {
+            for (String name : missing) describe(name).ifPresent(table -> known.put(name, Optional.of(table)));
+            return null;
+        });
+    }
+
+    /**
+     * Two statements with a literal name each. The server then opens this one relation; for a join or a list of names it
+     * opens every relation of every database, which takes seconds.
+     */
+    private Optional<LiveTable> describe(String name) {
+        // The names may be compared without case. Only the exact relation counts.
+        var transactional = jdbc.sql("""
+                SELECT TABLE_NAME, TABLE_TYPE = 'BASE TABLE' AND COALESCE(ENGINE, '') = 'InnoDB' FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name""").param("name", name)
+                .query((row, index) -> Map.entry(row.getString(1), row.getBoolean(2))).list().stream().filter(row -> row.getKey().equals(name)).findFirst();
+        // A relation that does not exist yet is asked for again: an import or a restore can add it.
+        if (transactional.isEmpty()) return Optional.empty();
+        var columns = new LinkedHashMap<String, Column>();
+        jdbc.sql("""
+                SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE LIKE '%unsigned%', IS_NULLABLE = 'YES', COLUMN_DEFAULT IS NOT NULL AND COLUMN_DEFAULT <> 'NULL',
+                       EXTRA LIKE '%auto_increment%', COALESCE(GENERATION_EXPRESSION, '') <> '', CHARACTER_SET_NAME, COALESCE(CHARACTER_MAXIMUM_LENGTH, 0),
+                       COALESCE(CHARACTER_OCTET_LENGTH, 0), COALESCE(NUMERIC_PRECISION, DATETIME_PRECISION, 0), COALESCE(NUMERIC_SCALE, -1)
+                  FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name
+                 ORDER BY ORDINAL_POSITION""").param("name", name)
+                .query((row, index) -> new Column(row.getString(1), row.getString(2).toLowerCase(Locale.ROOT), row.getBoolean(3), row.getBoolean(4),
+                        row.getBoolean(5), row.getBoolean(6), row.getBoolean(7), row.getString(8), row.getLong(9), row.getLong(10), row.getInt(11), row.getInt(12)))
+                .list().forEach(column -> columns.put(column.name(), column));
+        return Optional.of(new LiveTable(name, transactional.get().getValue(), columns));
+    }
+}

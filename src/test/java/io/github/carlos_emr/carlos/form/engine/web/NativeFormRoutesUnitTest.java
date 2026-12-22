@@ -1,0 +1,433 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenRequest;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveRequest;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.apache.struts2.ActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpSession;
+
+/** The JSON routes of an open form, with the lifecycle mocked: what reaches it, and what the browser gets back. */
+@Tag("unit")
+class NativeFormRoutesUnitTest {
+    private static final String SAVE = "{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','set':{'note':'FAKE'}}";
+    private static final byte[] PDF = "%PDF-1.7 FAKE".getBytes(StandardCharsets.US_ASCII);
+
+    private final FormLifecycle forms = mock(FormLifecycle.class);
+    private final FormCatalog catalog = mock(FormCatalog.class);
+    private final FormAudit audit = WebFixture.audit();
+    private final FormPlan plan = WebFixture.plan();
+
+    @AfterEach
+    void tearDown() {
+        ActionContext.clear();
+    }
+
+    private Exchange save(String body) throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeSave", body);
+        assertThat(new NativeFormSave2Action(forms, audit).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private Exchange report(String body) throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeReport", body);
+        assertThat(new NativeFormReport2Action(forms, audit, catalog).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private Exchange invoke(String body) throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeInvoke", body);
+        assertThat(new NativeFormInvoke2Action(forms, audit).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private Exchange draft(String body) throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeDraft", body);
+        assertThat(new NativeFormDraft2Action(forms, audit).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private Exchange export(String... parameters) throws Exception {
+        Exchange exchange = Exchange.get("/form/nativeExport", parameters);
+        assertThat(new NativeFormExport2Action(forms, audit, catalog).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private SaveOutcome saved(Answers answers, boolean replayed) {
+        return new SaveOutcome(WebFixture.record(plan, answers), "next", "stay", List.of(new SaveOutcome.EffectState("measure", "pending")),
+                List.of(new OpenedForm.Notice("warning", "FAKE notice")), replayed);
+    }
+
+    private static void assertRefused(Exchange exchange, int status, String code) {
+        assertThat(exchange.response.getStatus()).isEqualTo(status);
+        assertThat(exchange.response.getContentType()).isEqualTo("application/json;charset=UTF-8");
+        assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(exchange.response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(exchange.reply().get("error").get("code").textValue()).isEqualTo(code);
+        assertThat(exchange.reply().get("error").get("message").textValue()).isNotBlank();
+    }
+
+    // Save
+
+    @Test
+    void shouldHandTheWholeChangeToTheLifecycle_andReturnTheNewRevision() throws Exception {
+        when(forms.save(any(), any(), any())).thenReturn(saved(new Answers(Map.of(), Map.of("items",
+                List.of(new Answers.Row("1", Map.of()), new Answers.Row("2", Map.of())))), false));
+
+        Exchange exchange = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'complete','page':'second','set':{'note':' x ','seen':true,'size':null},"
+                + "'rows':{'items':[{'key':'1'},{'key':'new-1','set':{'itemName':'y'}}]},'accepted':['range','calculation:score'],'refresh':['note'],'timed':true}");
+
+        var sent = ArgumentCaptor.forClass(SaveRequest.class);
+        verify(forms).save(same(WebFixture.USER), same(exchange.request.getSession()), sent.capture());
+        assertThat(sent.getValue()).isEqualTo(new SaveRequest("t", WebFixture.RECEIPT, "complete", "second",
+                new AnswerPatch(Map.of("note", Answer.of(" x "), "seen", Answer.YES, "size", Answer.NULL),
+                        Map.of("items", List.of(new Answers.Row("1", Map.of()), new Answers.Row("new-1", Map.of("itemName", Answer.of("y")))))),
+                Set.of("range", "calculation:score"), Set.of("note"), true));
+        assertThat(exchange.response.getStatus()).isEqualTo(200);
+        JsonNode reply = exchange.reply();
+        assertThat(reply.get("record").get("id").textValue()).isEqualTo("41");
+        assertThat(reply.get("record").get("page").textValue()).isEqualTo("second");
+        assertThat(reply.get("token").textValue()).isEqualTo("next");
+        assertThat(reply.get("then").textValue()).isEqualTo("stay");
+        assertThat(reply.get("effects")).isEqualTo(WebFixture.json("[{'id':'measure','state':'pending'}]"));
+        assertThat(reply.get("notices")).isEqualTo(WebFixture.json("[{'severity':'warning','text':'FAKE notice'}]"));
+        assertThat(reply.get("keys")).isEqualTo(WebFixture.json("{'items':{'new-1':'2'}}"));
+        verify(audit).write(WebFixture.USER, FormAudit.Event.SAVED, "fake-visit", "fake-visit", "41", 12, "timed");
+    }
+
+    @Test
+    void shouldAuditARepeatedReceipt_asARepetition() throws Exception {
+        when(forms.save(any(), any(), any())).thenReturn(saved(Answers.EMPTY, true));
+
+        assertThat(save(SAVE).response.getStatus()).isEqualTo(200);
+
+        verify(audit).write(WebFixture.USER, FormAudit.Event.REPLAYED, "fake-visit", "fake-visit", "41", 12, null);
+    }
+
+    @Test
+    void shouldReportNoRowKeys_whenTheSavedRowsDoNotMatchThePatch() throws Exception {
+        when(forms.save(any(), any(), any())).thenReturn(saved(new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of())))), false));
+
+        JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
+
+        assertThat(reply.get("keys").isEmpty()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "[]", "{'token':'t'}", "{'token':1,'receipt':'" + WebFixture.RECEIPT + "','submission':'save'}",
+            "{'token':'t','receipt':'1','submission':'save'}", "{'token':'t','receipt':'3B0A4C1E-52A1-4A3E-9F0B-0D7F3A1C2B4D','submission':'save'}",
+            "{'token':'t','receipt':'" + WebFixture.RECEIPT + "'}", "{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','demographicNo':'13'}",
+            "{'token':'t','token':'u','receipt':'" + WebFixture.RECEIPT + "','submission':'save'}"})
+    void shouldRefuseAnIncompleteOrUnknownBody_beforeTheLifecycle(String body) throws Exception {
+        assertRefused(save(body), 400, "invalid");
+
+        verifyNoInteractions(forms);
+    }
+
+    @Test
+    void shouldRefuseABodyThatIsTooLarge_beforeTheLifecycle() throws Exception {
+        assertRefused(save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','set':{'note':'" + "x".repeat(4 * 1024 * 1024) + "'}}"), 413, "invalid");
+
+        verifyNoInteractions(forms);
+    }
+
+    /** What a form on another site can send without asking the browser for permission first. */
+    @ParameterizedTest
+    @ValueSource(strings = {"text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x"})
+    void shouldRefuseEveryContentType_thatAnotherSiteCanSend(String contentType) throws Exception {
+        for (FormRouteAction action : List.of(new NativeFormSave2Action(forms, audit), new NativeFormDraft2Action(forms, audit), new NativeFormInvoke2Action(forms, audit),
+                new NativeFormReport2Action(forms, audit, catalog))) {
+            Exchange exchange = Exchange.post("/form/x", SAVE);
+            exchange.request.setContentType(contentType);
+
+            assertThat(action.execute()).isEqualTo("none");
+
+            assertRefused(exchange, 415, "invalid");
+        }
+        verifyNoInteractions(forms);
+    }
+
+    @ParameterizedTest
+    @EnumSource(FormRefusal.Code.class)
+    void shouldAnswerARefusal_withItsStatusAndEveryIssue(FormRefusal.Code code) throws Exception {
+        when(forms.save(any(), any(), any())).thenThrow(new FormRefusal(code, "FAKE message", List.of(new FormRefusal.Issue("note", null, "Too long", false),
+                new FormRefusal.Issue("itemName", "2", null, "Missing", false), new FormRefusal.Issue("score", "range", "Unusual", true))));
+
+        Exchange exchange = save(SAVE);
+
+        Map<String, Integer> documented = Map.of("INVALID", 400, "DENIED", 403, "NOT_FOUND", 404, "STALE", 409, "CONFLICT", 409, "CHECK", 422, "REPORT", 422, "UNAVAILABLE", 503);
+        String name = code == FormRefusal.Code.NOT_FOUND ? "notFound" : code.name().toLowerCase(java.util.Locale.ROOT);
+        assertRefused(exchange, documented.get(code.name()), name);
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'error':{'code':'" + name + "','message':'FAKE message',"
+                + "'items':[{'item':'note','message':'Too long'},{'item':'itemName','row':'2','message':'Missing'}],'confirm':[{'id':'range','message':'Unusual'}]}}"));
+        verify(audit).write(same(WebFixture.USER), eq(code == FormRefusal.Code.UNAVAILABLE ? FormAudit.Event.UNAVAILABLE : FormAudit.Event.REFUSED), any(FormAddress.class), eq(name));
+        verify(audit, never()).write(any(), any(), any(), any(), any(), org.mockito.ArgumentMatchers.anyInt(), any());
+    }
+
+    @Test
+    void shouldDenyWithoutTheReason_whenAPrivilegeIsMissing() throws Exception {
+        when(forms.save(any(), any(), any())).thenThrow(new SecurityException("missing required sec object (_form)"));
+
+        Exchange exchange = save(SAVE);
+
+        assertRefused(exchange, 403, "denied");
+        assertThat(exchange.response.getContentAsString()).doesNotContain("_form", "sec object");
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), any(FormAddress.class), eq("denied"));
+    }
+
+    @Test
+    void shouldHideAFailure_fromTheBrowserAndKeepAnswersOutOfTheLog() throws Exception {
+        when(forms.save(any(), any(), any())).thenThrow(new IllegalStateException("SECRET-ANSWER"));
+
+        try (LogCapture log = LogCapture.forLogger(FormRouteAction.class)) {
+            Exchange exchange = save(SAVE);
+
+            assertRefused(exchange, 500, "failed");
+            assertThat(exchange.response.getContentAsString()).doesNotContain("SECRET");
+            assertThat(log.messages()).hasSize(1).noneMatch(message -> message.contains("SECRET"));
+        }
+    }
+
+    @Test
+    void shouldRefuseARequest_withoutASignedInUser() throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeSave", SAVE);
+        exchange.request.setSession(new MockHttpSession());
+
+        new NativeFormSave2Action(forms, audit).execute();
+
+        assertRefused(exchange, 403, "denied");
+        verifyNoInteractions(forms);
+    }
+
+    @Test
+    void shouldRefuseAParameterThatIsThereTwice_evenWithTheSameValue() throws Exception {
+        for (String name : List.of("demographic_no", "form", "CSRF-TOKEN")) {
+            Exchange exchange = Exchange.post("/form/nativeSave", SAVE);
+            exchange.request.addParameter(name, "12");
+            exchange.request.addParameter(name, "12");
+
+            new NativeFormSave2Action(forms, audit).execute();
+
+            assertRefused(exchange, 400, "invalid");
+        }
+        verifyNoInteractions(forms);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "OPTIONS"})
+    void shouldRefuseEveryOtherMethod_beforeAnythingRuns(String method) throws Exception {
+        for (FormRouteAction action : List.of(new NativeFormSave2Action(forms, audit), new NativeFormDraft2Action(forms, audit), new NativeFormInvoke2Action(forms, audit),
+                new NativeFormReport2Action(forms, audit, catalog))) {
+            Exchange exchange = Exchange.post("/form/x", SAVE);
+            exchange.request.setMethod(method);
+
+            action.execute();
+
+            assertRefused(exchange, 405, "invalid");
+            assertThat(exchange.response.getHeader("Allow")).isEqualTo("POST");
+        }
+        verifyNoInteractions(forms, audit, catalog);
+    }
+
+    // Draft
+
+    @Test
+    void shouldKeepADraft_andSayWhen() throws Exception {
+        Exchange exchange = draft("{'token':'t','action':'keep','page':'first','set':{'note':'x'}}");
+
+        verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(new AnswerPatch(Map.of("note", Answer.of("x")), Map.of())));
+        assertThat(exchange.reply().get("saved").textValue()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void shouldDiscardADraft_onlyWhenAskedTo() throws Exception {
+        assertThat(draft("{'token':'t','action':'discard'}").reply().get("saved").isNull()).isTrue();
+        verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(null));
+
+        assertRefused(draft("{'token':'t'}"), 400, "invalid");
+        assertRefused(draft("{'token':'t','action':'delete'}"), 400, "invalid");
+    }
+
+    // Invoke
+
+    @Test
+    void shouldRunANamedOperation_withItsInput() throws Exception {
+        when(forms.invoke(any(), any(), any(), any(), any(), any())).thenReturn(OperationResult.ok(List.of(Map.of("name", "FAKE"))));
+
+        Exchange exchange = invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent','input':{'text':'ab'}}");
+
+        verify(forms).invoke(same(WebFixture.USER), any(), eq("t"), eq("recent"), eq(Map.of("text", "ab")), eq(WebFixture.RECEIPT));
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'state':'ok','rows':[{'name':'FAKE'}],'message':null}"));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void shouldAuditADeniedOperation_andReturnNoRows() throws Exception {
+        when(forms.invoke(any(), any(), any(), any(), any(), any())).thenReturn(WebFixture.result(OperationResult.State.DENIED, null));
+
+        Exchange exchange = invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent'}");
+
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'state':'denied','rows':[],'message':null}"));
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), any(FormAddress.class), eq("operation"));
+    }
+
+    // Report
+
+    @Test
+    void shouldPrintASavedRecord_asACompletePdf() throws Exception {
+        when(forms.report(any(), any(), any())).thenReturn(PDF);
+        when(catalog.active("fake-visit")).thenReturn(Optional.of(plan));
+
+        Exchange exchange = report("{'record':'41','report':'sheet','selection':'all'}");
+
+        verify(forms).report(same(WebFixture.USER), any(), eq(new ReportCommand("fake-visit", 12, "41", null, null, null, "sheet", "all")));
+        assertThat(exchange.response.getContentAsByteArray()).isEqualTo(PDF);
+        assertThat(exchange.response.getContentType()).isEqualTo("application/pdf");
+        assertThat(exchange.response.getContentLength()).isEqualTo(PDF.length);
+        assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"fake-sheet.pdf\"");
+        assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(exchange.response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        verify(audit).write(WebFixture.USER, FormAudit.Event.PRINTED, "fake-visit", null, "41", 12, "sheet");
+    }
+
+    @Test
+    void shouldPrintTheOpenEditor_withItsUnsavedChanges() throws Exception {
+        when(forms.report(any(), any(), any())).thenReturn(PDF);
+
+        Exchange exchange = report("{'token':'t','report':'sheet','set':{'note':'x'}}");
+
+        verify(forms).report(same(WebFixture.USER), any(), eq(new ReportCommand("fake-visit", 12, null, null, "t", new AnswerPatch(Map.of("note", Answer.of("x")), Map.of()),
+                "sheet", null)));
+        assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"form.pdf\"");
+        verify(audit).write(WebFixture.USER, FormAudit.Event.PRINTED_UNSAVED, "fake-visit", null, null, 12, "sheet");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{'report':'sheet'}", "{'token':'t','record':'41','report':'sheet'}", "{'record':'0','report':'sheet'}", "{'record':'../1','report':'sheet'}",
+            "{'record':'41'}", "{'record':'41','report':'sheet','set':{'note':'x'}}", "{'record':'41','report':'sheet','rows':{'items':[]}}"})
+    void shouldRefuseAnAmbiguousReport_beforeTheLifecycle(String body) throws Exception {
+        assertRefused(report(body), 400, "invalid");
+
+        verifyNoInteractions(forms);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "%PDF", "<html>%PDF-1.7", " %PDF-1.7"})
+    void shouldFailWithAMessage_whenTheReportIsNotAPdf(String document) throws Exception {
+        when(forms.report(any(), any(), any())).thenReturn(document.getBytes(StandardCharsets.US_ASCII));
+
+        Exchange exchange = report("{'record':'41','report':'sheet'}");
+
+        assertRefused(exchange, 500, "failed");
+        assertThat(exchange.response.getHeader("Content-Disposition")).isNull();
+        verifyNoInteractions(audit);
+    }
+
+    // Export
+
+    @Test
+    void shouldExportOneSavedRecord_readOnly() throws Exception {
+        StoredRecord record = WebFixture.record(plan, new Answers(Map.of("closing", Answer.of("x")), Map.of()));
+        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, record));
+        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.of(plan));
+
+        Exchange exchange = export("form", "fake-visit", "demographic_no", "12", "formId", "41");
+
+        verify(forms).open(same(WebFixture.USER), any(), eq(new OpenRequest("fake-visit", 12, "41", null, null, null, null, Map.of(), true)));
+        assertThat(exchange.response.getContentType()).isEqualTo("application/fhir+json;charset=UTF-8");
+        assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"fake-visit-41.json\"");
+        assertThat(exchange.reply().get("resourceType").textValue()).isEqualTo("QuestionnaireResponse");
+        assertThat(exchange.reply().get("questionnaire").textValue()).endsWith("Questionnaire/fake-visit|1.2.0");
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.EXPORTED), eq(new FormAddress("fake-visit", null, 12, "41")), eq(null));
+    }
+
+    @Test
+    void shouldNameTheAlternate_thatPresentsTheRecord() throws Exception {
+        FormPlan primary = WebFixture.plan("fake-visit", WebFixture.MANIFEST, null, Map.of("old", plan));
+        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, WebFixture.record(plan, Answers.EMPTY)));
+        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.of(primary));
+
+        assertThat(export("form", "fake-visit", "demographic_no", "12", "formId", "41").reply().get("questionnaire").textValue()).endsWith("Questionnaire/fake-visit-old|1.2.0");
+    }
+
+    @Test
+    void shouldNotExport_withoutTheExactRelease() throws Exception {
+        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, WebFixture.record(plan, Answers.EMPTY)));
+        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.empty());
+
+        assertRefused(export("form", "fake-visit", "demographic_no", "12", "formId", "41"), 500, "failed");
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void shouldAnswerNotFound_forTheRecordOfAnotherPatient() throws Exception {
+        when(forms.open(any(), any(), any())).thenThrow(new FormRefusal(FormRefusal.Code.NOT_FOUND, "FAKE not found"));
+
+        assertRefused(export("form", "fake-visit", "demographic_no", "13", "formId", "41"), 404, "notFound");
+    }
+
+    @Test
+    void shouldExportOnlyANamedRecord_ofANamedPatient() throws Exception {
+        assertRefused(export("form", "fake-visit", "demographic_no", "12", "formId", "latest"), 400, "invalid");
+        assertRefused(export("form", "fake-visit", "demographic_no", "12"), 400, "invalid");
+        assertRefused(export("form", "fake-visit", "formId", "41"), 400, "invalid");
+        assertRefused(export("demographic_no", "12", "formId", "41"), 400, "invalid");
+        assertRefused(export("form", "../x", "demographic_no", "12", "formId", "41"), 400, "invalid");
+        verifyNoInteractions(forms);
+    }
+}

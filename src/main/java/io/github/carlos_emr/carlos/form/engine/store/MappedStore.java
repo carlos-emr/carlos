@@ -1,0 +1,189 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
+import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.IntPredicate;
+import org.springframework.stereotype.Component;
+
+/** Every revision is a complete new row, with its child rows, in the relations that the original form used. */
+@Component
+class MappedStore implements FormBackend {
+    private final StoreJdbc jdbc;
+    private final LiveTableLoader tables;
+    private final SourceInventory inventory;
+    private final MappedRowLoader loader;
+    private final MappedRowPersister persister;
+    private final FormLedgerDao ledger;
+    private final ReleaseDao releases;
+
+    MappedStore(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, MappedRowLoader loader, MappedRowPersister persister, FormLedgerDao ledger, ReleaseDao releases) {
+        this.jdbc = jdbc;
+        this.tables = tables;
+        this.inventory = inventory;
+        this.loader = loader;
+        this.persister = persister;
+        this.ledger = ledger;
+        this.releases = releases;
+    }
+
+    @Override
+    public boolean supports(FormPlan plan) {
+        return plan.storage().backend() == Backend.MAPPED;
+    }
+
+    @Override
+    public void verify(FormPlan plan) throws StorageMismatch {
+        var layout = layout(plan);
+        if (layout.source().write() != Write.APPEND) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + layout.source().key() + " does not accept new records");
+        for (LiveTable table : layout.tables()) {
+            if (!table.transactional()) throw new StorageMismatch(Reason.ENGINE, "Relation " + table.name() + " cannot take part in a transaction");
+        }
+        if (!layout.unstored().isEmpty()) throw new StorageMismatch(Reason.COLUMN_MISSING, "No column for question " + layout.unstored().iterator().next());
+        for (var child : layout.children().values()) {
+            if (!layout.groups().isEmpty() && child.child().group() != null && child.identity() == null && child.order() == null) {
+                throw new StorageMismatch(Reason.COLUMN_MISSING, "Relation " + child.table().name() + " has no column that tells its rows apart");
+            }
+        }
+        MappedRowPersister.verifyDefaults(layout);
+    }
+
+    @Override
+    public void verifyReadable(FormPlan plan) throws StorageMismatch {
+        layout(plan);
+    }
+
+    /** The mapping against the live schema. A mismatch is checked once more with fresh descriptions of the relations. */
+    MappedLayout layout(FormPlan plan) throws StorageMismatch {
+        try {
+            HistorySource source = inventory.find(plan.storage().source())
+                    .orElseThrow(() -> new StorageMismatch(Reason.NOT_GRANTED, "The site has no source " + plan.storage().source()));
+            try {
+                return MappedLayout.resolve(plan, source, tables);
+            } catch (StorageMismatch stale) {
+                tables.forget();
+                return MappedLayout.resolve(plan, source, tables);
+            }
+        } catch (StoreRefusal database) {
+            throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());
+        }
+    }
+
+    private MappedLayout readable(FormPlan plan) {
+        try {
+            return layout(plan);
+        } catch (StorageMismatch mismatch) {
+            throw StoreRefusal.unavailable(mismatch);
+        }
+    }
+
+    @Override
+    public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            return latestId(layout, demographicNo).flatMap(id -> read(plan, layout, demographicNo, id, false, any -> true));
+        });
+    }
+
+    /** The record that was edited last. A revision that the engine has continued is never the latest, whatever its clock said. */
+    Optional<Integer> latestId(MappedLayout layout, int demographicNo) {
+        var table = layout.record().table();
+        var record = layout.storage().record();
+        var granted = layout.source().relations().get("record");
+        String name = record.edited() == null ? granted.edited() : record.edited().item() == null ? record.edited().column() : null;
+        var edited = name == null ? null : layout.column(name);
+        String id = "t." + layout.record().owner().quoted();
+        boolean dated = edited != null && (edited.kind() == Kind.DATE || edited.kind() == Kind.DATETIME);
+        var match = layout.record().match();
+        var values = new ArrayList<Object>(List.of(demographicNo));
+        match.forEach((column, value) -> values.addAll(column.isValues(value)));
+        values.add(table.name());
+        values.add(demographicNo);
+        values.add(layout.source().key());
+        return jdbc.sql("SELECT " + id + " FROM " + table.quoted() + " t WHERE t." + layout.record().patient().quoted() + " = ?"
+                + String.join("", match.keySet().stream().map(column -> " AND " + column.is()).toList())
+                + " AND NOT EXISTS (SELECT 1 FROM native_form_ledger l WHERE l.native_table = ? AND l.demographic_no = ? AND l.source_id = " + id + ")"
+                + " AND NOT EXISTS (SELECT 1 FROM native_form_instance i WHERE i.source_key = ? AND i.source_record_id = " + id + ")"
+                + " ORDER BY " + (dated ? "t." + edited.quoted() + " DESC, " : "") + id + " DESC LIMIT 1").params(values).query(Integer.class).optional();
+    }
+
+    @Override
+    public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
+        return jdbc.read(() -> read(plan, readable(plan), demographicNo, ref, false));
+    }
+
+    @Override
+    public Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref) {
+        return jdbc.write(() -> read(plan, readable(plan), demographicNo, ref, true));
+    }
+
+    private Optional<StoredRecord> read(FormPlan plan, MappedLayout layout, int demographicNo, RecordRef ref, boolean lock) {
+        return ref.source().equals(layout.source().key()) ? read(plan, layout, demographicNo, ref.id(), lock, id -> newestId(plan, layout, demographicNo, id) == id) : Optional.empty();
+    }
+
+    Optional<StoredRecord> read(FormPlan plan, MappedLayout layout, int demographicNo, int id, boolean lock, IntPredicate isLatest) {
+        return loader.load(layout, demographicNo, id, lock)
+                .map(rows -> loader.record(plan, layout, rows, demographicNo, id, isLatest.test(id)));
+    }
+
+    @Override
+    public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
+        return jdbc.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
+    }
+
+    private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {
+        if (plan.registration().longitudinal()) return latestId(layout, demographicNo).orElse(id);
+        return ledger.successor(layout.record().table().name(), demographicNo, id);
+    }
+
+    @Override
+    public StoredRecord append(FormPlan plan, Revision revision) {
+        return jdbc.write(() -> {
+            try {
+                verify(plan);
+            } catch (StorageMismatch mismatch) {
+                throw StoreRefusal.unavailable(mismatch);
+            }
+            var layout = readable(plan);
+            releases.register(plan, revision.providerNo());
+            return persister.append(plan, layout, revision, revision.base() == null ? null : base(plan, layout, revision));
+        });
+    }
+
+    /** The base rows as they are now, under a lock. */
+    Rows base(FormPlan plan, MappedLayout layout, Revision revision) {
+        StoredRecord base = revision.base();
+        if (base.demographicNo() != revision.demographicNo() || !base.ref().source().equals(layout.source().key())) throw new IllegalArgumentException("The base record is of another patient or source");
+        Rows rows = loader.load(layout, revision.demographicNo(), base.ref().id(), true).orElseThrow(() -> new StoreRefusal(Code.ALTERED, "The base record no longer exists"));
+        StoredRecord now = loader.record(plan, layout, rows, revision.demographicNo(), base.ref().id(), true);
+        if (!now.fingerprint().equals(base.fingerprint())) throw new StoreRefusal(Code.ALTERED, "The base record has changed");
+        if (now.readOnly()) throw new StoreRefusal(Code.READ_ONLY, "The base record is read-only");
+        return rows;
+    }
+}

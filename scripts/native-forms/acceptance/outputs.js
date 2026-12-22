@@ -1,0 +1,93 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+/** Printed documents as words with positions, and pictures that put the programs side by side. */
+const fs = require('node:fs');
+const path = require('node:path');
+const {execFileSync, spawnSync} = require('node:child_process');
+
+const entities = text => text.replace(/&(amp|lt|gt|quot|#39);/g, (all, n) => ({amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'"})[n]);
+
+/** Words of a pdftotext -bbox document: [{page, x, y, text}], points from the top left corner. */
+function parseWords(html) {
+    return html.split('<page ').slice(1).flatMap((page, index) =>
+        [...page.matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)"[^>]*>([\s\S]*?)<\/word>/g)]
+            .map(([, x, y, text]) => ({page: index + 1, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: entities(text)})));
+}
+
+function readPdf(file) {
+    const html = execFileSync('pdftotext', ['-bbox', file, '-'], {encoding: 'utf8', maxBuffer: 1 << 28});
+    return {pages: html.split('<page ').length - 1, words: parseWords(html)};
+}
+
+function pictures(pdf, resolution = 70) {
+    const stem = pdf.replace(/\.pdf$/, ''), folder = path.dirname(pdf);
+    execFileSync('pdftoppm', ['-r', String(resolution), '-png', pdf, stem]);
+    return fs.readdirSync(folder).filter(f => f.startsWith(path.basename(stem) + '-') && /-\d+\.png$/.test(f) && f.slice(path.basename(stem).length).split('-').length === 2)
+        .sort().map(f => path.join(folder, f));
+}
+
+/** Words that only one document has, and equal words on another page or more than the tolerance apart. Lost text and other layout stay separate. */
+function compareWords(a, b, tolerance = 3) {
+    const waiting = new Map();
+    for (const word of b.words) waiting.set(word.text, [...waiting.get(word.text) || [], word]);
+    const result = {missing: [], extra: [], moved: []};
+    const distance = (p, q) => p.page !== q.page ? 1e4 * Math.abs(p.page - q.page) : Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
+    const nearest = word => (waiting.get(word.text) || []).reduce((best, c) => !best || distance(word, c) < distance(word, best) ? c : best, null);
+    const take = word => { const list = waiting.get(word.text); return list.splice(list.indexOf(word), 1)[0]; };
+    // Words in their own place are paired first, so that one moved word does not displace every equal word after it.
+    const rest = a.words.filter(word => { const same = nearest(word); if (!same || distance(word, same) > tolerance) return true; take(same); return false; });
+    for (const word of rest) {
+        const other = nearest(word);
+        if (other) { take(other); result.moved.push({...word, toPage: other.page, toX: other.x, toY: other.y}); }
+        else result.missing.push(word);
+    }
+    result.extra = [...waiting.values()].flat();
+    return result;
+}
+
+const size = image => execFileSync('identify', ['-format', '%w %h', image + '[0]'], {encoding: 'utf8'}).split(' ').map(Number);
+
+/**
+ * One picture: each program's image under its own caption, then the pixels in which the first two differ in red.
+ * @return {changedPixels, sizes}; a number of pixels is information for a reviewer, never a verdict
+ */
+function sideBySide(panels, target) {
+    const sizes = panels.map(p => size(p.image)), height = Math.max(...sizes.map(s => s[1])), bar = 54;
+    const args = [];
+    const panel = (title, colour, input, width) => args.push('(', '-size', `${width}x${bar}`, '-background', colour, '-fill', 'white', '-font', 'DejaVu-Sans-Bold',
+        '-gravity', 'center', `caption:${title}`, ...input, '-append', '-bordercolor', colour, '-border', '4', ')');
+    panels.forEach((p, i) => panel(p.title.replace(/[%@\\]/g, ' '), ['#1f4e79', '#1b5e20', '#6a1b9a', '#8d4a00'][i], ['(', p.image, '-gravity', 'NorthWest', '-background', 'white', '-extent', `${sizes[i][0]}x${height}`, ')'], sizes[i][0]));
+    let changedPixels = null;
+    if (panels.length > 1) {
+        const width = Math.max(sizes[0][0], sizes[1][0]), same = [0, 1].map(i => `${target}.${i}.png`), diff = `${target}.diff.png`;
+        same.forEach((f, i) => execFileSync('convert', [panels[i].image, '-gravity', 'NorthWest', '-background', 'white', '-extent', `${width}x${height}`, f]));
+        const run = spawnSync('compare', ['-metric', 'AE', '-fuzz', '3%', '-highlight-color', 'red', '-lowlight-color', '#f4f4f4', ...same, diff], {encoding: 'utf8'});
+        changedPixels = Number.parseFloat(run.stderr);
+        if (!Number.isFinite(changedPixels)) throw new Error(`compare failed: ${run.stderr.slice(0, 200)}`);
+        panel(`DIFFERENCE in red - ${changedPixels} pixels`, '#7f0000', [diff], width);
+        execFileSync('convert', [...args, '-gravity', 'NorthWest', '+append', target]);
+        [...same, diff].forEach(f => fs.unlinkSync(f));
+    } else execFileSync('convert', [...args, '+append', target]);
+    return {changedPixels, sizes};
+}
+
+module.exports = {parseWords, readPdf, pictures, compareWords, sideBySide};

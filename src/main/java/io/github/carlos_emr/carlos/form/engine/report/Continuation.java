@@ -1,0 +1,42 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/** What the sheets could not show: listed on the pages behind them, or a reason to refuse the report. */
+final class Continuation {
+    /** @param reference mark on the sheet that leads here, empty when the sheet has none */
+    record Entry(String reference, String label, String text) { }
+
+    final List<Entry> overflowing = new ArrayList<>();
+    final List<Entry> notOnChart = new ArrayList<>();
+    final Set<String> refused = new LinkedHashSet<>();
+
+    /** Keeps the complete text and returns the reference to print in its place. */
+    String keep(String label, String text) {
+        String reference = "*" + (overflowing.size() + 1);
+        overflowing.add(new Entry(reference, label, text));
+        return reference;
+    }
+}

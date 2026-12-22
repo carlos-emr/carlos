@@ -1,0 +1,33 @@
+{
+  "format": 1, "id": "kite-club", "edition": "7", "release": "2.1.0", "title": "FAKE kite club", "language": "en", "region": "CA", "license": "AGPL-3.0-only", "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "pages": [
+    {
+      "text": "Flight",
+      "items": [
+        {"id": "flownOn", "type": "date", "text": "Flown on"},
+        {"id": "wind", "type": "decimal", "text": "Wind"},
+        {"id": "gust", "type": "decimal", "text": "Gust"},
+        {"id": "force", "type": "decimal", "text": "Force"},
+        {"id": "lift", "type": "decimal", "text": "Lift", "readOnly": true},
+        {"id": "pull", "type": "decimal", "text": "Pull"},
+        {"id": "colour", "type": "choice", "text": "Colour", "options": [{"code": "R", "display": "Red"}, {"code": "B", "display": "Blue"}]},
+        {"id": "tail", "type": "boolean", "text": "Has a tail"},
+        {"id": "line1", "type": "string", "text": "Line 1", "maxLength": 30},
+        {"id": "line2", "type": "string", "text": "Line 2", "maxLength": 30},
+        {"id": "legacy", "type": "string", "text": "Old number", "maxLength": 10},
+        {"id": "looseDate", "type": "string", "text": "Built on", "maxLength": 20}
+      ]
+    },
+    {
+      "text": "Crew",
+      "items": [
+        {"id": "crew", "type": "group", "text": "Crew", "max": 3, "items": [{"id": "crewName", "type": "string", "text": "Name", "maxLength": 30}, {"id": "crewRole", "type": "string", "text": "Role", "maxLength": 30}]},
+        {"id": "judge", "type": "string", "text": "Judge", "maxLength": 60},
+        {"id": "judgePhone", "type": "string", "text": "Telephone of the judge", "maxLength": 30},
+        {"id": "secret", "type": "string", "text": "Folded remark", "maxLength": 60},
+        {"id": "remark", "type": "text", "text": "Remark", "maxLength": 500}
+      ]
+    },
+    {"text": "About"}
+  ]
+}
