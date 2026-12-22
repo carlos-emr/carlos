@@ -91,7 +91,7 @@ abstract class ClinicalOperation implements FormOperation {
     /** First security object that the user does not have for this patient, or null. */
     private String missing(OperationContext context) {
         if (context.user() == null) return "_form";
-        for (var needed : privileges()) {
+        for (var needed : privileges(context.right())) {
             if (!security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo())) return needed.object();
         }
         boolean chart = kind() != Kind.LOOKUP;
@@ -155,5 +155,10 @@ abstract class ClinicalOperation implements FormOperation {
     @Override
     public final List<Privilege> privileges() {
         return contract.privileges();
+    }
+
+    @Override
+    public final List<Privilege> privileges(String right) {
+        return contract.privileges(right);
     }
 }

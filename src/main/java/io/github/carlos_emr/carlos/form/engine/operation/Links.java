@@ -39,9 +39,18 @@ final class Links {
 
     /**
      * @param needs what the user must be allowed to do for this patient, as on the page itself
+     * @param servesForm whether it only shows the open form, so that the right of that form counts in place of {@code _form}
      * @param address null for a target that the caller resolves
      */
-    record Target(Map<String, Port> parameters, List<Privilege> needs, BiFunction<OperationContext, Input, String> address) { }
+    record Target(Map<String, Port> parameters, List<Privilege> needs, boolean servesForm, BiFunction<OperationContext, Input, String> address) {
+        Target(Map<String, Port> parameters, List<Privilege> needs, BiFunction<OperationContext, Input, String> address) {
+            this(parameters, needs, false, address);
+        }
+
+        List<Privilege> needs(String right) {
+            return servesForm ? Contract.inPlaceOfForm(needs, right) : needs;
+        }
+    }
 
     private static final Port TEXT = new Port(ValueType.TEXT, false, false);
     private static final Port NAME = new Port(ValueType.TEXT, true, true);
@@ -67,9 +76,9 @@ final class Links {
             Map.entry("form", new Target(Map.of("name", NAME, "record", TEXT), read("_form"), (context, input) -> address("/form/forwardname",
                     "form_link", input.text("name"), "demographic_no", context.demographicNo(), "formId", input.text("record"),
                     "appointmentNo", context.appointmentNo()))),
-            Map.entry("form.history", chart("_form", (context, _) -> address("/form/nativeHistory",
+            Map.entry("form.history", new Target(Map.of(), read("_form"), true, (context, _) -> address("/form/nativeHistory",
                     "form", context.formId(), "demographic_no", context.demographicNo()))),
-            Map.entry("form.view", new Target(Map.of("page", TEXT), read("_form"), Links::view)),
+            Map.entry("form.view", new Target(Map.of("page", TEXT), read("_form"), true, Links::view)),
             Map.entry("billing.new", new Target(Map.of("date", new Port(ValueType.DATE, false, false), "claimReport", TEXT), read("_billing"), Links::newBill)),
             Map.entry(ASSET, new Target(Map.of("path", NAME), List.of(), null)),
             Map.entry(REFERENCE, new Target(Map.of("name", NAME, "topic", new Port(ValueType.TEXT, false, true)), List.of(), null)));
