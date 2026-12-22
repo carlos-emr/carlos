@@ -2606,6 +2606,24 @@ describe('printing and reports', () => {
         assert.equal(backend.bodies('nativeReport').length, 1);
     });
 
+    it('says with the button of a question whether the answer is only printed or also saved', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '3', gust: '2'});
+        const offered = async name => {
+            await button(page, name).click();
+            await dialog(page).getByText('The gust is lower than the wind.').waitFor();
+            const labels = await dialog(page).getByRole('button').allTextContents();
+            await answer(page, 'Cancel');
+            return labels;
+        };
+        assert.deepEqual(await offered('PDF'), ['Cancel', 'Print anyway']);
+        assert.deepEqual(await offered('Kept'), ['Cancel', 'Save anyway']);
+        assert.deepEqual(await offered('Save'), ['Cancel', 'Save anyway']);
+        assert.deepEqual(backend.requests.map(({kind}) => kind), []);
+    });
+
     it('saves before a report of the record, and prints nothing that is not saved', async () => {
         const data = pageData(directory('kite-club'), KITE);
         data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});

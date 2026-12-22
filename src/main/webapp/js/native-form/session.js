@@ -156,10 +156,11 @@ export class Session {
     /**
      * Applies the checks of an event and asks what has to be asked.
      *
-     * @param already ids that the clinician accepted a moment ago in the same action
+     * @param isSaving a save follows, so that accepting a question here means that the answer is saved
+     * @param already ids that the clinician accepted for this save a moment ago
      * @return ids that the clinician accepted, or null when the event must not go on
      */
-    async examine(events, {submission, counts, title, already = []}) {
+    async examine(events, {submission, counts, title, isSaving = events.includes('save'), already = []}) {
         const {model, view} = this;
         // Another page is no reason to take away what the last save asked for, nor to insist on an entry that is not finished.
         // Paper takes such an entry as it is: askToPrint speaks about it.
@@ -179,7 +180,7 @@ export class Session {
         if (warnings.length) await inform(this.#sentences(warnings));
         const questions = of('confirm');
         const open = questions.filter(finding => !already.includes(finding.id) && isOpen(finding));
-        const accept = say(isPaging ? 'dialog.continue' : events.includes('print') ? 'print.anyway' : 'save.confirmAccept');
+        const accept = say(isSaving ? 'save.confirmAccept' : isPaging ? 'dialog.continue' : 'print.anyway');
         if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells), accept)) return null;
         for (const finding of of('warning')) this.#told.add(view.textOf(finding));
         for (const finding of [...warnings, ...questions]) if (finding.kind !== 'stale') this.#seen.add(this.#mark(finding, events));
@@ -766,13 +767,14 @@ export class Session {
         if (!definition) throw new Error('Unknown report ' + report);
         const title = view.wording(definition.title, {});
         const canSave = !model.readOnly && this.token;
-        const already = canSave ? await this.examine(['print'], {title: say('problem.print')}) : [];
-        if (!already) return false;
         const wrong = canSave ? model.problems() : [];
+        const isSaving = canSave && !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+        const already = canSave ? await this.examine(['print'], {title: say('problem.print'), isSaving}) : [];
+        if (!already) return false;
         const instead = wrong.length ? await this.askToPrint(wrong, title, true) : undefined;
         if (instead === null) return false;
         if (instead === 'page') return this.commands.printScreen({isAsked: true});
-        if (canSave && !instead && (save === 'always' || save === 'changed' && model.isDirty) && !await this.save('save', {isStep: true, already})) return false;
+        if (isSaving && !await this.save('save', {isStep: true, already})) return false;
         const isSaved = Boolean(this.record.id);
         const isCurrent = definition.shows === 'current' && canSave && !instead && (!isSaved || model.isDirty || model.suggested.length > 0);
         if (!isSaved && definition.shows !== 'current') {
@@ -782,7 +784,7 @@ export class Session {
         if (model.isDirty && !isCurrent && !instead) {
             const wanted = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
                 ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
-            if (!wanted || wanted === 'save' && !await this.save('save', {isStep: true, already})) return false;
+            if (!wanted || wanted === 'save' && !await this.save('save', {isStep: true})) return false;
         }
         const wanted = selection ?? await this.#chooseSelection(definition, title);
         if (wanted === null) return false;
