@@ -22,7 +22,7 @@ No class, resource, test fixture name in production code, or setting may contain
 ```text
 <carlos.forms.root>/
   CURRENT                         one line: generation name
-  generations/<name>/policy.json  approved digests, grants, required packages (policy.schema.json)
+  generations/<name>/policy.json  approved digests, operations, settings and sources, required packages (policy.schema.json)
   generations/<name>/inventory.json  historical sources of this site (inventory.schema.json)
   generations/<name>/packages/<id>/<release>-<first 12 of digest>/   immutable package directory
 ```

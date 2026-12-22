@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 class FormRecordedOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "form.recorded@1").needs("_form", "r")
-            .fixed(ValueType.TEXT, "source").fixed(ValueType.TEXTS, "columns").option(ValueType.TEXT, "order")
+            .fixed(ValueType.TEXT, "source").option(ValueType.TEXTS, "columns").option(ValueType.TEXT, "order")
             .gives(ValueType.TEXT, "id", "value.*").gives(ValueType.DATE, "date").single();
 
     private final FormHistory history;
@@ -67,7 +67,8 @@ class FormRecordedOperation extends ClinicalOperation {
         try {
             var row = new Row().text("id", Integer.toString(entry.ref().id()))
                     .put("date", entry.edited() != null ? entry.edited().toLocalDate() : entry.created() != null ? entry.created().toLocalDate() : null);
-            records.columns(source, entry.ref().id(), entry.demographicNo(), input.texts("columns")).forEach((column, value) -> row.text("value." + column, value));
+            var columns = input.texts("columns");
+            if (!columns.isEmpty()) records.columns(source, entry.ref().id(), entry.demographicNo(), columns).forEach((column, value) -> row.text("value." + column, value));
             return List.of(row.map());
         } catch (StorageMismatch mismatch) {
             throw new IllegalStateException(mismatch.getMessage());

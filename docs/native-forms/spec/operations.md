@@ -127,10 +127,10 @@ Answers of records that the patient already has, of this form or of another inst
 
 ### `form.recorded@1` (read, `_form` r)
 
-In: `=source: text`, `=columns: texts`, `=order?: text`.
+In: `=source: text`, `=columns?: texts`, `=order?: text`.
 One row: text `id` `value.*`; date `date`.
 
-Named columns of one row of a source that no installed form has to know, for example the number under which the patient takes part in a study. The site describes the source in `inventory.json` and grants it to the package (`sources` in `policy.json`). `order` is `newest` (default) or `oldest`. An empty column stays empty: another row never supplies it.
+The number of one row of a source, for example the number under which the patient takes part in a study, and its named columns. No installed form has to know the source. The site describes the source in `inventory.json` and grants it to the package (`sources` in `policy.json`). `order` is `newest` (default) or `oldest`. An empty column stays empty: another row never supplies it.
 
 ### `episode.current@1` (read, `_form` r)
 

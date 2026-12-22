@@ -101,10 +101,11 @@ class RecordOperationsTest {
         @Test
         void shouldGiveFirstNumber_ofPatientInAStudy() throws Exception {
             var source = granted("fakeEnrolment", "example", "active", entry(40, OperationFixture.PATIENT, null), entry(12, OperationFixture.PATIENT, null));
-            when(records.columns(source, 12, OperationFixture.PATIENT, List.of("arm"))).thenReturn(Map.of());
+            assertThat(recorded.execute(fixture.reading(), Map.of("source", "fakeEnrolment", "order", "oldest")).rows()).containsExactly(Map.of("id", "12"));
 
+            when(records.columns(source, 12, OperationFixture.PATIENT, List.of("arm"))).thenReturn(Map.of("arm", "B"));
             assertThat(recorded.execute(fixture.reading(), Map.of("source", "fakeEnrolment", "columns", List.of("arm"), "order", "oldest")).rows())
-                    .containsExactly(Map.of("id", "12"));
+                    .containsExactly(Map.of("id", "12", "value.arm", "B"));
         }
 
         @Test

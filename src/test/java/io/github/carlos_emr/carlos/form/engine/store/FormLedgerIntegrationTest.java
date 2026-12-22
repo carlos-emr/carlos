@@ -219,6 +219,18 @@ class FormLedgerIntegrationTest {
     }
 
     @Test
+    void shouldReadNamedColumns_ofOneRowOfThisPatient() throws Exception {
+        int row = database.sql("INSERT INTO formFakeShapes (demographic_no, formCreated, area, remark, outline) VALUES (?, '0000-00-00', NULL, 'FAKE  é ', 1)", PATIENT);
+        int other = database.sql("INSERT INTO formFakeShapes (demographic_no, remark) VALUES (?, 'FAKE other')", OTHER_PATIENT);
+        var source = database.directory.source("fakeShapes").orElseThrow();
+
+        assertThat(database.directory.columns(source, row, PATIENT, List.of("remark", "area", "OUTLINE", "formCreated")))
+                .isEqualTo(Map.of("remark", "FAKE  é ", "OUTLINE", "1", "formCreated", "0000-00-00"));
+        assertThatThrownBy(() -> database.directory.columns(source, other, PATIENT, List.of("remark"))).isInstanceOf(StorageMismatch.class).hasMessageNotContaining("FAKE");
+        assertThatThrownBy(() -> database.directory.columns(source, row, PATIENT, List.of("remark` FROM demographic -- "))).isInstanceOf(StorageMismatch.class);
+    }
+
+    @Test
     void shouldListManySources_withOneStatement() {
         var sources = database.directory.sources();
         assertThat(sources).hasSizeGreaterThan(40);
