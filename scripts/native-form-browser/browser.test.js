@@ -298,6 +298,34 @@ describe('questions and controls', () => {
         await eventually(async () => assert.equal(await state(page).textContent(), ''));
     });
 
+    it('counts at an editable mirror on another page as at the question itself, and neither cuts nor sends a stored text over the limit that nobody touched', async () => {
+        const stored = 'FAKE ' + 'x'.repeat(40);
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {wet: ['VALUE', 'true'], rain: ['VALUE', stored]}, rows: {}}});
+        data.layout.pages[1].items.push({kind: 'mirror', item: 'rain', editable: true});
+        const page = await openData(data);
+        const boxes = page.locator('#native-form [data-item="rain"]');
+        const counters = () => page.locator('.nf-counter').evaluateAll(all => all.map(({textContent, classList}) => [textContent, classList.contains('nf-over')]));
+        const both = (text, isOver) => eventually(async () => assert.deepEqual(await counters(), [[text, isOver], [text, isOver]]));
+        await both('45 of 30 · 2 of 2', true);
+        assert.deepEqual([await boxes.evaluateAll(all => all.map(({value}) => value)), await state(page).textContent()], [[stored, stored], '']);
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE guide'});
+
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        const mirror = boxes.nth(1);
+        await mirror.fill('FAKE short');
+        await both('10 of 30 · 1 of 2', false);
+        const long = 'FAKE ' + 'y'.repeat(60);
+        await mirror.fill(long);
+        await both('65 of 30 · 2 of 2', true);
+        assert.equal(await boxes.first().inputValue(), long);
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+        assert.deepEqual(backend.bodies('nativeSave')[1].set, {rain: long});
+    });
+
     it('follows conditions, choices, mirrored answers and copies', async () => {
         const page = await openWalk();
         assert.equal(await field(page, 'rain').isDisabled(), true);
@@ -853,6 +881,76 @@ describe('commands of a package', () => {
         await answer(page, 'Cancel');
         await eventually(async () => assert.equal(await dialog(page).count(), 0));
         assert.equal(await field(page, 'pull').inputValue(), '5');
+    });
+
+    describe('that answers a whole column', () => {
+        const ASK = 'FAKE Answer the whole column?';
+        const opened = async (assign, values, {change = () => {}, confirmReplace = ASK} = {}) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: Object.fromEntries(Object.entries(values).map(([item, text]) => [item, ['VALUE', text]])), rows: {}}});
+            data.behaviour.commands = {column: {steps: [{do: 'assign', assign: Object.entries(assign).map(([item, value]) => ({item, value})), ...confirmReplace && {confirmReplace}}, {do: 'assign', assign: [{item: 'startTime', value: '10:00'}]}]}};
+            data.layout.pages[0].items.push({kind: 'button', command: 'column', label: 'FAKE column'});
+            change(data);
+            return openData(data);
+        };
+        const listed = page => dialog(page).getByRole('listitem').allTextContents();
+        const ticked = page => page.evaluate(() => [...document.querySelectorAll('#native-form input:checked')].map(({dataset}) => dataset.item));
+        const values = async (page, ...items) => Promise.all(items.map(item => field(page, item).inputValue()));
+
+        it('asks once before it replaces answers, whichever box of a choice has them and whatever page they are on, and with no it changes nothing', async () => {
+            const page = await opened({bootsLow: true, guide: 'FAKE Ash', hours: '4', homeTown: 'FAKE town', marked: true}, {bootsHigh: 'true', homeTown: 'FAKE other', marked: 'false'});
+            await fill(page, {hours: '7x'});
+            assert.equal(await field(page, 'homeTown').isVisible(), false);
+            await button(page, 'FAKE column').click();
+            assert.deepEqual([await dialog(page).locator('p').allTextContents(), await listed(page)],
+                [[ASK, 'Answers that would be replaced: 3'], ['High boots: ticked', 'Hours: 7x', 'Town at home: FAKE other']]);
+            await answer(page, 'No');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'hours', 'homeTown', 'startTime')], [['bootsHigh'], ['', '7x', 'FAKE other', '']]);
+            await button(page, 'FAKE column').click();
+            await answer(page, 'Yes');
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'hours', 'homeTown')], [['bootsLow', 'marked', 'markedAgain'], ['FAKE Ash', '4', 'FAKE town']]);
+            assert.equal(await dialog(page).count(), 0);
+        });
+
+        it('asks nothing when it only fills what has no answer yet, or enters what is there', async () => {
+            const page = await opened({bootsLow: true, guide: 'FAKE Ash', homeTown: 'FAKE town', marked: true}, {bootsNone: 'false', bootsLow: 'false', bootsHigh: 'false', homeTown: 'FAKE town', marked: 'false'});
+            await button(page, 'FAKE column').click();
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'homeTown'), await dialog(page).count()], [['bootsLow', 'marked', 'markedAgain'], ['FAKE Ash', 'FAKE town'], 0]);
+        });
+
+        it('changes nothing when one of its questions is locked, and names it', async () => {
+            const page = await opened({guide: 'FAKE Ash', summary: 'FAKE sum', homeTown: 'FAKE town'}, {sealed: 'true', summary: 'FAKE old', homeTown: 'FAKE other'});
+            await button(page, 'FAKE column').click();
+            assert.deepEqual([await dialog(page).locator('p').allTextContents(), await listed(page)], [['Nothing was changed, because these questions cannot be changed now:'], ['Summary']]);
+            await answer(page, 'OK');
+            assert.deepEqual([await values(page, 'guide', 'summary', 'homeTown', 'startTime'), await dialog(page).count(), await state(page).textContent()], [['', 'FAKE old', 'FAKE other', ''], 0, '']);
+        });
+
+        it('changes nothing either when the answer that would have to go is locked', async () => {
+            const lock = data => data.behaviour.dependencies.push({items: ['bootsHigh'], when: {item: 'sealed'}, effect: 'lock'});
+            const page = await opened({guide: 'FAKE Ash', bootsLow: true}, {sealed: 'true', bootsHigh: 'true'}, {change: lock});
+            await button(page, 'FAKE column').click();
+            assert.deepEqual(await listed(page), ['High boots']);
+            await answer(page, 'OK');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'startTime')], [['bootsHigh', 'sealed'], ['', '']]);
+        });
+
+        it('is not stopped by a locked question that has the answer already', async () => {
+            const page = await opened({guide: 'FAKE Ash', summary: 'FAKE old'}, {sealed: 'true', summary: 'FAKE old'});
+            await button(page, 'FAKE column').click();
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await values(page, 'guide'), await dialog(page).count()], [['FAKE Ash'], 0]);
+        });
+
+        it('enters the rest beside a locked question, without a question before it, when the package does not ask', async () => {
+            const page = await opened({guide: 'FAKE Ash', summary: 'FAKE sum', homeTown: 'FAKE town'}, {sealed: 'true', summary: 'FAKE old', homeTown: 'FAKE other'}, {confirmReplace: null});
+            await button(page, 'FAKE column').click();
+            await dialog(page).getByText('Summary is locked and was not changed.').waitFor();
+            await answer(page, 'OK');
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual(await values(page, 'guide', 'summary', 'homeTown'), ['FAKE Ash', 'FAKE old', 'FAKE town']);
+        });
     });
 
     it('applies several assignments together, clears after a question, and can be stopped', async () => {

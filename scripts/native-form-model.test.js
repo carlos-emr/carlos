@@ -146,6 +146,17 @@ describe('answers in the browser and on the server', () => {
         }
     });
 
+    it('tells what an answer would replace, and counts an answer that stands in two mirrored choices once', () => {
+        const YES = VALUE('true');
+        const form = open({questions: {a1: 'boolean', a2: 'boolean', a3: 'boolean', b1: 'boolean', b2: 'boolean', b3: 'boolean', note: 'string'}, values: {a2: YES, b2: YES, note: VALUE('x')},
+            behaviour: {choices: [{members: ['a1', 'a2', 'a3']}, {members: ['b1', 'b2', 'b3']}, ...['1', '2', '3'].map(number => ({members: ['a' + number, 'b' + number], relation: 'mirror'}))]}});
+        const replacedBy = (id, text) => form.effectOf(form.cell(id), model.answer(text)).replaced.map(cell => cell.id);
+        assert.deepEqual([replacedBy('a1', 'true'), replacedBy('b3', 'true'), replacedBy('a2', 'true'), replacedBy('a1', 'false'), replacedBy('a2', 'false'), replacedBy('note', 'x'), replacedBy('note', 'y')],
+            [['a2'], ['b2'], [], [], ['a2'], [], ['note']]);
+        const mixed = open({questions: {a1: 'boolean', a2: 'boolean', a3: 'boolean'}, values: {a1: YES, a2: YES, a3: YES}, behaviour: {choices: [{members: ['a1', 'a2', 'a3']}]}});
+        assert.deepEqual(mixed.effectOf(mixed.cell('a1'), model.answer('true')).replaced.map(({id}) => id), ['a2', 'a3'], 'to choose one of several stored answers takes the others away');
+    });
+
     it('still checks a row that was added in this window after a save gave it another key', () => {
         const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], scope: 'edited', message: 'm'},
             {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], scope: 'edited', message: 'm'}];

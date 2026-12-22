@@ -738,6 +738,9 @@ export class FormView {
         return given.state === 'VALUE' && this.model.isOption(cell) ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
     }
 
+    /** Whether nobody can see an answer there: a box without its tick. */
+    isUnticked(cell) { return isUnticked(cell, this.controlsOf(cell)); }
+
     /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
     sentenceOf(cell) {
         const state = this.model.resultState(cell) === 'stale' ? staleText(this.model, cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';

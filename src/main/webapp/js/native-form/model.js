@@ -806,10 +806,31 @@ export class FormModel {
      * locked since the opening stays: no save would take the change, and nobody could undo it.
      */
     #takeBack(cell, seen) {
-        const row = cell.row ?? undefined;
-        if (list(this.rulesOf.get(cell.id)).some(({effect, based, active}) => effect === 'lock' && based.get(row) === true && active.get(row) === true)) return;
+        if (this.#isLockedSinceOpening(cell)) return;
         cell.cleared = null;
         if (cell.value === true) this.#write(cell, this.unset(cell), seen);
+    }
+
+    #isLockedSinceOpening(cell) {
+        const row = cell.row ?? undefined;
+        return list(this.rulesOf.get(cell.id)).some(({effect, based, active}) => effect === 'lock' && based.get(row) === true && active.get(row) === true);
+    }
+
+    /**
+     * What it would mean to enter this answer: the other answers whose place it takes, at the question itself and in each choice
+     * that it belongs to, and the questions that a rule locks, so that they stay as they are. One answer in two boxes counts once.
+     */
+    effectOf(cell, next) {
+        const replaced = new Set();
+        if ((isAnswered(cell.answer) || cell.answer.state === 'INVALID') && !same(cell.answer, next)) replaced.add(cell);
+        const isYes = cell.question.type === 'boolean' && next.text === 'true';
+        const boxes = new Set([cell]);
+        for (const box of boxes) for (const {relation, others} of this.#others(box)) for (const other of others) {
+            if (relation === 'mirror') boxes.add(other);
+            else if (isYes && other.value === true && !this.#others(other).some(choice => choice.relation === 'mirror' && choice.others.some(one => replaced.has(one)))) replaced.add(other);
+        }
+        const locked = same(cell.answer, next) && !replaced.size ? [] : this.isLockedByRule(cell) ? [cell] : [...replaced].filter(other => other !== cell && this.#isLockedSinceOpening(other));
+        return {replaced: [...replaced], locked};
     }
 
     /**

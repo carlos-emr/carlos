@@ -208,6 +208,9 @@ export const ENGLISH = Object.freeze({
     'print.download': 'Download',
     'print.newWindow': 'Open in a new window',
     'enter.leave': 'What you entered in this window is lost when you close it.',
+    'replace.answers': 'Answers that would be replaced: {count}',
+    'replace.locked': 'Nothing was changed, because these questions cannot be changed now:',
+
     'dialog.ok': 'OK',
     'dialog.cancel': 'Cancel',
     'dialog.close': 'Close',

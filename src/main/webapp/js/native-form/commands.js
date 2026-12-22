@@ -351,14 +351,38 @@ export class Commands {
         return {cell, value: this.model.value(json, scope), lack: this.model.lackOfResult(json, scope), isTold: this.#isTold(json, scope)};
     }
 
+    /** An answer with this value, as somebody would type it. */
+    #answerOf(cell, value) {
+        const text = textOf(cell.question, value);
+        return text === null ? NULL : canonicalAnswer(cell, text);
+    }
+
+    /**
+     * Asks once before a step takes the place of other answers. Where one of its questions is locked, the step changes nothing:
+     * half of it would look like the whole.
+     */
+    async #mayReplace(changes, message, scope) {
+        const {model, view} = this;
+        const effects = changes.filter(({lack}) => !lack).map(({cell, value}) => model.effectOf(cell, this.#answerOf(cell, value)));
+        const names = (cells, nameOf) => el('ul', {}, ...[...cells].map(cell => el('li', {text: nameOf(cell)})));
+        const locked = new Set(effects.flatMap(effect => effect.locked));
+        if (locked.size) {
+            await inform([say('replace.locked'), names(locked, cell => view.nameOf(cell))]);
+            return false;
+        }
+        const isAnswer = cell => cell.value !== false || !model.isOption(cell) && !view.isUnticked(cell);
+        const replaced = new Set(effects.flatMap(effect => effect.replaced).filter(isAnswer));
+        return !replaced.size || await confirm([view.wording(message, scope), say('replace.answers', {count: replaced.size}), names(replaced, cell => view.sentenceOf(cell))],
+            {accept: say('answer.yes'), refuse: say('answer.no')});
+    }
+
     /** Applies values that a command calculated as one edit of the clinician. */
     #assign(changes, {isOpening} = {}) {
         const {model, view} = this;
         const edits = [];
         const locked = [];
         for (const {cell, value} of changes.filter(({lack}) => !lack)) {
-            const text = textOf(cell.question, value);
-            const next = text === null ? NULL : canonicalAnswer(cell, text);
+            const next = this.#answerOf(cell, value);
             // To choose again what is there ends a contradiction of the record, and that takes a clinician.
             if (isOpening && same(next, cell.answer)) continue;
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
@@ -376,8 +400,7 @@ export class Commands {
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
             .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
             .filter(({cell, ifEmpty}) => !ifEmpty || !isAnswered(cell.answer));
-        const replaces = ({cell, value, lack}) => !lack && isAnswered(cell.answer) && cell.answer.text !== textOf(cell.question, value);
-        if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
+        if (confirmReplace !== undefined && !await this.#mayReplace(changes, confirmReplace, scope)) return false;
         await this.#assign(changes, scope);
         return true;
     }
