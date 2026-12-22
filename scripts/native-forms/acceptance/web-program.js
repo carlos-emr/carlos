@@ -185,8 +185,9 @@ class View {
         const files = [], context = this.page.context();
         let received = null, busy = 0, sent = null;
         const intercept = async route => {
-            // Some print buttons also send the form. The paper shows the page as it was, so the page stays until it is printed.
-            const request = route.request(), hasPrinted = request.isNavigationRequest() && await request.frame().evaluate(() => window.nfAgent && window.nfAgent.prints > 0).catch(() => false);
+            // Some print buttons also send the form. The paper shows the page as it was, so the page stays until it is printed. A new window has no frame or no page yet.
+            const request = route.request(), prints = async () => request.frame().evaluate(() => window.nfAgent && window.nfAgent.prints > 0);
+            const hasPrinted = request.isNavigationRequest() && await Promise.race([prints().catch(() => false), new Promise(done => setTimeout(done, 1500, false))]);
             if (hasPrinted) { sent = new URLSearchParams(request.postData() || '').get('submit') || request.method(); return route.abort(); }
             if (!(route.request().isNavigationRequest() || this.program.isReport(route.request())) || !LOCAL.has(new URL(route.request().url()).hostname)) return route.fallback();
             busy++;
