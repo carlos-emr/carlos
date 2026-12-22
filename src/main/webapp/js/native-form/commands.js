@@ -538,9 +538,8 @@ export class Commands {
 
     async open({link, saved, as}, scope) {
         const target = this.data.links?.[link];
-        const {id} = this.session.record;
         // Before the first save an address that names the record cannot be there.
-        if (!id && saved) {
+        if (!this.session.record.id && saved) {
             await inform(say('open.needsSave'));
             return false;
         }
@@ -548,16 +547,8 @@ export class Commands {
             await inform(say('open.unavailable'));
             return false;
         }
-        const address = new URL(target.url, location.href);
-        // An address that already has a formId is also good for a form that was never saved.
-        if (!id && target.record && !address.searchParams.has('formId')) {
-            await inform(say('open.needsSave'));
-            return false;
-        }
         if (saved && this.model.isDirty && !await confirm(say('open.unsaved'))) return false;
-        // Every save gives the record another number. The one in the address is that of the opening.
-        if (target.record && id) address.searchParams.set('formId', id);
-        const popup = openWindow({...target, url: address.href});
+        const popup = openWindow(target);
         if (!popup) {
             await inform(say('open.blocked'));
             return false;
