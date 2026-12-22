@@ -79,6 +79,7 @@ public class InvocationService {
 
     OperationResult read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
         records.requireAccess(user, opening.demographicNo(), "r");
+        records.requireUsable(opening.plan(), user, opening.language());
         try {
             return operations.read(use, context(opening), arguments, opening.call(user, null, null));
         } catch (IllegalArgumentException _) {
@@ -99,6 +100,7 @@ public class InvocationService {
         // The receipt of a save cannot be used for something else.
         if (ledger.receipt(receipt).isPresent()) throw refusal(opening, Code.CONFLICT, "refusal.conflict");
         if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
+        records.requireUsable(opening.plan(), user, opening.language());
 
         FormContext context = context(opening);
         OperationResult result;

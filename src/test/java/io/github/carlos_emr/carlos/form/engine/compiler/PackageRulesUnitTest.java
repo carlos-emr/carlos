@@ -1,0 +1,286 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.compiler;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.nio.file.Path;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/**
+ * Each line changes one place of a sound sample, corrects all digests and names the expected refusal. A single quote stands
+ * for a double quote.
+ */
+@Tag("unit")
+@DisplayName("Rules of the specification")
+class PackageRulesUnitTest {
+    @TempDir
+    private Path directory;
+
+    private void refuse(String sample, String file, String place, String json, Code code, String pointer, String message) {
+        SamplePackage.of(sample).set(file, place, json).write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
+        assertThat(refusal).as(json).isNotNull();
+        assertThat(refusal.toString()).startsWith(code + " assets/" + (file.equals("layout") ? "questionnaire.json!native-layout" : file + ".json")).contains(message);
+        assertThat(refusal.pointer()).isEqualTo(pointer == null ? (file.equals("layout") ? "/layout" : "") + place : pointer);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /resourceType                 | 'Patient'                         | SCHEMA      | | must be "Questionnaire"
+            /contained                    | []                                | SCHEMA      | | unknown entry "contained"
+            /meta/profile                 | []                                | SCHEMA      | | exactly one profile
+            /meta/profile/0               | 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire' | UNSUPPORTED | /meta/profile | not a supported profile
+            /meta/profile/0               | `'https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|2.0.0'` | UNSUPPORTED | /meta/profile | not a supported profile
+            /meta/profile/-               | `'https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0'` | SCHEMA | /meta/profile | exactly one profile
+            /implicitRules                | 'http://example.org/rules'        | SCHEMA      | | must be
+            /modifierExtension            | []                                | SCHEMA      | | exactly one entry
+            /modifierExtension/0/valueCanonical | 'http://example.org/other'  | SCHEMA      | | must be
+            /extension/-                  | {'url': 'http://example.org/x'}   | SCHEMA      | /extension | must hold the layout and the version algorithm
+            /extension/0                  | {'url': 'http://example.org/x'}   | SCHEMA      | | not supported or is repeated
+            /url                          | 'https://carlos-emr.github.io/native-forms/Questionnaire/other' | SCHEMA | | must be
+            /version                      | '9.9.9'                           | SCHEMA      | | must be "1.0.0"
+            /status                       | 'active'                          | SCHEMA      | | must be "draft"
+            /experimental                 | false                             | SCHEMA      | | must be true
+            /item/0/linkId                | 'page-2'                          | SCHEMA      | | must be "page-1"
+            /item/0/type                  | 'display'                         | SCHEMA      | /item/0/item | unknown entry "item"
+            /item/0/item                  | []                                | SCHEMA      | | at least one entry
+            /item/0/item/0/linkId         | 'visitDate'                       | REFERENCE   | /item/0/item/2/linkId | is used twice
+            /item/0/item/0/linkId         | 'page-2'                          | REFERENCE   | | is used twice
+            /item/0/item/0/linkId         | '../x'                            | SCHEMA      | | not a valid linkId
+            /item/0/item/0/type           | 'url'                             | SCHEMA      | | must be one of
+            /item/0/item/0/enableWhen     | []                                | SCHEMA      | | unknown entry "enableWhen"
+            /item/0/item/0/maxLength      | 0                                 | SCHEMA      | | whole number
+            /item/0/item/1/maxLength      | 10                                | SCHEMA      | | unknown entry "maxLength"
+            /item/0/item/0/required       | 'yes'                             | SCHEMA      | | must be boolean
+            /item/1/item/0/repeats        | false                             | SCHEMA      | | must be true
+            /item/1/item/0/item/0/repeats | true                              | SCHEMA      | | unknown entry "repeats"
+            /item/1/item/0/item/0/type    | 'group'                           | SCHEMA      | | must be one of
+            /item/1/item/0/extension/0/valueInteger | 1001                    | SCHEMA      | | from 1 to 1000
+            /item/1/item/1/answerOption   | []                                | SCHEMA      | | at least one entry
+            /item/1/item/1/answerOption/1/valueCoding/code | 'phone'          | REFERENCE   | | is used by two options
+            /item/1/item/1/answerOption/1/valueCoding/system | 'letters'      | SCHEMA      | | absolute address
+            /title                        | 'Another title'                   | REFERENCE   | /title | differs from the Questionnaire
+            """)
+    @DisplayName("should refuse a Questionnaire outside the closed profile")
+    void shouldRefuse_forQuestionnaire(String place, String json, Code code, String pointer, String message) {
+        if (place.equals("/title")) {
+            SamplePackage.of("visit-check").set("questionnaire", place, json).write(directory);
+            assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory)).toString())
+                    .isEqualTo("REFERENCE manifest.json#/title: differs from the Questionnaire");
+            return;
+        }
+        refuse("visit-check", "questionnaire", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /pages/0/id                    | 'followUp'                       | REFERENCE | /layout/pages/1/id | is used by two pages
+            /pages/-                       | {'id': 'more', 'label': 'More'}  | REFERENCE | /item | one entry for each of the 3 pages
+            /controls/nothing              | {'control': 'text'}              | REFERENCE | | Unknown question
+            /controls/birthDate            | {'control': 'checkbox'}          | TYPE      | /layout/controls/birthDate/control | cannot show a question of type date
+            /controls/birthDate            | {'number': {'min': 1}}           | TYPE      | /layout/controls/birthDate/number | does not fit
+            /controls/patientName          | {'control': 'number'}            | TYPE      | | needs "number"
+            /pages/0/items/0/items/0       | {'kind': 'script'}               | SCHEMA    | /layout/pages/0/items/0/items/0/kind | must be one of
+            /pages/0/items/0/tag           | 'script'                         | SCHEMA    | | must be one of
+            /pages/0/items/0/onclick       | 'x()'                            | SCHEMA    | | unknown entry
+            /pages/0/items/1/items/2/item  | 'nothing'                        | REFERENCE | | Unknown question
+            /pages/0/items/1/items/2/item  | 'visitDate'                      | COVERAGE  | /layout/pages/0/items/2/items/2/item | has a field already
+            /pages/0/items/1/items/2       | 'gone'                           | COVERAGE  | /layout/pages | "patientName" has no field on page "visit"
+            /pages/0/items/1/items/2/item  | 'comments'                       | REFERENCE | | is a question of page "followUp"
+            /pages/0/items/1/items/2/item  | 'medicineName'                   | REFERENCE | | belongs in a repeat of "medicines"
+            /pages/0/items/5/items/2       | ' no'                            | COVERAGE  | /layout/pages | has no field for the option "no"
+            /pages/0/items/5/items/1/items/0/option | 'maybe'                 | REFERENCE | | Unknown option
+            /pages/0/items/1/items/2/option | 'yes'                           | TYPE      | | has no button for each option
+            /pages/0/items/1/items/8/when  | {'answerd': 1}                   | SCHEMA    | /layout/pages/0/items/1/items/8/when/answerd | Unknown operator
+            /pages/0/items/1/items/8/when  | {'item': 'nothing'}              | REFERENCE | /layout/pages/0/items/1/items/8/when/item | nothing
+            /pages/0/items/1/items/8/when  | {'item': 'visitDate'}            | TYPE      | | boolean
+            /pages/0/items/1/items/8/items/0/text/text | 'gone'               | REFERENCE | | The wording "gone" is missing in the locale file for en
+            /pages/0/items/1/items/8/items/0/text/with | {'year': 1}          | REFERENCE | /layout/pages/0/items/1/items/8/items/0/text | needs a value for {years}
+            /pages/0/items/2/items/2/commands/doubleClick/name | 'gone'       | REFERENCE | /layout/pages/0/items/2/items/2/commands/doubleClick | Unknown command "gone"
+            /pages/0/items/2/items/2/commands/doubleClick/with | {}           | REFERENCE | /layout/pages/0/items/2/items/2/commands/doubleClick | needs the argument "target"
+            /pages/0/items/2/items/2/commands/doubleClick/with/more | 1       | REFERENCE | | has no argument "more"
+            /pages/0/items/2/items/2/commands/doubleClick/with/target | 'comments' | TYPE | /commands/setToday/steps/0/assign/0/value | Used by assets/questionnaire.json!native-layout#/layout/pages/0/items/2/items/2/commands/doubleClick
+            /pages/0/items/3               | {'kind': 'image', 'asset': 'assets/gone.png', 'alt': 'x'} | REFERENCE | /layout/pages/0/items/3/asset | Unknown asset
+            /pages/0/items/3               | {'kind': 'image', 'asset': '../../secret.png', 'alt': 'x'} | SCHEMA | /layout/pages/0/items/3/asset | must match
+            /pages/0/items/3               | {'kind': 'plot', 'plot': 'gone'} | REFERENCE | /layout/pages/0/items/3/plot | Unknown plot
+            /pages/0/items/3               | {'kind': 'repeat', 'group': 'gone', 'items': []} | REFERENCE | /layout/pages/0/items/3/group | Unknown repeating group
+            /pages/0/items/3               | {'kind': 'each', 'from': {'item': 'visitDate'}, 'items': []} | TYPE | /layout/pages/0/items/3/from | rows
+            /pages/0/items/2/items/3/calendar | 'patientName'                 | TYPE      | | not a question for a date
+            /pages/0/items/0/style         | {'behavior': 'x'}                | REFERENCE | /layout/pages/0/items/0/style/behavior | not an allowed style property
+            /pages/0/items/0/style         | {'background': 'url(x)'}         | SCHEMA    | /layout/pages/0/items/0/style/background | not allowed
+            /pages/0/items/0/style         | {'position': 'fixed'}            | SCHEMA    | /layout/pages/0/items/0/style/position | fixed position
+            /pages/0/items/0/style         | {'display': 'none'}              | SCHEMA    | /layout/pages/0/items/0/style/display | Use "when"
+            /styles/0/select               | '*'                              | SCHEMA    | | not a selector of the specification at character 1
+            /styles/0/select               | 'h2 body'                        | SCHEMA    | | at character 4
+            /styles/0/select               | 'td:nth-child(2n+1):before'      | SCHEMA    | | not a selector
+            /styles/0/select               | 'td, '                           | SCHEMA    | | not a selector
+            /styles/0/select               | 'td:is(.a,:not(b)'               | SCHEMA    | | not a selector
+            /styles/0/select               | '.a[type=text][href=x]'          | SCHEMA    | | not a selector
+            /navigation/initial            | 'gone'                           | REFERENCE | | Unknown page
+            /actions                       | {'items': [{'kind': 'field', 'item': 'visitDate'}]} | REFERENCE | /layout/actions/items/0 | A field belongs on a page
+            """)
+    @DisplayName("should refuse a layout that breaks a rule")
+    void shouldRefuse_forLayout(String place, String json, Code code, String pointer, String message) {
+        SamplePackage.of("visit-check").set("layout", place, json).write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
+        assertThat(refusal).as(place + " " + json).isNotNull();
+        assertThat(refusal.toString()).startsWith(code.name()).contains(message);
+        assertThat(refusal.pointer()).isEqualTo(pointer == null ? "/layout" + place : pointer);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /format                        | 2                                | SCHEMA      | | must be 1
+            /script                        | 'x'                              | SCHEMA      | | unknown entry
+            /prefill/0/item                | 'gone'                           | REFERENCE   | | Unknown question
+            /prefill/0/item                | 'medicineName'                   | REFERENCE   | | in a repeating group
+            /prefill/0/value               | {'fact': 'patient.secret'}       | REFERENCE   | /prefill/0/value/fact | patient.secret
+            /prefill/0/value               | {'exec': ['x']}                  | SCHEMA      | /prefill/0/value/exec | Unknown operator "exec"
+            /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
+            /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
+            /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
+            /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
+            /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
+            /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
+            /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
+            /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
+            /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
+            /derived/ageAtVisit/type       | 'date'                           | TYPE        | /derived/ageAtVisit/value | date
+            /choices/0/members/0           | 'comments'                       | TYPE        | | not a yes or no question
+            /choices/0/members/0           | 'medicineDaily'                  | REFERENCE   | /choices/0/members | must be in the same row
+            /dependencies/0/items/0        | 'gone'                           | REFERENCE   | | Unknown question
+            /dependencies/0/when           | {'item': 'comfortScore'}         | TYPE        | | boolean
+            /checks/1/id                   | 'visitNotAfterToday'             | REFERENCE   | | is used by two checks
+            /checks/0/message/text         | 'gone'                           | REFERENCE   | | is missing in the locale file
+            /copies                        | [{'from': 'visitDate', 'to': 'comments'}] | TYPE | /copies/0 | different types
+            /copies                        | [{'from': 'comfortScore', 'to': 'totalScore'}] | REFERENCE | /copies/0/to | already follows something else
+            /copies                        | [{'from': 'comfortScore', 'to': 'mobilityScore'}, {'from': 'mobilityScore', 'to': 'comfortScore'}] | CYCLE | `` | depends on its own result
+            /commands/save                 | {'steps': [{'do': 'exit'}]}      | REFERENCE   | | is a command of CARLOS
+            /commands/setToday/steps/0/assign/0/item | 'totalScore'           | REFERENCE   | | is calculated and locked
+            /commands/setToday/steps/0/assign/0/item | {'var': 'gone'}        | REFERENCE   | | neither a question nor an argument
+            /commands/setToday/readOnly    | true                             | REFERENCE   | /commands/setToday/steps/0 | cannot assign
+            /commands/unused               | {'arguments': {'q': 'item'}, 'steps': [{'do': 'exit'}]} | REFERENCE | | is never used
+            /commands/a                    | {'steps': [{'do': 'toggle', 'regions': ['gone'], 'show': true}]} | REFERENCE | /commands/a/steps/0/regions/0 | Unknown region
+            /commands/a                    | {'steps': [{'do': 'print', 'report': 'gone'}]} | REFERENCE | /commands/a/steps/0/report | Unknown report
+            /commands/a                    | {'steps': [{'do': 'page', 'page': 'gone'}]} | REFERENCE | /commands/a/steps/0/page | Unknown page
+            /commands/a                    | {'steps': [{'do': 'open', 'link': 'gone'}]} | REFERENCE | /commands/a/steps/0/link | Unknown link
+            /commands/a                    | {'steps': [{'do': 'submit', 'submission': 'gone'}]} | REFERENCE | /commands/a/steps/0/submission | Unknown submission
+            /commands/a                    | {'steps': [{'do': 'calculate', 'items': ['comments']}]} | REFERENCE | /commands/a/steps/0/items/0 | has no calculation
+            /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'remove'}]} | REFERENCE | /commands/a/steps/0/group | needs a row of "medicines"
+            /commands/a                    | {'steps': [{'do': 'invoke', 'operation': 'gone'}]} | REFERENCE | /commands/a/steps/0/operation | Unknown operation
+            /commands/a                    | {'steps': [{'do': 'choose', 'as': 'c', 'options': ['a', {'value': 1, 'label': 'one'}]}]} | TYPE | /commands/a/steps/0/options/1/value | another type
+            /events                        | [{'on': 'click', 'command': 'save'}] | SCHEMA  | /events/0 | needs "items"
+            /events                        | [{'on': 'open', 'items': ['comments'], 'command': 'save'}] | SCHEMA | /events/0 | cannot have "items"
+            /operations                    | {'a': {'operation': 'measurement.history@9'}} | UNSUPPORTED | /operations/a/operation | has no operation measurement.history@9
+            /links                         | {'a': {'to': 'http://example.org'}} | SCHEMA   | /links/a/to | must match
+            /links                         | {'a': {'to': 'gone'}}            | UNSUPPORTED | /links/a/to | has no link "gone"
+            /lifecycle/submissions         | {'save': {}}                     | REFERENCE   | /lifecycle/submissions/save | is a submission of CARLOS
+            /lifecycle/completeOn          | ['gone']                         | REFERENCE   | /lifecycle/completeOn/0 | Unknown submission
+            """)
+    @DisplayName("should refuse behaviour that breaks a rule")
+    void shouldRefuse_forBehaviour(String place, String json, Code code, String pointer, String message) {
+        refuse("visit-check", "behaviour", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /operations/earlierLengths/input/gone  | 1                        | REFERENCE | | Unknown input
+            /operations/earlierLengths/input/types | 'FAKELEN'                | TYPE      | | fixed JSON of type texts
+            /operations/earlierLengths/input/types | [1]                      | TYPE      | | fixed JSON of type text
+            /operations/earlierLengths/input/limit | {'item': 'area'}         | TYPE      | | fixed JSON of type decimal
+            /operations/earlierLengths/input       | {'limit': 1}             | REFERENCE | /operations/earlierLengths | needs the input "types"
+            /operations/write                      | {'operation': 'measurement.append@1', 'input': {'type': 'FAKELEN', 'value': 'x'}} | REFERENCE | | needs "load": "demand"
+            /effects/0/operation                   | 'measurement.history@1'  | REFERENCE | | does not write anything
+            /effects/0/on/0                        | 'gone'                   | REFERENCE | | Unknown submission
+            /effects/0/edited/0                    | 'gone'                   | REFERENCE | | Unknown question
+            /effects/0/input/date                  | {'item': 'remark'}       | TYPE      | | date
+            /prefill/0/value                       | {'result': 'earlierLengths', 'field': 'gone'} | REFERENCE | /prefill/0/value/result | gone
+            """)
+    @DisplayName("should refuse a wrong use of a clinical operation")
+    void shouldRefuse_forOperations(String place, String json, Code code, String pointer, String message) {
+        refuse("shape-map", "behaviour", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
+            /fields/gone                   | {'column': 'x'}                  | REFERENCE | | Unknown question
+            /fields/remark                 | {'column': 'outline'}            | COVERAGE  | | is stored in the same place as "outline"
+            /fields/remark                 | {'column': 'demographic_no'}     | REFERENCE | | has another purpose already
+            /fields/edgeLeft/key           | [1, 1, 1]                        | COVERAGE  | /fields/edgeLeft | is stored in the same place as "edgeTop"
+            /fields/edgeLeft/key           | [1, 1]                           | SCHEMA    | | does not have the parts
+            /fields/edgeLeft/child         | 'gone'                           | REFERENCE | | Unknown child
+            /fields/remark                 | {'child': 'marks', 'key': ['remark']} | TYPE | | not a yes or no question
+            /fields/remark/codec           | 'flag'                           | TYPE      | | belongs to a yes or no question
+            /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
+            /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
+            /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
+            /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
+            /children/marks/group          | 'gone'                           | SCHEMA    | /children/marks | has no group
+            """)
+    @DisplayName("should refuse storage without exactly one place for each answer")
+    void shouldRefuse_forStorage(String place, String json, Code code, String pointer, String message) {
+        refuse("shape-map", "storage", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /reports/map/unplaced                      | []                                   | COVERAGE  | /reports/map | "area" is neither printed nor listed
+            /reports/map/unplaced/0/print              | 'omit'                               | COVERAGE  | /reports/map/unplaced/0 | needs the reason
+            /reports/map/unplaced/-                    | {'item': 'remark', 'label': 'x'}     | COVERAGE  | /reports/map/unplaced/1 | has a place on the paper
+            /reports/map/sheets/0/marks/2/when         | {'item': 'gone'}                     | REFERENCE | /reports/map/sheets/0/marks/2/when/item | gone
+            /reports/map/sheets/0/marks/2/item/0       | 'gone'                               | REFERENCE | | Unknown question
+            /reports/map/sheets/0/marks/0              | {'kind': 'plot', 'plot': 'gone'} | REFERENCE | /reports/map/sheets/0/marks/0/plot | Unknown plot
+            /reports/map/sheets/0/background/asset     | 'assets/gone.pdf'                    | REFERENCE | | Unknown asset
+            /reports/map/sheets/0/background/page      | 1                                    | TYPE      | | belongs to a PDF file
+            /reports/map/sheets/-                      | {'id': 'front'}                      | REFERENCE | /reports/map/sheets/1/id | is used by two sheets
+            /reports/map/sheets/0/body                 | ['x']                                | SCHEMA    | /reports/map/sheets/0 | either "marks" or "body"
+            """)
+    @DisplayName("should refuse a report that leaves an answer out or names something unknown")
+    void shouldRefuse_forReports(String place, String json, Code code, String pointer, String message) {
+        refuse("shape-map", "reports", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /entries/1/id                  | 'shape-map'                      | REFERENCE | | is used by two entries
+            /entries/1/parameters/preset   | 'small'                          | REFERENCE | | is not a value of the parameter
+            /entries/1/parameters/gone     | 'x'                              | REFERENCE | | Unknown parameter
+            /entries/0/page                | 'gone'                           | REFERENCE | | Unknown page
+            /aliases/paths/1/entry         | 'gone'                           | REFERENCE | | Unknown entry
+            /aliases/paths/1/query         | {}                               | REFERENCE | /aliases/paths/1 | is the same address
+            /aliases/paths/0/path          | '/form/../admin'                 | SCHEMA    | | not allowed
+            /attachable                    | 'gone'                           | REFERENCE | | Unknown report
+            /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
+            /presentations                 | [{'alternate': 'gone', 'origins': ['x']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            """)
+    @DisplayName("should refuse a registration that names something unknown")
+    void shouldRefuse_forRegistration(String place, String json, Code code, String pointer, String message) {
+        refuse("shape-map", "registration", place, json, code, pointer, message);
+    }
+}

@@ -1,0 +1,248 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const checks = require('./native-forms/acceptance/checks');
+const evidence = require('./native-forms/acceptance/evidence');
+const inputs = require('./native-forms/acceptance/inputs');
+const {parseRows, identifier} = require('./native-forms/acceptance/database');
+const {parseWords, compareWords} = require('./native-forms/acceptance/outputs');
+const {settingsUnderTest} = require('./native-forms/acceptance/compare');
+const {expectedCases, select} = require('./native-forms/acceptance/run');
+const {workflows, differenceIds, applyIntended} = require('./native-forms/acceptance/worklist');
+
+const controls = [
+    {key: 'chestYes', name: 'chestYes', type: 'checkbox', value: 'on', order: 0},
+    {key: 'chestNo', name: 'chestNo', type: 'checkbox', value: 'on', order: 1},
+    {key: 'side', name: 'side', type: 'radio', options: [{value: 'left'}, {value: 'right'}], order: 2},
+    {key: 'weight', name: 'weight', type: 'text', order: 3},
+    {key: 'note', name: 'note', type: 'textarea', order: 4},
+    {key: 'seen', name: 'seen', type: 'text', dateFormat: '%d/%m/%Y', order: 5}
+];
+const columns = {ID: 'int(10)', formEdited: 'timestamp', chestYes: 'tinyint(1)', chestNo: 'tinyint(1)', side: 'varchar(5)', weight: 'decimal(4,1)', note: 'text', seen: 'date'};
+const shown = {chestYes: true, chestNo: false, side: 'left', weight: '0', note: 'É "a"\nb', seen: '03/04/2026'};
+const row = {ID: '7', formEdited: '2026-12-22 03:00:00', chestYes: '1', chestNo: '0', side: 'left', weight: '0.0', note: 'É "a"\r\nb', seen: '2026-04-03'};
+const record = changes => ({id: 7, table: 'formFake', columns, row: {...row, ...changes}, children: []});
+const only = findings => findings.map(f => `${f.check} ${f.control || f.column} ${f.kind}`);
+
+test('a record that holds every answer of the page has no finding', () => {
+    assert.deepEqual(checks.checkStored(controls, shown, record()), []);
+});
+
+test('a dropped field, a swapped yes and no, and a changed column are failures', () => {
+    assert.deepEqual(only(checks.checkStored(controls, shown, record({note: null}))), ['stored note lost']);
+    assert.deepEqual(only(checks.checkStored(controls, shown, record({chestYes: '0', chestNo: '1'}))), ['stored chestYes swapped', 'stored chestNo swapped']);
+    assert.deepEqual(only(checks.checkStored(controls, shown, record({side: 'right'}))), ['stored side changed']);
+    assert.deepEqual(only(checks.checkSame('resaved', record(), record({ID: '8', formEdited: 'later', weight: '1.0'}))), ['resaved weight changed']);
+    for (const changes of [{note: null}, {chestYes: '0', chestNo: '1'}, {side: 'right'}]) {
+        assert.equal(evidence.statusOf(checks.checkStored(controls, shown, record(changes)), true), 'fail');
+    }
+});
+
+test('an answer without a column, a day read as a month and a text cut short are failures', () => {
+    const {note, ...rest} = columns;
+    const without = {...record(), columns: rest};
+    assert.deepEqual(only(checks.checkStored(controls, shown, without)), ['stored note no-column']);
+    assert.deepEqual(only(checks.checkStored(controls, shown, record({seen: '2026-03-04'}))), ['stored seen changed']);
+    assert.deepEqual(only(checks.checkStored(controls, shown, record({note: 'É "a'}))), ['stored note truncated']);
+});
+
+test('blank, zero and unticked stay three different answers', () => {
+    const difference = (control, value, type, stored) => checks.difference(control, value, type, stored);
+    assert.equal(difference({type: 'text'}, '', 'int(5)', '0'), 'blank-became-zero');
+    assert.equal(difference({type: 'text'}, '0', 'int(5)', null), 'zero-became-blank');
+    assert.equal(difference({type: 'text'}, '0', 'int(5)', '0'), null);
+    assert.equal(difference({type: 'text'}, '', 'varchar(5)', null), null);
+    assert.equal(difference({type: 'text'}, '01', 'varchar(5)', '1'), 'changed');
+    assert.equal(difference({type: 'checkbox'}, false, 'tinyint(1)', '0'), null);
+    assert.equal(difference({type: 'checkbox'}, true, 'tinyint(1)', '0'), 'lost');
+    assert.equal(difference({type: 'checkbox', value: 'on'}, true, 'varchar(9)', 'maybe'), 'lost');
+    assert.equal(difference({type: 'checkbox', value: 'on'}, false, 'varchar(9)', 'maybe'), 'unknown-code');
+});
+
+test('a second control of the same name that holds another answer is reported, because one column cannot keep both', () => {
+    const twice = [{key: 'note', name: 'note', type: 'text'}, {key: 'note#2', name: 'note', type: 'text'}];
+    const saved = {columns: {note: 'text'}, row: {note: 'a'}, children: []};
+    assert.deepEqual(only(checks.checkStored(twice, {note: 'a', 'note#2': 'b'}, saved)), ['stored note#2 shadowed']);
+    assert.deepEqual(checks.checkStored(twice, {note: 'a', 'note#2': 'a'}, saved), []);
+});
+
+test('reopening reports what is lost and notes a date in another notation', () => {
+    const {findings, notes} = checks.checkShown('reopened', controls, shown, {...shown, note: 'É', seen: '2026/04/03', weight: undefined});
+    assert.deepEqual(only(findings), ['reopened weight control-missing', 'reopened note truncated']);
+    assert.deepEqual(only(notes), ['reopened seen date-format']);
+});
+
+test('dates are read by their own notation and never guessed', () => {
+    assert.equal(checks.isoDate('03/04/2026', '%d/%m/%Y'), '2026-04-03');
+    assert.equal(checks.isoDate('2026/4/3'), '2026-04-03');
+    assert.equal(checks.isoDate('2026-04-03 10:11:12'), '2026-04-03');
+    assert.equal(checks.isoDate('03/04/2026', '%m/%d/%Y'), '2026-03-04');
+    for (const text of ['', null, '2026', '26/4/3', '3 April 2026']) assert.equal(checks.isoDate(text), null);
+});
+
+test('two programs differ when an answer, a column or a control differs', () => {
+    const a = {shown, record: record(), reopened: shown};
+    assert.deepEqual(checks.checkPrograms(a, {shown, record: record({ID: '90'}), reopened: shown}), []);
+    const {side, ...fewer} = shown;
+    assert.deepEqual(only(checks.checkPrograms(a, {shown: fewer, record: record({side: null}), reopened: {...shown, chestYes: false}})),
+        ['shown-at-save side only-first', 'row side different', 'reopened chestYes different']);
+});
+
+test('every option and both sides of a pair are chosen, and what is not reached is named', () => {
+    const list = {key: 'list', name: 'list', type: 'select', order: 6, options: ['', 'a', 'b', 'c', 'd', 'e'].map(value => ({value}))};
+    const all = [...controls, list], names = inputs.scenariosFor(all);
+    assert.deepEqual(names, [...inputs.SCENARIOS, 'option-5', 'option-6']);
+    const plans = names.map(name => inputs.planInputs(all, name, n => [columns[n]]));
+    assert.deepEqual(inputs.uncovered(all, plans), []);
+    assert.deepEqual(inputs.uncovered(all, plans.slice(0, -1)), ['list=e']);
+    const [, first, second] = plans;
+    assert.ok(first.chestYes && !first.chestNo && !second.chestYes && second.chestNo, 'the two sides are ticked separately');
+    assert.deepEqual(plans[0], {}, 'the blank scenario enters nothing');
+});
+
+test('answers fit the column, differ between fields, and are the same on every run', () => {
+    const text = {key: 't', name: 't', type: 'text', order: 1}, other = {...text, key: 'u', name: 'u'};
+    const plan = (scenario, type) => inputs.planInputs([text, other], scenario, () => [type]);
+    assert.equal(plan('limits', 'varchar(30)').t.length, 30);
+    assert.notEqual(plan('limits', 'varchar(8)').t, plan('limits', 'varchar(8)').u);
+    assert.deepEqual(plan('second', 'varchar(30)'), plan('second', 'varchar(30)'));
+    assert.equal(plan('limits', 'decimal(5,2)').t, '999.99');
+    assert.equal(plan('limits', 'tinyint(3)').t, '127');
+    assert.equal(plan('limits', 'date').t, '2024/02/29');
+    assert.match(plan('second', 'text').t, /["<>&à]/);
+    assert.deepEqual([plan('zero', 'int(5)').t, inputs.planInputs([{...text, order: 2}], 'zero', () => ['int(5)']).t], ['', '0']);
+    assert.equal(inputs.planInputs([{...text, dateFormat: '%d/%m/%Y'}], 'limits', () => ['date']).t, '29/02/2024');
+});
+
+test('the database reader keeps NULL, the word NULL and line ends apart', () => {
+    const xml = '<resultset><row><field name="a" xsi:nil="true" /><field name="b">NULL</field><field name="c"></field><field name="d">x &lt;b&gt; &amp;amp;\r\n2</field></row></resultset>';
+    assert.deepEqual(parseRows(xml), [{a: null, b: 'NULL', c: '', d: 'x <b> &amp;\r\n2'}]);
+    assert.throws(() => identifier('a`; DROP'), /identifier/);
+});
+
+test('printed words are compared by text and by position', () => {
+    const page = words => '<page width="612" height="792">' + words.map(([t, x]) => `<word xMin="${x}" yMin="10" xMax="1" yMax="2">${t}</word>`).join('') + '</page>';
+    const a = {words: parseWords(page([['Weight', 10], ['3.2', 50], ['kg', 70], ['kg', 200]]))};
+    const b = {words: parseWords(page([['Weight', 11], ['kg', 200]]) + page([['kg', 70], ['&lt;b&gt;', 9]]))};
+    const result = compareWords(a, b);
+    assert.deepEqual(result.missing.map(w => w.text), ['3.2']);
+    assert.deepEqual(result.extra.map(w => w.text), ['<b>']);
+    assert.deepEqual(result.moved.map(w => [w.text, w.x, w.toPage]), [['kg', 70, 2]]);
+});
+
+test('builds of one product are not compared under different settings', () => {
+    const build = (product, sqlMode) => ({build: {product}, settings: {sqlMode, maxParameterCount: '10000'}});
+    assert.deepEqual(settingsUnderTest(build('CARLOS', ''), build('CARLOS', 'STRICT')), ['sqlMode']);
+    assert.deepEqual(settingsUnderTest(build('CARLOS', ''), build('CARLOS', '')), []);
+    assert.deepEqual(settingsUnderTest(build('OSCAR', 'x'), build('CARLOS', '')), []);
+});
+
+test('the worklist has 61 forms in six waves and every one is described', () => {
+    const all = workflows();
+    assert.equal(all.length, 61);
+    assert.deepEqual(all.map(w => w.id).sort(), Array.from({length: 61}, (_, i) => `F${String(i + 1).padStart(2, '0')}`));
+    assert.deepEqual([...new Set(all.map(w => w.wave))], ['A', 'B', 'C', 'D', 'E', 'F']);
+    assert.throws(() => workflows('', {F99: {}}), /F99/);
+    assert.throws(() => select('F99'), /F99/);
+});
+
+test('registered differences are accepted by id only, and an open question is no permission', () => {
+    const ids = differenceIds();
+    for (const id of ['R01', 'S05', 'P05', 'COR-01']) assert.ok(ids.has(id), id);
+    assert.ok(!ids.has('Q-01'));
+    for (const rule of require('./native-forms/acceptance/intended.json')) assert.ok(ids.has(rule.id), rule.id);
+    const rules = [{id: 'S01', workflows: ['F01'], programs: ['old'], kinds: ['lost'], controls: 'left.*'}];
+    const findings = [{check: 'reopened', control: 'leftFoot', kind: 'lost'}, {check: 'reopened', control: 'rightFoot', kind: 'lost'}, {check: 'reopened', control: 'leftFoot', kind: 'changed'}];
+    const marked = applyIntended(findings, {workflow: 'F01', programs: ['old']}, rules);
+    assert.deepEqual(marked.map(f => f.differenceId), ['S01', undefined, undefined]);
+    assert.deepEqual(applyIntended(findings, {workflow: 'F02', programs: ['old']}, rules), findings);
+    assert.equal(evidence.statusOf(marked, true), 'fail');
+    assert.equal(evidence.statusOf(marked.slice(0, 1), true), 'pass');
+    assert.equal(evidence.statusOf([], false), 'blocked');
+});
+
+/** A folder with the complete evidence of one small case, and a way to change one file of it. */
+function store(t) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-acceptance-'));
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    const workflow = {id: 'F03', package: 'alpha'}, picture = path.join(root, 'alpha/ON/female/old/first.png');
+    const base = {workflow: 'F03', region: 'ON', variant: 'female', program: 'old', started: 'a', finished: 'b', harness: 'h', build: {version: '1'}, settings: {sqlMode: ''}, findings: []};
+    const saved = record(), pages = {form: {shown}};
+    const expected = [];
+    fs.mkdirSync(path.dirname(picture), {recursive: true});
+    fs.writeFileSync(picture, 'picture');
+    for (const scenario of ['inventory', 'first', 'second']) {
+        expected.push({...base, scenario});
+        evidence.write(root, workflow, {...base, scenario, status: 'pass', pages, record: {row: saved.row, children: [], digest: evidence.digest({row: saved.row, children: []})}}, scenario === 'first' ? [picture] : []);
+    }
+    const validate = () => evidence.validate(root, expected, {differenceIds: new Set(['S01'])});
+    const change = (scenario, edit) => {
+        const file = path.join(root, `alpha/ON/female/old/${scenario}.json`), json = JSON.parse(fs.readFileSync(file, 'utf8'));
+        edit(json);
+        fs.writeFileSync(file, JSON.stringify(json));
+        return validate().problems.map(p => p.problem);
+    };
+    return {root, picture, expected, validate, change};
+}
+
+test('complete evidence validates and a missing case does not', t => {
+    const {root, validate} = store(t);
+    assert.deepEqual(validate().problems, []);
+    assert.deepEqual(validate().totals, {expected: 3, missing: 0, pass: 3});
+    fs.unlinkSync(path.join(root, 'alpha/ON/female/old/second.json'));
+    assert.deepEqual(validate().problems, [{at: 'F03/ON/female/old/second', problem: 'required case is missing'}]);
+});
+
+test('the validator does not believe a status, an intention or a digest', t => {
+    const {change, picture, validate} = store(t);
+    const finding = {check: 'stored', control: 'note', kind: 'lost'};
+    assert.deepEqual(change('first', e => { e.findings = [finding]; }), ['status is pass with 1 unexplained findings']);
+    assert.deepEqual(change('first', e => { e.findings = [{...finding, intended: true}]; }), ['note: marked as intended without a difference id', 'status is pass with 1 unexplained findings']);
+    assert.deepEqual(change('first', e => { e.findings = [{...finding, differenceId: 'X99'}]; }), ['difference X99 is in neither document']);
+    assert.deepEqual(change('first', e => { e.findings = [{...finding, differenceId: 'S01'}]; }), []);
+    assert.deepEqual(change('first', e => { e.record.row.weight = '9'; }), ['the saved row does not match its digest']);
+    assert.deepEqual(change('first', e => { e.record.row.weight = '0.0'; }), []);
+    fs.writeFileSync(picture, 'another picture');
+    assert.deepEqual(validate().problems.map(p => p.problem), ['file first.png is missing or changed']);
+});
+
+test('a pass needs a row, settings and a build; an absent form needs its reason and is never a pass', t => {
+    const {change} = store(t);
+    assert.deepEqual(change('second', e => { delete e.record; }), ['pass without the saved row']);
+    assert.deepEqual(change('second', e => { e.status = 'absent'; }), ['absent without a reason', 'absent without the check that shows it']);
+    assert.deepEqual(change('second', e => { e.reason = 'no table'; e.proof = 'SQL'; }), []);
+    assert.deepEqual(change('first', e => { delete e.settings; }), ['pass without the settings of the installation']);
+    assert.deepEqual(change('first', e => { e.settings = {sqlMode: ''}; e.build.version = '2'; }), ['evidence of several builds: 1, 2']);
+});
+
+test('the expected cases come from the worklist, not from the evidence', () => {
+    const cases = expectedCases(select('F06,F04'), ['a', 'b'], undefined, new Map());
+    const of = (workflow, region) => cases.filter(c => c.workflow === workflow && c.region === region).length;
+    const each = inputs.SCENARIOS.length + 2;
+    assert.deepEqual([of('F06', 'ON'), of('F06', 'BC'), of('F04', 'ON'), of('F04', 'BC')], [0, 2 * each, 4 * each, 4 * each]);
+    const absent = new Map([['F06/BC/female/a/inventory', {status: 'absent'}]]);
+    assert.equal(expectedCases(select('F06'), ['a', 'b'], 'BC', absent).length, 1 + each);
+});

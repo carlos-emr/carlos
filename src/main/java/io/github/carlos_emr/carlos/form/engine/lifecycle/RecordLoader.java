@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
@@ -48,6 +49,7 @@ import org.springframework.stereotype.Service;
 /** Finds saved records together with the exact definition that shows them, and answers who may see or change them. */
 @Service
 public class RecordLoader {
+    private final FormCatalog catalog;
     private final FormAvailability availability;
     private final FormAccess access;
     private final FormHistory history;
@@ -56,8 +58,9 @@ public class RecordLoader {
     private final SecurityInfoManager security;
     private final MessageComposer messages;
 
-    public RecordLoader(FormAvailability availability, FormAccess access, FormHistory history, RecordDirectory directory, List<FormBackend> backends,
-                        SecurityInfoManager security, MessageComposer messages) {
+    public RecordLoader(FormCatalog catalog, FormAvailability availability, FormAccess access, FormHistory history, RecordDirectory directory,
+                        List<FormBackend> backends, SecurityInfoManager security, MessageComposer messages) {
+        this.catalog = catalog;
         this.availability = availability;
         this.access = access;
         this.history = history;
@@ -67,8 +70,11 @@ public class RecordLoader {
         this.messages = messages;
     }
 
-    /** @param writable the user may save a new revision of it */
-    record Loaded(FormPlan plan, StoredRecord record, boolean writable) { }
+    /**
+     * @param writable the user may save a new revision of it
+     * @param problem sentence for the clinician when this release can only be read, null otherwise
+     */
+    record Loaded(FormPlan plan, StoredRecord record, boolean writable, String problem) { }
 
     /**
      * The rights that every request on a chart needs. A refused chart locks the session as everywhere in CARLOS.
@@ -89,7 +95,7 @@ public class RecordLoader {
         FormPlan plan = usable(availability.toStart(formId), user);
         FormAccess.Chart rights = access.chart(user, demographicNo);
         if (!rights.mayList(plan.registration().access())) throw denied(user);
-        return new Loaded(plan, null, rights.mayWrite(plan.registration().access(), null));
+        return new Loaded(plan, null, rights.mayWrite(plan.registration().access(), null), null);
     }
 
     /** The newest record of this form that the user may see, empty when there is none. */
@@ -118,7 +124,22 @@ public class RecordLoader {
         if (!rights.mayRead(rule, record.author()) || described.isPresent() && !rights.mayRead(described.get().access(), record.author())) throw denied(user);
         FormPlan shown = presentation(plan, record, user);
         if (shown != plan) record = read(shown, demographicNo, summary.ref(), user);
-        return new Loaded(shown, record, rights.mayWrite(rule, record.author()));
+        String problem = onlyReadable(plan, user).orElse(null);
+        return new Loaded(shown, record, problem == null && rights.mayWrite(rule, record.author()), problem);
+    }
+
+    /**
+     * Why nothing can be saved with a release although its records can be read. It was withdrawn, or the site has two
+     * packages that claim the same records.
+     */
+    Optional<String> onlyReadable(FormPlan plan, LoggedInInfo user) {
+        return catalog.releaseProblem(plan.manifest()).map(problem -> problem.in(user.getLocale(), plan.title()).clinical());
+    }
+
+    /** @throws FormRefusal when an editor that is still open belongs to a release with which nothing can be saved */
+    void requireUsable(FormPlan plan, LoggedInInfo user, String language) throws FormRefusal {
+        Optional<String> problem = onlyReadable(plan, user);
+        if (problem.isPresent()) throw new FormRefusal(Code.UNAVAILABLE, messages.engine(language, "refusal.release") + " " + problem.get());
     }
 
     /** Checked again inside the transaction of a save, with the author of the locked record. */

@@ -81,10 +81,12 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, StorageMismatch> unverified = new HashMap<>();
     public final Map<String, Usage> usage = new HashMap<>();
     public final Map<String, Usage> releaseUsage = new HashMap<>();
+    public final Map<String, SavedRelease> savedReleases = new HashMap<>();
     public final Map<String, Long> deliveries = new HashMap<>();
     public final List<Set<String>> asked = new ArrayList<>();
     public boolean inventoryFails;
     public boolean engineFails;
+    public boolean countFails;
 
     public final List<EncounterForm> registered = new ArrayList<>();
     public final Map<Integer, List<Integer>> merged = new HashMap<>();
@@ -126,7 +128,12 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     public ChartHistory history() {
-        return new ChartHistory(this, availability(), this, access(), registry, merges, () -> province);
+        return history(availability(), this);
+    }
+
+    /** The history of a site whose records are somewhere else, for example in a database. */
+    public ChartHistory history(FormAvailability available, RecordDirectory directory) {
+        return new ChartHistory(this, available, directory, access(), registry, merges, () -> province);
     }
 
     public ChartForms chart() {
@@ -343,7 +350,13 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
 
     @Override
     public Map<String, Usage> releaseUsage() {
+        if (countFails) throw new IllegalStateException("FAKE count failure");
         return releaseUsage;
+    }
+
+    @Override
+    public Map<String, SavedRelease> savedReleases() {
+        return savedReleases;
     }
 
     @Override

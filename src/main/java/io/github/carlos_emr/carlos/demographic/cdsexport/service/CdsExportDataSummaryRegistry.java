@@ -295,6 +295,27 @@ public final class CdsExportDataSummaryRegistry {
         var rules = new LinkedHashMap<String, Rule>();
         for (String form : FORMS)
             root(rules, form, Kind.ENCOUNTER_FORM, true, new Event("formCreated", null), Map.of());
+        // Forms of the generic engine: the revisions of one record are numbered together.
+        rules.put(
+                "native_form_revision",
+                new Rule(
+                        "native_form_revision",
+                        Kind.ENCOUNTER_FORM,
+                        true,
+                        List.of(),
+                        new Event("recorded_at", null),
+                        Map.of(),
+                        "instance_id"));
+        child(
+                rules,
+                "native_form_answer",
+                Kind.ENCOUNTER_FORM,
+                null,
+                new Link(
+                        "native_form_revision",
+                        List.of("demographic_no", "revision_id"),
+                        List.of("demographic_no", "revision_id"),
+                        null));
         // Children of encounter-form revisions.
         child(
                 rules,

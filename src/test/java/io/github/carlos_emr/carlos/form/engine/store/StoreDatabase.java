@@ -36,8 +36,10 @@ import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Supplier;
+import javax.sql.DataSource;
 import org.apache.commons.dbcp2.BasicDataSource;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -48,14 +50,14 @@ import org.springframework.transaction.support.TransactionTemplate;
  * for example {@code jdbc:mariadb://127.0.0.1:3306/fake_store?user=root}. The tests add FAKE patients and relations and
  * remove them again. Never name a database with real charts.
  */
-final class StoreDatabase implements AutoCloseable {
-    static final String PROPERTY = "native.forms.store.test.url";
+public final class StoreDatabase implements AutoCloseable {
+    public static final String PROPERTY = "native.forms.store.test.url";
     /** What the packages install, the default of the server, and the strictest one. */
-    static final String PACKAGED = "";
-    static final String STRICT = "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION";
+    public static final String PACKAGED = "";
+    public static final String STRICT = "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION";
     static final String TRADITIONAL = "TRADITIONAL";
-    static final int PATIENT = 987_654_301;
-    static final int OTHER_PATIENT = 987_654_302;
+    public static final int PATIENT = 987_654_301;
+    public static final int OTHER_PATIENT = 987_654_302;
     static final String PROVIDER = "999998";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -79,7 +81,7 @@ final class StoreDatabase implements AutoCloseable {
     private final List<String> created = new ArrayList<>();
 
     /** @param mode {@code sql_mode} of every pooled connection, as the server of an installation would have it */
-    StoreDatabase(String mode) {
+    public StoreDatabase(String mode) {
         this.mode = mode;
         String url = System.getProperty(PROPERTY);
         pool.setUrl(url);
@@ -115,6 +117,36 @@ final class StoreDatabase implements AutoCloseable {
         }
     }
 
+    /** In the order in which the application asks them. */
+    public List<FormBackend> backends() {
+        return List.of(mapped, generic, continued);
+    }
+
+    public RecordDirectory directory() {
+        return directory;
+    }
+
+    public FormLedger ledger() {
+        return ledger;
+    }
+
+    public DraftStore drafts() {
+        return drafts;
+    }
+
+    public DeliveryStore deliveries() {
+        return deliveries;
+    }
+
+    public PlatformTransactionManager transactions() {
+        return manager;
+    }
+
+    /** For an operation of a test that writes in the transaction of the save. */
+    public DataSource dataSource() {
+        return pool;
+    }
+
     /** Rows of this test, also those that a stopped run has left. The engine itself never deletes a revision. */
     private void clean() {
         String patients = " IN (" + PATIENT + "," + OTHER_PATIENT + ")";
@@ -127,7 +159,7 @@ final class StoreDatabase implements AutoCloseable {
     }
 
     /** Runs statements of a script in the test resources. The tables it makes are dropped at the end. */
-    void script(String resource) {
+    public void script(String resource) {
         try (var input = getClass().getResourceAsStream(resource)) {
             String text = new String(input.readAllBytes(), StandardCharsets.UTF_8).replaceAll("(?m)^--.*$", "");
             for (String statement : text.split(";\\s*(\\r?\\n|$)")) if (!statement.isBlank()) table(statement);
@@ -137,7 +169,7 @@ final class StoreDatabase implements AutoCloseable {
     }
 
     /** @param create one CREATE TABLE statement for a FAKE relation */
-    void table(String create) {
+    public void table(String create) {
         var name = java.util.regex.Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?(formFake\\w*)").matcher(create);
         if (!name.find()) throw new IllegalArgumentException("Not a table of this test");
         sql("DROP TABLE IF EXISTS " + name.group(1));
@@ -146,7 +178,7 @@ final class StoreDatabase implements AutoCloseable {
         tables.forget();
     }
 
-    void grant(String resource) {
+    public void grant(String resource) {
         try (var input = getClass().getResourceAsStream(resource)) {
             grant(JSON.readTree(input));
         } catch (IOException failure) {
@@ -186,7 +218,7 @@ final class StoreDatabase implements AutoCloseable {
     // ---- independent SQL, outside of the classes under test and outside of their connections
 
     /** Runs a statement and returns the generated identifier or 0. */
-    int sql(String statement, Object... values) {
+    public int sql(String statement, Object... values) {
         try (var prepared = own.prepareStatement(statement, java.sql.Statement.RETURN_GENERATED_KEYS)) {
             for (int i = 0; i < values.length; i++) prepared.setObject(i + 1, values[i]);
             prepared.execute();
@@ -198,7 +230,7 @@ final class StoreDatabase implements AutoCloseable {
         }
     }
 
-    List<Map<String, String>> rows(String query, Object... values) {
+    public List<Map<String, String>> rows(String query, Object... values) {
         try (var prepared = own.prepareStatement(query)) {
             for (int i = 0; i < values.length; i++) prepared.setObject(i + 1, values[i]);
             var rows = new ArrayList<Map<String, String>>();
@@ -215,12 +247,12 @@ final class StoreDatabase implements AutoCloseable {
         }
     }
 
-    String one(String query, Object... values) {
+    public String one(String query, Object... values) {
         return rows(query, values).getFirst().values().iterator().next();
     }
 
     /** Every column of the matching rows as hexadecimal bytes: characters in the column's own set, moments also as an instant. */
-    List<Map<String, String>> bytes(String table, String condition) {
+    public List<Map<String, String>> bytes(String table, String condition) {
         var expressions = new ArrayList<String>();
         for (var column : rows("SELECT COLUMN_NAME AS name, DATA_TYPE AS type FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION", table)) {
             String name = "`" + column.get("name") + "`";
@@ -233,7 +265,7 @@ final class StoreDatabase implements AutoCloseable {
         return rows("SELECT " + String.join(", ", expressions) + " FROM `" + table + "` WHERE " + condition);
     }
 
-    Map<String, String> only(String table, String condition) {
+    public Map<String, String> only(String table, String condition) {
         var rows = bytes(table, condition);
         if (rows.size() != 1) throw new IllegalStateException(rows.size() + " rows in " + table);
         return new TreeMap<>(rows.getFirst());

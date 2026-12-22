@@ -34,9 +34,15 @@ import java.time.LocalDateTime;
  * @param latest newest record of its form in this chart
  * @param problem null when it can be opened
  * @param url address relative to the context path that opens it or explains why it cannot be opened
+ * @param manifest release that wrote it, null for a record that no release has pinned
  */
 public record HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
-                           String author, boolean latest, Boolean complete, HandlerProblem problem, String url) {
+                           String author, boolean latest, Boolean complete, HandlerProblem problem, String url, String manifest) {
+    public HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
+                        String author, boolean latest, Boolean complete, HandlerProblem problem, String url) {
+        this(ref, demographicNo, formId, label, created, edited, author, latest, complete, problem, url, null);
+    }
+
     /** Key that is the same for all records which a clinician knows as one form. */
     public String form() {
         return formId != null ? formId : problem != null && problem.formId() != null ? problem.formId() : ref.source();
