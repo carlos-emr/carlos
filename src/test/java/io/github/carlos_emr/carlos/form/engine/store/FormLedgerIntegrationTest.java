@@ -238,7 +238,13 @@ class FormLedgerIntegrationTest {
         long start = System.nanoTime();
         var chart = database.directory.chartRecords(sources, PATIENT);
         assertThat(chart).hasSameSizeAs(sources);
-        assertThat(chart.values()).allSatisfy(records -> assertThat(records.failure()).isNull());
+        // Migration 104 also enters a source whose relation only an import brings. It must not disturb the others.
+        var existing = database.rows("SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()").stream().map(row -> row.get("name")).toList();
+        assertThat(sources).allSatisfy(source -> {
+            var failure = chart.get(source.key()).failure();
+            if (existing.contains(source.relations().get("record").table())) assertThat(failure).isNull();
+            else assertThat(failure.reason()).isEqualTo(StorageMismatch.Reason.RELATION_MISSING);
+        });
         // Generous, because a loaded test machine is slow. One statement for each source would take longer.
         assertThat(TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)).isLessThan(3000);
     }

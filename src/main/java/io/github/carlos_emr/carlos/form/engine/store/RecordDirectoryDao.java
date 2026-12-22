@@ -113,6 +113,16 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     @Override
+    public boolean isWrittenByEngine(String table) {
+        return jdbc.read(() -> jdbc.sql("""
+                SELECT EXISTS (SELECT 1 FROM native_form_source WHERE write_mode = 'frozen' AND LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(:table))
+                    OR EXISTS (SELECT 1 FROM native_form_ledger WHERE native_table = :table AND origin = 'MOUNTED')
+                    OR EXISTS (SELECT 1 FROM native_form_source s JOIN native_form_ledger l ON l.native_table = JSON_VALUE(s.relations, '$.record.table')
+                                WHERE LOWER(JSON_VALUE(s.relations, '$.record.table')) = LOWER(:table) AND l.origin = 'MOUNTED')""")
+                .param("table", table).query(Boolean.class).single());
+    }
+
+    @Override
     public Map<String, SourceRecords> chartRecords(Collection<HistorySource> sources, int demographicNo) {
         var found = new LinkedHashMap<String, SourceRecords>();
         var listable = new ArrayList<Listable>();
