@@ -204,6 +204,33 @@ describe('questions and controls', () => {
         assert.notEqual(await errorOf(page, 'startTime'), null);
     });
 
+    it('has one answer behind a question and its editable mirror, whichever of them is used', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const [{items}] = data.layout.pages;
+        items.push(...['line1', 'remark', 'tail'].flatMap(item => [{kind: 'field', item}, {kind: 'mirror', item, editable: true}]));
+        const page = await openData(data, {assets: directory('kite-club')});
+        const places = item => page.locator(`#native-form .nf-page`).first().locator(`:is(input, textarea)[data-item="${item}"]`);
+        const values = item => places(item).evaluateAll(all => all.map(input => input.type === 'checkbox' ? input.checked : input.value));
+        for (const item of ['line1', 'remark']) {
+            const count = await places(item).count();
+            assert.ok(count >= 2, item);
+            for (let index = 0; index < count; index++) {
+                await places(item).nth(index).fill('FAKE ' + index);
+                assert.deepEqual(await values(item), Array(count).fill('FAKE ' + index), item);
+            }
+        }
+        const count = await places('tail').count();
+        for (const [index, isTicked] of [[count - 1, true], [0, false], [count - 1, true]]) {
+            await places('tail').nth(index).setChecked(isTicked);
+            assert.deepEqual(await values('tail'), Array(count).fill(isTicked));
+        }
+        await button(page, 'Save').click();
+        await saved(page);
+        const [{set}] = backend.bodies('nativeSave');
+        const last = async item => 'FAKE ' + (await places(item).count() - 1);
+        assert.deepEqual([set.line1, set.remark, set.tail], [await last('line1'), await last('remark'), true]);
+    });
+
     it('gives back what a condition cleared, also what was typed and is no answer yet', async () => {
         const data = pageData(directory('river-walk'), {answers: {values: {wet: ['VALUE', 'true'], guide: ['VALUE', 'FAKE A']}, rows: {}}});
         data.behaviour.dependencies = [{items: ['guide', 'hours', 'startTime'], when: {item: 'wet'}, effect: 'enable', otherwise: 'clear'}];
@@ -219,6 +246,18 @@ describe('questions and controls', () => {
         await eventually(async () => assert.deepEqual(await values(), ['FAKE typed', '1.5', '99:99']));
         assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), 'true', 'it is still no time');
         assert.equal(await page.locator('.nf-error').count(), 1);
+    });
+
+    it('keeps the line breaks of a stored answer to a question of one line', async () => {
+        const stored = 'FAKE A\rB\nC\r\nD';
+        const page = await openWalk({answers: {values: {guide: ['VALUE', stored]}, rows: {}}});
+        const box = field(page, 'guide');
+        assert.deepEqual(await box.evaluate(input => [input.tagName, input.value]), ['TEXTAREA', 'FAKE A\nB\nC\nD']);
+        await box.press('Control+End');
+        await box.press('x');
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        await box.press('Backspace');
+        await eventually(async () => assert.equal(await state(page).textContent(), ''));
     });
 
     it('follows conditions, choices, mirrored answers and copies', async () => {
@@ -730,6 +769,40 @@ describe('commands of a package', () => {
         await save('FAKE four');
         assert.equal(await page.locator('.nf-notice').count(), 0);
         await page.close();
+    });
+
+    it('has the chart window refresh its lists after a save, and of the saves in time after the first one', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        const calls = () => page.evaluate(() => window.calls);
+        await page.evaluate(() => {
+            window.calls = [];
+            window.refreshEncounterForms = (own, patient, onFailure) => {
+                window.calls.push([own === window, patient]);
+                window.failLater = onFailure;
+                return window.outcome;
+            };
+        });
+        const outdated = page.locator('[data-notice=chart-window]');
+        await fill(page, {line1: 'FAKE one'});
+        await saved(page);
+        assert.deepEqual(await calls(), [[true, '1']], 'the first save made the record');
+        await fill(page, {line1: 'FAKE two'});
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2), 5000);
+        await saved(page);
+        assert.equal((await calls()).length, 1, 'not every few seconds');
+        await fill(page, {line1: 'FAKE three'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal((await calls()).length, 2));
+        assert.equal(await outdated.count(), 0);
+        await page.evaluate(() => window.failLater());
+        await outdated.waitFor();
+        await outdated.getByRole('button').click();
+        await page.evaluate(() => { window.outcome = false; });
+        await fill(page, {line1: 'FAKE four'});
+        await button(page, 'Save').click();
+        await outdated.waitFor();
     });
 
     it('tells a page of another site nothing about the form, and leaves it no way back to it', async () => {
