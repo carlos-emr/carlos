@@ -1796,7 +1796,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 5,
+        "CdsExportDataSummaryMariaDbIntegrationTest": 7,
         "BcarAdapterTest": 16,
         "RourkeStorageIntegrationTest": 4,
         "NativeRowPackageIntegrationTest": 1,
@@ -1972,6 +1972,10 @@
               "container": ""
             },
             {
+              "name": "shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee",
+              "container": ""
+            },
+            {
               "name": "shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation",
               "container": ""
             },
@@ -2001,6 +2005,18 @@
             },
             {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed",
               "container": ""
             },
             {
@@ -4917,6 +4933,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldCaptureOnlyNativeVaccineFields_afterAnOscarStableImport",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldServeEachTableItsOwnStructure_fromOneCompleteReadPerTransaction",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -5032,6 +5053,14 @@
             },
             {
               "name": "shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision",
+              "container": ""
+            },
+            {
+              "name": "shouldExportAContinuedVisitAsOneHistory_withoutTheOtherChart",
+              "container": ""
+            },
+            {
+              "name": "shouldReadEveryAnswerOnce_whenAPageEndsOutsideARepeatedGroup",
               "container": ""
             }
           ]
@@ -5719,6 +5748,14 @@
             },
             {
               "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
+              "container": ""
+            },
+            {
+              "name": "shouldConvertLowercaseMyIsamContactTable_andSkipViewsWhenApplyingMigration",
+              "container": ""
+            },
+            {
+              "name": "shouldWidenAdoptedProgramFax_whenApplyingAdoptedColumnsMigration",
               "container": ""
             }
           ]
@@ -9428,7 +9465,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7,
@@ -9478,8 +9515,8 @@
         "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 50,
-        "BcBillingDaoTransactionIntegrationTest": 4,
+        "BcBillingNativeMariaDbIntegrationTest": 54,
+        "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
         "ConsultationArchiveDaoIntegrationTest": 1,
@@ -9520,7 +9557,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7
@@ -12929,9 +12966,9 @@
         "CdsExportRetainedMergedChartRecordsUnitTest": 2,
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
         "CdsExportChartAdoptionUnitTest": 10,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 5
+        "CdsExportDataSummaryMariaDbIntegrationTest": 7
       },
-      "minimumCases": 2362,
+      "minimumCases": 2364,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {

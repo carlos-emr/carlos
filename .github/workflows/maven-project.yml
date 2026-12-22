@@ -26,7 +26,7 @@
 # Key Jobs:
 # - build:
 #   - Pulls or builds the dev container
-#   - Packages the WAR and compiles the Edit Appointment JSP from its exploded contents
+#   - Verifies the dependency lock and builds the packaged and exploded WAR
 #   - The only job that SAVES the Maven dependency cache (the others restore)
 #
 # - tests-h2 (parallel, does not wait for build or report-fonts):
@@ -113,14 +113,16 @@ jobs:
           maven-cache: save
 
       - name: Build project (no tests)
-        # This job has no demo database. The developer installer also converts demo
-        # phone numbers and starts Tomcat, neither of which is needed to check the WAR.
+        # The build container has no demo database. Leave the developer-only
+        # phone conversion and Tomcat deployment to make install.
         run: |
-          docker exec carlos-tomcat-dev bash -euc '
+          docker exec carlos-tomcat-dev bash -ec '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
             if [ -f src/test/resources/over_ride_config.properties.template ] && [ ! -f src/test/resources/over_ride_config.properties ]; then
               cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
             fi
-            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -T 1C -DskipTests clean package war:exploded
+            mvn -B -ntp se.vandmo:dependency-lock-maven-plugin:check
+            mvn -B -ntp clean -DskipTests=true -T 1C package war:exploded
           '
 
       - name: Verify native XML objects and unchanged published clients
@@ -178,8 +180,7 @@ jobs:
     # `tests` check name.
     name: H2 unit and integration tests
     runs-on: ubuntu-24.04
-    # Includes the full H2 suite plus synthetic billing, permission, compatibility
-    # and time-zone retakes.
+    # Includes the full H2 suite plus permission, compatibility and time-zone retakes.
     timeout-minutes: 60
     permissions:
       contents: read

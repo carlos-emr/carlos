@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/ConsultationManagerImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 442,
+    "executableLines": 456,
     "lines": 93.1,
     "instructions": 97.22222222222223,
     "branches": 100.0,
-    "sourceBlob": "af2291286fb69b88898c3505ea699ffa4ce6cd13"
+    "sourceBlob": "1d246c794443139d1eb2cc0887c86050a05a8147"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -171,7 +171,10 @@ public class MsgMessageData {
             List<OscarCommLocations> oscarCommLocations = oscarCommLocationsDao.findByCurrent1(1);
             Integer oscarCommLocationsID = null;
 
-            if (oscarCommLocations != null) {
+            // A query returns an empty list, never null. With no location marked current, every send
+            // failed with an IndexOutOfBoundsException. This returns 0, as documented and as
+            // MessengerGroupManager.getCurrentLocationId does.
+            if (oscarCommLocations != null && !oscarCommLocations.isEmpty()) {
                 oscarCommLocationsID = oscarCommLocations.get(0).getId();
             }
 
@@ -443,7 +446,12 @@ public class MsgMessageData {
         for (String providerId : providerArray) {
             contactIdentifier = new ContactIdentifier(providerId);
             MsgProviderData msgProviderData = messengerGroupManager.getMemberData(loggedInInfo, contactIdentifier);
-            providerArrayList.add(msgProviderData);
+            // A deactivated or unknown provider has no member data and cannot receive the message.
+            // Leaving the null in the list made every send that named one (a group that still lists
+            // a departed colleague, a lab recall delegate) fail with HTTP 500 (#6934, BUG-D14-07).
+            if (msgProviderData != null) {
+                providerArrayList.add(msgProviderData);
+            }
         }
 
         return providerArrayList;

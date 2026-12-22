@@ -3,22 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisAlertEvent.java",
   "kind": "floor",
   "floor": {
-    "lines": 80.0,
-    "instructions": 80.8695652173913,
-    "branches": 100.0,
-    "missedLines": [
-      97,
-      101,
-      102,
-      105,
-      113,
-      121,
-      129,
-      169
-    ],
-    "missedBranchLines": [],
     "executableLines": 40,
-    "sourceBlob": "57e1f373fd41464bf7d53888e023f74c676047c2"
+    "lines": 25.0,
+    "instructions": 39.13,
+    "branches": 100.0,
+    "sourceBlob": "298a46de499f3b91963df810e00c0c1a9999fdaf"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

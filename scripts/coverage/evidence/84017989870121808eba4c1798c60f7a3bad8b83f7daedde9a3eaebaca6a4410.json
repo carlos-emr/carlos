@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "be98593dc0e48a4e4c379d2f1c05e4f5f3da7890",
+  "comparisonSha256": "c15685bf113a4a68ef5553f8aab950c8aab9032d66041a9a64a4987256625693",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "3295f5f2825fee26fc3a9b7d7403d7f49a4a988c",
+  "baselineSourceTree": "be98593dc0e48a4e4c379d2f1c05e4f5f3da7890",
+  "baselineReportSha256": "28c96fc9518e3674db496f7dc41eba43beeb91a9b087eae95e9cb4b64947404b",
+  "baselineLane": "Local JaCoCo run of this branch at 3295f5f282 (OpenJDK 25.0.5.1, Maven 3.9.11 offline, JaCoCo 0.8.16): mvn test jacoco:report -Dtest='io.github.carlos_emr.carlos.sec.SessionEndedDuringRequestUnitTest,io.github.carlos_emr.carlos.web.ErrorPageHttpStatusRegressionTest,io.github.carlos_emr.carlos.provider.ScheduleSessionEndedRegressionTest,io.github.carlos_emr.carlos.provider.SchedulePageStatusUpdateRegressionTest,io.github.carlos_emr.carlos.sec.UnauthenticatedRejectionResolverUnitTest,io.github.carlos_emr.carlos.utility.ErrorPageLoggerUnitTest,io.github.carlos_emr.carlos.utility.RefusalNoticeUnitTest,io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachmentRefusalIntegrationTest,io.github.carlos_emr.carlos.web.JspOutputEncodingPolicyUnitTest' -Dtest.forkCount=1 -Dsurefire.failIfNoSpecifiedTests=false, the same nine classes as the lane that set this floor; 93 tests run, 0 failures, 0 errors, 0 skipped. The run's working tree held this commit's src/ tree exactly. Re-measures SessionEndedDuringRequest.java, whose only change is the NOSONAR java:S2254 reason on the session-presence check (SonarCloud quality gate): all 26 executable lines, every instruction and every branch executed. No zero-floor waiver is added.",
+  "baselineTestCounts": {
+    "tests": 93,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "1eab88346f34f34c80da2159e3196c240a4a5001b35555b8f73e973da1fa01ed",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "3295f5f2825fee26fc3a9b7d7403d7f49a4a988c",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/sec/SessionEndedDuringRequest.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1d9161682caff4599c797e61b71d3d171607f9c6"
+    }
+  }
+}

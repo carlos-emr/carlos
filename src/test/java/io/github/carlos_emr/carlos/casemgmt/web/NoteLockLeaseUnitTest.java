@@ -163,7 +163,7 @@ class NoteLockLeaseUnitTest {
             assertThat(answer.isLockedBySameUser()).isFalse();
             assertThat(answer.getProviderNo()).isEqualTo(OTHER);
             assertThat(answer.getSessionId()).isEqualTo("their-session");
-            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
             verify(dao, never()).persist(any());
         }
 
@@ -175,7 +175,7 @@ class NoteLockLeaseUnitTest {
         void shouldHandOnAnotherProvidersLock_whenNobodyRenewsIt(Long renewedMillisAgo) {
             CasemgmtNoteLock abandoned = lock(5, 42, OTHER, "their-session", renewedMillisAgo);
             when(dao.findByNoteDemo(7, 42L)).thenReturn(abandoned);
-            when(dao.claimIdle(5L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
+            when(dao.claimIdle(5L, 42L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
 
             CasemgmtNoteLock answer = acquire(42);
 
@@ -198,7 +198,7 @@ class NoteLockLeaseUnitTest {
 
             assertThat(answer.isLocked()).isTrue();
             assertThat(answer.isLockedBySameUser()).isFalse();
-            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
         }
 
         @Test
@@ -214,7 +214,7 @@ class NoteLockLeaseUnitTest {
             assertThat(answer.isLocked()).isFalse();
             // The lock stays with the other window until the provider chooses to continue here.
             assertThat(answer.getSessionId()).isEqualTo("my-other-session");
-            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
             verify(dao, never()).renewForSession(any(), any(), any(), any());
         }
 
@@ -223,7 +223,7 @@ class NoteLockLeaseUnitTest {
         void shouldMoveTheLockHereWithoutAsking_whenTheSameProvidersOtherWindowIsGone() {
             CasemgmtNoteLock leftBehind = lock(5, 42, ME, "my-closed-session", 3_600_000L);
             when(dao.findByNoteDemo(7, 42L)).thenReturn(leftBehind);
-            when(dao.claimIdle(5L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
+            when(dao.claimIdle(5L, 42L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
 
             CasemgmtNoteLock answer = acquire(42);
 
@@ -245,7 +245,7 @@ class NoteLockLeaseUnitTest {
             assertThat(answer.isLockedBySameUser()).isTrue();
             assertThat(answer.getLockAcquired()).isEqualTo(new Date(NOW));
             // However long it sat, its holder is never made to claim it back.
-            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
             verify(dao, never()).persist(any());
         }
 
@@ -255,7 +255,7 @@ class NoteLockLeaseUnitTest {
             CasemgmtNoteLock idle = lock(5, 42, OTHER, "their-session", 400_000L);
             CasemgmtNoteLock renewed = lock(5, 42, OTHER, "their-session", 0L);
             when(dao.findByNoteDemo(7, 42L)).thenReturn(idle, renewed);
-            when(dao.claimIdle(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+            when(dao.claimIdle(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
 
             CasemgmtNoteLock answer = acquire(42);
 
@@ -269,7 +269,7 @@ class NoteLockLeaseUnitTest {
         @DisplayName("should take a fresh lock when the holder releases at the moment of the claim")
         void shouldTakeAFreshLock_whenTheHolderReleasesAtTheMomentOfTheClaim() {
             when(dao.findByNoteDemo(7, 42L)).thenReturn(lock(5, 42, OTHER, "their-session", 400_000L), (CasemgmtNoteLock) null);
-            when(dao.claimIdle(any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
+            when(dao.claimIdle(any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(0);
 
             CasemgmtNoteLock answer = acquire(42);
 
@@ -329,7 +329,7 @@ class NoteLockLeaseUnitTest {
             assertThat(answer).isSameAs(open);
             assertThat(answer.isLockedBySameUser()).isTrue();
             assertThat(answer.getSessionId()).isEqualTo("my-other-session");
-            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
             verify(dao, never()).persist(any());
         }
 
@@ -345,7 +345,7 @@ class NoteLockLeaseUnitTest {
             assertThat(answer).isSameAs(first);
             assertThat(answer.isLockedBySameUser()).isTrue();
             assertThat(answer.getSessionId()).isEqualTo("my-second-window");
-            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any());
+            verify(dao, never()).claimIdle(any(), any(), any(), any(), any(), any(), any(), any());
             verify(dao, never()).persist(any());
         }
 
@@ -355,7 +355,7 @@ class NoteLockLeaseUnitTest {
             CasemgmtNoteLock oldest = lock(3, 0, ME, "my-closed-session", 3_600_000L);
             CasemgmtNoteLock undated = lock(4, 0, ME, "an-imported-session", null);
             when(dao.findNewNoteLocks(7, ME)).thenReturn(List.of(oldest, undated));
-            when(dao.claimIdle(3L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
+            when(dao.claimIdle(3L, 0L, new Date(NOW - TIMEOUT), new Date(NOW + TIMEOUT), ME, IP, MY_SESSION, new Date(NOW))).thenReturn(1);
 
             CasemgmtNoteLock answer = acquire(0);
 

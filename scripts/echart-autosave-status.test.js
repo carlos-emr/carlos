@@ -82,6 +82,8 @@ function modern() {
   };
   vm.createContext(context);
   // The note lock settling helpers that the save paths wait on (whenNoteLockSettled, noteLockIsSettling).
+  vm.runInContext(modernSource.slice(modernSource.indexOf('    function advanceDraftEditor('),
+    modernSource.indexOf('    function finishChangeToView(')), context);
   vm.runInContext(modernSource.slice(modernSource.indexOf('    var NOTE_LOCK_SETTLING_MAX_MS'), modernSource.indexOf("    // Whether this window's editor is open on note element")), context);
   // Checking the lock again after a late release asks the server; here that check ends at once.
   context.retakeNoteLockAfterLateRelease = (nId, done) => done();
@@ -617,7 +619,7 @@ function legacy() {
   }
   const context = {
     document: { getElementById: id => id === 'legacyAutosaveStatus' ? status : editor,
-      forms: { caseManagementEntryForm: { elements: { encounterDraftId: {value: ''} } } } },
+      forms: { caseManagementEntryForm: { elements: { encounterDraftId: {value: ''}, encounterDraftEditor: {value: 'editor'} } } } },
     XMLHttpRequest: FakeXhr, clearTimeout: id => activeTimers.delete(id),
     setTimeout: fn => { timers.push(fn); activeTimers.set(timers.length, fn); return timers.length; },
     URL, window: { XMLHttpRequest: FakeXhr, location: { href: 'https://clinic.example/carlos/CaseManagementEntry' },
@@ -638,9 +640,10 @@ for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]
     test(`${name} autosave posts the ${opened ? 'opened' : 'empty'} draft identity and follows the replacement`, () => {
       const h = harness();
       const form = h.context.document.forms.caseManagementEntryForm;
-      form.elements = {encounterDraftId: {value: opened}};
+      form.elements = {encounterDraftId: {value: opened}, encounterDraftEditor: {value: 'editor.1'}};
       const requests = h.nativeRequests ?? h.requests;
       h.context.autoSave();
+      assert.equal(new URLSearchParams(requests[0].body).get('encounterDraftEditor'), 'editor.1');
       assert.deepEqual(new URLSearchParams(requests[0].body).getAll('encounterDraftId'), [opened]);
       if (h.nativeRequests) {
         requests[0].responseHeaders = {'x-carlos-encounter-draft-id': '42'};
@@ -650,6 +653,7 @@ for (const [name, harness] of [['modern', modernNativeAjax], ['legacy', legacy]]
       }
       h.editor.value += ' extra text &encounterDraftId=99';
       h.context.autoSave();
+      assert.equal(new URLSearchParams(requests[1].body).get('encounterDraftEditor'), 'editor.1');
       assert.deepEqual(new URLSearchParams(requests[1].body).getAll('encounterDraftId'), ['42']);
     });
   }

@@ -35,7 +35,12 @@ def region(table, row):
     c = (row.get("country") if table == "billingreferral" else (row.get("address") or "").rsplit(",", 1)[-1]) or ""
     return r.COUNTRY_NAMES.get(c.strip().lower())
 
-sql = "".join(open(f, encoding="utf-8", errors="replace").read() for f in FILES)
+parts = []
+for filename in FILES:
+    with open(filename, encoding="utf-8", errors="replace") as source:
+        parts.append(source.read())
+sql = "".join(parts)
+del parts
 values = []
 for table, cols in FIELDS.items():
     for row in L.statements(sql, table):

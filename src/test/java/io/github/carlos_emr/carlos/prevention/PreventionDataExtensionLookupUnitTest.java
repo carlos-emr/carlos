@@ -62,6 +62,21 @@ class PreventionDataExtensionLookupUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveTheReason_whenAStoredTestResultIsNull() {
+        var screening = injection(41);
+        screening.setPreventionType("PAP");
+        when(preventionDao.find(Integer.valueOf(41))).thenReturn(screening);
+        when(extensionDao.findByPreventionId(41)).thenReturn(
+                List.of(field(41, "result", null), field(41, "reason", "pending")));
+        try (MockedStatic<ProviderData> providers = mockStatic(ProviderData.class)) {
+            var row = PreventionData.getPreventionById("41");
+            assertThat(row).containsEntry("reason", "pending").doesNotContainKey("result");
+            assertThat(row.get("summary")).asString().contains("Result: ", "Reason: pending")
+                    .doesNotContain("Result: null");
+        }
+    }
+
+    @Test
     void shouldReturnLegacyFields_whenThePreventionHasNoDemographicAssociation() {
         var prevention = injection(41);
         prevention.setDemographicId(null);

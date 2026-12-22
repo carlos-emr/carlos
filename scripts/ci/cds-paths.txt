@@ -52,6 +52,9 @@ src/*/java/*/log/LogConst.java
 src/*/java/*/managers/DigitalSignatureManager*.java
 src/*/java/*/managers/SecurityInfoManager*.java
 src/*/java/*/prescript/util/RxDrugRef.java
+src/*/java/*/prevention/PreventionCatalogue*.java
+src/*/java/*/prevention/PreventionTypeAliases*.java
+src/main/resources/oscar/prevention/PreventionItems.xml
 src/*/java/*/util/StringUtils.java
 src/*/java/*/util/UtilDateUtilities.java
 src/*/java/*/utility/*

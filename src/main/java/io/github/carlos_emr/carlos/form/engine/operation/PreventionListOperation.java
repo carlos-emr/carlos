@@ -102,7 +102,7 @@ class PreventionListOperation extends ClinicalOperation {
         var one = found.prevention();
         var provider = Row.blankToNull(one.getProviderNo());
         var status = status(one, item);
-        var row = new Row().text("id", one.getId().toString()).text("type", found.type()).text("name", item == null ? null : item.get("desc"))
+        var row = new Row().text("id", one.getId().toString()).text("type", found.type()).text("name", PreventionCatalogue.name(item))
                 .text("category", PreventionCatalogue.category(item)).put("date", found.date().day()).text("dateText", found.date().text())
                 .text("status", status).text("statusText", UNKNOWN.equals(status) ? one.getRefusedStoredValue() : null).text("providerNumber", provider)
                 .text("provider", OTHER_PROVIDER.equals(provider) ? found.extensions().get("providerName") : provider == null ? null : names.get(provider))

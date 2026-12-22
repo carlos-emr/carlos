@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "ad478eb0a5ee6709855ca6d02a1b283b022918ab8d7651abec59efa7625da085",
+ "migration_sha256": "0c6b11d826ee52c1c67e455db645027ff87a8a66ebd00f17d94322be81943008",
  "province": "bc",
  "schema": {
   "checks": [
@@ -316,8 +316,8 @@
     "AppointmentSearch",
     "active",
     "tinyint(1)",
-    "YES",
-    "NULL",
+    "NO",
+    "1",
     "",
     null,
     null,
@@ -359,6 +359,30 @@
     null,
     null,
     1
+   ],
+   [
+    "AppointmentSearch",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    11
+   ],
+   [
+    "AppointmentSearch",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    "'system'",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    10
    ],
    [
     "AppointmentSearch",
@@ -10815,12 +10839,12 @@
    [
     "billing_preferences",
     "providerNo",
-    "int(10) unsigned",
+    "varchar(6)",
     "NO",
-    "0",
+    "''",
     "",
-    null,
-    null,
+    "utf8mb4",
+    "utf8mb4_general_ci",
     null,
     3
    ],
@@ -174615,12 +174639,12 @@
    [
     "program_functional_user",
     "provider_no",
-    "bigint(20)",
+    "varchar(6)",
     "YES",
     "NULL",
     "",
-    null,
-    null,
+    "utf8mb4",
+    "utf8mb4_general_ci",
     null,
     4
    ],
@@ -183411,12 +183435,12 @@
    [
     "wcb",
     "provider_no",
-    "int(10) unsigned",
+    "varchar(6)",
     "NO",
-    "0",
+    "''",
     "",
-    null,
-    null,
+    "utf8mb4",
+    "utf8mb4_general_ci",
     null,
     4
    ],

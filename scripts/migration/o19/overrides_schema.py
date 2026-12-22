@@ -45,9 +45,28 @@ ran those updates they surface through preflight's unknown-table flow (B2,
 archive-by-default).
 """
 
-# Format 8 copies Personal Invoice and BC-AR histories on either province.
-# Do not resume an earlier partial copy that could have archived these rows.
-SCHEMA_MAP_VERSION = "o19map-12"
+# Format 8 copies the native form histories (Rourke 2017 with its answers,
+# BC-AR 2020 and the Personal Invoice) verbatim on either province, and the
+# tables below that OSCAR's stable branch added go to live tables. An earlier
+# import may already have archived some of these rows: do not resume one.
+SCHEMA_MAP_VERSION = "o19map-13"
+
+# Additional source tables from upstream stable (#7152). These have empty
+# live targets and are optional on older dumps. Keep SystemPreferences on
+# the review/archive path: Flyway seeds it and the roles step updates the
+# four clinic settings from the imported Facility rows.
+STABLE_SOURCE_COMMIT = "b425be066fa17f7dff0a4e0ee58e41bf89b83d81"
+STABLE_COPY_TABLES = {
+    "common": {
+        "AppointmentSearch", "CVCImmunization", "CVCMapping", "CVCMedication",
+        "CVCMedicationGTIN", "CVCMedicationLotNumber", "DHIRSubmissionLog",
+        "DocumentExtraReviewer", "EFormDocs", "ISO36612", "PreventionReport",
+        "consultationRequestExtArchive", "consultationRequestsArchive",
+        "erefer_attachment", "erefer_attachment_data", "formRourke2017",
+        "form_boolean_value", "rbt_groups",
+    },
+    "bc": {"formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"},
+}
 
 # Every colliding member receives a new name: an old shared file cannot be
 # assigned to a particular submission from its basename alone. CLI 1.3.2
@@ -363,6 +382,7 @@ FK_REMAP = {
     "criteria_type_option": {"CRITERIA_TYPE_ID": "criteria_type"},
     "criteria": {"CRITERIA_TYPE_ID": "criteria_type"},
     "consultationRequests": {"serviceId": "consultationServices"},
+    "consultationRequestsArchive": {"serviceId": "consultationServices"},
     "serviceSpecialists": {"serviceId": "consultationServices"},
     "tickler": {"category_id": "tickler_category"},
     # measurementType.validation is a varchar holding validations.id
@@ -373,6 +393,8 @@ FK_REMAP = {
 
 # Preserve established OAuth 1.0a grants across a clinic migration. Browser/security
 # sessions and unfinished authorization handshakes still stay in the archive.
+# form_boolean_value is not here since format 8: the pinned carlos-ctl copies
+# it verbatim and first checks that every answer has its Rourke 2017 parent.
 ARCHIVE_SHARED = {"SecurityToken", "ServiceRequestToken"}
 
 # Copied verbatim, including access-token secrets. The existing carry-credentials
@@ -389,6 +411,61 @@ SOURCE_OPTIONAL_COLUMNS = {
     # carry it; NULL and each known enum value must arrive unchanged.
     "DigitalSignature": {"ModuleType"},
 }
+
+# --- adaptive column mapping --------------------------------------------------
+#
+# The map above is built from ONE OSCAR 19 commit. A clinic on another line
+# (OSCAR 15, upstream's `stable` branch, a briefly Open-O-supported site) can
+# carry a column the commit lacks but CARLOS has under the same name:
+# preventions.snomedId, provider.practitionerNoType, view.providerNo. The
+# generator lists, per table, every CARLOS column the map does not fill, and
+# rules each one `adaptive` (the CLI copies a same-named source column into it
+# when the dump has one whose type fills CARLOS's unchanged) or `held` (a
+# same-named source column keeps today's treatment -- kept as
+# import_archived_<column> -- until a ruling is written for it). The rule is
+# generic; the three names below are its only curated inputs.
+
+# Tables that decide who can sign in, how, and with which rights. A CARLOS
+# column on one of them is never filled by the adaptive rule, however plain
+# it looks: carrying sign-in material across needs the same explicit ruling
+# as the credentials themselves (CREDENTIAL_TABLES are held too, by the
+# generator). The ONE ID columns on `security` are the live case.
+ADAPTIVE_LOGIN_TABLES = {
+    "security": "sign-in credentials and second factors",
+    "SecurityArchive": "earlier sign-in credentials",
+    "secUserRole": "who holds which role",
+    "secRole": "the roles that grant rights",
+}
+
+# Columns that hold ids of the source installation's own list entries under
+# names the FK convention cannot see: no `gender` or `pronoun` table exists
+# for `genderId` / `pronounId` to name. Open-O added both beside the free-text
+# `gender` / `pronoun` (update-2024-01-09.sql). CARLOS has no table for either
+# list and resolves neither id (CdsDemographicCarriedValuesResolver keeps them
+# source only on a CDS import), so a copied id would name nothing CARLOS
+# knows, while REST and the CDS export hand it out as the patient's. The text
+# columns carry their own meaning and stay adaptive. {table: {column:
+# reason}}; the generator refuses an entry that is not an unfilled CARLOS
+# column of a copy-class table, so a stale one cannot linger.
+_SOURCE_LIST_ID = ("an id in the source installation's own {0} list, which "
+                   "CARLOS has no table for")
+ADAPTIVE_HELD_COLUMNS = {
+    table: {"genderId": _SOURCE_LIST_ID.format("gender"),
+            "pronounId": _SOURCE_LIST_ID.format("pronoun")}
+    for table in ("demographic", "demographicArchive")
+}
+
+# The first dated patch CARLOS wrote itself. The frozen legacy set
+# (database/mysql/updates) holds OSCAR's dated patches, then Open-O's, then --
+# from this date -- CARLOS's own module removals and cleanups from before
+# Flyway. Those describe CARLOS, not any database a clinic runs: their DROPs
+# would make the OSCAR tables they remove look unreliable to the source
+# fingerprint, and a column they add has no OSCAR origin to cite. Dated
+# patches from this day on are left out of both. Every file in the set entered
+# this repository in one commit, so git cannot draw the line; the names can:
+# up to 2025-05-27 they are Open-O's bare dates, from 2025-08-13 CARLOS's
+# descriptive `update-2025-08-13-survey-deprecation.sql` style.
+CARLOS_LEGACY_PATCHES_FROM = "2025-08-13"
 
 # The claim header P7 aggregates by fiscal year, per province. It is the
 # money check -- the one verification an operator's accountant will ask
@@ -749,7 +826,7 @@ B3_COLUMNS = {
 #
 # RENAMES is target -> source, the direction `source_expr` reads.
 #
-# Empty, and audited rather than assumed. `check-entity-names.py` compares
+# The baseline has no renames. `check-entity-names.py` compares
 # the JPA @Column mappings in both trees -- the code's own statement of
 # which field is which column, which catches a rename even where the DDL
 # comparison cannot (both sides holding a column of the matching name).
@@ -763,7 +840,9 @@ B3_COLUMNS = {
 # invisible to the comparison, and neither @JoinColumn nor the O19
 # .hbm.xml mappings are read. "No mismatches" is a statement about what
 # was compared. Re-run it when curating this file.
-RENAMES = {}
+# Reserve the lab source placeholder as a second use of document_no. A fork's
+# EFormDocs.lab_type remains an unmapped source column for archival.
+RENAMES = {"EFormDocs": {"lab_type": "document_no"}}
 
 # Ruled coincidental: (table, o19_column) -> (why, the CARLOS columns the
 # ruling covers). Keyed by the individual column rather than the table so
@@ -928,6 +1007,7 @@ CHARSET_SCAN = {
     "tickler": ["message"],
     "messagetbl": ["thesubject", "themessage"],
     "consultationRequests": ["reason", "clinicalInfo"],
+    "consultationRequestsArchive": ["reason", "clinicalInfo"],
     "demographiccust": ["content"],
 }
 
@@ -964,7 +1044,38 @@ CARLOSDOC_SEED_DELETES = [
 # CARLOS-added NOT NULL columns without defaults: the value the import
 # synthesizes for them (SQL over the staging row alias `s`). The ETL
 # pre-check aborts naming any such column that lacks an entry here.
+# The CLI keeps these original values in import_archived_<column> as well
+# as writing the curated expression. A native form history takes neither
+# (generate_manifests.NATIVE_FORM_TABLES): its columns are copied verbatim.
+PRESERVE_EXPRESSION_INPUTS = {
+    "erefer_attachment": {"archived"},
+    "DHIRSubmissionLog": {"status"},
+}
+
 VALUE_EXPRS = {
+    # Never deliver a source referral's documents with a new Ocean referral.
+    "erefer_attachment": {"archived": "1"},
+    # OSCAR persisted Error + bundleId after HTTP 201, then recorded the
+    # client request and Submitted in a separate write. An interruption
+    # between writes needs the existing pending hold before any retry.
+    # Normalize both blocking states for the claim and startup checks.
+    # The archive keeps the exact source spelling, including padding.
+    "DHIRSubmissionLog": {
+        # MariaDB TRIM removes spaces only. Strip edge whitespace from the
+        # status and require actual non-whitespace content in each identifier.
+        "status": "CASE LOWER(REGEXP_REPLACE(s.`status`, '^[[:space:]]+|[[:space:]]+$', '')) "
+                  "WHEN 'submitted' THEN 'Submitted' "
+                  "WHEN 'pending' THEN 'pending' "
+                  "WHEN 'error' THEN IF(s.`bundleId` REGEXP '[^[:space:]]' "
+                  "AND COALESCE(s.`clientRequestId`, '') NOT REGEXP '[^[:space:]]', "
+                  "'pending', s.`status`) ELSE s.`status` END",
+    },
+    # Preserve the bare OSCAR reference as explicitly unresolved. The
+    # existing attachment API treats a legacy CARLOS NULL as eligible for
+    # lookup by current patient route, which cannot prove the original lab.
+    "EFormDocs": {
+        "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN 'UNRESOLVED' END",
+    },
     # Every imported patient belongs to CARLOS (program index zero).
     # Historical program references in notes and admissions are separate.
     "demographic": {"program_id": "0"},

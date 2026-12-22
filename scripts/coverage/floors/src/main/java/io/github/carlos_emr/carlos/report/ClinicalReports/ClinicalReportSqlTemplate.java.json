@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlTemplate.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 113,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 96.67,
+    "sourceBlob": "1c1f150811b76663e59911e02c008b0324303e8f"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

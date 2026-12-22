@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/ConsultationRequestExtKey.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 100.0,
-    "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "78be93e7e385907af127508df5a1ad5faeb6e496"
+    "executableLines": 16,
+    "lines": 93.75,
+    "instructions": 97.5,
+    "branches": 75.0,
+    "sourceBlob": "ca32d08d97a38a71434722a2920b59a7e82dd25d"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

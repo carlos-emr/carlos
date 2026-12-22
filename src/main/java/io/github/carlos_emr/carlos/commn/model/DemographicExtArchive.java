@@ -28,8 +28,10 @@
 package io.github.carlos_emr.carlos.commn.model;
 
 import java.io.Serializable;
+import io.github.carlos_emr.carlos.commn.model.converter.LegacyCharZeroOneBooleanConverter;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -58,7 +60,9 @@ public class DemographicExtArchive extends AbstractModel<Integer> implements Ser
     @Column(name = "date_time")
     @Temporal(TemporalType.TIMESTAMP)
     private java.util.Date dateCreated;
-    private boolean hidden;
+    @Column(name = "hidden", length = 1)
+    @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
+    private Boolean hidden = Boolean.FALSE;
 
     // constructors
     public DemographicExtArchive() {
@@ -170,7 +174,7 @@ public class DemographicExtArchive extends AbstractModel<Integer> implements Ser
      * Return the value associated with the column: hidden
      */
     public boolean isHidden() {
-        return hidden;
+        return Boolean.TRUE.equals(hidden);
     }
 
     /**

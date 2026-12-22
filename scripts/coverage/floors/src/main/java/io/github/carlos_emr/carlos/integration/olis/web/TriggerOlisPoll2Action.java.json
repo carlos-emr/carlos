@@ -3,20 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/TriggerOlisPoll2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.0,
-    "instructions": 86.66666666666667,
-    "branches": 66.66666666666667,
-    "missedLines": [
-      81,
-      89,
-      90
-    ],
-    "missedBranchLines": [
-      80,
-      88
-    ],
     "executableLines": 20,
+    "lines": 85.0,
+    "instructions": 86.67,
+    "branches": 66.67,
     "sourceBlob": "8b7a4419ba483646d346ba111465f33309b5bc8d"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }
