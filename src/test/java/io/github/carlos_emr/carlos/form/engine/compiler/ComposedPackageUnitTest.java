@@ -327,8 +327,8 @@ class ComposedPackageUnitTest {
     @DisplayName("should let help open beside a form that is only being read")
     void shouldAcceptHelp_inWindowOfItsOwn() throws SpecException {
         assertThat(compile(SamplePackage.of("visit-check")
-                .set("behaviour", "/commands", "{'beside': {'readOnly': true, 'steps': ["
-                        + "{'do': 'help', 'title': 'Pictures', 'items': ['Pictures'], 'window': {'width': 640, 'height': 768}}]}}")
+                .set("behaviour", "/commands/beside", "{'readOnly': true, 'steps': ["
+                        + "{'do': 'help', 'title': 'Pictures', 'items': ['Pictures'], 'window': {'width': 640, 'height': 768}}]}")
                 .set("behaviour", "/events", "[{'on': 'doubleClick', 'items': ['comments'], 'command': 'beside'}]"))).isNotNull();
     }
 }
