@@ -106,7 +106,7 @@ A result that the clinician accepted stays marked (`outdated` in the page data) 
 
 A `page` or `offered` prefill is shown but is not part of a save until its page is saved or the clinician changes it. A result that comes from it waits with it, so a record never holds a new result without the answer behind it. `waiting` in the page data and in the answer of every save names them. The page marks them on the screen and on paper and offers to confirm them; confirming one is sending it unchanged. A suggestion does not answer a question that has to be answered, and a save is refused when a new result was made with one.
 
-A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. **A number that stands for a person, a practice or a telephone is never shortened**, because a part of it is the number of somebody else: `patient.hin`, `patient.chartNo`, every fact or result of a directory whose name ends with `number`, and those that begin with `phone` or `fax`. The compiler refuses `cut` and `ellipsis` for a prefill that reads one. With `blank` the answer stays empty, the page names the number that has to be written by hand, and the paper has no part of it. The page then names the question, also when the value was left out. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
+A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. **A number that stands for a person, a practice or a telephone is never shortened**, because a part of it is the number of somebody else: `patient.hin`, `patient.chartNo`, every fact or result of a directory whose name ends with `number`, and those that begin with `phone` or `fax`. The compiler refuses `cut` and `ellipsis` for a prefill that reads one. With `blank` the answer stays empty, the page names the question whose number has to be written by hand, and the paper has no part of it. The same happens to such a number of a `live` question that does not fit, also when the record holds an older one: the older number would stand beside the name of today. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
 
 ### Open editors
 
@@ -115,6 +115,24 @@ The token names an editor in the session of one user account. A session keeps th
 An editor goes on with the release it was opened with when a normal update installs a newer one. When that release is revoked or no longer approved, it can only be read.
 
 An operation always receives the reference of the opened record, also for reading, printing and drafts. An operation that is meant for a new record, such as the clinician of an order, refuses when there is one.
+
+### Paper
+
+**Answers that are not saved.** A new form in which nobody entered anything prints at once and without a mark. When a new or changed form is printed, by the button Print, a step `print` without a `report`, or a report with `"shows": "current"`, the page asks first:
+
+| Answer | What happens |
+|---|---|
+| "Save and print" | A save like the one of the button Save, with the question of `lifecycle.confirmSave` if the package has one. Then the paper, without a mark. When the save does not succeed, nothing is printed |
+| "Print without saving" | The paper has the answers on the screen and the mark that they are not saved. The record stays as it was |
+| "Cancel" | Nothing is saved and nothing is printed |
+
+The page does not ask when the step itself saves: with `"save": "changed"` when there are changes, and with `"always"`. A step with a `report` has `changed` without the key, one without a `report` has `never`. Nobody has to declare the question, and no package can turn it off. A report with `"shows": "saved"` never prints an answer that is not saved. With changes that the step does not save, the page offers to save them first or to print the saved record. Answers that cannot be saved as they are, such as a text in a number, do not keep anybody from printing the pages; the page names them and the paper has the mark.
+
+**What the paper shows.** It shows what the record holds, also when that cannot be right. When two members of an exclusive choice are both stored as yes, both are marked, and the contradiction is printed too. An answer that has only blanks, tabs and line breaks is printed as nothing: it needs no line, no note and no additional page. White space at both ends of a text is left out on paper only; the record, the history and the export keep it. The line with the name, sex and age of the patient stands above every page that the browser prints, unless the layout says `"patientLine": "screen"`.
+
+### Two answers that exclude each other
+
+Nothing is cleared by opening a record. While two members of a choice with the relation `exclusive` are both stored as yes, the screen shows both as marked and a notice names them. As soon as the clinician chooses a member, by a click or with a command, all others are no longer yes, also when the chosen one was marked already. That ends the contradiction.
 
 ### Tables
 

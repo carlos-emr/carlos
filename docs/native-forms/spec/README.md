@@ -51,6 +51,8 @@ A style value can use the functions `rgb`, `rgba`, `hsl`, `hsla`, `calc`, `min`,
 
 `navigation` and `actions` are declarations. `style: custom` means that the page tree contains its own page buttons.
 
+**The first page.** `navigation.initial` is an expression that gives the id of the page that opens first, for example the page of the current trimester. When it is absent, gives nothing, or names a page whose `when` is false, the form opens on the page that the address, the entry or the last save names (`record.page` in the page data, null when none of them names one), and else on the first page that is open.
+
 **Short form.** A new form needs no design work: a page without `items` shows its questions in order with their wording and the default control of their type, repeating groups as tables with Add, Remove, Up and Down, and the standard action bar. The defaults are `yesno` for a boolean, `text`, `textarea`, `date`, `number` for their types, and `select` for a choice, or `radio` when the layout places its options one by one. The generated page has the classes `nf-question`, `nf-label`, `nf-options`, `nf-option`, `nf-rows`, `nf-row-actions` and `nf-row-add`, which a package cannot style: its own class names never meet them. A report sheet with neither `marks` nor `body` lists every question with its answer.
 
 ### Commands
@@ -68,7 +70,7 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `lifecycle.autosave.mode` is `off`, `draft` (private until somebody saves) or `revision`. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it: the clock cannot say that a form is complete.
 
-`lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that another step needs, such as printing.
+`lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that a step carries out by itself, such as `"save": "changed"` before a print. A save that the user chooses in the [question before a print](runtime.md#paper) asks like the button Save.
 
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
 
@@ -108,6 +110,8 @@ A button whose command writes is not offered in a record that is only read, nor 
 ```
 
 The window lists every selection whose `when` is true. The one that has the id of the page on the screen is ticked at first; if none has it, all are. Without a tick nothing can be printed. The paper has the sheets of all ticked selections, each once and in the order of the report. The compiler refuses `choose` for a report with fewer than two selections. The other values of `pages` are for a print without a `report`, which prints the screen.
+
+`save` says what the step does with answers that are not saved: `changed` saves them first, `always` saves in every case, `never` saves nothing by itself. What the page asks before it prints an answer that is not saved, and what stands on such a paper, is in [Paper](runtime.md#paper).
 
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
