@@ -450,7 +450,7 @@
       "name": "a No that only the record says answers the next check, and the next calculation reads it",
       "pages": [{"items": [{"id": "smokes", "type": "boolean"}, {"id": "note", "type": "string"}, {"id": "asked", "type": "string", "readOnly": true}]}],
       "behaviour": {
-        "calculations": [{"item": "asked", "value": {"if": [{"missing": {"item": "smokes"}}, "FAKE not asked", {"join": [{"item": "note"}, {"text": {"item": "smokes"}}]}]}}],
+        "calculations": [{"item": "asked", "value": {"if": [{"missing": {"item": "smokes"}}, "FAKE not asked", {"join": ["", {"item": "note"}, {"text": {"item": "smokes"}}]}]}}],
         "checks": [{"id": "smokes-asked", "items": ["smokes", "note"], "valid": {"answered": {"item": "smokes"}}, "on": ["save"], "severity": "confirm", "message": "FAKE nobody asked"}]
       },
       "stores": {"smokes": "false"},

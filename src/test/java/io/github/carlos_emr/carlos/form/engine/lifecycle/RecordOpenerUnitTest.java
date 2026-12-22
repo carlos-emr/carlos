@@ -74,7 +74,7 @@ class RecordOpenerUnitTest {
                EXTRA
                "operations": {"orderer": {"operation": "fake.orderer@1", "load": "open"}},
                "links": {"orders": {"to": "fakeOrders", "with": {"name": {"item": "name"}}}, "gone": {"to": "none"}},
-               "lifecycle": {"autosave": {"mode": "draft"}}},
+               "lifecycle": {}},
              "reports": {"reports": {"print": {}}}}
             """;
     private static final String LIVE_NAME = "\"live\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}],";
