@@ -7017,6 +7017,53 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]",
+              "check": "java-native-form-store-bc"
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [
@@ -9635,6 +9682,35 @@
             {
               "name": "shouldReadResultsWithTheirStatus_ofThisPatientOnly",
               "container": "Chart loaders on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest": {
+          "check": "java-native-form-store-bc",
+          "cases": [
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]"
             }
           ]
         },
@@ -30024,6 +30100,60 @@
       ],
       "workstreams": [
         "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
+      "reason": "On the original BC forms a tick that was taken away does not return from the last saved record, neither at a save nor on a print. A tick of another page, or of a page that does not name its shown boxes, stays, and the identity of the record can never be cleared.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/ShownTicksUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/OriginalBcFormSaveIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletWholeAnswersUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrintedAnswers.java": {
+      "reason": "A print of an original form keeps the size and place of an answer that fits, uses smaller letters for one that almost fits, and otherwise refers to an added page with the whole answer. No added page appears when every answer fits.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletWholeAnswersUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/webapp/js/formTicks.js": {
+      "reason": "The original BC pages name the tick boxes that they have shown when the browser collects a form. Disabled boxes and radio buttons are left out. Each of the 18 pages loads the script once and shows the saved answer of every box.",
+      "tests": [
+        "scripts/form-shown-ticks.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/js/carlosTextCounter.js": {
+      "reason": "The four Rourke 2006 guides keep a stored remark beyond the limit when it is opened, visited or saved, and send it without the line breaks of the screen. The limit stops only further typing.",
+      "tests": [
+        "scripts/rourke2006-text-counter.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
       ]
     }
   },
