@@ -45,7 +45,7 @@ import org.springframework.stereotype.Component;
 class CareTeamOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "careTeam.member@1").needs("_demographic", "r")
             .fixed(ValueType.TEXT, "role").option(ValueType.TEXT, "noteName", "notePhone", "noteFax")
-            .gives(ValueType.TEXT, "name", "phone", "fax", "source").rows();
+            .gives(ValueType.TEXT, "name", "source").givesNumber(ValueType.TEXT, "phone", "fax").rows();
 
     private final DemographicContactDao team;
     private final ContactSpecialtyDao roles;

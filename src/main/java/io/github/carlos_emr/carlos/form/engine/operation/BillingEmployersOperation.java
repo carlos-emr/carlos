@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 @Component
 class BillingEmployersOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "billing.employers@1").needs("_billing", "r")
-            .gives(ValueType.TEXT, "name", "address", "city", "area", "phone").rows();
+            .gives(ValueType.TEXT, "name", "address", "city").givesNumber(ValueType.TEXT, "area", "phone").rows();
 
     private final WcbDao claims;
 

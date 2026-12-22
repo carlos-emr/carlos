@@ -22,6 +22,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -164,6 +165,27 @@ class PackageTool(unittest.TestCase):
         form['pages'][0]['items'][0]['enableWhen'] = []
         (copy / 'form.json').write_text(json.dumps(form))
         self.refused(copy, 'form.json#/pages/0/items/0/enableWhen: unknown entry "enableWhen"')
+
+    def test_every_problem_is_reported_in_one_run_with_the_name_of_the_authors_file(self):
+        copy = self.copy(AUTHORING / 'visit-check')
+        form, layout, behaviour = (json.loads((copy / name).read_text()) for name in ('form.json', 'layout.json', 'behaviour.json'))
+        form['pages'][1]['items'][0]['max'] = 5000
+        layout['controls']['comments'] = {'control': 'essay'}
+        layout['pages'][0]['items'][0]['tag'] = 'script'
+        behaviour['prefil'] = []
+        for name, content in (('form.json', form), ('layout.json', layout), ('behaviour.json', behaviour)):
+            (copy / name).write_text(json.dumps(content))
+        (copy / 'locale/fr.json').write_text('{')
+        (copy / 'behavior.json').write_text('{}')
+        (copy / 'alternates/small').mkdir(parents=True)
+        (copy / 'alternates/small/layout.json').write_text('{"pages": []}')
+        (copy / 'LICENSE.md').unlink()
+        self.assertEqual(1, self.run_tool('pack', copy, self.root / 'package'))
+        self.assertEqual({'LICENSE.md: is missing', 'alternates/small/form.json: is missing', 'behavior.json: is not a file of an authoring directory',
+                          'form.json#/pages/1/items/0/max: must be at most 1000', 'layout.json#/pages/0/items/0/tag', 'layout.json#/controls/comments/control',
+                          'behaviour.json#/prefil: unknown entry "prefil"', 'locale/fr.json', 'alternates/small/layout.json#/pages: must have at least 1 entries'},
+                         {re.sub(r'^(locale/fr.json|layout.json#[^:]*):.*', r'\1', line) for line in self.errors.getvalue().splitlines()})
+        self.assertFalse((self.root / 'package').exists())
 
     def test_a_package_that_the_tool_would_write_differently_is_not_unpacked(self):
         copy = self.copy(PACKED / 'visit-check')

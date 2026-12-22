@@ -149,6 +149,11 @@ abstract class ClinicalOperation implements FormOperation {
     }
 
     @Override
+    public final Set<String> numbers() {
+        return contract.numbers();
+    }
+
+    @Override
     public final void checkFixed(Map<String, Object> fixed) {
         contract.checkFixed(fixed);
     }

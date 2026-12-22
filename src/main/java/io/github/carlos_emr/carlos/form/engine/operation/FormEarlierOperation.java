@@ -57,7 +57,7 @@ class FormEarlierOperation extends ClinicalOperation {
                     throw new IllegalArgumentException("changes looks at single answers of every record, not at a group or at distinctBy");
                 }
             })
-            .gives(ValueType.TEXT, "id", "row", "author", "origin", "answer.*").gives(ValueType.DATE, "created", "edited").rows();
+            .gives(ValueType.TEXT, "id", "row", "author", "origin").givesNumber(ValueType.TEXT, "answer.*").gives(ValueType.DATE, "created", "edited").rows();
     /** Every record is a query of its own. */
     private static final int MOST_RECORDS = 50;
     /** For changes, which are read in one query. */

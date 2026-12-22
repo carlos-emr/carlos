@@ -119,6 +119,11 @@ public class MessageComposer {
         return more > 0 ? engine(language, "question.more", names, more) : names;
     }
 
+    /** Names of the questions that an entry in the chart is made of, or that it has none. */
+    String entry(FormPlan plan, String language, Collection<String> items) {
+        return items.isEmpty() ? engine(language, "entry.unnamed") : questions(plan, language, items);
+    }
+
     private static ResourceBundle bundle(Locale locale) {
         return ResourceBundle.getBundle(BUNDLE, locale, EXACT);
     }

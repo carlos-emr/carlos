@@ -24,6 +24,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.port;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
@@ -96,7 +97,7 @@ class ChartWritesUnitTest {
 
         assertThat(site.chart()).containsExactly(Map.of("type", "FAKE", "value", new BigDecimal("72")), Map.of("text", "FAKE call"), Map.of("text", "FAKE A"),
                 Map.of("text", "FAKE C"));
-        assertThat(saved.effects()).containsExactly(new EffectState("pulse", "done"), new EffectState("reminder", "done"), new EffectState("tests", "done"));
+        assertThat(saved.effects()).containsExactly(new EffectState("pulse", "FAKE pulse", "done"), new EffectState("reminder", "FAKE reminder", "done"), new EffectState("tests", "FAKE test", "done"));
         assertThat(measure.calls).allSatisfy(call -> {
             assertThat(call.record()).isEqualTo(saved.record().ref());
             assertThat(call.receipt()).isEqualTo(edit.receipt);
@@ -125,10 +126,49 @@ class ChartWritesUnitTest {
         FormRefusal refusal = site.refused(start().set("pulse", "72").set("remind", "FAKE call").complete());
         assertThat(refusal.code()).isEqualTo(Code.CHECK);
         assertThat(refusal.getMessage()).isEqualTo("FAKE The reminder cannot be made.");
+        // The answers that the entry is made of are named, because only they can be corrected.
+        assertThat(refusal.issues()).containsExactly(new Issue("remind", null, "effect:reminder",
+                "This answer belongs to an entry in the chart that cannot be made. FAKE The reminder cannot be made.", false));
 
+        Edit rows = start().rows("tests", row("new-1", "test", "FAKE A"), row("new-2", "test", "FAKE B", "order", "true")).complete();
+        assertThat(site.refused(rows).issues()).extracting(Issue::item, Issue::row).containsExactly(tuple("test", "new-2"));
+        rows = start().rows("tests", row("new-1", "test", null, "order", "true")).complete();
+        assertThat(site.refused(rows).getMessage()).isEqualTo("An entry in the chart that belongs to this step is not complete (FAKE test). Nothing was saved now.");
+    }
+
+    /** The answers are his to save. Only the entry is not, and he has to know that nobody makes it. */
+    @Test
+    void shouldLeaveOutTheEntry_whenTheUserHasNoRightToIt() throws FormRefusal {
         site.forms.grants.remove("_fakeMeasure:w");
-        assertThat(site.refused(start().set("pulse", "72")).code()).isEqualTo(Code.DENIED);
-        assertThat(site.save(start()).record().answers().values()).containsKey("note");
+        Edit edit = start().set("pulse", "72").set("remind", "FAKE call").complete();
+
+        FormRefusal refusal = site.refused(edit);
+
+        assertThat(refusal.code()).isEqualTo(Code.CHECK);
+        assertThat(refusal.issues()).containsExactly(new Issue("pulse", null, "effect:pulse", "You are not allowed to make an entry in the chart that belongs to this step"
+                + " (FAKE pulse). Only this entry is left out: confirm to save the form without it.", true));
+        assertThat(site.save(start().set("remind", "FAKE other")).record().answers().values()).containsKey("remind");
+
+        SaveOutcome saved = site.save(edit.accept("effect:pulse"));
+        var expected = List.of(new EffectState("pulse", "FAKE pulse", "skipped"), new EffectState("reminder", "FAKE reminder", "done"));
+        assertThat(saved.record().answers().values()).containsEntry("pulse", Answer.of("72"));
+        assertThat(saved.effects()).isEqualTo(expected);
+        assertThat(measure.calls).isEmpty();
+        // A repeated request says what was done then, whatever the user is allowed to do now.
+        site.forms.grants.add("_fakeMeasure:w");
+        assertThat(site.save(edit).effects()).isEqualTo(expected);
+        assertThat(measure.calls).isEmpty();
+    }
+
+    @Test
+    void shouldCallAnEntry_whatThePackageCallsIt() throws FormRefusal {
+        site.install("""
+                {"id": "fake-writes", "pages": [{"items": [{"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "behaviour": {"effects": [{"id": "pulse", "label": {"text": "entry", "with": {"note": {"item": "note"}}}, "operation": "fake.measure@1", "on": ["save"],
+                      "input": {"type": "FAKE", "value": {"item": "pulse"}}}]},
+                 "messages": {"entry": "FAKE heart rate {note}"}}
+                """);
+        assertThat(site.save(start().set("pulse", "72")).effects()).containsExactly(new EffectState("pulse", "FAKE heart rate FAKE", "done"));
     }
 
     @Test
@@ -141,7 +181,7 @@ class ChartWritesUnitTest {
             return OperationResult.ok(List.of());
         };
 
-        assertThat(site.save(start().set("remind", "FAKE call").complete()).effects()).contains(new EffectState("reminder", "pending"));
+        assertThat(site.save(start().set("remind", "FAKE call").complete()).effects()).contains(new EffectState("reminder", "FAKE reminder", "pending"));
         assertThat(deliveries).hasSize(1);
     }
 
@@ -153,7 +193,7 @@ class ChartWritesUnitTest {
 
         assertThat(timed.record().answers().values()).containsEntry("pulse", Answer.of("72"));
         // It says that the value is not in the chart yet, and which saves write it.
-        assertThat(timed.effects()).containsExactly(new EffectState("pulse", "waiting", Set.of("save", "saveExit"), List.of("pulse")));
+        assertThat(timed.effects()).containsExactly(new EffectState("pulse", "FAKE pulse", "waiting", Set.of("save", "saveExit"), List.of("pulse")));
         assertThat(site.chart()).isEmpty();
         assertThat(site.refused(edit(timed.token()).timed()).getMessage()).isEqualTo("There is nothing new to save.");
         assertThat(site.refused(edit(timed.token()).set("pulse", "x").timed()).issues()).extracting(Issue::item).containsExactly("pulse");
@@ -167,8 +207,8 @@ class ChartWritesUnitTest {
         String token = site.open(FORM, "new").token();
         String receipt = UUID.randomUUID().toString();
 
-        OperationResult first = site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of("value", new BigDecimal("66")), receipt);
-        OperationResult again = site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of("value", new BigDecimal("66.0")), receipt);
+        OperationResult first = site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of("value", new BigDecimal("66")), receipt).result();
+        OperationResult again = site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of("value", new BigDecimal("66.0")), receipt).result();
 
         assertThat(site.chart()).containsExactly(Map.of("type", "FAKE", "value", new BigDecimal("66")));
         assertThat(again).isEqualTo(first);
@@ -208,7 +248,7 @@ class ChartWritesUnitTest {
         assertThat(print(null, token, patch, "current", "first")).startsWith("%PDF".getBytes(StandardCharsets.US_ASCII));
 
         ReportRequest printed = site.printed.getLast();
-        assertThat(printed.unsaved()).isTrue();
+        assertThat(printed.unsaved()).contains("pulse");
         assertThat(printed.answers().values()).containsEntry("pulse", Answer.of("72"));
         assertThat(site.records()).isEmpty();
         assertThatThrownBy(() -> print(null, token, patch, "stored", null)).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.REPORT));
@@ -224,7 +264,7 @@ class ChartWritesUnitTest {
 
         print(null, token, AnswerPatch.NONE, "current", "first");
 
-        assertThat(site.printed.getLast().unsaved()).isFalse();
+        assertThat(site.printed.getLast().unsaved()).isEmpty();
         // A report of saved records stays one.
         assertThatThrownBy(() -> print(null, token, AnswerPatch.NONE, "stored", null)).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.REPORT));
     }
@@ -234,10 +274,10 @@ class ChartWritesUnitTest {
         SaveOutcome saved = site.save(start().set("pulse", "72"));
 
         print("1", null, null, "stored", null);
-        assertThat(site.printed.getLast().unsaved()).isFalse();
+        assertThat(site.printed.getLast().unsaved()).isEmpty();
         assertThat(site.printed.getLast().answers()).isEqualTo(saved.record().answers());
         print(null, saved.token(), AnswerPatch.NONE, "stored", null);
-        assertThat(site.printed.getLast().unsaved()).isFalse();
+        assertThat(site.printed.getLast().unsaved()).isEmpty();
         assertThat(site.begun).isEqualTo(1);
     }
 

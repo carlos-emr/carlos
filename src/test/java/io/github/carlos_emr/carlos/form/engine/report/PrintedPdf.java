@@ -30,13 +30,13 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 
 /** What a reader sees in a finished PDF, read back with a library that did not write it. */
-final class PrintedPdf {
+public final class PrintedPdf {
     /** One run of text with the start of its baseline, measured in points from the bottom left corner. */
     record Run(int page, String text, float x, float y, float size, float width) { }
 
     private PrintedPdf() { }
 
-    static List<String> pages(byte[] pdf) {
+    public static List<String> pages(byte[] pdf) {
         try (var document = Loader.loadPDF(pdf)) {
             var pages = new ArrayList<String>();
             for (int page = 1; page <= document.getNumberOfPages(); page++) {

@@ -44,8 +44,9 @@ import java.util.function.Function;
  * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
  * @param explanations see {@link FormOperation#explained}
  */
-record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, Set<String> changes, List<Privilege> privileges,
-                boolean servesForm, Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations) implements FormOperation {
+record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, Set<String> numbers, boolean rows, Set<String> changes,
+                List<Privilege> privileges, boolean servesForm, Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations)
+        implements FormOperation {
 
     static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
@@ -108,6 +109,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final Map<String, Port> input = new LinkedHashMap<>();
         private final Set<String> details = new HashSet<>();
         private final Map<String, ValueType> output = new LinkedHashMap<>();
+        private final Set<String> numbers = new HashSet<>();
         private final Set<String> changes = new HashSet<>();
         private final List<Privilege> privileges = new ArrayList<>();
         private boolean servesForm;
@@ -186,6 +188,12 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return this;
         }
 
+        /** Texts that are the number of a person, a practice, a claim or a telephone, or whose content nobody knows here. */
+        Builder givesNumber(ValueType type, String... names) {
+            numbers.addAll(List.of(names));
+            return gives(type, names);
+        }
+
         /** @param ids see {@link FormOperation#changes} */
         Builder changes(String... ids) {
             changes.addAll(List.of(ids));
@@ -201,7 +209,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         }
 
         private Contract build(boolean rows) {
-            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, Set.copyOf(changes),
+            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), Set.copyOf(numbers), rows, Set.copyOf(changes),
                     List.copyOf(privileges), servesForm, agreement, explanations);
         }
     }

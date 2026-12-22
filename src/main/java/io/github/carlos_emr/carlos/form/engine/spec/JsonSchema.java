@@ -37,8 +37,9 @@ import java.util.regex.Pattern;
 
 /**
  * One schema file of the specification, checked with exactly the JSON Schema 2020-12 keywords that these files use.
- * An unknown keyword is a programming error and stops the first use. For {@code oneOf} the error of the branch that the
- * author meant is reported: the one with the same {@code kind}, {@code do} or {@code backend}, JSON type or entries.
+ * An unknown keyword is a programming error and stops the first use. For {@code oneOf} the errors of the branch that the
+ * author meant are reported: the one with the same {@code kind}, {@code do} or {@code backend}, JSON type or entries, and
+ * otherwise the one with the fewest errors.
  * {@code scripts/native-forms/schema_check.py} applies the same rules on an author's desk.
  */
 public final class JsonSchema {
@@ -65,10 +66,11 @@ public final class JsonSchema {
         return new JsonSchema(new Reader(files::get).file(name));
     }
 
-    /** @throws SpecException {@link Code#SCHEMA} for the first violation in document order */
+    /** @throws SpecException {@link Code#SCHEMA} with every violation in document order, see {@link SpecException#all()} */
     public void check(JsonNode value, String file) throws SpecException {
-        var failure = root.check(value, new Place(null, null));
-        if (failure != null) throw new SpecException(Code.SCHEMA, file, failure.place.toString(), failure.message);
+        var failures = root.failures(value, new Place(null, null));
+        if (failures.isEmpty()) return;
+        throw SpecException.of(failures.stream().map(failure -> new SpecException(Code.SCHEMA, file, failure.place.toString(), failure.message)).toList());
     }
 
     private static JsonNode resource(String file) {
@@ -198,28 +200,36 @@ public final class JsonSchema {
         private List<Rule> allOf = List.of();
         private Rule not;
 
-        Failure check(JsonNode value, Place at) {
-            if (never) return new Failure(at, "is not allowed here");
-            Failure failure = reference == null ? null : reference.check(value, at);
-            if (failure != null) return failure;
-            if (!hasType(value)) return new Failure(at, "must be " + String.join(" or ", types));
+        /** Every violation in document order. */
+        List<Failure> failures(JsonNode value, Place at) {
+            var found = new ArrayList<Failure>();
+            check(value, at, found);
+            return found;
+        }
+
+        private void check(JsonNode value, Place at, List<Failure> found) {
+            if (never) {
+                found.add(new Failure(at, "is not allowed here"));
+                return;
+            }
+            if (reference != null) reference.check(value, at, found);
+            if (!hasType(value)) {
+                found.add(new Failure(at, "must be " + String.join(" or ", types)));
+                return;
+            }
             if (values != null && values.stream().noneMatch(entry -> same(entry, value))) {
-                return new Failure(at, "must be " + (values.size() == 1 ? values.getFirst() : "one of " + join(values)));
+                found.add(new Failure(at, "must be " + (values.size() == 1 ? values.getFirst() : "one of " + join(values))));
             }
-            failure = switch (value.getNodeType()) {
-                case STRING -> text(value.textValue(), at);
-                case NUMBER -> number(value, at);
-                case OBJECT -> object(value, at);
-                case ARRAY -> array(value, at);
-                default -> null;
-            };
-            if (failure != null) return failure;
-            for (var part : allOf) {
-                failure = part.check(value, at);
-                if (failure != null) return failure;
+            switch (value.getNodeType()) {
+                case STRING -> text(value.textValue(), at, found);
+                case NUMBER -> number(value, at, found);
+                case OBJECT -> object(value, at, found);
+                case ARRAY -> array(value, at, found);
+                default -> { }
             }
-            if (not != null && not.check(value, at) == null) return new Failure(at, "contains something that is not allowed");
-            return oneOf.isEmpty() ? null : oneOf(value, at);
+            for (var part : allOf) part.check(value, at, found);
+            if (not != null && not.failures(value, at).isEmpty()) found.add(new Failure(at, "contains something that is not allowed"));
+            if (!oneOf.isEmpty()) oneOf(value, at, found);
         }
 
         private boolean hasType(JsonNode value) {
@@ -235,36 +245,29 @@ public final class JsonSchema {
             });
         }
 
-        private Failure text(String value, Place at) {
+        private void text(String value, Place at, List<Failure> found) {
             int length = value.codePointCount(0, value.length());
-            if (length < least) return new Failure(at, "must have at least " + least + " characters");
-            if (length > most) return new Failure(at, "must have at most " + most + " characters");
-            return pattern == null || pattern.matcher(value).find() ? null : new Failure(at, "must match " + pattern.pattern().replace("\\z", "$"));
+            if (length < least) found.add(new Failure(at, "must have at least " + least + " characters"));
+            if (length > most) found.add(new Failure(at, "must have at most " + most + " characters"));
+            if (pattern != null && !pattern.matcher(value).find()) found.add(new Failure(at, "must match " + pattern.pattern().replace("\\z", "$")));
         }
 
-        private Failure number(JsonNode value, Place at) {
-            if (minimum != null && value.decimalValue().compareTo(minimum.decimalValue()) < 0) return new Failure(at, "must be at least " + minimum);
-            if (maximum != null && value.decimalValue().compareTo(maximum.decimalValue()) > 0) return new Failure(at, "must be at most " + maximum);
-            return null;
+        private void number(JsonNode value, Place at, List<Failure> found) {
+            if (minimum != null && value.decimalValue().compareTo(minimum.decimalValue()) < 0) found.add(new Failure(at, "must be at least " + minimum));
+            if (maximum != null && value.decimalValue().compareTo(maximum.decimalValue()) > 0) found.add(new Failure(at, "must be at most " + maximum));
         }
 
-        private Failure object(JsonNode value, Place at) {
-            for (var name : required) {
-                if (!value.has(name)) return new Failure(at, "needs \"" + name + "\"");
-            }
-            var size = size(value.size(), at);
-            if (size != null) return size;
+        private void object(JsonNode value, Place at, List<Failure> found) {
+            for (var name : required) if (!value.has(name)) found.add(new Failure(at, "needs \"" + name + "\""));
+            size(value.size(), at, found);
             for (var entry : value.properties()) {
                 String name = entry.getKey();
                 var place = new Place(at, name);
-                if (names != null && names.nameRefused(name)) return new Failure(place, quoted(name) + " is not a valid name here");
                 var rule = properties.getOrDefault(name, other);
-                if (rule == null) continue;
-                if (rule.never) return new Failure(place, "unknown entry " + quoted(name));
-                var failure = rule.check(entry.getValue(), place);
-                if (failure != null) return failure;
+                if (names != null && names.nameRefused(name)) found.add(new Failure(place, quoted(name) + " is not a valid name here"));
+                else if (rule != null && rule.never) found.add(new Failure(place, "unknown entry " + quoted(name)));
+                else if (rule != null) rule.check(entry.getValue(), place, found);
             }
-            return null;
         }
 
         private boolean nameRefused(String name) {
@@ -273,25 +276,22 @@ public final class JsonSchema {
                     || pattern != null && !pattern.matcher(name).find();
         }
 
-        private Failure array(JsonNode value, Place at) {
-            var size = size(value.size(), at);
-            if (size != null) return size;
-            if (unique && new HashSet<>(Reader.list(value)).size() < value.size()) return new Failure(at, "has a repeated entry");
+        private void array(JsonNode value, Place at, List<Failure> found) {
+            size(value.size(), at, found);
+            if (unique && new HashSet<>(Reader.list(value)).size() < value.size()) found.add(new Failure(at, "has a repeated entry"));
             for (int i = 0; i < value.size(); i++) {
                 var rule = i < first.size() ? first.get(i) : items;
-                var failure = rule == null ? null : rule.check(value.get(i), new Place(at, Integer.toString(i)));
-                if (failure != null) return failure;
+                if (rule != null) rule.check(value.get(i), new Place(at, Integer.toString(i)), found);
             }
-            return null;
         }
 
-        private Failure size(int size, Place at) {
-            if (size < least) return new Failure(at, "must have at least " + least + " entries");
-            return size > most ? new Failure(at, "must have at most " + most + " entries") : null;
+        private void size(int size, Place at, List<Failure> found) {
+            if (size < least) found.add(new Failure(at, "must have at least " + least + " entries"));
+            if (size > most) found.add(new Failure(at, "must have at most " + most + " entries"));
         }
 
         /** Branches that cannot be meant are left out one reason at a time. All of these reasons also make a branch invalid. */
-        private Failure oneOf(JsonNode value, Place at) {
+        private void oneOf(JsonNode value, Place at, List<Failure> found) {
             var left = oneOf.stream().map(Rule::resolved).toList();
             for (var key : DISCRIMINATORS) {
                 if (!value.has(key) || left.stream().allMatch(branch -> branch.known(key).isEmpty())) continue;
@@ -299,7 +299,8 @@ public final class JsonSchema {
                 if (meant.isEmpty()) {
                     var known = new TreeSet<String>();
                     left.forEach(branch -> branch.known(key).forEach(name -> known.add(name.asText())));
-                    return new Failure(new Place(at, key), "must be one of " + String.join(", ", known));
+                    found.add(new Failure(new Place(at, key), "must be one of " + String.join(", ", known)));
+                    return;
                 }
                 left = meant;
             }
@@ -307,15 +308,19 @@ public final class JsonSchema {
             if (typed.isEmpty()) {
                 var types = new TreeSet<String>();
                 left.forEach(branch -> types.addAll(branch.types));
-                return new Failure(at, "must be " + String.join(" or ", types));
+                found.add(new Failure(at, "must be " + String.join(" or ", types)));
+                return;
             }
             if (typed.size() > 1 && value.isObject()) {
                 var complete = keep(typed, branch -> branch.required.stream().allMatch(value::has));
                 if (!complete.isEmpty()) typed = complete;
             }
-            if (typed.size() == 1) return typed.getFirst().check(value, at);
-            return typed.stream().filter(branch -> branch.check(value, at) == null).count() == 1 ? null
-                    : new Failure(at, "must have exactly one of its " + oneOf.size() + " forms");
+            var failures = typed.stream().map(branch -> branch.failures(value, at)).toList();
+            if (failures.stream().filter(List::isEmpty).count() == 1) return;
+            int fewest = failures.stream().mapToInt(List::size).min().orElseThrow();
+            var nearest = failures.stream().filter(branch -> branch.size() == fewest).toList();
+            if (nearest.size() == 1) found.addAll(nearest.getFirst());
+            else found.add(new Failure(at, "must have exactly one of its " + oneOf.size() + " forms"));
         }
 
         /** The rule itself, without a wrapper that only refers to it. */

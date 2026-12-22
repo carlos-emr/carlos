@@ -106,8 +106,8 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
     private static Set<Reference> sources(FormPlan plan, String node, Map<String, Set<Reference>> known) {
         Set<Reference> found = known.get(node);
         if (found != null) return found;
-        found = new LinkedHashSet<>();
-        known.put(node, found);
+        var sources = new LinkedHashSet<Reference>();
+        known.put(node, sources);
         var direct = new ArrayList<Expression>();
         Behaviour behaviour = plan.behaviour();
         if (node.startsWith("derived:")) {
@@ -118,26 +118,36 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
             for (Behaviour.Copy copy : behaviour.copies()) {
                 if (!copy.to().equals(item)) continue;
                 direct.add(copy.when());
-                found.add(new Reference(Kind.ITEM, copy.from(), null));
-                found.addAll(sources(plan, "item:" + copy.from(), known));
+                sources.add(new Reference(Kind.ITEM, copy.from(), null));
+                sources.addAll(sources(plan, "item:" + copy.from(), known));
             }
         }
         for (Expression expression : direct) {
             if (expression == null) continue;
             for (Reference reference : expression.references()) {
                 switch (reference.kind()) {
-                    case ITEM, WRITTEN, COLUMN -> {
-                        found.add(reference);
-                        found.addAll(sources(plan, "item:" + reference.name(), known));
+                    case ITEM, WRITTEN -> {
+                        sources.add(reference);
+                        sources.addAll(sources(plan, "item:" + reference.name(), known));
                     }
-                    case GROUP, RESULT -> found.add(reference);
-                    case DERIVED -> found.addAll(sources(plan, "derived:" + reference.name(), known));
+                    case COLUMN -> {
+                        sources.add(reference);
+                        sources(plan, "item:" + reference.name(), known).forEach(behind -> sources.add(ofEveryRow(plan, behind)));
+                    }
+                    case GROUP, RESULT -> sources.add(reference);
+                    case DERIVED -> sources.addAll(sources(plan, "derived:" + reference.name(), known));
                     // Facts, parameters and the opened record stay the same while an editor is open.
                     default -> { }
                 }
             }
         }
-        return found;
+        return sources;
+    }
+
+    /** What is behind a result in each row counts in every row too. Read as an answer of one row it would have no place. */
+    private static Reference ofEveryRow(FormPlan plan, Reference behind) {
+        var question = behind.kind() == Kind.ITEM ? plan.questions().get(behind.name()) : null;
+        return question == null || question.group() == null ? behind : new Reference(Kind.COLUMN, behind.name(), null);
     }
 
     private static List<Expression> expressions(FormPlan plan) {

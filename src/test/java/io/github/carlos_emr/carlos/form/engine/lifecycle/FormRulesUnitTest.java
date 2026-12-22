@@ -171,6 +171,41 @@ class FormRulesUnitTest {
         assertThat(site.refused(start().set("home", "FAKE street").set("same", "true").set("mail", "FAKE other")).issues()).extracting(Issue::item).containsExactly("mail");
     }
 
+    /** The author of a package cannot know which row it will be, so the engine adds it to his sentence. */
+    @Test
+    void shouldNameTheRow_besideTheWordsOfThePackage() throws FormRefusal {
+        site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "tests", "type": "group", "text": "FAKE tests", "max": 3, "items": [{"id": "urgent", "type": "boolean", "text": "FAKE urgent"},
+                   {"id": "why", "type": "string", "text": "FAKE why"}, {"id": "left", "type": "boolean", "text": "FAKE left"}, {"id": "right", "type": "boolean", "text": "FAKE right"}]}]}],
+                 "behaviour": {"dependencies": [{"items": ["why"], "when": {"item": "urgent"}, "effect": "require", "on": ["save"], "message": "FAKE Say why it is urgent."}],
+                   "choices": [{"members": ["left", "right"], "relation": "exclusive", "required": true, "label": "FAKE side"}]}}
+                """);
+        Edit edit = start().rows("tests", row("new-1", "left", "true"), row("new-2", "urgent", "true")).complete();
+
+        assertThat(site.refused(edit).issues()).containsExactly(new Issue("why", "new-2", null, "FAKE Say why it is urgent. (row 2)", false),
+                new Issue("left", "new-2", null, "FAKE side (row 2): choose one of the answers.", false));
+    }
+
+    /** A year alone and a year with a month have the limits of a whole date, and a zero at the end of a number is no further place. */
+    @ParameterizedTest
+    @CsvSource({"born,1950,year", "born,1950/06,year", "born,2031,year", "born,01/01/1950,year", "born,1990,", "born,2030/12,", "born,31/12/2030,", "born,FAKE,date",
+            "seen,0000,year", "seen,0999,year", "seen,0999/12,year", "seen,1000,", "seen,9999/01,",
+            "weight,82.50,", "weight,82.5000,", "weight,82.0,", "weight,-0.50,", "weight,82.55,decimals", "weight,82.501,decimals", "weight,1000.0,wholeDigits", "whole,7.00,", "whole,7.5,whole"})
+    void shouldAcceptANewAnswer_withinTheLimitsOfItsQuestion(String item, String text, String broken) throws FormRefusal {
+        FormPlan limits = site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "born", "type": "string", "text": "FAKE born"}, {"id": "seen", "type": "string", "text": "FAKE seen"},
+                   {"id": "weight", "type": "decimal", "text": "FAKE weight"}, {"id": "whole", "type": "decimal", "text": "FAKE whole"}, {"id": "note", "type": "string", "text": "FAKE note"}]}],
+                 "controls": {"born": {"date": {"order": "day-first", "accept": "partial", "minYear": 1990, "maxYear": 2030}}, "seen": {"date": {"accept": "partial"}},
+                   "weight": {"number": {"fractionDigits": 1, "integerDigits": 3}}, "whole": {"number": {"fractionDigits": 0}}}}
+                """);
+        AnswerValues.Broken found = AnswerValues.broken(limits.questions().get(item), Answer.of(text));
+        assertThat(found == null ? null : found.key()).isEqualTo(broken);
+        if (broken == null) assertThat(save(start().set(item, text))).containsEntry(item, Answer.of(text));
+        else assertThat(site.refused(start().set(item, text)).issues()).extracting(Issue::item).containsExactly(item);
+        // What an earlier program stored stays as it is and never prevents a save.
+        assertThat(save(edit(site.open(FORM, Integer.toString(site.existing(limits, values(item, text), Map.of()).id())).token()).set("note", "FAKE"))).containsEntry(item, Answer.of(text));
+    }
+
     /** The answers of the rows do not decide this check, so it does not wait for a row. */
     @Test
     void shouldCheckOnce_whenARuleNamesAnAnswerInsideAndOneOutsideOfTheRows() throws FormRefusal {

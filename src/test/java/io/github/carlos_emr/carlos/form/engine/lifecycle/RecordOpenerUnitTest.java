@@ -74,7 +74,7 @@ class RecordOpenerUnitTest {
                EXTRA
                "operations": {"orderer": {"operation": "fake.orderer@1", "load": "open"}},
                "links": {"orders": {"to": "fakeOrders", "with": {"name": {"item": "name"}}}, "gone": {"to": "none"}},
-               "lifecycle": {"autosave": {"mode": "draft"}}},
+               "lifecycle": {}},
              "reports": {"reports": {"print": {}}}}
             """;
     private static final String LIVE_NAME = "\"live\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}],";
@@ -506,7 +506,8 @@ class RecordOpenerUnitTest {
         draft(site.open(FORM, "new").token(), "note", "FAKE unsaved");
         site.session.invalidate();
 
-        OpenedForm mine = site.lifecycle.open(site.user, new MockHttpSession(), request("new", null, null, null, Map.of()));
+        // Signing in again makes a new session and a new object for the same person.
+        OpenedForm mine = site.lifecycle.open(FakeClinic.user("101", 11), new MockHttpSession(), request("new", null, null, null, Map.of()));
         OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
 
         assertThat(mine.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
@@ -614,6 +615,20 @@ class RecordOpenerUnitTest {
         assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
         site.save(edit(opened.token()).set("note", "FAKE merged"));
         assertThat(site.drafts()).isEmpty();
+    }
+
+    /** A form that was only read, or whose changes were all taken back, leaves nothing that would be offered at the next opening. */
+    @Test
+    void shouldKeepNoDraft_whenNothingIsChanged() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+
+        draft(token);
+        assertThat(site.drafts()).isEmpty();
+        draft(token, "note", "FAKE unsaved");
+        draft(token);
+
+        assertThat(site.drafts()).isEmpty();
+        assertThat(site.open(FORM, "new").draft()).isNull();
     }
 
     @Test

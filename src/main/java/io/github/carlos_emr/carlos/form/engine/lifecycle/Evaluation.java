@@ -56,7 +56,7 @@ final class Evaluation {
 
     /**
      * @param submitted answers that the browser sent; they are already part of {@code current}
-     * @param renewed operations that were read again while the editor was open and gave another result
+     * @param renewed operations whose results count as new, see {@link Opening#isRenewed}
      * @param outdated results of the saved record that were not calculated from the answers beside them
      */
     Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated) {
@@ -206,7 +206,8 @@ final class Evaluation {
             case ITEM -> !AnswerValues.same(scope(opened, place).item(source.name()), scope(current, place).item(source.name()));
             case WRITTEN -> !Objects.equals(opened.written(source.name()), current.written(source.name()));
             case COLUMN -> !AnswerValues.same(opened.column(source.name()), current.column(source.name()));
-            case GROUP -> !AnswerValues.same(opened.rows(source.name()), current.rows(source.name()));
+            // Only the rows themselves. Each column that a rule reads is a source of its own.
+            case GROUP -> !keys(opened, source.name()).equals(keys(current, source.name()));
             case RESULT -> renewed.contains(source.name());
             default -> false;
         });
@@ -277,9 +278,9 @@ final class Evaluation {
         Question question = plan().questions().get(item);
         if (question != null && question.group() == null) return isChanged(Place.of(item));
         String group = question == null ? item : question.group();
+        if (!keys(opened, group).equals(keys(current, group))) return true;
         List<Answers.Row> before = opened.answers().rows(group);
         List<Answers.Row> now = current.answers().rows(group);
-        if (!before.stream().map(Answers.Row::key).toList().equals(now.stream().map(Answers.Row::key).toList())) return true;
         for (int i = 0; i < now.size(); i++) {
             for (String each : question == null ? plan().groups().get(group).items() : List.of(item)) {
                 if (!AnswerValues.unchanged(before.get(i).values().get(each), now.get(i).values().get(each))) return true;
@@ -294,9 +295,12 @@ final class Evaluation {
                 || plan().groups().keySet().stream().anyMatch(this::isChanged);
     }
 
+    private static List<String> keys(FormContext context, String group) {
+        return context.answers().rows(group).stream().map(Answers.Row::key).toList();
+    }
+
     /** Number of a row for the clinician, 0 outside a repeating group. */
     int number(Place place) {
-        return place.row() == null ? 0
-                : current.answers().rows(question(place).group()).stream().map(Answers.Row::key).toList().indexOf(place.row()) + 1;
+        return place.row() == null ? 0 : keys(current, question(place).group()).indexOf(place.row()) + 1;
     }
 }

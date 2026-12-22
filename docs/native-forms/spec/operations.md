@@ -63,6 +63,30 @@ Facts are read once when the form opens, and only those that the package uses. T
 
 The manifest lists every setting that the package reads in `requires.settings`, with the full name of the fact. The site approves the list together with the package (`settings` in `policy.json`). A key that looks like a password, token, login or other credential is refused although it is approved.
 
+## Numbers of somebody
+
+These facts and results are the number of a person, a practice, a claim or a telephone. They stand completely where they are shown and stored, or not at all, because a part of one is the number of somebody else. The compiler follows them and refuses to shorten them, as [expressions](expressions.md) describes. A family of names such as `patient.extension.<key>` belongs to them, because the program cannot know what a site keeps there; a text that is none is shortened with `part`. Everything else is a word, a code of a list or the identifier of a record.
+
+| Fact or operation | Names |
+|---|---|
+| Facts of the patient | `patient.hin`, `patient.hinVersion`, `patient.chartNo`, `patient.email`, `patient.phone`, `patient.phoneExtension`, `patient.phoneWork`, `patient.phoneWorkExtension`, `patient.phoneCell`, `patient.familyDoctor.number`, `patient.familyPhysician.number`, `patient.extension.<key>` |
+| Facts of the signed-in user | `provider.number`, `provider.ohipNumber`, `provider.practitionerNumber`, `provider.billingNumber`, `provider.phone`, `provider.fax`, `user.setting.<key>` |
+| Facts of the most responsible provider | `mrp.number`, `mrp.ohipNumber`, `mrp.practitionerNumber`, `mrp.billingNumber`, `mrp.phone`, `mrp.fax` |
+| Facts of the clinic and the visit | `clinic.phone`, `clinic.fax`, `clinic.phones`, `clinic.faxes`, `clinic.code`, `appointment.number`, `site.setting.<key>`, `site.settingList.<key>` |
+| `prevention.list@1` | `providerNumber`, `extension.*` |
+| `form.earlier@1` | `answer.*` |
+| `form.recorded@1` | `value.*` |
+| `episode.current@1` | `providerNumber` |
+| `episode.list@1` | `providerNumber` |
+| `careTeam.member@1` | `phone`, `fax` |
+| `directory.orderingPractitioner@1` | `billingNumber`, `siteNumber` |
+| `billing.claims@1` | `number`, `employerArea`, `employerPhone` |
+| `billing.employers@1` | `area`, `phone` |
+| `directory.provider@1` | `number`, `ohipNumber`, `rmaNumber`, `billingNumber`, `hsoNumber`, `practitionerNumber`, `phone`, `fax` |
+| `directory.specialist@1` | `number`, `phone`, `fax` |
+| `directory.letterhead@1` | `phone`, `fax` |
+| `preset.answers@1` | `value`, `values` |
+
 ## Read operations
 
 ### `measurement.latest@1` (read, `_measurement` r)

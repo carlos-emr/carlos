@@ -83,7 +83,7 @@ class EditBaselineUnitTest {
     }
 
     private static EffectState waits(String id, String... items) {
-        return new EffectState(id, "waiting", Set.of("saveExit"), List.of(items));
+        return new EffectState(id, "FAKE " + items[0], "waiting", Set.of("saveExit"), List.of(items));
     }
 
     // Entries in the chart
@@ -96,7 +96,7 @@ class EditBaselineUnitTest {
 
         SaveOutcome left = site.save(edit(saved.token()).complete());
 
-        assertThat(left.effects()).containsExactly(new EffectState("pulse", "done"));
+        assertThat(left.effects()).containsExactly(new EffectState("pulse", "FAKE pulse", "done"));
         assertThat(site.chart()).extracting(entry -> entry.get("value").toString()).containsExactly("72");
     }
 
@@ -122,7 +122,7 @@ class EditBaselineUnitTest {
         assertThat(site.chart()).isEmpty();
 
         // Nothing is changed any more, but the save has something to do.
-        assertThat(site.save(edit(again.token()).complete()).effects()).containsExactly(new EffectState("pulse", "done"));
+        assertThat(site.save(edit(again.token()).complete()).effects()).containsExactly(new EffectState("pulse", "FAKE pulse", "done"));
         assertThat(site.chart()).hasSize(1);
     }
 

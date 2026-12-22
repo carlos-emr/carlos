@@ -137,7 +137,7 @@ public class RecordOpener {
         Instant now = clock.instant();
         var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, request.page(), entry, record), request.demographicNo(), appointment(request),
                 now.atZone(clock.getZone()).toLocalDate(), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
-                unavailable(plan, record), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
+                unavailable(plan, record), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), null,
                 draft == null ? List.of() : List.of(new Opening.KeptDraft(draft.base(), draft.saved())), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
         OperationContext call = base.call(user, null, null, base.day());
@@ -518,7 +518,7 @@ public class RecordOpener {
                 Object value = expression.evaluate(context);
                 // The clinician cannot shorten what he cannot edit, so a long text must not make the form impossible to save.
                 // A part of a health number is the number of somebody else, so the box is empty then, also when an earlier number was in it.
-                boolean isNumber = Behaviour.readsNumber(expression, plan.behaviour().derived());
+                boolean isNumber = expression.readsNumber();
                 Answer answer = value == null ? Answer.NULL
                         : fitting(question, AnswerValues.answer(question, value), !question.readOnly() ? null : isNumber ? "blank" : "cut");
                 if (answer == null && isNumber && leftOut.contains(item)) answer = Answer.NULL;

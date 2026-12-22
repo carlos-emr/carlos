@@ -34,6 +34,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 @DisplayName("Command line check of packages")
@@ -139,6 +141,45 @@ class VerifyFormsMainUnitTest {
         assertThat(json().get("generation").isNull()).isTrue();
         assertThat(run("check", root.toString())).isEqualTo(1);
         assertThat(output.toString(StandardCharsets.UTF_8)).startsWith("UNREADABLE ").contains("manifest.json: is missing");
+    }
+
+    @Test
+    @DisplayName("should list every problem and hint of an author's package under the name of the author's file")
+    void shouldListEverything_forAuthors() throws IOException {
+        Path wrong = root.resolve("wrong");
+        SamplePackage.of("visit-check").set("behaviour", "/calculations/0/item", "'gone'").set("layout", "/navigation/initial", "'gone'").write(wrong);
+        Path odd = root.resolve("odd");
+        SamplePackage.of("visit-check").set("assets/locale/fr.json", "/messages/forgotten", "'FAKE'").write(odd);
+        assertThat(run("check", wrong.toString(), odd.toString())).isEqualTo(1);
+        assertThat(output.toString(StandardCharsets.UTF_8).lines()).containsExactly("INVALID wrong", "  REFERENCE layout.json#/navigation/initial: Unknown page \"gone\"",
+                "  REFERENCE behaviour.json#/calculations/0/item: Unknown question \"gone\"", "AVAILABLE visit-check 1.0.0",
+                "  HINT locale/fr.json#/messages/forgotten: is used nowhere in the package");
+        assertThat(run("check", wrong.toString(), "--json")).isEqualTo(1);
+        assertThat(json().get("problems")).hasSize(2);
+        assertThat(json().at("/problems/1")).isEqualTo(SamplePackage.parse("{'file': 'assets/behaviour.json', 'pointer': '/calculations/0/item', 'source': 'behaviour.json#/calculations/0/item',"
+                + " 'message': 'Unknown question \\'gone\\'', 'id': 'wrong', 'rule': 'REFERENCE', 'manifest': null}"));
+        // A hint forbids nothing.
+        assertThat(run("check", odd.toString(), "--json")).isZero();
+        assertThat(json().get("problems")).isEmpty();
+        assertThat(json().at("/hints/0/source").textValue()).isEqualTo("locale/fr.json#/messages/forgotten");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            assets/questionnaire.json!native-layout       | /layout/pages/0/items/1                     | layout.json#/pages/0/items/1
+            assets/questionnaire-small.json!native-layout | /layout                                     | alternates/small/layout.json
+            assets/questionnaire.json!native-layout       | /companions/behaviour                       |
+            assets/questionnaire.json                     | /item/1/item/0/item/2/linkId                | form.json#/pages/1/items/0/items/2/id
+            assets/questionnaire.json                     | /item/11/item                               | form.json#/pages/11/items
+            assets/questionnaire.json                     | /item/1/item/1/answerOption/3/valueCoding/code | form.json#/pages/1/items/1/options/3/code
+            assets/questionnaire-small.json               | /item/1/item/0/extension/0/valueInteger     | alternates/small/form.json#/pages/1/items/0/max
+            assets/locale/fr-CA.json                      | /messages/a                                 | locale/fr-CA.json#/messages/a
+            assets/small/reports.json                     | /reports/a                                  | alternates/small/reports.json#/reports/a
+            manifest.json                                 | /requires                                   |
+            """)
+    @DisplayName("should know in which file of the author a place of the package was written")
+    void shouldFindTheSource_ofPackedPlace(String file, String pointer, String source) {
+        assertThat(AuthorPlace.of(file, pointer)).isEqualTo(source);
     }
 
     @Test

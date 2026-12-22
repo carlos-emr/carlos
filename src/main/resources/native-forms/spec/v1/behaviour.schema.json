@@ -15,7 +15,7 @@
         "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "record": {"$comment": "always: saved with the first revision even if untouched. page: saved when its page is saved for the first time. offered: shown, and saved only if the clinician changes it.", "enum": ["always", "page", "offered"]},
-          "overflow": {"$comment": "A value longer than its column. refuse: shown in full with a warning, and not saved until it is shortened, so not for a text that the clinician cannot edit. A health, practitioner, chart or telephone number can only be refuse or blank.", "enum": ["refuse", "ellipsis", "cut", "blank"]},
+          "overflow": {"$comment": "A value longer than its column. refuse: shown in full with a warning, and not saved until it is shortened, so not for a text that the clinician cannot edit. A number of somebody (operations.md) can only be refuse or blank.", "enum": ["refuse", "ellipsis", "cut", "blank"]},
           "missing": {"$comment": "What to tell the clinician when the chart has no value.", "$ref": "common.schema.json#/$defs/message"}}}
     },
     "live": {
@@ -53,7 +53,7 @@
       "type": "array", "maxItems": 5000,
       "items": {"type": "object", "additionalProperties": false, "required": ["members"],
         "properties": {"members": {"type": "array", "minItems": 2, "maxItems": 200, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
-          "relation": {"$comment": "exclusive: at most one is yes. mirror: always the same answer.", "enum": ["exclusive", "mirror"]},
+          "relation": {"$comment": "exclusive: at most one is yes. mirror: always the same answer. A rule that clears one of them clears all, and none is calculated or copied.", "enum": ["exclusive", "mirror"]},
           "clearable": {"type": "boolean"},
           "required": {"$comment": "One member has to be chosen before the form is completed.", "type": "boolean"},
           "label": {"$ref": "common.schema.json#/$defs/message"}}}
@@ -64,7 +64,7 @@
         "properties": {"items": {"type": "array", "minItems": 1, "maxItems": 2000, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "effect": {"enum": ["enable", "show", "require", "lock"]},
-          "otherwise": {"$comment": "What the clinician's own change does to answers that no longer apply. History is never cleared by opening it, nor by turning a condition on and off again. The window keeps what it clears and gives it back when the condition holds again, unless the clinician has answered there since.", "enum": ["keep", "clear"]},
+          "otherwise": {"$comment": "What the clinician's own change does to answers that no longer apply. History is never cleared by opening it, nor by turning a condition on and off again. The window keeps what it clears and gives it back when the condition holds again, unless the clinician has answered there since. The condition cannot follow from an answer that it clears.", "enum": ["keep", "clear"]},
           "on": {"$comment": "When a requirement is checked. leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage", "nextPage"]}},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },
@@ -82,8 +82,8 @@
           "valid": {"$comment": "Checked when it is false. A missing value counts as valid unless the expression says otherwise.", "$ref": "common.schema.json#/$defs/expression"},
           "items": {"type": "array", "maxItems": 200, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
           "severity": {"$comment": "error refuses, confirm asks, warning informs.", "enum": ["error", "confirm", "warning"]},
-          "on": {"$comment": "leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "nextPage", "open"]}},
-          "scope": {"$comment": "edited: only when one of the items was changed in this editor, so old answers never block a save.", "enum": ["edited", "always"]},
+          "on": {"$comment": "leavePage: before any other page opens. nextPage: only when the clinician goes on with Next. An error check that looks at a question before Next also stops at an entry that cannot be read.", "type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "nextPage", "open"]}},
+          "scope": {"$comment": "edited: only when one of the items was changed in this editor, so old answers never block a save. always: whatever was changed. Without it a check is always for one without items and for one whose on has complete but not save, because a form can be saved today and completed tomorrow. Every other check is edited.", "enum": ["edited", "always"]},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },
     "commands": {
@@ -114,7 +114,7 @@
           "input": {"type": "object", "maxProperties": 64, "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
                     "additionalProperties": {"$comment": "An expression, or a plain list or object for a parameter that the operation documents as fixed.", "type": ["string", "number", "boolean", "null", "object", "array"]}},
           "load": {"$comment": "open: read with the record. demand: read when a command invokes it.", "enum": ["open", "demand"]},
-          "when": {"$ref": "common.schema.json#/$defs/expression"},
+          "when": {"$comment": "Only with load open. The condition of a command is at its step.", "$ref": "common.schema.json#/$defs/expression"},
           "unavailable": {"$comment": "Shown when the operation fails or is not allowed.", "$ref": "common.schema.json#/$defs/message"}}}
     },
     "effects": {
@@ -122,6 +122,7 @@
       "type": "array", "maxItems": 1000,
       "items": {"type": "object", "additionalProperties": false, "required": ["id", "operation", "on"],
         "properties": {"id": {"$ref": "common.schema.json#/$defs/id"},
+          "label": {"$comment": "What the entry is called when it is refused, left out or still to be made. Without it the message names the questions that it is made of.", "$ref": "common.schema.json#/$defs/message"},
           "operation": {"type": "string", "pattern": "^[a-z][A-Za-z]*([.][a-z][A-Za-z]*)*@[1-9][0-9]*$"},
           "on": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
           "when": {"$ref": "common.schema.json#/$defs/expression"},
@@ -141,7 +142,7 @@
             "properties": {"complete": {"type": "boolean"}, "then": {"enum": ["stay", "exit", "continue"]}, "readOnlyAfter": {"type": "boolean"}}}},
         "completeOn": {"$comment": "Submissions that complete the form. Default: saveExit.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
         "autosave": {"type": "object", "additionalProperties": false, "required": ["mode"],
-          "properties": {"mode": {"$comment": "draft: private until saved. revision: each timed save is chart history.", "enum": ["off", "draft", "revision"]},
+          "properties": {"mode": {"$comment": "draft: private until saved, also without this entry. revision: each timed save is chart history. off: what was typed since the last save is lost with the session.", "enum": ["off", "draft", "revision"]},
                          "seconds": {"type": "integer", "minimum": 5, "maximum": 3600}}},
         "saveWhen": {"$comment": "changed: Save is offered after a change. always: also without one.", "enum": ["changed", "always"]},
         "confirmSave": {"$comment": "Question before a submission is saved. A submission without an entry is saved at once.", "type": "object", "minProperties": 1, "maxProperties": 18,

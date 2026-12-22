@@ -197,11 +197,11 @@ class PackageRulesUnitTest {
             /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
-            /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
+            /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | /calculations/0 | "totalScore" depends on its own result
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
-            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | `` | "totalScore" depends on its own result
+            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | /calculations/0 | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
             /derived/ageAtVisit/type       | 'date'                           | TYPE        | /derived/ageAtVisit/value | date
             /choices/0/members/0           | 'comments'                       | TYPE        | | not a yes or no question
@@ -212,7 +212,7 @@ class PackageRulesUnitTest {
             /checks/0/message/text         | 'gone'                           | REFERENCE   | | is missing in the locale file
             /copies                        | [{'from': 'visitDate', 'to': 'comments'}] | TYPE | /copies/0 | different types
             /copies                        | [{'from': 'comfortScore', 'to': 'totalScore'}] | REFERENCE | /copies/0/to | already follows something else
-            /copies                        | [{'from': 'comfortScore', 'to': 'mobilityScore'}, {'from': 'mobilityScore', 'to': 'comfortScore'}] | CYCLE | `` | depends on its own result
+            /copies                        | [{'from': 'comfortScore', 'to': 'mobilityScore'}, {'from': 'mobilityScore', 'to': 'comfortScore'}] | CYCLE | /copies/0 | depends on its own result
             /commands/save                 | {'steps': [{'do': 'exit'}]}      | REFERENCE   | | is a command of CARLOS
             /commands/setToday/steps/0/assign/0/item | 'totalScore'           | REFERENCE   | | is calculated and locked
             /commands/setToday/steps/0/assign/0/item | {'var': 'gone'}        | REFERENCE   | | neither a question nor an argument
@@ -246,6 +246,8 @@ class PackageRulesUnitTest {
             /lifecycle/confirmSave         | {'save': {'text': 'gone'}}       | REFERENCE   | /lifecycle/confirmSave/save/text | "gone" is missing
             /lifecycle/completeOn          | ['gone']                         | REFERENCE   | /lifecycle/completeOn/0 | Unknown submission
             /lifecycle                     | {'autosave': {'mode': 'revision'}, 'completeOn': ['save', 'saveExit']} | REFERENCE | /lifecycle/autosave/mode | A timed save is a "save", which completes this form
+            /lifecycle                     | {'autosave': {'mode': 'revision'}, 'readOnlyAfterSave': true} | REFERENCE | /lifecycle/autosave/mode | Use "draft"
+            /dependencies/-                | {'items': ['medicineDose'], 'when': {'gt': [{'countRows': ['medicines', {'eq': [{'item': 'medicineName'}, {'stored': 'medicineName'}]}]}, 1]}, 'effect': 'enable', 'otherwise': 'clear'} | REFERENCE | /dependencies/2/when/gt/0/countRows/1/eq/1/stored | cannot be read as it was stored
             """)
     @DisplayName("should refuse behaviour that breaks a rule")
     void shouldRefuse_forBehaviour(String place, String json, Code code, String pointer, String message) {
@@ -299,6 +301,7 @@ class PackageRulesUnitTest {
             /operations/earlierLengths/input/types | [1]                      | TYPE      | | fixed JSON of type text
             /operations/earlierLengths/input/limit | {'item': 'area'}         | TYPE      | | fixed JSON of type decimal
             /operations/earlierLengths/input       | {'limit': 1}             | REFERENCE | /operations/earlierLengths | needs the input "types"
+            /operations/earlierLengths             | {'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKELEN']}, 'when': true} | REFERENCE | /operations/earlierLengths/when | belongs to the step of the command
             /operations/write                      | {'operation': 'measurement.append@1', 'input': {'type': 'FAKELEN', 'value': 'x'}} | REFERENCE | | needs "load": "demand"
             /effects/0/operation                   | 'measurement.history@1'  | REFERENCE | | does not write anything
             /effects/0/on/0                        | 'gone'                   | REFERENCE | | Unknown submission

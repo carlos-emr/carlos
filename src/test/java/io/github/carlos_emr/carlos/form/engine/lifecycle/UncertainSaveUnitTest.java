@@ -75,7 +75,7 @@ class UncertainSaveUnitTest {
         SaveOutcome repeated = site.save(edit);
 
         assertThat(repeated.replayed()).isEqualTo(committed);
-        assertThat(repeated.effects()).containsExactly(new SaveOutcome.EffectState("told", "done"));
+        assertThat(repeated.effects()).containsExactly(new SaveOutcome.EffectState("told", "an entry without a name in this form", "done"));
         assertThat(site.records()).hasSize(1);
         assertThat(site.chart()).hasSize(1);
         // The window goes on as after any other save.
