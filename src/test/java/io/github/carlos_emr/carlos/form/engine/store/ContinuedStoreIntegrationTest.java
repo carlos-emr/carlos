@@ -189,6 +189,23 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
+    void shouldNameBeginning_throughFrozenSource() {
+        var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
+        assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(StoredRecord.Beginning.EARLIER_PROGRAM);
+
+        var started = save(null, Map.of("remark", Answer.of("new")), NOW);
+        assertThat(save(started, Map.of("remark", Answer.of("newer")), NOW.plusDays(1)).beginning()).isEqualTo(new StoredRecord.Beginning(plan.manifest(), "2.1.0"));
+
+        // This engine wrote the row before the site froze the source.
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), 'MOUNTED', 128, '7', UUID(), 0, UNHEX(REPEAT('ab', 32)), '7')", PATIENT, last, plan.manifest());
+        var continued = save(read(last), Map.of("remark", Answer.of("edited")), NOW.plusDays(2));
+        assertThat(continued.beginning()).isEqualTo(new StoredRecord.Beginning(plan.manifest(), "2.1.0"));
+        assertThat(read(continued.ref().id()).beginning()).isEqualTo(continued.beginning());
+    }
+
+    @Test
     void shouldRefuseSecondContinuation_ofSameRecord() {
         var base = read(old);
         save(base, Map.of("remark", Answer.of("edited")), NOW);

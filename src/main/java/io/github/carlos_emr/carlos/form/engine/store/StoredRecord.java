@@ -30,12 +30,41 @@ import java.util.List;
  * @param undisplayed recorded values that have no question in the current definition
  * @param fingerprint digest of every stored byte of the record; changes when anything changes
  * @param complete whether it was saved as a completed form; null when the source does not tell
+ * @param beginning release that wrote the first revision behind this one
  */
 public record StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited,
                            String manifest, String origin, Answers answers, List<Undisplayed> undisplayed, String fingerprint,
-                           boolean latest, boolean readOnly, Boolean complete) {
+                           boolean latest, boolean readOnly, Boolean complete, Beginning beginning) {
     public StoredRecord {
         undisplayed = List.copyOf(undisplayed);
+    }
+
+    /** A record whose beginning was not read, for example in a test. */
+    public StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited, String manifest, String origin, Answers answers,
+                        List<Undisplayed> undisplayed, String fingerprint, boolean latest, boolean readOnly, Boolean complete) {
+        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, null);
+    }
+
+    /** @throws IllegalStateException when it was not read. That must never look like a record of the earlier program */
+    @Override
+    public Beginning beginning() {
+        if (beginning == null) throw new IllegalStateException("The first revision of this record was not read");
+        return beginning;
+    }
+
+    /**
+     * Release of the first revision of a record, also when the record continues one of a frozen source.
+     *
+     * @param manifest null when the first revision has no ledger row of this site, see {@link #EARLIER_PROGRAM}
+     * @param release number that the package gave itself, null when an earlier program wrote the first revision. With a manifest, that
+     *                was the structured form of an earlier CARLOS release, because this engine registers its release with every save
+     */
+    public record Beginning(String manifest, String release) {
+        public static final Beginning EARLIER_PROGRAM = new Beginning(null, null);
+
+        public boolean isEarlierProgram() {
+            return release == null;
+        }
     }
 
     /**

@@ -68,6 +68,12 @@ final class FakePlans {
                 plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), storage, plan.reports(), plan.locales(), plan.alternates(), plan.operations(), plan.assets());
     }
 
+    /** The sample as another release of the same form. */
+    static FormPlan release(String sample, String release, Path directory) {
+        return compile(SamplePackage.of(sample).edit("manifest.json", manifest -> manifest.put("release", release))
+                .edit(SamplePackage.QUESTIONNAIRE, questionnaire -> questionnaire.put("version", release)), directory.resolve(sample + release));
+    }
+
     /** One record relation with a question for each conversion, many plain texts, and columns that have no question. */
     static FormPlan wide() {
         var questions = new ArrayList<Question>();

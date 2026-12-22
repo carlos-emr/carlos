@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
@@ -527,11 +529,20 @@ class MappedStoreIntegrationTest {
         legacyShape(PATIENT);
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isFalse();
         assertThat(database.directory.isWrittenByEngine("formFakeNowhere")).isFalse();
+        // The structured forms of earlier releases write the same ledger row, but do not register a release. Being allowed to write is not enough either.
+        ledgerRow(PATIENT, legacyShape(PATIENT), "MOUNTED", 0, "ef".repeat(32));
+        for (String mode : List.of("none", "append")) {
+            database.sql("UPDATE native_form_source SET write_mode = ? WHERE source_key = 'fakeShapes'", mode);
+            assertThat(database.directory.isWrittenByEngine(SHAPES)).as(mode).isFalse();
+        }
 
         save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2"));
 
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
         assertThat(database.directory.isWrittenByEngine(SHAPES.toLowerCase(java.util.Locale.ROOT))).isTrue();
+        // A site that takes the permission back still has the engine's records.
+        database.sql("UPDATE native_form_source SET write_mode = 'none' WHERE source_key = 'fakeShapes'");
+        assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
     }
 
     private FormPlan shapesWithOptionalCells() {
@@ -639,6 +650,168 @@ class MappedStoreIntegrationTest {
             assertThat(record.origin()).isEqualTo("carlos");
             assertThat(record.latest()).isTrue();
         });
+    }
+
+    // ---- release of the first revision
+
+    @Test
+    void shouldNameFirstRelease_throughChainOfThree() {
+        FormPlan plan = shapes();
+        FormPlan next = FakePlans.release("shape-map", "2.2.0", directory);
+        var columns = Map.of("layout_version", "2");
+
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), columns);
+        var second = save(next, first, Map.of("remark", Answer.of("two")), columns);
+        var third = save(next, second, Map.of("remark", Answer.of("three")), columns);
+        var separate = save(next, null, Map.of("remark", Answer.of("other visit")), columns);
+
+        assertThat(next.manifest()).isNotEqualTo(plan.manifest());
+        var expected = new Beginning(plan.manifest(), "2.1.0");
+        for (StoredRecord record : List.of(first, second, third)) {
+            assertThat(record.beginning()).isEqualTo(expected);
+            // The release that reads the record has no influence.
+            assertThat(read(next, record.ref().id()).beginning()).isEqualTo(expected);
+            assertThat(read(plan, record.ref().id()).beginning()).isEqualTo(expected);
+        }
+        assertThat(third.manifest()).isEqualTo(next.manifest());
+        assertThat(read(plan, separate.ref().id()).beginning()).isEqualTo(new Beginning(next.manifest(), "2.2.0"));
+    }
+
+    @Test
+    void shouldNameEarlierProgram_whenItsRecordIsEditedTwice() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        var columns = Map.of("layout_version", "2");
+
+        var old = read(plan, id);
+        var first = save(plan, old, Map.of("remark", Answer.of("one")), columns);
+        var second = save(plan, first, Map.of("remark", Answer.of("two")), columns);
+
+        assertThat(List.of(old, first, second, read(plan, first.ref().id()), read(plan, second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(Beginning.EARLIER_PROGRAM);
+        assertThat(second.manifest()).isEqualTo(plan.manifest());
+        // A verified import has a release in the ledger too, but the earlier program wrote the row.
+        ledgerRow(PATIENT, id, "OSCAR19", null, plan.manifest());
+        assertThat(read(plan, id).manifest()).isEqualTo(plan.manifest());
+        assertThat(read(plan, id).beginning()).isEqualTo(Beginning.EARLIER_PROGRAM);
+        assertThat(read(plan, second.ref().id()).beginning()).isEqualTo(Beginning.EARLIER_PROGRAM);
+    }
+
+    @Test
+    void shouldFollowOwnChart_whenChartsAreMerged() {
+        FormPlan plan = shapes();
+        FormPlan next = FakePlans.release("shape-map", "2.2.0", directory);
+        var columns = Map.of("layout_version", "2");
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), columns);
+        var second = save(next, first, Map.of("remark", Answer.of("two")), columns);
+        var third = save(next, second, Map.of("remark", Answer.of("three")), columns);
+        // Rows of the other chart with the same numbers, as an import can bring them, and one that this chart does not have.
+        ledgerRow(OTHER_PATIENT, first.ref().id(), "MOUNTED", 0, next.manifest());
+        ledgerRow(OTHER_PATIENT, second.ref().id(), "MOUNTED", 0, next.manifest());
+        int merge = database.sql("INSERT INTO demographic_merged (demographic_no, merged_to, deleted) VALUES (?, ?, 0)", PATIENT, OTHER_PATIENT);
+        try {
+            // Records of a merged chart keep their own patient number and are read under it.
+            assertThat(read(plan, third.ref().id()).beginning()).isEqualTo(new Beginning(plan.manifest(), "2.1.0"));
+            assertThat(database.mapped.read(plan, OTHER_PATIENT, third.ref())).isEmpty();
+            var other = database.save(database.mapped, next, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, columns,
+                    PROVIDER, 128, null, NOW, "save", false, "en"));
+            assertThat(other.beginning()).isEqualTo(new Beginning(next.manifest(), "2.2.0"));
+        } finally {
+            database.sql("DELETE FROM demographic_merged WHERE id = ?", merge);
+        }
+    }
+
+    @Test
+    void shouldFollowWholeChain_whenItIsLongerThanTheServerLimit(TestReporter reporter) {
+        // A recursive statement stops here without an error.
+        assertThat(database.one("SELECT @@max_recursive_iterations")).isEqualTo("1000");
+        FormPlan plan = shapes();
+        FormPlan longitudinal = FakePlans.compile(SamplePackage.of("shape-map").set("registration", "/capture", "'longitudinal'"), directory.resolve("longitudinal"));
+        for (int revisions : new int[] {1001, 5000}) {
+            var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2"));
+            int start = first.ref().id();
+            int last = revisions(start, revisions);
+            assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ? AND record_id BETWEEN ? AND ?", PATIENT, start, last)).isEqualTo(Integer.toString(revisions));
+
+            long begun = System.nanoTime();
+            var newest = read(plan, last);
+            long opened = System.nanoTime();
+            assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(newest.ref());
+            long searched = System.nanoTime();
+            assertThat(database.mapped.latest(longitudinal, PATIENT).orElseThrow().ref()).isEqualTo(newest.ref());
+            long listed = System.nanoTime();
+            reporter.publishEntry(Map.of("revisions", Integer.toString(revisions), "read, ms", ms(begun, opened), "newest, ms", ms(opened, searched), "latest of the patient, ms", ms(searched, listed)));
+
+            assertThat(newest.beginning()).isEqualTo(new Beginning(plan.manifest(), "2.1.0"));
+            assertThat(newest.latest()).isTrue();
+            assertThat(read(plan, start).latest()).isFalse();
+            assertThat(read(plan, last - 1).latest()).isFalse();
+            var saved = save(plan, newest, Map.of("remark", Answer.of("after all")), Map.of("layout_version", "2"));
+            assertThat(saved.beginning()).isEqualTo(newest.beginning());
+            assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(saved.ref());
+        }
+    }
+
+    @Test
+    void shouldNameNoRevision_whenLedgerHasCircle() throws Exception {
+        FormPlan plan = shapes();
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2"));
+        var separate = save(plan, null, Map.of("remark", Answer.of("other")), Map.of("layout_version", "2"));
+        int start = first.ref().id() + 10;
+        database.sql("INSERT INTO formFakeShapes (ID, demographic_no, remark) VALUES (?, ?, 'first')", start, PATIENT);
+        ledgerRow(PATIENT, start, "MOUNTED", first.ref().id(), plan.manifest());
+        int last = revisions(start, 3);
+        assertThat(database.mapped.newest(plan, PATIENT, first.ref()).id()).isEqualTo(last);
+
+        database.sql("UPDATE native_form_ledger SET source_id = ? WHERE demographic_no = ? AND record_id = ?", last, PATIENT, start);
+
+        for (int id : new int[] {start, start + 1, last}) {
+            assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.mapped.newest(plan, PATIENT, new RecordRef("fakeShapes", id))).code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, id)).code()).isEqualTo(Code.UNAVAILABLE);
+        }
+        // Of all records of the patient, a separate older one must not pass for the newest either.
+        FormPlan longitudinal = FakePlans.compile(SamplePackage.of("shape-map").set("registration", "/capture", "'longitudinal'"), directory.resolve("longitudinal"));
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.mapped.latest(longitudinal, PATIENT)).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.mapped.newest(longitudinal, PATIENT, separate.ref())).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(database.directory.sourceRecords(database.inventory.find("fakeShapes").orElseThrow(), PATIENT)).filteredOn(record -> record.ref().id() >= start).hasSize(3).noneMatch(RecordSummary::latest);
+        // Other records of the patient are not affected.
+        assertThat(database.mapped.newest(plan, PATIENT, separate.ref())).isEqualTo(separate.ref());
+        assertThat(read(plan, separate.ref().id())).isEqualTo(separate);
+    }
+
+    /** Adds revisions after {@code start} until the line has this many, each with a row and a ledger entry, and returns the last one. */
+    private int revisions(int start, int count) {
+        database.sql("INSERT INTO formFakeShapes (ID, demographic_no, provider_no, formCreated, formEdited, remark, layout_version) "
+                + "SELECT ? + seq, ?, ?, '2026-03-04', '2026-03-04 10:20:30', 'edited', '2' FROM seq_1_to_" + (count - 1), start, PATIENT, PROVIDER);
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "SELECT 'formFakeShapes', ?, ? + seq, 'shape-map', 'legacy', UNHEX(REPEAT('cd', 32)), 'MOUNTED', 128, ?, UUID(), ? + seq - 1, UNHEX(REPEAT('ab', 32)), ? FROM seq_1_to_" + (count - 1),
+                PATIENT, start, PROVIDER, start, PROVIDER);
+        return start + count - 1;
+    }
+
+    private static String ms(long from, long to) {
+        return Long.toString(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(to - from));
+    }
+
+    @Test
+    void shouldNotAnswerEarlierProgram_whenLedgerCannotTell() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        // Written by the structured form of an earlier CARLOS release: the manifest is all that is known.
+        ledgerRow(PATIENT, id, "MOUNTED", 0, "ef".repeat(32));
+        assertThat(read(plan, id).beginning()).isEqualTo(new Beginning("ef".repeat(32), null)).matches(Beginning::isEarlierProgram);
+
+        int damaged = legacyShape(PATIENT);
+        ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, damaged)).code()).isEqualTo(Code.UNAVAILABLE);
+        var unread = new StoredRecord(new RecordRef("fakeShapes", 1), PATIENT, "7", null, null, null, "unknown", new Answers(Map.of(), Map.of()), List.of(), "f", true, false, null);
+        assertThatThrownBy(unread::beginning).isInstanceOf(IllegalStateException.class);
+    }
+
+    private void ledgerRow(int patient, int record, String origin, Integer base, String manifest) {
+        boolean mounted = origin.equals("MOUNTED");
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), ?, 128, ?, ?, ?, UNHEX(?), ?)", patient, record, manifest, origin, PROVIDER,
+                mounted ? java.util.UUID.randomUUID().toString() : null, base, mounted ? "ab".repeat(32) : null, PROVIDER);
     }
 
     // ---- repeated rows

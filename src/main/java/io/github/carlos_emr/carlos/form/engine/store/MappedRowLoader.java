@@ -116,7 +116,7 @@ class MappedRowLoader {
         String origin = pin.map(FormLedgerDao.Pin::origin).orElse("unknown");
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
                 pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null);
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null, ledger.chain(layout.record().table().name(), demographicNo).beginning(id));
     }
 
     private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows) {
