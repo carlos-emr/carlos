@@ -35,6 +35,7 @@ export const ENGLISH = Object.freeze({
     'action.rowRemove': 'Remove',
     'action.rowUp': 'Move up',
     'action.rowDown': 'Move down',
+    'action.help': 'Help',
     'answer.yes': 'Yes',
     'answer.no': 'No',
     'answer.none': 'Not answered',
@@ -180,6 +181,7 @@ export const ENGLISH = Object.freeze({
     'plot.empty': 'There are no values to show on the chart.',
     'fatal.title': 'This form cannot be opened',
     'fatal.message': 'The form uses something that this version of CARLOS does not know. Nothing was changed. Tell your administrator: {detail}',
+    'fatal.command': 'This did not work, and nothing was saved. Your answers are still in this window. Tell your administrator: {detail}',
     'fatal.stopped': 'The form stopped because of an error. Your last change may not be shown correctly, and the form cannot be saved from this window. Tell your administrator: {detail}'
 });
 const PREFIX = 'form.engine.';

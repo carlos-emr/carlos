@@ -108,6 +108,7 @@ export class FormView {
     #hiddenNow = new Set();
     #isPressing = false;
     #waiting = new Set();
+    #stale = new Set();
 
     constructor(data, model, main) {
         this.data = data;
@@ -190,9 +191,22 @@ export class FormView {
         const changed = new Set(cells);
         for (const item of gates) this.model.cells(item).forEach(cell => changed.add(cell));
         for (const cell of changed) this.#refresh(cell);
+        this.#tellStale(cells);
         this.#isMoved ||= [...cells].some(cell => this.#hiddenNow.has(cell));
         this.#plan();
         this.onChange?.();
+    }
+
+    /** A result that has just become an old one is not at the place of the edit, so it is said as well as shown. */
+    #tellStale(cells) {
+        const fresh = [];
+        for (const cell of cells) {
+            const isStale = this.model.resultState(cell) === 'stale';
+            if (isStale && !this.#stale.has(cell) && this.controlsOf(cell).length) fresh.push(cell);
+            if (isStale) this.#stale.add(cell);
+            else this.#stale.delete(cell);
+        }
+        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + say(isRecorded(cell.answer) ? 'answer.notRecalculated' : 'answer.notCalculated')).join(' '));
     }
 
     /** Work that measures the page is done once, after everything that belongs to one edit. */

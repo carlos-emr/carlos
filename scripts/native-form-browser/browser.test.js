@@ -63,7 +63,11 @@ const openKite = options => open('kite-club', {...KITE, ...options});
 const field = (page, item) => page.locator(`#native-form [data-item="${item}"]`).first();
 const button = (page, name) => page.getByRole('button', {name, exact: true}).first();
 const dialog = page => page.locator('dialog.nf-dialog[open]');
-const answer = (page, name) => dialog(page).getByRole('button', {name, exact: true}).click();
+const answer = async (page, name) => {
+    const opened = await dialog(page).last().elementHandle();
+    await dialog(page).last().getByRole('button', {name, exact: true}).click();
+    await opened.waitForElementState('hidden');
+};
 const state = page => page.locator('.nf-state');
 const waitForState = (page, text) => page.waitForFunction(wanted => document.querySelector('.nf-state').textContent.includes(wanted), text);
 const saved = page => waitForState(page, 'Saved at');
@@ -305,5 +309,592 @@ describe('questions and controls', () => {
         assert.match(await page.getByRole('alert').textContent(), /hologram/);
         assert.equal(await page.locator('input').count(), 0);
         faults = [];
+    });
+});
+
+describe('commands of a package', () => {
+    it('asks for one of several values, from the mouse and the keyboard', async () => {
+        const page = await openKite();
+        await field(page, 'wind').dblclick();
+        await dialog(page).getByRole('heading', {name: 'Wind'}).waitFor();
+        await answer(page, 'Forty-one');
+        await eventualValue(page, 'wind', '41');
+        assert.equal(await field(page, 'wind').evaluate(control => control.classList.contains('pk-strong') || control.className.includes('strong')), true);
+        assert.match(await page.locator('.nf-page').first().textContent(), /Wind now: 41 knots\./);
+        await field(page, 'wind').focus();
+        await page.keyboard.press('F2');
+        await dialog(page).getByLabel('Another value').fill('12');
+        await answer(page, 'OK');
+        await eventualValue(page, 'wind', '12');
+        await field(page, 'wind').dblclick();
+        await page.keyboard.press('Escape');
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        assert.equal(await field(page, 'wind').inputValue(), '12', 'a cancelled choice changes nothing');
+    });
+
+    it('asks for a value, checks it and confirms before it replaces an answer', async () => {
+        const page = await openKite();
+        await page.getByRole('button', {name: 'Ask for the pull'}).focus();
+        await page.keyboard.press('Enter');
+        const input = dialog(page).locator('input');
+        await input.fill('much');
+        await page.keyboard.press('Enter');
+        assert.match(await dialog(page).getByRole('alert').textContent(), /number/i);
+        await input.fill('5');
+        await answer(page, 'OK');
+        await eventualValue(page, 'pull', '5');
+        await eventually(async () => assert.equal(await focused(page), 'pull'));
+        await page.getByRole('button', {name: 'Ask for the pull'}).click();
+        await input.fill('6');
+        await answer(page, 'OK');
+        await dialog(page).getByText('Replace the pull?').waitFor();
+        await answer(page, 'Cancel');
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        assert.equal(await field(page, 'pull').inputValue(), '5');
+    });
+
+    it('applies several assignments together, clears after a question, and can be stopped', async () => {
+        const page = await openKite();
+        await fill(page, {line1: 'left'});
+        await button(page, 'Swap lines').click();
+        await eventualValue(page, 'line2', 'left');
+        assert.equal(await field(page, 'line1').inputValue(), '');
+        assert.equal(await button(page, 'Wipe lines').isDisabled(), true);
+        await fill(page, {line1: 'right'});
+        await button(page, 'Wipe lines').click();
+        await answer(page, 'Cancel');
+        assert.equal(await field(page, 'line1').inputValue(), 'right');
+        await button(page, 'Wipe lines').click();
+        await answer(page, 'Continue');
+        await dialog(page).getByText('The lines are empty.').waitFor();
+        await answer(page, 'OK');
+        await eventualValue(page, 'line1', '');
+        await button(page, 'Calculate pull').click();
+        await dialog(page).getByText('There is no wind.').waitFor();
+        await answer(page, 'OK');
+        await fill(page, {wind: '7'});
+        await button(page, 'Calculate pull').click();
+        await eventualValue(page, 'pull', '14');
+    });
+
+    it('reacts to events and shortcuts', async () => {
+        const page = await openKite();
+        await fill(page, {wind: '61'});
+        await field(page, 'gust').focus();
+        await dialog(page).getByText('Very strong wind.').waitFor();
+        await answer(page, 'OK');
+        await page.getByText('Do not fly.').waitFor();
+        await page.keyboard.press('Alt+R');
+        await eventually(async () => assert.equal(await focused(page), 'remark'));
+        assert.equal(await field(page, 'wind').isVisible(), false);
+        await page.keyboard.type('one');
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Shift+Enter');
+        await page.keyboard.type('two');
+        assert.equal(await field(page, 'remark').inputValue(), 'one\ntwo');
+        assert.equal(await page.locator('.nf-lines').textContent(), 'one\ntwo');
+        await page.keyboard.press('Control+S');
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave')[0].set.wind, '61');
+    });
+
+    it('opens pages under a condition, regions and help', async () => {
+        const page = await openKite();
+        const about = page.locator('nav').first().getByRole('button', {name: 'About'});
+        assert.equal(await about.isVisible(), false);
+        await field(page, 'tail').check();
+        await about.click();
+        await page.getByText('About tails.').waitFor();
+        assert.equal(await about.getAttribute('aria-current'), 'page');
+        await button(page, 'Back to the flight').click();
+        await field(page, 'tail').waitFor();
+        await button(page, 'Next').click();
+        const more = button(page, 'More');
+        await eventually(async () => assert.equal(await more.getAttribute('aria-expanded'), 'false'));
+        assert.equal(await field(page, 'secret').isVisible(), false);
+        await more.click();
+        await field(page, 'secret').fill('unfolded');
+        assert.equal(await more.getAttribute('aria-expanded'), 'true');
+        await more.click();
+        await page.locator('.nf-notice').getByText('unfolded').waitFor();
+        await page.locator('.nf-notice').getByRole('button', {name: 'Show'}).click();
+        await eventually(async () => assert.equal(await focused(page), 'secret'));
+        await button(page, 'Previous').click();
+        await page.getByRole('button', {name: 'Board'}).click();
+        await dialog(page).getByText('The board shows the wind.').waitFor();
+    });
+
+    it('reads from CARLOS, offers what was found and fills the form', async () => {
+        const page = await openKite();
+        backend.invoked.judges = {state: 'ok', rows: [{name: 'Heron', formattedName: 'FAKE Heron, H', phone: '555-0101'}, {name: 'Swift', formattedName: 'FAKE Swift, S', phone: '555-0102'}], message: null};
+        await button(page, 'Next').click();
+        await fill(page, {judge: 'FAKE S'});
+        await button(page, 'Find a judge').click();
+        await answer(page, 'FAKE Swift, S');
+        await eventualValue(page, 'judge', 'FAKE Swift, S');
+        assert.equal(await field(page, 'judgePhone').inputValue(), '555-0102');
+        const [body] = backend.bodies('nativeInvoke');
+        assert.deepEqual([body.operation, body.input, body.token], ['judges', {query: 'FAKE S'}, 'token-0']);
+        assert.match(body.receipt, /^[0-9a-f-]{36}$/);
+        await button(page, 'Fill crew').click();
+        await eventually(async () => assert.equal(await page.locator('[data-item=crewName]').count(), 2));
+        assert.deepEqual(await page.locator('[data-item=crewName]').evaluateAll(controls => controls.map(({value}) => value)), ['30', '55']);
+        await field(page, 'crewRole').dblclick();
+        await dialog(page).getByLabel('Flyer').check();
+        await dialog(page).getByLabel('Other').fill('Cook');
+        await answer(page, 'OK');
+        await eventualValue(page, 'crewRole', 'Flyer/Cook');
+    });
+
+    it('takes a value from another window', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, links: {clubList: {url: '/carlos/lookup', width: 500, height: 400}}});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await button(page, 'Next').click();
+        const popup = page.waitForEvent('popup');
+        await button(page, 'Club list').click();
+        await (await popup).locator('#choose').click().catch(() => {});
+        await eventualValue(page, 'judge', 'FAKE Kestrel');
+        assert.equal(await dialog(page).count(), 0);
+        const second = page.waitForEvent('popup');
+        await button(page, 'Club list').click();
+        await (await second).close();
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        assert.equal(await field(page, 'judge').inputValue(), 'FAKE Kestrel');
+        assert.equal(await page.evaluate(() => 'receiveNativeReferral' in window), false);
+    });
+
+    it('can still save after a command that failed', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.commands.report.steps[0].report = 'nowhere';
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {line1: 'x'});
+        await button(page, 'PDF').click();
+        await page.getByRole('alert').getByText(/nowhere/).waitFor();
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(faults.length, 1);
+        faults = [];
+    });
+
+    it('draws the plot with its points and says the values in words', async () => {
+        const page = await openKite();
+        const plot = page.locator('.nf-plot');
+        const before = await plot.locator('svg *').count();
+        await fill(page, {wind: '50', gust: '60'});
+        assert.ok(await plot.locator('svg *').count() > before);
+        assert.match(await plot.textContent(), /This flight/);
+        await fill(page, {gust: '95', wind: '90'});
+        await eventually(async () => assert.match(await plot.textContent(), /Not on the chart: .*This flight/));
+    });
+});
+
+describe('saving', () => {
+    const notice = (page, text) => page.locator('.nf-notice', {hasText: text});
+    const unavailable = () => [503, {error: {code: 'unavailable', message: 'The database is busy.'}}];
+    /** The server carries the request out, and its answer never arrives. */
+    const lost = async (carryOut, body, response) => {
+        await carryOut();
+        // With a part of the answer the browser does not repeat the request by itself.
+        response.writeHead(200, {'Content-Type': 'application/json'});
+        response.write('{');
+        setTimeout(() => response.destroy(), 20);
+    };
+
+    it('sends the changes once, however often the button is pressed, and leaves a record that can be opened again', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        await button(page, 'Save').dblclick();
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.equal(bodies.length, 1);
+        assert.deepEqual({...bodies[0], receipt: ''}, {token: 'token-0', receipt: '', submission: 'save', page: 'walk', set: {guide: 'FAKE guide'}, rows: {}, accepted: [], refresh: [], timed: false});
+        assert.match(page.url(), /formId=501/);
+        await button(page, 'Save').click();
+        await waitForState(page, 'no changes');
+        assert.equal(backend.bodies('nativeSave').length, 1);
+        await fill(page, {guide: 'FAKE other'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave')[1].token, 'token-1');
+    });
+
+    it('requires a complete form only when it is completed, and leads to each question', async () => {
+        const page = await openWalk();
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        await button(page, 'Save and exit').click();
+        const problems = page.locator('.nf-problems');
+        await problems.waitFor();
+        assert.equal(await page.evaluate(() => document.activeElement.className.includes('nf-problems')), true, 'the list has the focus');
+        assert.deepEqual((await problems.locator('li').allTextContents()).map(text => text.split(':')[0]), ['Date of the walk', 'No boots']);
+        await problems.getByRole('button', {name: 'Date of the walk'}).click();
+        await eventually(async () => assert.equal(await focused(page), 'walkDate'));
+        assert.match(await errorOf(page, 'walkDate'), /Answer this question/);
+        await fill(page, {walkDate: '14/06/2026'});
+        assert.equal(await errorOf(page, 'walkDate'), null);
+        await page.getByRole('radio', {name: 'Yes'}).check();
+        await button(page, 'Save').click();
+        await eventually(async () => assert.match(await problems.textContent(), /Say where it rained\./));
+        assert.equal(backend.requests.length, 0);
+    });
+
+    it('asks about unusual answers and tells the server what was accepted', async () => {
+        const page = await openWalk();
+        await fill(page, {distance: '20', hours: '5'});
+        await button(page, 'Save').click();
+        await dialog(page).getByText('More than 12 km. Is that right?').waitFor();
+        await answer(page, 'Cancel');
+        assert.equal(backend.requests.length, 0);
+        await button(page, 'Save').click();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].accepted, ['longWalk']);
+    });
+
+    it('shows a warning and saves, then closes the window', async () => {
+        const page = await openWalk();
+        await completeWalk(page);
+        await button(page, 'Save and exit').click();
+        await dialog(page).getByText('No bird is listed.').waitFor();
+        await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+        await answer(page, 'OK');
+        await page.waitForSelector('body[data-closed]');
+        assert.equal(backend.bodies('nativeSave')[0].submission, 'saveExit');
+        await notice(page, 'You can close this window now.').waitFor();
+    });
+
+    it('repeats a save with the same receipt when the answer was lost', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', lost);
+        await button(page, 'Save').click();
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.equal(bodies.length, 2);
+        assert.deepEqual(bodies[0], bodies[1]);
+        assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+    });
+
+    it('keeps an unconfirmed save and newer edits apart until the server answers', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', lost, lost);
+        await button(page, 'Save').click();
+        await notice(page, 'did not confirm').waitFor();
+        await fill(page, {guide: 'FAKE newer'});
+        await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 4));
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.deepEqual(bodies[2], bodies[0], 'first the old request, unchanged');
+        assert.deepEqual([bodies[3].token, bodies[3].set], ['token-1', {guide: 'FAKE newer'}]);
+        assert.notEqual(bodies[3].receipt, bodies[0].receipt);
+        assert.equal(await notice(page, 'did not confirm').count(), 0);
+    });
+
+    it('never throws away what was typed while a slow save was on its way', async () => {
+        const page = await openWalk();
+        await completeWalk(page);
+        await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        backend.next('nativeSave', async carryOut => { await held; return carryOut(); });
+        await button(page, 'Save and exit').click();
+        await answer(page, 'OK');
+        await waitForState(page, 'Saving');
+        await fill(page, {guide: 'FAKE late'});
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await button(page, 'Add row').click();
+        await field(page, 'birdName').fill('FAKE wren');
+        release();
+        await notice(page, 'changed other answers while the form was being saved').waitFor();
+        assert.equal(await page.locator('body[data-closed]').count(), 0, 'the window stays open');
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        assert.equal(await field(page, 'birdName').inputValue(), 'FAKE wren');
+        await button(page, 'Save').click();
+        await saved(page);
+        const second = backend.bodies('nativeSave')[1];
+        assert.deepEqual([second.set, second.rows], [{guide: 'FAKE late'}, {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}]);
+    });
+
+    it('keeps the answers when somebody else changed the record', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', () => [409, {error: {code: 'stale', message: ''}}]);
+        await button(page, 'Save').click();
+        const stale = notice(page, 'changed in another window');
+        await stale.waitFor();
+        await stale.locator('summary').click();
+        assert.match(await stale.textContent(), /Guide: FAKE guide/);
+        const popup = page.waitForEvent('popup');
+        await stale.getByRole('button', {name: 'Open the current record'}).click();
+        assert.match((await popup).url(), /formId=latest/);
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        assert.equal(await stale.count(), 1);
+    });
+
+    it('notices in two tabs that the other one has saved', async () => {
+        const first = await openWalk();
+        const second = await context.newPage();
+        await second.goto(first.url());
+        await second.waitForSelector('#native-form[data-state=open]');
+        await fill(first, {guide: 'FAKE one'});
+        await fill(second, {guide: 'FAKE two'});
+        await button(first, 'Save').click();
+        await saved(first);
+        await button(second, 'Save').click();
+        await notice(second, 'changed in another window').waitFor();
+        assert.equal(await field(second, 'guide').inputValue(), 'FAKE two');
+    });
+
+    it('shows what the server found, at the questions', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [{item: 'guide', message: 'Not this guide.'}, {item: 'homeTown', message: 'Which town?'}], confirm: []}}]);
+        await button(page, 'Save').click();
+        await page.locator('.nf-problems').getByRole('button', {name: 'Town at home'}).click();
+        await eventually(async () => assert.equal(await focused(page), 'homeTown'));
+        assert.match(await errorOf(page, 'homeTown'), /Which town\?/);
+        assert.match(await description(page, 'guide'), /Not this guide\./);
+    });
+
+    it('asks what only the server could check, and sends the answer', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [], confirm: [{id: 'serverOnly', message: 'Is that so?'}]}}]);
+        await button(page, 'Save').click();
+        await dialog(page).getByText('Is that so?').waitFor();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        const [first, second] = backend.bodies('nativeSave');
+        assert.deepEqual(second.accepted, ['serverOnly']);
+        assert.notEqual(second.receipt, first.receipt);
+    });
+
+    for (const [name, reply, text] of [['the database is not available', unavailable, 'could not save the form now'],
+        ['saving is not allowed', () => [403, {error: {code: 'denied', message: ''}}], 'not allowed to save'],
+        ['a receipt was used for something else', () => [409, {error: {code: 'conflict', message: ''}}], 'refused a repeated save'],
+        ['the request is too large', () => [413, '<h1>Too large</h1>'], 'did not accept'],
+        ['the server fails without an answer of its own', () => [500, '<h1>Error</h1>'], 'did not confirm']]) {
+        it('keeps the answers and says so when ' + name, async () => {
+            const page = await openWalk();
+            await fill(page, {guide: 'FAKE guide'});
+            backend.next('nativeSave', reply, reply);
+            await button(page, 'Save').click();
+            await page.locator('.nf-notice, .nf-problems', {hasText: text}).first().waitFor();
+            assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+            assert.equal(await state(page).textContent(), 'Unsaved changes');
+            backend.next('nativeSave');
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.equal([...backend.forms.values()].at(-1).revision, 1);
+        });
+    }
+
+    it('survives an expired session: sign in elsewhere, then try again here', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.isSignedOut = true;
+        await button(page, 'Save').click();
+        const ended = notice(page, 'session has ended');
+        await ended.waitFor();
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        const popup = page.waitForEvent('popup');
+        await ended.getByRole('button', {name: 'Sign in'}).click();
+        await popup;
+        backend.isSignedOut = false;
+        backend.next('nativeSave', () => [403, '<h1>CSRF</h1>']);
+        await ended.getByRole('button', {name: 'Try again'}).click();
+        await saved(page);
+        assert.equal(await ended.count(), 0);
+    });
+
+    it('tells about work for other systems that is not done yet', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', carryOut => {
+            const [status, reply] = carryOut();
+            return [status, {...reply, effects: [{id: 'letter', state: 'pending'}, {id: 'copy', state: 'failed'}, {id: 'fine', state: 'done'}], notices: [{severity: 'info', text: 'FAKE notice of the server'}]}];
+        });
+        await button(page, 'Save').click();
+        await notice(page, 'still pending: letter').waitFor();
+        await notice(page, 'was not done: copy').waitFor();
+        await notice(page, 'FAKE notice of the server').waitFor();
+        assert.equal(await notice(page, 'fine').count(), 0);
+    });
+
+    it('asks before unsaved answers are lost', async () => {
+        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: null, set: {}, rows: {}}});
+        await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Exit').click();
+        await answer(page, 'Stay');
+        assert.equal(await page.locator('body[data-closed]').count(), 0);
+        let asked = false;
+        page.once('dialog', async guard => { asked = guard.type() === 'beforeunload'; await guard.dismiss(); });
+        await page.close({runBeforeUnload: true});
+        await eventually(async () => assert.equal(asked, true));
+        await button(page, 'Exit').click();
+        await answer(page, 'Leave without saving');
+        await page.waitForSelector('body[data-closed]');
+        await eventually(async () => assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard']));
+        assert.equal(backend.bodies('nativeSave').length, 0);
+    });
+
+    it('makes a record read only after a final submission', async () => {
+        const page = await openKite();
+        await fill(page, {line1: 'last'});
+        await button(page, 'Land').click();
+        await page.waitForSelector('#native-form[data-state=open]');
+        await eventually(async () => assert.equal(await button(page, 'Save').isVisible(), false));
+        assert.deepEqual(backend.bodies('nativeSave').map(({submission}) => submission), ['land']);
+    });
+});
+
+describe('drafts and timed saves', () => {
+    it('keeps unsaved answers privately and offers them again', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data);
+        await page.waitForTimeout(1200);
+        assert.equal(backend.requests.length, 0, 'nothing to keep');
+        await fill(page, {guide: 'FAKE guide', distance: '7,'});
+        await waitForState(page, 'kept privately');
+        const [body] = backend.bodies('nativeDraft');
+        assert.deepEqual(body, {token: 'token-0', action: 'keep', page: 'walk', set: {guide: 'FAKE guide'}, rows: {}});
+        await page.waitForTimeout(1200);
+        assert.equal(backend.bodies('nativeDraft').length, 1, 'the same answers are kept once');
+        const draft = {saved: '2026-06-15T10:20:30', page: 'notes', set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, gone: 'x'}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
+        const later = await openWalk({draft});
+        await later.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
+        await later.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
+        assert.equal(await field(later, 'homeTown').isVisible(), true, 'the page of the draft');
+        assert.equal(await field(later, 'walkDate').inputValue(), '01/06/2026');
+        await button(later, 'Save').click();
+        await later.locator('.nf-problems').waitFor();
+        await later.getByRole('tab', {name: 'Walk', exact: true}).click();
+        await fill(later, {rain: 'everywhere'});
+        await button(later, 'Save').click();
+        await saved(later);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
+    });
+
+    it('saves in time without asking, but never an answer that is not finished', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '9', gust: '8'});
+        await saved(page);
+        const [body] = backend.bodies('nativeSave');
+        assert.deepEqual([body.timed, body.submission, body.accepted, body.set], [true, 'save', [], {wind: '9', gust: '8', force: '216', lift: '12'}]);
+        await fill(page, {wind: '9x'});
+        await waitForState(page, 'kept privately');
+        assert.equal(backend.bodies('nativeSave').length, 1);
+    });
+});
+
+describe('chart information that is not available', () => {
+    const DENIED = {state: 'denied', rows: [], message: null};
+    const FAILED = {state: 'failed', rows: [], message: null};
+    const record = {id: '7', isNew: false};
+    const answers = {values: {wind: ['VALUE', '10'], gust: ['VALUE', '20'], lift: ['VALUE', '13'], force: ['VALUE', '600']}, rows: {}};
+    const remark = (page, item) => page.locator('.nf-remark').and(page.locator(`[data-item="${item}"] ~ .nf-remark, [data-item="${item}"] + .nf-remark`)).first();
+    const drag = page => page.locator('.nf-notice', {hasText: 'The drag cannot be read.'});
+
+    it('says of a refused operation only that it is not available, without another attempt', async () => {
+        const page = await openKite({answers, record, results: {earlier: EARLIER, drag: DENIED}});
+        assert.match(await drag(page).textContent(), /This information is not available to you\./);
+        assert.equal(await drag(page).getByRole('button', {name: 'Try again'}).count(), 0);
+        assert.equal(await field(page, 'lift').textContent(), '13');
+        assert.equal(await page.locator('.nf-remark').count(), 0, 'nothing changed, so the stored result is the result');
+        await fill(page, {line1: 'x'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {line1: 'x'});
+    });
+
+    it('marks an old result after an input changed, in words and with an icon, and asks at the save', async () => {
+        const page = await openKite({answers, record, results: {earlier: EARLIER, drag: FAILED}});
+        await fill(page, {wind: '11'});
+        assert.equal(await field(page, 'lift').textContent(), '13', 'the earlier result stays readable');
+        assert.match(await remark(page, 'lift').textContent(), /Not recalculated/);
+        assert.equal(await remark(page, 'lift').locator('i').count(), 1);
+        assert.match(await description(page, 'force'), /Not recalculated/, 'a screen reader hears it at the question');
+        await eventually(async () => assert.match(await page.locator('.nf-live').textContent(), /Not recalculated/));
+        await button(page, 'Save').click();
+        await dialog(page).getByText(/13 is an earlier result/).waitFor();
+        await answer(page, 'Cancel');
+        assert.equal(backend.requests.length, 0);
+        await button(page, 'Save').click();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        const [body] = backend.bodies('nativeSave');
+        assert.deepEqual([body.set, body.accepted.sort()], [{wind: '11'}, ['calculation:force', 'calculation:lift']]);
+        assert.match(await remark(page, 'lift').textContent(), /Not recalculated/, 'it is still an earlier result');
+        await fill(page, {line1: 'x'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').length, 2);
+    });
+
+    it('leaves a result of a new record empty and says why', async () => {
+        const page = await openKite({results: {earlier: EARLIER, drag: FAILED}});
+        assert.equal(await page.locator('.nf-remark').count(), 0, 'without any answer there is nothing to calculate');
+        await fill(page, {wind: '11', gust: '12'});
+        assert.equal(await field(page, 'lift').textContent(), '');
+        assert.equal(await field(page, 'force').inputValue(), '');
+        assert.match(await remark(page, 'lift').textContent(), /Could not be calculated/);
+        await button(page, 'Save').click();
+        await dialog(page).getByText(/could not be calculated and has no value/).first().waitFor();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {wind: '11', gust: '12'});
+    });
+
+    it('treats a missing input as empty, not as a failure', async () => {
+        const page = await openKite({answers, record, results: {earlier: EARLIER, drag: FAILED}});
+        await fill(page, {wind: '', gust: ''});
+        assert.equal(await field(page, 'force').inputValue(), '');
+        assert.equal(await page.locator('.nf-remark').count(), 0);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {wind: null, gust: null, lift: null, force: null});
+    });
+
+    it('calculates after a successful retry', async () => {
+        const page = await openKite({answers, record, results: {earlier: EARLIER, drag: FAILED}});
+        await fill(page, {wind: '11'});
+        backend.invoked.drag = FAILED;
+        await drag(page).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(backend.bodies('nativeInvoke').length, 1));
+        assert.match(await remark(page, 'lift').textContent(), /Not recalculated/);
+        backend.invoked.drag = {...DRAG, rows: [{value: '4'}]};
+        await drag(page).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(await field(page, 'lift').textContent(), '15'));
+        assert.equal(await field(page, 'force').inputValue(), '880');
+        assert.equal(await page.locator('.nf-remark').count(), 0);
+        assert.equal(await drag(page).count(), 0);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].accepted, []);
+    });
+
+    it('keeps a manual value after a successful retry until a recalculation is asked for', async () => {
+        const page = await openKite({answers, record, results: {earlier: EARLIER, drag: FAILED}});
+        await fill(page, {wind: '11', force: '650'});
+        assert.equal(await remark(page, 'force').count(), 0, 'a typed value is not an earlier result');
+        backend.invoked.drag = DRAG;
+        await drag(page).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(await field(page, 'lift').textContent(), '14'));
+        assert.equal(await field(page, 'force').inputValue(), '650');
+        assert.match(await remark(page, 'force').textContent(), /Entered by hand/);
+        await fill(page, {gust: '21'});
+        assert.equal(await field(page, 'force').inputValue(), '650', 'nor does another input replace it');
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {wind: '11', gust: '21', force: '650', lift: '14'});
+        await remark(page, 'force').getByRole('button', {name: 'Calculate again'}).click();
+        await eventualValue(page, 'force', '693');
+        assert.equal(await page.locator('.nf-remark').count(), 0);
     });
 });

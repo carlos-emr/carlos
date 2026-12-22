@@ -452,9 +452,14 @@ export class FormModel {
         return list(this.choices.get(cell.id)).some(choice => choice.clearable);
     }
 
+    /** True after an error during an edit: some answers that follow from others may be wrong, and the page may not show them. */
+    isBroken = false;
+
     #during(action) {
         if (this.#turn) throw new Error('An edit is already being applied');
         const turn = this.#turn = {keys: new Set(), cells: new Set(), gates: new Set()};
+        const wasBroken = this.isBroken;
+        this.isBroken = true;
         try {
             let seen = new Set();
             action(seen);
@@ -466,6 +471,7 @@ export class FormModel {
             this.#turn = null;
         }
         if (turn.keys.size || turn.cells.size) for (const listener of this.#listeners) listener(turn);
+        this.isBroken = wasBroken;
     }
 
     #touch(key, seen) {

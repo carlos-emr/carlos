@@ -79,6 +79,8 @@ export class Session {
         if (found.length) view.notice('checks', {severity: 'warning', text: say('problem.warnings'),
             more: [el('ul', {}, ...found.map(finding => el('li', {text: view.textOf(finding)})))]});
         view.onChange = () => this.#changed();
+        // Typing calls the model from an event of the browser, not from a command.
+        addEventListener('error', ({error}) => { if (model.isBroken) this.fail(error); });
         addEventListener('beforeunload', event => { if (this.#wouldLose) event.preventDefault(); });
         this.#changed();
     }
@@ -93,16 +95,18 @@ export class Session {
         else if (!isDirty && this.view.state.textContent === say('state.unsaved')) this.view.setState('');
     }
 
-    /** Chart information that a form needs and did not get. Only a failure is worth another attempt. */
+    /** Chart information that a form needs and did not get. */
     #tellUnavailable() {
-        const {model, view, data} = this;
-        for (const [operation, {state, message}] of model.results) {
-            if (state !== 'denied' && state !== 'failed') continue;
-            const own = data.behaviour?.operations?.[operation]?.unavailable;
-            const text = [own === undefined ? message : view.wording(own, {}), say(state === 'denied' ? 'invoke.denied' : 'invoke.failed')].filter(Boolean).join(' ');
-            view.notice('operation-' + operation, {severity: 'warning', text, canClose: state === 'denied',
-                actions: state === 'denied' || !this.token ? [] : [{label: say('invoke.retry'), run: () => this.#retry(operation)}]});
-        }
+        for (const [operation, {state, message}] of this.model.results) if (state === 'denied' || state === 'failed') this.#tellMissing(operation, state, message, 'invoke.' + state);
+    }
+
+    /** Says that an operation gave nothing. Only a failed read is worth another attempt. */
+    #tellMissing(operation, state, message, reason) {
+        const {load, unavailable} = this.data.behaviour?.operations?.[operation] ?? {};
+        const canRepeat = state === 'failed' && load !== undefined && this.token;
+        this.view.notice('operation-' + operation, {severity: 'warning', canClose: !canRepeat || load === 'demand',
+            text: [unavailable === undefined ? message : this.view.wording(unavailable, {}), say(reason)].filter(Boolean).join(' '),
+            actions: canRepeat ? [{label: say('invoke.retry'), run: () => this.#retry(operation)}] : []});
     }
 
     async #retry(operation) {
@@ -341,9 +345,14 @@ export class Session {
         return this.#leave();
     }
 
-    /** An error of the program: the page may no longer show what the model holds, so nothing can be saved from it. */
-    stop(error) {
+    /**
+     * An error of the program. After one during an edit the page may no longer show what the model holds, so nothing can be
+     * saved from it. Any other command that fails leaves the answers as they are, and they can still be saved.
+     */
+    fail(error) {
         console.error(error);
+        if (!this.model.isBroken) return this.view.notice('failed', {severity: 'error', text: say('fatal.command', {detail: error.message})});
+        if (this.#isStopped) return;
         this.#isStopped = true;
         this.view.setState(say('state.unsaved'), true);
         this.view.notice('stopped', {severity: 'error', text: say('fatal.stopped', {detail: error.message}), canClose: false, more: [this.#changes()]});
@@ -452,19 +461,17 @@ export class Session {
     async invoke(operation, input) {
         const {data, model, view} = this;
         const result = await this.server.sendSafely(data.urls.invoke, {token: this.token, receipt: uuid(), operation, input});
-        const id = 'operation-' + operation;
         const state = result.state === 'ok' ? result.data.state : result.error?.code === 'denied' ? 'denied' : 'failed';
         if (state === 'ok') {
             const rows = model.typedResult(operation, result.data);
             model.setResult(operation, rows);
-            view.notice(id);
+            view.notice('operation-' + operation);
             return rows;
         }
-        const own = data.behaviour?.operations?.[operation];
         // A read can be repeated at any time. For anything else nobody knows whether it was done.
-        const reason = state === 'denied' ? 'invoke.denied' : result.state === 'unknown' && !own?.load ? 'invoke.unknown' : 'invoke.failed';
-        const text = result.state === 'signedOut' ? say('save.session') : [result.data?.message ?? result.error?.message, say(reason)].filter(Boolean).join(' ');
-        view.notice(id, {severity: 'warning', text, actions: state === 'denied' || !own?.load ? [] : [{label: say('invoke.retry'), run: () => this.#retry(operation)}]});
+        const isRead = data.behaviour?.operations?.[operation]?.load !== undefined;
+        const reason = result.state === 'signedOut' ? 'save.session' : result.state === 'unknown' && !isRead ? 'invoke.unknown' : 'invoke.' + state;
+        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, reason);
         return null;
     }
 

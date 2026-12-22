@@ -137,7 +137,7 @@ export class Commands {
     start(source, action, isLocal = false) {
         if (source && this.#running.has(source)) return this.#queue;
         if (source) this.#running.add(source);
-        const run = earlier => earlier.then(action).catch(error => this.session.stop(error)).finally(() => this.#running.delete(source));
+        const run = earlier => earlier.then(action).catch(error => this.session.fail(error)).finally(() => this.#running.delete(source));
         return isLocal ? this.#local = run(this.#local) : this.#queue = run(Promise.all([this.#queue, this.#local]));
     }
 
