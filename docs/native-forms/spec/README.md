@@ -31,6 +31,8 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 * `choice` options are `valueCoding` with system, code and display. The code is what is stored. `controls.<linkId>.choices` gives an option other words by its code, for example `{"phone": {"text": "byTelephone"}}`; an option without an entry shows its `display`. The page uses these words wherever it shows the answer, also for a screen reader, and so does a report sheet that repeats the page. Marks on a paper, exports, the history and the stored copy keep `display`, so that they read the same in every language.
 * `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
 * `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
+* The page and the server show the `message` of a check or a requirement as it stands, with the number of the row where it is about one. They put no name before it, so it has to say which question it means. In a list the sentence itself leads to the question.
+* The sign for decimals is the point, on the screen, on paper and in what is stored. On a page in French, Spanish, Polish or Portuguese a `decimal` question also takes one comma, and shows it as a point. In English a comma is refused, because `1,000` is a thousand there. A text question keeps what is typed.
 * A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
 * A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
 * `maxLength` belongs to the question, not to its control. `counter` only shows how much room the paper has.
@@ -76,6 +78,8 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.
 
+A check with `change` in `on` runs when the clinician has finished with one of its questions, and when one of them has got a new result. What it finds stands beside that question. Only a check with the severity `error` looks like an error there.
+
 `on` of a check or of a requirement names the moments at which it is looked at; without it that is `save`. `leavePage` is the moment before any other page opens. `nextPage` is only the command of that name, which is also the Next button of the navigation: going back, a tab and a command with a `page` step do not ask, as on the original pages. Both look at the questions of the page that is left, and only the browser does so: the server checks `save`, `complete` and `print`.
 
 The step `help` shows its content in a dialog. With `window` it opens in a window of its own, which stays beside the form and follows the answers.
@@ -103,6 +107,8 @@ The step `help` shows its content in a dialog. With `window` it opens in a windo
 * Without `operation` the button only closes the window, and the entries are values for the next steps.
 
 A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
+
+**Buttons on paper.** A page that the browser prints leaves out its buttons, whatever their styles for the screen say. A style with `"media": "print"` that sets `display` shows one, such as `{"select": ".stamp", "media": "print", "set": {"display": "inline"}}`. A button with the `appearance` `link` or `plain` looks like the other words of the page and is printed with them.
 
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
