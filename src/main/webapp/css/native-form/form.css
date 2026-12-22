@@ -751,6 +751,12 @@
     opacity: 0.65;
 }
 
+.nf-tick-buttons {
+    display: flex;
+    gap: 6px;
+    margin: 6px 0;
+}
+
 .nf-choice-list {
     margin: 6px 0;
     padding: 0;

@@ -825,6 +825,9 @@ export class FormModel {
             ({relation, others: members.filter(member => member !== cell.id).map(member => this.cell(member, cell.row)).filter(Boolean)}));
     }
 
+    /** Whether a yes/no question is one of several of which only one can be yes. */
+    isOption(cell) { return list(this.choices.get(cell.id)).some(({relation}) => relation !== 'mirror'); }
+
     /**
      * Answers that exclude this one and are yes together with it. Nobody can tell which of them is right, so a record that
      * holds them is shown as it is until the clinician chooses.

@@ -271,7 +271,7 @@ export class FormView {
             if (cell.replaced === null) this.#replaced.delete(cell);
             else this.#replaced.set(cell, cell.replaced);
         }
-        const text = cell => this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + ' (' + this.replacedText(cell) + ')';
+        const text = cell => this.nameOf(cell) + ': ' + (this.wordsOf(cell) || say('answer.none')) + ' (' + this.replacedText(cell) + ')';
         if (fresh.length) this.announce(fresh.map(text).join(' '));
         const isAway = cell => !this.controlsOf(cell).some(({root}) => root.getClientRects().length > 0);
         if (fresh.some(isAway)) this.notice('replaced', {severity: 'warning', text: [...this.#replaced.keys()].filter(isAway).map(text).join(' ')});
@@ -730,10 +730,18 @@ export class FormView {
         }))];
     }
 
+    /**
+     * An answer beside the name of its question. The name of a yes/no question that is one option of a group has the word of its
+     * option, and "Smoker: No: Yes" would say both. So it is ticked or not.
+     */
+    wordsOf(cell, given = cell.answer) {
+        return given.state === 'VALUE' && this.model.isOption(cell) ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
+    }
+
     /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
     sentenceOf(cell) {
         const state = this.model.resultState(cell) === 'stale' ? staleText(this.model, cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
-        return this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + (state && ' (' + state + ')');
+        return this.nameOf(cell) + ': ' + (this.wordsOf(cell) || say('answer.none')) + (state && ' (' + state + ')');
     }
 
     /** Names, first values and first states of new controls, when all their neighbours are drawn. */
@@ -845,7 +853,7 @@ export class FormView {
         if (kind === 'invalid') return text;
         if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission, moment});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
-            {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
+            {question: this.nameOf(cells[0]), value: this.wordsOf(cells[0])});
         if (kind === 'unknown' || kind === 'unchecked') {
             const names = [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
             const why = reason === 'unreadable' ? 'Unreadable' : '';

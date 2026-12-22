@@ -403,7 +403,7 @@ export class Control {
         this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
         this.#note.classList.toggle('nf-returned', isReturned);
         // Where the answer itself has no visible place, the words need one.
-        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
+        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + view.wordsOf(cell) + '. '] : [];
         this.#note.replaceChildren(...what, ...isUnavailable ? [view.model.damaged.has(cell.id) ? el('span', {class: 'nf-lack', text: say('unreadable.hint')})
                 : el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
             : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]

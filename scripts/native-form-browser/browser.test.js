@@ -671,6 +671,17 @@ describe('what a message calls a question and whose words it has', () => {
         assert.equal(await page.getByLabel('FAKE label of the distance', {exact: true}).count(), 1, 'the control keeps the name that can be seen');
     });
 
+    it('says of one option of a group whether it is ticked, because yes or no would be a second answer beside its name', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {bootsLow: ['VALUE', 'true'], bootsHigh: ['VALUE', 'false'], wet: ['VALUE', 'true']}, rows: {}}});
+        data.questions.bootsLow.text = 'FAKE boots: no';
+        data.behaviour.dependencies = [{items: ['bootsLow', 'bootsHigh', 'wet'], when: {missing: {item: 'guide'}}, effect: 'show', otherwise: 'keep'}];
+        const page = await openData(data);
+        await fill(page, {guide: 'FAKE guide'});
+        const list = page.locator('.nf-notice', {hasText: 'Recorded answers that are not shown now'}).getByRole('listitem');
+        await list.first().waitFor();
+        assert.deepEqual((await list.allTextContents()).map(text => text.replace('Show', '').trim()).sort(), [data.questions.wet.text + ': Yes', 'FAKE boots: no: ticked']);
+    });
+
     it('shows the sentence of a package as it stands, with the number of its row, and leads to the question', async () => {
         const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {}, rows: {birds: [
             {key: '1', values: {birdName: ['VALUE', 'FAKE wren'], birdCount: ['VALUE', '1']}}, {key: '2', values: {birdName: ['VALUE', 'FAKE owl'], birdCount: ['VALUE', '1']}}]}}});
@@ -1180,6 +1191,26 @@ describe('commands of a package', () => {
         await saved(page);
         assert.equal(faults.length, 1);
         faults = [];
+    });
+
+    it('ticks and clears a long list with one click, but ticks nothing that a filter has taken off the screen', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const names = [...Array(13).keys()].map(number => (number < 5 ? 'FAKE red ' : 'FAKE blue ') + number);
+        data.behaviour.commands.pickMany = {steps: [{do: 'choose', options: names, multiple: true, as: 'many'}, {do: 'assign', assign: [{item: 'remark', value: {join: ['/', {var: 'many'}]}}]}]};
+        data.layout.pages[0].items.push({kind: 'button', command: 'pickMany', label: 'FAKE many'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const pick = async (...steps) => {
+            await button(page, 'FAKE many').click();
+            assert.equal(await dialog(page).getByRole('searchbox').evaluate(input => input === document.activeElement), true);
+            for (const step of steps) await (step.startsWith('FAKE') ? dialog(page).getByRole('searchbox').fill(step) : dialog(page).getByRole('button', {name: step, exact: true}).click());
+            await answer(page, 'OK');
+        };
+        await pick('FAKE red', 'Select all');
+        await eventualValue(page, 'remark', names.slice(0, 5).join('/'));
+        await pick('Select all', 'FAKE red', 'None', 'Select all');
+        await eventualValue(page, 'remark', names.slice(0, 5).join('/'));
+        await pick('Select all');
+        await eventualValue(page, 'remark', names.join('/'));
     });
 
     it('stops saving after an error in the middle of an edit, and shows what was not saved', async () => {
@@ -4719,6 +4750,23 @@ describe('printing and reports', () => {
             await print.click();
             await dialog(page).locator('iframe').waitFor();
             assert.deepEqual(backend.bodies('nativeReport').map(({selection, record}) => [selection, record]), [[ids[0] + ',extra', '501']]);
+            await answer(page, 'Close');
+        });
+
+        it('has one button for all parts and one for none when there are more than three', async () => {
+            const choices = count => async () => openParts((data, ids) => { data.reports.walk.selections = [ids[0], ...'bcde'.slice(0, count - 1)].map(id => ({id, label: 'FAKE part ' + id})); });
+            const all = page => dialog(page).getByRole('button', {name: 'Select all', exact: true});
+            assert.equal(await all(await choices(3)()).count(), 0);
+            const page = await choices(5)();
+            const print = dialog(page).getByRole('button', {name: 'Print', exact: true});
+            assert.equal((await ticked(page)).length, 1);
+            await dialog(page).getByRole('button', {name: 'None', exact: true}).click();
+            assert.deepEqual([await ticked(page), await print.isDisabled()], [[], true]);
+            await all(page).click();
+            assert.deepEqual([(await ticked(page)).length, await print.isDisabled()], [5, false]);
+            await print.click();
+            await dialog(page).locator('iframe').waitFor();
+            assert.match(backend.bodies('nativeReport').at(-1).selection, /^[^,]+,b,c,d,e$/);
             await answer(page, 'Close');
         });
 

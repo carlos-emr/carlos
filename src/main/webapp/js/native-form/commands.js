@@ -17,7 +17,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {confirm, inform, showDialog} from './dialogs.js';
+import {confirm, inform, showDialog, tickButtons} from './dialogs.js';
 import {button, el, freeId, isKey, isTextEntry} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
@@ -472,7 +472,7 @@ export class Commands {
             ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), ' ' + choice.label)
             : button(choice.label, () => close({value: choice.value}), 'btn btn-sm btn-outline-secondary nf-choice-button' + (isNow(choice) ? ' active' : ''),
                 {'aria-current': isNow(choice) ? 'true' : null, disabled: choice.isLacking}))));
-        const body = [list, ...remarks.map(text => el('p', {text}))];
+        const body = [tickButtons([...list.querySelectorAll('input')]), list, ...remarks.map(text => el('p', {text}))].filter(Boolean);
         if (choices.length > LONG_LIST) {
             const filter = el('input', {type: 'search', class: 'form-control form-control-sm', 'aria-label': say('dialog.search'), placeholder: say('dialog.search')});
             filter.addEventListener('input', () => [...list.children].forEach(item => { item.hidden = !item.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()); }));
@@ -487,7 +487,7 @@ export class Commands {
         else if (text) buttons.push({label: say('dialog.ok'), primary: true, accept: () => typed().length ? {value: typed()[0]} : (text.focus(), false)});
         const result = await showDialog({title: heading, body, buttons, opened: (dialog, finish) => {
             close = finish;
-            (dialog.querySelector('.active') ?? dialog.querySelector('.nf-dialog-body input, .nf-dialog-body button'))?.focus();
+            (dialog.querySelector('.active') ?? dialog.querySelector('.nf-dialog-body input, .nf-choice-button'))?.focus();
         }});
         if (!result) return false;
         scope.variables[as] = Array.isArray(result.value) && from !== undefined ? asVariable(result.value) : result.value;
