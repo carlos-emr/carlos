@@ -367,6 +367,8 @@ A part is one JSON value of an expression: an object, a list, a text or a number
 
 `LargePackageUnitTest`, `StrictJsonUnitTest` and `ExpressionFixtureUnitTest` check these numbers at the limit and one above.
 
+A result of a calculation with `"mode": "command"` stays as it is when an answer or a chart value behind it changes, such as an age after a corrected date of birth, and the page does not mark it: as on the original pages, the clinician presses the button again.
+
 ## Author tools
 
 `scripts/native-forms/pack.py` makes a package from short files (`pack`), takes one apart (`unpack`) and checks one (`check`). Its header describes the commands. `form.json` replaces the Questionnaire, `layout.json` the encoded attachment, and all digests are calculated. An alternate presentation inherits every file that it does not replace, the layout included. It looks at digests, the file list and the schemas, and reports every problem of all files under the name of the author's file. It does not look at the Questionnaire of a finished package, at references, types, expressions and rules: only `VerifyFormsMain check` does.
