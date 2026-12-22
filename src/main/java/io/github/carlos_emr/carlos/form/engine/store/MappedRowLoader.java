@@ -225,14 +225,21 @@ class MappedRowLoader {
 
     private static Answer cell(MappedLayout layout, Rows rows, CellAnswer cell) {
         var found = new ArrayList<Answer>();
+        var texts = new ArrayList<String>();
         for (String place : cell.places()) {
-            ChildTable child = layout.children().get(place);
-            for (var row : rows.cell(place, cell.key())) found.add(cell.columns().get(place).read(row.get(child.value().name())));
+            String value = layout.children().get(place).value().name();
+            AnswerColumn column = cell.columns().get(place);
+            for (var row : rows.cell(place, cell.key())) {
+                Answer answer = column.read(row.get(value));
+                String asStored = column.oneDigitText(row.get(value));
+                found.add(answer);
+                texts.add(asStored != null ? asStored : answer.text() == null ? "" : answer.text());
+            }
         }
         if (found.isEmpty()) return null;
         if (found.stream().distinct().count() == 1) return found.getFirst();
         // Two rows disagree about one answer. Both are shown and kept until the question is edited.
-        return new Answer(State.UNREPRESENTED, String.join(" | ", found.stream().map(answer -> answer.text() == null ? "" : answer.text()).toList()));
+        return new Answer(State.UNREPRESENTED, String.join(" | ", texts));
     }
 
     /** The rows that a column of the record holds as text. A property that was not stored has no answer. */
