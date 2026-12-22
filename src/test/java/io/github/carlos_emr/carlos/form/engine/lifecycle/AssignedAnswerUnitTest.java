@@ -113,7 +113,7 @@ class AssignedAnswerUnitTest {
         install("""
                 , "storage": {"backend": "mapped", "source": "fakeEpisodes", "record": {"id": "ID", "patient": "demographic_no"},
                   "fields": {"due": {"column": "due"}, "note": {"column": "note"}, "episode": {"column": "episode"}},
-                  "columns": {"episodeText": {"set": "revision", "value": {"text": {"item": "episode"}}}}}""");
+                  "columns": {"episodeText": {"set": "revision", "value": {"slice": [{"text": {"item": "episode"}}, 0, 20]}}}}""");
 
         site.save(first());
 

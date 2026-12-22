@@ -81,7 +81,7 @@ class EditorAccessUnitTest {
                 {"id": "fake-access", "pages": [{"items": [{"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "result", "type": "decimal", "text": "FAKE result"},
                    {"id": "note", "type": "text", "text": "FAKE note"}]}],
                  "registration": {"access": ACCESS},
-                 "behaviour": {"calculations": [{"item": "result", "value": {"mul": [{"item": "count"}, {"result": "rate", "field": "value"}]}}],
+                 "behaviour": {"lifecycle": {"autosave": {"mode": "draft"}}, "calculations": [{"item": "result", "value": {"mul": [{"item": "count"}, {"result": "rate", "field": "value"}]}}],
                    "operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
                    "effects": [{"id": "tell", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]},
                  "reports": {"reports": {"print": {}}}}
@@ -216,7 +216,7 @@ class EditorAccessUnitTest {
         String form = "fake-claim";
         site.install("""
                 {"id": "fake-claim", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}], "registration": {"right": "_billing"},
-                 "behaviour": {"operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
+                 "behaviour": {"lifecycle": {"autosave": {"mode": "draft"}}, "operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
                    "effects": [{"id": "tell", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]},
                  "reports": {"reports": {"print": {}}}}
                 """);
@@ -387,9 +387,14 @@ class EditorAccessUnitTest {
                 from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), when)),
                 alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
                 from.badgeOperation(), from.attachableReport());
-        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),
+        return copy(plan, plan, registration, Map.of("earlier", copy(alternate, plan, alternate.registration(), alternate.alternates())));
+    }
+
+    /** Both presentations belong to one release, so they have one manifest. */
+    private static FormPlan copy(FormPlan plan, FormPlan release, Registration registration, Map<String, FormPlan> alternates) {
+        return new FormPlan(plan.id(), plan.edition(), release.release(), plan.specification(), plan.title(), plan.language(), plan.region(), release.manifest(),
                 plan.questions(), plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(),
-                plan.locales(), Map.of("earlier", alternate), plan.operations(), plan.assets());
+                plan.locales(), alternates, plan.operations(), plan.assets());
     }
 
     // What a failure tells

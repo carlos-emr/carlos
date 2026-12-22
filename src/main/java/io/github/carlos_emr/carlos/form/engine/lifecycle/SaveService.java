@@ -351,10 +351,19 @@ public class SaveService {
         return waiting;
     }
 
-    /** Those of them that this save leaves out. Without a page it stands for all pages. */
+    /**
+     * Those of them that this save leaves out. A suggestion that waits for its page is saved when that page is open, and also
+     * when any other answer of the page is new or different in this save: the page then counts as filled in, and the suggestion
+     * would never be made again. Without a page the save stands for all pages.
+     */
     private static Map<String, String> stillWaiting(Opening opening, Evaluation work, String page) {
         Map<String, String> waiting = suggested(opening, work);
-        waiting.values().removeIf(each -> !each.isEmpty() && (page == null || each.equals(page)));
+        var saved = new HashSet<String>();
+        for (Question question : opening.plan().questions().values()) {
+            String item = question.linkId();
+            if (work.isChanged(item) || opening.waiting().containsKey(item) && !waiting.containsKey(item)) saved.add(question.page());
+        }
+        waiting.values().removeIf(each -> !each.isEmpty() && (page == null || each.equals(page) || saved.contains(each)));
         return waiting;
     }
 
