@@ -54,7 +54,7 @@ class PreventionRetireOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var id = input.text("id");
+        var id = input.needed("id");
         var prevention = !id.matches("[1-9]\\d{0,8}") ? null : preventions.find(Integer.valueOf(id));
         if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getDemographicId(), context.demographicNo())
                 || input.texts("types").stream().map(PreventionTypeAliases::current).noneMatch(PreventionTypeAliases.current(prevention.getPreventionType())::equals)

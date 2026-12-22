@@ -168,7 +168,7 @@ export const ENGLISH = Object.freeze({
     'draft.discard': 'Discard them',
     'draft.undecided': 'Until you decide, new answers in this window are saved only when you press save.',
     'draft.replaces': 'The unsaved answers would replace these answers:',
-    'draft.replace': '{question}: {now} becomes {then}',
+    'draft.replace': '{question}: {now} becomes {next}',
     'draft.restored': 'Your unsaved answers are in the form again. They are not saved yet.',
     'draft.partly': 'These unsaved answers no longer fit the form and were left out: {list}',
     'chart.title': 'Chart details have changed',

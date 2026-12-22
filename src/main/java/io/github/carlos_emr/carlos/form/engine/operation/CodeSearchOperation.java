@@ -82,7 +82,7 @@ class CodeSearchOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         int limit = input.whole("limit", 1, 500, 100);
-        var system = input.text("system");
+        var system = input.needed("system");
         var query = Objects.requireNonNullElse(input.text("query"), "");
         if ("injurySide".equals(system)) {
             return sides.findInjuryLocations().stream().map(side -> row(String.valueOf(side[0]), String.valueOf(side[1])).map())

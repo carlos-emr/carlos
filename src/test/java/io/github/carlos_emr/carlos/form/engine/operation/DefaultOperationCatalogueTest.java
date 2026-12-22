@@ -296,6 +296,33 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("reference", Map.of("name", "resource", "topic", parts), fixture.reading())).isEmpty();
     }
 
+    /** So that no operation has to look for it: a text of blanks is no answer. */
+    @Test
+    void shouldRefuseBlankInput_ofEveryOperationThatNeedsIt() {
+        int refused = 0;
+        for (var contract : DeclaredOperations.CONTRACTS) {
+            for (var port : contract.input().entrySet()) {
+                if (!port.getValue().required() || port.getValue().type() != ValueType.TEXT) continue;
+                refused++;
+                for (var blank : new String[] {null, "", " \t"}) {
+                    var given = new HashMap<String, Object>();
+                    given.put(port.getKey(), blank);
+                    assertThatThrownBy(() -> contract.check(given)).as(contract.id()).isInstanceOf(OperationFailure.class).hasMessage("Not available: " + port.getKey() + " has no value.");
+                }
+            }
+        }
+        assertThat(refused).isGreaterThan(20);
+    }
+
+    @Test
+    void shouldNameInput_whichHasNoValue() throws Exception {
+        var input = new Input(Map.of("id", " 7 ", "blank", " "));
+
+        assertThat(input.needed("id")).isEqualTo("7");
+        assertThatThrownBy(() -> input.needed("blank")).isInstanceOf(OperationFailure.class).hasMessageContaining("blank has no value");
+        assertThatThrownBy(() -> input.neededDate("day")).isInstanceOf(OperationFailure.class).hasMessageContaining("day has no value");
+    }
+
     @Test
     void shouldTellTypesOfFacts_withoutApplication() {
         var facts = DeclaredOperations.facts();

@@ -67,6 +67,7 @@ public record FormExplanation(int status, String language, String title, String 
      * @param formKey form or source whose saved records can be listed, null when unknown
      */
     static FormExplanation of(Reason reason, Locale locale, String form, String sentence, String formKey, int patient) {
+        if (locale == null) locale = Locale.ENGLISH;
         ResourceBundle texts = PageTexts.bundle(locale);
         var links = new ArrayList<Link>();
         if (patient > 0) {
@@ -79,6 +80,7 @@ public record FormExplanation(int status, String language, String title, String 
 
     /** The old window of a form that the engine now shows. It leads to the same form in the current version. */
     static FormExplanation outdated(Locale locale, String form, String url) {
+        if (locale == null) locale = Locale.ENGLISH;
         FormExplanation page = of(Reason.OUTDATED, locale, form, null, null, 0);
         return new FormExplanation(page.status, page.language, page.title, form, page.text, 0,
                 List.of(new Link(PageTexts.bundle(locale).getString("form.engine.page.reopen"), url)));
@@ -86,6 +88,7 @@ public record FormExplanation(int status, String language, String title, String 
 
     /** The old window of a form whose package has a fault, so that neither the old writer nor the engine can save it. */
     static FormExplanation notSaved(Locale locale, HandlerProblem problem) {
+        if (locale == null) locale = Locale.ENGLISH;
         HandlerProblem known = problem.in(locale, null);
         return of(Reason.UNAVAILABLE, locale, known.label(), PageTexts.bundle(locale).getString("form.engine.page.notSaved") + ' ' + known.clinical(), null, 0);
     }

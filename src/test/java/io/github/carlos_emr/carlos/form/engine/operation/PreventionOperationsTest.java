@@ -335,7 +335,7 @@ class PreventionOperationsTest {
         foreign.setDemographicId(1);
         chart(mine, foreign, prevention(3, "Inf", LocalDate.of(2025, 1, 1), "202"));
 
-        for (var id : List.of("2", "3", "4", "x", "0")) {
+        for (var id : List.of("2", "3", "4", "x", "0", " ")) {
             assertThatThrownBy(() -> fixture.write(retire, Map.of("id", id, "types", List.of("RH")))).isInstanceOf(OperationFailure.class);
         }
         assertThatThrownBy(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "withExtension", "workflowId", "extensionValue", "8")))

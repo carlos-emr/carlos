@@ -55,7 +55,7 @@ class RequisitionLinkOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var record = Objects.requireNonNull(context.record(), "saved record");
-        var text = input.text("report");
+        var text = input.needed("report");
         int report = text.matches("[1-9]\\d{0,8}") ? Integer.parseInt(text) : 0;
         if (!routing.findLabNosForDemographic(context.demographicNo(), PatientLabRoutingDao.HL7, List.of(report)).contains(report)) {
             throw new OperationFailure("This laboratory report is not in the chart of the patient.");
@@ -67,7 +67,7 @@ class RequisitionLinkOperation extends ClinicalOperation {
             if (table.equals(link.getRequestTable()) && link.getRequestId() == record.id()) return List.of(new Row().text("id", text).map());
             throw new OperationFailure("This laboratory report is already linked to another request.");
         }
-        var requested = input.date("requested").toString();
+        var requested = input.neededDate("requested").toString();
         var known = LabRequestReportLink.getIdByReport(LinkedReportOperation.REPORTS, (long) report);
         if (known == null) LabRequestReportLink.save(table, (long) record.id(), requested, LinkedReportOperation.REPORTS, (long) report);
         else LabRequestReportLink.update(known, table, (long) record.id(), requested);

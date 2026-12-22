@@ -49,9 +49,9 @@ class PresetAnswersOperation extends ClinicalOperation {
     }
 
     @Override
-    List<Map<String, Object>> run(OperationContext context, Input input) {
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var answers = new TreeMap<String, Set<String>>();
-        for (var one : presets.findActiveByLabType(input.text("name"))) {
+        for (var one : presets.findActiveByLabType(input.needed("name"))) {
             answers.computeIfAbsent(one.getPropertyName().strip(), _ -> new LinkedHashSet<>()).add(one.getPropertyValue().strip());
         }
         return answers.entrySet().stream().map(answer -> {

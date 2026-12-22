@@ -18,8 +18,6 @@ const FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/nat
 /** What the package or the record decides: the fixture says only that it is there. */
 const FREE = /^(layout|behaviour|plots|messages|facts|parameters|types|initial|waiting|answers\.values|answers\.rows\.\*\[\]\.values|draft\.(set|rows)|results\.\*\.rows|chartRefresh\[\]\.answer)$/;
 const NAMED = /^(questions|groups|reports|results|links|answers\.rows)$/;
-/** The pages of the fixture have only parts of a report with a condition. */
-const OPTIONAL = new Set(['reports.*.selections[].when']);
 const kindOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
 
 /** Refuses a key that the server does not send, one that is missing, and a value of a kind that it never has there. */
@@ -38,7 +36,7 @@ function checkAgainstServer(data) {
     const descend = (value, place, prefix) => {
         for (const [key, entry] of Object.entries(value)) if (entry !== undefined) check(entry, NAMED.test(place) ? place + '.*' : place ? place + '.' + key : key, prefix + key);
         const needed = place ? inside.get(place) ?? [] : Object.keys(known).filter(each => /^\w+$/.test(each));
-        for (const each of needed) if (!OPTIONAL.has(each) && !known[each].includes('absent') && value[each.slice(each.lastIndexOf('.') + 1)] === undefined) fail(prefix + each.slice(each.lastIndexOf('.') + 1), 'is missing');
+        for (const each of needed) if (!known[each].includes('absent') && value[each.slice(each.lastIndexOf('.') + 1)] === undefined) fail(prefix + each.slice(each.lastIndexOf('.') + 1), 'is missing');
     };
     descend(data, '', '');
     return data;

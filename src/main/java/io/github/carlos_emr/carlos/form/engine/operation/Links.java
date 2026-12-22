@@ -108,7 +108,7 @@ final class Links {
      * than other pages do, and without a number it would open the newest record of the patient in place of a new one.
      */
     private static String form(OperationContext context, Input input) {
-        return address("/form/forwardshortcutname", "formname", input.text("name").replace("%", "%25").replace("+", "%2B"),
+        return address("/form/forwardshortcutname", "formname", Objects.requireNonNull(input.text("name"), "name").replace("%", "%25").replace("+", "%2B"),
                 "demographic_no", context.demographicNo(), "formId", Objects.requireNonNullElse(input.text("record"), "0"), "appointmentNo", context.appointmentNo());
     }
 

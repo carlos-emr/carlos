@@ -593,7 +593,7 @@ export class Commands {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
                         {label: say('action.save'), value: 'save', primary: true, focus: true}]});
-                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : []})) return false;
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : undefined})) return false;
             }
         }
         pages.show(id, true);

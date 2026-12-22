@@ -66,13 +66,14 @@ class CareTeamOperation extends ClinicalOperation {
     }
 
     @Override
-    List<Map<String, Object>> run(OperationContext context, Input input) {
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        var role = input.needed("role");
         var members = team.findByDemographicNoAndCategory(context.demographicNo(), DemographicContact.CATEGORY_PROFESSIONAL);
         // The role is the name of a specialty or its number in the list of the site.
         var names = members.stream().allMatch(member -> number(member.getRole()) == null) ? Map.<Integer, String>of()
                 : roles.findAll().stream().collect(Collectors.toMap(ContactSpecialty::getId, one -> Objects.toString(one.getSpecialty(), "")));
         var found = members.stream()
-                .filter(member -> input.text("role").equalsIgnoreCase(number(member.getRole()) == null ? Row.blankToNull(member.getRole()) : names.get(number(member.getRole()))))
+                .filter(member -> role.equalsIgnoreCase(number(member.getRole()) == null ? Row.blankToNull(member.getRole()) : names.get(number(member.getRole()))))
                 .sorted(Comparator.comparing(DemographicContact::getId).reversed()).map(this::row).filter(row -> row.containsKey("name")).toList();
         return found.isEmpty() && input.text("noteName") != null ? fromNote(context, input) : found;
     }
