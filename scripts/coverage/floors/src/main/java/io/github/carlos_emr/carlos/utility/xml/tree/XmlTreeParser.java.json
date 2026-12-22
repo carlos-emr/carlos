@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 101,
+    "lines": 91.09,
+    "instructions": 94.06,
+    "branches": 87.5,
+    "sourceBlob": "2ad26fa84f624af872dffe57e60a231280f9d2f9"
+  },
+  "evidenceSha256": "410024b5151ad1087133aa82bdf797a92795de60c44baa4fd03542cad0858490"
+}

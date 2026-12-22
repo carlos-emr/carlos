@@ -32,13 +32,16 @@ package io.github.carlos_emr.carlos.db;
 
 import java.util.List;
 
-import org.jdom2.Document;
-import org.jdom2.output.XMLOutputter;
 import io.github.carlos_emr.carlos.commn.dao.TableModificationDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.commn.model.TableModification;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.util.Textualizer;
+import java.util.Map;
 
 /**
  * This class is used to archive deleted or updated rows that won't be used again.
@@ -71,11 +74,15 @@ public class ArchiveDeletedRecords {
     }
 
     private String getStringXmlFromResultSet(ProviderLabRoutingModel record) throws Exception {
-        ResultSetBuilder builder = new ResultSetBuilder(record);
-        Document doc = builder.build();
-        XMLOutputter xml = new XMLOutputter();
-        String xmlStr = xml.outputString(doc);
-        return xmlStr;
+        XmlElement entry = new XmlElement("entry");
+        for (Map.Entry<String, String> field : new Textualizer().toMap(record).entrySet()) {
+            XmlElement child = new XmlElement(field.getKey());
+            String value = field.getValue();
+            if (value != null && !value.isEmpty()) child.setText(value);
+            entry.addContent(child);
+        }
+        XmlDocument doc = new XmlDocument(new XmlElement("result").addContent(entry));
+        return doc.toXml(XmlFormat.raw());
     }
 
     /**

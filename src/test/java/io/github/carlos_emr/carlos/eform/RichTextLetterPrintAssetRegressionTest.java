@@ -70,18 +70,26 @@ class RichTextLetterPrintAssetRegressionTest {
     @DisplayName("should post the legacy print flag and serialize the letter through saveRTL when present")
     void shouldSerializeThroughSaveRtl_whenPostingPrintFlag() throws IOException {
         String script = read(PRINT_CONTROL_JS);
+        // printControl.js is a Track 1 clean-room rewrite (batch 4b), so these pins name what must
+        // execute, in either quote style, rather than the wording of the replaced implementation.
+        // scripts/eform-client-libraries.test.js drives the same flow in a simulated page.
+        String code = executableCode(script);
 
-        assertThat(script).contains("name: \"print\"");
-        assertThat(script).contains("jQuery(\"#printHolder\").val(\"true\")");
+        // The hidden holder is posted under the legacy name "print", and it is "true" when the
+        // form is submitted.
+        assertThat(code).containsPattern("id:\\s*([\"'])printHolder\\1,\\s*name:\\s*([\"'])print\\2");
+        assertThat(code).containsPattern(
+                "jQuery\\(([\"'])#printHolder\\1\\)\\.val\\(([\"'])true\\2\\);[\\s\\S]*\\.submit\\(\\)");
         // The hidden inputs must be created on an emptiness test, not on a jQuery object's truthiness.
-        assertThat(script).contains("jQuery(\"#printHolder\").length === 0");
+        assertThat(code).containsPattern("jQuery\\(([\"'])#printHolder\\1\\)\\.length === 0");
         // Whitespace-insensitive and comment-blind: the old guard must not survive as executable code,
         // however the file is reformatted or the fix is described in a comment.
-        assertThat(executableCode(script).replaceAll("\\s+", ""))
+        assertThat(code.replaceAll("\\s+", ""))
                 .doesNotContain("if(printHolder==null||!printHolder)");
-        assertThat(script).contains("typeof saveRTL === \"function\"");
+        assertThat(code).containsPattern("typeof saveRTL === ([\"'])function\\1");
         // Raw fallback stays for non-letter forms that declare #Letter without the RTL serializer.
-        assertThat(script).contains("letterField.val(editControlContents(\"edit\"));");
+        assertThat(code).containsPattern("jQuery\\(([\"'])#Letter\\1\\)");
+        assertThat(code).containsPattern("\\.val\\(editControlContents\\(([\"'])edit\\1\\)\\)");
     }
 
     @Test

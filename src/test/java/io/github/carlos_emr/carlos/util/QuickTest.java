@@ -32,10 +32,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -60,8 +61,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("PreventionItems XML Parsing Tests")
 class QuickTest {
 
-    private static Document doc;
-    private static List<Element> items;
+    private static XmlDocument doc;
+    private static List<XmlElement> items;
 
     @BeforeAll
     @SuppressWarnings("unchecked")
@@ -69,10 +70,10 @@ class QuickTest {
         try (InputStream is = QuickTest.class.getClassLoader()
                 .getResourceAsStream("oscar/prevention/PreventionItems.xml")) {
             assertThat(is).as("PreventionItems.xml should be on the classpath").isNotNull();
-            SAXBuilder parser = new SAXBuilder();
-            doc = parser.build(is);
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            doc = parser.parse(is);
         }
-        Element root = doc.getRootElement();
+        XmlElement root = doc.getRootElement();
         items = root.getChildren("item");
     }
 
@@ -100,7 +101,7 @@ class QuickTest {
         @Test
         @DisplayName("should have required 'name' attribute on every item")
         void shouldHaveRequiredNameAttribute_onEveryItem() {
-            for (Element item : items) {
+            for (XmlElement item : items) {
                 assertThat(item.getAttributeValue("name"))
                         .as("item should have 'name' attribute")
                         .isNotNull()
@@ -111,7 +112,7 @@ class QuickTest {
         @Test
         @DisplayName("should have required 'desc' attribute on every item")
         void shouldHaveRequiredDescAttribute_onEveryItem() {
-            for (Element item : items) {
+            for (XmlElement item : items) {
                 assertThat(item.getAttributeValue("desc"))
                         .as("item '%s' should have 'desc' attribute", item.getAttributeValue("name"))
                         .isNotNull();
@@ -122,7 +123,7 @@ class QuickTest {
         @DisplayName("should have unique names across all items")
         void shouldHaveUniqueNames_acrossAllItems() {
             Set<String> names = new HashSet<>();
-            for (Element item : items) {
+            for (XmlElement item : items) {
                 String name = item.getAttributeValue("name");
                 assertThat(names.add(name))
                         .as("item name '%s' should be unique", name)
@@ -134,7 +135,7 @@ class QuickTest {
         @DisplayName("should contain known immunization types")
         void shouldContainKnownImmunizationTypes() {
             Set<String> names = new HashSet<>();
-            for (Element item : items) {
+            for (XmlElement item : items) {
                 names.add(item.getAttributeValue("name"));
             }
             // Standard Canadian immunizations that should be present
@@ -144,13 +145,13 @@ class QuickTest {
         @Test
         @DisplayName("should parse all attributes into map for each item")
         void shouldParseAllAttributes_intoMapForEachItem() {
-            for (Element item : items) {
-                List<Attribute> attrs = item.getAttributes();
+            for (XmlElement item : items) {
+                List<XmlAttribute> attrs = item.getAttributes();
                 assertThat(attrs).as("item '%s' should have attributes",
                         item.getAttributeValue("name")).isNotEmpty();
 
                 Map<String, String> attrMap = new HashMap<>();
-                for (Attribute attr : attrs) {
+                for (XmlAttribute attr : attrs) {
                     attrMap.put(attr.getName(), attr.getValue());
                 }
                 // Each item should have at least name and desc

@@ -2025,14 +2025,6 @@
     "optional" : false,
     "integrity" : "sha512:Pe5/rcBEB1OCSN7zj9CuiFwqpFTio47Kr373SrwVBfTvzT4aTgJMnyjTf6u2Y8Gcw/KbdkGzCU1aUE6TcwxKIg=="
   }, {
-    "groupId" : "org.jdom",
-    "artifactId" : "jdom2",
-    "version" : "2.0.6.1",
-    "scope" : "compile",
-    "type" : "jar",
-    "optional" : false,
-    "integrity" : "sha512:gWQtt2NY+/Ex3+nC8dnCgPwjtr/eahai022sxJChoq9OD7Srtc14AFcYux0VikL9aDTNK/5hbsWWJd8BlR8keA=="
-  }, {
     "groupId" : "org.jrobin",
     "artifactId" : "jrobin",
     "version" : "1.5.9",

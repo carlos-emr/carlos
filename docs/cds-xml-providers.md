@@ -68,11 +68,12 @@ roles. Keep the supported JDK patched; default provider selection alone does not
 secure arbitrary parser configurations.
 
 Outside CDS, the shared `XmlUtils` DOM/SAX/schema factories already selected the JDK
-implementation explicitly. Code that still uses default discovery (for example JDOM's
-default `SAXBuilder` reader or a library calling `DocumentBuilderFactory.newInstance()`)
+implementation explicitly. Code that still uses default discovery (for example a library calling
+`DocumentBuilderFactory.newInstance()`; the CARLOS XML tree parser,
+`XmlUtils.createSecureXmlTreeParser()`, takes the JDK parser explicitly)
 previously reached Xerces and now reaches the JDK, so it also inherits the JDK's
 `jaxp.properties` limits: 100,000 predefined references per document, 200 attributes
-per element and element depth 100. The bundled data files read this way (for example
+per element and element depth 100. The bundled data files the JDK parser reads (for example
 the ODB formulary extract) are far below those limits.
 
 Not every default-discovery caller reads small bundled files, and a library can be one
