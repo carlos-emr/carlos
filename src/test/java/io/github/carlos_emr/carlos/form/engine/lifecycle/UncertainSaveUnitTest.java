@@ -20,12 +20,14 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Map;
@@ -82,6 +84,31 @@ class UncertainSaveUnitTest {
         assertThat(site.chart()).hasSize(1);
         // The window goes on as after any other save.
         assertThat(site.save(edit(repeated.token()).set("note", "FAKE two")).record().ref().id()).isEqualTo(2);
+    }
+
+    /** While nobody knows whether the save was carried out, the page keeps the answers as a draft. They would come back as unsaved work. */
+    @Test
+    void shouldRemoveTheDraft_whenTheRepeatFindsItsAnswersSaved() throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+        lost(edit, true);
+        site.lifecycle.draft(site.user, site.session, edit.request().token(), edit.request().patch());
+        assertThat(site.drafts()).hasSize(1);
+
+        assertThat(site.save(edit).replayed()).isTrue();
+
+        assertThat(site.drafts()).isEmpty();
+        assertThat(site.open(FORM, "new").draft()).isNull();
+    }
+
+    @Test
+    void shouldLeaveAnOfferedDraft_whenTheClinicianHasNotDecided() throws FormRefusal {
+        site.lifecycle.draft(site.user, site.session, site.open(FORM, "new").token(), new AnswerPatch(values("note", "FAKE yesterday"), Map.of()));
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE").keepDraft();
+        lost(edit, true);
+
+        assertThat(site.save(edit).replayed()).isTrue();
+
+        assertThat(site.open(FORM, "new").draft().patch().values()).isEqualTo(values("note", "FAKE yesterday"));
     }
 
     @Test
