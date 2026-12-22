@@ -238,6 +238,22 @@ class PdfReportRendererUnitTest {
             }
         }
 
+        /** The page that the sheets name for the complete statement has it, however little room is left there. */
+        @ParameterizedTest
+        @CsvSource({"false, FAKE-Doe", "true, FAKE-Doe", "false, FAKE \ud83e\uddb6", "true, FAKE \ud83e\uddb6"})
+        void shouldNameThePage_onlyWhenItHasTheCompleteStatement(boolean unsaved, String name) throws Exception {
+            var form = report("shows: 'current', sheets: [{id: 'full', background: {asset: 'assets/a.pdf'}, marks: []}]", Map.of("assets/a.pdf", art(9)));
+            var told = new ArrayList<Boolean>();
+            for (int letters = 1300; letters <= 2000; letters += 20) {
+                statement = "FAKE Clinic, confidential. FAKE words " + "of a statement ".repeat(letters).substring(0, letters - 50).strip() + " end.";
+                var pages = PrintedPdf.pages(renderer.render(form.request("r", null, Map.of("name", name), List.of(), unsaved, "en")));
+                assertThat(pages).hasSize(2);
+                told.add(pages.getFirst().replaceAll("\\s", "").contains("Completestatementonpage2"));
+                if (told.getLast()) assertThat(pages.getLast()).as("%d letters", statement.length()).containsIgnoringWhitespaces(statement);
+            }
+            assertThat(told).as("lengths on both sides of the limit").contains(true, false);
+        }
+
         /** Half a sentence can say the opposite, and the full stop of an abbreviation ends none. */
         @ParameterizedTest
         @ValueSource(strings = {"This is only for the person to whom it is addressed ", "Do not read this without a word from Dr. Fake or Prof. Doe "})
@@ -1629,6 +1645,33 @@ class PdfReportRendererUnitTest {
                     + " selections: {one: {label: 'One', sheets: ['a']}, two: {label: 'Two', sheets: ['b']}}";
             assertThat(marked(report(report), "one", Set.of("drug"), Set.of())).allMatch(page -> page.contains("UNSAVED ANSWERS"));
             assertThat(marked(report(report), "one", Set.of("note"), Set.of("note"))).as("another answer").noneMatch(page -> page.contains("UNSAVED"));
+        }
+
+        /** A point of a chart has no name. The other sheet, which names its answer, is not on this paper. */
+        @ParameterizedTest
+        @ValueSource(strings = {"size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]", "body: [{kind: 'element', tag: 'p', items: ['FAKE']}, {kind: 'plot', plot: 'p'}]"})
+        void shouldMarkThePaper_whenAChartDrawsAnUnsavedAnswer(String chart) throws Exception {
+            String report = """
+                    {reports: {r: {title: 'FAKE report', SHOWS sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {item: 'weight'}, x: 50, y: 700}, {kind: 'text', value: {item: 'rate'}, x: 50, y: 600}]},
+                      {id: 'b', CHART}, {id: 'c', size: [600, 800], marks: [{kind: 'plot', plot: 'other'}]}],
+                      selections: {one: {label: 'One', sheets: ['a']}, two: {label: 'Two', sheets: ['b']}, three: {label: 'Three', sheets: ['c']}}}},
+                     plots: {p: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 400, to: 200}, series: [{points: [{x: 5, y: {item: 'weight'}}]}]},
+                             other: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 400, to: 200}, series: [{points: [{x: 5, y: {item: 'rate'}}]}]}}}""".replace("CHART", chart);
+            var current = new ReportFixture(QUESTIONS, report.replace("SHOWS", "shows: 'current',"), Map.of(), folder);
+
+            assertThat(charted(current, "two", "weight")).as("drawn as a point").hasSize(chart.startsWith("body") ? 2 : 1).allMatch(page -> page.contains("UNSAVED ANSWERS")).noneMatch(page -> page.contains("23.5"));
+            assertThat(charted(current, "one", "weight")).as("named").allMatch(page -> page.contains("UNSAVED ANSWERS"));
+            assertThat(charted(current, "three", "weight")).as("on neither").noneMatch(page -> page.contains("UNSAVED"));
+            assertThat(charted(current, "two", "rate")).as("in the chart of another sheet").noneMatch(page -> page.contains("UNSAVED"));
+
+            var saved = new ReportFixture(QUESTIONS, report.replace("SHOWS", ""), Map.of(), folder);
+            assertThatThrownBy(() -> charted(saved, "two", "weight")).isInstanceOf(ReportRefused.class).hasMessageContaining("Save the form first");
+            assertThat(charted(saved, "three", "weight")).hasSize(1);
+        }
+
+        private List<String> charted(ReportFixture form, String selection, String unsaved) throws ReportRefused {
+            ReportRequest all = form.request("r", selection, Map.of("weight", "23.5", "rate", "7.5"));
+            return PrintedPdf.pages(renderer.render(new ReportRequest(all.plan(), "r", selection, all.answers(), all.context(), List.of(), Map.of(), Map.of(), Set.of(unsaved), Set.of(), "en")));
         }
 
         /** A report of saved records has no place for a suggestion, but one on another sheet does not prevent it. */
