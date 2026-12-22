@@ -1599,6 +1599,23 @@ describe('saving', () => {
         assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
     });
 
+    it('does not take a text that is no data, or a page, for the confirmation of a save', async () => {
+        for (const [contentType, body, text] of [['application/json', '{"record": {"id": "501"', 'did not confirm'], ['text/html', '<h1>FAKE page</h1>', 'You have been signed out.']]) {
+            const page = await openWalk();
+            await page.route('**/nativeSave*', async route => {
+                await route.fetch();
+                await route.fulfill({status: 200, contentType, body});
+            });
+            await fill(page, {guide: 'FAKE guide'});
+            await button(page, 'Save').click();
+            await notice(page, text).waitFor();
+            assert.equal(await state(page).textContent(), 'Unsaved changes');
+            const bodies = backend.bodies('nativeSave').slice(-2);
+            assert.equal(new Set(bodies.map(({receipt}) => receipt)).size, contentType === 'text/html' ? 2 : 1, 'the same receipt for the same save');
+            assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+        }
+    });
+
     it('counts a save also when the browser refuses the new address, and says what a reload would do', async () => {
         const page = await openWalk();
         const refuse = () => page.evaluate(() => { history.replaceState = () => { throw new DOMException('FAKE too many', 'SecurityError'); }; });
