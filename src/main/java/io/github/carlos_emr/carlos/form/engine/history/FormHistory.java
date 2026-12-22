@@ -34,7 +34,8 @@ public interface FormHistory {
 
     /**
      * Records and problems of one form, by form id, source key or registered name. Records that the chart does not list
-     * (direct and suppressed sources) are included. Nothing is offered.
+     * (direct and suppressed sources) are included. Nothing is offered. For a source these are its own records and those
+     * that the form which opens it keeps itself: a number belongs to the source of its {@link HistoryEntry#ref reference}.
      */
     ChartForms form(LoggedInInfo user, int demographicNo, String formOrSource);
 

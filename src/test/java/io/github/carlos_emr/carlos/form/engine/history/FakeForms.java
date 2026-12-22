@@ -68,6 +68,7 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, HandlerProblem> formProblems = new LinkedHashMap<>();
     public final Map<String, HandlerProblem> releaseProblems = new HashMap<>();
     public final Map<String, HandlerProblem> sourceProblems = new HashMap<>();
+    public final Map<String, HandlerProblem> nameProblems = new HashMap<>();
     public final Map<String, Set<String>> granted = new HashMap<>();
     /** Sources that a form claims without storing in them. */
     public final Map<String, FormPlan> readers = new HashMap<>();
@@ -305,6 +306,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     @Override
     public Optional<FormPlan> byName(String name) {
         return active.values().stream().filter(plan -> plan.registration().aliasNames().contains(name)).findFirst();
+    }
+
+    @Override
+    public Optional<HandlerProblem> nameProblem(String name) {
+        return Optional.ofNullable(nameProblems.get(name));
     }
 
     @Override
