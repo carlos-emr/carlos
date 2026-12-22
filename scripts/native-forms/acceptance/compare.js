@@ -47,6 +47,8 @@ function otherInputs(a, b) {
     });
 }
 
+const plain = text => (text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+
 /** Findings of two inventories: controls, types, options and starting values that differ. */
 function compareInventories(a, b) {
     const findings = [];
@@ -57,6 +59,10 @@ function compareInventories(a, b) {
             if (!x || !y) { add(x ? 'only-first' : 'only-second', x ? x.type : null, y ? y.type : null); continue; }
             if (x.type !== y.type) add('type', x.type, y.type);
             if (x.options && y.options && JSON.stringify(x.options.map(o => o.value)) !== JSON.stringify(y.options.map(o => o.value))) add('options', x.options.map(o => o.value), y.options.map(o => o.value));
+            // The words of the page are counted without their place, so only this sees two choices of a list that changed their words.
+            const pairs = x.type === 'select' && y.type === 'select' ? x.options.map(o => [o.text, y.options.find(p => p.value === o.value)?.text]) : [];
+            const others = pairs.filter(([p, q]) => q !== undefined && plain(p) !== plain(q));
+            if (others.length) add('option-words', others.map(p => p[0]), others.map(p => p[1]));
             if ((x.maxLength || null) !== (y.maxLength || null)) {
                 const holds = Math.min(...[a, b].map(e => columnLength((e.columnTypes || {})[x.name])).filter(Boolean));
                 add((y.maxLength || Infinity) < Math.min(holds, x.maxLength || Infinity) ? 'length-too-short' : 'length', x.maxLength || null, y.maxLength || null);

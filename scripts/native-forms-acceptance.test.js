@@ -288,6 +288,13 @@ test('another heading, question or word is reported and another page is recognis
     assert.deepEqual(listed([...broken, 'HR'], broken), [['words', ['HR'], []]], 'two pages broken in the same way are compared by their other words');
 });
 
+test('two choices of a list that changed their words are found, although the page has the same words', () => {
+    const {compareInventories} = require('./native-forms/acceptance/compare');
+    const page = (...texts) => ({pages: {form: {controls: [{key: 'Rh', name: 'Rh', type: 'select', options: ['pos', 'neg'].map((value, i) => ({value, text: texts[i]}))}], defaults: {Rh: 'pos'}}}});
+    assert.deepEqual(compareInventories(page('Positive', 'Negative'), page('POSITIVE', ' Negative')), []);
+    assert.deepEqual(compareInventories(page('Positive', 'Negative'), page('Negative', 'Positive')).map(f => [f.control, f.kind, f.actual]), [['Rh', 'option-words', ['Negative', 'Positive']]]);
+});
+
 test('two programs that showed different pages are not compared', t => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-pages-')), form = {id: 'F03', package: 'alpha', label: 'ALPHA', wave: 'A'};
     t.after(() => fs.rmSync(root, {recursive: true}));
