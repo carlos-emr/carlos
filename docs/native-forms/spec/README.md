@@ -37,6 +37,8 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 
 `layout.styles` is the form's own appearance. A selector is made of element names, class names, `[type=…]`, `:is() :not() :has() :first-child :last-child :nth-child() :checked :disabled :focus :hover`, and the combinators ` `, `>`, `+`, `~`. It is always applied inside the sheet, so it cannot reach the CARLOS page around it.
 
+`sheet.look` is `carlos` or `plain`. `carlos`, the default, draws controls, tables and tabs like the rest of CARLOS. `plain` starts from the browser's own defaults, for a form whose `styles` describe its complete appearance.
+
 `navigation` and `actions` are declarations. `style: custom` means that the page tree contains its own page buttons.
 
 **Short form.** A new form needs no design work: a page without `items` shows its questions in order with their wording and the default control of their type, repeating groups as tables with Add, Remove, Up and Down, and the standard action bar. A report sheet with neither `marks` nor `body` lists every question with its answer.

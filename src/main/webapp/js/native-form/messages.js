@@ -1,0 +1,239 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+import {formatValue} from './expression.js';
+
+/**
+ * Every wording of the engine in the browser. The page data carries the same keys, with the prefix "form.engine.",
+ * from the CARLOS resource bundles; this English text is used only for a key that is missing there.
+ */
+export const ENGLISH = Object.freeze({
+    'action.save': 'Save',
+    'action.saveExit': 'Save and exit',
+    'action.print': 'Print',
+    'action.exit': 'Exit',
+    'action.nextPage': 'Next',
+    'action.previousPage': 'Previous',
+    'action.refreshChart': 'Update from chart',
+    'action.rowAdd': 'Add row',
+    'action.rowRemove': 'Remove',
+    'action.rowUp': 'Move up',
+    'action.rowDown': 'Move down',
+    'action.help': 'Help',
+    'answer.yes': 'Yes',
+    'answer.no': 'No',
+    'answer.none': 'Not answered',
+    'answer.clear': 'Clear answer',
+    'answer.other': 'Other',
+    'answer.required': 'required',
+    'answer.stored': 'Stored: {value}',
+    'answer.storedHint': 'This stored value cannot be shown as an answer. It is kept until you change this question.',
+    'answer.keepStored': 'Keep the stored value',
+    'answer.notRecalculated': 'Not recalculated. Chart information is not available, so this is an earlier result.',
+    'answer.notCalculated': 'Could not be calculated. Chart information is not available.',
+    'answer.manual': 'Entered by hand',
+    'answer.recalculate': 'Calculate again',
+    'answer.option': '{question}: {option}',
+    'answer.row': '{question}, row {row}',
+    'answer.counter': '{used} of {limit}',
+    'date.choose': 'Choose a date: {question}',
+    'date.title': 'Choose a date',
+    'date.month': 'Month',
+    'date.year': 'Year',
+    'date.previousMonth': 'Previous month',
+    'date.nextMonth': 'Next month',
+    'date.today': 'Today',
+    'date.clear': 'Clear',
+    'date.year-first': 'YYYY{separator}MM{separator}DD',
+    'date.day-first': 'DD{separator}MM{separator}YYYY',
+    'date.month-first': 'MM{separator}DD{separator}YYYY',
+    'problem.date': 'Enter a valid date as {pattern}.',
+    'problem.partialDate': 'Enter a valid date as {pattern}, or only the year or the year and month.',
+    'problem.dateRange': 'Enter a year from {min} to {max}.',
+    'problem.number': 'Enter a number, with a point for decimals.',
+    'problem.fraction': 'Enter at most {fraction} digits after the decimal point.',
+    'problem.whole': 'Enter at most {whole} digits before the decimal point.',
+    'problem.negative': 'Enter a number that is not negative.',
+    'problem.minimum': 'Enter {min} or more.',
+    'problem.above': 'Enter more than {min}.',
+    'problem.maximum': 'Enter {max} or less.',
+    'problem.time': 'Enter a time as HH:MM.',
+    'problem.timeSeconds': 'Enter a time as HH:MM:SS.',
+    'problem.length': 'This answer has {used} characters. At most {limit} can be saved.',
+    'problem.required': 'Answer this question.',
+    'problem.choice': 'Choose one of the answers.',
+    'problem.rows': 'Add at least {min} rows.',
+    'problem.locked': '{question} is locked and was not changed.',
+    'problem.stale': '{question}: {value} is an earlier result. It could not be calculated again.',
+    'problem.uncalculated': '{question} could not be calculated and has no value.',
+    'problem.print': 'The form was not printed. Check these answers:',
+    'problem.page': 'Check these answers before you leave this page:',
+    'problem.warnings': 'Please note:',
+    'page.label': 'Pages',
+    'page.position': 'Page {page} of {pages}: {label}',
+    'page.leaveChanged': 'Save your changes before you open another page?',
+    'page.leave': 'Continue without saving',
+    'hidden.title': 'Recorded answers that are not shown now: {count}',
+    'hidden.show': 'Show',
+    'undisplayed.title': 'Recorded values without a question on this form: {count}',
+    'state.unsaved': 'Unsaved changes',
+    'state.saving': 'Saving…',
+    'state.saved': 'Saved at {time}.',
+    'state.unchanged': 'There are no changes to save.',
+    'state.draft': 'Unsaved answers kept privately at {time}.',
+    'state.draftFailed': 'Your unsaved answers could not be kept on the server. Save the form.',
+    'state.timedFailed': 'The timed save did not work. Save the form.',
+    'state.closed': 'Saved. This record can no longer be changed.',
+    'state.printedUnsaved': 'Contains answers that are not saved.',
+    'save.unknown': 'CARLOS did not confirm the save. Your answers are still in this window. Try again: the form is never saved twice.',
+    'save.later': 'You changed other answers while the form was being saved. They are not saved yet.',
+    'save.stale': 'This record was changed in another window or by someone else. Your answers were not saved and are still in this window.',
+    'save.conflict': 'CARLOS refused a repeated save because the answers were different. Your answers are still in this window. Save again.',
+    'save.denied': 'You are not allowed to save this form. Your answers were not saved.',
+    'save.unavailable': 'CARLOS could not save the form now. Your answers are still in this window. Try again in a moment.',
+    'save.invalid': 'CARLOS did not accept the form. Your answers were not saved.',
+    'save.check': 'The form was not saved. Check these answers:',
+    'save.session': 'Your CARLOS session has ended. Your answers are still in this window. Sign in again in another window, then try again here.',
+    'save.signIn': 'Sign in',
+    'save.retry': 'Try again',
+    'save.openLatest': 'Open the current record',
+    'save.changes': 'Your unsaved answers',
+    'save.confirmAccept': 'Save anyway',
+    'save.effect.pending': 'The form is saved. Work for another system is still pending: {name}.',
+    'save.effect.failed': 'The form is saved, but this was not done: {name}.',
+    'exit.title': 'Leave this form?',
+    'exit.message': 'There are changes that are not saved.',
+    'exit.discard': 'Leave without saving',
+    'exit.stay': 'Stay',
+    'exit.close': 'You can close this window now.',
+    'encounter.copy': 'The form is saved. The note could not take this text. Copy it into the encounter note:',
+    'encounter.refresh': 'The form is saved. The chart behind this window still shows the earlier list. Reload the chart.',
+    'draft.found': 'You have unsaved answers from {time}.',
+    'draft.restore': 'Use them',
+    'draft.discard': 'Discard them',
+    'draft.restored': 'Your unsaved answers are in the form again. They are not saved yet.',
+    'draft.partly': 'These unsaved answers no longer fit the form and were left out: {list}',
+    'chart.title': 'Chart details have changed',
+    'chart.found': 'Details in the chart differ from this record.',
+    'chart.review': 'Review',
+    'chart.question': 'Question',
+    'chart.record': 'In this record',
+    'chart.now': 'In the chart now',
+    'chart.use': 'Use {question} from the chart',
+    'chart.apply': 'Use the selected details',
+    'chart.same': 'The details in this record are the same as in the chart.',
+    'chart.applied': 'The selected details were copied. Save the form to keep them.',
+    'print.title': 'Print',
+    'print.pages': 'Which pages?',
+    'print.current': 'This page',
+    'print.all': 'All pages',
+    'print.unsaved': 'This report shows only saved answers. Your latest changes are not saved.',
+    'print.saveFirst': 'Save and print',
+    'print.saved': 'Print the saved record',
+    'print.needsSave': 'Save the form before you print this report.',
+    'print.preparing': 'Preparing the report…',
+    'print.failed': 'The report could not be prepared. The saved form is not affected.',
+    'print.refused': 'The report was not printed. The saved form is not affected.',
+    'print.download': 'Download',
+    'print.newWindow': 'Open in a new window',
+    'dialog.ok': 'OK',
+    'dialog.cancel': 'Cancel',
+    'dialog.close': 'Close',
+    'dialog.continue': 'Continue',
+    'dialog.confirm': 'Please confirm',
+    'dialog.choose': 'Choose',
+    'dialog.nothing': 'Nothing was found.',
+    'dialog.search': 'Filter the list',
+    'help.about': '{title}. Edition {edition}, release {release}.',
+    'open.unavailable': 'This is not available for this record.',
+    'open.blocked': 'The window was blocked. Allow pop-up windows for CARLOS and try again.',
+    'open.waiting': 'Choose an entry in the other window, or close it.',
+    'open.needsSave': 'Save the form first.',
+    'open.unsaved': 'Your latest changes are not saved. The other window will not show them.',
+    'invoke.denied': 'This information is not available to you.',
+    'invoke.failed': 'The chart information could not be read. Nothing was changed.',
+    'invoke.retry': 'Try again',
+    'invoke.loaded': 'The chart information is available now.',
+    'invoke.unknown': 'CARLOS did not confirm this step. Check the chart before you repeat it.',
+    'rows.remove': 'Remove this row and its answers?',
+    'rows.full': 'No more rows can be added. The limit is {max}.',
+    'rows.notAdded': '{count} entries were not added because the limit of {max} rows is reached.',
+    'rows.added': 'Row {row} was added.',
+    'rows.removed': 'The row was removed.',
+    'rows.moved': 'The row is now number {row}.',
+    'plot.outside': 'Not on the chart: {list}',
+    'plot.empty': 'There are no values to show on the chart.',
+    'fatal.title': 'This form cannot be opened',
+    'fatal.message': 'The form uses something that this version of CARLOS does not know. Nothing was changed. Tell your administrator: {detail}',
+    'fatal.command': 'This did not work, and nothing was saved. Your answers are still in this window. Tell your administrator: {detail}',
+    'fatal.stopped': 'The form stopped because of an error. Your last change may not be shown correctly, and the form cannot be saved from this window. Tell your administrator: {detail}'
+});
+const PREFIX = 'form.engine.';
+let table = {};
+let language = 'en';
+
+export function useMessages(messages, formLanguage) {
+    table = messages ?? {};
+    language = formLanguage || 'en';
+}
+
+/** Wording of the engine for a key without its prefix. */
+export function say(key, values) {
+    const text = table[PREFIX + key] ?? ENGLISH[key];
+    if (text === undefined) throw new Error('Unknown message ' + key);
+    return fill(text, values);
+}
+
+/** Replaces the {name} places of a text. A place without a value stays visible, so that a faulty text is noticed. */
+export function fill(text, values) {
+    return values ? text.replace(/\{([A-Za-z][A-Za-z0-9_.-]*)\}/g, (place, name) =>
+        Object.hasOwn(values, name) ? String(values[name]) : place) : text;
+}
+
+/** Text of a message of the package. {@code evaluateExpression} calculates an expression of it. */
+export function wording(message, evaluateExpression) {
+    if (message === undefined || message === null) return '';
+    if (typeof message === 'string') return message;
+    if (Object.hasOwn(message, 'value')) return show(evaluateExpression(message.value));
+    if (!Object.hasOwn(table, message.text)) throw new Error('Missing text ' + message.text);
+    const values = {};
+    for (const [name, value] of Object.entries(message.with ?? {})) values[name] = show(evaluateExpression(value));
+    return message.with ? fill(table[message.text], values) : table[message.text];
+}
+
+/** A value as people read it. Missing is an empty text. */
+export function show(value) {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'boolean') return say(value ? 'answer.yes' : 'answer.no');
+    if (Array.isArray(value)) return value.filter(entry => entry !== null).map(show).join(', ');
+    return formatValue(value);
+}
+
+/** Time of day in the form language, for messages about saves. */
+export function clock(date = new Date()) {
+    return new Intl.DateTimeFormat(language, {hour: '2-digit', minute: '2-digit'}).format(date);
+}
+
+export function dateTime(text) {
+    const date = new Date(text);
+    if (Number.isNaN(date.getTime())) return String(text);
+    return new Intl.DateTimeFormat(language, {dateStyle: 'medium', timeStyle: 'short'}).format(date);
+}
+
+export const currentLanguage = () => language;

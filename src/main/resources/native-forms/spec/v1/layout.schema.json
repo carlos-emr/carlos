@@ -11,6 +11,7 @@
       "$comment": "Properties of the sheet that holds the pages, for the screen and for browser printing.",
       "type": "object", "additionalProperties": false,
       "properties": {
+        "look": {"$comment": "carlos (default): CARLOS draws controls, tables and tabs. plain: the browser's own defaults, for a form that brings its complete appearance in styles.", "enum": ["carlos", "plain"]},
         "style": {"$ref": "#/$defs/style"},
         "print": {"type": "object", "additionalProperties": false,
           "properties": {"size": {"enum": ["letter", "legal", "a4"]}, "orientation": {"enum": ["portrait", "landscape"]},
