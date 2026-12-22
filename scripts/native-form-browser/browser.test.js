@@ -3963,7 +3963,7 @@ describe('chart information that is not available', () => {
         it('is no edit in a question that always shows the value of the chart, so nothing is unsaved and nobody is asked at the end', async () => {
             const data = pageData(directory('kite-club'), {answers, record, results: {earlier: EARLIER, drag: DRAG}, types: KITE.types});
             const value = {text: {countRows: [{result: 'earlier'}]}};
-            data.behaviour.live = [{item: 'line1', value}];
+            data.behaviour.live = [{item: 'line1'}];
             data.behaviour.calculations.push({item: 'line1', value, override: 'allowed', missing: 'keep'});
             const page = await openData(data, {assets: directory('kite-club')});
             await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });

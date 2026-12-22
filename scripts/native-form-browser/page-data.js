@@ -91,6 +91,8 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     // As pack.py does it: a form needs no design of its own.
     const layout = read(directory, 'layout.json') ?? {pages: form.pages.map(({text}, index) => ({id: 'page-' + (index + 1), label: text}))};
     const {prefill, effects, ...behaviour} = read(directory, 'behaviour.json') ?? {format: 1};
+    // The value itself stays on the server.
+    if (behaviour.live) behaviour.live = behaviour.live.map(({item}) => ({item}));
     const {reports = {}, plots = {}} = read(directory, 'reports.json') ?? {};
     const questions = {};
     const groups = {};

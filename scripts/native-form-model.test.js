@@ -189,16 +189,17 @@ describe('answers in the browser and on the server', () => {
 
     it('takes the value of the chart in a live question for no edit, whenever it arrives, and sends it with the next save', () => {
         const last = {result: 'last', field: 'value'};
-        const make = live => {
+        // The page is told which questions are live, not what they show.
+        const make = (live, value = last) => {
             const form = open({questions: {state: 'string', note: 'string'}, types: {results: {last: {value: 'text'}}}, results: {last: {state: 'ok', rows: []}},
-                behaviour: {live, calculations: [{item: 'state', value: last, override: 'allowed', missing: 'keep'}]}});
+                behaviour: {live, calculations: [{item: 'state', value, override: 'allowed', missing: 'keep'}]}});
             enter(form, 'note', 'x');
             form.saved(form.snapshot(), SAVED);
             return form;
         };
         const arrives = (form, value) => form.setResult('last', form.typedResult('last', {state: 'ok', rows: [{value}]}));
         const seen = form => [shown(form, 'state'), form.isDirty, form.patch().set];
-        const form = make([{item: 'state', value: last}]);
+        const form = make([{item: 'state'}]);
         arrives(form, '1');
         assert.deepEqual(seen(form), ['1', false, {state: '1'}]);
         enter(form, 'state', '3');
@@ -210,7 +211,10 @@ describe('answers in the browser and on the server', () => {
         const other = make([]);
         arrives(other, '1');
         assert.deepEqual(seen(other), ['1', true, {state: '1'}], 'any other result that nobody has saved is a change');
-        const typed = make([{item: 'state', value: last}]);
+        const mixed = make([{item: 'state'}], {first: [{item: 'note'}, last]});
+        enter(mixed, 'note', 'y');
+        assert.deepEqual([shown(mixed, 'state'), mixed.cell('state').isChanged], ['y', true], 'what is made of an entry is an edit');
+        const typed = make([{item: 'state'}]);
         enter(typed, 'state', '3');
         arrives(typed, '1');
         assert.deepEqual(seen(typed), ['1', true, {state: '1'}], 'the clinician has to see that something else took the place of the entry');
