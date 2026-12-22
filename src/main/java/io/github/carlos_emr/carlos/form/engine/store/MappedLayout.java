@@ -94,6 +94,11 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         List<String> keyOf(Map<String, String> row) {
             return key.stream().map(column -> row.get(column.name())).toList();
         }
+
+        /** The site grants it, and the package does not know it. */
+        boolean undeclared() {
+            return child.kind() == Child.Kind.CELLS && value == null;
+        }
     }
 
     /** @param places the declared child and, for longer values, the relations after it */
@@ -165,6 +170,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                 if (child.getValue().kind() == Child.Kind.LIST) resolveList(child.getKey(), child.getValue(), table);
                 else resolveChild(child.getKey(), child.getValue());
             }
+            for (var relation : source.relations().entrySet()) resolveUndeclared(relation.getKey(), relation.getValue());
             var fields = withOwnColumns();
             for (Field field : fields.values()) resolveField(table, field);
             verifyPage(table);
@@ -268,6 +274,27 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             }
             children.put(role, resolved);
             if (child.kind() == Child.Kind.ROWS) groups.put(child.group(), new RowGroup(role, new LinkedHashMap<>()));
+        }
+
+        /**
+         * Rows of the record in a relation that the package does not know, for example the notes that another program kept for it. They are shown
+         * as they are, and every copy of the record takes them along.
+         */
+        private void resolveUndeclared(String role, Relation granted) throws StorageMismatch {
+            Child declared = storage.children().get(role);
+            if (role.equals("record") || declared != null && declared.kind() != Child.Kind.LIST || tables.find(granted.table()).isEmpty()) return;
+            LiveTable table = table(granted.table());
+            var scope = new Scope(table, column(table, granted.owner()), optional(table, granted.patient()), match(table, granted.match()));
+            for (ChildTable other : children.values()) {
+                if (!other.table().name().equals(table.name())) continue;
+                var theirs = other.scope().match();
+                if (scope.match().entrySet().containsAll(theirs.entrySet())) return;
+                boolean apart = scope.match().entrySet().stream().anyMatch(mine -> theirs.containsKey(mine.getKey()) && !theirs.get(mine.getKey()).equals(mine.getValue()));
+                if (!apart) throw new StorageMismatch(Reason.NOT_GRANTED, "Child " + other.child().name() + " has only some of the rows of relation " + role);
+            }
+            var child = new Child(role, Child.Kind.CELLS, granted.owner(), granted.patient(), granted.match(), List.of(), null, null, null, null, null, null, 0, 0, null, true);
+            Column identity = table.columns().values().stream().filter(Column::automatic).findFirst().orElse(null);
+            children.put(role, new ChildTable(child, scope, List.of(), null, identity, null, null, null));
         }
 
         private void resolveField(LiveTable table, Field field) throws StorageMismatch {

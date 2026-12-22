@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PROVID
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -309,8 +310,9 @@ class MappedStoreIntegrationTest {
     void shouldStoreDayOfOpening_whenSaveIsAfterMidnight() {
         wide();
         var day = LocalDate.of(2026, 3, 3);
-        var saved = LocalDateTime.of(2026, 3, 4, 0, 10, 20);
         for (String item : new String[] {null, "w_created"}) {
+            // Another hour each time, because two records of a patient never have the same second.
+            var saved = LocalDateTime.of(2026, 3, 4, item == null ? 0 : 1, 10, 20);
             FormPlan plan = FakePlans.wide(FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, item), null),
                     item == null ? new io.github.carlos_emr.carlos.form.engine.plan.Question[0] : new io.github.carlos_emr.carlos.form.engine.plan.Question[] {FakePlans.question(item, Type.DATE)});
 
@@ -522,7 +524,7 @@ class MappedStoreIntegrationTest {
             var moved = saveOn(plan, base, "second");
             assertThat(moved.answers().values()).containsEntry("w_page", Answer.of("pg2"));
             assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("pg2"))).isEmpty();
-            assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("pg1"))).hasSize(1);
+            assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("other"))).hasSize(1);
 
             var kept = saveOn(plan, base, "third");
             assertThat(kept.answers().values()).containsEntry("w_page", shown);
@@ -848,6 +850,52 @@ class MappedStoreIntegrationTest {
                 + "'key':['note_key'],'value':'note_text','author':'lastUpdateUser','edited':'lastUpdateDate','optional':true}").set("storage", "/fields/remark", "{'child':'texts','key':['p3_immunization'],'codec':'text'}"), directory);
     }
 
+    /** An older release of a package can meet a relation that the site has described since. */
+    @Test
+    void shouldShowAndCopyRows_ofARelationThatThePackageDoesNotKnow() {
+        FormPlan plan = marks("'form_class':'Other'");
+        int id = legacyShape(PATIENT);
+        for (Object[] row : new Object[][] {{"Other", "FAKE far", 3}, {"Other", "FAKE far", null}, {"Third", "FAKE foreign", 4}}) {
+            database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (?, ?, ?, ?)", id, row[0], row[1], row[2]);
+        }
+        var base = read(plan, id);
+        assertThat(base.undisplayed()).filteredOn(value -> value.column().startsWith("extra")).extracting(StoredRecord.Undisplayed::column, StoredRecord.Undisplayed::text)
+                .containsExactly(tuple("extra[1].field_name", "circle"), tuple("extra[1].val", "1"), tuple("extra[2].field_name", "FAKE far"), tuple("extra[2].val", "3"), tuple("extra[3].field_name", "FAKE far"));
+
+        var saved = save(plan, base, Map.of("remark", Answer.of("new")), VERSION);
+
+        String marks = "SELECT CONCAT_WS('|', form_class, field_name, COALESCE(val, '-')) AS mark FROM formFakeShapeMarks WHERE shape_id = ? AND form_class <> 'Third' ORDER BY id";
+        assertThat(database.rows(marks, saved.ref().id())).isEqualTo(database.rows(marks, id)).hasSize(7);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapeMarks WHERE shape_id = ? AND form_class = 'Third'", saved.ref().id())).isEqualTo("0");
+        database.sql("UPDATE formFakeShapeMarks SET val = 9 WHERE shape_id = ? AND form_class = 'Other' LIMIT 1", id);
+        assertThat(refusal(plan, base, Map.of("remark", Answer.of("other"))).code()).isEqualTo(Code.ALTERED);
+        assertThat(save(plan, null, Map.of("remark", Answer.of("first")), VERSION).undisplayed()).noneMatch(value -> value.column().startsWith("extra"));
+    }
+
+    @Test
+    void shouldCopyRowsOnce_whenTwoRelationsHaveThem() {
+        FormPlan covered = marks("'form_class':'FakeShapes','field_name':'circle'");
+        var base = read(covered, legacyShape(PATIENT));
+
+        var saved = save(covered, base, Map.of("remark", Answer.of("new")), VERSION);
+
+        String count = "SELECT COUNT(*) FROM formFakeShapeMarks WHERE form_class = 'FakeShapes' AND shape_id = ?";
+        assertThat(database.one(count, saved.ref().id())).isEqualTo(database.one(count, base.ref().id())).isEqualTo("4");
+        // Here nobody knows which rows the package has no place for.
+        FormPlan partly = marks("");
+        assertThat(catchThrowableOfType(StorageMismatch.class, () -> database.mapped.verifyReadable(partly)).reason()).isEqualTo(StorageMismatch.Reason.NOT_GRANTED);
+    }
+
+    /** The site grants the relation of the marks once more, for rows with this match. */
+    private FormPlan marks(String match) {
+        FormPlan plan = shapes();
+        database.grant(SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'fakeShapes','label':'FAKE','names':['FakeShapes'],'write':'append','relations':{
+                 'record':{'table':'formFakeShapes','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'extra':{'table':'formFakeShapeMarks','owner':'shape_id','match':{%s}}}}]}""".formatted(match)));
+        return plan;
+    }
+
     private void note(String form, int patient, int record, String key, String text) {
         database.sql("INSERT INTO native_form_note (form_class, demographic_no, form_id, note_key, note_text, lastUpdateUser) VALUES (?, ?, ?, ?, ?, '7')", form, patient, record, key, text);
     }
@@ -1005,7 +1053,8 @@ class MappedStoreIntegrationTest {
                 assertThat(editedOf(afterClock)).isEqualTo("2026-03-04 10:20:51");
                 // A wrong date is not followed, and it does not hide the newer revision.
                 var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), VERSION);
-                assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:51");
+                // Second 51 is free in the relation again, but the copy of the revision before still has it in its name and is never written over.
+                assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:" + (copies ? "52" : "51"));
                 assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(afterWrongDate.ref());
                 assertThat(editedOf(afterClock)).isEqualTo("2031-01-01 00:00:00");
             });
@@ -1054,7 +1103,8 @@ class MappedStoreIntegrationTest {
         FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
         Path missing = directory.resolve("missing");
 
-        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class)) {
+        // The part that runs after the commit is a class of its own without a name.
+        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class.getName() + "$1")) {
             withCopies(true, missing, () -> {
                 var saved = save(plan, null, Map.of("remark", Answer.of("FAKE kept")), VERSION);
                 assertThat(database.one("SELECT remark FROM formFakeShapes WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE kept");
@@ -1440,6 +1490,10 @@ class MappedStoreIntegrationTest {
         // Written by the structured form of an earlier CARLOS release: the manifest is all that is known.
         ledgerRow(PATIENT, id, "MOUNTED", 0, UNREGISTERED);
         assertThat(read(plan, id).beginning()).isEqualTo(new Beginning(UNREGISTERED, null)).matches(Beginning::isEarlierProgram);
+        // No release of this engine wrote it, so none is asked for to open it.
+        assertThat(read(plan, id).manifest()).isNull();
+        assertThat(database.directory.sourceRecords(database.inventory.find("fakeShapes").orElseThrow(), PATIENT)).filteredOn(record -> record.ref().id() == id)
+                .extracting(RecordSummary::manifest, RecordSummary::formKey).containsExactly(tuple(null, null));
 
         int damaged = legacyShape(PATIENT);
         ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());

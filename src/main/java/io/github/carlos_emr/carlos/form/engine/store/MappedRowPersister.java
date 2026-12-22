@@ -82,6 +82,7 @@ class MappedRowPersister {
         layout.retained().stream().filter(column -> column.defaultValue() != null).forEach(column -> known.add(column.column()));
         verifyDefaults(layout.record().table(), known);
         for (ChildTable child : layout.children().values()) {
+            if (child.undeclared()) continue;
             var given = new HashSet<String>(child.scope().fixed(1, 1).keySet());
             child.key().forEach(column -> given.add(column.name()));
             for (Column column : new Column[] {child.value(), child.order(), child.author(), child.edited()}) if (column != null) given.add(column.name());

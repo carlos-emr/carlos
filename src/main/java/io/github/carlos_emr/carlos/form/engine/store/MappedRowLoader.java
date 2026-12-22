@@ -235,8 +235,10 @@ class MappedRowLoader {
         var silent = Arrays.asList(child.order(), child.author(), child.edited());
         var claimed = new HashSet<List<String>>();
         for (CellAnswer cell : layout.cells().values()) if (cell.places().contains(role)) claimed.add(cell.key());
-        for (var row : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            var row = rows.get(i);
             var key = child.keyOf(row);
+            String place = role + (child.undeclared() ? List.of(i + 1) : key);
             boolean isAnswer = claimed.contains(key);
             for (Column column : child.table().columns().values()) {
                 String stored = row.get(column.name());
@@ -244,7 +246,7 @@ class MappedRowLoader {
                 if (isStructure(child, column) || child.key().contains(column)) continue;
                 // An answer that is stored twice shows both texts as one. Each of them is kept as well.
                 if (isValue && isAnswer && rows.stream().filter(other -> child.keyOf(other).equals(key)).count() == 1) continue;
-                kept.add(new KeptValue(role + key + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
+                kept.add(new KeptValue(place + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
                         !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), KeptGroup.ANSWERS, null, null));
             }
         }
