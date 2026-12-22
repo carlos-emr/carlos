@@ -53,6 +53,7 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourke2006Record" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -524,7 +525,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_breastFeeding2m"
-                                    <carlos:encode value='<%= props.getProperty("p2_breastFeeding2m", "") %>' context="htmlAttribute"/> /></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_breastFeeding2m", "")) %>' context="htmlAttribute"/> /></td>
                             <td><b><a href="javascript:showNotes()"
                                       onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                       onMouseOut="hideLayer()"
@@ -536,7 +537,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_formulaFeeding2m"
-                                    <carlos:encode value='<%= props.getProperty("p2_formulaFeeding2m", "") %>' context="htmlAttribute"/> /></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_formulaFeeding2m", "")) %>' context="htmlAttribute"/> /></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgFormulaFeeding'/></td>
                         </tr>
                     </table>
@@ -553,7 +554,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_breastFeeding4m"
-                                    <carlos:encode value='<%= props.getProperty("p2_breastFeeding4m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_breastFeeding4m", "")) %>' context="htmlAttribute"/>></td>
                             <td><b><a
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                     onMouseOut="hideLayer()" href="javascript:showNotes()"><fmt:message key='encounter.formRourke2006_1.btnBreastFeeding'/></a><br/>
@@ -564,7 +565,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_formulaFeeding4m"
-                                    <carlos:encode value='<%= props.getProperty("p2_formulaFeeding4m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_formulaFeeding4m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgFormulaFeeding'/></td>
                         </tr>
                     </table>
@@ -574,7 +575,7 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_breastFeeding6m"
-                                    <carlos:encode value='<%= props.getProperty("p2_breastFeeding6m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_breastFeeding6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><b><a
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                     onMouseOut="hideLayer()" href="javascript:showNotes()"><fmt:message key='encounter.formRourke2006_1.btnBreastFeeding'/></a><br/>
@@ -585,38 +586,38 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_formulaFeeding6m"
-                                    <carlos:encode value='<%= props.getProperty("p2_formulaFeeding6m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_formulaFeeding6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgFormulaFeedingLong'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
-                                                    name="p2_bottle6m" <carlos:encode value='<%= props.getProperty("p2_bottle6m", "") %>' context="htmlAttribute"/>></td>
+                                                    name="p2_bottle6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_bottle6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgBottle'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
-                                                    name="p2_liquids6m" <carlos:encode value='<%= props.getProperty("p2_liquids6m", "") %>' context="htmlAttribute"/>>
+                                                    name="p2_liquids6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_liquids6m", "")) %>' context="htmlAttribute"/>>
                             </td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgLiquids'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
-                                                    name="p2_iron6m" <carlos:encode value='<%= props.getProperty("p2_iron6m", "") %>' context="htmlAttribute"/>></td>
+                                                    name="p2_iron6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_iron6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgIronFoods'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" name="p2_vegFruit6m"
-                                    <carlos:encode value='<%= props.getProperty("p2_vegFruit6m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_vegFruit6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgVegFruits'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" name="p2_egg6m"
-                                    <carlos:encode value='<%= props.getProperty("p2_egg6m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_egg6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.msgEggWhites'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" name="p2_choking6m"
-                                    <carlos:encode value='<%= props.getProperty("p2_choking6m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_choking6m", "")) %>' context="htmlAttribute"/>></td>
                             <td><a href="javascript:showNotes()"
                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.msgChoking'/>*</a></td>
@@ -662,39 +663,39 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_carSeatOk"
                                                     name="p2_carSeatOk" onclick="onCheck(this,'p2_carSeat')"
-                                    <carlos:encode value='<%= props.getProperty("p2_carSeatOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_carSeatOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_carSeatNo"
                                                     name="p2_carSeatNo" onclick="onCheck(this,'p2_carSeat')"
-                                    <carlos:encode value='<%= props.getProperty("p2_carSeatNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_carSeatNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><b><a
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                     onMouseOut="hideLayer()" href="javascript:showNotes()"><fmt:message key='encounter.formRourke1.formCarSeat'/></a>*</b></td>
                             <td valign="top"><input type="radio" id="p2_sleepPosOk"
                                                     name="p2_sleepPosOk" onclick="onCheck(this,'p2_sleepPos')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sleepPosOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sleepPosOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_sleepPosNo"
                                                     name="p2_sleepPosNo" onclick="onCheck(this,'p2_sleepPos')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sleepPosNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sleepPosNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><b><a href="javascript:showNotes()"
                                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formSleepPos'/></a></b></td>
                             <td valign="top"><input type="radio" id="p2_poisonsOk"
                                                     name="p2_poisonsOk" onclick="onCheck(this,'p2_poisons')"
-                                    <carlos:encode value='<%= props.getProperty("p2_poisonsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_poisonsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_poisonsNo"
                                                     name="p2_poisonsNo" onclick="onCheck(this,'p2_poisons')"
-                                    <carlos:encode value='<%= props.getProperty("p2_poisonsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_poisonsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><b><a href="javascript:showNotes()"
                                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formPoisons'/></a></b></td>
                             <td valign="top"><input type="radio" id="p2_firearmSafetyOk"
                                                     name="p2_firearmSafetyOk"
                                                     onclick="onCheck(this,'p2_firearmSafety')"
-                                    <carlos:encode value='<%= props.getProperty("p2_firearmSafetyOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_firearmSafetyOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_firearmSafetyNo"
                                                     name="p2_firearmSafetyNo"
                                                     onclick="onCheck(this,'p2_firearmSafety')"
-                                    <carlos:encode value='<%= props.getProperty("p2_firearmSafetyNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_firearmSafetyNo", "")) %>' context="htmlAttribute"/>></td>
                             <td colspan="4" valign="top"><b><a
                                     href="javascript:showNotes()"
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
@@ -703,26 +704,26 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_electricOk"
                                                     name="p2_electricOk" onclick="onCheck(this,'p2_electric')"
-                                    <carlos:encode value='<%= props.getProperty("p2_electricOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_electricOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_electricNo"
                                                     name="p2_electricNo" onclick="onCheck(this,'p2_electric')"
-                                    <carlos:encode value='<%= props.getProperty("p2_electricNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_electricNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><i><fmt:message key='encounter.formRourke2006_2.formElectric'/></i></td>
                             <td valign="top"><input type="radio" id="p2_smokeSafetyOk"
                                                     name="p2_smokeSafetyOk" onclick="onCheck(this,'p2_smokeSafety')"
-                                    <carlos:encode value='<%= props.getProperty("p2_smokeSafetyOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_smokeSafetyOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_smokeSafetyNo"
                                                     name="p2_smokeSafetyNo" onclick="onCheck(this,'p2_smokeSafety')"
-                                    <carlos:encode value='<%= props.getProperty("p2_smokeSafetyNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_smokeSafetyNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formSmokeSafety'/>*</a></td>
                             <td valign="top"><input type="radio" id="p2_hotWaterOk"
                                                     name="p2_hotWaterOk" onclick="onCheck(this,'p2_hotWater')"
-                                    <carlos:encode value='<%= props.getProperty("p2_hotWaterOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hotWaterOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_hotWaterNo"
                                                     name="p2_hotWaterNo" onclick="onCheck(this,'p2_hotWater')"
-                                    <carlos:encode value='<%= props.getProperty("p2_hotWaterNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hotWaterNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><i><a href="javascript:showNotes()"
                                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formHotWater'/>*</a></i></td>
@@ -731,20 +732,20 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_fallsOk"
                                                     name="p2_fallsOk" onclick="onCheck(this,'p2_falls')"
-                                    <carlos:encode value='<%= props.getProperty("p2_fallsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_fallsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_fallsNo"
                                                     name="p2_fallsNo" onclick="onCheck(this,'p2_falls')"
-                                    <carlos:encode value='<%= props.getProperty("p2_fallsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_fallsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td colspan="4" valign="top"><i><a
                                     href="javascript:showNotes()"
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                     onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formFalls'/>*</a></i></td>
                             <td valign="top"><input type="radio" id="p2_safeToysOk"
                                                     name="p2_safeToysOk" onclick="onCheck(this,'p2_safeToys')"
-                                    <carlos:encode value='<%= props.getProperty("p2_safeToysOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_safeToysOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_safeToysNo"
                                                     name="p2_safeToysNo" onclick="onCheck(this,'p2_safeToys')"
-                                    <carlos:encode value='<%= props.getProperty("p2_safeToysNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_safeToysNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formSafeToys'/>*</a></td>
@@ -781,26 +782,26 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_sleepCryOk"
                                                     name="p2_sleepCryOk" onclick="onCheck(this,'p2_sleepCry')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sleepCryOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sleepCryOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_sleepCryNo"
                                                     name="p2_sleepCryNo" onclick="onCheck(this,'p2_sleepCry')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sleepCryNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sleepCryNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formsleepCry'/>**</a></td>
                             <td valign="top"><input type="radio" id="p2_soothabilityOk"
                                                     name="p2_soothabilityOk" onclick="onCheck(this,'p2_soothability')"
-                                    <carlos:encode value='<%= props.getProperty("p2_soothabilityOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_soothabilityOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_soothabilityNo"
                                                     name="p2_soothabilityNo" onclick="onCheck(this,'p2_soothability')"
-                                    <carlos:encode value='<%= props.getProperty("p2_soothabilityNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_soothabilityNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_1.formSoothability'/></td>
                             <td valign="top"><input type="radio" id="p2_homeVisitOk"
                                                     name="p2_homeVisitOk" onclick="onCheck(this,'p2_homeVisit')"
-                                    <carlos:encode value='<%= props.getProperty("p2_homeVisitOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_homeVisitOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_homeVisitNo"
                                                     name="p2_homeVisitNo" onclick="onCheck(this,'p2_homeVisit')"
-                                    <carlos:encode value='<%= props.getProperty("p2_homeVisitNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_homeVisitNo", "")) %>' context="htmlAttribute"/>></td>
                             <td colspan="7" valign="top"><b><a
                                     href="javascript:showNotes()"
                                     onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
@@ -809,40 +810,40 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_bondingOk"
                                                     name="p2_bondingOk" onclick="onCheck(this,'p2_bonding')"
-                                    <carlos:encode value='<%= props.getProperty("p2_bondingOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_bondingOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_bondingNo"
                                                     name="p2_bondingNo" onclick="onCheck(this,'p2_bonding')"
-                                    <carlos:encode value='<%= props.getProperty("p2_bondingNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_bondingNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_1.formBonding'/></td>
                             <td valign="top"><input type="radio" id="p2_pFatigueOk"
                                                     name="p2_pFatigueOk" onclick="onCheck(this,'p2_pFatigue')"
-                                    <carlos:encode value='<%= props.getProperty("p2_pFatigueOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_pFatigueOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_pFatigueNo"
                                                     name="p2_pFatigueNo" onclick="onCheck(this,'p2_pFatigue')"
-                                    <carlos:encode value='<%= props.getProperty("p2_pFatigueNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_pFatigueNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formParentFatigue'/>**</a></td>
                             <td valign="top"><input type="radio" id="p2_famConflictOk"
                                                     name="p2_famConflictOk" onclick="onCheck(this,'p2_famConflict')"
-                                    <carlos:encode value='<%= props.getProperty("p2_famConflictOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_famConflictOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_famConflictNo"
                                                     name="p2_famConflictNo" onclick="onCheck(this,'p2_famConflict')"
-                                    <carlos:encode value='<%= props.getProperty("p2_famConflictNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_famConflictNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_1.formFamConflict'/></td>
                             <td valign="top"><input type="radio" id="p2_siblingsOk"
                                                     name="p2_siblingsOk" onclick="onCheck(this,'p2_siblings')"
-                                    <carlos:encode value='<%= props.getProperty("p2_siblingsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_siblingsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_siblingsNo"
                                                     name="p2_siblingsNo" onclick="onCheck(this,'p2_siblings')"
-                                    <carlos:encode value='<%= props.getProperty("p2_siblingsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_siblingsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_1.formSiblings'/></td>
                             <td valign="top"><input type="radio" id="p2_childCareOk"
                                                     name="p2_childCareOk" onclick="onCheck(this,'p2_childCare')"
-                                    <carlos:encode value='<%= props.getProperty("p2_childCareOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_childCareOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_childCareNo"
                                                     name="p2_childCareNo" onclick="onCheck(this,'p2_childCare')"
-                                    <carlos:encode value='<%= props.getProperty("p2_childCareNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_childCareNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formChildCare'/></td>
                         </tr>
                         <tr>
@@ -877,37 +878,37 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_2ndSmokeOk"
                                                     name="p2_2ndSmokeOk" onclick="onCheck(this,'p2_2ndSmoke')"
-                                    <carlos:encode value='<%= props.getProperty("p2_2ndSmokeOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_2ndSmokeOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_2ndSmokeNo"
                                                     name="p2_2ndSmokeNo" onclick="onCheck(this,'p2_2ndSmoke')"
-                                    <carlos:encode value='<%= props.getProperty("p2_2ndSmokeNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_2ndSmokeNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><b><a href="javascript:showNotes()"
                                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke1.formSecondHandSmoke'/>*</a></b></td>
                             <td valign="top"><input type="radio" id="p2_teethingOk"
                                                     name="p2_teethingOk" onclick="onCheck(this,'p2_teething')"
-                                    <carlos:encode value='<%= props.getProperty("p2_teethingOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_teethingOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_teethingNo"
                                                     name="p2_teethingNo" onclick="onCheck(this,'p2_teething')"
-                                    <carlos:encode value='<%= props.getProperty("p2_teethingNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_teethingNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><b><a href="javascript:showNotes()"
                                                    onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                    onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formTeething'/>*</a></b></td>
                             <td valign="top"><input type="radio" id="p2_altMedOk"
                                                     name="p2_altMedOk" onclick="onCheck(this,'p2_altMed')"
-                                    <carlos:encode value='<%= props.getProperty("p2_altMedOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_altMedOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_altMedNo"
                                                     name="p2_altMedNo" onclick="onCheck(this,'p2_altMed')"
-                                    <carlos:encode value='<%= props.getProperty("p2_altMedNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_altMedNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formAltMed'/>*</a></td>
                             <td valign="top"><input type="radio" id="p2_pacifierOk"
                                                     name="p2_pacifierOk" onclick="onCheck(this,'p2_pacifier')"
-                                    <carlos:encode value='<%= props.getProperty("p2_pacifierOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_pacifierOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_pacifierNo"
                                                     name="p2_pacifierNo" onclick="onCheck(this,'p2_pacifier')"
-                                    <carlos:encode value='<%= props.getProperty("p2_pacifierNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_pacifierNo", "")) %>' context="htmlAttribute"/>></td>
                             <td colspan="4" valign="top"><i><a
                                     href="javascript:showNotes()"
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
@@ -916,37 +917,37 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_tmpControlOk"
                                                     name="p2_tmpControlOk" onclick="onCheck(this,'p2_tmpControl')"
-                                    <carlos:encode value='<%= props.getProperty("p2_tmpControlOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_tmpControlOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_tmpControlNo"
                                                     name="p2_tmpControlNo" onclick="onCheck(this,'p2_tmpControl')"
-                                    <carlos:encode value='<%= props.getProperty("p2_tmpControlNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_tmpControlNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formTempCtrl'/>*</a></td>
                             <td valign="top"><input type="radio" id="p2_feverOk"
                                                     name="p2_feverOk" onclick="onCheck(this,'p2_fever')"
-                                    <carlos:encode value='<%= props.getProperty("p2_feverOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_feverOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_feverNo"
                                                     name="p2_feverNo" onclick="onCheck(this,'p2_fever')"
-                                    <carlos:encode value='<%= props.getProperty("p2_feverNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_feverNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formFever'/>*</a></td>
                             <td valign="top"><input type="radio" id="p2_sunExposureOk"
                                                     name="p2_sunExposureOk" onclick="onCheck(this,'p2_sunExposure')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sunExposureOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sunExposureOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_sunExposureNo"
                                                     name="p2_sunExposureNo" onclick="onCheck(this,'p2_sunExposure')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sunExposureNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sunExposureNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><a href="javascript:showNotes()"
                                                 onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                                 onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formSunExposure'/>*</a></td>
                             <td valign="top"><input type="radio" id="p2_pesticidesOk"
                                                     name="p2_pesticidesOk" onclick="onCheck(this,'p2_pesticides')"
-                                    <carlos:encode value='<%= props.getProperty("p2_pesticidesOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_pesticidesOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_pesticidesNo"
                                                     name="p2_pesticidesNo" onclick="onCheck(this,'p2_pesticides')"
-                                    <carlos:encode value='<%= props.getProperty("p2_pesticidesNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_pesticidesNo", "")) %>' context="htmlAttribute"/>></td>
                             <td colspan="4" valign="top"><i><a
                                     href="javascript:showNotes()"
                                     onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
@@ -995,10 +996,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_eyesOk"
                                                     name="p2_eyesOk" onclick="onCheck(this,'p2_eyes')"
-                                    <carlos:encode value='<%= props.getProperty("p2_eyesOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_eyesOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_eyesNo"
                                                     name="p2_eyesNo" onclick="onCheck(this,'p2_eyes')"
-                                    <carlos:encode value='<%= props.getProperty("p2_eyesNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_eyesNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formEyesMove'/></td>
                         </tr>
                         <tr>
@@ -1010,10 +1011,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_soundsOk"
                                                     name="p2_soundsOk" onclick="onCheck(this,'p2_sounds')"
-                                    <carlos:encode value='<%= props.getProperty("p2_soundsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_soundsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_soundsNo"
                                                     name="p2_soundsNo" onclick="onCheck(this,'p2_sounds')"
-                                    <carlos:encode value='<%= props.getProperty("p2_soundsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_soundsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formSounds'/></td>
                         </tr>
                         <tr>
@@ -1025,10 +1026,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_headUpOk"
                                                     name="p2_headUpOk" onclick="onCheck(this,'p2_headUp')"
-                                    <carlos:encode value='<%= props.getProperty("p2_headUpOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_headUpOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_headUpNo"
                                                     name="p2_headUpNo" onclick="onCheck(this,'p2_headUp')"
-                                    <carlos:encode value='<%= props.getProperty("p2_headUpNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_headUpNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formHeadUp'/></td>
                         </tr>
                         <tr>
@@ -1040,10 +1041,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_cuddledOk"
                                                     name="p2_cuddledOk" onclick="onCheck(this,'p2_cuddled')"
-                                    <carlos:encode value='<%= props.getProperty("p2_cuddledOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_cuddledOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_cuddledNo"
                                                     name="p2_cuddledNo" onclick="onCheck(this,'p2_cuddled')"
-                                    <carlos:encode value='<%= props.getProperty("p2_cuddledNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_cuddledNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formCuddled'/></td>
                         </tr>
                         <tr>
@@ -1055,10 +1056,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_smilesOk"
                                                     name="p2_smilesOk" onclick="onCheck(this,'p2_smiles')"
-                                    <carlos:encode value='<%= props.getProperty("p2_smilesOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_smilesOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_smilesNo"
                                                     name="p2_smilesNo" onclick="onCheck(this,'p2_smiles')"
-                                    <carlos:encode value='<%= props.getProperty("p2_smilesNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_smilesNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formSmiles'/></td>
                         </tr>
                         <tr>
@@ -1071,11 +1072,11 @@
                             <td valign="top"><input type="radio"
                                                     id="p2_noParentsConcerns2mOk" name="p2_noParentsConcerns2mOk"
                                                     onclick="onCheck(this,'p2_noParentsConcerns2m')"
-                                    <carlos:encode value='<%= props.getProperty("p2_noParentsConcerns2mOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_noParentsConcerns2mOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio"
                                                     id="p2_noParentsConcerns2mNo" name="p2_noParentsConcerns2mNo"
                                                     onclick="onCheck(this,'p2_noParentsConcerns2m')"
-                                    <carlos:encode value='<%= props.getProperty("p2_noParentsConcerns2mNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_noParentsConcerns2mNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke1.formNoparentConcerns'/></td>
                         </tr>
                         <tr>
@@ -1104,10 +1105,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_turnsHeadOk"
                                                     name="p2_turnsHeadOk" onclick="onCheck(this,'p2_turnsHead')"
-                                    <carlos:encode value='<%= props.getProperty("p2_turnsHeadOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_turnsHeadOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_turnsHeadNo"
                                                     name="p2_turnsHeadNo" onclick="onCheck(this,'p2_turnsHead')"
-                                    <carlos:encode value='<%= props.getProperty("p2_turnsHeadNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_turnsHeadNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formTurnsHead'/></td>
                         </tr>
                         <tr>
@@ -1119,10 +1120,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_laughsOk"
                                                     name="p2_laughsOk" onclick="onCheck(this,'p2_laughs')"
-                                    <carlos:encode value='<%= props.getProperty("p2_laughsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_laughsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_laughsNo"
                                                     name="p2_laughsNo" onclick="onCheck(this,'p2_laughs')"
-                                    <carlos:encode value='<%= props.getProperty("p2_laughsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_laughsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formLaughs'/></td>
                         </tr>
                         <tr>
@@ -1134,10 +1135,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_headSteadyOk"
                                                     name="p2_headSteadyOk" onclick="onCheck(this,'p2_headSteady')"
-                                    <carlos:encode value='<%= props.getProperty("p2_headSteadyOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_headSteadyOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_headSteadyNo"
                                                     name="p2_headSteadyNo" onclick="onCheck(this,'p2_headSteady')"
-                                    <carlos:encode value='<%= props.getProperty("p2_headSteadyNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_headSteadyNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formHeadSteady'/></td>
                         </tr>
                         <tr>
@@ -1149,10 +1150,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_graspOk"
                                                     name="p2_graspOk" onclick="onCheck(this,'p2_grasp')"
-                                    <carlos:encode value='<%= props.getProperty("p2_graspOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_graspOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_graspNo"
                                                     name="p2_graspNo" onclick="onCheck(this,'p2_grasp')"
-                                    <carlos:encode value='<%= props.getProperty("p2_graspNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_graspNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke2006_2.formGrasp'/></td>
                         </tr>
                         <tr>
@@ -1165,11 +1166,11 @@
                             <td valign="top"><input type="radio"
                                                     id="p2_noParentsConcerns4mOk" name="p2_noParentsConcerns4mOk"
                                                     onclick="onCheck(this,'p2_noParentsConcerns4m')"
-                                    <carlos:encode value='<%= props.getProperty("p2_noParentsConcerns4mOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_noParentsConcerns4mOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio"
                                                     id="p2_noParentsConcerns4mNo" name="p2_noParentsConcerns4mNo"
                                                     onclick="onCheck(this,'p2_noParentsConcerns4m')"
-                                    <carlos:encode value='<%= props.getProperty("p2_noParentsConcerns4mNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_noParentsConcerns4mNo", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><fmt:message key='encounter.formRourke1.formNoparentConcerns'/></td>
                         </tr>
                         <tr>
@@ -1198,10 +1199,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_movingObjOk"
                                                     name="p2_movingObjOk" onclick="onCheck(this,'p2_movingObj')"
-                                    <carlos:encode value='<%= props.getProperty("p2_movingObjOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_movingObjOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_movingObjNo"
                                                     name="p2_movingObjNo" onclick="onCheck(this,'p2_movingObj')"
-                                    <carlos:encode value='<%= props.getProperty("p2_movingObjNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_movingObjNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.formMovingObj'/></td>
                         </tr>
                         <tr>
@@ -1213,10 +1214,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_looksOk"
                                                     name="p2_looksOk" onclick="onCheck(this,'p2_looks')"
-                                    <carlos:encode value='<%= props.getProperty("p2_looksOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_looksOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_looksNo"
                                                     name="p2_looksNo" onclick="onCheck(this,'p2_looks')"
-                                    <carlos:encode value='<%= props.getProperty("p2_looksNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_looksNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.formLooks'/></td>
                         </tr>
                         <tr>
@@ -1228,10 +1229,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_babblesOk"
                                                     name="p2_babblesOk" onclick="onCheck(this,'p2_babbles')"
-                                    <carlos:encode value='<%= props.getProperty("p2_babblesOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_babblesOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_babblesNo"
                                                     name="p2_babblesNo" onclick="onCheck(this,'p2_babbles')"
-                                    <carlos:encode value='<%= props.getProperty("p2_babblesNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_babblesNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.formBabbles'/></td>
                         </tr>
                         <tr>
@@ -1242,10 +1243,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_rollsOk"
                                                     name="p2_rollsOk" onclick="onCheck(this,'p2_rolls')"
-                                    <carlos:encode value='<%= props.getProperty("p2_rollsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_rollsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_rollsNo"
                                                     name="p2_rollsNo" onclick="onCheck(this,'p2_rolls')"
-                                    <carlos:encode value='<%= props.getProperty("p2_rollsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_rollsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.formRolls'/></td>
                         </tr>
                         <tr>
@@ -1256,10 +1257,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_sitsOk"
                                                     name="p2_sitsOk" onclick="onCheck(this,'p2_sits')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sitsOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sitsOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_sitsNo"
                                                     name="p2_sitsNo" onclick="onCheck(this,'p2_sits')"
-                                    <carlos:encode value='<%= props.getProperty("p2_sitsNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_sitsNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.formSits'/></td>
                         </tr>
                         <tr>
@@ -1270,10 +1271,10 @@
                         <tr>
                             <td valign="top"><input type="radio" id="p2_handToMouthOk"
                                                     name="p2_handToMouthOk" onclick="onCheck(this,'p2_handToMouth')"
-                                    <carlos:encode value='<%= props.getProperty("p2_handToMouthOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_handToMouthOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio" id="p2_handToMouthNo"
                                                     name="p2_handToMouthNo" onclick="onCheck(this,'p2_handToMouth')"
-                                    <carlos:encode value='<%= props.getProperty("p2_handToMouthNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_handToMouthNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke2006_2.formHandToMouth'/></td>
                         </tr>
                         <tr>
@@ -1285,11 +1286,11 @@
                             <td valign="top"><input type="radio"
                                                     id="p2_noParentsConcerns6mOk" name="p2_noParentsConcerns6mOk"
                                                     onclick="onCheck(this,'p2_noParentsConcerns6m')"
-                                    <carlos:encode value='<%= props.getProperty("p2_noParentsConcerns6mOk", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_noParentsConcerns6mOk", "")) %>' context="htmlAttribute"/>></td>
                             <td valign="top"><input type="radio"
                                                     id="p2_noParentsConcerns6mNo" name="p2_noParentsConcerns6mNo"
                                                     onclick="onCheck(this,'p2_noParentsConcerns6m')"
-                                    <carlos:encode value='<%= props.getProperty("p2_noParentsConcerns6mNo", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_noParentsConcerns6mNo", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke1.formNoparentConcerns'/></td>
                         </tr>
                         <tr>
@@ -1313,12 +1314,12 @@
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
                                                     name="p2_fontanelles2m"
-                                    <carlos:encode value='<%= props.getProperty("p2_fontanelles2m", "") %>' context="htmlAttribute"/>></td>
+                                    <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_fontanelles2m", "")) %>' context="htmlAttribute"/>></td>
                             <td><fmt:message key='encounter.formRourke1.formFontanelles'/></td>
                         </tr>
                         <tr>
                             <td valign="top"><input type="checkbox" class="chk"
-                                                    name="p2_eyes2m" <carlos:encode value='<%= props.getProperty("p2_eyes2m", "") %>' context="htmlAttribute"/>></td>
+                                                    name="p2_eyes2m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_eyes2m", "")) %>' context="htmlAttribute"/>></td>
                             <td
                             <i><a href="javascript:showNotes()" onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                                   onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke1.formRedReflex'/>*</a></i>
@@ -1326,32 +1327,32 @@
             </tr>
             <tr>
                 <td valign="top"><input type="checkbox" class="chk"
-                                        name="p2_corneal2m" <carlos:encode value='<%= props.getProperty("p2_corneal2m", "") %>' context="htmlAttribute"/>></td>
+                                        name="p2_corneal2m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_corneal2m", "")) %>' context="htmlAttribute"/>></td>
                 <td><i><a href="javascript:showNotes()"
                           onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                           onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formCornealReflex'/>*</a></i></td>
             </tr>
             <tr>
                 <td valign="top"><input type="checkbox" class="chk"
-                                        name="p2_hearing2m" <carlos:encode value='<%= props.getProperty("p2_hearing2m", "") %>' context="htmlAttribute"/>></td>
+                                        name="p2_hearing2m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hearing2m", "")) %>' context="htmlAttribute"/>></td>
                 <td><i><a href="javascript:showNotes()"
                           onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                           onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formHearingInquiry'/>*</a></i></td>
             </tr>
             <tr>
                 <td valign="top"><input type="checkbox" class="chk"
-                                        name="p2_heart2m" <carlos:encode value='<%= props.getProperty("p2_heart2m", "") %>' context="htmlAttribute"/>></td>
+                                        name="p2_heart2m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_heart2m", "")) %>' context="htmlAttribute"/>></td>
                 <td><fmt:message key='encounter.formRourke2006_2.formHeart'/></td>
             </tr>
             <tr>
                 <td valign="top"><input type="checkbox" class="chk"
-                                        name="p2_hips2m" <carlos:encode value='<%= props.getProperty("p2_hips2m", "") %>' context="htmlAttribute"/>></td>
+                                        name="p2_hips2m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hips2m", "")) %>' context="htmlAttribute"/>></td>
                 <td><i><fmt:message key='encounter.formRourke2006_2.formHips'/></i></td>
             </tr>
             <tr>
                 <td valign="top"><input type="checkbox" class="chk"
                                         name="p2_muscleTone2m"
-                        <carlos:encode value='<%= props.getProperty("p2_muscleTone2m", "") %>' context="htmlAttribute"/>></td>
+                        <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_muscleTone2m", "")) %>' context="htmlAttribute"/>></td>
                 <td><a href="javascript:showNotes()"
                        onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                        onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formMuscleTone'/>*</a></td>
@@ -1365,34 +1366,34 @@
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_eyes4m" <carlos:encode value='<%= props.getProperty("p2_eyes4m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_eyes4m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_eyes4m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><a href="javascript:showNotes()"
                               onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                               onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke1.formRedReflex'/>*</a></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_corneal4m" <carlos:encode value='<%= props.getProperty("p2_corneal4m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_corneal4m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_corneal4m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><a href="javascript:showNotes()"
                               onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                               onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formCornealReflex'/>*</a></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_hearing4m" <carlos:encode value='<%= props.getProperty("p2_hearing4m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_hearing4m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hearing4m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><a href="javascript:showNotes()"
                               onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                               onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formHearingInquiry'/>*</a></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_hips4m" <carlos:encode value='<%= props.getProperty("p2_hips4m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_hips4m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hips4m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><fmt:message key='encounter.formRourke2006_2.formHips'/></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
                                             name="p2_muscleTone4m"
-                            <carlos:encode value='<%= props.getProperty("p2_muscleTone4m", "") %>' context="htmlAttribute"/>></td>
+                            <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_muscleTone4m", "")) %>' context="htmlAttribute"/>></td>
                     <td><a href="javascript:showNotes()"
                            onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                            onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formMuscleTone'/>*</a></td>
@@ -1407,39 +1408,39 @@
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
                                             name="p2_fontanelles6m"
-                            <carlos:encode value='<%= props.getProperty("p2_fontanelles6m", "") %>' context="htmlAttribute"/>></td>
+                            <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_fontanelles6m", "")) %>' context="htmlAttribute"/>></td>
                     <td><fmt:message key='encounter.formRourke1.formFontanelles'/></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_eyes6m" <carlos:encode value='<%= props.getProperty("p2_eyes6m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_eyes6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_eyes6m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><a href="javascript:showNotes()"
                               onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                               onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke1.formRedReflex'/>*</a></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_corneal6m" <carlos:encode value='<%= props.getProperty("p2_corneal6m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_corneal6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_corneal6m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><a href="javascript:showNotes()"
                               onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                               onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_2.formCornealReflex'/>*</a></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_hearing6m" <carlos:encode value='<%= props.getProperty("p2_hearing6m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_hearing6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hearing6m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><a href="javascript:showNotes()"
                               onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                               onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formHearingInquiry'/>*</a></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
-                                            name="p2_hips6m" <carlos:encode value='<%= props.getProperty("p2_hips6m", "") %>' context="htmlAttribute"/>></td>
+                                            name="p2_hips6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hips6m", "")) %>' context="htmlAttribute"/>></td>
                     <td><i><fmt:message key='encounter.formRourke2006_2.formHips'/></i></td>
                 </tr>
                 <tr>
                     <td valign="top"><input type="checkbox" class="chk"
                                             name="p2_muscleTone6m"
-                            <carlos:encode value='<%= props.getProperty("p2_muscleTone6m", "") %>' context="htmlAttribute"/>></td>
+                            <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_muscleTone6m", "")) %>' context="htmlAttribute"/>></td>
                     <td><a href="javascript:showNotes()"
                            onMouseOver="popLayer('<fmt:message key='encounter.formRourke2006.footnote1'/>')"
                            onMouseOut="hideLayer()"><fmt:message key='encounter.formRourke2006_1.formMuscleTone'/>*</a></td>
@@ -1469,7 +1470,7 @@
                     </tr>
                     <tr>
                         <td valign="top"><input type="checkbox" class="chk"
-                                                name="p2_tb6m" <carlos:encode value='<%= props.getProperty("p2_tb6m", "") %>' context="htmlAttribute"/>></td>
+                                                name="p2_tb6m" <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_tb6m", "")) %>' context="htmlAttribute"/>></td>
                         <td><fmt:message key='encounter.formRourke2006_2.formTB'/></td>
                     </tr>
                 </table>
@@ -1492,7 +1493,7 @@
                     <tr>
                         <td><input type="checkbox" class="chk"
                                    name="p2_hepatitisVaccine6m"
-                                <carlos:encode value='<%= props.getProperty("p2_hepatitisVaccine6m", "") %>' context="htmlAttribute"/>></td>
+                                <carlos:encode value='<%= SafeEncode.forHtmlAttribute(props.getProperty("p2_hepatitisVaccine6m", "")) %>' context="htmlAttribute"/>></td>
                         <td><fmt:message key='encounter.formRourke2006_1.msgImmunizationHepatitisVaccine'/></td>
                     </tr>
                 </table>

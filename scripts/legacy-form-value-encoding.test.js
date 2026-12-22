@@ -17,7 +17,30 @@ test('every BC form page the issue names exists', () => {
   for (const page of lib.BC_LEGACY_FORM_PAGES) assert.ok(fs.existsSync(path.join(lib.FORM_DIR, page)), page);
 });
 
-for (const page of lib.BC_LEGACY_FORM_PAGES) {
+const CORRECTED_PAGES = [...lib.BC_LEGACY_FORM_PAGES, ...lib.ROURKE_FORM_PAGES];
+
+/** The boxes whose tag is still open when the next box begins. A browser takes that box for attributes of the first one. */
+function swallowing(src) {
+  const page = src.replace(/<%[\s\S]*?%>/g, text => text.replace(/[^\n]/g, '_'));
+  return [...page.matchAll(/<(?:input|select|textarea)\b((?:"[^"]*"|'[^']*'|[^"'<>])*)<(?:input|select|textarea)\b/g)]
+    .map(tag => `line ${lib.lineOf(page, tag.index)}: ${/\bname="(\w+)"/.exec(tag[1])?.[1]}`);
+}
+
+test('no box swallows the next one', () => {
+  // BC-AR 2007 left the date box of the confirmed due date open, so the browser never showed "US performed" behind it.
+  assert.deepEqual(swallowing('<input name="a" value="<%= "<b>" %>">\n<input name="b"\n / <input name="c">'), ['line 2: b']);
+  for (const page of CORRECTED_PAGES) assert.deepEqual(swallowing(read(page)), [], page);
+  assert.match(read('formbcar2007pg1.jsp'), /<input type="checkbox" name="pg1_eddByUsPerf" <%= props\.getProperty\("pg1_eddByUsPerf", ""\) %>/);
+});
+
+test('a date that the page already encodes is not encoded twice', () => {
+  const box = '<input type="text" name="p1_date1w" value="<%=UtilMisc.htmlEscape(props.getProperty("p1_date1w", ""))%>"/>';
+  assert.equal(lib.rewrite(box).changed, 0);
+  assert.deepEqual(lib.classify(box).kept.map(o => o.reason), ['encoded']);
+  for (const page of CORRECTED_PAGES) assert.doesNotMatch(read(page), /SafeEncode\.for\w+\(\s*UtilMisc\.htmlEscape/, page);
+});
+
+for (const page of CORRECTED_PAGES) {
   test(`${page}: every saved value is encoded for where it is printed`, () => {
     const src = read(page);
     const { encode, unhandled, kept } = lib.classify(src);

@@ -44,6 +44,11 @@ const BC_LEGACY_FORM_PAGES = [
   'formbchppg1.jsp', 'formbchppg2.jsp',
 ];
 
+/** The pages of the Rourke records 2006 and 2009, corrected in the same way afterwards. */
+const ROURKE_FORM_PAGES = [
+  ...[1, 2, 3, 4].flatMap(guide => [`formrourke2006p${guide}.jsp`, `formrourke2009p${guide}.jsp`]), 'formrourke2009complete.jsp',
+];
+
 const ENCODER_FOR = {
   ATTR: 'forHtmlAttribute',
   TEXT: 'forHtmlContent',
@@ -200,9 +205,9 @@ function readsSavedValue(expr) {
   return /\bprops\s*\.\s*getProperty\s*\(/.test(expr);
 }
 
-/** True when an expression is already encoded. */
+/** True when an expression is already encoded. The date boxes of the older Rourke pages do it with UtilMisc.htmlEscape. */
 function isEncoded(expr) {
-  return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr);
+  return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr) || /^UtilMisc\.htmlEscape\(/.test(expr);
 }
 
 /** Splits "cond ? a : b" at its top-level ? and :, or returns null. */
@@ -307,6 +312,6 @@ function lineOf(src, index) {
 }
 
 module.exports = {
-  BC_LEGACY_FORM_PAGES, FORM_DIR, SAFE_ENCODE_IMPORT,
+  BC_LEGACY_FORM_PAGES, FORM_DIR, ROURKE_FORM_PAGES, SAFE_ENCODE_IMPORT,
   classify, ensureImport, isConstantTernary, lineOf, rewrite, scanOutputs,
 };
