@@ -243,14 +243,6 @@ class FormPageAssemblerUnitTest {
                 record.undisplayed(), record.fingerprint(), record.latest(), record.readOnly(), record.complete(), record.beginning());
     }
 
-    @Test
-    void shouldMarkTheAddress_thatNamesTheOpenRecord() {
-        JsonNode links = pages.data(opened(plan, null, "t", Map.of("view", "/form/native?form=fake-visit&view=history", "site", "https://example.org/"), null, "en"),
-                "/carlos", "edit").get("links");
-
-        assertThat(links).isEqualTo(WebFixture.json("{'view':{'url':'/carlos/form/native?form=fake-visit&view=history','record':true},'site':{'url':'https://example.org/'}}"));
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"javascript:alert(1)", "//evil.example/x", "/\\evil.example", "data:text/html,x", "ftp://example.org/", "", "chart", " https://example.org"})
     void shouldLeaveALinkOut_thatIsNotAnAddressOfCarlosOrTheSite(String url) {

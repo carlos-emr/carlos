@@ -214,7 +214,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"], "unreadable": ["linkId whose stored text is damaged"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "denied": ["name of an operation"],
+ "links": {"name": {"url": "", "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
@@ -223,7 +223,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 
 `behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Its `unavailable` is there too: the page shows these words of the package before the reason that the server gives for a refused write. `denied` lists the writes for which this user lacks a privilege; the page does not offer a button whose command carries one out. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
 
-A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
+A command that needs a saved record for its link says `saved`: the page then asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 
 ### Save
 
@@ -239,7 +239,7 @@ A link with `"record": true` names the open record in the parameter `formId`. A 
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "state": "done"}, {"id": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "notices": []}
+ "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": []}
 ```
 
 `assigned` holds the answers that effects of this save have assigned, as they are stored now; the page takes them as saved answers. `links` replaces the links of the page: it is what the page would have after opening the saved record, for this user and at this moment. What they need from the chart is what the window has read last; nothing is read again for them. So a step `open` after `submit` can name the record that was just saved.

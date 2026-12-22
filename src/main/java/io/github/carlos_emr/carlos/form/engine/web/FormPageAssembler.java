@@ -52,7 +52,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
-import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /** Turns an opened form into the page data of the specification (runtime.md, "Page data"). It decides nothing. */
@@ -61,8 +60,6 @@ public class FormPageAssembler {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
     private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
-    /** Link targets of the host whose address names the open record in {@code formId}. */
-    private static final Set<String> RECORD_LINKS = Set.of("form.view", "prevention.planner");
     private static final ObjectMapper SCRIPT = new ObjectMapper(new JsonFactory().setCharacterEscapes(new ScriptEscapes()));
 
     private final FactSource facts;
@@ -275,8 +272,6 @@ public class FormPageAssembler {
             if (address == null) return;
             ObjectNode node = links.putObject(name).put("url", address);
             Behaviour.Link link = plan.behaviour().links().get(name);
-            // After a save the record has another number, and only the page knows it then.
-            if (link != null && RECORD_LINKS.contains(link.to())) node.put("record", true);
             if (link != null && link.width() > 0) node.put("width", link.width());
             if (link != null && link.height() > 0) node.put("height", link.height());
         });
