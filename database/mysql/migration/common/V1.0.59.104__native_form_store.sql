@@ -17,7 +17,8 @@
 -- https://github.com/carlos-emr/carlos
 
 -- Storage of the generic native form engine. docs/native-forms/spec/runtime.md describes the tables.
--- No statement here names a form. Existing form tables are read for their column names only and never changed.
+-- The tables and the seed name no form. Only the last two statements do: they keep three forms that CARLOS had removed out
+-- of the lists. Existing form tables are read for their column names only and never changed.
 
 -- CREATE TABLE IF NOT EXISTS would silently accept a site's own table or view of the same name.
 -- Each GROUP BY makes the server read information_schema once, for this database only.

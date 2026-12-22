@@ -38,8 +38,16 @@ public record StoredRecord(RecordRef ref, int demographicNo, String author, Loca
         undisplayed = List.copyOf(undisplayed);
     }
 
-    /** {@code column} identifies it for an administrator; {@code label} is null when the package has no wording for it. */
-    public record Undisplayed(String column, String label, String text) {
+    /**
+     * @param column identifies it for an administrator
+     * @param label null when the package has no wording for it
+     * @param noDate a date column holds a text that is no date. The clinician has to read that no valid date is stored, together with the text
+     */
+    public record Undisplayed(String column, String label, String text, boolean noDate) {
+        public Undisplayed(String column, String label, String text) {
+            this(column, label, text, false);
+        }
+
         @Override
         public String toString() {
             return "Undisplayed[" + column + "]";

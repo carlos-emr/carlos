@@ -23,6 +23,7 @@ License: GPL-2+
 
 Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
+       database/mysql/migration/common/V1.0.59.104__native_form_store.sql
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
        database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md

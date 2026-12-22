@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -75,6 +76,11 @@ record LiveTable(String name, boolean transactional, Map<String, Column> columns
                 case FLOAT -> "CAST(CAST(" + quoted() + " AS DOUBLE) AS CHAR)";
                 default -> type.equals("bit") ? "CAST(" + quoted() + "+0 AS CHAR)" : "CAST(" + quoted() + " AS CHAR)";
             };
+        }
+
+        /** Text of a value that {@link #text} has read. A FLOAT has the shortest number that means the same stored value, not its binary expansion. */
+        String exact(String read) {
+            return read == null || !type.equals("float") ? read : new BigDecimal(Float.toString(Float.parseFloat(read))).stripTrailingZeros().toPlainString();
         }
 
         /** Null-safe equality of the stored bytes of this column in two rows of the same table. */
