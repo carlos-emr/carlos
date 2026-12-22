@@ -118,12 +118,12 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
      */
     OperationContext call(LoggedInInfo user, RecordRef written, String receipt, LocalDate today) {
         RecordRef ref = written != null ? written : record == null ? null : record.ref();
-        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, ref, receipt);
+        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, ref, receipt, true, plan.right());
     }
 
     /** For a write whose result becomes part of the revision. There is none yet that it could name. */
     OperationContext early(LoggedInInfo user, String receipt, LocalDate today) {
-        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, null, receipt);
+        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, null, receipt, true, plan.right());
     }
 
     /** The same opening with everything that was read from the chart. */

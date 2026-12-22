@@ -85,9 +85,27 @@ class DefaultOperationCatalogueTest {
             assertThat(running.input()).isEqualTo(known.input());
             assertThat(running.output()).isEqualTo(known.output()).isNotEmpty();
             assertThat(running.privileges()).isEqualTo(known.privileges());
+            assertThat(running.privileges("_billing")).isEqualTo(known.privileges("_billing"));
             assertThatThrownBy(() -> known.execute(fixture.reading(), Map.of())).isInstanceOf(UnsupportedOperationException.class);
         }
         assertThat(catalogue.find("nothing@1")).isEmpty();
+    }
+
+    /** The closed list of what only serves the open form. Everything else reaches into other forms or parts of the chart and keeps its own right. */
+    @Test
+    void shouldAskForTheRightOfTheForm_inTheseEntriesOnly() {
+        assertThat(catalogue.ids().stream().filter(id -> !catalogue.find(id).orElseThrow().privileges("_billing").equals(catalogue.find(id).orElseThrow().privileges())))
+                .containsExactlyInAnyOrder("code.search@1", "directory.provider@1", "directory.specialist@1", "directory.letterhead@1", "preset.answers@1");
+        assertThat(Links.TARGETS.entrySet().stream().filter(link -> !link.getValue().needs("_billing").equals(link.getValue().needs())).map(Map.Entry::getKey))
+                .containsExactlyInAnyOrder("form.history", "form.view");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"_billing, _billing, true, false", "_billing, _form, false, false", "_form, _form, true, true", "_form, _billing, false, true"})
+    void shouldOfferHistoryOfTheForm_toThoseWhoMayOpenIt(String held, String opens, boolean history, boolean otherForm) {
+        fixture.allowOnly(held);
+        for (var target : List.of("form.history", "form.view")) assertThat(catalogue.url(target, Map.of(), fixture.reading(opens)).isPresent()).as(target).isEqualTo(history);
+        assertThat(catalogue.url("form", Map.of("name", "other"), fixture.reading(opens)).isPresent()).isEqualTo(otherForm);
     }
 
     @Test

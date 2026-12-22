@@ -173,7 +173,7 @@ public class NativeForm2Action extends ActionSupport {
             if (address.namesRecord()) return entry(address, address.source() == null ? address.form() : address.source(), user).map(HistoryEntry::label).orElse(null);
             FormPlan plan = catalog.active(address.form()).orElse(null);
             if (plan == null) return catalog.problem(address.form()).map(HandlerProblem::label).orElse(null);
-            if (!access.chart(user, address.patient()).mayList(plan.registration().access())) return null;
+            if (!access.chart(user, address.patient()).mayList(plan)) return null;
             return FormPageAssembler.title(plan, user.getLocale() == null ? "" : user.getLocale().getLanguage());
         } catch (RuntimeException unknown) {
             LOGGER.warn("The name of a form could not be found ({})", LogSafe.exceptionTrace(unknown));
@@ -184,7 +184,7 @@ public class NativeForm2Action extends ActionSupport {
     private void explain(FormExplanation.Reason reason, String form, String sentence, FormAddress address, LoggedInInfo user, HttpServletRequest request,
                          HttpServletResponse response) throws ServletException, IOException {
         // Only somebody who may see this form of this patient gets the name of the patient and the way to the chart.
-        boolean visible = address.patient() > 0 && access.chart(user, address.patient()).readable();
+        boolean visible = address.patient() > 0 && access.chart(user, address.patient()).readable(address.right(catalog));
         FormExplanation.of(reason, PageTexts.locale(user, request), form, sentence, address.source() == null ? address.form() : address.source(),
                 visible ? address.patient() : 0).show(request, response);
     }

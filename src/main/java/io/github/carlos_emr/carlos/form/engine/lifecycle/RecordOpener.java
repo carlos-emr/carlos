@@ -111,7 +111,7 @@ public class RecordOpener {
                   Set<String> denied) { }
 
     Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
-        records.requireAccess(user, request.demographicNo(), "r");
+        records.requireAccess(user, request.demographicNo(), records.right(request.formId()), "r");
         var notices = new ArrayList<Notice>();
         RecordLoader.Loaded loaded = find(user, request, notices);
         FormPlan plan = loaded.plan();
@@ -202,11 +202,11 @@ public class RecordOpener {
                 .orElseThrow(() -> new FormRefusal(Code.INVALID, messages.engine(language, "refusal.invalid")));
     }
 
-    /** The page of the address, of the entry, of the last save, or the first one. */
+    /** The page that the address, the entry or the last save names. Null when none does: the page itself then chooses, and the package can have a rule for it. */
     private static String page(FormPlan plan, String wanted, Registration.Entry entry, StoredRecord record) {
         Set<String> known = plan.pages().stream().map(Page::id).collect(Collectors.toSet());
         return Stream.of(wanted, entry == null ? null : entry.page(), record == null ? null : record.page())
-                .filter(page -> page != null && known.contains(page)).findFirst().orElse(plan.pages().isEmpty() ? null : plan.pages().getFirst().id());
+                .filter(page -> page != null && known.contains(page)).findFirst().orElse(null);
     }
 
     /** A question without a place at this site, or with a stored text that is damaged, is not an unanswered one. */

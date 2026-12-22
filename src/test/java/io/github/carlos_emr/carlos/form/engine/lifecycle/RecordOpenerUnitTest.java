@@ -125,6 +125,7 @@ class RecordOpenerUnitTest {
         assertThat(opened.links()).containsOnlyKeys("orders");
         assertThat(site.refused(edit(opened.token())).issues()).extracting(FormRefusal.Issue::message)
                 .containsExactly("FAKE phone can have at most 12 characters and has 16 now.");
+        assertThat(site.save(edit(opened.token()).set("phone", "555-123-4567")).record().answers().values()).containsEntry("phone", Answer.of("555-123-4567"));
     }
 
     @Test
@@ -238,7 +239,12 @@ class RecordOpenerUnitTest {
     void shouldChooseEntryAndPage_fromTheRequest() throws FormRefusal {
         assertThat(open(request("new", "two", null, null, Map.of())).page()).isEqualTo("page-2");
         assertThat(open(request("new", "two", "page-1", null, Map.of())).page()).isEqualTo("page-1");
-        assertThat(open(request("new", null, "unknown", null, Map.of())).page()).isEqualTo("page-1");
+        // Nobody has named a page. A rule of the package that begins with this one can then go on, such as "the page for men".
+        assertThat(open(request("new", null, "unknown", null, Map.of())).page()).isNull();
+        OpenedForm opened = open(request("new", null, null, null, Map.of()));
+        assertThat(opened.page()).isNull();
+        SaveOutcome saved = site.save(edit(opened.token()).set("note", "FAKE").page("page-1"));
+        assertThat(open(request(Integer.toString(saved.record().ref().id()), null, null, null, Map.of())).page()).isEqualTo("page-1");
         assertThatThrownBy(() -> open(request("new", "three", null, null, Map.of())))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
     }

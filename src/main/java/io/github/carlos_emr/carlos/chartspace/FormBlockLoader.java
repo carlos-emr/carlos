@@ -31,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayForm2Action;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -85,7 +86,7 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
     public RowBlockDto load(LoggedInInfo info, int demographicNo) {
         ChartForms forms;
         try {
-            if (!securityInfoManager.hasPrivilege(info, "_form", "r", String.valueOf(demographicNo))) {
+            if (!FormAccess.mayOpenSome(securityInfoManager, info, String.valueOf(demographicNo))) {
                 return new RowBlockDto(BlockStatus.NO_ACCESS, List.of());
             }
             forms = history.chart(info, demographicNo);

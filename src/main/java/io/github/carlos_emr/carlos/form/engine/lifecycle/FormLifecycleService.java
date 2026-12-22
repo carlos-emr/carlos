@@ -169,7 +169,7 @@ public class FormLifecycleService implements FormLifecycle {
     public void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal {
         readable(user, () -> editors.alone(session, user, token, editor -> {
             Opening opening = editor.opening();
-            records.requireAccess(user, opening.demographicNo(), "w");
+            records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
             if (opening.readOnly() || !records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
             var own = drafts.keep(user, editor, patch);
             editors.update(session, token, now -> now.withDrafts(own));
@@ -228,7 +228,8 @@ public class FormLifecycleService implements FormLifecycle {
         try {
             return work.run();
         } catch (StoreRefusal refusal) {
-            MiscUtils.getLogger().warn("Form storage refused: {}", refusal.code());
+            // Its message names a table or a column, never an answer. Only an administrator can do something about those.
+            MiscUtils.getLogger().warn("Form storage refused: {}, {}", refusal.code(), refusal.getMessage());
             throw switch (refusal.code()) {
                 case NOT_STORABLE -> new FormRefusal(Code.CHECK, messages.engine(language, "refusal.check"));
                 case READ_ONLY -> new FormRefusal(Code.DENIED, messages.engine(language, "refusal.readOnly"));

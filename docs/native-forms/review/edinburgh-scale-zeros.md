@@ -31,7 +31,8 @@ The runs were made with a made-up patient. The database was not set to strict ch
 ## How to find the records
 
 Ask the person who looks after your server to run [edinburgh-scale-zeros.sql](edinburgh-scale-zeros.sql). It only reads. How
-to run it stands at its head. **The result lists patients: handle it like a chart.** It has three lists:
+to run it stands at its head. **The result lists patients: handle it like a chart.** It has three lists, each for the edition
+2012 and then for 2007:
 
 1. **All ten answers are 0.** Hint A: the program stored them, and nothing else speaks for a scale that was done. Hint B: the
    ten 0 came after a version without answers. Hint C: there is a sign that somebody did the scale. Hint D: somebody chose

@@ -85,7 +85,7 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
         boolean incomplete = parameters.values().stream().anyMatch(value -> value == null || value instanceof String text && text.isBlank())
                 || link.parameters().entrySet().stream().anyMatch(port -> port.getValue().required() && !parameters.containsKey(port.getKey()));
         var input = new Input(parameters);
-        boolean allowed = link.needs().stream().allMatch(needed -> security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo()));
+        boolean allowed = link.needs(context.right()).stream().allMatch(needed -> security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo()));
         if (incomplete || !allowed) return Optional.empty();
         if (Links.REFERENCE.equals(target)) return settings.reference(input.text("name"), input.text("topic"));
         return link.address() == null ? Optional.empty() : Optional.of(link.address().apply(context, input));

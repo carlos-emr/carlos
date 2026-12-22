@@ -20,12 +20,21 @@
 package io.github.carlos_emr.carlos.form.engine.availability;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration.Privilege;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.PrivilegeRow;
 import java.util.List;
 import java.util.Set;
@@ -45,24 +54,28 @@ class FormAccessUnitTest {
         return site.access().chart(site.user, FakeForms.CHART);
     }
 
+    private static FormPlan plan(Registration.Access access) {
+        return FakeForms.plan("one", "m-one", null, access);
+    }
+
     @Test
     void shouldRefuseEverything_withoutAUserOrPatient() {
-        assertThat(site.access().chart(null, FakeForms.CHART).readable()).isFalse();
-        assertThat(site.access().chart(site.user, 0).readable()).isFalse();
-        assertThat(site.access().chart(site.user, 0).mayWrite(FakeForms.FREE, null)).isFalse();
+        assertThat(site.access().chart(null, FakeForms.CHART).readable(Registration.FORM)).isFalse();
+        assertThat(site.access().chart(site.user, 0).readable(Registration.FORM)).isFalse();
+        assertThat(site.access().chart(site.user, 0).mayWrite(plan(FakeForms.FREE), null)).isFalse();
     }
 
     @Test
     void shouldNeedWriteRights_toSave() {
-        assertThat(rights().mayWrite(null, null)).isTrue();
+        assertThat(rights().mayWrite(plan(null), null)).isTrue();
         site.grants.remove("_form:w");
-        assertThat(rights().readable()).isTrue();
-        assertThat(rights().mayWrite(null, null)).isFalse();
+        assertThat(rights().readable(Registration.FORM)).isTrue();
+        assertThat(rights().mayWrite(plan(null), null)).isFalse();
     }
 
     @Test
     void shouldAskOnlyForTheRightsThatThePackageNames_whenReadingAndWriting() {
-        Registration.Access access = new Registration.Access(List.of(new Privilege("_fakeRead", true, false), new Privilege("_fakeWrite", false, true)), Set.of(), false);
+        FormPlan access = plan(new Registration.Access(List.of(new Privilege("_fakeRead", true, false), new Privilege("_fakeWrite", false, true)), Set.of(), false));
         assertThat(rights().mayRead(access, "101")).isFalse();
         site.grants.add("_fakeRead:r");
         assertThat(rights().mayRead(access, "101")).isTrue();
@@ -76,15 +89,51 @@ class FormAccessUnitTest {
             "0,000,true", "a01,01,false", "-1,1,false"}, nullValues = "NULL")
     void shouldCompareAuthors_withoutLeadingZeros(String own, String author, boolean expected) {
         site.user.setLoggedInProvider(new Provider(own));
-        assertThat(rights().mayRead(AUTHOR, author)).isEqualTo(expected);
-        assertThat(rights().mayRead(new HistorySource.Access(List.of(), Set.of(), true), author)).isEqualTo(expected);
+        assertThat(rights().mayRead(plan(AUTHOR), author)).isEqualTo(expected);
+        assertThat(rights().mayRead(new HistorySource.Access(List.of(), Set.of(), true), Registration.FORM, author)).isEqualTo(expected);
     }
 
     @Test
     void shouldAllowANewRecord_whenTheFormBelongsToItsAuthor() {
-        assertThat(rights().mayWrite(AUTHOR, null)).isTrue();
-        assertThat(rights().mayWrite(AUTHOR, "102")).isFalse();
-        assertThat(rights().mayList(AUTHOR)).isTrue();
+        assertThat(rights().mayWrite(plan(AUTHOR), null)).isTrue();
+        assertThat(rights().mayWrite(plan(AUTHOR), "102")).isFalse();
+        assertThat(rights().mayList(plan(AUTHOR))).isTrue();
+    }
+
+    /** The other right opens its own forms and no more, and the usual one does not open those. */
+    @ParameterizedTest
+    @CsvSource({"_form", "_billing"})
+    void shouldOpenOnlyTheForms_ofTheRightThatTheUserHas(String own) {
+        String other = Registration.RIGHTS.stream().filter(right -> !right.equals(own)).findFirst().orElseThrow();
+        site.grants.removeAll(Set.of("_form:r", "_form:w"));
+        site.grants.add(own + ":r");
+        FormPlan mine = site.installFor(own, "mine", null);
+        FormPlan foreign = site.installFor(other, "foreign", null);
+        assertThat(rights().readable(own)).isTrue();
+        assertThat(rights().readable(other)).isFalse();
+        assertThat(rights().mayRead(mine, "101")).isTrue();
+        assertThat(rights().mayWrite(mine, null)).isFalse();
+        site.grants.add(own + ":w");
+        assertThat(rights().writable(own)).isTrue();
+        assertThat(rights().mayWrite(mine, null)).isTrue();
+        assertThat(rights().mayList(foreign)).isFalse();
+        assertThat(rights().mayRead(foreign, "101")).isFalse();
+        assertThat(rights().mayWrite(foreign, null)).isFalse();
+        assertThat(rights().mayList(FakeForms.OPEN, other)).isFalse();
+        assertThat(rights().mayRead(FakeForms.OPEN, own, "101")).isTrue();
+        site.grants.remove("_demographic:r");
+        assertThat(rights().readable(own)).isFalse();
+    }
+
+    /** The chart was not opened for the sake of a form of billing, so only the usual right locks the session. */
+    @Test
+    void shouldAskForTheOtherRights_withoutLockingTheSession() {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        assertThat(FormAccess.mayOpenSome(security, site.user, "7")).isFalse();
+        when(security.hasPrivilegeReadOnly(site.user, "_billing", "r", "7")).thenReturn(true);
+        assertThat(FormAccess.mayOpenSome(security, site.user, "7")).isTrue();
+        verify(security, never()).hasPrivilege(any(), eq("_billing"), any(), any(String.class));
+        verify(security, times(2)).hasPrivilege(site.user, "_form", "r", "7");
     }
 
     /** Only an explicit exclusion denies: nobody has to have a grant on the object. */
@@ -93,7 +142,7 @@ class FormAccessUnitTest {
             "_fakeBlock,101,r,true", "_other,101,o,true"})
     void shouldDenyExcludedUsers_only(String object, String who, String right, boolean expected) {
         site.privileges.add(new PrivilegeRow(object, who, right, 0));
-        assertThat(rights().mayList(new Registration.Access(List.of(), Set.of("_fakeBlock"), false))).isEqualTo(expected);
-        assertThat(rights().mayList(new HistorySource.Access(List.of(), Set.of("_fakeBlock"), false))).isEqualTo(expected);
+        assertThat(rights().mayList(plan(new Registration.Access(List.of(), Set.of("_fakeBlock"), false)))).isEqualTo(expected);
+        assertThat(rights().mayList(new HistorySource.Access(List.of(), Set.of("_fakeBlock"), false), Registration.FORM)).isEqualTo(expected);
     }
 }

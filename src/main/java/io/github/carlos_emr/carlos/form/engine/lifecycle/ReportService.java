@@ -86,7 +86,7 @@ public class ReportService {
         Opening opening = editor.opening();
         // The address and the editor must be the same form and patient.
         if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
-        records.requireAccess(user, opening.demographicNo(), "r");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
         Reports.Report report = report(opening, command);
         var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), command.refresh(), null);

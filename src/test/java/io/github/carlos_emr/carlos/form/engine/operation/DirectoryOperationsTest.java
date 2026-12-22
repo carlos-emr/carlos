@@ -89,6 +89,15 @@ class DirectoryOperationsTest {
             assertThat(all(directory.execute(fixture.reading(), Map.of("active", false, "type", "doctor")), "number")).containsExactly("101", "202", "404");
         }
 
+        @ParameterizedTest
+        @CsvSource({"_billing, _billing, OK", "_billing, _form, DENIED", "_form, _form, OK", "_form, _billing, DENIED"})
+        void shouldListPeople_withTheRightOfTheOpenForm(String held, String opens, OperationResult.State state) throws Exception {
+            fixture.allowOnly(held);
+            var found = directory.execute(fixture.reading(opens), Map.of("type", "nurse"));
+            assertThat(found.state()).isEqualTo(state);
+            assertThat(found.rows()).hasSize(state == OperationResult.State.OK ? 1 : 0);
+        }
+
         @Test
         void shouldFindPeopleWithBillingNumber_forAnInvoice() throws Exception {
             assertThat(directory.execute(fixture.reading(), Map.of("withNumber", List.of("ohipNumber"))).rows()).containsExactly(Map.of("number", "202", "lastName", "FAKE-Doctor",

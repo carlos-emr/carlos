@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -189,6 +190,25 @@ class NativeHistoryUnitTest {
         assertThat(exchange.response.getStatus()).isEqualTo(400);
         assertThat(exchange.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/unavailable.jsp");
         assertThat(exchange.request.getAttribute("formHistory")).isNull();
+    }
+
+    /** A form of billing has its history for a user who has only that right, and the other forms do not exist for this user. */
+    @Test
+    void shouldAskForTheRightOfTheForm_whenItIsNotTheUsualOne() throws Exception {
+        site.describe("b");
+        site.installFor("_billing", "bill", "b");
+        site.install("one");
+        site.row("b", 1, "2025-01-01");
+        when(site.security.hasPrivilege(any(), eq("_form"), anyString(), anyInt())).thenReturn(false);
+        site.grants.remove("_form:r");
+        site.grants.add("_billing:r");
+
+        assertThat(page("bill").rows()).hasSize(1);
+        assertThat(page("b").rows()).hasSize(1);
+        assertThatThrownBy(() -> ask("form", "one", "demographic_no", "7")).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+
+        when(site.security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenAnswer(call -> call.getArgument(1).equals("_form"));
+        assertThatThrownBy(() -> ask("form", "bill", "demographic_no", "7")).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
     }
 
     @Test

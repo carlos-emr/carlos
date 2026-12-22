@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -149,7 +150,7 @@ public class RemovedForms {
         audit(request, user, source);
         HandlerProblem problem = missing(label).in(locale, label);
         FormExplanation.of(FormExplanation.Reason.UNAVAILABLE, locale, label, problem.clinical(), source,
-                patient > 0 && access.chart(user, patient).readable() ? patient : 0).show(request, response);
+                patient > 0 && access.chart(user, patient).readable(Registration.FORM) ? patient : 0).show(request, response);
     }
 
     private static int patient(HttpServletRequest request) {
