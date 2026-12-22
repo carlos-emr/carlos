@@ -116,6 +116,31 @@ class ApptStatusDataNextStatusUnitTest {
     }
 
     @Test
+    void shouldReturnWhite_whenStatusHasNoColour() {
+        // The day sheet writes the colour into bgcolor, and a browser reads "null" there as black: the
+        // visit's name could not be read.
+        serve("t", "T");
+
+        for (String status : new String[]{"", "q", "t"}) {
+            ApptStatusData data = new ApptStatusData();
+            data.setApptStatus(status);
+            assertThat(data.getBgColor()).as("status '%s'", status).isEqualTo("#FFFFFF");
+        }
+    }
+
+    @Test
+    void shouldBecomeBilled_whenVisitHadNoStatus() {
+        // It used to stay blank, so the schedule went on offering to bill it; the second bill then
+        // failed on the blank status.
+        ApptStatusData data = new ApptStatusData();
+
+        assertThat(data.billStatus(null)).isEqualTo("B");
+        assertThat(data.billStatus("")).isEqualTo("B");
+        assertThat(data.billStatus("t")).isEqualTo("B");
+        assertThat(data.billStatus("tS")).isEqualTo("BS");
+    }
+
+    @Test
     void shouldSkipDeactivatedRows_whenCycling() {
         // Only active rows take part in the cycle, even though display lookups see all rows.
         statusMgr = mockStatic(AppointmentStatusMgrImpl.class);

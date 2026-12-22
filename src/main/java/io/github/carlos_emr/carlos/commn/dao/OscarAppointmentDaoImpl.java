@@ -110,7 +110,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
                 + " LEFT JOIN provider p2 ON d.provider_no=p2.provider_no WHERE "
                 + (newOnly ? "a.appointment_date=:start AND a.status LIKE BINARY 't'"
                         : "a.appointment_date>=:start AND a.appointment_date<=:end AND a.start_time>=:fromTime"
-                                + " AND a.end_time<:untilTime AND BINARY a.status NOT LIKE 'C%'")
+                                + " AND a.end_time<:untilTime"
+                                + " AND (a.status IS NULL OR BINARY a.status NOT LIKE 'C%')")
                 + (providerNo == null ? "" : " AND a.provider_no=:provider")
                 + " ORDER BY " + (providerNo == null ? "p.last_name, p.first_name, " : "")
                 + "a.appointment_date, " + sort;
@@ -255,7 +256,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> getAppointmentHistory(Integer demographicNo, Integer offset, Integer limit) {
-        String sql = "select a from Appointment a where a.demographicNo=?1 and a.status not in ('D') order by a.appointmentDate DESC, a.startTime DESC";
+        String sql = "select a from Appointment a where a.demographicNo=?1 and (a.status is null or a.status not in ('D')) order by a.appointmentDate DESC, a.startTime DESC";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographicNo);
         query.setFirstResult(offset);
@@ -297,7 +298,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> getAppointmentHistory(Integer demographicNo) {
-        String sql = "select a from Appointment a where a.demographicNo=?1 and a.status not in ('C','D') order by a.appointmentDate DESC, a.startTime DESC";
+        String sql = "select a from Appointment a where a.demographicNo=?1 and (a.status is null or a.status not in ('C','D')) order by a.appointmentDate DESC, a.startTime DESC";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographicNo);
 
@@ -436,7 +437,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> getByProviderAndDay(Date date, String providerNo) {
-        String sql = "SELECT a FROM Appointment a WHERE a.providerNo=?1 and a.appointmentDate = ?2 and a.status != 'N' and a.status != 'C' order by a.startTime";
+        String sql = "SELECT a FROM Appointment a WHERE a.providerNo=?1 and a.appointmentDate = ?2 and (a.status is null or a.status not in ('N','C')) order by a.startTime";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, providerNo);
         query.setParameter(2, date);
@@ -559,7 +560,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public List<Appointment> findNonCancelledFutureAppointments(Integer demographicId) {
         Query query = entityManager.createQuery(
-                "SELECT appt FROM Appointment appt WHERE appt.demographicNo = ?1 AND appt.status NOT LIKE '%C%' AND appt.status NOT LIKE '%D%' AND appt.appointmentDate >= CURRENT_DATE ORDER BY appt.appointmentDate");
+                "SELECT appt FROM Appointment appt WHERE appt.demographicNo = ?1 AND (appt.status IS NULL OR (appt.status NOT LIKE '%C%' AND appt.status NOT LIKE '%D%')) AND appt.appointmentDate >= CURRENT_DATE ORDER BY appt.appointmentDate");
         query.setParameter(1, demographicId);
         return query.getResultList();
     }
@@ -575,7 +576,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     @Override
     public Appointment findNextAppointment(Integer demographicId) {
         Query query = entityManager.createQuery(
-                "SELECT appt FROM Appointment appt WHERE appt.demographicNo = ?1 AND appt.status NOT LIKE '%C%' AND (appt.appointmentDate > CURRENT_DATE OR (appt.appointmentDate = CURRENT_DATE AND appt.startTime >= CURRENT_TIME)) ORDER BY appt.appointmentDate");
+                "SELECT appt FROM Appointment appt WHERE appt.demographicNo = ?1 AND (appt.status IS NULL OR appt.status NOT LIKE '%C%') AND (appt.appointmentDate > CURRENT_DATE OR (appt.appointmentDate = CURRENT_DATE AND appt.startTime >= CURRENT_TIME)) ORDER BY appt.appointmentDate");
         query.setParameter(1, demographicId);
         query.setMaxResults(1);
         return getSingleResultOrNull(query);
@@ -590,7 +591,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         // The same predicate as findNextAppointment(Integer), aggregated: MIN over the rows that
         // query orders by is the date its first row carries. Keep the two in step.
         Query query = entityManager.createQuery(
-                "SELECT appt.demographicNo, MIN(appt.appointmentDate) FROM Appointment appt WHERE appt.demographicNo IN (:demographicIds) AND appt.status NOT LIKE '%C%' AND (appt.appointmentDate > CURRENT_DATE OR (appt.appointmentDate = CURRENT_DATE AND appt.startTime >= CURRENT_TIME)) GROUP BY appt.demographicNo");
+                "SELECT appt.demographicNo, MIN(appt.appointmentDate) FROM Appointment appt WHERE appt.demographicNo IN (:demographicIds) AND (appt.status IS NULL OR appt.status NOT LIKE '%C%') AND (appt.appointmentDate > CURRENT_DATE OR (appt.appointmentDate = CURRENT_DATE AND appt.startTime >= CURRENT_TIME)) GROUP BY appt.demographicNo");
         query.setParameter("demographicIds", demographicIds);
         for (Object[] row : (List<Object[]>) query.getResultList()) {
             if (row[0] != null && row[1] != null) {
@@ -896,7 +897,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     public List<Appointment> search_group_day_appt(String myGroup, Integer demographicNo, Date appointmentDate) {
         String sql = "select a  from Appointment a, MyGroup m " +
                 "where m.id.providerNo = a.providerNo " +
-                "and a.status <> 'C' " +
+                "and (a.status is null or a.status <> 'C') " +
                 "and m.id.myGroupNo = ?1 " +
                 "and a.demographicNo = ?2 " +
                 "and a.appointmentDate = ?3";
@@ -1143,7 +1144,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     findBillingOnNewReportUnbilledRows(String providerNo, String startDate, String endDate) {
         String sql = "select appointment_no, provider_no, appointment_date, start_time, demographic_no, name, reason, location "
                 + "from appointment where provider_no=?1 and appointment_date >=?2 and appointment_date<=?3 "
-                + "and (BINARY status NOT LIKE 'B%' AND BINARY status NOT LIKE 'C%' AND BINARY status NOT LIKE 'N%') "
+                + "and (status IS NULL OR (BINARY status NOT LIKE 'B%' AND BINARY status NOT LIKE 'C%' AND BINARY status NOT LIKE 'N%')) "
                 + "and demographic_no != 0 order by appointment_date, start_time";
         Query query = entityManager.createNativeQuery(sql);
         query.setParameter(1, providerNo);

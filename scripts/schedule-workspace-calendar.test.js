@@ -1236,3 +1236,15 @@ test('a refused move takes down the tooltip of the appointment it puts back', as
   assert.equal(page.byId('sw-tooltip').hidden, true);
   assert.equal(page.byId('sw-tooltip').childNodes.length, 0);
 });
+
+test('a visit with no status colour gets an edge, so it is not taken for free time', async () => {
+  const page = await shown();
+  const classes = extra => page.calendar.options.eventClass(
+    {event: {extendedProps: {kind: 'appointment', sw: Object.assign(appointment(), extra)}}}).split(' ');
+
+  assert.ok(classes({status: '', background: '#FFFFFF'}).includes('sw-event-white'));
+  assert.ok(classes({background: '#fff'}).includes('sw-event-white'), 'a status the clinic made white as well');
+  for (const background of ['#FDFEC7', null, '#FFFFF0']) {
+    assert.ok(!classes({background}).includes('sw-event-white'), String(background));
+  }
+});

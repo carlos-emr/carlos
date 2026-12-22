@@ -53,6 +53,9 @@ public final class ApptStatusData {
     /** getStr kind for the next status in the schedule click-through cycle. */
     private static final String NEXT_STATUS = "nextstatus";
 
+    /** The colour of a visit whose status gives it none: white, which every sheet's text reads on. */
+    private static final String NO_STATUS_COLOUR = "#FFFFFF";
+
     CarlosProperties pros = CarlosProperties.getInstance();
     boolean statusEditable = pros.isAppointmentStatusEditingEnabled();
     String apptStatus = null;
@@ -152,10 +155,10 @@ public final class ApptStatusData {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String getBgColor() {
-        if (statusEditable)
-            return getStr("color");
-        else
-            return getStr(aStatus, aBgColor);
+        String colour = statusEditable ? getStr("color") : getStr(aStatus, aBgColor);
+        // A visit with no status, or one whose status has no row or no colour. The day sheet writes
+        // this straight into bgcolor, where a browser reads "null" as black, under dark text.
+        return colour == null || colour.isBlank() ? NO_STATUS_COLOUR : colour;
     }
 
     /**
@@ -198,8 +201,15 @@ public final class ApptStatusData {
         return appendStatus(apptStatus, "V");
     }
 
+    /**
+     * The status of a visit once it is billed.
+     *
+     * @param fstatus the visit's status before billing; may be {@code null} or blank
+     * @return {@code B}, with the signed or verified mark {@code fstatus} carries. A visit with no
+     *         status becomes {@code B} too: left blank, it would still be offered for billing
+     */
     public String billStatus(String fstatus) {
-        return preStatus(fstatus, "B");
+        return fstatus == null || fstatus.isBlank() ? "B" : preStatus(fstatus, "B");
     }
 
     public String unbillStatus(String fstatus) {

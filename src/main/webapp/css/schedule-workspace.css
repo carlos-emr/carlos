@@ -37,12 +37,6 @@ body.sw-page {
     flex: 0 0 auto;
 }
 
-/* The clinic's own help panel (css/helpdetails.css): the menu's white link colour reaches its text,
-   which would be white on the panel's white. */
-.sw-header #helpHtml .help-body {
-    color: #212529;
-}
-
 .sw-main {
     position: relative;
     display: flex;
@@ -565,6 +559,11 @@ body.sw-page {
 
 .sw-event-restricted {
     cursor: default;
+}
+
+/* A visit whose status gives it no colour is white: without an edge it would look like free time. */
+.sw-event-white {
+    box-shadow: inset 0 0 0 1px #767676;
 }
 
 .sw-event-invalid {

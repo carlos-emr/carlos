@@ -45,6 +45,9 @@
     position: absolute;
     top: 44px;
     padding: 10px;
+    /* The panel sits inside a menu link: on the month page that link's white reached this text,
+       white on the panel's white. */
+    color: #212529;
     height: 420px;
     width: 90%;
     text-align: left;

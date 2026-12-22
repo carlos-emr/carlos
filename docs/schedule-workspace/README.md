@@ -281,6 +281,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle
   session still times out, while the page and the ranges you ask for (`/schedule/workspace` and
   `/schedule/workspace/events`) count as activity.
+- **A visit with no status is white, with an edge.** So is one whose status the clinic has since removed.
+  It has no status icon to click: open the visit and choose a status there.
 - **Patient names are cut at one length.** A cell shows as many characters of a name as your
   **Maximum Patient Name Length** preference, or else the clinic's length (11, or 25 with
   `APPT_SHOW_FULL_NAME=true`), as the legacy page does for your own schedule. The legacy page's

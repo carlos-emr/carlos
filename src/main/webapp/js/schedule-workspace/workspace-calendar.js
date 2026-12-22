@@ -1866,6 +1866,9 @@
           if (dto.restricted) {
             classes.push('sw-event-restricted');
           }
+          if (/^#fff(?:fff)?$/i.test(String(dto.background || ''))) {
+            classes.push('sw-event-white');
+          }
           if (!dto.valid) {
             classes.push('sw-event-invalid');
           }
