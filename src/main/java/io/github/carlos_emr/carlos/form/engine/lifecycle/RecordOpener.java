@@ -148,7 +148,12 @@ public class RecordOpener {
         LocalDateTime visit = record == null ? null : record.created() == null ? record.edited() : record.created();
         if (newer.isPresent() && !filling.changes.isEmpty() && visit != null) warn(notices, language, "notice.chartOlder", visit.toLocalDate());
         Opening opening = filling.opening();
-        var hidden = evaluator.hidden(new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown())));
+        var shown = new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+        Set<String> undecided = evaluator.undecided(shown);
+        if (!undecided.isEmpty()) warn(notices, language, "rule.requiredUnknown.unreadable", messages.questions(plan, language, undecided));
+        Set<String> copies = evaluator.undecidedCopies(shown);
+        if (!copies.isEmpty()) warn(notices, language, "rule.unavailable.unreadable", messages.questions(plan, language, copies));
+        var hidden = evaluator.hidden(shown);
         if (!hidden.isEmpty()) {
             notices.add(new Notice("info", messages.engine(language, "notice.hidden", messages.questions(plan, language, hidden))));
         }
