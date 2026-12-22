@@ -49,7 +49,7 @@ function alignment(db, region, patients, provider) {
             if (person === 'male') update('demographic', {hin: region === 'ON' ? '1000003036' : '9000003013', ver: region === 'ON' ? 'EF' : ''}, 'demographic_no', id);
         }
         const [first_name, address, postal] = place.people[person];
-        update('demographic', {...PEOPLE[person], first_name, address, postal, city: place.city, email: `fake.${person}.${place.email}@example.invalid`, chart_no: `FAKE-${region}-${person}`,
+        update('demographic', {...PEOPLE[person], first_name, address, postal, city: place.city, province: region, hc_type: region, email: `fake.${person}.${place.email}@example.invalid`, chart_no: `FAKE-${region}-${person}`,
             family_doctor: '<rdohip></rdohip><rd></rd>', date_joined: '2026-06-20', patient_status: 'AC', roster_status: '', phone2: ''}, 'demographic_no', id);
     }
     update('provider', {last_name: 'FAKE-DOCTOR', first_name: 'FAKE-ALEX', ohip_no: '123456', work_phone: '', address: ''}, 'provider_no', provider);

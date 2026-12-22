@@ -81,11 +81,15 @@ function without(list, other) {
     return list.filter(word => { const n = left.get(word) || 0; left.set(word, n - 1); return n <= 0; });
 }
 
+/** Whether a comma stands in the same piece of markup as its neighbours is not visible. */
+const atCommas = words => words.flatMap(word => word.split(/(,)/).filter(Boolean));
+
 /**
  * Compares heading, questions and words of two pages. No answer, picture or print may be compared before this, because a
  * wrong page can look plausible. isOther: too little is shared for these to be two versions of one page.
  */
-function comparePages(before, after) {
+function comparePages(one, other) {
+    const [before, after] = [one, other].map(side => ({questions: side.questions, words: atCommas(side.words)}));
     const findings = [], add = (kind, expected, actual) => findings.push({check: 'page', control: kind, kind: 'different', expected, actual});
     const heading = side => side.words.slice(0, 4).join(' ');
     if (heading(before) !== heading(after)) add('heading', heading(before), heading(after));
