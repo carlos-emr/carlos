@@ -56,7 +56,18 @@ Exact arithmetic can differ from binary arithmetic by one unit of the last digit
 
 **Order.** Calculations, derived values and copies form one graph. It must not contain a cycle and is evaluated in dependency order, then in file order. A command's assignments are applied together before anything is recalculated. One edit triggers one evaluation of what depends on it.
 
-**Dates and today.** `today` is the clinic's calendar day at the server when the editor was opened, and stays the same until it is saved or reopened. `days`, `age` and `addDays` use calendar days without a time zone.
+**Dates and today.** `today` is a calendar day of the clinic, from the clock of the server and never from the clock of the device. A sheet can stay open past midnight, so the place of the expression decides which day it is:
+
+| Place | `today` |
+|---|---|
+| Prefills, live answers, chart refresh, calculations, derived values, conditions, styles and every text on the page | The day on which the sheet was opened, also after a save. Nothing changes under the clinician's hands |
+| Every step of a command, also of a command that an event starts, and the calendar | The day at that moment |
+| Checks | On the page the day at that moment, at the server the day of the request |
+| Effects and the columns that storage sets | The day of the request that saves |
+| Every operation that the server runs | The day of the request that runs it. For the operations of the opening that is the day of the opening |
+| Paper | The day of printing |
+
+The page adds the time that has passed since the opening to the time of the server (`clinic.now` in the [page data](runtime.md)). The day never goes back to a day before the opening. A condition of a step is part of the command, but a calculation that a command or a check reads keeps the day of the opening: a rule that compares an answer with `today` names `today` itself. `days`, `age` and `addDays` use calendar days without a time zone.
 
 **Limits.** The size of an expression, of all expressions of a file and of one evaluation are in the [table of limits](README.md#limits). Exceeding the work of one request refuses the request.
 
