@@ -52,6 +52,10 @@ export class Session {
     #offered;
     /** A draft was offered and the clinician has not said what to do with it. Until then nothing may replace or remove it. */
     #isUndecided = false;
+    /** CARLOS may hold a draft that this window has kept, or that the clinician took over in it. */
+    #hasDraft = false;
+    /** The clinician has left without saving, but the browser did not close the window. */
+    #isDiscarded = false;
     /** The clinician was told that the session has ended. Nothing goes to the server by itself any more. */
     #isEnded = false;
     #hasSaved = false;
@@ -465,6 +469,7 @@ export class Session {
             return this.#endAfterSave(attempt, error);
         }
         this.#kept = null;
+        this.#hasDraft = false;
         this.#isBlocked = false;
         view.notice('other-draft');
         this.#hasSaved = true;
@@ -620,8 +625,9 @@ export class Session {
         window.close();
         setTimeout(() => {
             if (window.closed) return;
-            this.#isLeaving = false;
-            this.view.notice('exit', {severity: 'success', text: say('exit.close')});
+            // Nothing can be lost any more when the clinician has given it up.
+            this.#isLeaving = this.#isDiscarded;
+            this.view.notice('exit', {severity: 'success', text: say(this.#isDiscarded ? 'exit.discarded' : 'exit.close'), canClose: !this.#isDiscarded});
         }, 400);
         return true;
     }
@@ -659,13 +665,29 @@ export class Session {
 
     async exit() {
         const {model} = this;
-        if (model.readOnly) return this.#leave();
-        if (!model.isDirty && !this.#attempt) return await this.#mayLeave() && this.#leave();
+        if (model.readOnly || this.#isDiscarded) return this.#leave();
+        if (!model.isDirty && !this.#attempt) {
+            if (!await this.#mayLeave()) return false;
+            if (this.#hasDraft && !this.#unread.size) this.#keep('discard', true);
+            return this.#leave();
+        }
         const wanted = await showDialog({title: say('exit.title'), body: [say('exit.message'), ...this.#waiting.length ? [this.#waitingText()] : []], buttons: [{label: say('exit.stay'), value: null, focus: true},
             {label: say('exit.discard'), value: 'discard'}, {label: say('action.saveExit'), value: 'save', primary: true}]});
         if (wanted === 'save') return this.save('saveExit');
         if (wanted !== 'discard') return false;
-        if (!this.#isUndecided && (this.#kept || this.data.draft)) this.#keep('discard', true);
+        // What nobody has read yet comes first. After it the clinician decides again.
+        return this.#unread.size ? this.#hold() : this.#discard();
+    }
+
+    /** Nothing of this window is saved or kept from now on, also when the browser leaves it open. */
+    #discard() {
+        const {view} = this;
+        if (this.#hasDraft) this.#keep('discard', true);
+        this.#isStopped = true;
+        this.#isDiscarded = true;
+        view.sheet.inert = true;
+        view.setState('');
+        for (const id of ['draft', 'save']) view.notice(id);
         return this.#leave();
     }
 
@@ -737,8 +759,8 @@ export class Session {
 
     async #saveTimed(mode) {
         const {model, view} = this;
-        if (!model.isDirty || this.#isStopped || this.#isEnded || this.#isSending || this.#attempt || !this.token || this.#isUndecided) return;
-        if (mode === 'draft') return this.#keepDraft();
+        if (this.#isStopped || this.#isEnded || this.#isSending || this.#attempt || !this.token || this.#isUndecided) return;
+        if (mode === 'draft' || !model.isDirty) return this.#keepDraft();
         // Chart history never gets by itself what a save of the clinician would refuse or ask about.
         const events = ['save'];
         const found = model.findings(events, {submission: 'save'});
@@ -761,7 +783,8 @@ export class Session {
     /** @param isUnchecked a timed save would have stored the answers, but they have to be looked at first */
     async #keepDraft(isLast, isUnchecked = false) {
         const {model, view} = this;
-        if (!model.isDirty || !this.token || this.#isSending || this.#isStopped || this.#isEnded || this.#isUndecided) return;
+        if (!this.token || this.#isSending || this.#isStopped || this.#isEnded || this.#isUndecided) return;
+        if (!model.isDirty) return this.#dropDraft(isLast);
         const patch = this.#draftPatch();
         const changes = JSON.stringify(patch);
         // A draft holds answers. What is typed and not one yet would be lost with this window, and that has to be said.
@@ -770,7 +793,11 @@ export class Session {
         // Keeping nothing would remove what was kept before.
         if (![patch.set, patch.rows].some(part => Object.keys(part).length)) return view.setState(say('state.unsaved') + without);
         if (changes !== this.#kept?.changes) {
+            const had = this.#hasDraft;
+            // Also when the answer is lost, or comes after the clinician has taken everything back.
+            this.#hasDraft = true;
             const result = await this.#keep('keep', isLast);
+            if (result.state === 'refused') this.#hasDraft = had;
             if (result.state === 'signedOut') {
                 this.#tellEnded();
                 return view.setState(say('state.unsaved') + without, true);
@@ -786,6 +813,18 @@ export class Session {
             this.#kept = {changes, time: clock()};
         }
         if (model.isDirty) view.setState(say(isUnchecked ? 'state.draftUnchecked' : 'state.draft', {time: this.#kept.time}) + without);
+    }
+
+    /** What was kept and then taken back would be offered as unsaved work at the next opening. */
+    async #dropDraft(isLast) {
+        if (!this.#hasDraft) return;
+        const {state} = await this.#keep('discard', isLast);
+        if (state === 'signedOut') return this.#tellEnded();
+        // The next time tries it again.
+        if (state !== 'ok') return;
+        this.#hasDraft = false;
+        this.#kept = null;
+        if (!this.model.isDirty) this.view.setState('');
     }
 
     #keep(action, isLast) {
@@ -823,6 +862,7 @@ export class Session {
             buttons: [{label: say('dialog.cancel'), value: null, focus: true}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
         const left = model.restore(draft, canonicalAnswer);
         this.#isUndecided = false;
+        this.#hasDraft = true;
         for (const cell of model.everyCell()) if (cell.isChanged) view.settled(cell);
         if (draft.page && view.pages.has(draft.page)) view.pages.show(draft.page);
         view.notice('draft-restored', {text: [say('draft.restored'), left.length ? say('draft.partly', {list: left.join(', ')}) : ''].filter(Boolean).join(' '), severity: left.length ? 'warning' : 'info'});

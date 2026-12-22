@@ -104,6 +104,8 @@ export class FormView {
     #reasons = new WeakMap();
     #regions = new Map();
     #rowNumbers = new WeakMap();
+    /** Radio buttons of mirrors that are on the page. */
+    #mirrored = new Set();
     #issues = new Map();
     #errors = new Map();
     #counters = new Map();
@@ -359,9 +361,16 @@ export class FormView {
         return target;
     }
 
-    drawField(node, place) {
+    /** A field has an owner of its own, so that it can be drawn again without the rest. */
+    drawField(node, {owner: outer, ...rest}) {
+        const place = {...rest, owner: new Owner()};
+        outer.add(() => place.owner.end());
+        return this.#drawControl(node, place);
+    }
+
+    #drawControl(node, place) {
         const cell = this.#cell(node.item, place);
-        const control = new Control(this, cell, node);
+        const control = new Control(this, cell, node, place.owner);
         const {date, counter, suggestions, autoGrow} = cell.question.control;
         this.#remember(this.#controls, cell, control, place.owner);
         for (const input of control.inputs.length ? control.inputs : [control.root]) this.#controlOf.set(input, control);
@@ -661,13 +670,24 @@ export class FormView {
         return this.data.urls.asset + encodeURIComponent(path);
     }
 
-    /** Radio buttons of answers that exclude each other are one group for the keyboard. */
-    radioName(cell, isMirror) {
+    /**
+     * Radio buttons of answers that exclude each other are one group for the keyboard. The browser keeps one button of a group
+     * chosen, so every mirror has a group of its own. Its buttons can stand in several nodes: a group has each of them once.
+     */
+    radioName({cell, isMirror, owner}, value) {
         const {question} = cell;
         const isMember = question.type === 'boolean' && (question.control.control ?? 'yesno') === 'radio';
         const group = isMember ? this.model.choices.get(cell.id)?.find(choice => choice.relation !== 'mirror') : null;
         if (cell.row && !this.#rowNumbers.has(cell.row)) this.#rowNumbers.set(cell.row, ++this.#rowCount);
-        return ['r', group ? group.members[0] + '-group' : cell.id, cell.row ? this.#rowNumbers.get(cell.row) : '', isMirror ? 'm' : ''].join('-');
+        const name = ['r', group ? group.members[0] + '-group' : cell.id, cell.row ? this.#rowNumbers.get(cell.row) : ''].join('-');
+        if (!isMirror) return name;
+        const place = number => [name, number, cell.id, value].join('|');
+        let number = 1;
+        while (this.#mirrored.has(place(number))) number++;
+        const own = place(number);
+        this.#mirrored.add(own);
+        owner.add(() => this.#mirrored.delete(own));
+        return name + '-m' + number;
     }
 
     // ---- controls
@@ -736,7 +756,23 @@ export class FormView {
         control.labels = [...labels, around].filter(Boolean);
     }
 
+    /** Draws a control again whose kind of box does not fit its answer any more. */
+    #redraw({node, place, parts, root, main, remark, error}) {
+        const hasFocus = document.activeElement === main;
+        place.owner.end();
+        this.#depth++;
+        const drawn = this.#drawControl(node, place);
+        // Labels name the control by its id, so the new one takes it over.
+        [drawn[0].id, root.id] = [root.id, ''];
+        root.before(...drawn);
+        // The focus moves on before its old place is taken away.
+        if (hasFocus) drawn[0].focus({preventScroll: true});
+        for (const part of [...parts, remark, error]) part?.remove();
+        if (--this.#depth === 0) this.#complete();
+    }
+
     #refresh(cell) {
+        for (const control of this.controlsOf(cell)) if (control.isOutgrown) this.#redraw(control);
         const controls = this.controlsOf(cell);
         for (const control of controls) {
             control.update();

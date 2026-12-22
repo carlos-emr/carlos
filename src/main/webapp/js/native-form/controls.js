@@ -138,8 +138,9 @@ export class Control {
     #group = null;
     #note = null;
 
-    constructor(view, cell, node) {
+    constructor(view, cell, node, owner) {
         this.view = view;
+        this.owner = owner;
         this.cell = cell;
         this.node = node;
         this.isMirror = node.kind === 'mirror';
@@ -160,6 +161,11 @@ export class Control {
 
     get isEntry() { return ENTRY.has(this.kind); }
 
+    get #hasLines() { return /[\r\n]/.test(this.cell.answer.text ?? ''); }
+
+    /** Whether an answer that came after the drawing has line breaks for which this box has no place. */
+    get isOutgrown() { return this.kind === 'text' && this.main.localName === 'input' && this.#hasLines; }
+
     #create(question) {
         const {size, rows, cols, wrap, placeholder} = question.control;
         const hint = placeholder === undefined ? undefined : this.view.wording(placeholder, {row: this.cell.row});
@@ -168,7 +174,7 @@ export class Control {
         switch (this.kind) {
             case 'textarea': return area({rows, cols});
             // A one-line input drops line breaks, and with them a part of what is stored.
-            case 'text': return /[\r\n]/.test(this.cell.answer.text ?? '') ? area({rows: 1, cols: size}) : input();
+            case 'text': return this.#hasLines ? area({rows: 1, cols: size}) : input();
             case 'date': return input();
             case 'number': return input({inputmode: 'decimal'});
             case 'checkbox':
@@ -235,7 +241,7 @@ export class Control {
     }
 
     #radio(value) {
-        const input = this.#choice(el('input', {type: 'radio', name: this.view.radioName(this.cell, this.isMirror), value}), () => answer(value));
+        const input = this.#choice(el('input', {type: 'radio', name: this.view.radioName(this, value), value}), () => answer(value));
         // The second click of a double click must not take back what the first one chose.
         input.addEventListener('click', event => {
             if (this.#checked !== input || event.detail > 1) return;
