@@ -49,7 +49,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -57,7 +56,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Rows of FAKE original relations before and after a save, seen by SQL of its own, under each {@code sql_mode}. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class MappedStoreIntegrationTest {
@@ -80,6 +78,7 @@ class MappedStoreIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 
@@ -443,6 +442,82 @@ class MappedStoreIntegrationTest {
         var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), Map.of("layout_version", "2"));
         assertThat(database.one(places, gone.ref().id())).isEqualTo("00");
         assertThat(refusal(plan, small, Map.of("edgeTop", Answer.of("l".repeat(101)))).items()).containsExactly(new Item("edgeTop", null, Reason.TOO_LONG));
+    }
+
+    /** Shape map whose remark is kept in the table of the original pages for texts without a column. */
+    private FormPlan notes(boolean granted) throws Exception {
+        database.script("/native-forms/samples/tables.sql");
+        var inventory = (com.fasterxml.jackson.databind.node.ObjectNode) SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'fakeShapes','label':'FAKE','names':['FakeShapes'],'write':'append','relations':{
+                 'record':{'table':'formFakeShapes','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'marks':{'table':'formFakeShapeMarks','owner':'shape_id','match':{'form_class':'FakeShapes'}},'cells':{'table':'formFakeShapeCells','owner':'shape_id'},
+                 'texts':{'table':'native_form_note','owner':'form_id','patient':'demographic_no','match':{'form_class':'Rourke2017'}}}}]}""");
+        if (!granted) ((com.fasterxml.jackson.databind.node.ObjectNode) inventory.at("/sources/0/relations")).remove("texts");
+        database.grant(inventory);
+        return FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/children/texts", "{'kind':'cells','owner':'form_id','patient':'demographic_no','match':{'form_class':'Rourke2017'},"
+                + "'key':['note_key'],'value':'note_text','author':'lastUpdateUser','edited':'lastUpdateDate','optional':true}").set("storage", "/fields/remark", "{'child':'texts','key':['p3_immunization'],'codec':'text'}"), directory);
+    }
+
+    private void note(String form, int patient, int record, String key, String text) {
+        database.sql("INSERT INTO native_form_note (form_class, demographic_no, form_id, note_key, note_text, lastUpdateUser) VALUES (?, ?, ?, ?, ?, '7')", form, patient, record, key, text);
+    }
+
+    /** Both programs have to read what the other one wrote, and a later revision has to keep it. */
+    @Test
+    void shouldShareTextsWithOriginalPages_whenAnswerHasNoColumn() throws Exception {
+        FormPlan plan = notes(true);
+        int id = legacyShape(PATIENT);
+        note("Rourke2017", PATIENT, id, "p3_immunization", "line 1\r\nline 2 \u00E9 ");
+        note("Rourke2017", PATIENT, id, "p4_immunization", "FAKE other box");
+        note("Other", PATIENT, id, "p3_immunization", "FAKE other form");
+        note("Rourke2017", OTHER_PATIENT, id, "p4_immunization", "FAKE other patient");
+
+        var base = read(plan, id);
+        assertThat(base.answers().values()).containsEntry("remark", Answer.of("line 1\r\nline 2 \u00E9 "));
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).contains("FAKE other box").doesNotContain("FAKE other form", "FAKE other patient");
+        var unchanged = save(plan, base, Map.of("edgeTop", Answer.of("x")), Map.of("layout_version", "2"));
+        var edited = save(plan, unchanged, Map.of("remark", Answer.of("typed in the new form")), Map.of("layout_version", "2"));
+
+        assertThat(originalNotes(id)).isEqualTo(Map.of("p3_immunization", "line 1\r\nline 2 \u00E9 ", "p4_immunization", "FAKE other box"));
+        assertThat(originalNotes(unchanged.ref().id())).isEqualTo(originalNotes(id));
+        assertThat(originalNotes(edited.ref().id())).isEqualTo(Map.of("p3_immunization", "typed in the new form", "p4_immunization", "FAKE other box"));
+        assertThat(database.rows("SELECT lastUpdateUser AS u, CAST(lastUpdateDate AS CHAR) AS d FROM native_form_note WHERE form_class = 'Rourke2017' AND note_key = 'p3_immunization' AND form_id = ?", edited.ref().id()))
+                .containsExactly(row("u", PROVIDER, "d", "2026-03-04 10:20:30"));
+    }
+
+    /** Rows from before the original pages kept these texts have none. That is not an empty text, which somebody has cleared. */
+    @Test
+    void shouldTellMissingTextFromEmptyOne_whenAnswerHasNoColumn() throws Exception {
+        FormPlan plan = notes(true);
+        int without = legacyShape(PATIENT);
+        int empty = legacyShape(PATIENT);
+        note("Rourke2017", PATIENT, empty, "p3_immunization", "");
+
+        assertThat(read(plan, without).answers().values()).containsEntry("remark", Answer.NULL);
+        assertThat(read(plan, empty).answers().values()).containsEntry("remark", Answer.BLANK);
+        var stillWithout = save(plan, read(plan, without), Map.of("edgeTop", Answer.of("x")), Map.of("layout_version", "2"));
+        var stillEmpty = save(plan, read(plan, empty), Map.of("edgeTop", Answer.of("x")), Map.of("layout_version", "2"));
+        assertThat(originalNotes(stillWithout.ref().id())).isEmpty();
+        assertThat(originalNotes(stillEmpty.ref().id())).isEqualTo(Map.of("p3_immunization", ""));
+    }
+
+    @Test
+    void shouldSayUnavailable_whenSiteDoesNotGrantTheTexts() throws Exception {
+        FormPlan plan = notes(false);
+        int id = legacyShape(PATIENT);
+        note("Rourke2017", PATIENT, id, "p3_immunization", "FAKE stored");
+
+        assertThat(database.mapped.unavailable(plan)).containsExactly("remark");
+        var base = read(plan, id);
+        assertThat(base.answers().values()).doesNotContainKey("remark");
+        assertThat(refusal(plan, base, Map.of("remark", Answer.of("x"))).items()).containsExactly(new Item("remark", null, Reason.NOT_AVAILABLE));
+        assertThat(originalNotes(id)).isEqualTo(Map.of("p3_immunization", "FAKE stored"));
+    }
+
+    private Map<String, String> originalNotes(int id) throws Exception {
+        try (var connection = database.dataSource().getConnection()) {
+            return io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision.read2017Notes(connection, PATIENT, id);
+        }
     }
 
     @Test

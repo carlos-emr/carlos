@@ -43,7 +43,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -56,7 +55,6 @@ import org.junit.jupiter.params.provider.ValueSource;
  * compiled plan.
  */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class PartlyStoredRecordsIntegrationTest {
@@ -94,6 +92,7 @@ class PartlyStoredRecordsIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         remove();
         database.sql("DELETE FROM native_form_source WHERE source_key = ?", KEY);
         database.sql("INSERT INTO native_form_source SELECT * FROM kept_source");
