@@ -7,7 +7,6 @@ const { spawnSync } = require('node:child_process');
 
 test('source Debian build clears stale versioned WARs before selecting its output', () => {
   const rules = fs.readFileSync(path.join(__dirname, '..', 'debian', 'rules'), 'utf8');
-  // $$pinned: the trusted-checksum flags (scripts/maven_trusted_checksums.py, docs/maven-trusted-checksums.md).
   assert.match(rules, /\$\(MVN\) \$\(MVN_FLAGS\) \$\$pinned clean package; \\\n\s*cp -f target\/carlos-\*\.war/);
   // A supplied, independently verified WAR remains usable without compiling.
   assert.match(rules, /if \[ -n "\$\$CARLOS_WAR" \]; then/);
