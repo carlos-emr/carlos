@@ -4,7 +4,7 @@
  */
 
 /*
- * Tells the server which tick boxes and radio groups a form page has shown (ShownTicks.java).
+ * Tells the server which tick boxes a form page has shown (ShownTicks.java).
  *
  * A browser sends nothing for an empty tick box, and the server keeps the saved answer of everything that a page does not send.
  * Without this list a saved tick could never be taken away, neither from the record nor from the paper.
@@ -16,13 +16,15 @@
 (function () {
     'use strict';
 
-    /** A disabled box is left out: the browser never sends it, so its absence says nothing. */
+    /**
+     * Two kinds of controls are left out, because their absence does not say that somebody took an answer away. A disabled box is
+     * never sent. A radio button cannot be unticked in a browser: when a question with a saved answer has none selected, the page
+     * did not show the answer. The Edinburgh scale is filled in by a script, which may not have run yet.
+     */
     function shownTicks(form) {
         const names = new Set();
         for (const control of form.elements) {
-            if ((control.type === 'checkbox' || control.type === 'radio') && control.name && !control.matches(':disabled')) {
-                names.add(control.name);
-            }
+            if (control.type === 'checkbox' && control.name && !control.matches(':disabled')) names.add(control.name);
         }
         return Array.from(names).join(',');
     }

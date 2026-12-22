@@ -14,8 +14,8 @@ import java.util.regex.Pattern;
  *
  * <p>A browser sends nothing for an empty tick box. Saving and printing begin with a copy of the last saved record and lay the
  * sent answers over it, so without more information an old tick stays. {@code js/formTicks.js} therefore sends the names of the
- * tick boxes and radio groups that the page has shown. An answer on that list which the request does not carry was shown and
- * is empty now. An answer that is not on the list was not shown, for example because it belongs to another page, and stays.
+ * tick boxes that the page has shown. An answer on that list which the request does not carry was shown and is empty now. An
+ * answer that is not on the list was not shown, for example because it belongs to another page, and stays.
  */
 public final class ShownTicks {
     /** Sent by {@code js/formTicks.js}: names separated by commas. A page without that script does not send it. */
