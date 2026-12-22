@@ -557,6 +557,15 @@ class ComposedPackageUnitTest {
     }
 
     @Test
+    @DisplayName("should tell the browser only the constants with which every new record begins")
+    void shouldTellBrowser_whatEveryNewRecordBeginsWith() throws SpecException {
+        var plan = compile(SamplePackage.of("visit-check").set("behaviour", "/prefill", "[{'item': 'visitDate', 'value': {'fact': 'today'}}, {'item': 'tobaccoNever', 'value': true},"
+                + " {'item': 'changeNote', 'value': 'FAKE', 'when': {'answered': {'fact': 'patient.birthDate'}}}, {'item': 'comments', 'value': 'FAKE', 'record': 'offered'}]"));
+        assertThat(plan.behaviour().browser().get("prefill")).isEqualTo(SamplePackage.parse("[{'item': 'tobaccoNever', 'value': true}]"));
+        assertThat(compile(SamplePackage.of("visit-check")).behaviour().browser().has("prefill")).isFalse();
+    }
+
+    @Test
     @DisplayName("should tell the browser which operations write")
     void shouldTellBrowser_whichOperationsWrite() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",

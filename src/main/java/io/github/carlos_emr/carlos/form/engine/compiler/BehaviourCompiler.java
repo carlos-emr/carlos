@@ -660,12 +660,23 @@ final class BehaviourCompiler {
         });
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
+    /**
+     * What the page needs: no effects, of the prefill only the constants with which every new record begins, and of an operation when and on
+     * which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers.
+     */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
             switch (entry.key()) {
-                case "prefill", "effects" -> { }
+                case "effects" -> { }
+                case "prefill" -> {
+                    // Such an answer, for example "not discussed", is nobody's. A button that replaces it has nothing to ask.
+                    var constants = entry.entries().stream().filter(each -> each.at("value").node().isValueNode() && !each.at("value").node().isNull()
+                            && !each.at("when").exists() && "always".equals(each.text("record", "always"))).toList();
+                    if (constants.isEmpty()) continue;
+                    var prefill = result.putArray(entry.key());
+                    for (var each : constants) prefill.addObject().put("item", each.text("item", null)).set("value", each.at("value").node());
+                }
                 case "live" -> {
                     var live = result.putArray(entry.key());
                     entry.entries().forEach(item -> live.addObject().set("item", item.at("item").node()));
