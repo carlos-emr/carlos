@@ -100,7 +100,11 @@ The workspace draws each appointment from the same data as the legacy day sheet:
 - the site and most responsible provider colours;
 - the links: encounter, billing, master record, Rx, eForms, forms and quick links.
 
-The `!` marker opens the patient's ticklers, as on the legacy page.
+The `!` marker opens the patient's ticklers, as on the legacy page. A booking without a patient record
+shows the name that was typed as **.NAME**, a dot and capitals, also as on the legacy page.
+
+A line crosses the free time at the clinic's current time, whatever the clock of your computer says
+(`display_timeline=false` turns it off). It passes behind the appointments.
 
 The narrow strip at the start of each provider's column is the schedule template: the code's colour,
 with its letter on every slot, and its description when you point at it. The appointments sit beside
@@ -120,8 +124,9 @@ Either way an appointment is drawn at its own start and length.
 
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
 shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says
-only what kind it is, so nothing else can be read over a shoulder. The
-template colours, the scheduled hours, the
+only what kind it is, so nothing else can be read over a shoulder. The address your browser shows
+when you point at a link leaves the reason out too, and never has the health number of a quick link; the
+link opens with both. The template colours, the scheduled hours, the
 holidays and the appointment counts in the provider headers are also the legacy ones, except that
 in a clinic with several sites a header counts only the appointments the schedule draws.
 
@@ -162,7 +167,9 @@ free, and it is not shown at all.
 
 - Click a status icon to move the appointment to its next status. If someone changed it in the
   meantime, the workspace refuses the change and reloads.
-- Drag an appointment to move it, or drag its bottom edge to change its length. A move the
+- Drag an appointment to move it, or drag its bottom edge to change its length. While you hold the
+  mouse button down, no refresh, question or other date takes the schedule from under you: they wait
+  until you let go. A question about a move names the appointment and its new time. A move the
   template forbids is refused with the template's reason. A move that overlaps another
   appointment, or that the template allows only after a prompt, asks first. Your answer covers
   that kind of warning: if a warning of another kind appears while you answer (an overlap after
@@ -183,6 +190,8 @@ free, and it is not shown at all.
   to see the whole line, over what is beside it, until the pointer leaves it. With the keyboard, the
   line opens when you come to the appointment. Pointing at an appointment never covers the one
   beside it.
+- An appointment you have just moved, or whose status you have just changed, takes the next change once
+  the schedule has been read again.
 - If CARLOS does not answer when you move an appointment or change its status, the page reads the
   schedule again and says that the change may not have been saved. The message stays until you
   close it, and the appointment cannot be dragged or changed until the schedule has been read.
@@ -195,6 +204,8 @@ free, and it is not shown at all.
 - Click a week number in the month view to open that week, and a day number to open that day.
   Below the month, **Last Month** and **Next Month** step the month, and the weeks and days of
   the two small months open their week and day, as on the legacy month page.
+- Pointing at an appointment shows its details, and so does coming to it with the keyboard. A screen
+  reader reads its time and the patient's whole name.
 - Print the page (Ctrl+P) for the schedule on paper, headed with the day, the month, or the week's
   provider and month. The toolbar and the links stay off it, and each appointment keeps its status
   icon.
