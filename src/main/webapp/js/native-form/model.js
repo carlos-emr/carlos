@@ -98,6 +98,9 @@ class Cell {
         this.isAccepted = false;
         /** Typed instead of a result that could not be calculated. Only an explicit recalculation replaces it. */
         this.isManual = false;
+        /** Text that stands in the place of a result without being the calculated one, and one that a result has replaced since the last save. */
+        this.typed = null;
+        this.replaced = null;
         /** For a prefilled answer that a save leaves out: the page whose save includes it, '' when none does. Otherwise null. */
         this.waiting = null;
         /** The clinician has taken over the prefilled answer, so it is sent although nothing is different. */
@@ -298,7 +301,21 @@ export class FormModel {
         if (record.isNew) for (const node of this.order) {
             if (node.kind === 'calculation' && node.automatic && !node.group && this.#isOutdated(node)) this.single.get(node.id).isStale = true;
         }
+        else this.#findTyped();
         this.#findSuggested();
+    }
+
+    /** A recorded value that the recorded answers do not give was typed over the result, or comes from other rules. Losing it has to be said. */
+    #findTyped() {
+        for (const node of this.calculations.values()) {
+            if (!node.automatic || node.locked) continue;
+            for (const row of this.#places([node.group])) {
+                const cell = this.cell(node.id, row);
+                if (!isRecorded(cell.answer) || cell.isStale || this.#isBlocked(node, row)) continue;
+                const value = this.value(node.value, {row});
+                if (!sameValue(cell.value, value === null ? null : cell.valueOf(answer(textOf(cell.question, value))))) cell.typed = cell.answer.text;
+            }
+        }
     }
 
     // ---- reading
@@ -561,6 +578,8 @@ export class FormModel {
         this.#write(cell, value, seen);
         const node = this.calculations.get(cell.id);
         if (node) {
+            cell.replaced = null;
+            cell.typed = isRecorded(cell.answer) ? cell.answer.text : null;
             // Typing the old result again does not make it a current one. Taking away what is recorded is a decision, leaving nothing empty is none.
             cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
             if (cell.isManual) this.#mark(cell, false, seen);
@@ -682,7 +701,7 @@ export class FormModel {
         }
         // A stored result stays as it was recorded while everything it is made of has the opened value.
         if (!always && !row?.isNew && this.#isUntouched(node, row)) {
-            this.#write(cell, cell.base, seen);
+            this.#replace(cell, cell.base, seen);
             this.#mark(cell, this.#isOutdated(node, row) || cell.isStale && cell.isAccepted, seen);
             return;
         }
@@ -695,8 +714,19 @@ export class FormModel {
         }
         this.#mark(cell, false, seen);
         const value = this.#isBlocked(node, row) ? null : this.value(node.value, {row});
-        if (value !== null) this.#write(cell, answer(textOf(cell.question, value)), seen);
-        else if (node.missing !== 'keep') this.#write(cell, node.missing === 'blank' ? BLANK : NULL, seen);
+        if (value !== null) this.#replace(cell, answer(textOf(cell.question, value)), seen);
+        else if (node.missing !== 'keep') this.#replace(cell, node.missing === 'blank' ? BLANK : NULL, seen);
+    }
+
+    /** Writes a result, and remembers the value that somebody typed there: nobody looks at that field while another one is edited. */
+    #replace(cell, next, seen) {
+        this.#write(cell, next, seen);
+        const old = cell.typed ?? cell.replaced;
+        if (old === null) return;
+        const isBack = sameValue(cell.value, cell.valueOf(answer(old)));
+        cell.typed = isBack ? old : null;
+        cell.replaced = isBack ? null : old;
+        this.#turn.cells.add(cell);
     }
 
     /** Whether the shown result, or its absence, is not what the answers give now, and nobody can calculate that. */
@@ -751,12 +781,12 @@ export class FormModel {
 
     /**
      * 'stale': the shown result is an earlier one, or there is none although one is expected. 'manual': a typed value stands
-     * where a result could be calculated again.
+     * where a result could be calculated again. 'replaced': a result has taken the place of a typed value.
      */
     resultState(cell) {
         if (cell.isStale) return 'stale';
         if (cell.isManual) return this.#isBlocked(this.calculations.get(cell.id), cell.row) ? null : 'manual';
-        return null;
+        return cell.replaced === null ? null : 'replaced';
     }
 
     #isUntouched(node, row) {
@@ -795,6 +825,8 @@ export class FormModel {
                 for (const row of this.#places([node.group])) {
                     const cell = this.cell(node.id, row);
                     if (this.#isBlocked(node, row)) blocked.push(cell);
+                    // Who asks for this very result knows that it takes the place of the typed one.
+                    if (items) cell.typed = cell.replaced = null;
                     this.#calculate(node, row, seen, true);
                 }
             }
@@ -999,10 +1031,20 @@ export class FormModel {
 
     // ---- saving
 
+    /**
+     * Whether the answer was calculated here, or typed over a calculated one. It is sent although it reads like the recorded
+     * one or is empty: the server knows that an input changed, and would store its own result under what the page shows.
+     * One that waits for a command is never calculated there by itself, so what is not sent stays what the page shows.
+     */
+    #isOwnResult(cell) {
+        const node = this.calculations.get(cell.id);
+        return node && node.automatic && !node.locked && !cell.isStale && !this.isSuggested(cell) && !this.unavailable.has(cell.id) && (cell.row?.isNew || !this.#isUntouched(node, cell.row));
+    }
+
     /** The changes in the form of the save request. An entry that is no answer has no representation and is left out. */
     patch() {
         const wire = ({answer: {state, text}, question}) => state === 'BLANK' ? '' : state !== 'VALUE' ? null : question.type === 'boolean' ? text === 'true' : text;
-        const changes = cells => Object.fromEntries([...cells].filter(cell => cell.isEdited && !['INVALID', 'UNREPRESENTED'].includes(cell.answer.state)).map(cell => [cell.id, wire(cell)]));
+        const changes = cells => Object.fromEntries([...cells].filter(cell => (cell.isEdited || this.#isOwnResult(cell)) && !['INVALID', 'UNREPRESENTED'].includes(cell.answer.state)).map(cell => [cell.id, wire(cell)]));
         const rows = {};
         for (const id of this.groups.keys()) {
             const lines = this.rows(id).map(row => ({key: row.key, set: changes(row.cells.values())}));
@@ -1015,6 +1057,7 @@ export class FormModel {
     snapshot() {
         const cells = [...this.everyCell()];
         return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale), suggested: new Set(this.#suggested),
+            replaced: cells.filter(cell => cell.replaced !== null).map(cell => [cell, cell.replaced]),
             rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now]))};
     }
 
@@ -1055,6 +1098,11 @@ export class FormModel {
         }
         this.#renewed.clear();
         this.#during(seen => {
+            // The save has settled what took the place of a typed value before it, not what did so while it was under way.
+            for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {
+                cell.replaced = null;
+                this.#turn.cells.add(cell);
+            }
             this.#touch('stored', seen);
             this.#touch('record', seen);
         });
@@ -1112,6 +1160,8 @@ export class FormModel {
                 const node = this.calculations.get(cell.id);
                 if (!node || !this.#isTaken(cell) || same(cell.answer, given)) continue;
                 this.#write(cell, given, seen);
+                cell.replaced = null;
+                cell.typed = isRecorded(given) ? given.text : null;
                 if (!isRecorded(given) && !cell.isChanged) continue;
                 cell.isManual = node.automatic;
                 this.#mark(cell, false, seen);

@@ -353,7 +353,7 @@ export class Control {
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
@@ -370,6 +370,7 @@ export class Control {
                 this.#confirm();
                 this.main.focus();
             }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
+            : state === 'replaced' ? [view.replacedText(cell)]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
     }

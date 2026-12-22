@@ -289,6 +289,33 @@ describe('questions and controls', () => {
         assert.equal(await field(page, 'speed').textContent(), '2.5');
     });
 
+    it('names the typed value that a calculation has replaced, beside the field or, when that is out of sight, in a notice', async () => {
+        const make = async () => {
+            const data = pageData(directory('river-walk'), {answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '2'], speed: ['VALUE', '5.0']}, rows: {}}, record: {id: '7', isNew: false}});
+            data.layout.controls.speed = {control: 'number'};
+            data.questions.speed.readOnly = false;
+            for (const rule of data.behaviour.calculations) if (rule.item === 'speed') rule.override = 'allowed';
+            const page = await openData(data, {assets: directory('river-walk')});
+            await fill(page, {hours: '4', speed: '3.3'});
+            await field(page, 'speed').blur();
+            assert.equal(await page.getByText('A recalculation replaced').count(), 0);
+            return page;
+        };
+        const page = await make();
+        await fill(page, {hours: '5'});
+        await page.locator('.nf-remark', {hasText: 'A recalculation replaced the value 3.3.'}).waitFor();
+        assert.equal(await page.locator('[data-notice=replaced]').count(), 0);
+        await button(page, 'Save').click();
+        await saved(page);
+        await eventually(async () => assert.equal(await page.locator('.nf-remark').count(), 0));
+        const other = await make();
+        await other.evaluate(() => { document.querySelector('#native-form [data-item=speed]').closest('.nf-question').style.display = 'none'; });
+        await fill(other, {hours: '5'});
+        assert.match(await other.locator('[data-notice=replaced]').textContent(), /speed: 2 \(A recalculation replaced the value 3\.3\.\)/);
+        await fill(other, {hours: '4'});
+        assert.equal(await other.locator('[data-notice=replaced]').count(), 1, 'until the next save');
+    });
+
     it('shows recorded values that are no answers of today without changing them', async () => {
         const answers = {values: {walkDate: ['UNREPRESENTED', '0000-00-00'], path: ['VALUE', 'x'], distance: ['VALUE', '77.25'], guide: ['VALUE', 'a guide with a name that is too long']}, rows: {}};
         const page = await openWalk({answers, record: {id: '7', isNew: false}});

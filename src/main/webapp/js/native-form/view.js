@@ -121,6 +121,7 @@ export class FormView {
     /** Selectors of what the package leaves out on paper. */
     #paperless = [];
     #stale = new Set();
+    #replaced = new Map();
 
     constructor(data, model, main) {
         this.data = data;
@@ -217,6 +218,7 @@ export class FormView {
             if (this.#growing.size) for (const {main} of this.controlsOf(cell)) this.#toGrow.add(main);
         }
         this.#tellStale(cells);
+        this.#tellReplaced(cells);
         this.#isMoved ||= [...cells].some(cell => this.#hiddenNow.has(cell));
         this.#plan();
         this.onChange?.();
@@ -232,6 +234,23 @@ export class FormView {
             else this.#stale.delete(cell);
         }
         if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(this.model, cell).join('. ')).join(' '));
+    }
+
+    replacedText({replaced}) { return say('answer.replaced', {value: replaced}); }
+
+    /** The same for a typed value that a result has replaced. When its place is not on the screen, a notice says it. */
+    #tellReplaced(cells) {
+        const fresh = [];
+        for (const cell of cells) {
+            if (cell.replaced !== null && this.#replaced.get(cell) !== cell.replaced) fresh.push(cell);
+            if (cell.replaced === null) this.#replaced.delete(cell);
+            else this.#replaced.set(cell, cell.replaced);
+        }
+        const text = cell => this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + ' (' + this.replacedText(cell) + ')';
+        if (fresh.length) this.announce(fresh.map(text).join(' '));
+        const isAway = cell => !this.controlsOf(cell).some(({root}) => root.getClientRects().length > 0);
+        if (fresh.some(isAway)) this.notice('replaced', {severity: 'warning', text: [...this.#replaced.keys()].filter(isAway).map(text).join(' ')});
+        else if (!this.#replaced.size) this.notice('replaced');
     }
 
     /** Work that measures the page is done once, after everything that belongs to one edit. */
