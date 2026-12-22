@@ -38,6 +38,8 @@ final class PrintedAnswers {
     /** Printers do not reach the edge of the sheet. */
     private static final float MARGIN = 12f;
     private static final float ADDED_PAGE_MARGIN = 36f;
+    /** Lines so many letter sizes apart stand on the printed lines of the paper. */
+    private static final float RULED = 2f;
     private static final float STEP = 0.5f;
     private static final float ROUNDING = 0.05f;
 
@@ -97,26 +99,35 @@ final class PrintedAnswers {
     /**
      * Draws an answer on one line that may go on to the edge of the paper. Several lines stand behind each other.
      *
+     * <p>An answer that ends in the margin of the printers gets smaller letters, but it is never cut for that: at the size
+     * of the print list it is whole on the sheet.</p>
+     *
      * @param y the baseline
      */
     void line(int alignment, String answer, Font font, float x, float y) {
-        float left = x - MARGIN;
-        float right = sheet.getWidth() - MARGIN - x;
-        line(alignment, answer, font, x, y, switch (alignment) {
+        float left = x;
+        float right = sheet.getWidth() - x;
+        float edge = switch (alignment) {
             case Element.ALIGN_LEFT -> right;
             case Element.ALIGN_RIGHT -> left;
             default -> 2 * Math.min(left, right);
-        });
+        };
+        float margin = alignment == Element.ALIGN_CENTER ? 2 * MARGIN : MARGIN;
+        line(alignment, answer, font, x, y, edge - margin, edge);
     }
 
     /** Draws an answer on one line that has {@code width} points of room. */
     void line(int alignment, String answer, Font font, float x, float y, float width) {
+        line(alignment, answer, font, x, y, width, width);
+    }
+
+    private void line(int alignment, String answer, Font font, float x, float y, float width, float edge) {
         String text = inOneLine(answer);
         if (text.isEmpty()) return;
         // A print list can ask for less than the smallest size of fittedFontSize.
         Font fitted = sized(font, Math.min(font.getSize(),
                 FrmPDFServlet.fittedFontSize(font.getBaseFont(), text, font.getSize(), width)));
-        if (width(text, fitted) <= width + ROUNDING) {
+        if (width(text, fitted) <= width + ROUNDING || width(text, font) <= edge) {
             PdfFonts.showTextAligned(canvas, alignment, text, fitted, x, y, 0);
             return;
         }
@@ -130,7 +141,8 @@ final class PrintedAnswers {
     }
 
     /**
-     * Draws an answer in a box, with its own lines.
+     * Draws an answer in a box, with its own lines. Smaller letters bring the lines closer together, except on the printed
+     * lines of the paper: there they would run through the words.
      *
      * @param box left, bottom, right and top; a side beyond the paper ends at the last place that a printer reaches
      * @param leading the distance of the lines at the size of the font
@@ -158,8 +170,9 @@ final class PrintedAnswers {
             return;
         }
         float smallest = Math.min(FrmPDFServlet.MIN_FIT_FONT_SIZE, font.getSize());
+        boolean ruled = leading >= RULED * font.getSize();
         for (float size = font.getSize(); size >= smallest; size -= STEP) {
-            float distance = leading * size / font.getSize();
+            float distance = ruled ? leading : leading * size / font.getSize();
             Font smaller = sized(font, size);
             if (fits(text, smaller, room, distance)) {
                 column(text, smaller, room, distance, alignment).go();
@@ -167,7 +180,7 @@ final class PrintedAnswers {
             }
         }
         Font smaller = sized(font, smallest);
-        float distance = leading * smallest / font.getSize();
+        float distance = ruled ? leading : leading * smallest / font.getSize();
         cuts.add(new Cut(left, room.getTop(), answer, sign -> {
             String beginning = beginning(text, sign, part -> fits(part, smaller, room, distance));
             if (fits(beginning, smaller, room, distance)) {

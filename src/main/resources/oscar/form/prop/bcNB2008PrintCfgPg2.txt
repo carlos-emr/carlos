@@ -142,7 +142,7 @@ Section16Partial: left, 438, 497, 0, BaseFont.HELVETICA, 8, X
 Section16Substitute: left, 512, 497, 0, BaseFont.HELVETICA, 8, X
 Section16Comment: left, 355, 518, 0, BaseFont.HELVETICA, 8
 
-ProblemsrequiringFollowup: left, 350, 534, 0, BaseFont.HELVETICA, 8, _, 586, 576, 9
+ProblemsrequiringFollowup: left, 350, 534, 0, BaseFont.HELVETICA, 8, _, 586, 580, 9
 
 Section17Home: left, 351, 603, 0, BaseFont.HELVETICA, 8, X
 Section17Adoption: left, 387, 603, 0, BaseFont.HELVETICA, 8, X

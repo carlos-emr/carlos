@@ -150,7 +150,7 @@ pg1_deliType5 : left, 200, 301, 0, BaseFont.HELVETICA, 6,_,225,286,6
 
 pg1_uterineCxProcSpec : left, 300, 402, 0, BaseFont.HELVETICA, 8
 
-pg1_variSkin : left, 182, 688, 0, BaseFont.HELVETICA, 7,_,277,712,7
+pg1_variSkin : left, 182, 688, 0, BaseFont.HELVETICA, 7,_,277,711,7
 
 pg1_deliType3 : left, 200, 265, 0, BaseFont.HELVETICA, 6,_,225,250,6
 
@@ -360,7 +360,7 @@ pg1_ipv : left, 414, 583, 0, BaseFont.HELVETICA, 8,X
 
 pg1_hxAnxiety : left, 243, 560, 0, BaseFont.HELVETICA, 8,X
 
-pg1_breaNipp : left, 51, 688, 0, BaseFont.HELVETICA, 7,_,155,712,7
+pg1_breaNipp : left, 51, 688, 0, BaseFont.HELVETICA, 7,_,155,711,7
 
 pg1_deprPsychiat : left, 52, 502, 0, BaseFont.HELVETICA, 8,X
 
@@ -396,7 +396,7 @@ pg1_cocaine : left, 481, 477, 0, BaseFont.HELVETICA, 8,X
 
 pg1_work : left, 51, 131, 0, BaseFont.HELVETICA, 8
 
-pg1_heartLung : left, 52, 715, 0, BaseFont.HELVETICA, 7,_,155,735,7
+pg1_heartLung : left, 52, 715, 0, BaseFont.HELVETICA, 7,_,155,732,7
 
 pg1_IVFpregnancySpec : left, 104, 359, 0, BaseFont.HELVETICA, 8
 
@@ -454,7 +454,7 @@ pg1_thrCoag : left, 234, 446, 0, BaseFont.HELVETICA, 8,X
 
 pg1_faEthOrig : left, 207, 156, 0, BaseFont.HELVETICA, 8
 
-pg1_pelvic : left, 182, 715, 0, BaseFont.HELVETICA, 7,_,277,735,7
+pg1_pelvic : left, 182, 715, 0, BaseFont.HELVETICA, 7,_,277,732,7
 
 pg1_infectStd : left, 234, 417, 0, BaseFont.HELVETICA, 8,X
 

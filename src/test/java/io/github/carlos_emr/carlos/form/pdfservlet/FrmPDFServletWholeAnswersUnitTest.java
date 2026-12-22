@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -64,7 +65,7 @@ class FrmPDFServletWholeAnswersUnitTest {
         byte[] print(MockHttpServletRequest request, int part) throws Exception {
             // The servlet adds ".txt" in the array of the request. A second print of a test needs the names again.
             String list = "__cfgfile" + (part > 0 ? part : "");
-            request.setParameter(list, request.getParameter(list).replace(".txt", ""));
+            request.setParameter(list, Stream.of(request.getParameterValues(list)).map(name -> name.replace(".txt", "")).toArray(String[]::new));
             return generatePDFDocumentBytes(request, getServletContext(), new ByteArrayOutputStream(), part).toByteArray();
         }
     }
@@ -90,9 +91,9 @@ class FrmPDFServletWholeAnswersUnitTest {
         form("CounselingNoteForm", "own");
     }
 
-    private void form(String template, String list) {
+    private void form(String template, String... lists) {
         request.setParameter("__template", template);
-        request.setParameter("__cfgfile", list);
+        request.setParameter("__cfgfile", lists);
     }
 
     /** A line of the print list of this test, and the answer for it. */
@@ -199,6 +200,119 @@ class FrmPDFServletWholeAnswersUnitTest {
         assertThat(second.x()).isEqualTo(left, within(1f));
         assertThat(second.right()).isLessThanOrEqualTo(right);
         assertThat(second.size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
+    }
+
+    /** The column of the type of delivery is 33 points wide. Its neighbours are the hours of labour and the complications. */
+    @ParameterizedTest
+    @CsvSource({"1,240,228,246", "2,258,246,264", "3,276,264,282", "4,292,282,300", "5,310,300,317"})
+    void shouldPrintTheTypeOfDeliveryInItsColumn_onTheAntenatalRecordOf2003(String birth, float baseline, float top, float bottom)
+            throws Exception {
+        form("bcar1", "bcar1PrintCfgPg1");
+        request.setParameter("pg1_laboHr" + birth, "12");
+        request.setParameter("pg1_periComp" + birth, "FAKE-complication");
+        // The choices of the list on the page.
+        for (String type : List.of("SVD", "C-section", "Vacuum", "Forceps", "Vacuum and Forceps", "Forceps Trial and C-section")) {
+            request.setParameter("pg1_deliType" + birth, type);
+            var words = print().stream().filter(word -> word.x() > 210 && word.y() > top && word.y() < bottom).toList();
+            var parts = words.stream().filter(word -> word.x() < 279 && !"12".equals(word.text())).toList();
+            // A line may end behind the hyphen of C-section.
+            assertThat(parts.stream().map(Word::text).collect(Collectors.joining(" ")).replace("C- section", "C-section")).isEqualTo(type);
+            assertThat(parts).allSatisfy(word -> {
+                assertThat(word.x()).isGreaterThan(word(words, "12").right() + 5);
+                assertThat(word.right()).isLessThan(word(words, "FAKE-complication").x() - 2);
+                assertThat(word.size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
+            });
+            if (!type.contains(" ")) {
+                assertThat(parts).extracting(Word::size, word -> Math.round(word.y())).containsExactly(tuple(8f, Math.round(baseline)));
+                assertThat((parts.getFirst().x() + parts.getFirst().right()) / 2).isEqualTo(258, within(0.5f));
+            }
+        }
+    }
+
+    /** The answers stand on the printed lines, 18 points apart, and the next heading begins below the third one. */
+    @ParameterizedTest
+    @CsvSource({"1,observation,532", "1,facts,600", "2,observation2,132", "2,facts2,202", "3,observationB,304", "3,factsB,372"})
+    void shouldStayOnThePrintedLines_onMentalHealthForm1(int page, String name, float first) throws Exception {
+        form("mentalHealthForm1", "mentalHealthForm1Print", "mentalHealthForm1Print_2", "mentalHealthForm1Print_3");
+        for (int words : List.of(20, 55, 65, 90, 200)) {
+            request.setParameter(name, numbered(words));
+            var printed = print();
+            var box = printed.stream().filter(word -> word.page() == page && word.text().contains("word")).toList();
+            assertThat(box).allSatisfy(word -> {
+                assertThat((word.y() - first) % 18).as(words + " words").isEqualTo(0, within(0.1f));
+                assertThat(word.y()).isBetween(first - 0.1f, first + 36.1f);
+            });
+            if (words < 60) {
+                assertThat(text(box, page).split("\\s+")).containsExactly(numbered(words).split(" "));
+            } else {
+                assertThat(text(printed, page)).contains("\u2026 See (a)");
+                assertThat(text(printed, 4)).endsWith(numbered(words));
+            }
+        }
+    }
+
+    /** The page writes the street and the city into the first line. The second line has the province and the postal code. */
+    @Test
+    void shouldLeaveTheNextLineFree_whenAnAddressOfTheCounselingNoteIsLong() throws Exception {
+        form("CounselingNoteForm", "CounselingNotePrint");
+        request.setParameter("p_address1", "100 FAKE Street, Hamilton");
+        request.setParameter("p_address2", "ON, L8L 8L8");
+        var ordinary = print();
+        assertThat(ordinary).extracting(Word::text, word -> Math.round(word.x()), word -> Math.round(word.y()), Word::size)
+                .containsExactlyInAnyOrder(tuple("100 FAKE Street, Hamilton", 355, 99, 9f), tuple("ON, L8L 8L8", 355, 112, 9f));
+
+        String address = "1234 FAKE-Wellington Street North, Unit 12, Hamilton";
+        request.setParameter("p_address1", address);
+        var words = print();
+        assertThat(words).extracting(Word::page, Word::text, word -> Math.round(word.y()))
+                .containsExactlyInAnyOrder(tuple(1, address, 99), tuple(1, "ON, L8L 8L8", 112));
+        assertThat(word(words, address).size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
+        // The frame of the paper.
+        assertThat(word(words, address).right()).isLessThan(580);
+    }
+
+    /** The last column of the visits is so near to the edge that printers may cut it, but its usual answers were always whole. */
+    @ParameterizedTest
+    @CsvSource({"bcar2,bcar2PrintCfgPg1,pg2_retIn3", "bcar2,bcar2PrintCfgPg2,pg3_retIn3", "bcar2_2007,bcar2PrintCfgPg1_2007,pg2_retIn3",
+            "bcar2_2007,bcar2PrintCfgPg2_2007,pg3_retIn3", "bcar2_2012,bcar2PrintCfgPg1_2012,pg2_retIn3"})
+    void shouldPrintTheNextVisitInItsRow_whenItIsWholeOnTheSheet(String template, String list, String name) throws Exception {
+        form(template, list);
+        for (String answer : List.of("prn", "2 weeks", "10 weeks", "3 months", "tomorrow")) {
+            request.setParameter(name, answer);
+            var words = print();
+            assertThat(words).extracting(Word::page).containsOnly(1);
+            var printed = words.stream().filter(word -> word.x() > 560 && word.text().equals(answer)).toList();
+            assertThat(printed).as(answer).hasSize(1);
+            assertThat(printed.getFirst().right()).isLessThan(603);
+            assertThat(printed.getFirst().size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"bcNB2008PrintCfgPg2,ProblemsrequiringFollowup", "bcNB2008PrintCfgPg3,ProblemsrequiringFollowupPg3"})
+    void shouldPrintFiveProblems_onTheNewbornRecordOf2008(String list, String name) throws Exception {
+        form("bcNewBorn2008pg2", list);
+        request.setParameter(name, "FAKE-1\nFAKE-2\nFAKE-3\nFAKE-4\nFAKE-5");
+        // The heading of section 17 begins at 584.
+        assertThat(print()).filteredOn(word -> word.y() > 530).extracting(Word::text, word -> Math.round(word.y()), Word::size)
+                .containsExactly(tuple("FAKE-1", 543, 8f), tuple("FAKE-2", 552, 8f), tuple("FAKE-3", 561, 8f), tuple("FAKE-4", 570, 8f), tuple("FAKE-5", 579, 8f));
+    }
+
+    /** Smaller letters bring the lines closer together. The next heading of the paper begins right below the old last line. */
+    @ParameterizedTest
+    @CsvSource({"bcar1,bcar1PrintCfgPg1,pg1_summary,760", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_variSkin,711",
+            "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_breaNipp,711", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_heartLung,731",
+            "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_pelvic,731", "bcbirthsummary,bclbPrintCfgPg1,comLabBirth,738"})
+    void shouldNotReachTheNextHeading_withSmallerLetters(String template, String list, String name, float last) throws Exception {
+        form(template, list);
+        for (int count : List.of(15, 25, 40, 60, 90, 300)) {
+            request.setParameter(name, numbered(count));
+            // Without the names of the fields that some papers have in their text.
+            var words = print().stream().filter(word -> word.text().contains("word")).toList();
+            assertThat(words).filteredOn(word -> word.page() == 1).isNotEmpty()
+                    .allSatisfy(word -> assertThat(word.y()).as(count + " words").isLessThanOrEqualTo(last + 0.5f));
+            assertThat(text(words, words.getLast().page())).endsWith(numbered(count));
+        }
     }
 
     @Test

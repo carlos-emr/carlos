@@ -43,8 +43,11 @@ final class NativeAntenatalStamps {
             if (spec.size() != 6 && spec.size() != 7 && spec.size() != 10 && spec.size() != 11) {
                 throw new IOException("Invalid antenatal stamp");
             }
-            // The eleventh column of a box is the place of an answer that has one line only.
-            var stamp = new Stamp(key, spec, number(spec.get(1)), 792 - number(spec.get(spec.size() == 11 ? 10 : 2)), switch (spec.get(0)) {
+            // The eleventh column of a box is the baseline of an answer that has one line only.
+            boolean oneLine = spec.size() == 11;
+            float x = number(spec.get(1));
+            if (oneLine && "center".equals(spec.get(0))) x = (x + number(spec.get(7))) / 2;
+            var stamp = new Stamp(key, spec, x, 792 - number(spec.get(oneLine ? 10 : 2)), switch (spec.get(0)) {
                 case "left" -> PdfContentByte.ALIGN_LEFT;
                 case "center" -> PdfContentByte.ALIGN_CENTER;
                 default -> throw new IOException("Unknown antenatal alignment");
@@ -109,21 +112,22 @@ final class NativeAntenatalStamps {
     private static boolean paragraph(PdfContentByte canvas, Stamp stamp, String value, Font font) throws IOException {
         var spec = stamp.spec();
         if (!"_".equals(spec.get(6))) throw new IOException("Undefined antenatal text bounds");
+        float left = number(spec.get(1));
         float right = Math.min(601, number(spec.get(7)));
         if (spec.size() == 11 && value.strip().lines().count() == 1
-                && ColumnText.getWidth(PdfFonts.phrase(value.strip(), font)) <= right - stamp.x()) {
-            PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, value.strip(), font, stamp.x(), stamp.y(), 0);
+                && ColumnText.getWidth(PdfFonts.phrase(value.strip(), font)) <= right - left) {
+            PdfFonts.showTextAligned(canvas, stamp.alignment(), value.strip(), font, stamp.x(), stamp.y(), 0);
             return true;
         }
         float corner = 792 - number(spec.get(2));
         float other = 792 - number(spec.get(8));
         float leading = number(spec.get(9));
-        if (right <= stamp.x() || leading <= 0 || other < 0 || other > 792) {
+        if (right <= left || leading <= 0 || other < 0 || other > 792) {
             throw new IOException("Invalid antenatal paragraph");
         }
         var text = new ColumnText(canvas);
-        text.setSimpleColumn(stamp.x(), Math.min(corner, other), right, Math.max(corner, other),
-                leading, PdfContentByte.ALIGN_LEFT);
+        text.setSimpleColumn(left, Math.min(corner, other), right, Math.max(corner, other),
+                leading, spec.size() == 11 ? stamp.alignment() : PdfContentByte.ALIGN_LEFT);
         text.addText(PdfFonts.phrase(leading, value, font));
         if (ColumnText.hasMoreText(ColumnText.duplicate(text).go(true))) return false;
         if (ColumnText.hasMoreText(text.go())) throw new IOException("Incomplete antenatal paragraph");
