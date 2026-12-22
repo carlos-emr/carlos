@@ -1,0 +1,145 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.history;
+
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The site's own list of forms, {@code encounterForm}: the names it uses, what Select Forms shows and in which order, and
+ * the relations it registered. It is a setting, not a source of behaviour, and rows can be missing.
+ */
+public final class SiteForms {
+    private final List<Row> rows;
+
+    /**
+     * @param address original address from the application root, with its fixed parameters
+     * @param table relation of saved records, null for a preset of another form
+     * @param order place in Select Forms, 0 when it is not shown
+     */
+    public record Row(String name, String address, String table, int order) {
+        /** Route of a reader inside CARLOS that is not a package, null when there is none. */
+        public String builtIn() {
+            return FormViewRoutes.resolveActionPath(address);
+        }
+
+        /** Something outside the forms module that the site has put into its menu. */
+        boolean external() {
+            return !address.startsWith("/form/") && builtIn() == null;
+        }
+    }
+
+    public SiteForms(List<EncounterForm> registered) {
+        rows = registered.stream().filter(form -> form.getFormName() != null && !EctFormData.isRemovedCaisiForm(form.getFormName()))
+                .map(form -> new Row(form.getFormName().trim(), address(form.getFormValue()), blankToNull(form.getFormTable()), form.getDisplayOrder()))
+                .sorted(Comparator.comparing(Row::name).thenComparing(Row::address)).toList();
+    }
+
+    public List<Row> rows() {
+        return rows;
+    }
+
+    /** The row that names the records of a relation. */
+    public Optional<Row> ofTable(String table) {
+        return rows.stream().filter(row -> table.equalsIgnoreCase(row.table())).findFirst();
+    }
+
+    public Optional<Row> named(String name) {
+        return rows.stream().filter(row -> row.name().equalsIgnoreCase(name)).findFirst();
+    }
+
+    /** Registered relations that no inventory source describes, with the columns that every such relation had to have. */
+    public List<HistorySource> undescribed(List<HistorySource> inventory) {
+        List<HistorySource> found = new ArrayList<>();
+        for (Row row : rows) {
+            String table = row.table();
+            if (table == null || inventory.stream().anyMatch(source -> covers(source, table))
+                    || found.stream().anyMatch(source -> covers(source, table))) continue;
+            found.add(new HistorySource(table, row.name(), Set.of(row.name()), "carlos",
+                    Map.of("record", new HistorySource.Relation(table, "ID", "demographic_no", null, "formCreated", "formEdited", null, Map.of())),
+                    true, new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.NONE, 0));
+        }
+        return found;
+    }
+
+    /** Rows by the installed form and entry that they stand for, see {@link #key}. */
+    Map<String, Row> placed(FormCatalog catalog) {
+        Map<String, Row> placed = new HashMap<>();
+        for (Row row : rows) entry(row, catalog).ifPresent(key -> placed.putIfAbsent(key, row));
+        return placed;
+    }
+
+    static String key(String formId, String entry) {
+        return formId + '/' + entry;
+    }
+
+    private static Optional<String> entry(Row row, FormCatalog catalog) {
+        int query = row.address().indexOf('?');
+        Map<String, String[]> parameters = new HashMap<>();
+        if (query >= 0) {
+            for (String part : row.address().substring(query + 1).split("&")) {
+                int equals = part.indexOf('=');
+                // "demographic_no=" is completed by the menu and is not part of the address.
+                if (equals > 0 && equals < part.length() - 1) {
+                    parameters.put(decoded(part.substring(0, equals)), new String[] {decoded(part.substring(equals + 1))});
+                }
+            }
+        }
+        return catalog.route(query < 0 ? row.address() : row.address().substring(0, query), parameters)
+                .map(route -> key(route.plan().id(), route.entry() == null ? route.plan().registration().entries().getFirst().id() : route.entry()))
+                .or(() -> catalog.byName(row.name()).map(plan -> key(plan.id(), plan.registration().entries().getFirst().id())));
+    }
+
+    static boolean covers(HistorySource source, String table) {
+        HistorySource.Relation relation = source.relations().get("record");
+        return relation != null && table.equalsIgnoreCase(relation.table());
+    }
+
+    private static String address(String registered) {
+        String address = Objects.toString(registered, "").trim();
+        if (address.startsWith("../")) address = address.substring(2);
+        return address.startsWith("/") || address.contains("://") ? address : "/" + address;
+    }
+
+    private static String decoded(String text) {
+        try {
+            return URLDecoder.decode(text, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException malformed) {
+            return text;
+        }
+    }
+
+    private static String blankToNull(String text) {
+        return text == null || text.isBlank() ? null : text.trim();
+    }
+}

@@ -1,0 +1,303 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Child;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Field;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.FixedColumn;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Moment;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The storage mapping of one package, resolved against the site inventory and the live relations. A package can only name
+ * columns of relations that the site granted to its source key.
+ *
+ * @param answers questions with a column of the record, by link id
+ * @param cells questions with a child row of their own, by link id
+ * @param groups repeating groups by link id
+ * @param fixed columns that the server sets, by column name
+ * @param unavailable questions whose relation or column does not exist in this source
+ * @param unstored questions that the package does not map at all
+ * @param technical columns of the record that hold no answer
+ */
+record MappedLayout(HistorySource source, Storage storage, Scope record, Map<String, AnswerColumn> answers, Map<String, CellAnswer> cells,
+                    Map<String, RowGroup> groups, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> unstored,
+                    Set<String> technical) {
+
+    /** Rows of one relation that belong to one owner and patient. {@code owner} is the identifier for the record itself. */
+    record Scope(LiveTable table, Column owner, Column patient, Map<Column, String> match) {
+        String where() {
+            var conditions = new ArrayList<String>(List.of(owner.quoted() + " = ?"));
+            if (patient != null) conditions.add(patient.quoted() + " = ?");
+            for (Column column : match.keySet()) conditions.add(column.is());
+            return " WHERE " + String.join(" AND ", conditions);
+        }
+
+        List<Object> values(int ownerId, int demographicNo) {
+            var values = new ArrayList<Object>(List.of(ownerId));
+            if (patient != null) values.add(demographicNo);
+            match.forEach((column, value) -> values.addAll(column.isValues(value)));
+            return values;
+        }
+
+        /** Values that every new row of this scope has. */
+        Map<String, String> fixed(int ownerId, int demographicNo) {
+            var fixed = new LinkedHashMap<String, String>();
+            if (owner.writable()) fixed.put(owner.name(), Integer.toString(ownerId));
+            if (patient != null) fixed.put(patient.name(), Integer.toString(demographicNo));
+            match.forEach((column, value) -> fixed.put(column.name(), value));
+            return fixed;
+        }
+    }
+
+    /** @param identity column that tells the rows apart, null when the relation has none */
+    record ChildTable(Child child, Scope scope, List<Column> key, Column value, Column identity, Column order, Column author, Column edited) {
+        LiveTable table() {
+            return scope.table();
+        }
+
+        List<String> keyOf(Map<String, String> row) {
+            return key.stream().map(column -> row.get(column.name())).toList();
+        }
+    }
+
+    /** @param places the declared child and, for longer values, the relations after it */
+    record CellAnswer(List<String> places, List<String> key, Map<String, AnswerColumn> columns) { }
+
+    record RowGroup(String child, Map<String, AnswerColumn> columns) { }
+
+    /** Record rows of a source as the inventory describes them, without a package. */
+    static Scope scope(LiveTable table, Relation record) throws StorageMismatch {
+        return new Scope(table, Resolver.column(table, record.id()), Resolver.column(table, record.patient()), Resolver.match(table, record.match()));
+    }
+
+    static MappedLayout resolve(FormPlan plan, HistorySource source, LiveTableLoader tables) throws StorageMismatch {
+        return new Resolver(plan, source, tables).resolve();
+    }
+
+    /** Every live relation. */
+    List<LiveTable> tables() {
+        var all = new ArrayList<LiveTable>(List.of(record.table()));
+        children.values().forEach(child -> all.add(child.table()));
+        return all;
+    }
+
+    Column column(String name) {
+        return record.table().columns().get(name);
+    }
+
+    private static final class Resolver {
+        private final FormPlan plan;
+        private final Storage storage;
+        private final HistorySource source;
+        private final LiveTableLoader tables;
+        private final Map<String, AnswerColumn> answers = new LinkedHashMap<>();
+        private final Map<String, CellAnswer> cells = new LinkedHashMap<>();
+        private final Map<String, RowGroup> groups = new LinkedHashMap<>();
+        private final Map<String, ChildTable> children = new LinkedHashMap<>();
+        private final Set<String> unavailable = new HashSet<>();
+
+        Resolver(FormPlan plan, HistorySource source, LiveTableLoader tables) {
+            this.plan = plan;
+            this.storage = plan.storage();
+            this.source = source;
+            this.tables = tables;
+        }
+
+        MappedLayout resolve() throws StorageMismatch {
+            tables.load(source.relations().values().stream().map(Relation::table).toList());
+            var columns = storage.record();
+            Relation granted = source.relations().get("record");
+            require(columns.id().equals(granted.id()) && columns.patient().equals(granted.patient()), "record");
+            LiveTable table = table(granted.table());
+            Scope record = scope(table, granted);
+            if (!record.owner().automatic()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + columns.id() + " does not number its rows");
+            for (var child : storage.children().entrySet()) resolveChild(child.getKey(), child.getValue());
+            var fields = withMoments();
+            for (Field field : fields.values()) resolveField(table, field);
+            var unstored = new HashSet<>(plan.questions().keySet());
+            unstored.removeAll(fields.keySet());
+            return new MappedLayout(source, storage, record, answers, cells, groups, children, fixed(table), unavailable, unstored, technical(table));
+        }
+
+        private Map<String, AnswerColumn> fixed(LiveTable table) throws StorageMismatch {
+            var fixed = new LinkedHashMap<String, AnswerColumn>();
+            for (FixedColumn value : storage.columns().values()) {
+                Column column = column(table, value.column());
+                Question.Type type = switch (value.codec()) {
+                    case FLAG, FLAG_TEXT -> Question.Type.BOOLEAN;
+                    case DATE, DATE_TEXT -> Question.Type.DATE;
+                    case INTEGER, DECIMAL -> Question.Type.DECIMAL;
+                    case null, default -> Question.Type.STRING;
+                };
+                var question = new Question(value.column(), type, null, null, null, List.of(), false, true, 0, null);
+                var field = new Field(value.column(), value.column(), null, List.of(), value.codec(), "1", "0", column.nullable() ? "null" : null, null, null, false, Set.of(), false);
+                fixed.put(value.column(), AnswerColumn.bind(question, field, column, false, 0, 0));
+            }
+            return fixed;
+        }
+
+        /** A question on the creation or edit date uses the column of that moment. */
+        private Map<String, Field> withMoments() {
+            var fields = new LinkedHashMap<>(storage.fields());
+            for (Moment moment : moments()) {
+                if (moment.item() == null) continue;
+                Codec codec = switch (moment.codec() == null ? "" : moment.codec()) {
+                    case "date" -> Codec.DATE;
+                    case "timestamp" -> Codec.TIMESTAMP;
+                    case "text" -> Codec.TEXT;
+                    default -> null;
+                };
+                fields.putIfAbsent(moment.item(), new Field(moment.item(), moment.column(), null, List.of(), codec, null, null, null, null, null, false, Set.of(), false));
+            }
+            return fields;
+        }
+
+        private List<Moment> moments() {
+            var moments = new ArrayList<Moment>();
+            if (storage.record().created() != null) moments.add(storage.record().created());
+            if (storage.record().edited() != null) moments.add(storage.record().edited());
+            return moments;
+        }
+
+        private void resolveChild(String role, Child child) throws StorageMismatch {
+            Relation granted = source.relations().get(role);
+            if (granted == null && child.optional()) return;
+            require(granted != null && child.owner().equals(granted.owner()) && java.util.Objects.equals(child.patient(), granted.patient())
+                    && child.match().entrySet().containsAll(granted.match().entrySet()), role);
+            if (child.optional() && tables.find(granted.table()).isEmpty()) return;
+            LiveTable table = table(granted.table());
+            var key = new ArrayList<Column>();
+            for (String name : child.key()) key.add(column(table, name));
+            Column identity = child.id() != null ? column(table, child.id()) : table.columns().values().stream().filter(Column::automatic).findFirst().orElse(null);
+            var scope = new Scope(table, column(table, child.owner()), optional(table, child.patient()), match(table, child.match()));
+            var resolved = new ChildTable(child, scope, List.copyOf(key), optional(table, child.value()), identity, optional(table, child.order()),
+                    optional(table, child.author()), optional(table, child.edited()));
+            boolean shaped = child.kind() == Child.Kind.ROWS ? child.group() != null && plan.groups().containsKey(child.group()) : resolved.value() != null && !key.isEmpty();
+            if (!shaped) throw new StorageMismatch(Reason.COLUMN_MISSING, "Child " + role + " has no key and value, or no repeating group");
+            for (ChildTable other : children.values()) {
+                if (other.table().name().equals(table.name()) && other.scope().match().equals(scope.match())) {
+                    throw new StorageMismatch(Reason.NOT_GRANTED, "Children " + other.child().name() + " and " + role + " have the same rows");
+                }
+            }
+            children.put(role, resolved);
+            if (child.kind() == Child.Kind.ROWS) groups.put(child.group(), new RowGroup(role, new LinkedHashMap<>()));
+        }
+
+        private void resolveField(LiveTable table, Field field) throws StorageMismatch {
+            Question question = plan.questions().get(field.linkId());
+            if (question == null) throw new StorageMismatch(Reason.COLUMN_MISSING, "No question " + field.linkId());
+            if (!appliesTo(field.sources())) {
+                unavailable.add(field.linkId());
+            } else if (field.column() != null) {
+                if (question.group() != null) throw new StorageMismatch(Reason.COLUMN_TYPE, "Repeated question " + field.linkId() + " needs a child relation");
+                answers.put(field.linkId(), AnswerColumn.bind(question, field, column(table, field.column()), false, 0, 0));
+            } else {
+                resolveChildField(question, field);
+            }
+        }
+
+        private void resolveChildField(Question question, Field field) throws StorageMismatch {
+            Child child = storage.children().get(field.child());
+            if (child == null) throw new StorageMismatch(Reason.NOT_GRANTED, "No child " + field.child());
+            if (!children.containsKey(field.child())) {
+                unavailable.add(field.linkId());
+                return;
+            }
+            boolean rows = child.kind() == Child.Kind.ROWS;
+            if (rows ? !child.group().equals(question.group()) || field.key().size() != 1 : question.group() != null || field.key().size() != child.key().size()) {
+                throw new StorageMismatch(Reason.COLUMN_TYPE, "Question " + field.linkId() + " does not fit child " + field.child());
+            }
+            if (rows) {
+                Column column = column(children.get(field.child()).table(), field.key().getFirst());
+                groups.get(child.group()).columns().put(field.linkId(), AnswerColumn.bind(question, field, column, false, child.maxCharacters(), child.maxBytes()));
+                return;
+            }
+            var columns = new LinkedHashMap<String, AnswerColumn>();
+            for (String place = field.child(); place != null && !columns.containsKey(place); place = storage.children().get(place).longer()) {
+                ChildTable target = children.get(place);
+                if (target == null) break;
+                if (target.key().size() != field.key().size()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Child " + place + " has other coordinates");
+                columns.put(place, AnswerColumn.bind(question, field, target.value(), true, target.child().maxCharacters(), target.child().maxBytes()));
+            }
+            cells.put(field.linkId(), new CellAnswer(List.copyOf(columns.keySet()), field.key(), columns));
+        }
+
+        private Set<String> technical(LiveTable table) throws StorageMismatch {
+            var record = storage.record();
+            var names = new HashSet<>(Set.of(record.id(), record.patient()));
+            if (record.author() != null) names.add(column(table, record.author()).name());
+            for (Moment moment : moments()) names.add(column(table, moment.column()).name());
+            if (record.readOnlyColumn() != null) names.add(column(table, record.readOnlyColumn()).name());
+            for (String name : storage.columns().keySet()) names.add(column(table, name).name());
+            Relation granted = source.relations().get("record");
+            names.addAll(granted.match().keySet());
+            for (String name : new String[] {granted.created(), granted.edited(), granted.author()}) if (name != null) names.add(name);
+            return names;
+        }
+
+        private boolean appliesTo(Set<String> sources) {
+            return sources.isEmpty() || sources.contains(source.key()) || sources.contains(source.origin());
+        }
+
+        private void require(boolean granted, String role) throws StorageMismatch {
+            if (!granted) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + source.key() + " does not grant relation " + role + " as mapped");
+        }
+
+        private LiveTable table(String name) throws StorageMismatch {
+            return tables.find(name).orElseThrow(() -> new StorageMismatch(Reason.RELATION_MISSING, "Relation " + name + " does not exist"));
+        }
+
+        private static Column optional(LiveTable table, String name) throws StorageMismatch {
+            return name == null ? null : column(table, name);
+        }
+
+        private static Column column(LiveTable table, String name) throws StorageMismatch {
+            Column column = table.columns().get(name);
+            if (column == null) throw new StorageMismatch(Reason.COLUMN_MISSING, "Relation " + table.name() + (name == null ? " has no identifying column" : " has no column " + name));
+            return column;
+        }
+
+        private static Map<Column, String> match(LiveTable table, Map<String, String> match) throws StorageMismatch {
+            var columns = new LinkedHashMap<Column, String>();
+            for (var entry : match.entrySet()) {
+                Column column = column(table, entry.getKey());
+                if (column.kind() == Kind.INTEGER && !AnswerText.isDecimal(entry.getValue())) {
+                    throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " is not a text");
+                }
+                columns.put(column, entry.getValue());
+            }
+            return columns;
+        }
+    }
+}

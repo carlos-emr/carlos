@@ -1,0 +1,340 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.catalog;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.catalog.Generation.Installation;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.PathAlias;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import io.github.carlos_emr.carlos.form.engine.store.SourceInventory;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.InstantSource;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
+import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Forms of the generation that {@code CURRENT} names below the root directory. Changes are noticed within seconds: a new
+ * generation is read and compiled beside the old one, which keeps answering until the new one is ready, or stays when the
+ * new one cannot be read.
+ */
+@Service
+public class InstalledForms implements FormCatalog {
+    static final String ROOT_PROPERTY = "carlos.forms.root";
+    private static final String DEFAULT_ROOT = "/var/lib/carlos-emr/native-forms";
+    private static final Duration LOOK_AFTER = Duration.ofSeconds(5);
+    /** Then every byte is read and compared again, so damage that left the time and size of a manifest alone is found. */
+    private static final Duration READ_AGAIN_AFTER = Duration.ofHours(1);
+    private static final Pattern NAME = Pattern.compile("[0-9]{14}-[0-9a-f]{12}");
+    private static final Logger LOGGER = MiscUtils.getLogger();
+
+    private final PackageCompiler compiler;
+    private final SourceInventory sources;
+    private final Path root;
+    private final Supplier<String> province;
+    private final InstantSource time;
+    private final Executor background;
+    private final AtomicBoolean looking = new AtomicBoolean();
+    private volatile Loaded loaded;
+    private volatile Instant lookAt = Instant.MIN;
+    private volatile Instant readAgainAt = Instant.MIN;
+
+    @Autowired
+    public InstalledForms(PackageCompiler compiler, SourceInventory sources) {
+        this(compiler, sources, root(), () -> CarlosProperties.getInstance().getProperty("billregion", "").strip().toUpperCase(Locale.ROOT),
+                InstantSource.system(), task -> Thread.ofVirtual().name("native-forms").start(task));
+    }
+
+    InstalledForms(PackageCompiler compiler, SourceInventory sources, Path root, Supplier<String> province, InstantSource time, Executor background) {
+        this.compiler = compiler;
+        this.sources = sources;
+        this.root = root;
+        this.province = province;
+        this.time = time;
+        this.background = background;
+    }
+
+    private static Path root() {
+        String system = System.getProperty(ROOT_PROPERTY);
+        return Path.of(system != null ? system : CarlosProperties.getInstance().getProperty(ROOT_PROPERTY, DEFAULT_ROOT)).toAbsolutePath().normalize();
+    }
+
+    /** What all methods answer from. {@code fault} is why a newer state of the disk is not in use. */
+    private record Loaded(Generation generation, Map<String, FormPlan> active, Map<String, Installation> byManifest, Map<String, FormPlan> byAlias,
+                          Map<String, Set<FormPlan>> byTitle, Map<String, List<Route>> routes, List<HandlerProblem> refusedSources, HandlerProblem fault) {
+
+        static Loaded of(Generation generation, List<HandlerProblem> refusedSources) {
+            var active = new LinkedHashMap<String, FormPlan>();
+            var byManifest = new HashMap<String, Installation>();
+            var byAlias = new HashMap<String, FormPlan>();
+            var byTitle = new HashMap<String, Set<FormPlan>>();
+            var routes = new HashMap<String, List<Route>>();
+            for (var installation : generation.installations()) {
+                byManifest.put(installation.manifest(), installation);
+                if (!installation.isActive() || installation.plan() == null) continue;
+                var plan = installation.plan();
+                var registration = plan.registration();
+                active.put(plan.id(), plan);
+                registration.aliasNames().forEach(name -> byAlias.put(name, plan));
+                registration.aliasClasses().forEach(name -> byAlias.put(name, plan));
+                var titles = new HashSet<>(registration.names().values());
+                titles.add(plan.title());
+                registration.entries().forEach(entry -> titles.add(entry.label()));
+                titles.forEach(title -> byTitle.computeIfAbsent(title, _ -> Collections.newSetFromMap(new IdentityHashMap<>())).add(plan));
+                for (var alias : registration.aliasPaths()) routes.computeIfAbsent(alias.path(), _ -> new ArrayList<>()).add(new Route(plan, alias));
+            }
+            return new Loaded(generation, Collections.unmodifiableMap(active), byManifest, byAlias, byTitle, routes, refusedSources, null);
+        }
+
+        Loaded with(HandlerProblem newFault) {
+            return new Loaded(generation, active, byManifest, byAlias, byTitle, routes, refusedSources, newFault);
+        }
+
+        /** Faults that are known without compiling the releases for earlier records. */
+        List<HandlerProblem> known() {
+            var result = new ArrayList<HandlerProblem>();
+            if (fault != null) result.add(fault);
+            result.addAll(refusedSources);
+            generation.installations().stream().filter(line -> !line.state().equals("history")).map(Installation::problem).filter(Objects::nonNull).forEach(result::add);
+            return List.copyOf(result);
+        }
+
+        private record Route(FormPlan plan, PathAlias alias) { }
+    }
+
+    // ---- loading
+
+    private Loaded loaded() {
+        if (loaded == null) {
+            synchronized (this) {
+                if (loaded == null) look();
+            }
+        } else if (!time.instant().isBefore(lookAt) && looking.compareAndSet(false, true)) {
+            background.execute(() -> {
+                try {
+                    look();
+                } finally {
+                    looking.set(false);
+                }
+            });
+        }
+        return loaded;
+    }
+
+    private void look() {
+        var now = time.instant();
+        var last = loaded;
+        try {
+            String name = currentName();
+            boolean same = last != null && last.fault == null && name.equals(last.generation.name()) && last.generation.isUnchanged();
+            if (same && now.isBefore(readAgainAt)) return;
+            var next = load(name);
+            loaded = next;
+            readAgainAt = now.plus(READ_AGAIN_AFTER);
+            if (!same) report(next);
+        } catch (SpecException failure) {
+            keep(last, HandlerProblem.of(HandlerState.UNREADABLE, null, null, failure.toString()));
+        } catch (RuntimeException failure) {
+            // The cause can quote a statement.
+            keep(last, HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, "The generation cannot be used: " + failure.getClass().getSimpleName()));
+        } finally {
+            lookAt = time.instant().plus(LOOK_AFTER);
+        }
+    }
+
+    private void keep(Loaded last, HandlerProblem fault) {
+        if (last == null || !fault.equals(last.fault)) LOGGER.error("Native forms: {}", LogSafe.sanitize(fault.detail()));
+        loaded = (last == null ? Loaded.of(Generation.NONE, List.of()) : last).with(fault);
+    }
+
+    private Loaded load(String name) throws SpecException {
+        var generation = Generation.NONE;
+        if (!name.isEmpty()) {
+            Path directory = root.resolve("generations").resolve(name);
+            try {
+                PathValidationUtils.validateExistingPath(directory.toFile(), root.toFile());
+            } catch (SecurityException _) {
+                throw new SpecException(Code.UNREADABLE, "CURRENT", "", "leads outside the root directory");
+            }
+            generation = Generation.read(directory);
+            if (!generation.name().equals(name)) throw new SpecException(Code.REFERENCE, "policy.json", "/generation", "is not the name of the directory");
+        }
+        // The site's own list of earlier records comes first: a package is only useful with its sources, and they stay without it.
+        var refused = sources.apply(generation.inventory(), province.get()).stream()
+                .map(problem -> HandlerProblem.of(HandlerState.STORAGE_MISMATCH, null, problem.source(), "inventory.json " + problem.source() + ": " + problem.message())).toList();
+        return Loaded.of(generation == Generation.NONE ? generation : generation.compile(compiler), refused);
+    }
+
+    private String currentName() throws SpecException {
+        Path file = root.resolve("CURRENT");
+        if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) return "";
+        try (var input = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            String name = new String(input.readNBytes(100), StandardCharsets.US_ASCII).strip();
+            if (NAME.matcher(name).matches()) return name;
+        } catch (IOException _) {
+            throw new SpecException(Code.UNREADABLE, "CURRENT", "", "cannot be read");
+        }
+        throw new SpecException(Code.SCHEMA, "CURRENT", "", "is not the name of a generation");
+    }
+
+    private static void report(Loaded next) {
+        LOGGER.info("Native forms: generation {} with {} usable forms", next.generation.name(), next.active.size());
+        for (var problem : next.known()) {
+            LOGGER.warn("Native forms: {} {} {}", problem.state(), LogSafe.sanitize(problem.formId()), LogSafe.sanitize(problem.detail()));
+        }
+    }
+
+    // ---- answers
+
+    @Override
+    public String generation() {
+        return loaded().generation.name();
+    }
+
+    @Override
+    public Map<String, FormPlan> active() {
+        return loaded().active;
+    }
+
+    @Override
+    public Optional<FormPlan> active(String formId) {
+        return Optional.ofNullable(loaded().active.get(formId));
+    }
+
+    @Override
+    public Optional<FormPlan> release(String manifest) {
+        return Optional.ofNullable(loaded().byManifest.get(manifest)).map(Installation::plan);
+    }
+
+    @Override
+    public Optional<HandlerProblem> problem(String formId) {
+        var now = loaded();
+        if (now.active.containsKey(formId)) return Optional.empty();
+        var lines = now.generation.installations().stream().filter(line -> line.formId().equals(formId)).toList();
+        for (var line : lines) if (line.isActive()) return Optional.of(line.problem());
+        for (var line : lines) if (line.state().equals("revoked")) return Optional.of(line.problem());
+        if (lines.isEmpty() && now.fault != null) return Optional.of(HandlerProblem.of(now.fault.state(), formId, null, now.fault.detail()));
+        return Optional.of(HandlerProblem.of(HandlerState.MISSING, formId, null,
+                lines.isEmpty() ? "No package of this form is installed" : "Only releases for earlier records are installed"));
+    }
+
+    @Override
+    public Optional<HandlerProblem> releaseProblem(String manifest) {
+        var now = loaded();
+        var installation = now.byManifest.get(manifest);
+        if (installation == null && now.fault != null) return Optional.of(now.fault);
+        if (installation == null) return Optional.of(HandlerProblem.of(HandlerState.RELEASE_MISSING, null, null, "The release " + manifest + " is not installed"));
+        return Optional.ofNullable(installation.problem());
+    }
+
+    @Override
+    public List<HandlerProblem> problems() {
+        return loaded().known();
+    }
+
+    @Override
+    public Optional<HandlerProblem> sourceProblem(String source) {
+        return loaded().generation.installations().stream().filter(line -> !line.state().equals("history") && line.texts("sources").contains(source))
+                .sorted(Comparator.comparing(line -> !line.isActive())).map(Installation::problem).filter(Objects::nonNull).findFirst();
+    }
+
+    @Override
+    public List<Installed> installed() {
+        return loaded().generation.installations().stream()
+                .map(line -> new Installed(line.formId(), line.release(), line.manifest(), line.state(), line.isRequired(), line.texts("sources"), line.problem())).toList();
+    }
+
+    @Override
+    public Optional<Route> route(String path, Map<String, String[]> parameters) {
+        List<Loaded.Route> best = new ArrayList<>();
+        for (var route : loaded().routes.getOrDefault(path, List.of())) {
+            var query = route.alias.query();
+            if (!query.entrySet().stream().allMatch(pair -> isValue(parameters.get(pair.getKey()), pair.getValue()))) continue;
+            int most = best.isEmpty() ? -1 : best.getFirst().alias.query().size();
+            if (query.size() > most) best.clear();
+            if (query.size() >= most) best.add(route);
+        }
+        // Two equally good addresses must not lead to a form by chance.
+        if (best.size() != 1) return Optional.empty();
+        var alias = best.getFirst().alias;
+        return Optional.of(new Route(best.getFirst().plan, alias.entry(), alias.page(), alias.patient(), alias.record(), alias.view()));
+    }
+
+    private static boolean isValue(String[] given, String expected) {
+        return given != null && given.length == 1 && expected.equals(given[0]);
+    }
+
+    @Override
+    public Optional<FormPlan> byName(String name) {
+        var now = loaded();
+        var plan = now.byAlias.get(name);
+        if (plan != null) return Optional.of(plan);
+        Collection<FormPlan> titled = now.byTitle.getOrDefault(name, Set.of());
+        return titled.size() == 1 ? Optional.of(titled.iterator().next()) : Optional.empty();
+    }
+
+    @Override
+    public Optional<FormPlan> presenter(String manifest) {
+        var now = loaded();
+        var written = now.byManifest.get(manifest);
+        if (written != null && written.isActive()) return Optional.ofNullable(written.plan());
+        return now.generation.installations().stream()
+                .filter(line -> line.isActive() && line.texts("opens").contains(manifest) && (written == null || written.formId().equals(line.formId())))
+                .map(Installation::plan).filter(Objects::nonNull).findFirst();
+    }
+
+    @Override
+    public Set<String> grantedSources(String manifest) {
+        var installation = loaded().byManifest.get(manifest);
+        return installation == null ? Set.of() : Collections.unmodifiableSet(installation.texts("sources"));
+    }
+}
