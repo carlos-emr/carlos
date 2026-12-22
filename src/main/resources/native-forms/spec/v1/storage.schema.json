@@ -64,7 +64,9 @@
               "kind": {"const": "list"},
               "column": {"$ref": "common.schema.json#/$defs/column"},
               "group": {"$ref": "common.schema.json#/$defs/linkId"},
-              "at": {"$comment": "Property that holds the list when the stored text is an object. A text that is the list itself is always read.", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"}
+              "at": {"$comment": "Property that holds the list when the stored text is an object. A text that is the list itself is always read.", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"},
+              "beside": {"$comment": "Questions that read other properties of the object around the list: link id and name of the property. Nobody can edit them, and only the old record itself has them, not its continuation.", "type": "object", "minProperties": 1, "maxProperties": 50,
+                         "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"}, "additionalProperties": {"type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"}}
             }}
           ]}
         },
@@ -74,7 +76,7 @@
           "additionalProperties": {"$ref": "#/$defs/field"}
         },
         "columns": {
-          "$comment": "Columns that belong to the record but have no question. The value is set by the server. A copy for lists and reports, never read back as an answer. A text from the chart needs slice with the length of the column; a number of somebody and a code (operations.md, Numbers and codes) stand there completely or not at all. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, a default or the other list.",
+          "$comment": "Columns that belong to the record but have no question. The value is set by the server, only with the backend mapped: a continued record does not write into the old table. A copy for lists and reports, never read back as an answer. A text from the chart needs slice with the length of the column; a number of somebody and a code (operations.md, Numbers and codes) stand there completely or not at all. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, the other list, or a default that decides only which value is not shown.",
           "type": "object", "maxProperties": 200,
           "propertyNames": {"$ref": "common.schema.json#/$defs/column"},
           "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["set", "value"],
@@ -108,9 +110,10 @@
         "no": {"type": ["string", "null"], "maxLength": 32},
         "readAsYes": {"$comment": "Further stored texts that are read as a chosen flagText value. What is written is always yes.",
                       "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 32}},
-        "cleared": {"$comment": "What a deliberately cleared answer becomes.", "enum": ["null", "blank", "zero", "remove"]},
-        "unset": {"$comment": "What an untouched answer becomes in a new record.", "enum": ["null", "blank", "zero", "absent"]},
+        "cleared": {"$comment": "What a deliberately cleared answer becomes. A yes or no question over a column that cannot be NULL has to state it.", "enum": ["null", "blank", "zero", "remove"]},
+        "unset": {"$comment": "What an untouched answer becomes in a new record. A yes or no question over a column that cannot be NULL has to state it.", "enum": ["null", "blank", "zero", "absent"]},
         "format": {"$comment": "Date pattern of a dateText column.", "enum": ["yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "dd-MM-yyyy", "MM/dd/yyyy", "typed"]},
+        "oneDigit": {"$comment": "Only for a dateText question whose original page took a day or a month with one digit, such as 1/6/2026, in the order of format. Such a text is read as this day, stays as it is until the question is edited, and is shown beside it. What is written has two digits.", "type": "boolean"},
         "ignoreCase": {"type": "boolean"},
         "sources": {"$comment": "Source shapes that have this column. Absent: all.", "type": "array", "items": {"$ref": "common.schema.json#/$defs/id"}},
         "immutable": {"$comment": "Written with the first revision and never changed.", "type": "boolean"}

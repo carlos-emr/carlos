@@ -144,7 +144,7 @@ final class BehaviourCompiler {
         var dependencies = dependencies();
         if (check.isSound()) requireEnd(choices, dependencies);
         return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices, dependencies, copies, checks(submissions.keySet()),
-                operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
+                operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser(), List.of());
     }
 
     // ---- values from the chart
@@ -677,12 +677,23 @@ final class BehaviourCompiler {
         });
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
+    /**
+     * What the page needs: no effects, of the prefill only the constants with which every new record begins, and of an operation when and on
+     * which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers.
+     */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
             switch (entry.key()) {
-                case "prefill", "effects" -> { }
+                case "effects" -> { }
+                case "prefill" -> {
+                    // Such an answer, for example "not discussed", is nobody's. A button that replaces it has nothing to ask.
+                    var constants = entry.entries().stream().filter(each -> each.at("value").node().isValueNode() && !each.at("value").node().isNull()
+                            && !each.at("when").exists() && "always".equals(each.text("record", "always"))).toList();
+                    if (constants.isEmpty()) continue;
+                    var prefill = result.putArray(entry.key());
+                    for (var each : constants) prefill.addObject().put("item", each.text("item", null)).set("value", each.at("value").node());
+                }
                 case "live" -> {
                     var live = result.putArray(entry.key());
                     entry.entries().forEach(item -> live.addObject().set("item", item.at("item").node()));
@@ -701,9 +712,9 @@ final class BehaviourCompiler {
                         // After a lost answer the page must not say that nothing has changed, and must not write a second time.
                         if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) {
                             operation.put("writes", true);
-                            // The server gives its reason for a refused write; what this means for the form is in the words of the package.
-                            if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
                         }
+                        // The server gives its reason for a refused write or a request that failed; what this means for the form is in the words of the package.
+                        if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
                         // The save that turns a new record into a saved one can make it true. The page then asks for the result.
                         if (use.at("when").exists()) operation.set("when", use.at("when").node());
                         var input = operation.putObject("input");

@@ -49,8 +49,13 @@ function alignment(db, region, patients, provider) {
             if (person === 'male') update('demographic', {hin: region === 'ON' ? '1000003036' : '9000003013', ver: region === 'ON' ? 'EF' : ''}, 'demographic_no', id);
         }
         const [first_name, address, postal] = place.people[person];
-        update('demographic', {...PEOPLE[person], first_name, address, postal, city: place.city, email: `fake.${person}.${place.email}@example.invalid`, chart_no: `FAKE-${region}-${person}`,
+        update('demographic', {...PEOPLE[person], first_name, address, postal, city: place.city, province: region, hc_type: region, email: `fake.${person}.${place.email}@example.invalid`, chart_no: `FAKE-${region}-${person}`,
             family_doctor: '<rdohip></rdohip><rd></rd>', date_joined: '2026-06-20', patient_status: 'AC', roster_status: '', phone2: ''}, 'demographic_no', id);
+    }
+    // The medication history cannot be saved for a patient without a word about allergies.
+    if (patients.male && !db.query(`SELECT allergyid n FROM allergies WHERE demographic_no = ${Number(patients.male)}`).length) {
+        const known = db.columns('allergies'), row = Object.entries({demographic_no: patients.male, entry_date: '2026-06-20', DESCRIPTION: 'FAKE NKDA', TYPECODE: 0, archived: 0, position: 0, lastUpdateDate: '2026-06-20 00:00:00', providerNo: provider}).filter(([c]) => c in known);
+        statements.push(`INSERT INTO allergies (${row.map(([c]) => identifier(c)).join(', ')}) VALUES (${row.map(([, v]) => literal(v)).join(', ')})`);
     }
     update('provider', {last_name: 'FAKE-DOCTOR', first_name: 'FAKE-ALEX', ohip_no: '123456', work_phone: '', address: ''}, 'provider_no', provider);
     const clinic = db.query('SELECT clinic_no n FROM clinic ORDER BY clinic_no LIMIT 1')[0];

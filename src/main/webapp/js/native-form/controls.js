@@ -403,8 +403,10 @@ export class Control {
         const act = (label, action, name) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, 'aria-label': name, on: {click: action}})] : [];
         this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
         this.#note.classList.toggle('nf-returned', isReturned);
-        // Where the answer itself has no visible place, the words need one.
-        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + view.wordsOf(cell) + '. '] : [];
+        // Where the answer itself has no visible place, the words need one. Below a line of several questions they name theirs.
+        const around = this.root.closest('td, th, div, p, li, fieldset');
+        const isAlone = !around || [...around.querySelectorAll('[data-item]')].every(({dataset}) => dataset.item === cell.id);
+        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + view.wordsOf(cell) + '. '] : isAlone ? [] : [view.nameOf(cell) + ': '];
         this.#note.replaceChildren(...what, ...isUnavailable ? [view.model.damaged.has(cell.id) ? el('span', {class: 'nf-lack', text: say('unreadable.hint')})
                 : el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
             : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]

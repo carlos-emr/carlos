@@ -28,6 +28,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const {spacesKind} = require('./checks');
+const typed = require('./typed');
+const visits = require('./visits');
 
 const SCHEMA = 'carlos-native-forms-acceptance/1';
 const STATUSES = ['pending', 'pass', 'fail', 'blocked', 'absent'];
@@ -65,13 +68,35 @@ function readAll(root) {
         for (const entry of fs.readdirSync(folder, {withFileTypes: true})) {
             const at = path.join(folder, entry.name);
             if (entry.isDirectory()) walk(at);
-            else if (entry.name.endsWith('.json') && !RESERVED.has(entry.name) && !entry.name.endsWith('.words.json')) {
+            else if (entry.name.endsWith('.json') && !RESERVED.has(entry.name) && !/\.(words|look)\.json$/.test(entry.name)) {
                 try { found.push({at, evidence: JSON.parse(fs.readFileSync(at, 'utf8'))}); } catch (error) { found.push({at, evidence: null, error: error.message}); }
             }
         }
     };
     if (fs.existsSync(root)) walk(root);
     return found;
+}
+
+/**
+ * Gives the findings on file the ids that the documents list by now, and the status that follows. What was observed stays.
+ * @param identify (findings, {workflow, programs, kind}) -> findings
+ * @return number of changed files
+ */
+function classify(root, identify) {
+    let changed = 0;
+    for (const {at, evidence: e} of readAll(root)) {
+        if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status)) continue;
+        // Evidence written before "spaces", "pushed-off" and "empty-text" were kinds of their own.
+        const seen = (typed.judgeAgain(e) || visits.judgeAgain(e) || e.findings).filter(f => f.check !== 'carried' || f.expected || f.actual)
+            .map(f => f.kind !== 'spaces' && ['reopened', 'resaved', 'carried', 'row'].includes(f.check) && spacesKind(f.expected, f.actual) ? {...f, kind: spacesKind(f.expected, f.actual)} : f);
+        if (!seen.length && !e.findings.length) continue;
+        const findings = identify(seen.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: [...e.program.split('-vs-'), e.program], kind: e.kind});
+        const next = {...e, findings, status: statusOf(findings, true)};
+        if (digest(next) === digest(e)) continue;
+        fs.writeFileSync(at, JSON.stringify(next, null, 1) + '\n');
+        changed++;
+    }
+    return changed;
 }
 
 /** Problems of one evidence file, each a sentence that names the rule it breaks. */
@@ -94,8 +119,8 @@ function problemsOf({at, evidence: e, error}, {differenceIds, verifyFiles = true
         if (e.kind === 'run') {
             need(e.build && e.build.version, 'pass without the program build');
             need(e.settings && Object.keys(e.settings).length, 'pass without the settings of the installation');
-            need(e.pages && Object.keys(e.pages).length, 'pass without an observation');
-            need(e.scenario === 'inventory' || e.record && e.record.row, 'pass without the saved row');
+            need(e.visit ? e.visit.saves?.length : e.typed ? e.typed.length : e.pages && Object.keys(e.pages).length, 'pass without an observation');
+            need(e.scenario === 'inventory' || e.typed || e.visit?.stored || e.refusal || e.record && e.record.row, 'pass without the saved row');
         } else need(e.compared > 0, 'pass without anything compared');
     }
     if (e.status === 'fail') need(open.length, 'status is fail without a finding');
@@ -136,4 +161,4 @@ function validate(root, expected, options) {
     return {problems, totals, seen};
 }
 
-module.exports = {SCHEMA, sha256, digest, harnessDigest, statusOf, caseKey, folderOf, write, readAll, problemsOf, validate};
+module.exports = {SCHEMA, sha256, digest, harnessDigest, statusOf, caseKey, folderOf, write, readAll, classify, problemsOf, validate};

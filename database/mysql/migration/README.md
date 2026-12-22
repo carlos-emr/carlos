@@ -156,10 +156,11 @@ migration/
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
+           V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.108`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `bc/V1.0.59.109`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -271,12 +272,19 @@ does not begin with `form`, and a new installation registers it after migration 
 no row and can be repeated.
 
 `common/V1.0.59.108` widens the columns of `formLabReq`, `formLabReq07`, `formLabReq10`,
-`formInvoice`, `formConsult` and `formCounseling` that hold a health, practitioner, chart or
-telephone number and are shorter than the number in the chart. It keeps every other property of
-these columns, never makes one shorter, changes no value and can be repeated. A number that was
-cut before stays cut. The table `wcb` keeps its widths, because Teleplan claims are built from it.
+`formConsult` and `formCounseling` that hold a health, practitioner, chart or telephone number
+and are shorter than the number in the chart. It keeps every other property of these columns,
+never makes one shorter, changes no value and can be repeated. A number that was cut before
+stays cut. The table `wcb` keeps its widths, because Teleplan claims are built from it.
+`formInvoice.c_phn` keeps its 20 characters, because the released carlos-ctl copies that table
+only between columns of the same type. Raise it together with the next carlos-ctl release.
 
-The next available version is `V1.0.59.109`.
+`bc/V1.0.59.109` widens `pg1_deliType1` to `pg1_deliType5` of `formBCAR` from 15 to 30
+characters, as in `formBCAR2007` and `formBCAR2012`, because the longest choice of the form's own
+list has 27. It keeps every other property of these columns, never makes one shorter, changes no
+value and can be repeated. A choice that was cut before stays cut.
+
+The next available version is `V1.0.59.110`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

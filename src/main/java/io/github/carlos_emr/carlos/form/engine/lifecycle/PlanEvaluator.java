@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency.Effects;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -230,6 +231,14 @@ public class PlanEvaluator {
                 if (!PlanIndex.of(work.plan()).commandTargets().contains(place.item())) issues.put(place, issue(work, place, "rule.readOnly"));
             }
         }
+        List<Behaviour.Lookup> lookups = work.plan().behaviour().lookups();
+        for (Behaviour.Lookup lookup : lookups) {
+            List<Place> changed = lookup.values().keySet().stream().map(item -> new Place(item, null))
+                    .filter(place -> work.submitted().containsKey(place) && work.isChanged(place) && !work.decided().containsKey(place)).toList();
+            // Several commands can fill the same questions, each from its own directory.
+            boolean isListed = changed.isEmpty() || lookups.stream().anyMatch(each -> each.values().keySet().equals(lookup.values().keySet()) && isFromOneRow(work, each));
+            if (!isListed) changed.forEach(place -> issues.putIfAbsent(place, issue(work, place, "rule.notListed")));
+        }
         for (Behaviour.Dependency dependency : work.plan().behaviour().dependencies()) {
             if (dependency.effect() != Effects.LOCK) continue;
             var now = new Condition(work, work.current(), dependency.when(), false);
@@ -243,6 +252,26 @@ public class PlanEvaluator {
             }
         }
         return List.copyOf(issues.values());
+    }
+
+    /**
+     * Whether one entry of a directory gives all of these answers. Nobody can type them, so anything else was not made by the
+     * page: the name of one clinic with the address of another would send results to the wrong place. A directory that could
+     * not be read proves nothing. An answer that the clinician has taken from the chart since is not from the entry.
+     */
+    private static boolean isFromOneRow(Evaluation work, Behaviour.Lookup lookup) {
+        FormContext.Known known = work.current().known();
+        OperationResult read = known.results().get(lookup.operation());
+        if (read == null) return false;
+        return read.state() == OperationResult.State.FAILED || read.rows().stream().anyMatch(row -> {
+            var scope = new FormContext(known.with(lookup.variable(), row), work.current().answers());
+            return lookup.values().entrySet().stream().allMatch(each -> {
+                var place = new Place(each.getKey(), null);
+                Answer listed = AnswerValues.answer(work.question(place), each.getValue().evaluate(scope));
+                boolean isFromChart = work.isChanged(place) && !work.submitted().containsKey(place);
+                return isFromChart || work.decided().containsKey(place) || AnswerValues.unchanged(listed, work.now(place)) || AnswerValues.sameValue(work.question(place), listed, work.now(place));
+            });
+        });
     }
 
     /** Whether a rule is about this question, by its own name or by that of its group. */
@@ -309,7 +338,10 @@ public class PlanEvaluator {
     List<Issue> notStorable(Evaluation work, List<StoreRefusal.Item> items) {
         return items.stream().map(item -> {
             var place = new Place(item.linkId(), item.rowKey());
-            return new Issue(place.item(), place.row(), null, sentence(work, place, "storage." + item.reason().name().toLowerCase(Locale.ROOT)), false);
+            String key = "storage." + item.reason().name().toLowerCase(Locale.ROOT);
+            StoreRefusal.Size size = item.size();
+            String sentence = size == null ? sentence(work, place, key) : sentence(work, place, key + (size.inBytes() ? ".bytes" : ".characters"), size.actual(), size.allowed());
+            return new Issue(place.item(), place.row(), null, sentence, false);
         }).toList();
     }
 

@@ -83,6 +83,7 @@ This is a complete form: a page with all questions, a table for the naps, the us
 * `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. In an expression such a question is a date or a number; `written` gives its text. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). A year with its month always has the year first (`1998/06`, `1998-06`), whatever `order` says. For the last two `writes` is what the calendar enters instead of a full date. With `partial` that can be `yyyy`, `yyyy/MM` or `yyyy-MM`, because the control has to read it again; with `text` also for example `MMM yyyy`.
 * A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
 * A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
+* A date in a text column has the codec `dateText` and a `format`. A stored text in any other spelling is shown as it is and has no value. `"oneDigit": true` is for a question whose original page took a day or a month with one digit in the order of `format`: with `dd/MM/yyyy`, `1/6/2026` is then read as 2026-06-01, calculated with and printed in its box. The page shows the stored text beside the date, and it stays in the record until the question is edited. What is written has two digits. An impossible date and a year with two digits stay unread. The option needs the backend `mapped` and a question outside repeating groups.
 * `maxLength` belongs to the question, not to its control, and counts characters. A TEXT column holds 65,535 bytes, and a character takes up to four of them: with a `maxLength` of 16383 every text fits. With a higher number a long text with accents can be refused at the save. `counter` only shows how much room the paper has.
 
 ## Layout
@@ -94,6 +95,8 @@ In a page of your own every question is placed by exactly one `field` node (one 
 `controls.<linkId>` chooses the control of a question and its limits, words and size. `readout` shows an answer as plain text without a field, for a question that nobody types. `label` is the name for a screen reader; without it the `text` of the question is used.
 
 **Shown for some answers only.** The effect `show` of a dependency hides the field, its message, and the `label` element whose `for` names the question. An element around them stays, so give it a `when` with the same condition. `when` alone changes only what is seen: it neither clears nor locks an answer. A recorded answer that is not shown is announced above the form.
+
+An `image` with an empty `alt` is a decoration. Any other belongs to the content, and so does the background of a `plot`: when it cannot be loaded, the page says so in its place, in a notice and on its own paper, and draws no points of the plot. So write in `alt` what the picture is, not "image".
 
 `layout.styles` is the form's own appearance. A selector is made of element names, class names, `[type=…]`, `:is() :not() :has() :first-child :last-child :nth-child() :checked :disabled :focus :hover`, and the combinators ` `, `>`, `+`, `~`. It is always applied inside the sheet, so it cannot reach the CARLOS page around it.
 
@@ -132,7 +135,7 @@ A text of the page is literal or `{"text": key}` with a key of the package local
 
 The button Print and the built-in command `print` print the pages as the browser shows them. A report of `reports.json` is a PDF that the server makes from the recorded answers. Its sheets have one of three contents:
 
-* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record.
+* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record. A tick box is printed there as its mark; one that nobody ticked is not listed, and the last line says so.
 * `body`, a document sheet: a page tree like a page of the layout, printed with the recorded answers over as many pages as it needs.
 * `marks` on a `background`: texts, ticks and lines at coordinates of an original paper.
 
@@ -152,7 +155,12 @@ The button Print and the built-in command `print` print the pages as the browser
 
 **How an answer looks in `body`.** `field` and `mirror` print the same: a tick box as an empty or a crossed square, without its wording, so write that beside it; `yesno` and radio buttons as one circle for each option with its word, the chosen one filled; a text, number, date or list as a framed box with the answer; a `textarea` as a larger box. No answer gives an empty box, an empty square or only empty circles. `value` prints the value itself, for a choice its code.
 
-**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and `size` cannot change that; a sheet with `marks` can have any size. `thead` is repeated on every page, and a row is not split between two pages.
+**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and another `size`, a `background` or a `foot` is refused; a sheet with `marks` can have any size.
+
+* `thead` and `tfoot` are repeated on every page. A row stays on one page unless it is longer than about 25 lines; a longer one goes on behind the page, between two lines of text.
+* A box or circle stays on one line with the word beside it. The rest of a long wording can continue on the next line.
+* Tables are the safe way to put things side by side. An element with `display: inline-block` is never divided, so a high one moves to the next page as a whole, and it loses lines when it is higher than a page. Rules with `"media": "screen"` do not count on paper.
+* A character that no font of CARLOS has is printed as �, and the foot line of that page explains it.
 
 **Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
 
@@ -231,6 +239,8 @@ A button whose command writes is not offered in a record that is only read, nor 
 
 A command can change answers of every page, also of one that is not open. Nobody sees such a change, so let the command open that page with a step `page`, or say it with `alert`.
 
+When a command fills questions that nobody can type from a row that was chosen, for example the address of a letterhead, assign all of them in one step without `when`, `ifEmpty` and `confirmReplace`, and let nothing else change them. The server then compares them with the rows that it has read itself and refuses every other value.
+
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
 ```json
@@ -241,7 +251,9 @@ The window lists every selection whose `when` is true. The one that has the id o
 
 `save` says what the step does with answers that are not saved: `changed` saves them first, `always` saves in every case, `never` saves nothing by itself. What the page asks before it prints an answer that is not saved, and what stands on such a paper, is in [Paper](runtime.md#paper).
 
-A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. After "No", or when one of the questions is locked, the step changes nothing and the command ends. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. An answer that equals the constant with which `prefill` begins every new record, such as "not discussed", does not count, in a saved record either. After "No", or when one of the questions is locked, the step changes nothing and the command ends.
+
+A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ## Copies
 

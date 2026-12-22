@@ -67,6 +67,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -481,7 +482,7 @@ class FormLifecycleIntegrationTest {
         var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
         ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
         database.grant(inventory);
-        FormPlan continued = compile(SamplePackage.of(FORM).set("storage", "/backend", "'continued'"), "continued");
+        FormPlan continued = compile(SamplePackage.of(FORM).continued(), "continued");
         site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
     }
 
@@ -588,16 +589,27 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/effects/-", "{'id': 'openEntry', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'FAKE'},"
                         + " 'assign': {'area': {'number': {'var': 'row', 'field': 'id'}}}}"), "episode");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
+        var asked = new AtomicInteger();
         var requests = new ArrayList<Callable<String>>();
         for (int account = 21; account <= 22; account++) {
             var user = FakeClinic.user("20" + account % 10, account);
             var session = new MockHttpSession();
             Edit edit = edit(site.lifecycle.open(user, session, request("new")).token()).set("edgeLeft", Integer.toString(account));
-            requests.add(() -> site.lifecycle.save(user, session, edit.request()).assigned().get("area").text());
+            requests.add(() -> {
+                try {
+                    return site.lifecycle.save(user, session, edit.request()).assigned().get("area").text();
+                } catch (FormRefusal refusal) {
+                    assertThat(refusal.issues()).singleElement().matches(issue -> issue.confirmable() && issue.check().startsWith("newer:"));
+                    asked.incrementAndGet();
+                    return site.lifecycle.save(user, session, edit.accept(refusal.issues().getFirst().check()).request()).assigned().get("area").text();
+                }
+            });
         }
 
         List<String> numbers = together(requests);
 
+        // Whoever comes second is asked about the other new record, however close they are.
+        assertThat(asked).hasValue(1);
         String only = database.one("SELECT id FROM " + CHART + " WHERE record_id IS NULL AND type = 'FAKE' AND demographic_no = ?", PATIENT);
         assertThat(numbers).containsExactly(only, only);
         // The answer, and the column that another program reads.
@@ -605,6 +617,7 @@ class FormLifecycleIntegrationTest {
                 .allSatisfy(row -> assertThat(row).isEqualTo(Map.of("area", only, "layout_version", only)));
         // The replies were lost.
         assertThat(together(requests)).isEqualTo(numbers);
+        assertThat(asked).hasValue(1);
         assertThat(count(RECORDS)).isEqualTo(2);
         assertThat(count(CHART)).isEqualTo(1);
     }

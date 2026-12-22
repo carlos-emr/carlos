@@ -454,6 +454,46 @@ class PackageRulesUnitTest {
         refuse("shape-map", "storage", place, json, code, pointer, message);
     }
 
+    /** 1/6/2026 is one day or another without the order, and the stored text needs a place on the page. */
+    @Test
+    @DisplayName("should refuse dates with one digit where nobody could tell the day or see the stored text")
+    void shouldRefuseOneDigit_withoutAnOrderOrAPlace() throws SpecException {
+        String good = "{'column': 'measured_on', 'codec': 'dateText', 'format': 'dd/MM/yyyy', 'oneDigit': true}";
+        for (String wrong : List.of(good.replace("'format': 'dd/MM/yyyy', ", ""), good.replace("dd/MM/yyyy", "typed"), good.replace("dateText", "date"))) {
+            refuse("shape-map", "storage", "/fields/measuredOn", wrong, Code.SCHEMA, "/fields/measuredOn/oneDigit", "with the order of day, month and year");
+        }
+        refuse("shape-map", "storage", "/fields/remark", good.replace("measured_on", "remark"), Code.SCHEMA, "/fields/remark/oneDigit", "needs a date question");
+
+        // A package is the whole directory, so these two have their own.
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).write(directory.resolve("good"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("good")).storage().fields().get("measuredOn").oneDigit()).isTrue();
+        assertThat(SamplePackage.plan("shape-map").storage().fields().get("measuredOn").oneDigit()).isFalse();
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).edit("assets/storage.json", storage -> {
+            storage.put("backend", "continued");
+            storage.remove("columns");
+        }).write(directory.resolve("continued"));
+        assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("continued"))))
+                .hasMessageContaining("backend \"mapped\"").returns("/fields/measuredOn/oneDigit", SpecException::pointer).returns(Code.UNSUPPORTED, SpecException::code);
+    }
+
+    /** The save numbers the rows, links them to their record and says who wrote them. An answer in such a column would be replaced. */
+    @ParameterizedTest
+    @ValueSource(strings = {"visit", "chart", "no", "pos", "writer", "changed", "form"})
+    @DisplayName("should refuse a question over a column that every row has for the save")
+    void shouldRefuseAQuestion_overAColumnOfTheRowsThemselves(String column) throws SpecException {
+        var sample = withList().edit("assets/storage.json", storage -> storage.put("backend", "mapped"))
+                .set("storage", "/children", "{'list': {'kind': 'rows', 'owner': 'visit', 'patient': 'chart', 'id': 'no', 'order': 'pos', 'author': 'writer', 'edited': 'changed', 'match': {'form': 'fake'}, 'group': 'medicines'}}");
+        for (var key : Map.of("medicineName", "what", "medicineDose", "dose", "medicineStart", "since", "medicineDaily", "daily").entrySet()) {
+            sample.set("storage", "/fields/" + key.getKey(), "{'child': 'list', 'key': ['" + key.getValue() + "']}");
+        }
+        sample.write(directory.resolve("rows"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("rows")).storage().fields().get("medicineDose").key()).containsExactly("dose");
+
+        sample.set("storage", "/fields/medicineDose/key", "['" + column + "']").write(directory.resolve("own"));
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("own")));
+        assertThat(refusal).hasMessageContaining("\"" + column + "\" has another purpose already").returns("/fields/medicineDose/key", SpecException::pointer).returns(Code.REFERENCE, SpecException::code);
+    }
+
     /** The visit check as a form whose old records hold their medicines as a list in one column. */
     private static SamplePackage withList() {
         var sample = SamplePackage.of("visit-check");
@@ -490,10 +530,17 @@ class PackageRulesUnitTest {
             /children/list/group           | 'gone'                            | REFERENCE   | /children/list | needs the repeating group
             /children/list/column          | 'ID'                              | REFERENCE   | | has another purpose already
             /children/list/column          | 'comments'                        | REFERENCE   | /fields/comments | has another purpose already
+            /children/list/beside          | {'patientName': 'by'}             | REFERENCE   | /fields/patientName | is read beside a list already
+            /children/list/beside          | {'patientName': 'entries'}        | REFERENCE   | /children/list/beside/patientName | holds the list
+            /children/list/beside          | {'comments': 'by'}                | REFERENCE   | /children/list/beside/comments | can be entered by the clinician
+            /children/list/beside          | {'totalScore': 'by'}              | TYPE        | /children/list/beside/totalScore | is not a question with a text
+            /children/list/beside          | {'medicineName': 'by'}            | REFERENCE   | /children/list/beside/medicineName | is in a repeating group
+            /children/list/beside          | {'gone': 'by'}                    | REFERENCE   | /children/list/beside/gone | Unknown question
+            /children/list                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'beside': {'patientName': 'by'}} | SCHEMA | /children/list/beside | needs "at"
             /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
-            /columns                       | {'drugs': {'set': 'create', 'value': 'x'}} | REFERENCE | /columns/drugs | has another purpose already
+            /columns                       | {'other': {'set': 'create', 'value': 'x'}} | UNSUPPORTED | | needs the backend "mapped"
             /retained                      | [{'column': 'drugs'}]             | REFERENCE   | /retained/0/column | has another purpose already
             /fields/medicineDose/key       | ['what']                          | COVERAGE    | /fields/medicineDose | same place as "medicineName"
             /fields/medicineDose/key       | ['what', 'how']                   | SCHEMA      | | does not have the parts
@@ -509,6 +556,22 @@ class PackageRulesUnitTest {
     void shouldRefuse_forListInColumn(String place, String json, Code code, String pointer, String message) {
         withList().set("storage", place, json).write(directory);
         refused("storage", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should read a property around the list with a question that has no field")
+    void shouldTakeQuestion_fromPropertyBesideList() throws SpecException {
+        withList().edit("assets/storage.json", storage -> storage.withObject("/fields").remove("patientName")).set("storage", "/children/list/beside", "{'patientName': 'by'}").write(directory);
+        var storage = SamplePackage.compiler().compile(directory).storage();
+        assertThat(storage.children().get("list").beside()).containsExactly(Map.entry("patientName", "by"));
+        assertThat(storage.fields()).doesNotContainKey("patientName");
+    }
+
+    @Test
+    @DisplayName("should refuse two questions for one property around a list")
+    void shouldRefuseSecondQuestion_forPropertyBesideList() {
+        withList().set("questionnaire", "/item/1/item/3/readOnly", "true").set("storage", "/children/list/beside", "{'patientName': 'by', 'comments': 'by'}").write(directory);
+        refused("storage", "/children/list/beside/comments", "by", Code.COVERAGE, null, "is read by another question already");
     }
 
     @Test

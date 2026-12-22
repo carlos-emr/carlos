@@ -80,55 +80,56 @@ class StockCarlos extends Oscar {
     }
 }
 
-/** Original names of the engine's questions, from the package's own storage map. A question without storage keeps its identifier. */
-function originalNames(storage) {
-    return Object.fromEntries(Object.entries(storage.fields).map(([item, field]) => [item, field.column || field.key.join('.')]));
-}
+const DATE_FORMATS = {'year-first': '%Y/%m/%d', 'month-first': '%m/%d/%Y', 'day-first': '%d/%m/%Y'};
 const isYesNo = control => control.type === 'radio' && control.options.every(o => o.value === 'true' || o.value === 'false');
 
-/** Shows a form of the engine under the names and answer kinds of the original page, so that one plan of inputs serves both. */
+/**
+ * Questions have the names of the original controls. Only where several pages of an original use one name for different answers, or where a name has
+ * characters that a question cannot have, are they called otherwise: the storage of the package still has the first, the second is a pattern.
+ */
+function originalNames({fields}) {
+    const nameOf = (item, {key = []}) => key.filter(part => typeof part === 'string').at(-1) || item.replace(/^value_(\w+)_$/, 'value($1)');
+    return Object.fromEntries(Object.entries(fields).map(([item, field]) => [item, nameOf(item, field)]));
+}
+
+/** Shows a form of the engine with the names and answer kinds of the original page, so that one plan of inputs serves both. */
 class NativeView extends View {
-    constructor(program, page, workflow, patient) { super(program, page, workflow, patient); this.names = program.names(workflow); }
-
-    rename(key) { const [, item, number = ''] = /^(.*?)(#\d+)?$/.exec(key); return (this.names[item] || item) + number; }
-
-    /** The controls as the original would have them, and the way back to the engine's own. */
+    /** The page data say how a date is written. */
     async controls() {
         await this.agent('setOnePage', Boolean(this.opened && this.opened.page));
-        this.own = new Map();
-        return (await super.controls()).map(control => {
-            const key = this.rename(control.key), {options, ...rest} = control;
-            this.own.set(key, control);
-            return isYesNo(control) ? {...rest, key, name: this.rename(control.name), type: 'checkbox', value: 'true'} : {...control, key, name: this.rename(control.name)};
+        this.orders = await this.page.evaluate(() => {
+            const {questions, layout: {controls = {}}} = JSON.parse(document.getElementById('native-form-data').textContent);
+            return Object.fromEntries(Object.entries(questions).filter(([id, q]) => q.type === 'date' || controls[id]?.date).map(([id]) => [id, controls[id]?.date?.order || 'year-first']));
         });
+        return super.controls();
     }
-    async state() {
-        if (!this.own) await this.controls();
-        const state = await super.state();
-        return Object.fromEntries([...this.own].filter(([, c]) => c.key in state).map(([key, c]) => [key, isYesNo(c) ? state[c.key] === 'true' : state[c.key]]));
+    asOriginal(control) {
+        const {options, ...rest} = control, order = this.orders[this.own.get(control.key).name];
+        if (isYesNo(control)) return {...rest, type: 'checkbox', value: 'true'};
+        return {...control, ...order && {dateFormat: DATE_FORMATS[order]}};
     }
-    async fill(values) {
-        if (!this.own) await this.controls();
-        const wanted = {}, back = new Map();
-        for (const [key, value] of Object.entries(values)) {
-            const control = this.own.get(key);
-            if (!control) continue;
-            back.set(control.key, key);
-            wanted[control.key] = isYesNo(control) ? value ? 'true' : null : value;
-        }
-        const refused = await super.fill(wanted);
-        return Object.fromEntries(Object.entries(refused).map(([key, reason]) => [back.get(key), reason]));
-    }
+    shownAs(control, value) { return isYesNo(control) ? value === 'true' : value; }
+    enteredAs(control, value) { return isYesNo(control) ? value ? 'true' : null : value; }
 }
 
 /**
  * The generic engine, written against docs/native-forms/spec/runtime.md. Its page describes itself in #native-form-data
- * and saves by JSON request. The configuration names the folder with the installed packages.
+ * and saves by JSON request. The configuration names the folder with the installed generations as site.forms.
  */
 class NativeEngine extends StockCarlos {
-    constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; }
+    constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; this.sheet = '.nf-sheet'; this.printsHostText = true; }
 
-    names(workflow) { return originalNames(JSON.parse(fs.readFileSync(path.join(this.config.packages, workflow.package, 'assets/storage.json'), 'utf8'))); }
+    /** Folder of the release that new records of a form use, or null if the installed generation has none. */
+    installed(workflow) {
+        const root = path.join(this.site.forms, 'generations', fs.readFileSync(path.join(this.site.forms, 'CURRENT'), 'utf8').trim());
+        const entry = JSON.parse(fs.readFileSync(path.join(root, 'policy.json'), 'utf8')).packages.find(p => p.id === workflow.package && p.state === 'active');
+        return entry ? path.join(root, entry.path) : null;
+    }
+    absent(workflow) { return super.absent(workflow) || (this.installed(workflow) ? null : `the installed generation has no active package ${workflow.package}`); }
+    names(workflow) {
+        const spelled = super.names(workflow), names = originalNames(JSON.parse(fs.readFileSync(path.join(this.installed(workflow), 'assets/storage.json'), 'utf8')));
+        return item => { const name = names[item] || item; return spelled(name) || name; };
+    }
     view(tab, workflow, patient) { return new NativeView(this, tab, workflow, patient); }
 
     address(workflow, patient, {record, page, query}) {
@@ -138,9 +139,9 @@ class NativeEngine extends StockCarlos {
     isSave(request) { return request.method() === 'POST' && /\/form\/nativeSave$/.test(new URL(request.url()).pathname); }
     isReport(request) { return /\/form\/nativeReport$/.test(new URL(request.url()).pathname); }
     /** Only what the clinician changed is sent, so every other column has to be carried from the earlier revision. */
-    postedNames(request, workflow) {
-        const {set = {}, rows = {}} = JSON.parse(request.postData()), names = this.names(workflow);
-        return [...Object.keys(set), ...Object.keys(rows)].map(item => names[item] || item);
+    postedNames(request) {
+        const {set = {}, rows = {}, refresh = []} = JSON.parse(request.postData());
+        return [...Object.keys(set), ...Object.keys(rows), ...refresh];
     }
 }
 

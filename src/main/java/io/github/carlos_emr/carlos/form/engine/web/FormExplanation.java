@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 /**
@@ -67,30 +68,34 @@ public record FormExplanation(int status, String language, String title, String 
      * @param formKey form or source whose saved records can be listed, null when unknown
      */
     static FormExplanation of(Reason reason, Locale locale, String form, String sentence, String formKey, int patient) {
-        if (locale == null) locale = Locale.ENGLISH;
-        ResourceBundle texts = PageTexts.bundle(locale);
+        Locale chosen = known(locale);
+        ResourceBundle texts = PageTexts.bundle(chosen);
         var links = new ArrayList<Link>();
         if (patient > 0) {
             if (formKey != null) links.add(new Link(texts.getString("form.engine.page.history"), FormUrls.address(FormUrls.HISTORY, formKey, null, patient, null)));
             links.add(new Link(texts.getString("form.engine.page.forms"), FormUrls.address(FormUrls.PATIENT_FORMS, null, null, patient, null)));
         }
-        return new FormExplanation(reason.status, locale.toLanguageTag(), texts.getString("form.engine.page." + reason.key + ".title"), form,
+        return new FormExplanation(reason.status, chosen.toLanguageTag(), texts.getString("form.engine.page." + reason.key + ".title"), form,
                 sentence == null ? texts.getString("form.engine.page." + reason.key + ".text") : sentence, patient, links);
     }
 
     /** The old window of a form that the engine now shows. It leads to the same form in the current version. */
     static FormExplanation outdated(Locale locale, String form, String url) {
-        if (locale == null) locale = Locale.ENGLISH;
         FormExplanation page = of(Reason.OUTDATED, locale, form, null, null, 0);
         return new FormExplanation(page.status, page.language, page.title, form, page.text, 0,
-                List.of(new Link(PageTexts.bundle(locale).getString("form.engine.page.reopen"), url)));
+                List.of(new Link(PageTexts.bundle(known(locale)).getString("form.engine.page.reopen"), url)));
     }
 
     /** The old window of a form whose package has a fault, so that neither the old writer nor the engine can save it. */
     static FormExplanation notSaved(Locale locale, HandlerProblem problem) {
-        if (locale == null) locale = Locale.ENGLISH;
-        HandlerProblem known = problem.in(locale, null);
-        return of(Reason.UNAVAILABLE, locale, known.label(), PageTexts.bundle(locale).getString("form.engine.page.notSaved") + ' ' + known.clinical(), null, 0);
+        Locale chosen = known(locale);
+        HandlerProblem translated = problem.in(chosen, null);
+        return of(Reason.UNAVAILABLE, chosen, translated.label(), PageTexts.bundle(chosen).getString("form.engine.page.notSaved") + ' ' + translated.clinical(), null, 0);
+    }
+
+    /** A page that is shown before anybody is signed in can lack a language. It is in English then. */
+    private static Locale known(Locale locale) {
+        return Objects.requireNonNullElse(locale, Locale.ENGLISH);
     }
 
     /** Sends the page. The status is set, not sent as an error, so that the container does not replace the page with its own. */

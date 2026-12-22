@@ -335,7 +335,10 @@ public class SaveService {
             if (base.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
             if (!records.mayWrite(user, opening.demographicNo(), plan, base)) throw refusal(opening, Code.DENIED, "refusal.denied");
         }
-        if (!Objects.equals(records.newest(plan, opening.demographicNo(), base), opening.newest())) throw refusal(opening, Code.STALE, "refusal.stale");
+        // Whoever saves another visit of a form that has many is only asked.
+        if ((base != null || plan.registration().longitudinal()) && !Objects.equals(records.newest(plan, opening.demographicNo(), base), opening.newest())) {
+            throw refusal(opening, Code.STALE, "refusal.stale");
+        }
         return base;
     }
 
@@ -369,7 +372,7 @@ public class SaveService {
         (request.timed() ? issues : questions).addAll(evaluator.unresolved(work));
         if (!issues.isEmpty()) throw refused(opening, issues, false);
         questions.addAll(leftOut(opening, decision));
-        records.newer(user, plan, opening.demographicNo(), base).ifPresent(newer -> questions.add(new Issue(null, NEWER + newer.ref().id(),
+        (base == null ? records.since(user, plan, opening.demographicNo(), opening.newest()) : records.newer(user, plan, opening.demographicNo(), base)).ifPresent(newer -> questions.add(new Issue(null, NEWER + newer.ref().id(),
                 newer.sentence(messages, opening.language(), "rule.newer"), true)));
         if (base == null) {
             plan.storage().columns().forEach((name, column) -> {
@@ -377,6 +380,7 @@ public class SaveService {
                 if (unknown != null) questions.add(new Issue(null, COLUMN + name, messages.engine(opening.language(), "rule.column." + PlanEvaluator.name(unknown), name), true));
             });
         }
+        backend.withheld(plan, columns(plan, base, now)).forEach(name -> questions.add(new Issue(null, COLUMN + name, messages.engine(opening.language(), "rule.column.withheld", name), true)));
         Set<String> confirmed = confirm(opening, questions, request.acceptedChecks());
 
         // From here on something is written. Every refusal undoes it.
@@ -523,7 +527,7 @@ public class SaveService {
             Behaviour.Effect effect = giving.get(step.effect());
             if (effect == null) continue;
             List<Map<String, Object>> rows = write(effect, step, planned, work, call, remarks).rows();
-            var context = new FormContext(work.current().known().giving(rows.isEmpty() ? Map.of() : rows.getFirst()), work.current().answers());
+            var context = new FormContext(work.current().known().with("row", rows.isEmpty() ? Map.of() : rows.getFirst()), work.current().answers());
             effect.assign().forEach((item, value) -> given.put(item, AnswerValues.answer(plan.questions().get(item), value.evaluate(context))));
         }
         return given;

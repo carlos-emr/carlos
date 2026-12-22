@@ -48,6 +48,8 @@ class SourceIndexIntegrationTest {
     private static final Set<String> INDEXED_BEFORE = Set.of("formGrowth0_36", "formVTForm", "formRourke2017", "formRourke2020");
     private static final Set<String> IN_ONTARIO = Set.of("formLabReq07");
     private static final Set<String> IN_BC = Set.of("formBCBirthSumMo", "formBCBirthSumMo2008", "wcb");
+    /** Relations that the inventory of a package adds. An earlier test can have left it in this database. */
+    private static final Set<String> WITH_PACKAGES = Set.of("formInvoice", "formRourke2009");
 
     @Parameter
     String mode;
@@ -87,7 +89,8 @@ class SourceIndexIntegrationTest {
         assertThat(indexes).hasSizeGreaterThan(40).allSatisfy((source, names) -> assertThat(names).as(source).hasSize(1));
         var before = new TreeSet<>(INDEXED_BEFORE);
         before.addAll(ontario ? IN_ONTARIO : IN_BC);
-        assertThat(indexes.entrySet().stream().filter(entry -> !entry.getValue().contains(OURS)).map(Map.Entry::getKey)).as("no second index").containsExactlyInAnyOrderElementsOf(before);
+        var own = indexes.entrySet().stream().filter(entry -> !entry.getValue().contains(OURS)).map(Map.Entry::getKey).filter(source -> before.contains(source) || !WITH_PACKAGES.contains(source));
+        assertThat(own).as("no second index").containsExactlyInAnyOrderElementsOf(before);
     }
 
     /** An export of the clinic asks each of these tables once for every patient. */

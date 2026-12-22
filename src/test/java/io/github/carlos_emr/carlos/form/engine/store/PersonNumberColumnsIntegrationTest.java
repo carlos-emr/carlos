@@ -40,7 +40,7 @@ class PersonNumberColumnsIntegrationTest {
     private static final String MIGRATION = "V1.0.59.108__widen_person_numbers_of_forms.sql";
     /** The column of the chart, and the columns of the forms that it is copied into. */
     private static final Map<String, List<String>> COPIES = Map.of(
-            "demographic.hin", List.of("formLabReq.healthNumber", "formLabReq07.healthNumber", "formLabReq10.healthNumber", "formInvoice.c_phn", "formConsult.p_healthcard"),
+            "demographic.hin", List.of("formLabReq.healthNumber", "formLabReq07.healthNumber", "formLabReq10.healthNumber", "formConsult.p_healthcard"),
             "demographic.ver", List.of("formLabReq.version"),
             "demographic.hc_type", List.of("formLabReq10.hcType"),
             "demographic.chart_no", List.of("formLabReq07.patientChartNo", "formLabReq10.patientChartNo"),
@@ -79,20 +79,22 @@ class PersonNumberColumnsIntegrationTest {
             return copy.getValue().stream().filter(column -> length(column) > 0 && length(column) < needed);
         });
         assertThat(tooShort).isEmpty();
-        assertThat(length("formInvoice.c_phn")).as("in both provinces").isPositive();
+        assertThat(length("formConsult.p_healthcard")).as("in both provinces").isPositive();
+        // The released import of OSCAR 19 data copies this table only between columns of the same type.
+        assertThat(length("formInvoice.c_phn")).isEqualTo(20);
     }
 
     @Test
     void shouldChangeOnlyTheLength_ofShorterColumns() throws Exception {
         // The migration itself for tables of this test; the other tables of its list have the length already.
-        String migration = StoreDatabase.migration(MIGRATION).replace("'formLabReq'", "'formFakeLab'").replace("'formInvoice'", "'formFakeInvoice'").replace("'formCounseling'", "'formFakeGone'")
+        String migration = StoreDatabase.migration(MIGRATION).replace("'formLabReq'", "'formFakeLab'").replace("'formLabReq07'", "'formFakeRequest'").replace("'formCounseling'", "'formFakeGone'")
                 .replace("'formConsult'", "'formFakeConsult'");
-        assertThat(migration).contains("'formFakeLab' AS relation, 'healthNumber' AS number, 20 AS characters", "'formFakeLab', 'version', 3", "'formFakeInvoice', 'c_phn', 40", "'formFakeConsult', 'cl_phone', 50")
-                .doesNotContain("'wcb'");
+        assertThat(migration).contains("'formFakeLab' AS relation, 'healthNumber' AS number, 20 AS characters", "'formFakeLab', 'version', 3", "'formFakeRequest', 'healthNumber', 40", "'formFakeConsult', 'cl_phone', 50")
+                .doesNotContain("'wcb'", "'formInvoice'");
         database.table("CREATE TABLE formFakeLab (ID int AUTO_INCREMENT PRIMARY KEY, demographic_no int NOT NULL, day date NOT NULL DEFAULT '0000-00-00', healthNumber varchar(10) DEFAULT NULL, "
                 + "version char(2) CHARACTER SET utf8mb3 DEFAULT NULL, practitionerNo varchar(14) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT 'it''s' COMMENT 'FAKE ''note''', other varchar(3) DEFAULT 'a') "
                 + "ENGINE=MyISAM DEFAULT CHARSET=utf8mb4");
-        database.table("CREATE TABLE formFakeInvoice (ID int AUTO_INCREMENT PRIMARY KEY, c_phn varchar(60) DEFAULT NULL)");
+        database.table("CREATE TABLE formFakeRequest (ID int AUTO_INCREMENT PRIMARY KEY, healthNumber varchar(60) DEFAULT NULL)");
         database.table("CREATE TABLE formFakeConsult (ID int AUTO_INCREMENT PRIMARY KEY, p_healthcard text, cl_phone varchar(40) NOT NULL)");
         database.sql("SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR INSERT INTO formFakeLab (demographic_no, day, healthNumber, version, practitionerNo) VALUES (?, '2020-02-31', '1234567890', 'AB', 'é-1'), "
                 + "(?, '0000-00-00', NULL, NULL, '')", PATIENT, PATIENT);
@@ -105,7 +107,7 @@ class PersonNumberColumnsIntegrationTest {
             database.migrate(migration);
 
             assertThat(types("formFakeLab")).containsExactly("int(11)", "int(11)", "date", "varchar(20)", "char(3)", "varchar(40)", "varchar(3)");
-            assertThat(types("formFakeInvoice")).containsExactly("int(11)", "varchar(60)");
+            assertThat(types("formFakeRequest")).containsExactly("int(11)", "varchar(60)");
             assertThat(types("formFakeConsult")).containsExactly("int(11)", "text", "varchar(50)");
             assertThat(columns("formFakeLab", kept)).isEqualTo(before);
             assertThat(database.bytes("formFakeLab", "1 = 1")).isEqualTo(rows);

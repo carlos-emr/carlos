@@ -204,8 +204,8 @@ class ComposedPackageUnitTest {
         var content = SamplePackage.of("shape-map").set("storage", "/columns", "{'copy': " + name + ", 'word': {'set': 'create', 'value': 'W'}, 'mark': {'set': 'create', 'value': true},"
                 + " 'none': {'set': 'create', 'value': false}, 'size': {'set': 'revision', 'value': 2.5}}").set("storage", "/retained", "[]");
         assertThat(compile(content).storage().retained()).extracting(Storage.Retained::column, Storage.Retained::label, Storage.Retained::group, Storage.Retained::defaultValue)
-                .containsExactly(tuple("copy", null, KeptGroup.DETAILS, null), tuple("word", null, KeptGroup.DETAILS, "W"), tuple("mark", null, KeptGroup.DETAILS, "1"),
-                        tuple("none", null, KeptGroup.DETAILS, "0"), tuple("size", null, KeptGroup.DETAILS, "2.5"));
+                .containsExactly(tuple("copy", null, KeptGroup.DETAILS, null), tuple("word", null, KeptGroup.DETAILS, "W"), tuple("mark", null, KeptGroup.DETAILS, "true"),
+                        tuple("none", null, KeptGroup.DETAILS, "false"), tuple("size", null, KeptGroup.DETAILS, "2.5"));
 
         var named = compile(content.set("storage", "/retained", "[{'column': 'copy', 'label': 'Name in the chart', 'group': 'details'}, {'column': 'word', 'default': 'S'}]")).storage().retained();
         assertThat(named.subList(5, 7)).extracting(Storage.Retained::column, column -> column.label() == null ? null : column.label().literal(), Storage.Retained::group, Storage.Retained::defaultValue)
@@ -557,12 +557,21 @@ class ComposedPackageUnitTest {
     }
 
     @Test
-    @DisplayName("should tell the browser which operations write")
+    @DisplayName("should tell the browser only the constants with which every new record begins")
+    void shouldTellBrowser_whatEveryNewRecordBeginsWith() throws SpecException {
+        var plan = compile(SamplePackage.of("visit-check").set("behaviour", "/prefill", "[{'item': 'visitDate', 'value': {'fact': 'today'}}, {'item': 'tobaccoNever', 'value': true},"
+                + " {'item': 'changeNote', 'value': 'FAKE', 'when': {'answered': {'fact': 'patient.birthDate'}}}, {'item': 'comments', 'value': 'FAKE', 'record': 'offered'}]"));
+        assertThat(plan.behaviour().browser().get("prefill")).isEqualTo(SamplePackage.parse("[{'item': 'tobaccoNever', 'value': true}]"));
+        assertThat(compile(SamplePackage.of("visit-check")).behaviour().browser().has("prefill")).isFalse();
+    }
+
+    @Test
+    @DisplayName("should tell the browser which operations write, and what the package says when one gives nothing")
     void shouldTellBrowser_whichOperationsWrite() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",
                 "{'operation': 'measurement.append@1', 'load': 'demand', 'unavailable': 'The length was not saved.', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
         assertThat(plan.behaviour().browser().get("operations")).isEqualTo(SamplePackage.parse(
-                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
+                "{'earlierLengths': {'load': 'open', 'unavailable': 'Earlier lengths cannot be shown.', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
     }
 
     /** Otherwise a changed request could name another entry of the chart than the one that the server has read. */
@@ -586,6 +595,65 @@ class ComposedPackageUnitTest {
         String condition = "{'not': {'record': 'isNew'}}";
         var operations = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/when", condition)).behaviour().browser().get("operations");
         assertThat(operations.at("/earlierLengths/when")).isEqualTo(SamplePackage.parse(condition));
+    }
+
+    /** Two answers that nobody can type and that a command takes from one row of a list. */
+    private static SamplePackage withChosenColleague() {
+        return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'colleagues': {'operation': 'directory.provider@1', 'load': 'open', 'input': {}}}")
+                .set("manifest.json", "/requires/operations", "['directory.provider@1']")
+                .set("behaviour", "/dependencies", "[{'items': ['changeNote'], 'when': {'item': 'medicineChanged'}, 'effect': 'require', 'on': ['save'], 'message': {'text': 'changeNoteNeeded'}}]")
+                .set("layout", "/controls/changeNote", "{'control': 'hidden'}").set("layout", "/controls/comments", "{'control': 'hidden'}")
+                .set("behaviour", "/commands/pick", """
+                        {'steps': [{'do': 'choose', 'as': 'who', 'title': 'FAKE', 'from': {'where': [{'result': 'colleagues'}, {'answered': {'var': 'row', 'field': 'number'}}]},
+                                    'label': {'var': 'row', 'field': 'formattedName'}},
+                          {'do': 'assign', 'assign': [{'item': 'changeNote', 'value': {'upper': {'var': 'who', 'field': 'formattedName'}}},
+                                                      {'item': 'comments', 'value': {'var': 'who', 'field': 'number'}}, {'item': 'visitDate', 'value': {'fact': 'today'}}]}]}""")
+                .set("behaviour", "/events", "[{'on': 'change', 'items': ['nextVisitWeeks'], 'command': 'pick'}]");
+    }
+
+    @Test
+    @DisplayName("should tell the server which answers a command takes together from one row")
+    void shouldKeepLookup_ofAnswersNobodyTypes() throws SpecException {
+        var lookups = compile(withChosenColleague()).behaviour().lookups();
+        assertThat(lookups).singleElement().satisfies(lookup -> {
+            assertThat(lookup.operation()).isEqualTo("colleagues");
+            assertThat(lookup.variable()).isEqualTo("who");
+            assertThat(lookup.values()).containsOnlyKeys("changeNote", "comments");
+        });
+        assertThat(compile(SamplePackage.of("visit-check")).behaviour().lookups()).isEmpty();
+    }
+
+    /** The server refuses what is not here, so an answer that can also come from somewhere else must not be here. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /operations/colleagues/when                | {'not': {'record': 'isNew'}}
+            /operations/colleagues/input/query         | {'item': 'patientName'}
+            /commands/pick/steps/0/when                | {'answered': {'item': 'patientName'}}
+            /commands/pick/steps/1/confirmReplace      | 'Replace?'
+            /commands/pick/steps/1/assign/0/when       | {'answered': {'item': 'patientName'}}
+            /commands/pick/steps/1/assign/0/ifEmpty    | true
+            /commands/pick/steps/1/assign/0/value      | {'item': 'patientName'}
+            /commands/pick/steps/-                     | {'do': 'clear', 'items': ['comments']}
+            /commands/pick/steps/-                     | {'do': 'assign', 'assign': [{'item': 'comments', 'value': 'FAKE'}]}
+            /copies                                    | [{'from': 'patientName', 'to': 'comments'}]
+            /dependencies                              | [{'items': ['comments'], 'when': {'answered': {'item': 'patientName'}}, 'effect': 'enable', 'otherwise': 'clear'}]
+            """)
+    @DisplayName("should leave out a step whose answers can also be other ones")
+    void shouldLeaveLookupOut_whenAnotherValueIsPossible(String place, String json) throws SpecException {
+        assertThat(compile(withChosenColleague().set("behaviour", place, json)).behaviour().lookups()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should leave out a step that shares an answer with one that is left out")
+    void shouldLeaveLookupOut_afterAnotherOne() throws SpecException {
+        String step = "{'steps': [{'do': 'choose', 'as': 'one', 'title': 'FAKE', 'from': {'result': 'colleagues'}, 'label': {'var': 'row', 'field': 'formattedName'}},"
+                + " {'do': 'assign', 'assign': [%s]}]}";
+        String name = "{'item': 'changeNote', 'value': {'var': 'one', 'field': 'formattedName'}}";
+        var content = withChosenColleague().set("behaviour", "/commands/name", step.formatted(name + ", {'item': 'comments', 'value': {'var': 'one', 'field': 'number'}}"))
+                .set("behaviour", "/events/-", "{'on': 'change', 'items': ['nextVisitWeeks'], 'command': 'name'}");
+        assertThat(compile(content).behaviour().lookups()).hasSize(2);
+        assertThat(compile(content.set("behaviour", "/commands/name", step.formatted(name))).behaviour().lookups()).as("the name of one colleague beside the number of another").isEmpty();
+        assertThat(compile(content.set("behaviour", "/commands/pick/steps/-", "{'do': 'clear', 'items': ['comments']}")).behaviour().lookups()).isEmpty();
     }
 
     /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */

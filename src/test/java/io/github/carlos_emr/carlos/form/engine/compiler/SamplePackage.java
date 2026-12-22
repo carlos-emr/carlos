@@ -129,6 +129,11 @@ public final class SamplePackage {
         return edit(companion.equals("questionnaire") || !companion.contains(".") ? "assets/" + companion + ".json" : companion, change);
     }
 
+    /** The same form over a source that is only read, so there is no column for the save to set. */
+    public SamplePackage continued() {
+        return edit("assets/storage.json", storage -> storage.put("backend", "continued").remove("columns"));
+    }
+
     /** Changes the page layout inside the Questionnaire. */
     public SamplePackage layout(Consumer<ObjectNode> change) {
         return attachment(QUESTIONNAIRE, root -> change.accept((ObjectNode) root.get("layout")));

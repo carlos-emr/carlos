@@ -96,10 +96,29 @@ class AnswerColumnUnitTest {
         assertThat(strict.read("No")).isEqualTo(Answer.NO);
         assertThat(strict.read("")).isEqualTo(Answer.BLANK);
         assertThat(strict.write(Answer.NO)).isEqualTo(Cell.of("No"));
-        assertThat(strict.write(Answer.NULL)).isEqualTo(Cell.of("No"));
+        assertThat(strict.write(Answer.NULL)).isEqualTo(Cell.NULL);
         assertThat(loose.read("YES")).isEqualTo(Answer.YES);
         assertThat(loose.read("")).isEqualTo(Answer.NO);
         assertThat(loose.write(Answer.NO)).isEqualTo(Cell.of(""));
+    }
+
+    /** No is an answer. A column that needs one gets it only from a package that says so. */
+    @Test
+    void shouldStoreNothing_forYesOrNoThatNobodyAnswered() throws Exception {
+        var flag = number("tinyint", false, 3, 0, true);
+        for (var column : List.of(mark(LATIN, false, "N", null, null), mark(LATIN, false, null, null, null), bind(Type.BOOLEAN, null, flag, null, null))) {
+            assertThat(List.of(column.unset(), column.write(Answer.NULL), column.write(Answer.BLANK), column.cell(null, true))).containsOnly(Cell.NULL);
+            assertThat(column.makes(null, Answer.NO, true)).isFalse();
+        }
+        assertThat(mark(LATIN, false, "N", null, null).write(Answer.NO)).isEqualTo(Cell.of("N"));
+        assertThat(bind(Type.BOOLEAN, null, flag, null, null).write(Answer.NO)).isEqualTo(Cell.of("0"));
+
+        String[][] incomplete = {{null, null}, {"zero", null}, {null, "zero"}};
+        for (String[] rules : incomplete) {
+            assertThatThrownBy(() -> mark(REQUIRED, false, "N", rules[0], rules[1])).isInstanceOf(StorageMismatch.class).hasMessageContaining("the package has to state unset and cleared for q");
+            assertThatThrownBy(() -> bind(Type.BOOLEAN, null, number("tinyint", false, 3, 0, false), rules[0], rules[1])).isInstanceOf(StorageMismatch.class).hasMessageContaining("unset and cleared");
+        }
+        assertThat(mark(REQUIRED, false, "N", "zero", "zero").unset()).isEqualTo(Cell.of("N"));
     }
 
     /**
@@ -191,6 +210,16 @@ class AnswerColumnUnitTest {
         assertThat(fault(limited, "abcde")).isNull();
         assertThat(fault(limited, "abcdef")).isEqualTo(Reason.TOO_LONG);
         assertThat(fault(limited, "\u4E2D\u4E2D\u4E2D")).isEqualTo(Reason.TOO_LONG);
+        // The smaller limit counts, and the characters come first, because a clinician can count them.
+        assertThat(size(wide, "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00a")).isEqualTo(new StoreRefusal.Size(4, 3, false));
+        assertThat(size(three, "\u4E2D".repeat(85) + "a")).isEqualTo(new StoreRefusal.Size(256, 255, true));
+        assertThat(size(limited, "abcdef")).isEqualTo(new StoreRefusal.Size(6, 5, false));
+        assertThat(size(limited, "\u4E2D\u4E2D\u4E2D")).isEqualTo(new StoreRefusal.Size(9, 8, true));
+        assertThat(size(wide, "\uD83D")).isNull();
+    }
+
+    private static StoreRefusal.Size size(AnswerColumn column, String text) {
+        return catchThrowableOfType(Unfit.class, () -> column.write(Answer.of(text))).size;
     }
 
     @Test
@@ -293,6 +322,50 @@ class AnswerColumnUnitTest {
         assertThat(typed.read("31/02/2020")).isEqualTo(kept("31/02/2020"));
     }
 
+    @ParameterizedTest
+    @CsvSource({"dd/MM/yyyy,1/6/2026,2026-06-01", "dd/MM/yyyy,01/6/2026,2026-06-01", "dd/MM/yyyy,1/06/2026,2026-06-01", "MM/dd/yyyy,6/1/2026,2026-06-01", "yyyy-MM-dd,2026-6-1,2026-06-01",
+            "dd/MM/yyyy,31/2/2026,", "dd/MM/yyyy,1/6/26,", "dd/MM/yyyy,1/6/6,", "dd/MM/yyyy,6/15/2026,", "dd/MM/yyyy,0/6/2026,", "dd/MM/yyyy,1-6-2026,", "dd/MM/yyyy,001/6/2026,", "dd/MM/yyyy,'1/6/2026 ',",
+            "dd/MM/yyyy,+1/6/2026,", "dd/MM/yyyy,2026/6/1,", "dd/MM/yyyy,1/6/2026?,"})
+    void shouldReadOneDigit_onlyWhereThePackageSaysSo(String format, String stored, String day) throws Exception {
+        var question = FakePlans.question("q", Type.DATE);
+        var loose = AnswerColumn.bind(question, oneDigit(format, true), LATIN, false, 0, 0);
+        var strict = AnswerColumn.bind(question, oneDigit(format, false), LATIN, false, 0, 0);
+
+        assertThat(strict.read(stored)).isEqualTo(kept(stored));
+        assertThat(strict.oneDigitText(stored)).isNull();
+        assertThat(loose.read(stored)).isEqualTo(day == null ? kept(stored) : Answer.of(day));
+        assertThat(loose.oneDigitText(stored)).isEqualTo(day == null ? null : stored);
+    }
+
+    @Test
+    void shouldWriteTwoDigits_whereOneIsRead() throws Exception {
+        var column = AnswerColumn.bind(FakePlans.question("q", Type.DATE), oneDigit("dd/MM/yyyy", true), LATIN, false, 0, 0);
+
+        assertThat(column.write(Answer.of("2026-06-01"))).isEqualTo(Cell.of("01/06/2026"));
+        assertThat(column.read("15/06/2026")).isEqualTo(Answer.of("2026-06-15"));
+        assertThat(column.oneDigitText("15/06/2026")).isNull();
+        assertThat(column.oneDigitText(null)).isNull();
+        assertThat(column.read("")).isEqualTo(Answer.BLANK);
+    }
+
+    private static Storage.Field oneDigit(String format, boolean isRead) {
+        return new Storage.Field("q", "c", null, List.of(), Codec.DATE_TEXT, null, null, null, null, format, false, Set.of(), false, Set.of(), isRead);
+    }
+
+    /** The save writes this time itself. The page has only a date for it. */
+    @Test
+    void shouldShowTheDay_ofAMomentThatTheSaveWrites() throws StorageMismatch {
+        var moment = bind(Type.DATE, null, number("datetime", false, 0, -1, true), null, null).withDayOnly();
+
+        assertThat(moment.read("2020-01-02 03:04:05")).isEqualTo(Answer.of("2020-01-02"));
+        assertThat(moment.read("2020-01-02 03:04:05.000100")).isEqualTo(Answer.of("2020-01-02"));
+        assertThat(moment.read("2020-01-02 00:00:00")).isEqualTo(Answer.of("2020-01-02"));
+        assertThat(moment.read("0000-00-00 00:00:00")).isEqualTo(kept("0000-00-00 00:00:00"));
+        assertThat(moment.read("2020-01-00 03:04:05")).isEqualTo(kept("2020-01-00 03:04:05"));
+        var text = bind(Type.STRING, null, number("datetime", false, 0, -1, true), null, null).withDayOnly();
+        assertThat(text.read("2020-01-02 03:04:05")).isEqualTo(Answer.of("2020-01-02 03:04:05"));
+    }
+
     private static final Column REQUIRED = text("varchar", "utf8mb4", 255, 1020, false);
 
     private static AnswerColumn mark(Column column, boolean child, String no, String cleared, String unset) throws StorageMismatch {
@@ -334,8 +407,8 @@ class AnswerColumnUnitTest {
     void shouldReadOtherWordsAsChosen_onlyWhereThePackageNamesThem() throws Exception {
         var words = new java.util.LinkedHashSet<>(List.of("on", "true", "1"));
         var question = FakePlans.question("q", Type.BOOLEAN);
-        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, true, Set.of(), false, words), LATIN, false, 0, 0);
-        var strict = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, false, Set.of(), false, words), LATIN, false, 0, 0);
+        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, true, Set.of(), false, words, false), LATIN, false, 0, 0);
+        var strict = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, false, Set.of(), false, words, false), LATIN, false, 0, 0);
 
         for (String word : List.of("X", "on", "true", "1")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsOnly(Answer.YES);
         for (String word : List.of("x", "ON", "True")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsExactly(Answer.YES, kept(word));
@@ -374,7 +447,9 @@ class AnswerColumnUnitTest {
         assertThat(bind(Type.STRING, Codec.TEXT, LATIN, "null", "blank").write(Answer.NULL)).isEqualTo(Cell.NULL);
         assertThat(bind(Type.STRING, Codec.TEXT, LATIN, "null", "blank").unset()).isEqualTo(Cell.of(""));
         assertThat(bind(Type.STRING, Codec.TEXT, LATIN, null, null).unset()).isEqualTo(Cell.NULL);
-        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, false), null, null).write(Answer.NULL)).isEqualTo(Cell.of("0"));
+        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, false), "zero", "zero").write(Answer.NULL)).isEqualTo(Cell.of("0"));
+        // Nobody has said No, so without a rule nothing may say it for him.
+        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, true), null, null).write(Answer.NULL)).isEqualTo(Cell.NULL);
         assertThat(bind(Type.DECIMAL, Codec.DECIMAL, number("decimal", false, 5, 2, true), null, null).write(Answer.BLANK)).isEqualTo(Cell.NULL);
         assertThat(child(LATIN, 0, 0).write(Answer.NULL)).isEqualTo(Cell.ABSENT);
         assertThat(child(LATIN, 0, 0).unset()).isEqualTo(Cell.ABSENT);

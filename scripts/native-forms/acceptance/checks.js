@@ -31,10 +31,20 @@ const TEMPORAL = /^(date|datetime|timestamp)\b/;
 const REVISION_COLUMNS = /^(id|formedited|field_edited)$/i;
 
 const lines = text => text.replace(/\r\n?/g, '\n');
+/** Two texts, or a text and nothing, that differ only in the white space at their ends. */
+const onlySpaces = (a, b) => [a, b].every(v => typeof v === 'string' || v == null) && (a ?? '') !== (b ?? '') && lines(a ?? '').trim() === lines(b ?? '').trim();
+const blanks = text => lines(text).length - lines(text).trim().length;
+/** White space before a text that fills its column pushes as many letters off its end. */
+const pushedOff = (a, b) => typeof a === 'string' && typeof b === 'string' && [[a, b], [b, a]].some(([x, y]) => {
+    const lost = lines(y).trim().length - lines(x).trim().length;
+    return lost > 0 && lost <= blanks(x) && lines(y).trim().startsWith(lines(x).trim());
+});
+/** The kind of a difference that comes from white space at the ends of a text, or undefined. */
+const spacesKind = (a, b) => onlySpaces(a, b) ? 'spaces' : pushedOff(a, b) ? 'pushed-off' : undefined;
 
 /** yyyy-mm-dd of a typed or stored date, or null without a year of four digits. With the year last, the format says which part is the month. */
 function isoDate(text, format) {
-    const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,4})(?:[ T][\d:.]+)?$/.exec((text || '').trim());
+    const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,4})(?:[ T][\d:.]+)?$/.exec(typeof text === 'string' ? text.trim() : '');
     if (!parts) return null;
     const [, a, b, c] = parts;
     if ((a.length === 4) === (c.length === 4)) return null;
@@ -60,22 +70,25 @@ function difference(control, shown, type, stored) {
     return want.startsWith(got) ? 'truncated' : 'changed';
 }
 
+/** Names under which a form may keep an answer of its page 1, 2...: by the page, on page 0 for what all pages share, or without a page. */
+const placesOf = (name, page) => [...page ? [`${page}/${name}`, `0/${name}`] : [], name];
+
 /** Where the answers of a control name are kept: a column of the form's row or a row of its child relations. */
-function storedValue(control, record) {
+function storedValue(control, record, page) {
     const name = record.aliases && record.aliases[control] || control;
     if (name in record.columns) return {type: record.columns[name], value: record.row[name]};
-    for (const child of record.children || []) {
-        if (name in child.values) return {type: child.type, value: child.values[name]};
+    for (const place of placesOf(name, page)) {
+        for (const child of record.children || []) if (place in child.values) return {type: child.type, value: child.values[place]};
     }
     return record.children && record.children.length ? {type: record.children[0].type, value: null, child: true} : null;
 }
 
 /** Every answer on the screen at the moment of saving is in the saved record, under its own name, and nothing else is. */
-function checkStored(controls, shown, record) {
+function checkStored(controls, shown, record, page) {
     const findings = [], first = new Map();
     for (const control of controls) {
         if (control.type === 'hidden' || !(control.key in shown) || control.disabled) continue;
-        const value = shown[control.key], place = storedValue(control.name, record);
+        const value = shown[control.key], place = storedValue(control.name, record, page);
         if (first.has(control.name)) {
             if (first.get(control.name) !== value) findings.push({check: 'stored', control: control.key, kind: 'shadowed', expected: value, actual: first.get(control.name)});
             continue;
@@ -86,7 +99,7 @@ function checkStored(controls, shown, record) {
             continue;
         }
         const kind = difference(control, value, place.type, place.value);
-        if (kind) findings.push({check: 'stored', control: control.key, kind, expected: value, actual: place.value});
+        if (kind) findings.push({check: 'stored', control: control.key, kind, ...kind === 'truncated' && {box: control.type}, expected: value, actual: place.value});
     }
     // A tick that is missing in its own column and present in another one is the same mistake seen twice.
     const lost = findings.filter(f => f.kind === 'lost' && f.expected === true), appeared = findings.filter(f => f.kind === 'appeared' && f.expected === false);
@@ -103,10 +116,10 @@ function checkShown(check, controls, before, after) {
         if (control.type === 'hidden' || !(control.key in before)) continue;
         const want = before[control.key], got = after[control.key];
         if (want === got || typeof want === 'string' && typeof got === 'string' && lines(want) === lines(got)) continue;
-        const finding = {check, control: control.key, expected: want, actual: got === undefined ? null : got};
+        const finding = {check, control: control.key, ...typeof want === 'string' && {box: control.type}, expected: want, actual: got === undefined ? null : got};
         if (got === undefined) findings.push({...finding, kind: 'control-missing'});
         else if (isoDate(want, control.dateFormat) && isoDate(want, control.dateFormat) === isoDate(got, control.dateFormat)) notes.push({...finding, kind: 'date-format'});
-        else findings.push({...finding, kind: want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed'});
+        else findings.push({...finding, kind: spacesKind(want, got) || (want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed')});
     }
     return {findings, notes};
 }
@@ -119,9 +132,40 @@ function checkSame(check, older, newer, only = () => true) {
     for (const column of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (REVISION_COLUMNS.test(column) || !only(column)) continue;
         const want = column in a ? a[column] : undefined, got = column in b ? b[column] : undefined;
-        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : 'changed', expected: want ?? null, actual: got ?? null});
+        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : spacesKind(want, got) || (want && got && want.startsWith(got) ? 'truncated' : 'changed'), expected: want ?? null, actual: got ?? null});
     }
     return findings;
+}
+
+/** Answers that a save gave to questions which nobody was asked. Nothing and an empty text, or no tick and 0, are the same. */
+function checkUntouched(older, newer, touched) {
+    const before = flat(older), after = flat(newer), findings = [];
+    for (const [column, got] of Object.entries(after)) {
+        const type = newer.columns[column] || newer.children?.find(c => column.startsWith(c.table + '.'))?.type || '', want = before[column] ?? null;
+        if (REVISION_COLUMNS.test(column) || touched(column)) continue;
+        const none = value => value === null || value === '' || /^tinyint\(1\)/.test(type) && OFF.has(String(value));
+        if (want === got || none(want) && none(got)) continue;
+        findings.push({check: 'untouched', column, kind: !none(want) ? 'changed' : Number(got) === 0 ? 'blank-became-zero' : 'appeared', expected: want, actual: got});
+    }
+    return findings;
+}
+
+/**
+ * Whether a program stored (check row) or showed again (check reopened) exactly the answer that stood on its screen at Save.
+ * On a page that nobody opened before the save, the stored value takes the place of the screen. apart: kinds of findings that do not count.
+ */
+function heldAsTyped({pages = {}, findings = [], record}, check, name, apart = []) {
+    const control = name.replace(/^[^.]*\.(?:\d+\/)?/, ''), own = check === 'row' ? 'stored' : check, all = Object.values(pages);
+    if (findings.some(f => f.check === own && (f.control || f.column) === control && !apart.includes(f.kind))) return false;
+    if (all.some(p => p.shown && control in p.shown)) return true;
+    const again = all.find(p => p.reopened && control in p.reopened), stored = record?.row?.[control];
+    return check === 'reopened' && !!again && typeof stored === 'string' && (again.reopened[control] === stored || isoDate(stored) !== null && isoDate(again.reopened[control]) === isoDate(stored));
+}
+
+/** Whether this case itself gave the answer, under the name of the control or of its column. A page can undo an answer, for example an empty radio group. */
+function isAnswered({pages = {}}, name) {
+    const control = name.replace(/^[^.]*\.(?:\d+\/)?/, '');
+    return Object.values(pages).some(p => p.inputs && control in p.inputs && !(p.notApplied && control in p.notApplied));
 }
 
 /** Same answers for the same inputs in two programs. Names that only one program has are findings of their own. */
@@ -132,7 +176,13 @@ function checkPrograms(a, b) {
             if (ignore(name)) continue;
             const x = left?.[name], y = right?.[name];
             if (x === undefined || y === undefined) findings.push({check, control: name, kind: x === undefined ? 'only-second' : 'only-first', expected: x ?? null, actual: y ?? null});
-            else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) findings.push({check, control: name, kind: 'different', expected: x, actual: y});
+            else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) {
+                const texts = typeof x === 'string' && typeof y === 'string' && x && y, [p, q] = texts ? [x, y].map(v => lines(v).trim()) : [];
+                const kind = isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : spacesKind(x, y) || (texts && p.startsWith(q) ? 'shorter' : texts && q.startsWith(p) ? 'longer' : 'different');
+                findings.push({check, control: name, kind, expected: x, actual: y});
+                // A text can be shorter and have other white space around it. These are two differences.
+                if (/^(shorter|longer)$/.test(kind) && !x.startsWith(y) && !y.startsWith(x)) findings.push({check, control: name, kind: 'spaces', expected: x, actual: y});
+            }
         }
     };
     compare('shown-at-save', a.shown, b.shown);
@@ -141,4 +191,13 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkPrograms};
+/** Text answers that the paper lacks or shows only in part. The words of an answer may stand in several lines, and a date may be written in another order. */
+function checkPaper(shown, words) {
+    const plain = text => text.replace(/\s+/g, ''), paper = plain(words.join(' ')), known = new Set(words);
+    const asDate = text => { const [, a, b, c] = /^(\d{4}|\d{1,2})[-/](\d{1,2})[-/](\d{4}|\d{1,2})$/.exec(text) || []; return a ? [[a, b, c], [c, b, a], [b, c, a], [b, a, c]].flatMap(parts => [parts.join('/'), parts.join('-')]) : []; };
+    const isWhole = text => paper.includes(plain(text)) || text.split(/\s+/).filter(Boolean).every(word => known.has(word)) || asDate(text).some(date => known.has(date));
+    return Object.entries(shown).filter(([, text]) => typeof text === 'string' && text.trim() && !isWhole(text)).map(([control, text]) => ({check: 'print', control, kind: 'not-on-paper', expected: text,
+        actual: text.split(/\s+/).filter(word => known.has(word)).join(' ') || null}));
+}
+
+module.exports = {checkPaper, placesOf, spacesKind, heldAsTyped, isAnswered, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};

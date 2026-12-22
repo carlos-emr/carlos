@@ -112,6 +112,8 @@ export class FormView {
     #issues = new Map();
     #errors = new Map();
     #counters = new Map();
+    /** Pictures that the form needs and that could not be loaded. */
+    #missing = new Map();
     #growing = new Set();
     #toGrow = new Set();
     #aligned = new Map();
@@ -127,6 +129,7 @@ export class FormView {
     isPrinting = false;
     #isPressing = false;
     #waiting = new Set();
+    #placedRemarks = new WeakSet();
     /** Selectors of what the package leaves out on paper. */
     #paperless = [];
     /** Selectors of the print styles that show something on paper. */
@@ -290,12 +293,41 @@ export class FormView {
 
     #afterwards() {
         // Measuring all growing fields after each key press would make a large page slow.
+        this.#placeRemarks();
         this.#grow([...this.#growing].filter(area => this.#isMoved || this.#isResized || this.#toGrow.has(area)));
         this.#toGrow.clear();
         this.#isResized = false;
         this.#align();
         this.#placeErrors();
         if (this.#isMoved) this.#listHidden();
+    }
+
+    /**
+     * The words about an answer stand below its line, where they take no width from a field: neither between a number and its unit, nor
+     * in a container that shares its width among its boxes.
+     */
+    #placeRemarks() {
+        const fresh = [...this.sheet.querySelectorAll('.nf-remark')].filter(remark => !this.#placedRemarks.has(remark));
+        const displayOf = element => getComputedStyle(element).display;
+        // What is not shown, or lies elsewhere, does not end the line.
+        const isOnLine = node => node.nodeType !== Node.ELEMENT_NODE || node.classList.contains('nf-remark') || /^inline|^contents|^none/.test(displayOf(node))
+            || /absolute|fixed/.test(getComputedStyle(node).position);
+        const ends = fresh.map(remark => {
+            let end = remark.previousSibling;
+            for (let around = remark.parentElement; around !== this.sheet && /^inline|^contents|flex|grid/.test(displayOf(around)); around = around.parentElement) end = around;
+            for (let next = end.nextSibling; next; next = next.nextSibling) {
+                const isLast = next.localName === 'br';
+                if (!isLast && !isOnLine(next)) break;
+                if (!fresh.includes(next)) end = next;
+                if (isLast) break;
+            }
+            return end;
+        });
+        // The last one first, so that they stand in the order of their questions.
+        for (const [index, remark] of [...fresh.entries()].reverse()) {
+            this.#placedRemarks.add(remark);
+            if (ends[index].nextSibling !== remark) ends[index].after(remark);
+        }
     }
 
     /** On a designed page a message lies on top of the page, at its question, whatever the package does with positions. */
@@ -480,9 +512,68 @@ export class FormView {
 
     drawImage(node, place) {
         const image = dress(el('img', {src: this.asset(node.asset), alt: this.wording(node.alt, place)}), node);
-        this.#shape(image, {when: node.when}, place);
+        // An image without words is a decoration, and nobody misses it.
+        const words = image.alt ? [this.needPicture(image, image.alt, place.owner)] : [];
+        this.#shape(image, {when: node.when}, place, [image, ...words]);
         if (node.command) this.#makeButton(image, node.command, place);
         return image;
+    }
+
+    /**
+     * Watches over a picture that belongs to the content of the form, because a page without its scale or its curves can look
+     * complete. While it cannot be loaded, words stand in its place, on the screen and on paper, and a notice names it. Both have
+     * a button that asks for it again. The answers have nothing to do with it and can be saved.
+     *
+     * @param owner of what the picture is a part of
+     * @param area what cannot be used without the picture
+     * @param tell receives at each change whether the picture is missing
+     * @return the words, which stand after the area when they are needed
+     */
+    needPicture(image, name, owner, {area = image, tell = () => {}} = {}) {
+        const address = image.src;
+        let attempt = null;
+        let isOver = false;
+        const load = () => {
+            if (!attempt) {
+                attempt = {};
+                attempt.promise = new Promise(resolve => { attempt.resolve = resolve; });
+            }
+            image.src = address;
+            return attempt.promise;
+        };
+        const words = el('span', {class: 'nf-own nf-lack nf-no-picture'}, el('span', {text: say('picture.missing')}), ' ', el('button', {
+            type: 'button', class: 'nf-link', text: say('picture.again'), 'aria-label': say('answer.option', {question: name, option: say('picture.again')}), on: {click: load}
+        }));
+        const settle = isMissing => {
+            attempt?.resolve();
+            attempt = null;
+            if (isOver || !isMissing && !this.#missing.has(image)) return;
+            if (isMissing && this.#missing.has(image)) return this.announce(say('picture.missing'));
+            if (isMissing) this.#missing.set(image, {name, load});
+            else this.#missing.delete(image);
+            if (!words.parentNode) area.after(words);
+            this.hide(area, 'picture', isMissing);
+            this.hide(words, 'picture', !isMissing);
+            tell(isMissing);
+            this.#tellPictures();
+        };
+        image.addEventListener('error', () => settle(true));
+        image.addEventListener('load', () => settle(false));
+        owner.add(() => {
+            isOver = true;
+            attempt?.resolve();
+            if (this.#missing.delete(image)) this.#tellPictures();
+        });
+        return words;
+    }
+
+    #tellPictures() {
+        const missing = [...this.#missing.values()];
+        this.notice('pictures', missing.length ? {severity: 'warning', canClose: false, text: say('picture.missing'), more: [listOf([...new Set(missing.map(({name}) => name))])],
+            actions: [{label: say('picture.again'), run: async () => {
+                await Promise.all(missing.map(({load}) => load()));
+                return false;
+            }}]} : undefined);
     }
 
     drawRepeat({group, items, empty}, place) {
@@ -731,11 +822,13 @@ export class FormView {
     }
 
     /**
-     * An answer beside the name of its question. The name of a yes/no question that is one option of a group has the word of its
-     * option, and "Smoker: No: Yes" would say both. So it is ticked or not.
+     * An answer beside the name of its question. A box is ticked or not, as on the paper of a report: "Hips, 2 weeks: No" would be a
+     * finding that nobody has recorded, and "Smoker: No: Yes" would say both. "Yes" and "No" belong to a question that offers these words.
      */
     wordsOf(cell, given = cell.answer) {
-        return given.state === 'VALUE' && this.model.isOption(cell) ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
+        const {type, control: {control = 'yesno'}} = cell.question;
+        const isBox = type === 'boolean' && control !== 'yesno' && control !== 'readout';
+        return given.state === 'VALUE' && isBox ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
     }
 
     /** Whether nobody can see an answer there: a box without its tick. */
@@ -781,7 +874,7 @@ export class FormView {
             else if (!label.contains(main) && inputs[0] && !control.isMirror) label.htmlFor ||= inputs[0].id;
         }
         const target = kind === 'yesno' && option === undefined || inputs.length > 1 ? control.root : main;
-        const outside = labels.filter(label => !label.contains(main));
+        const outside = labels.filter(label => !label.contains(main) && hasWords(label));
         target.removeAttribute('aria-label');
         target.removeAttribute('aria-labelledby');
         if (own !== undefined) target.setAttribute('aria-label', this.wording(own, control.place));
@@ -792,7 +885,7 @@ export class FormView {
             if (!around?.closest('fieldset')?.querySelector('legend')) target.setAttribute('aria-label', say('answer.option', {question: this.nameOf(cell), option: words}));
         } else if (outside.length && (target !== inputs[0] || control.isMirror || outside.some(label => label.localName !== 'label')))
             target.setAttribute('aria-labelledby', outside.map(label => label.id ||= freeId('nf-label')).join(' '));
-        else if (cell.row || !around && !labels.length) target.setAttribute('aria-label', this.nameOf(cell));
+        else if (cell.row || ![...labels, around].some(label => label && hasWords(label))) target.setAttribute('aria-label', this.nameOf(cell));
         control.labels = [...labels, around].filter(Boolean);
     }
 
@@ -1027,7 +1120,7 @@ export class FormView {
     /** Lists what has to be looked at, as {@link entryOf} gives it, with a way to each question, and moves the focus there. */
     showProblems(title, entries, actions = []) {
         const list = entries.map(({name, text, cells = [], beside = text}) => {
-            const cell = cells.find(other => this.controlsOf(other).length);
+            const cell = cells.find(other => this.controlsOf(other).some(({kind}) => kind !== 'hidden'));
             if (cell) this.setIssue(cell, beside);
             const words = name ?? text;
             return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, name === undefined ? '' : ': ' + text);
@@ -1296,3 +1389,10 @@ function hasNeighbours(element) {
 
 /** Whether a field shows only a part of its text. */
 const isCut = input => input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2;
+
+/** Whether a label says something. Some only make the place beside a box react to a click, and what the control in it shows is no name. */
+function hasWords(label) {
+    const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) if (texts.currentNode.data.trim() && !texts.currentNode.parentElement.closest('select, textarea, button, output, [role=radiogroup], .nf-own')) return true;
+    return label.querySelector('img[alt]:not([alt=""])') !== null;
+}

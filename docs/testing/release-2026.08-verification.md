@@ -188,6 +188,24 @@ separate native-test environment variables. Each test harness creates and drops
 only its randomly named schema. Shipped Flyway schemas are not repaired by
 test-only DDL.
 
+### Native form storage
+
+The tests of the native form store and of the chart loaders need a complete Ontario or BC schema. The
+ordinary H2 run skips them. `java-native-form-store-on` and `java-native-form-store-bc` run them:
+
+```sh
+export CARLOS_TEST_MARIADB_URL=jdbc:mariadb://127.0.0.1:3306/
+"$python" scripts/ci/native-form-databases.py run on /tmp/native-forms-on
+"$python" scripts/ci/native-form-databases.py run bc /tmp/native-forms-bc
+```
+
+The command needs the `mariadb` client, JDK 25, Maven and a disposable MariaDB 11.8 server with 32 KB pages. It
+creates a randomly named database with the packaged migrations and drops it at the end.
+
+The routed skips of `java-all` are the only list of these classes and cases. The command reads it, runs those
+classes and requires that every case passed. After adding a test, add its route there and nowhere else. The H2 gate
+refuses a skipped case without a route.
+
 ### Installed native forms
 
 The ordinary H2 run needs no form packages or additional database. The release

@@ -1114,6 +1114,15 @@ def _depths(text: str) -> List[int]:
     return out
 
 
+#: Columns that keep the fallback of a primitive column although the
+#: entity can load NULL by now (`Prevention` holds both as `Character`).
+#: The import has to stay as the released carlos-ctl does it: its own copy
+#: of the manifest carries these columns, and the value that it stores for
+#: a missing state decides whether a dashboard counts the prevention.
+#: Remove this together with the next carlos-ctl release.
+KEPT_PRIMITIVE_COLUMNS = {"preventions": ("never", "refused")}
+
+
 def scan_primitive_columns(java_root: Path) -> Dict[str, List[str]]:
     """{table (as the entity spells it): [column, ...]} for every column
     a CARLOS JPA entity maps to a JAVA PRIMITIVE.
@@ -2395,7 +2404,8 @@ def primitive_columns(copy_tables: List[str], carlos: Schema,
     lowered = {t.lower(): cols for t, cols in scanned.items()}
     out: Dict[str, List[str]] = {}
     for table in copy_tables:
-        declared = lowered.get(table.lower())
+        declared = [*lowered.get(table.lower(), ()),
+                    *KEPT_PRIMITIVE_COLUMNS.get(table, ())]
         if not declared:
             continue
         have = {c.lower(): c for c in carlos.tables[table]}

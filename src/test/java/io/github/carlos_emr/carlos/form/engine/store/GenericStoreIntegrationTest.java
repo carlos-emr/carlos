@@ -170,6 +170,7 @@ class GenericStoreIntegrationTest {
         });
         assertThat(database.generic.newest(plan, PATIENT, first.ref())).isEqualTo(third.ref());
         assertThat(database.generic.latest(plan, PATIENT).orElseThrow()).isEqualTo(third);
+        assertThat(database.generic.latestRef(plan, PATIENT)).contains(third.ref());
         assertThat(database.one("SELECT COUNT(*) FROM native_form_instance WHERE demographic_no = ?", PATIENT)).isEqualTo("1");
     }
 
@@ -250,6 +251,7 @@ class GenericStoreIntegrationTest {
 
         assertThat(database.generic.read(plan, OTHER_PATIENT, first.ref())).isEmpty();
         assertThat(database.generic.latest(plan, OTHER_PATIENT)).isEmpty();
+        assertThat(database.generic.latestRef(plan, OTHER_PATIENT)).isEmpty();
         assertThat(database.<Object>commit(() -> database.generic.lock(plan, OTHER_PATIENT, first.ref()))).isEqualTo(java.util.Optional.empty());
         assertThat(database.generic.read(plan, PATIENT, new RecordRef("other", first.ref().id()))).isEmpty();
         var mixed = new Revision(OTHER_PATIENT, first, first.answers(), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en");
