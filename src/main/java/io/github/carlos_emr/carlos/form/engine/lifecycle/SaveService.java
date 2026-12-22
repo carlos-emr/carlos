@@ -19,8 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
-import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
-import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Values;
@@ -75,7 +73,6 @@ public class SaveService {
     private final EditResolver edits;
     private final PlanEvaluator evaluator;
     private final OperationRunner operations;
-    private final FormCatalog catalog;
     private final FormLedger ledger;
     private final DraftStore drafts;
     private final DeliveryStore deliveries;
@@ -83,18 +80,17 @@ public class SaveService {
     private final Clock clock;
 
     @Autowired
-    public SaveService(RecordLoader records, EditResolver edits, PlanEvaluator evaluator, OperationRunner operations, FormCatalog catalog,
+    public SaveService(RecordLoader records, EditResolver edits, PlanEvaluator evaluator, OperationRunner operations,
                        FormLedger ledger, DraftStore drafts, DeliveryStore deliveries, MessageComposer messages) {
-        this(records, edits, evaluator, operations, catalog, ledger, drafts, deliveries, messages, Clock.systemDefaultZone());
+        this(records, edits, evaluator, operations, ledger, drafts, deliveries, messages, Clock.systemDefaultZone());
     }
 
-    SaveService(RecordLoader records, EditResolver edits, PlanEvaluator evaluator, OperationRunner operations, FormCatalog catalog,
+    SaveService(RecordLoader records, EditResolver edits, PlanEvaluator evaluator, OperationRunner operations,
                 FormLedger ledger, DraftStore drafts, DeliveryStore deliveries, MessageComposer messages, Clock clock) {
         this.records = records;
         this.edits = edits;
         this.evaluator = evaluator;
         this.operations = operations;
-        this.catalog = catalog;
         this.ledger = ledger;
         this.drafts = drafts;
         this.deliveries = deliveries;
@@ -119,17 +115,18 @@ public class SaveService {
         records.requireAccess(user, opening.demographicNo(), "w");
         if (!records.mayWrite(user, opening.demographicNo(), plan, opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         var known = ledger.receipt(receipt);
-        if (known.isPresent()) return replay(editor, known.get(), command, submission);
+        if (known.isPresent()) return replay(editor, known.get(), command, submission, request);
         if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
-        if (catalog.releaseProblem(plan.manifest()).filter(problem -> problem.state() == HandlerState.REVOKED).isPresent()) {
-            throw refusal(opening, Code.UNAVAILABLE, "refusal.revoked");
+        var problem = records.onlyReadable(plan, user);
+        if (problem.isPresent()) {
+            throw new FormRefusal(Code.UNAVAILABLE, messages.engine(opening.language(), "refusal.release") + " " + problem.get());
         }
         StoredRecord base = lock(user, opening);
         return append(user, editor, request, submission, receipt, command, base);
     }
 
     /** The answer to a request that was committed before. Nothing is written and no effect runs again. */
-    private Saved replay(Editor editor, Receipt receipt, String command, Behaviour.Submission submission) throws FormRefusal {
+    private Saved replay(Editor editor, Receipt receipt, String command, Behaviour.Submission submission, SaveRequest request) throws FormRefusal {
         Opening opening = editor.opening();
         if (receipt.securityNo() != editor.securityNo() || !receipt.providerNo().equals(editor.providerNo())
                 || receipt.demographicNo() != opening.demographicNo()) {
@@ -138,7 +135,10 @@ public class SaveService {
         if (!receipt.command().equals(command)) throw refusal(opening, Code.CONFLICT, "refusal.conflict");
         StoredRecord record = records.backend(opening.plan()).read(opening.plan(), opening.demographicNo(), receipt.result())
                 .orElseThrow(() -> refusal(opening, Code.UNAVAILABLE, "refusal.storage"));
-        return new Saved(record, next(opening, submission, record, null, opening.waiting(), opening.refresh()), submission.then(), List.of(), List.of(), true);
+        // The same edits leave the same prefilled answers for a later save.
+        Evaluation work = edits.resolve(opening, request.patch(), request.refreshItems(), request.submission(), request.page()).work();
+        return new Saved(record, next(opening, submission, record, request, stillWaiting(opening, work, request.page()), work), submission.then(),
+                List.of(), List.of(), true);
     }
 
     /** The record that the clinician edited must be unchanged and still be the one that a reader would find first. */
@@ -167,8 +167,7 @@ public class SaveService {
             if (!resolved.edited()) throw refusal(opening, Code.INVALID, "refusal.unchanged");
         }
         Map<String, String> waiting = stillWaiting(opening, work, request.page());
-        var held = new HashSet<>(waiting.keySet());
-        held.addAll(evaluator.waitingResults(work, waiting.keySet()));
+        Set<String> held = held(work, waiting);
         Answers answers = EditResolver.stored(work, opening.stored(), held);
         // Requirements and checks judge what is stored, not a prefilled answer that the clinician has not confirmed yet.
         var stored = new Evaluation(new FormContext(work.opened().known(), new AnswerState(EditResolver.without(opening.shown(), opening.stored(), held))),
@@ -214,9 +213,14 @@ public class SaveService {
         drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), previous);
         if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
 
-        var offered = new LinkedHashMap<>(opening.refresh());
-        request.refreshItems().forEach(offered::remove);
-        return new Saved(saved, next(opening, submission, saved, request.page(), waiting, offered), submission.then(), effects, List.copyOf(notices), false);
+        return new Saved(saved, next(opening, submission, saved, request, waiting, work), submission.then(), effects, List.copyOf(notices), false);
+    }
+
+    /** Everything that is shown and not part of this save. */
+    private Set<String> held(Evaluation work, Map<String, String> waiting) {
+        var held = new HashSet<>(waiting.keySet());
+        held.addAll(evaluator.waitingResults(work, waiting.keySet()));
+        return held;
     }
 
     /** Prefilled answers that this save does not include. */
@@ -227,12 +231,14 @@ public class SaveService {
         return waiting;
     }
 
-    private static Opening next(Opening opening, Behaviour.Submission submission, StoredRecord saved, String page, Map<String, String> waiting,
-                                Map<String, Answer> offered) {
+    private Opening next(Opening opening, Behaviour.Submission submission, StoredRecord saved, SaveRequest request, Map<String, String> waiting,
+                         Evaluation work) {
         if (saved.readOnly() || submission.readOnlyAfter() || opening.plan().behaviour().lifecycle().readOnlyAfterSave()) return null;
         var initial = new LinkedHashMap<>(opening.initial());
-        initial.keySet().retainAll(waiting.keySet());
-        return opening.after(saved, page, initial, waiting, offered);
+        initial.keySet().retainAll(held(work, waiting));
+        var offered = new LinkedHashMap<>(opening.refresh());
+        request.refreshItems().forEach(offered::remove);
+        return opening.after(saved, request.page(), initial, waiting, offered);
     }
 
     /** Accepted questions are compared with those that fail now: an acceptance of something else means that the browser is out of date. */
