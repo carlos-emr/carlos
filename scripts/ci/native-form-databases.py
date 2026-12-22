@@ -3,8 +3,10 @@
 """Run the native form database tests against a new Ontario or BC database.
 
 The ordinary Java run has no database and skips these tests. The release plan names every skipped case under
-`java-all` -> `routedSkips`. That list is the only place that names them: this program takes the classes to run from it,
-and requires that each case passed. A class or a count is never repeated here, in the workflow or elsewhere in the plan.
+`java-all` -> `routedSkips`. A test that also runs in memory is not skipped there, so its cases on the database stand
+beside them under `databaseCases`, with the same layout. These two lists are the only place that names the tests: this
+program takes the classes to run from them, and requires that each case passed. A class or a count is never repeated here,
+in the workflow or elsewhere in the plan. test_native_form_databases.py compares the lists with the test sources.
 """
 import argparse
 import json
@@ -20,6 +22,8 @@ ROOT = Path(__file__).resolve().parents[2]
 PLAN = ROOT / 'docs/testing/release-2026.08-verification.json'
 CHECKS = {'on': 'java-native-form-store-on', 'bc': 'java-native-form-store-bc'}
 SERVER = re.compile(r'jdbc:mariadb://([A-Za-z0-9.-]+):([0-9]{1,5})/')
+# The tests find the database in one of these system properties.
+PROPERTIES = ('native.forms.store.test.url', 'native.forms.operation.test.url')
 RUNNER = 'io.github.carlos_emr.carlos.deb.FlywayRunner'
 
 
@@ -28,7 +32,7 @@ class Refused(Exception):
 
 
 def cases(route, passing=True):
-    """The (container, name) pairs of the skipped cases, or of the cases that must pass in place of them."""
+    """The (container, name) pairs that a list names, or of the cases that must pass in place of them."""
     for case in route['cases']:
         case = {'name': case} if isinstance(case, str) else case
         for target in case.get('destinations', [case]) if passing else [case]:
@@ -40,10 +44,14 @@ def selection(plan, province):
     checks = {check['id']: check for check in plan['checks']}
     check = checks[CHECKS[province]]
     selected = {}
-    for name, route in checks['java-all'].get('routedSkips', {}).items():
-        if route['check'] in CHECKS.values():
-            inapplicable = check.get('routedSkips', {}).get(name, {'cases': []})
-            selected[name] = set(cases(route)) - set(cases(inapplicable, passing=False))
+    for part in ('routedSkips', 'databaseCases'):
+        for name, route in checks['java-all'].get(part, {}).items():
+            if route['check'] in CHECKS.values():
+                inapplicable = check.get('routedSkips', {}).get(name, {'cases': []})
+                wanted = set(cases(route)) - set(cases(inapplicable, passing=False))
+                if not route['cases']:
+                    raise Refused('The release plan names a class without a case: ' + name)
+                selected.setdefault(name, set()).update(wanted)
     if not selected:
         raise Refused('The release plan names no native form database test')
     return check, selected
@@ -98,7 +106,7 @@ def run(plan, province, output, compiled):
                 'mvn', '-B', '-ntp',
                 *(['jacoco:prepare-agent', 'surefire:test'] if compiled else ['test']), 'jacoco:report',
                 '-Dtest=' + ','.join(classes), '-Dtest.forkCount=1',
-                '-Dnative.forms.store.test.url=' + account, '-Dnative.forms.operation.test.url=' + account,
+                *(f'-D{name}={account}' for name in PROPERTIES),
                 f'-Dtest.reportsDirectory={output}/reports', f'-Djacoco.destFile={output}/jacoco.exec',
                 f'-Djacoco.dataFile={output}/jacoco.exec', f'-Dtest.coverageDirectory={output}/coverage',
             ], cwd=ROOT, check=False).returncode
