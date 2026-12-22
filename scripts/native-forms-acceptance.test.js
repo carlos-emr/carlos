@@ -148,6 +148,8 @@ test('a question that the page checks for one answer gets one, and a number stay
         assert.ok(plan.hours === '' || Number(plan.hours) >= 0 && Number(plan.hours) <= 12, plan.hours);
     }
     assert.deepEqual(inputs.uncovered(three, plans), []);
+    const hour = {key: 'hour', name: 'hour', type: 'text', order: 40}, refused = {hour: inputs.NEXT_KIND[inputs.NEXT_KIND.text]};
+    for (const s of ['first', 'second', 'limits', 'all']) assert.match(inputs.planInputs([hour], s, () => [], refused).hour, /^\d$/, 'a page that refuses 50 as an hour gets one digit');
     const distance = {key: 'distance', name: 'distance', type: 'text', order: 0};
     for (const s of ['first', 'second', 'limits', 'zero', 'all', 'cleared']) assert.match(inputs.planInputs([distance], s, () => [], {}, {numbers: 'distance', scale: 1}).distance, /^\d{1,4}\.\d$/);
 });
@@ -177,7 +179,8 @@ test('two saves of one answered page must not answer the others', async t => {
     assert.deepEqual(untouched(first, {ID: '2', name: 'B', mood: null, smoker: '0', note: ''}), [], 'no tick and an empty text are no answers');
     assert.deepEqual(untouched(first, {ID: '2', name: 'B', mood: '0', smoker: '1', note: 'x'}), ['untouched mood blank-became-zero', 'untouched smoker appeared', 'untouched note appeared']);
     assert.deepEqual(untouched({...first, mood: '3'}, {...first, mood: null}), ['untouched mood changed'], 'nor may an answer go away');
-    assert.deepEqual(inputs.fewest([{key: 'a', type: 'text'}, {key: 'b', type: 'text'}, {key: 'miles', name: 'miles', type: 'text'}, {key: 't', type: 'checkbox'}], {a: '1', b: '2', miles: '3.0', t: true}, {numbers: 'miles'}), {a: '1', miles: '3.0'});
+    assert.deepEqual(inputs.fewest([{key: 'a', type: 'text'}, {key: 'b', type: 'text'}, {key: 'miles', name: 'miles', type: 'text'}, {key: 't', type: 'checkbox'}], {a: '1', b: '2', miles: '3.0', t: true}, {numbers: 'miles', scale: 1}), {a: '1', miles: '3.0'});
+    assert.deepEqual(inputs.fewest([{key: 'a', type: 'text'}, {key: 'note', type: 'textarea'}], {a: '1', note: 'x'}), {note: 'x'});
 
     // A made-up form of two pages in a program that turns an empty number into 0 when it copies the record, and in one that does not.
     const column = {one: {name: 'varchar(20)'}, two: {mood: 'int(1)'}}, form = {id: 'F99', package: 'fake', pages: ['one', 'two']};

@@ -144,7 +144,8 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
             const types = columnsOf(control.name), size = capacity(control, types.map(columnLength));
             const kind = kinds[control.key] || (demandsNumber(control) ? 'number' : kindOf(control, types[0]));
             plan[control.key] = kind === 'skip' ? '' : kind === 'date' ? dateFor(control, scenario, rules.datesRequired) :
-                kind === 'number' ? numberFor(control, scenario, types[0], size, rules) : textFor(control, scenario, size);
+                kind === 'number' ? numberFor(control, scenario, types[0], size, rules) :
+                kind === 'small' ? numberFor({...control, min: 0, max: 9}, scenario, types[0], size, rules) : textFor(control, scenario, size);
         }
     }
     return plan;
@@ -152,13 +153,14 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
 
 /** The plan reduced to one answer, for a form of a single page, and to what the page demands with it. */
 function fewest(controls, plan, rules = {}) {
-    const boxes = controls.filter(c => isText(c) && plan[c.key]), demanded = c => rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name) || rules.datesRequired && c.dateFormat;
-    const kept = new Set([...boxes.slice(0, 1), ...boxes.filter(demanded)].map(c => c.key));
+    // A note keeps any text; a short box may be filled from the chart again. A page that counts the decimals of a number demands it.
+    const boxes = controls.filter(c => isText(c) && plan[c.key]), demanded = c => rules.scale && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
+    const kept = new Set([boxes.find(c => c.type === 'textarea') || boxes[0], ...boxes.filter(demanded)].filter(Boolean).map(c => c.key));
     return Object.fromEntries(Object.entries(plan).filter(([key, value]) => kept.has(key) || !boxes.length && value));
 }
 
 /** Next guess for a field whose value the page refused. */
-const NEXT_KIND = {text: 'number', number: 'date', date: 'skip', skip: 'skip'};
+const NEXT_KIND = {text: 'number', number: 'small', small: 'date', date: 'skip', skip: 'skip'};
 
 /** Options that no scenario chose, named so that incomplete coverage is visible and never counted as tested. */
 function uncovered(controls, plans) {
