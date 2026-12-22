@@ -86,6 +86,12 @@ function installAgent(saveWording) {
         return formats;
     }
 
+    /** Notation of a field that a page fills with the date of today. Until the 12th of a month the day comes first. */
+    function notation(text) {
+        const [y, m, d] = new Date().toISOString().slice(0, 10).split('-');
+        return {[`${y}/${m}/${d}`]: '%Y/%m/%d', [`${y}-${m}-${d}`]: 'iso', [`${m}/${d}/${y}`]: '%m/%d/%Y', [`${d}/${m}/${y}`]: '%d/%m/%Y'}[text];
+    }
+
     /** Questions with one answer, numbers and their ranges, which OSCAR's formScripts.js knows by the position of the element. */
     function declared() {
         const at = index => document.forms[0] && document.forms[0].elements[index], result = new Map(), pairs = window.choiceFormat || [];
@@ -107,7 +113,7 @@ function installAgent(saveWording) {
             else {
                 if (el.maxLength > 0) control.maxLength = el.maxLength;
                 if (type === 'text') control.size = el.size;
-                const format = formats[el.id] || formats[name] || el.type === 'date' && 'iso';
+                const format = formats[el.id] || formats[name] || el.type === 'date' && 'iso' || notation(el.value);
                 if (format) control.dateFormat = format;
             }
             if (el.placeholder) control.placeholder = el.placeholder;

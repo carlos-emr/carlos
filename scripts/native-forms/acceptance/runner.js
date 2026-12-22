@@ -126,11 +126,12 @@ class Runner {
 
     /** Fills one page and saves it. A value that the page refuses is replaced by the next kind of value and recorded. */
     async enter(view, scenario, page) {
-        const controls = await view.controls(), {plan, kinds, fresh} = this.planFor(scenario, page, controls), rejected = [];
+        const known = Object.fromEntries((this.controls[page] || []).map(c => [c.key, c.dateFormat])), dated = c => ({...c, dateFormat: c.dateFormat || known[c.key]});
+        const controls = (await view.controls()).map(dated), {plan, kinds, fresh} = this.planFor(scenario, page, controls), rejected = [];
         for (let turn = 0; turn <= MAX_REFUSALS; turn++) {
             const values = Object.fromEntries(controls.filter(c => c.key in plan).map(c => [c.key, plan[c.key]]));
             const notApplied = scenario === 'blank' ? {} : await view.fill(values);
-            const shown = await view.state(), current = await view.controls(), saved = await view.save();
+            const shown = await view.state(), current = (await view.controls()).map(dated), saved = await view.save();
             if (saved.id || !saved.focused || turn === MAX_REFUSALS) return {controls: current, inputs: values, notApplied, shown, saved, rejected};
             const control = controls.find(c => c.name === saved.focused);
             if (!control || !inputs.isText(control) || !(control.key in plan) || kinds[control.key] === 'skip') return {controls: current, inputs: values, notApplied, shown, saved, rejected};
