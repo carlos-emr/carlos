@@ -450,6 +450,21 @@ export class FormModel {
         return [...found];
     }
 
+    /** Every answer that a finding is about: for a check all that its rule reads, also what its list of questions does not name. */
+    answersBehind({kind, id, row, cells}) {
+        const found = new Set(cells);
+        const collect = keys => {
+            for (const key of keys) {
+                const name = key.slice(key.indexOf(':') + 1);
+                if (key.startsWith('derived:')) collect(this.derivedNodes.get(name).keys);
+                else if (key.startsWith('group:')) this.rows(name).forEach(({cells: more}) => more.forEach(cell => found.add(cell)));
+                else if (IS_ITEM.test(key)) this.#cellsOf(name, row).forEach(cell => found.add(cell));
+            }
+        };
+        if (kind === 'check') collect(expression(this.checks.find(check => check.id === id).valid).keys);
+        return [...found];
+    }
+
     /** The operations whose rows an expression uses, also through derived and calculated values. */
     operationsOf(json) {
         const sources = [...expression(json).keys].flatMap(key => {
