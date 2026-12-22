@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Validations;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
+import java.util.Objects;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Component;
+
+/** The clinic's measurement types and the rule that it configured for each of them. The rules are those of the measurement screens. */
+@Component
+class MeasurementRules {
+    private static final Pattern DECIMAL = Pattern.compile("[-+]?(?:[0-9]+(?:[.][0-9]+)?|[.][0-9]+)");
+    private static final Pattern PRESSURE = Pattern.compile("([0-9]{1,3})/([0-9]{1,3})");
+    private static final int LONGEST = 255;
+
+    private final MeasurementTypeDao types;
+    private final ValidationsDao rules;
+
+    MeasurementRules(MeasurementTypeDao types, ValidationsDao rules) {
+        this.types = types;
+        this.rules = rules;
+    }
+
+    /** @throws OperationFailure when the clinic has no such type, or the type alone does not say which instruction is meant */
+    MeasurementType type(String type, String instruction) throws OperationFailure {
+        var found = instruction == null ? types.findByType(type) : types.findByTypeAndMeasuringInstruction(type, instruction);
+        var matching = found.stream().filter(each -> type.equalsIgnoreCase(each.getType())
+                && (instruction == null || instruction.equalsIgnoreCase(each.getMeasuringInstruction()))).toList();
+        if (matching.isEmpty()) throw new OperationFailure("The clinic has no measurement " + type + ". Nothing was saved.");
+        if (matching.stream().map(each -> Objects.requireNonNullElse(each.getMeasuringInstruction(), "") + "\n" + each.getValidation()).distinct().count() > 1) {
+            throw new OperationFailure("The clinic has more than one measurement " + type + ". Nothing was saved.");
+        }
+        return matching.stream().min(Comparator.comparing(MeasurementType::getId)).orElseThrow();
+    }
+
+    /** Configured rule, or null when the type accepts everything. */
+    Validations rule(MeasurementType type) throws OperationFailure {
+        var id = Row.blankToNull(type.getValidation());
+        if (id == null) return null;
+        var rule = id.matches("[0-9]{1,9}") ? rules.find(Integer.valueOf(id)) : null;
+        if (rule == null) throw new OperationFailure("The rule of the measurement " + type.getType() + " is missing. Nothing was saved.");
+        return rule;
+    }
+
+    /** @throws OperationFailure with the limit that the value breaks, but without the value */
+    void check(MeasurementType type, String value) throws OperationFailure {
+        var rule = rule(type);
+        var name = Objects.requireNonNullElse(Row.blankToNull(type.getTypeDisplayName()), type.getType());
+        int length = value.codePointCount(0, value.length());
+        if (length > LONGEST) throw new OperationFailure(name + " is longer than " + LONGEST + " characters.");
+        if (isPressure(type, rule) && !validPressure(value)) {
+            throw new OperationFailure(name + " must be systolic/diastolic, for example 120/80, and not above 300.");
+        }
+        if (rule == null) return;
+        if (rule.getMaxLength() != null && rule.getMaxLength() != 0 && length > rule.getMaxLength()) {
+            throw new OperationFailure(name + " is longer than " + rule.getMaxLength() + " characters.");
+        }
+        if (rule.getMinLength() != null && length < rule.getMinLength()) {
+            throw new OperationFailure(name + " is shorter than " + rule.getMinLength() + " characters.");
+        }
+        if (Row.blankToNull(rule.getRegularExp()) != null && !value.matches(rule.getRegularExp())) {
+            throw new OperationFailure(name + " does not have the form that the clinic requires" + (Row.blankToNull(rule.getName()) == null ? "." : ": " + rule.getName() + "."));
+        }
+        if (Boolean.TRUE.equals(rule.isDate()) && !validDate(value)) throw new OperationFailure(name + " must be a date, year-month-day.");
+        checkNumber(name, rule, value);
+    }
+
+    private static void checkNumber(String name, Validations rule, String value) throws OperationFailure {
+        var least = least(rule);
+        var most = most(rule);
+        if (!Boolean.TRUE.equals(rule.isNumeric()) && least == null && most == null) return;
+        if (!DECIMAL.matcher(value).matches()) throw new OperationFailure(name + " must be a number.");
+        var number = new BigDecimal(value);
+        if (least != null && number.compareTo(least) < 0 || most != null && number.compareTo(most) > 0) {
+            throw new OperationFailure(least == null ? name + " must not be above " + most.toPlainString() + "."
+                    : most == null ? name + " must not be below " + least.toPlainString() + "."
+                    : name + " must be from " + least.toPlainString() + " to " + most.toPlainString() + ".");
+        }
+    }
+
+    /** Limits of a rule. The stored pair 0 and 0 means that it has none, except that a numeric rule then refuses negative numbers. */
+    static BigDecimal least(Validations rule) {
+        return rule.getMinValue() == null || unlimited(rule) && !Boolean.TRUE.equals(rule.isNumeric()) ? null : plain(rule.getMinValue());
+    }
+
+    static BigDecimal most(Validations rule) {
+        return unlimited(rule) || rule.getMaxValue() == null ? null : plain(rule.getMaxValue());
+    }
+
+    private static boolean unlimited(Validations rule) {
+        return Objects.requireNonNullElse(rule.getMinValue(), 0d) == 0 && Objects.requireNonNullElse(rule.getMaxValue(), 0d) == 0;
+    }
+
+    private static BigDecimal plain(double limit) {
+        return new BigDecimal(BigDecimal.valueOf(limit).stripTrailingZeros().toPlainString());
+    }
+
+    private static boolean isPressure(MeasurementType type, Validations rule) {
+        return "BP".equalsIgnoreCase(type.getType()) || rule != null && "Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName()));
+    }
+
+    private static boolean validPressure(String value) {
+        var parts = PRESSURE.matcher(value);
+        return parts.matches() && Integer.parseInt(parts.group(1)) <= 300 && Integer.parseInt(parts.group(1)) >= Integer.parseInt(parts.group(2));
+    }
+
+    private static boolean validDate(String value) {
+        try {
+            return value.length() == 10 && LocalDate.parse(value) != null;
+        } catch (DateTimeParseException _) {
+            return false;
+        }
+    }
+}
