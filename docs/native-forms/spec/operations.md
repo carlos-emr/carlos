@@ -234,7 +234,7 @@ The report that takes a result back has a row of its own only when no other row 
 
 These rows have the number as it was `reported`, only to be shown: `The INR of 2026-02-03 (2.4) is not on the sheet, because the laboratory has corrected it to "3.1".` Only a result that is itself marked as deleted, wrong or not obtainable has none, because its number can be the one of another patient. A package that reads `reported` also has to read `reason`.
 
-With `onePerDay`, there is one row for a code and a day, and one for each result that is `unverified`, `blocked` or has no `date`. A replaced result gives way to the one that replaced it, and a withdrawn one to any other result of the day. When the rest have different times or different values, the row is `several`, also when one of them has an `issue` of its own: a doubtful result of the morning does not hide one of the afternoon. When they are all of one time and one of them has an `issue`, the row has that `issue`.
+With `onePerDay`, there is one row for a code and a day, and one for each result that is `unverified` or `blocked`, or whose date is missing or cannot be right. A replaced result gives way to the one that replaced it, and a withdrawn one to any other result of the day. When the rest have different times or different values, the row is `several`, also when one of them has an `issue` of its own: a doubtful result of the morning does not hide one of the afternoon. When they are all of one time and one of them has an `issue`, the row has that `issue`.
 
 A row beside a withdrawn result of the day names it in its `reason`: `another result of that day does not count, because the laboratory marked it as "not obtainable"`. When the row has a `value`, the page shows this as a notice.
 
