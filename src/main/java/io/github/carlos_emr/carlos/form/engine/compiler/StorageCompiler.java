@@ -293,6 +293,11 @@ final class StorageCompiler {
         if (target != null && target.kind() == Child.Kind.LIST) requireText(field, question);
         var codec = codec(field);
         if ((codec == Codec.FLAG || codec == Codec.FLAG_TEXT) && question.type() != Type.BOOLEAN) throw field.at("codec").error(Code.TYPE, "belongs to a yes or no question");
+        for (String rule : List.of("unset", "cleared")) {
+            if (question.type() != Type.BOOLEAN && field.text(rule, "").equals("zero")) {
+                throw field.at(rule).error(Code.TYPE, "\"zero\" belongs to a yes or no question, where it is No. Here a 0 would look like an answer that somebody gave");
+            }
+        }
         var own = codec == Codec.INTEGER || codec == Codec.DECIMAL ? Type.DECIMAL : codec == Codec.DATE ? Type.DATE : null;
         if (own != null && !question.readOnly() && (question.type() == Type.STRING || question.type() == Type.TEXT)) {
             throw field.at("codec").error(Code.TYPE, "belongs to a question of type " + own.name().toLowerCase(Locale.ROOT) + ", because such a column refuses other typed text");

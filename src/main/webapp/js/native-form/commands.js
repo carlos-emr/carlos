@@ -510,7 +510,7 @@ export class Commands {
         else if (text) buttons.push({label: say('dialog.ok'), primary: true, accept: () => typed().length ? {value: typed()[0]} : (text.focus(), false)});
         const result = await showDialog({title: heading, body, buttons, opened: (dialog, finish) => {
             close = finish;
-            (dialog.querySelector('.active') ?? dialog.querySelector('.nf-dialog-body input, .nf-choice-button'))?.focus();
+            (dialog.querySelector('[type=search]') ?? dialog.querySelector('.nf-dialog-title')).focus();
         }});
         if (!result) return false;
         scope.variables[as] = Array.isArray(result.value) && from !== undefined ? asVariable(result.value) : result.value;
@@ -643,7 +643,7 @@ export class Commands {
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
-                        {label: say('action.save'), value: 'save', primary: true, focus: true}]});
+                        {label: say('action.save'), value: 'save', primary: true}]});
                 if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : undefined})) return false;
             }
         }
@@ -668,7 +668,7 @@ export class Commands {
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
-                {label: say('print.all'), value: 'all', primary: true, focus: true}]});
+                {label: say('print.all'), value: 'all', primary: true}]});
         if (!wanted) return false;
         view.print(wanted === 'ask' ? 'all' : wanted);
         return true;
@@ -703,7 +703,7 @@ export class Commands {
             }
             return true;
         }
-        await showDialog({title: heading, body, wide: true, buttons: [{label: say('dialog.close'), value: true, primary: true, focus: true}]});
+        await showDialog({title: heading, body, wide: true, buttons: [{label: say('dialog.close'), value: true, primary: true}]});
         owner.end();
         return true;
     }

@@ -170,13 +170,17 @@ final class Evaluation {
         return context.unavailable(expression, reference -> outdated(reference, row));
     }
 
-    /**
-     * The same for a calculation or a check of the answers as they are now. Nothing is calculated or approved with a stored
-     * answer that nobody can read: without it a score would be too low. The conditions of questions and pages read such an
-     * answer as an empty one, so that everything stays visible as it was.
-     */
+    /** The same for the answers as they are now, when a stored answer that nobody can read counts as missing too. */
     Missing unknown(Expression expression, String row) {
-        return current.unavailable(expression, reference -> isUnreadable(current, reference, row)
+        return unknown(current, expression, row);
+    }
+
+    /**
+     * Nothing is calculated, approved, hidden or copied because of a stored answer that nobody can read. Read as an empty one,
+     * it would make a score too low and could keep a question out of sight.
+     */
+    Missing unknown(FormContext context, Expression expression, String row) {
+        return context.unavailable(expression, reference -> isUnreadable(context, reference, row)
                 ? Missing.worst(Stream.of(Missing.UNREADABLE, outdated(reference, row))) : outdated(reference, row));
     }
 
