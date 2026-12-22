@@ -118,6 +118,13 @@ of the routine was run in node or Python. No server, database or browser was use
 * Source: The form contradicts itself: the saved record and the text on the screen differ, and nobody is told.
 * How it was checked: In original CARLOS, Ontario, with that setting, the boxes got a text 15 characters longer than the column in a browser. The save answered normally, without a message, and the stored text was cut. In OSCAR 19 only the source of the laboratory requisition was read so far.
 
+### COR-91 · Date boxes without a check
+
+* The record class turns the text of a date column into a date with a lenient `SimpleDateFormat`, which accepts a month 13 or a day 30 February and counts on. A text that it cannot read is stored as empty. OSCAR 19 `FrmRecordHelp.java` 169–184 and `UtilDateUtilities.java` 53–61, original CARLOS `FrmRecordHelp.java` 345–360 with `CachedDateFormats`, which keeps the lenient reading on purpose.
+* Most pages check their dates first. The boxes meant here are those that no page checks. In `bc-inr` the check names boxes that are not on that page, `formbcinr.jsp` 335–341 in OSCAR 19.
+* Source: The stored date is not the date that was typed.
+* How it was checked: The conversion of CARLOS itself was run, and that of OSCAR 19 as a copy of its lines, on the same texts with the same result. The whole way from the box to the stored row was not tried in a browser. OSCAR Pro was not compared.
+
 ### COR-90 · Grip strength: average of a hand
 
 * `calScore` adds the three boxes and divides by three. An empty box makes the sum “NaN”, and the check before saving refuses a text that is not a number. OSCAR 19 `formgripstrength.jsp` 87–94, the same function in original CARLOS (96) and OSCAR Pro (88).
