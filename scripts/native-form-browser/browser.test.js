@@ -4546,6 +4546,34 @@ describe('the chart around the form', () => {
         assert.equal(await fresh.locator('[data-notice=undisplayed]').count(), 0, 'nothing is recorded yet');
     });
 
+    it('does not list an answer again that a value of the package shows, neither on the screen nor on paper', async () => {
+        const shows = {kind: 'value', value: {item: 'legacy'}};
+        const make = change => {
+            const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {legacy: ['VALUE', 'FAKE 1']}, rows: {}}});
+            change(data);
+            return openData(data, {assets: directory('kite-club')});
+        };
+        const onPage = node => data => data.layout.pages[0].items.push(node);
+        const inBar = data => { data.layout.actions = {items: ['Old number: ', shows]}; };
+        const paragraph = more => ({kind: 'element', tag: 'p', items: ['Old number: ', shows], ...more});
+        const listed = 'Old number: FAKE 1';
+        for (const [name, change, onScreen, onPaper] of [
+            ['a value on the page', onPage(paragraph()), [], []],
+            ['a value with a fallback', onPage({...shows, value: {first: [{item: 'legacy'}, 'none']}, classes: ['x']}), [], []],
+            ['a value in the bar with the buttons', inBar, [], [listed]],
+            ['a value that paper leaves out', data => { onPage(paragraph({classes: ['away']}))(data); data.layout.styles = [{select: '.away', media: 'print', set: {display: 'none'}}]; }, [], [listed]],
+            ['a value that is not shown', onPage(paragraph({when: false})), [listed], [listed]],
+            ['a value that shows something else', onPage({kind: 'value', value: {concat: [{item: 'legacy'}, ' and more']}}), [listed], [listed]],
+            ['no value', () => {}, [listed], [listed]]
+        ]) {
+            const page = await make(change);
+            assert.deepEqual(await page.locator('[data-notice=undisplayed] li').allTextContents(), onScreen, name);
+            await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+            assert.deepEqual(await page.locator('.nf-print-list li').allTextContents(), onPaper, name + ', on paper');
+            await page.close();
+        }
+    });
+
     it('offers the text for the note, and leaves it readable when the note cannot take it', async () => {
         const data = pageData(directory('river-walk'));
         data.behaviour.lifecycle.encounterText = {text: 'noteText', with: {km: {item: 'distance'}}};
