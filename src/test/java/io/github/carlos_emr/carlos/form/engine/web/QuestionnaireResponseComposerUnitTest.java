@@ -94,6 +94,18 @@ class QuestionnaireResponseComposerUnitTest {
                 """.formatted(BASE)));
     }
 
+    /** A receiver would show the stored zero of a box that nobody ticked as an answer "No". */
+    @Test
+    void shouldNotAnswerNo_forABoxWithoutItsTick() throws Exception {
+        FormPlan box = WebFixture.withTick(plan);
+
+        JsonNode empty = export(box, null, WebFixture.record(box, new Answers(Map.of("seen", Answer.NO), Map.of())));
+        JsonNode ticked = export(box, null, WebFixture.record(box, new Answers(Map.of("seen", Answer.YES), Map.of())));
+
+        assertThat(empty.at("/item/0/item")).isEqualTo(WebFixture.json("[{'extension':[{'url':'" + BASE + "StructureDefinition/stored-value','valueString':'false'}],'linkId':'seen','text':'FAKE seen'}]"));
+        assertThat(ticked.at("/item/0/item")).isEqualTo(WebFixture.json("[{'linkId':'seen','text':'FAKE seen','answer':[{'valueBoolean':true}]}]"));
+    }
+
     @Test
     void shouldKeepTheMeasuredPrecision_inTheTextOfTheDocument() {
         assertThat(QuestionnaireResponseComposer.json(plan, null, full(), WebFixture.ZONE)).contains("\"valueDecimal\": 7.0\n", "\"valueDecimal\": -0.50\n");

@@ -126,7 +126,7 @@ final class ReportFixture {
             });
             var choices = new ArrayList<Behaviour.Choice>();
             for (JsonNode choice : source.path("choices")) choices.add(new Behaviour.Choice(choice.path("members").valueStream().map(JsonNode::asText).toList(), choice.path("mirror").asBoolean(), false, null));
-            var behaviour = choices.isEmpty() ? null : new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), choices, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of(), null, Map.of(), List.of(), null);
+            var behaviour = choices.isEmpty() ? null : new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), choices, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of(), null, Map.of(), List.of(), null, List.of());
             plan = new FormPlan("fake", "1", "1.0.0", "1", "FAKE form", "en", "CA", "0".repeat(64), known, groups, List.copyOf(pages.values()), JSON.createObjectNode(),
                     Map.of(), null, behaviour, null, new Reports(found, source.path("plots"), expressions), locales, Map.of(), Set.of(), assets);
         } catch (IOException | java.security.NoSuchAlgorithmException | SpecException error) {
@@ -186,7 +186,8 @@ final class ReportFixture {
 
     ReportRequest request(String report, String selection, Map<String, Object> answers, List<ReportRequest.Kept> undisplayed, boolean unsaved, String language) {
         Answers stored = answers(answers);
-        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unavailable, remarks, unsaved, language);
+        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unavailable, remarks,
+                unsaved ? plan.questions().keySet() : Set.of(), Set.of(), language);
     }
 
     /** Reads the answers as the engine does: a blank, null or unrepresented answer is missing. */
@@ -301,7 +302,7 @@ final class ReportFixture {
         }
     }
 
-    /** Facts are text, or a date when their name says so; an operation called {@code list} has rows with the text fields {@code name} and {@code dose}. */
+    /** Facts are text, or a date when their name says so; the operations {@code list} and {@code readings} have rows with the text fields {@code name} and {@code dose}. */
     private record Scope(Map<String, Question> questions, String group) implements ExpressionScope {
         @Override
         public ValueType item(String linkId) {
@@ -337,7 +338,7 @@ final class ReportFixture {
 
         @Override
         public ValueType result(String operation, String field) {
-            return "list".equals(operation) ? field == null ? ValueType.ROWS : ValueType.TEXT : null;
+            return Set.of("list", "readings").contains(operation) ? field == null ? ValueType.ROWS : ValueType.TEXT : null;
         }
 
         @Override
@@ -348,6 +349,11 @@ final class ReportFixture {
         @Override
         public ValueType variable(String name, String field) {
             return field == null ? null : ValueType.TEXT;
+        }
+
+        @Override
+        public boolean isNumber(Expression.Reference reference) {
+            return false;
         }
 
         @Override

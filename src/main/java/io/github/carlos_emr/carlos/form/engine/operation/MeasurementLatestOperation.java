@@ -26,15 +26,19 @@ import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Latest reading of each named type and instruction, in the order of {@code types}. */
 @Component
 class MeasurementLatestOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.latest@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions").optional(ValueType.DATE, "onOrBefore")
-            .option(ValueType.TEXT, "by")
-            .gives(ValueType.TEXT, "type", "value", "unit", "instruction", "comments", "id").gives(ValueType.DATE, "date", "entered").rows();
+            .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
+            .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::otherUnits).optional(ValueType.DATE, "onOrBefore")
+            .option(ValueType.TEXTS, UNITS).option(ValueType.TEXT, "by").option(ValueType.ROWS, WORDINGS)
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", "comments", "id", "time")
+            .gives(ValueType.DATE, "date", "entered").rows();
 
     MeasurementLatestOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
         super(CONTRACT, security, measurements, details);
@@ -48,6 +52,16 @@ class MeasurementLatestOperation extends MeasurementRead {
         var newest = readings(context, wanted).stream()
                 .filter(reading -> limit == null || reading.getDateObserved() != null && !Row.day(reading.getDateObserved()).isAfter(limit))
                 .sorted(newestBy(entered ? Measurement::getCreateDate : Measurement::getDateObserved)).toList();
-        return rows(wanted.stream().flatMap(one -> newest.stream().filter(one::fits).limit(1)).distinct().toList(), false);
+        return rows(wanted, wanted.stream().flatMap(one -> newest.stream().filter(one::fits).limit(1)).distinct().toList(), false);
+    }
+
+    /** It is the one that a form would suggest, so the clinician is told why nothing is there. */
+    @Override
+    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        var units = wanted(input).stream().collect(Collectors.toMap(Wanted::type, Wanted::unit, String::concat));
+        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT)).map(row -> row.get("type") + ": This reading is in " + row.get(OTHER_UNIT)
+                + ". This box is in " + units.get((String) row.get("type")) + '.');
+        var told = Stream.concat(Stream.ofNullable(super.unshown(context, input, rows)), others).collect(Collectors.joining(" "));
+        return told.isEmpty() ? null : told;
     }
 }

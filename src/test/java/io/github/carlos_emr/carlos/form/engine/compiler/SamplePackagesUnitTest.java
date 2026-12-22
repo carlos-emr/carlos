@@ -49,7 +49,7 @@ class SamplePackagesUnitTest {
         assertThat(VISIT.release()).isEqualTo("1.0.0");
         assertThat(VISIT.title()).isEqualTo("FAKE visit check");
         assertThat(VISIT.manifest()).isEqualTo("d8f85cfda7bb80193b6c84442cd1450bbc1f8d40324a60bef1be422d50d03321");
-        assertThat(SHAPES.manifest()).isEqualTo("90c82e6928cae21bcc7dacd99492ec6688daf9342c61a1d3ca6a0826a2212398");
+        assertThat(SHAPES.manifest()).isEqualTo("ca416f2802b7d086bee75950712c83b7a7ba4c7a37ff7e33757d99fe2171ac78");
         assertThat(SHAPES.operations()).containsExactlyInAnyOrder("measurement.history@1", "measurement.append@1");
         assertThat(SHAPES.assets()).containsOnlyKeys("assets/grid.png");
         assertThat(VISIT.locales()).containsOnlyKeys("en", "fr");
@@ -93,7 +93,7 @@ class SamplePackagesUnitTest {
         assertThat(rules.lifecycle().autosave()).isEqualTo("draft");
         assertThat(rules.order()).containsExactly("totalScore", "derived:ageAtVisit");
         assertThat(SHAPES.behaviour().calculations().get("edgeSum").locked()).isFalse();
-        assertThat(SHAPES.behaviour().operations().get("earlierLengths").input()).isEqualTo(Map.of("types", List.of("FAKELEN"), "limit", new java.math.BigDecimal(5)));
+        assertThat(SHAPES.behaviour().operations().get("earlierLengths").input()).isEqualTo(Map.of("types", List.of("FAKELEN"), "instructions", List.of("in cm"), "limit", new java.math.BigDecimal(5)));
         assertThat(SHAPES.behaviour().effects()).singleElement().satisfies(effect -> {
             assertThat(effect.edited()).containsExactly("edgeTop");
             assertThat(effect.submissions()).containsExactly("saveExit");
@@ -121,7 +121,7 @@ class SamplePackagesUnitTest {
         var browser = SHAPES.behaviour().browser();
         assertThat(browser.has("prefill")).isFalse();
         assertThat(browser.has("effects")).isFalse();
-        assertThat(browser.at("/operations/earlierLengths")).isEqualTo(SamplePackage.parse("{'load': 'open', 'input': {}}"));
+        assertThat(browser.at("/operations/earlierLengths")).isEqualTo(SamplePackage.parse("{'load': 'open', 'unavailable': 'Earlier lengths cannot be shown.', 'input': {}}"));
         assertThat(browser.has("calculations")).isTrue();
         assertThat(browser.has("commands")).isTrue();
         assertThat(browser.toString()).doesNotContain("FAKELEN");

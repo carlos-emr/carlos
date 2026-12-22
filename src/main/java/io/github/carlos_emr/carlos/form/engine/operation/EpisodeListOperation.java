@@ -35,7 +35,7 @@ import org.springframework.stereotype.Component;
 @Component
 class EpisodeListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "episode.list@1").needs("_form", "r").fixed(ValueType.TEXT, "type")
-            .gives(ValueType.TEXT, "id", "state", "providerNumber").gives(ValueType.DATE, "startDate", "dueDate").rows();
+            .gives(ValueType.TEXT, "id", "state").givesNumber(ValueType.TEXT, "providerNumber").gives(ValueType.DATE, "startDate", "dueDate").rows();
     private static final Comparator<WorkFlow> OLDEST_FIRST = Comparator.comparing((WorkFlow episode) -> Row.day(episode.getCreateDateTime()),
             Comparator.nullsLast(Comparator.naturalOrder())).thenComparing(WorkFlow::getId);
 

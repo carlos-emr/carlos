@@ -96,6 +96,8 @@ class MedicationReader {
                     .text("frequency", drug.getFreqCode()).text("route", drug.getRoute())
                     .put("startDate", start.day()).text("startText", start.text()).date("endDate", drug.getEndDate())
                     .put("longTerm", drug.getLongTerm()).put("prn", drug.isPrn()).put("inEffect", inEffect(drug))
+                    .text("duration", drug.getDuration()).text("durationUnit", drug.getDurUnit()).text("quantity", drug.getQuantity())
+                    .text("repeats", Objects.toString(drug.getRepeat(), null)).put("noSubs", drug.getNoSubs()).put("imported", drug.getCdsCurrentness() != null)
                     .text("atc", drug.getAtc()).text("provider", drug.getProviderNo());
         }).toList();
     }

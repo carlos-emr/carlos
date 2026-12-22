@@ -102,6 +102,8 @@ class DefaultOperationCatalogueTest {
             assertThat(running.input()).isEqualTo(known.input());
             assertThat(running.output()).isEqualTo(known.output()).isNotEmpty();
             assertThat(running.privileges()).isEqualTo(known.privileges());
+            assertThat(running.changes()).as(id).isEqualTo(known.changes()).allSatisfy(changed -> assertThat(catalogue.find(changed).orElseThrow().kind()).isNotEqualTo(FormOperation.Kind.WRITE));
+            if (running.kind() != FormOperation.Kind.WRITE) assertThat(running.changes()).as(id).isEmpty();
             assertThat(running.privileges("_billing")).isEqualTo(known.privileges("_billing"));
             assertThatThrownBy(() -> known.execute(fixture.reading(), Map.of())).isInstanceOf(UnsupportedOperationException.class);
         }
@@ -112,7 +114,7 @@ class DefaultOperationCatalogueTest {
     @Test
     void shouldAskForTheRightOfTheForm_inTheseEntriesOnly() {
         assertThat(catalogue.ids().stream().filter(id -> !catalogue.find(id).orElseThrow().privileges("_billing").equals(catalogue.find(id).orElseThrow().privileges())))
-                .containsExactlyInAnyOrder("code.search@1", "directory.provider@1", "directory.specialist@1", "directory.letterhead@1", "preset.answers@1");
+                .containsExactlyInAnyOrder("code.search@1", "directory.provider@1", "directory.specialist@1", "directory.letterhead@1", "preset.answers@1", "medication.writtenRepeats@1");
         assertThat(Links.TARGETS.entrySet().stream().filter(link -> !link.getValue().needs("_billing").equals(link.getValue().needs())).map(Map.Entry::getKey))
                 .containsExactlyInAnyOrder("form.history", "form.view");
     }
@@ -269,6 +271,11 @@ class DefaultOperationCatalogueTest {
             "//example.org/care|none|none",
             "https://example.org/care?patient=1|none|none",
             "https://user@example.org/|none|none",
+            "https://example.org:8443/care|none|https://example.org:8443/care",
+            "https://example.org:65536/care|none|none",
+            "https://example.org/care#part|none|none",
+            "https://example.org/a%2Fb|none|none",
+            "https://exam ple.org/care|none|none",
             "https://example.org/a/../b|none|none",
             "javascript:alert(1)|none|none",
             "https://example.org/care|../other|none"})
@@ -302,7 +309,7 @@ class DefaultOperationCatalogueTest {
         int refused = 0;
         for (var contract : DeclaredOperations.CONTRACTS) {
             for (var port : contract.input().entrySet()) {
-                if (!port.getValue().required() || port.getValue().type() != ValueType.TEXT) continue;
+                if (!port.getValue().required() || port.getValue().type() != ValueType.TEXT || contract.details().contains(port.getKey())) continue;
                 refused++;
                 for (var blank : new String[] {null, "", " \t"}) {
                     var given = new HashMap<String, Object>();

@@ -119,7 +119,7 @@ class UnreadableAnswerUnitTest {
         FormRefusal refusal = site.refused(openSaved().set("alone", "true").complete());
 
         assertThat(refusal.issues()).extracting(Issue::check).containsExactlyInAnyOrder("calculation:score", "calculation:level", "effect:tellScore");
-        assertThat(refusal.issues()).extracting(Issue::message).anyMatch(text -> text.contains("because a stored answer that it needs cannot be read. Check that answer, or confirm"));
+        assertThat(refusal.issues()).extracting(Issue::message).anyMatch(text -> text.contains("(FAKE score) cannot be made, because a stored answer that it needs cannot be read: FAKE tired. Check that answer, or confirm"));
     }
 
     /** A sum of ticks, as several questionnaires have it. An unreadable tick is not a No: the sum would be too low. */

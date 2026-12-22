@@ -130,6 +130,7 @@ class ContinuedStoreIntegrationTest {
         assertThat(read(last + 2)).isEqualTo(second);
         assertThat(database.continued.newest(plan, PATIENT, base.ref())).isEqualTo(second.ref());
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(second);
+        assertThat(database.continued.latestRef(plan, PATIENT)).contains(second.ref());
         assertThat(database.rows("SELECT native_table, record_id, source_id, form_key FROM native_form_ledger WHERE demographic_no = ? ORDER BY record_id", PATIENT).toString())
                 .isEqualTo("[{native_table=formFakeShapes, record_id=%d, source_id=%d, form_key=shape-map}, {native_table=formFakeShapes, record_id=%d, source_id=%d, form_key=shape-map}]"
                         .formatted(last + 1, old, last + 2, last + 1));
@@ -219,6 +220,54 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
+    void shouldGiveNothing_toAnotherPatient() {
+        var base = read(old);
+        var continued = save(base, Map.of("remark", Answer.of("edited")), NOW);
+        var before = List.of(source(), database.bytes("native_form_revision", "demographic_no = " + PATIENT), database.bytes("native_form_instance", "demographic_no = " + PATIENT));
+
+        for (var record : List.of(base, continued)) {
+            assertThat(database.continued.read(plan, OTHER_PATIENT, record.ref())).isEmpty();
+            assertThat(database.commit(() -> database.continued.lock(plan, OTHER_PATIENT, record.ref()))).isEmpty();
+            assertThat(database.continued.newest(plan, OTHER_PATIENT, record.ref())).isEqualTo(record.ref());
+            // The record of one patient under the number of another.
+            var stolen = new Revision(OTHER_PATIENT, record, new Answers(record.answers().values(), record.answers().rows()), AnswerPatch.NONE, Map.of(), StoreDatabase.PROVIDER, 128, null, NOW, "save", false, "en");
+            assertThatThrownBy(() -> database.save(database.continued, plan, stolen)).isInstanceOf(RuntimeException.class);
+        }
+        assertThat(database.continued.latest(plan, OTHER_PATIENT).orElseThrow().answers().values()).containsEntry("remark", Answer.of("FAKE other"));
+
+        assertThat(List.of(source(), database.bytes("native_form_revision", "demographic_no = " + PATIENT), database.bytes("native_form_instance", "demographic_no = " + PATIENT))).isEqualTo(before);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", OTHER_PATIENT)).isEqualTo("0");
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ?", OTHER_PATIENT)).isEqualTo("0");
+    }
+
+    /** No save makes such a record. Somebody has moved one of the two rows with a statement of his own. */
+    @Test
+    void shouldRefuseRecord_thatContinuesAnotherChart() throws Exception {
+        var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        String other = database.one("SELECT ID FROM formFakeShapes WHERE demographic_no = ?", OTHER_PATIENT);
+        database.sql("UPDATE native_form_instance SET source_record_id = ? WHERE demographic_no = ?", other, PATIENT);
+
+        var refusal = catchThrowableOfType(StoreRefusal.class, () -> read(first.ref().id()));
+        assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(refusal).hasMessageContaining("in another chart");
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.continued.latest(plan, PATIENT)).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.commit(() -> database.continued.lock(plan, PATIENT, first.ref()))).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1))).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", PATIENT)).isEqualTo("1");
+        // The list of the chart still names it, without its answers, and the other patient gets nothing of it.
+        assertThat(database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT)).extracting(RecordSummary::ref).contains(first.ref());
+        assertThat(database.continued.latest(plan, OTHER_PATIENT).orElseThrow().ref().id()).hasToString(other);
+
+        // The same when the old row was moved. Without the old row nothing says that the record is wrong.
+        database.sql("UPDATE native_form_instance SET source_record_id = ? WHERE demographic_no = ?", old, PATIENT);
+        assertThat(read(first.ref().id())).isEqualTo(first);
+        database.sql("UPDATE formFakeShapes SET demographic_no = ? WHERE ID = ?", OTHER_PATIENT, old);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(first.ref().id())).code()).isEqualTo(Code.UNAVAILABLE);
+        database.sql("DELETE FROM formFakeShapes WHERE ID = ?", old);
+        assertThat(read(first.ref().id()).answers()).isEqualTo(first.answers());
+    }
+
+    @Test
     void shouldRefuseSecondContinuation_ofSameRecord() {
         var base = read(old);
         save(base, Map.of("remark", Answer.of("edited")), NOW);
@@ -231,10 +280,12 @@ class ContinuedStoreIntegrationTest {
     void shouldFindNewestSave_acrossSourceAndContinuation() throws Exception {
         // The other row has the higher number, but this one was edited later.
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
+        assertThat(database.continued.latestRef(plan, PATIENT)).contains(database.continued.latest(plan, PATIENT).orElseThrow().ref());
 
         // The source takes no more rows, so this save came after both of them, although the date in the other row says something else.
         var continued = save(read(last), Map.of("remark", Answer.of("early")), LocalDateTime.of(2014, 5, 5, 0, 0));
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(continued);
+        assertThat(database.continued.latestRef(plan, PATIENT)).contains(continued.ref());
         assertThat(continued.latest()).isTrue();
         assertThat(database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT)).first()
                 .satisfies(record -> assertThat(record.ref()).isEqualTo(continued.ref()), record -> assertThat(record.latest()).isTrue());

@@ -87,7 +87,7 @@ final class WebFixture {
     static FormPlan plan(String id, String manifest, String source, Map<String, FormPlan> alternates) {
         var questions = new LinkedHashMap<String, Question>();
         add(questions, "note", Question.Type.TEXT, "first", null, 500);
-        add(questions, "seen", Question.Type.BOOLEAN, "first", null, 0);
+        questions.put("seen", yesNo("yesno"));
         add(questions, "visitDate", Question.Type.DATE, "first", null, 0);
         add(questions, "score", Question.Type.DECIMAL, "first", null, 0);
         questions.put("size", new Question("size", Question.Type.CHOICE, "FAKE size", "first", null,
@@ -106,7 +106,7 @@ final class WebFixture {
                 Map.of("recent", new Behaviour.OperationUse("recent", "fake.recent@1", Map.of(), true, null, null)), List.of(), Map.of(), null,
                 Map.of("chart", new Behaviour.Link("chart", Map.of(), null, 800, 600), "site", new Behaviour.Link("site", Map.of(), null, 0, 0),
                         "view", new Behaviour.Link("form.view", Map.of(), null, 0, 0)), List.of(),
-                json("{'checks':[]}"));
+                json("{'checks':[]}"), List.of());
         var report = json("{'title':{'text':'printTitle'},'selections':{'all':{'label':'All','sheets':['a'],'when':{'isNew':true}},'one':{'label':{'text':'printOne'},'sheets':['a']}}}");
         var reports = new Reports(Map.of("sheet", new Reports.Report("sheet", new Message(null, "printTitle", null, Map.of()), "fake-sheet", true, report, Map.of())),
                 json("{'plot':{}}"), Map.of());
@@ -123,6 +123,19 @@ final class WebFixture {
                 old.presentations(), old.historySources(), old.badgeOperation(), old.attachableReport(), right);
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), plan.questions(),
                 plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(), plan.locales(),
+                plan.alternates(), plan.operations(), plan.settings(), plan.assets());
+    }
+
+    private static Question yesNo(String control) {
+        return new Question("seen", Question.Type.BOOLEAN, "FAKE seen", "first", null, List.of(), false, false, 0, new JsonControl(control, json("{}")));
+    }
+
+    /** The same form with one box to tick instead of a question with a yes and a no. */
+    static FormPlan withTick(FormPlan plan) {
+        var questions = new LinkedHashMap<>(plan.questions());
+        questions.put("seen", yesNo("checkbox"));
+        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), questions,
+                plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), plan.storage(), plan.reports(), plan.locales(),
                 plan.alternates(), plan.operations(), plan.settings(), plan.assets());
     }
 

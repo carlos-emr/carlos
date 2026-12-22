@@ -41,6 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The storage mapping of one package, resolved against the site inventory and the live relations. A package can only name
@@ -157,6 +158,12 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         return storage.retained().stream().filter(column -> appliesTo(source, column.sources())).toList();
     }
 
+    /** Columns whose value may only be stored whole and does not fit. */
+    Set<String> withheld(Map<String, String> values) {
+        return storage.columns().values().stream().filter(FixedColumn::isWhole).map(FixedColumn::column)
+                .filter(name -> values.get(name) != null && !fixed.get(name).holdsWhole(values.get(name))).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
     private static boolean appliesTo(HistorySource source, Set<String> sources) {
         return sources.isEmpty() || sources.contains(source.key()) || sources.contains(source.origin());
     }
@@ -210,6 +217,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             verifyPage(table);
             var unstored = new HashSet<>(plan.questions().keySet());
             unstored.removeAll(fields.keySet());
+            lists.values().forEach(list -> unstored.removeAll(list.child().beside().keySet()));
             return new MappedLayout(source, storage, record, answers, cells, groups, lists, children, fixed(table), unavailable, lost, unstored, technical(table));
         }
 
@@ -224,7 +232,9 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                     case null, default -> Question.Type.STRING;
                 };
                 var question = new Question(value.column(), type, null, null, null, List.of(), false, true, 0, null);
-                var field = new Field(value.column(), value.column(), null, List.of(), value.codec(), "1", "0", column.nullable() ? "null" : null, null, null, false, Set.of(), false);
+                // The package has no question that could state what a value that is not known becomes.
+                String unknown = column.nullable() ? "null" : type == Question.Type.BOOLEAN ? "zero" : null;
+                var field = new Field(value.column(), value.column(), null, List.of(), value.codec(), "1", "0", unknown, type == Question.Type.BOOLEAN ? unknown : null, null, false, Set.of(), false);
                 var target = AnswerColumn.bind(question, field, column, false, 0, 0);
                 // Otherwise the form would work until a patient has a longer name, and then nobody could save it.
                 if (!target.holdsAny(value.longest())) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " is shorter than the longest text that the package sets");
@@ -340,7 +350,10 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                 unavailable.add(field.linkId());
             } else if (field.column() != null) {
                 if (question.group() != null) throw new StorageMismatch(Reason.COLUMN_TYPE, "Repeated question " + field.linkId() + " needs a child relation");
-                answers.put(field.linkId(), AnswerColumn.bind(question, field, column(table, field.column()), false, 0, 0));
+                var answer = AnswerColumn.bind(question, field, column(table, field.column()), false, 0, 0);
+                // The save writes the time itself, and the record shows it.
+                boolean isMoment = moments().stream().anyMatch(moment -> field.linkId().equals(moment.item()));
+                answers.put(field.linkId(), isMoment ? answer.withDayOnly() : answer);
             } else {
                 resolveChildField(question, field);
             }

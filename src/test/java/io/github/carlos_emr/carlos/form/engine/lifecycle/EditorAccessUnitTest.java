@@ -140,7 +140,7 @@ class EditorAccessUnitTest {
         site.operations.get("fake.tell@1").behaviour = (_, _) -> {
             site.operations.get("fake.rate@1").behaviour = (_, _) -> one("value", new BigDecimal("3"));
             try {
-                return site.lifecycle.invoke(site.user, site.session, opened.token(), "rate", Map.of(), null);
+                return site.lifecycle.invoke(site.user, site.session, opened.token(), "rate", Map.of(), null).result();
             } catch (FormRefusal refusal) {
                 throw new IllegalStateException(refusal);
             }
@@ -450,6 +450,33 @@ class EditorAccessUnitTest {
         // The window is still open, with everything that was typed.
         site.failAfterAppend = null;
         assertThat(site.save(edit(token).set("note", "FAKE-SECRET")).record().answers().values()).containsEntry("note", Answer.of("FAKE-SECRET"));
+    }
+
+    /** The limit of a column can be one of bytes. Without the numbers a clinician cannot tell how much has to go. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            false | FAKE note is too long to be saved. It has 11 characters, and this record can hold 10.
+            true  | FAKE note is too long to be saved. It takes 11 bytes, and this record can hold 10. Accented letters and symbols take more than one byte.
+            """, quoteCharacter = '`')
+    void shouldNameTheLimit_forAnAnswerThatIsTooLong(boolean inBytes, String expected) throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.failAfterAppend = new StoreRefusal(StoreRefusal.Code.NOT_STORABLE, "1 answer does not fit",
+                List.of(new StoreRefusal.Item("note", null, StoreRefusal.Reason.TOO_LONG, new StoreRefusal.Size(11, 10, inBytes))));
+
+        assertThat(site.refused(edit(token).set("note", "FAKE")).issues()).containsExactly(new FormRefusal.Issue("note", null, expected, false));
+        assertThat(site.records()).isEmpty();
+    }
+
+    /** For example 1:2:3 in a column for a time. */
+    @Test
+    void shouldNameTheQuestion_forAnAnswerOfAnotherKind() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.failAfterAppend = new StoreRefusal(StoreRefusal.Code.NOT_STORABLE, "1 answer does not fit", List.of(new StoreRefusal.Item("note", null, StoreRefusal.Reason.WRONG_TYPE)));
+
+        assertThat(site.refused(edit(token).set("note", "FAKE")).issues()).containsExactly(new FormRefusal.Issue("note", null, "FAKE note has a kind of value that cannot be saved here.", false));
+        assertThat(site.records()).isEmpty();
     }
 
     @Test

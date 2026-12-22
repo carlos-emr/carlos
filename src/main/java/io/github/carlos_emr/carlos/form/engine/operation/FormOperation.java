@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A reusable clinical operation. Spring collects all implementations; the id with its version is what packages name.
@@ -42,6 +43,12 @@ public interface FormOperation {
     /** Output fields of a row, or of the single result. A name ending in {@code .*} accepts any suffix. */
     Map<String, ValueType> output();
 
+    /**
+     * Names of {@link #output()} whose value is, or can be, the number of a person, a practice, a claim or a telephone, or a code of a
+     * list. A part of it is the number of somebody else or another code, so a package cannot shorten it.
+     */
+    Set<String> numbers();
+
     /** Whether the result is a list of rows. */
     boolean rows();
 
@@ -52,9 +59,48 @@ public interface FormOperation {
      */
     default void checkFixed(Map<String, Object> fixed) { }
 
+    /**
+     * Output fields that say too little alone, each with the field that a package has to read as well when it reads the first
+     * one, for example a measured value of which the package does not know the unit.
+     *
+     * @param fixed the inputs that the package writes as plain JSON
+     */
+    default Map<String, String> explained(Map<String, Object> fixed) {
+        return Map.of();
+    }
+
+    /**
+     * Output fields that a row can lack for a reason, each with the field that gives the reason, for example a measured value in
+     * another unit than the question. A package that reads the first one also has to read the second, and so has each of its
+     * commands: it would otherwise empty an answer without a word.
+     *
+     * @param fixed the inputs that the package writes as plain JSON
+     */
+    default Map<String, String> reasons(Map<String, Object> fixed) {
+        return Map.of();
+    }
+
     /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
     default boolean needsRecord() {
         return false;
+    }
+
+    /** Reads and lookups whose earlier results can be out of date after this write has run in the same chart. */
+    default Set<String> changes() {
+        return Set.of();
+    }
+
+    /**
+     * What the clinician has to know about the entry of an earlier save of the same record, after the answers behind it were
+     * changed or removed. It is asked in the transaction of the save that changes them, after its writes. An operation that says
+     * something here must accept that the same entry is made again.
+     *
+     * @param before input for the earlier answers
+     * @param now input of this save, null when it makes no entry in the place of the earlier one
+     * @return null when nothing has to be said, for example because the chart does not have such an entry
+     */
+    default OperationResult.Remark leftBehind(OperationContext context, Map<String, Object> before, Map<String, Object> now) {
+        return null;
     }
 
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */
@@ -79,11 +125,18 @@ public interface FormOperation {
 
     /** Entry for an exact name, or for the longest declared {@code prefix.*} that it starts with, or null. */
     static <T> T named(Map<String, T> declared, String name) {
-        var exact = declared.get(name);
-        for (int dot = name.lastIndexOf('.'); exact == null && dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
-            exact = declared.get(name.substring(0, dot) + ".*");
-        }
-        return exact;
+        return declared.get(declared(declared.keySet(), name));
+    }
+
+    /** Whether an output field is one of {@link #numbers()}. */
+    default boolean isNumber(String field) {
+        return numbers().contains(declared(output().keySet(), field));
+    }
+
+    private static String declared(Set<String> names, String name) {
+        var declared = name;
+        for (int dot = name.lastIndexOf('.'); !names.contains(declared) && dot > 0; dot = name.lastIndexOf('.', dot - 1)) declared = name.substring(0, dot) + ".*";
+        return declared;
     }
 
     /** Effect class. */

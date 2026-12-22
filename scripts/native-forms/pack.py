@@ -48,6 +48,7 @@ ALGORITHM = {'url': 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlg
              'valueCoding': {'system': 'http://hl7.org/fhir/version-algorithm', 'code': 'semver'}}
 MAX_OCCURS = 'http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs'
 COMPANIONS = ('registration', 'behaviour', 'storage', 'reports')
+AUTHORED = re.compile(r'(?:alternates/[^/]+/)?(?:(form|layout|registration|behaviour|storage|reports)[.]json|(locale)/[^/]+[.]json)')
 IDENTITY = ('id', 'edition', 'release', 'title', 'language', 'region', 'license')
 RIGHTS = ('LICENSE.md', 'NOTICE.md')
 IGNORED = ('authoring', 'review')
@@ -143,24 +144,44 @@ def questionnaire(form, suffix, attachment):
             'experimental': True, 'copyright': form['copyright'], 'item': pages}
 
 
+def review(source):
+    """Checks every file of an author under its own name, and reports all problems of all files at once."""
+    names = {'form.json', 'LICENSE.md'} | {f'alternates/{path.split("/")[1]}/form.json' for path in source if path.startswith('alternates/')}
+    problems = [Refused(path, '', 'is missing') for path in sorted(names - source.keys())]
+    form = {}
+    for path in sorted(source, key=lambda path: (path != 'form.json', path)):
+        match = AUTHORED.fullmatch(path)
+        if not match:
+            if path not in RIGHTS and not path.startswith('media/'):
+                problems.append(Refused(path, '', 'is not a file of an authoring directory'))
+            continue
+        role = match[1] or match[2]
+        try:
+            content = read_json(source[path], path)
+        except Refused as problem:
+            problems.append(problem)
+            continue
+        if role == 'form' and isinstance(content, dict):
+            # An alternate only says what differs.
+            content = form | content
+            form = form or content
+        problems += SCHEMAS.errors('attachment.schema.json#/properties/layout' if role == 'layout' else role + '.schema.json', content, path)
+    if problems:
+        raise Refused.all(problems)
+
+
 class Build:
     """Package files by path, made from the files of an authoring directory."""
 
     def __init__(self, source):
         self.source, self.used, self.package = source, set(), {}
-        for name in ('form.json', 'LICENSE.md'):
-            if name not in source:
-                raise Refused(name, '', 'is missing')
+        review(source)
         self.form = self.read('form.json')
-        SCHEMAS.require('form.schema.json', self.form, 'form.json')
         shared = self.presentation('', '', self.form, {})
         alternates = {}
         for name in sorted({path.split('/')[1] for path in source if path.startswith('alternates/')}):
             path = f'alternates/{name}/form.json'
-            if path not in source:
-                raise Refused(path, '', 'is missing')
             form = self.form | self.read(path)
-            SCHEMAS.require('form.schema.json', form, path)
             if (form['id'], form['release']) != (self.form['id'], self.form['release']):
                 raise Refused(path, '', 'must have the id and the release of the form')
             self.presentation(f'alternates/{name}/', name, form, shared)
@@ -170,8 +191,6 @@ class Build:
                 self.take(path, path)
             elif path.startswith('media/'):
                 self.take(path, 'assets/' + path.removeprefix('media/'))
-        for path in sorted(source.keys() - self.used):
-            raise Refused(path, '', 'is not a file of an authoring directory')
         self.manifest(alternates)
 
     def read(self, path):

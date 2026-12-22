@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "ad478eb0a5ee6709855ca6d02a1b283b022918ab8d7651abec59efa7625da085",
+ "migration_sha256": "005912acffae4df80d9074cffc46f5b9c48f0de6133d1dac6b6f55b9852637d0",
  "province": "bc",
  "schema": {
   "checks": [
@@ -35583,7 +35583,7 @@
    [
     "formBCAR",
     "pg1_deliType1",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35595,7 +35595,7 @@
    [
     "formBCAR",
     "pg1_deliType2",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35607,7 +35607,7 @@
    [
     "formBCAR",
     "pg1_deliType3",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35619,7 +35619,7 @@
    [
     "formBCAR",
     "pg1_deliType4",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35631,7 +35631,7 @@
    [
     "formBCAR",
     "pg1_deliType5",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",

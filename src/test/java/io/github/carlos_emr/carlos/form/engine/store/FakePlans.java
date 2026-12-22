@@ -86,7 +86,7 @@ final class FakePlans {
     /**
      * One record relation with a question for each conversion, many plain texts, and columns that have no question.
      *
-     * @param more questions without any rule for an empty answer, on columns of the same name, on the date of creation or on the page of the last save
+     * @param more questions without any rule for an empty answer, on columns of the same name, on the date of creation, the date of the edit or the page of the last save
      */
     static FormPlan wide(Storage.RecordColumns record, Question... more) {
         var questions = new ArrayList<Question>();
@@ -115,7 +115,7 @@ final class FakePlans {
         add(questions, fields, question("w_opaque", Type.STRING), Codec.OPAQUE, "null", "null");
         for (String filler : fillers()) add(questions, fields, question(filler, Type.STRING), Codec.TEXT, "blank", "null");
         for (Question question : more) {
-            boolean hasOwnColumn = question.linkId().equals(record.created().item()) || record.page() != null && question.linkId().equals(record.page().item());
+            boolean hasOwnColumn = question.linkId().equals(record.created().item()) || question.linkId().equals(record.edited().item()) || record.page() != null && question.linkId().equals(record.page().item());
             if (hasOwnColumn) questions.add(question);
             else add(questions, fields, question, null, null, null);
         }
@@ -136,6 +136,12 @@ final class FakePlans {
     /** The visit check as a form whose old records hold their medicines as a list in the column {@code drugs}. */
     static FormPlan withList(Path directory) {
         return compile(listSample(), directory);
+    }
+
+    /** The same, except that a question reads the number of the clinician that stands beside the list. */
+    static FormPlan withBeside(Path directory) {
+        return compile(listSample().edit("assets/storage.json", storage -> storage.withObject("/fields").remove("patientName"))
+                .set("storage", "/children/list/beside", "{'patientName': 'providerNo'}"), directory);
     }
 
     static SamplePackage listSample() {

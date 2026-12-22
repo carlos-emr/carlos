@@ -163,8 +163,12 @@ public class Editors {
         Opened opened = opened(session);
         synchronized (opened) {
             Window window = window(opened, saved.token());
-            // Another request of the same session has closed the window or already made the next editor.
-            if (window != null && !window.current.token().equals(saved.token())) return window.current.token();
+            // The first answer to this request has made the next editor already. The page now shows what the repeated one has read.
+            if (window != null && !window.current.token().equals(saved.token())) {
+                Editor now = window.current;
+                if (next != null) window.current = new Editor(now.token(), now.securityNo(), now.providerNo(), now.opening().learning(next), now.superseded());
+                return now.token();
+            }
             if (next == null) {
                 if (window != null) window.current = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
                 return null;
@@ -175,20 +179,25 @@ public class Editors {
             window.saved = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
             // A lookup that finished during the save belongs to the next editor.
             Opening now = window.current.opening();
-            window.current = editor(user, now == saved.opening() ? next : next.with(now.results(), now.asked(), now.renewed()));
+            window.current = editor(user, now == saved.opening() ? next : next.joining(now));
             opened.windowOf.put(window.current.token(), opened.windowOf.get(saved.token()));
             return window.current.token();
         }
     }
 
-    /** Changes what the window knows without a new token, also when it was saved since this token was given. */
-    void update(HttpSession session, String token, UnaryOperator<Opening> change) {
+    /**
+     * Changes what the window knows without a new token, also when it was saved since this token was given.
+     *
+     * @return what it knows now, null when it is no longer open
+     */
+    Opening update(HttpSession session, String token, UnaryOperator<Opening> change) {
         Opened opened = opened(session);
         synchronized (opened) {
             Window window = window(opened, token);
-            if (window == null) return;
+            if (window == null) return null;
             Editor now = window.current;
             window.current = new Editor(now.token(), now.securityNo(), now.providerNo(), change.apply(now.opening()), now.superseded());
+            return window.current.opening();
         }
     }
 

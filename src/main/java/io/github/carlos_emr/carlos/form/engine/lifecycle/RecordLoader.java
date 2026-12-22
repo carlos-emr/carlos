@@ -187,15 +187,24 @@ public class RecordLoader {
     Optional<Newer> newer(LoggedInInfo user, FormPlan plan, int demographicNo, StoredRecord record) {
         if (record == null) return Optional.empty();
         FormBackend backend = backend(plan);
-        RecordRef ref = isMapped(plan) ? backend.latest(plan, demographicNo).map(StoredRecord::ref).orElse(record.ref())
+        RecordRef ref = isMapped(plan) ? backend.latestRef(plan, demographicNo).orElse(record.ref())
                 : backend.newest(plan, demographicNo, record.ref());
-        if (ref.equals(record.ref())) return Optional.empty();
-        StoredRecord found = backend.read(plan, demographicNo, ref).orElse(null);
-        if (found == null || !mayRead(user, demographicNo, plan, found)) return Optional.of(new Newer(ref, null, null, null));
+        return ref.equals(record.ref()) ? Optional.empty() : Optional.of(about(user, plan, demographicNo, ref));
+    }
+
+    /** A record that somebody has saved since a new one was opened. The new one does not contain it, and would hide it from who opens the newest. */
+    Optional<Newer> since(LoggedInInfo user, FormPlan plan, int demographicNo, RecordRef newest) {
+        RecordRef now = newest(plan, demographicNo, null);
+        return now == null || now.equals(newest) ? Optional.empty() : Optional.of(about(user, plan, demographicNo, now));
+    }
+
+    private Newer about(LoggedInInfo user, FormPlan plan, int demographicNo, RecordRef ref) {
+        StoredRecord found = backend(plan).read(plan, demographicNo, ref).orElse(null);
+        if (found == null || !mayRead(user, demographicNo, plan, found)) return new Newer(ref, null, null, null);
         LocalDateTime edited = found.edited() == null ? found.created() : found.edited();
         String author = found.author() == null || found.author().isBlank() ? null : providers.getProviderName(found.author());
-        return Optional.of(new Newer(ref, edited == null ? null : edited.toLocalDate(), author == null || author.isBlank() ? null : author,
-                address(user, demographicNo, plan.id(), ref)));
+        return new Newer(ref, edited == null ? null : edited.toLocalDate(), author == null || author.isBlank() ? null : author,
+                address(user, demographicNo, plan.id(), ref));
     }
 
     /** Address with which the chart opens a record, null when it is not in the list. */
@@ -243,10 +252,9 @@ public class RecordLoader {
                 .orElseThrow(() -> new IllegalStateException("No storage for form " + plan.id()));
     }
 
-    /** Newest revision that a later save must not overlook, null when a new record has nothing to compare with. */
+    /** Newest revision that a later save must not overlook. For a new record it is the newest record of the form, null when there is none. */
     RecordRef newest(FormPlan plan, int demographicNo, StoredRecord record) {
-        if (record != null) return backend(plan).newest(plan, demographicNo, record.ref());
-        return plan.registration().longitudinal() ? backend(plan).latest(plan, demographicNo).map(StoredRecord::ref).orElse(null) : null;
+        return record != null ? backend(plan).newest(plan, demographicNo, record.ref()) : backend(plan).latestRef(plan, demographicNo).orElse(null);
     }
 
     private RecordSummary summary(int demographicNo, String formId, String source, int id, LoggedInInfo user) throws FormRefusal {

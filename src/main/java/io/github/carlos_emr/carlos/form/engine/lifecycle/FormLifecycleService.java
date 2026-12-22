@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpSession;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -131,7 +130,7 @@ public class FormLifecycleService implements FormLifecycle {
             MiscUtils.getLogger().warn("The editor cannot continue after a save: {}", failure.getClass().getName());
         }
         return new SaveOutcome(saved.next().plan(), saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
-                saved.assigned(), links, saved.replayed());
+                saved.assigned(), saved.stored(), saved.results(), links, saved.replayed());
     }
 
     private static Map<String, List<String>> rowKeys(FormPlan plan, StoredRecord record) {
@@ -178,7 +177,7 @@ public class FormLifecycleService implements FormLifecycle {
     }
 
     @Override
-    public OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt)
+    public Invoked invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt)
             throws FormRefusal {
         return readable(user, () -> repeatable(user, session, token, () -> invocations.isKnown(user, receipt), "refusal.alreadyDone", () -> {
             Opening opening = editors.find(session, user, token).opening();
@@ -187,32 +186,28 @@ public class FormLifecycleService implements FormLifecycle {
             if (invocations.isWrite(opening, use)) {
                 UUID id = SaveService.receipt(receipt);
                 if (id == null) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
-                return editors.alone(session, user, token, editor -> certain(user, written -> invocations.write(user, editor, use, sent, id, written)));
+                return new Invoked(editors.alone(session, user, token, editor -> certain(user, written -> invocations.write(user, editor, use, sent, id, written))), false);
             }
             OperationRunner.Answered answered = invocations.read(user, opening, use, sent);
-            if (PlanIndex.of(opening.plan()).results().contains(use.name())) editors.update(session, token, now -> learn(now, use.name(), answered));
-            return answered.result();
+            boolean isRead = PlanIndex.of(opening.plan()).results().contains(use.name());
+            Opening known = isRead ? editors.update(session, token, now -> learn(now, use.name(), answered)) : null;
+            return new Invoked(answered.result(), known != null && known.isRenewed(use.name()));
         }));
     }
 
     /**
      * The calculations of a save use what the clinician saw last. A failed retry of the same question leaves the earlier rows;
-     * those rows do not answer another question, so then there are none. The first result after a refusal or failure fills a
-     * new record, but does not by itself change what was recorded earlier: a saved result is only calculated again when one of
-     * its answers changes.
+     * those rows do not answer another question, so then there are none.
      */
     private static Opening learn(Opening now, String name, OperationRunner.Answered answered) {
         OperationResult result = answered.result();
-        OperationResult earlier = now.results().get(name);
         boolean isOk = result.state() == OperationResult.State.OK;
         if (!isOk && AnswerValues.same(now.asked().get(name), answered.input())) return now;
         var results = new HashMap<>(now.results());
         results.put(name, isOk ? result : new OperationResult(result.state(), List.of(), result.message(), result.remark()));
         var asked = new HashMap<>(now.asked());
         asked.put(name, answered.input());
-        var renewed = new HashSet<>(now.renewed());
-        if (!isOk || now.record() == null || earlier == null || earlier.state() == OperationResult.State.OK) renewed.add(name);
-        return now.with(results, asked, renewed);
+        return now.with(results, asked);
     }
 
     @Override

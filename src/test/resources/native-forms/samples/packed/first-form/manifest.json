@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "specification": "1.0.0",
+  "id": "first-form",
+  "edition": "2026",
+  "release": "1.0.0",
+  "title": "FAKE walking diary",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-only",
+  "questionnaire": "assets/questionnaire.json",
+  "requires": {"operations": []},
+  "sha256": {
+    "LICENSE.md": "07516f0635d4ba5a39ba967b7c1940869ad4ef9fde67b4a72f5b119b9ed5ae9a",
+    "assets/behaviour.json": "d5540211b887260cd2bc24ecd7a19c749e3a4cc252a3e81daecb534538bf55fc",
+    "assets/locale/en.json": "ac75aa0fbb7d94a5c243ae59c00eeac06d9be3eae2a251ef3e84cd929045d79e",
+    "assets/locale/fr.json": "163696aba96b6651fcc929369862c0968e4271c9f1a15cd5b9db1e8a32d3683f",
+    "assets/questionnaire.json": "21d74ee1557d393c30578853b75f7a7a9504158a016b422ed30b83085a70615b",
+    "assets/registration.json": "54ff1361d20aa6c37cfcad1ddbc9d927b744a1091b5e2b27fc9ccb893f76f48f",
+    "assets/reports.json": "6f0a4be7e8b2f0bfb8680ae7eecd8b48eec1c379698262552dd2768b59d6ba05",
+    "assets/storage.json": "e5bb91303ce5443ae4323331e294e512258a9f75614b5100345dbf93a1607810"
+  }
+}

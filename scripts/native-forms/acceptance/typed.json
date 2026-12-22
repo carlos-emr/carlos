@@ -1,0 +1,75 @@
+[
+  {"name": "date-started", "workflow": "F11", "region": "BC", "cases": [
+    {"type": {"dateStart": "14/02/2026"}, "stored": {"dateStart": "2026-02-14"}},
+    {"type": {"dateStart": "2026-02-14"}, "stored": {"dateStart": "2026-02-14"}},
+    {"type": {"dateStart": "30/02/2026"}, "refused": true},
+    {"type": {"dateStart": "02/14/2026"}, "refused": true},
+    {"type": {"dateStart": "2026/02/14"}, "refused": true},
+    {"type": {"dateStart": "05/2026"}, "refused": true}]},
+  {"name": "first-ultrasound", "workflow": "F08", "region": "BC", "page": "formbcar2012pg2", "cases": [
+    {"type": {"ar2_1USoundDate": "14/02/2026"}, "stored": {"ar2_1USoundDate": "2026-02-14"}},
+    {"type": {"ar2_1USoundDate": "30/02/2026"}, "refused": true},
+    {"type": {"ar2_1USoundDate": "02/14/2026"}, "refused": true},
+    {"type": {"ar2_1USoundDate": "2026/02/14"}, "refused": true}]},
+  {"name": "second-ultrasound", "workflow": "F08", "region": "BC", "page": "formbcar2012pg2", "cases": [
+    {"type": {"ar2_2USoundDate": "14/02/2026"}, "stored": {"ar2_2USoundDate": "2026-02-14"}},
+    {"type": {"ar2_2USoundDate": "30/02/2026"}, "refused": true},
+    {"type": {"ar2_2USoundDate": "02/14/2026"}, "refused": true},
+    {"type": {"ar2_2USoundDate": "2026/02/14"}, "refused": true}]},
+  {"name": "hours", "workflow": "F34", "cases": [
+    {"type": {"timeDaily": "2", "timeWeekly": "14"}, "stored": {"timeDaily": "2", "timeWeekly": "14"}},
+    {"type": {"timeDaily": "2.5"}, "whole": true},
+    {"type": {"timeDaily": "10.5"}, "whole": true},
+    {"type": {"timeWeekly": "17.5"}, "whole": true},
+    {"type": {"timeDaily": "120"}, "whole": true}]},
+  {"name": "other-tests", "workflow": "F36", "cases": [
+    {"type": {"h_other": "FAKE reticulocytes, absolute", "i_other": "FAKE antibodies against measles", "m_other": "FAKE swab of the left ear canal"}, "whole": true}]},
+  {"name": "one-hand", "workflow": "F27", "cases": [
+    {"type": {"dom1": "30", "dom2": "31", "dom3": "34"}, "stored": {"dom1": "30", "dom2": "31", "dom3": "34", "domAvg": "31.67", "nonDom1": "", "nonDomAvg": ""}},
+    {"type": {"dom1": "30", "dom2": "31", "dom3": "33", "nonDom1": "100", "nonDom2": "101", "nonDom3": "100"}, "stored": {"domAvg": "31.33", "nonDomAvg": "100.3"}},
+    {"type": {"dom1": "30", "dom2": "31"}, "stored": {"dom1": "30", "dom2": "31", "domAvg": "", "nonDomAvg": ""}}]},
+  {"name": "tsh", "workflow": "F07", "region": "BC", "page": "formbcar2007pg2", "cases": [
+    {"type": {"ar2_labOtherTSH": "10.5"}, "whole": true, "again": true},
+    {"type": {"ar2_labOtherTSH": "0.35"}, "whole": true, "again": true}]},
+  {"name": "measures", "workflow": "F05", "cases": [
+    {"type": {"weight": "102.5", "height": "170.5", "waist": "101.5", "BP": "180/110"}, "whole": true, "again": true},
+    {"type": {"weight": "72", "height": "168", "waist": "84", "BP": "120/100"}, "stored": {"weight": "72", "height": "168", "waist": "84", "BP": "120/100"}}]},
+  {"name": "exit-after-print", "workflow": "F14", "region": "BC", "page": "formBCNewBorn2008pg3", "cases": [
+    {"type": {"Section9CommentPg3": "FAKE comment one"}, "save": "^\\s*save and exit\\s*$", "stored": {"Section9CommentPg3": "FAKE comment one"}},
+    {"type": {"Section9CommentPg3": "FAKE comment two"}, "first": "print", "save": "^\\s*save and exit\\s*$", "stored": {"Section9CommentPg3": "FAKE comment two"}},
+    {"type": {"Section9CommentPg3": "FAKE comment three"}, "first": "print", "stored": {"Section9CommentPg3": "FAKE comment three"}}]},
+  {"name": "note-date", "workflow": "F14", "region": "BC", "page": "formBCNewBorn2008pg3", "cases": [
+    {"type": {"Section13Note2DatePg3": "14/02/2026"}, "stored": {"Section13Note2DatePg3": "2026-02-14"}},
+    {"type": {"Section13Note2DatePg3": "31/02/2026"}, "refused": true}]},
+  {"name": "letter-date", "workflow": "F39", "cases": [
+    {"type": {"consultTime": "2026/02/14"}, "stored": {"consultTime": "2026-02-14"}},
+    {"type": {"consultTime": "14/02/2026"}, "refused": true}]},
+  {"name": "referral-date", "workflow": "F40", "page": "formmhreferral", "cases": [
+    {"type": {"c_referralDate": "2026/02/14"}, "stored": {"c_referralDate": "2026-02-14"}},
+    {"type": {"c_referralDate": "14/02/2026"}, "refused": true}]},
+  {"name": "form-created", "workflow": "F23", "cases": [
+    {"type": {"formCreated": "14/02/2026"}, "stored": {"formCreated": "2026-02-14"}},
+    {"type": {"formCreated": "2026/02/14"}, "refused": true}]},
+  {"name": "form-date", "workflow": "F10", "region": "BC", "cases": [
+    {"type": {"pg1_formDate": "14/02/2026"}, "stored": {"pg1_formDate": "2026-02-14"}},
+    {"type": {"pg1_formDate": "02/14/2026"}, "refused": true}]},
+  {"name": "last-period", "workflow": "F08", "region": "BC", "page": "formbcar2012pg1", "cases": [
+    {"type": {"pg1_lmp": "14/02/2026"}, "stored": {"pg1_lmp": "2026-02-14"}},
+    {"type": {"pg1_lmp": "02/14/2026"}, "refused": true},
+    {"type": {"pg1_lmp": "30/02/2026"}, "refused": true},
+    {"type": {"pg1_lmp": "2026/02/14"}, "refused": true},
+    {"type": {"pg1_lmp": "05/2026"}, "refused": true},
+    {"type": {"pg1_lmp": "2026"}, "refused": true},
+    {"type": {"pg1_lmp": "unknown"}, "refused": true}]},
+  {"name": "birth-by-ultrasound", "workflow": "F08", "region": "BC", "page": "formbcar2012pg1", "cases": [
+    {"type": {"pg1_eddByUs": "14/02/2026"}, "stored": {"pg1_eddByUs": "2026-02-14"}},
+    {"type": {"pg1_eddByUs": "02/14/2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "30/02/2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "2026/02/14"}, "refused": true},
+    {"type": {"pg1_eddByUs": "05/2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "unknown"}, "refused": true}]},
+  {"name": "times", "workflow": "F13", "region": "BC", "page": "formbcnewbornpg2", "cases": [
+    {"type": {"pg2_11List1": "FAKE note"}, "stored": {"pg2_11List1": "FAKE note", "ar2_9Test1Time": null, "pg1_delRomBirthTime": null, "pg1_routProEyeTime": null, "pg1_routProVitTime": null, "pg1_Time": null}},
+    {"type": {"ar2_9Test1Time": "13:45"}, "stored": {"ar2_9Test1Time": "13:45:00"}}]}
+]

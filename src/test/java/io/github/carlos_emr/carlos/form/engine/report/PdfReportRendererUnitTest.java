@@ -54,6 +54,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -1018,7 +1019,7 @@ class PdfReportRendererUnitTest {
                     .replace("OTHER", plot.replace("LOW", "300").replace("HIGH", "100").replace("POINTS", "[{x: 1, y: 2, label: 'FAKE point'}]")), Map.of(), folder);
             if (some) form.results.put("list", List.of(Map.of("name", "FAKE")));
             else form.unavailable.put("list", REASON);
-            form.unavailable.put(ReportRequest.withheld("list"), "FAKE Some measurements are not shown.");
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
 
             byte[] pdf = print(form, Map.of());
 
@@ -1029,6 +1030,30 @@ class PdfReportRendererUnitTest {
                     .extracting(Run::y).satisfiesExactly(overlapping -> assertThat(overlapping).isBetween(700f, 710f),
                             above -> assertThat(above).isBetween(700f, 710f), apart -> assertThat(apart).isBetween(300f, 310f));
             assertThat(pages).hasSize(some ? 3 : 4);
+        }
+
+        /** Hidden records and a reading in another unit are two reasons, and neither of them takes the place of the other or of a failed read. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSayBothReasons_onAChartOfTwoReads(boolean failed) throws Exception {
+            String series = "{points: {from: {result: 'OF'}, x: 1, y: 2}}";
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}},
+                     plots: {p: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 400, to: 200}, series: [SERIES]}}}"""
+                    .replace("SERIES", series.replace("OF", "readings") + ", " + series.replace("OF", "list")), Map.of(), folder);
+            form.unavailable.put("list", REASON);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+            if (failed) form.unavailable.put("readings", "FAKE failure");
+            else {
+                form.results.put("readings", List.of(Map.of("name", "FAKE")));
+                form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            }
+
+            String page = PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ');
+
+            assertThat(page).containsOnlyOnce("FAKE Some measurements are not shown.");
+            if (failed) assertThat(page).containsOnlyOnce(WORDS).doesNotContain("lbs");
+            else assertThat(page).containsOnlyOnce("WT: This reading is in lbs. This box is in kg.").doesNotContain(WORDS);
         }
 
         @ParameterizedTest
@@ -1277,6 +1302,49 @@ class PdfReportRendererUnitTest {
         void shouldMarkEveryPage_whenAnswersAreNotSaved() throws Exception {
             byte[] pdf = renderer.render(two().request("r", null, Map.of("name", "FAKE-Doe", "weight", "70"), List.of(), true, "en"));
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).allSatisfy(page -> assertThat(page).contains("UNSAVED ANSWERS"));
+        }
+
+        private static final String TWO = """
+                {id: 'a', marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]}, {id: 'b', marks: [{kind: 'text', value: {item: 'note'}, x: 50, y: 700}]}],
+                selections: {one: {label: 'One', sheets: ['a']}, two: {label: 'Two', sheets: ['b']}}""";
+
+        private List<String> marked(ReportFixture form, String selection, Set<String> unsaved, Set<String> suggested) throws ReportRefused {
+            for (String item : suggested) form.remarks.put(new Cell(item, null), "FAKE suggested");
+            ReportRequest all = form.request("r", selection, Map.of("name", "FAKE-Doe", "note", "FAKE note", "drugs", List.of(Map.of("drug", "FAKE drug"))));
+            return PrintedPdf.pages(renderer.render(new ReportRequest(all.plan(), "r", selection, all.answers(), all.context(), List.of(), Map.of(), all.remarks(), unsaved, suggested, "en")));
+        }
+
+        /** A suggestion that waits on another page says nothing about this paper. */
+        @Test
+        void shouldMarkThePaper_onlyWhenSomethingOnItIsNotSaved() throws Exception {
+            String current = "shows: 'current', unplaced: [{item: 'weight', print: 'omit'}, {item: 'drug', print: 'omit', when: {item: 'well'}}], sheets: [" + TWO;
+            assertThat(marked(report(current), "one", Set.of("note"), Set.of())).as("on the other sheet").first().asString().doesNotContain("UNSAVED");
+            assertThat(marked(report(current), "one", Set.of("weight"), Set.of())).as("left out by the package").first().asString().doesNotContain("UNSAVED");
+            assertThat(marked(report(current), "one", Set.of("note"), Set.of("note"))).as("suggested on the other sheet").first().asString().doesNotContain("UNSAVED");
+            assertThat(marked(report(current), "one", Set.of("name"), Set.of("name"))).as("suggested on this sheet").noneMatch(page -> page.contains("UNSAVED"))
+                    .last().asString().contains("FAKE-Doe \u2013 FAKE suggested");
+            assertThat(marked(report(current), "one", Set.of("name"), Set.of())).as("on this sheet").allMatch(page -> page.contains("UNSAVED ANSWERS"));
+            assertThat(marked(report(current), "one", Set.of("seen"), Set.of())).as("without a place").allMatch(page -> page.contains("UNSAVED ANSWERS"));
+            assertThat(marked(report(current), "one", Set.of("drug"), Set.of())).as("left out only under a condition").allMatch(page -> page.contains("UNSAVED ANSWERS"));
+        }
+
+        /** The clinician cannot see behind a number which answers it was made of. */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{id: 'a', marks: [{kind: 'text', value: {countRows: [{rows: 'drugs'}]}, x: 50, y: 700}]}",
+                "{id: 'a', body: [{kind: 'element', tag: 'p', when: {gt: [{countRows: [{rows: 'drugs'}]}, 0]}, items: ['FAKE']}]}"})
+        void shouldMarkThePaper_whenAValueIsMadeOfAnUnsavedAnswer(String sheet) throws Exception {
+            String report = "shows: 'current', sheets: [" + sheet + ", {id: 'b', marks: [{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}]}]}],"
+                    + " selections: {one: {label: 'One', sheets: ['a']}, two: {label: 'Two', sheets: ['b']}}";
+            assertThat(marked(report(report), "one", Set.of("drug"), Set.of())).allMatch(page -> page.contains("UNSAVED ANSWERS"));
+            assertThat(marked(report(report), "one", Set.of("note"), Set.of("note"))).as("another answer").noneMatch(page -> page.contains("UNSAVED"));
+        }
+
+        /** A report of saved records has no place for a suggestion, but one on another sheet does not prevent it. */
+        @Test
+        void shouldPrintSavedRecords_whileASuggestionWaitsElsewhere() throws Exception {
+            assertThat(marked(report("sheets: [" + TWO), "one", Set.of("note"), Set.of("note"))).first().asString().contains("FAKE-Doe").doesNotContain("UNSAVED");
+            assertThatThrownBy(() -> marked(report("sheets: [" + TWO), "two", Set.of("note"), Set.of("note"))).isInstanceOf(ReportRefused.class).hasMessageContaining("Save the form first");
         }
 
         @Test

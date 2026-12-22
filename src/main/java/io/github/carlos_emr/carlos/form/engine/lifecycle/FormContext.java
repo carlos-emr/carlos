@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,28 +60,33 @@ final class FormContext implements EvaluationContext {
      * @param submission name of the submission that is checked, null everywhere else
      * @param unavailable questions without a place for an answer at this site. Nothing can be concluded from them
      * @param today day of the request that this belongs to, null where the day of the opening counts
-     * @param given result of a write, for the answers that take it; null everywhere else
+     * @param variables rows with a name: the result of a write for the answers that take it, or a row of a lookup
      */
     record Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
                  Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable,
-                 WorkLimit work, LocalDate today, Map<String, Object> given) {
+                 WorkLimit work, LocalDate today, Map<String, Map<String, Object>> variables) {
         Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
               Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable, WorkLimit work) {
-            this(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, null, null);
+            this(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, null, Map.of());
         }
 
         /** For the checks and the entries of one submission. Nothing that decides an answer knows it, because the browser cannot know it earlier. */
         Known submitted(String name) {
-            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work, today, given);
+            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work, today, variables);
         }
 
         /** For what a request does. What the page shows keeps the day on which it was opened. */
         Known on(LocalDate day) {
-            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, day, given);
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, day, variables);
         }
 
-        Known giving(Map<String, Object> result) {
-            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, today, result);
+        Known with(String variable, Map<String, Object> row) {
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, today, Map.of(variable, row));
+        }
+
+        /** @param now operation results, which can still change */
+        Known reading(Map<String, OperationResult> now) {
+            return new Known(plan, opened, facts, now, parameters, record, submission, zone, language, unavailable, work, today, variables);
         }
     }
 
@@ -167,8 +173,29 @@ final class FormContext implements EvaluationContext {
         return unavailable(expression, _ -> null);
     }
 
+    /**
+     * Questions behind an expression whose stored answers nobody can read. In the expression they look like empty ones. A rule
+     * that reads the written text can read it all the same.
+     */
+    Set<String> unreadable(Expression expression) {
+        var found = new LinkedHashSet<String>();
+        unavailable(expression, reference -> {
+            if (isUnreadable(reference)) found.add(reference.name());
+            return null;
+        });
+        return found;
+    }
+
+    boolean isUnreadable(Expression.Reference reference) {
+        Question question = known.plan.questions().get(reference.name());
+        if (question == null || reference.kind() != Expression.Reference.Kind.ITEM && reference.kind() != Expression.Reference.Kind.COLUMN) return false;
+        return question.group() == null ? AnswerValues.isUnreadable(answers.get(reference.name()))
+                : answers.rows(question.group()).stream().filter(each -> reference.kind() == Expression.Reference.Kind.COLUMN || each.key().equals(rowKey))
+                .anyMatch(each -> AnswerValues.isUnreadable(each.values().get(reference.name())));
+    }
+
     /** The answers of one row in front; the context itself when the row does not exist. */
-    EvaluationContext inRow(String group, String key) {
+    FormContext inRow(String group, String key) {
         Answers.Row found = key == null ? null : answers.row(group, key);
         return new FormContext(known, answers, typed(group, found == null ? new Answers.Row("", Map.of()) : found), key, derived);
     }
@@ -242,7 +269,7 @@ final class FormContext implements EvaluationContext {
 
     @Override
     public Object variable(String name) {
-        return "row".equals(name) ? known.given : null;
+        return known.variables.get(name);
     }
 
     @Override

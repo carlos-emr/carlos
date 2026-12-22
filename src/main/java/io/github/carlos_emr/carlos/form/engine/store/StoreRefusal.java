@@ -52,8 +52,22 @@ public final class StoreRefusal extends RuntimeException {
     /** Why an answer does not fit. */
     public enum Reason { TOO_LONG, WRONG_TYPE, NOT_AN_OPTION, OUT_OF_RANGE, UNSUPPORTED_CHARACTER, CANNOT_BE_EMPTY, NOT_AVAILABLE }
 
-    /** @param rowKey row of a repeating group, null otherwise */
-    public record Item(String linkId, String rowKey, Reason reason) { }
+    /**
+     * How long a text is and how long it may be.
+     *
+     * @param inBytes the text is short enough in characters, but some of them need more than one byte
+     */
+    public record Size(long actual, long allowed, boolean inBytes) { }
+
+    /**
+     * @param rowKey row of a repeating group, null otherwise
+     * @param size null unless the answer is too long for its column
+     */
+    public record Item(String linkId, String rowKey, Reason reason, Size size) {
+        public Item(String linkId, String rowKey, Reason reason) {
+            this(linkId, rowKey, reason, null);
+        }
+    }
 
     public StoreRefusal(Code code, String message) {
         this(code, message, List.of());

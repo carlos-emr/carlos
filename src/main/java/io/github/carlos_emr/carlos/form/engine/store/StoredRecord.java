@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -38,14 +39,23 @@ import java.util.Set;
  * @param unreadable questions whose stored text is damaged. They have no answer here, which is not the same as unanswered. The text itself
  *                   is in {@code undisplayed}, and the record is read-only
  * @param revisionOrigin where this revision itself comes from, in the words of {@code origin}. It differs after an edit here
+ * @param oneDigitTexts stored text, such as 1/6/2026, of each date that was read although its day or month has one digit. The page shows it
+ *                      beside the answer, and it stays in the record until the question is edited
  */
 public record StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited,
                            String manifest, String origin, Answers answers, List<Undisplayed> undisplayed, String fingerprint,
                            boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page,
-                           Set<String> unreadable, String revisionOrigin) {
+                           Set<String> unreadable, String revisionOrigin, Map<String, String> oneDigitTexts) {
     public StoredRecord {
         undisplayed = List.copyOf(undisplayed);
         unreadable = Set.copyOf(unreadable);
+        oneDigitTexts = Map.copyOf(oneDigitTexts);
+    }
+
+    /** A record whose dates are all written with two digits. */
+    public StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited, String manifest, String origin, Answers answers,
+                        List<Undisplayed> undisplayed, String fingerprint, boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page, Set<String> unreadable, String revisionOrigin) {
+        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, beginning, page, unreadable, revisionOrigin, Map.of());
     }
 
     /** A first revision. */

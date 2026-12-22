@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
  * The closed operator table. A signature lists the parameters and the result:
  * {@code T} is any one plain type, {@code O} one that has an order (text, decimal, date), {@code []} a list,
  * {@code +} one or more values and lists of that type in any mix, {@code ?} an optional parameter.
- * {@code digits}, {@code size}, {@code character}, {@code order}, {@code unit} and {@code pattern} are literals.
+ * {@code digits}, {@code size}, {@code character}, {@code order}, {@code unit}, {@code pattern} and {@code language} are literals.
  * The compiler implements the operators without a body here, because they evaluate only some of their arguments or take
  * a table or rows. The browser module has the same table, and the shared fixtures compare both.
  */
@@ -130,6 +130,7 @@ final class Operators {
         words(table, "upper", value -> value.toUpperCase(Locale.ROOT));
         words(table, "lower", value -> value.toLowerCase(Locale.ROOT));
         strict(table, "slice", "text, decimal, decimal? -> text", (a, _) -> slice(text(a[0]), number(a[1]), number(a[2])));
+        strict(table, "part", "text, decimal, decimal? -> text", (a, _) -> slice(text(a[0]), number(a[1]), number(a[2])));
         strict(table, "padLeft", "text, size, character -> text",
                 (a, _) -> text(a[2]).repeat(Math.max(0, (int) a[1] - length(text(a[0])))) + a[0]);
         strict(table, "length", "text -> decimal", (a, _) -> BigDecimal.valueOf(length(text(a[0]))));
@@ -139,7 +140,8 @@ final class Operators {
         strict(table, "leadingNumber", "text -> decimal", (a, _) -> DecimalArithmetic.leading(Values.trim(text(a[0]))));
 
         strict(table, "fixed", "decimal, digits -> text", (a, _) -> DecimalArithmetic.fixed(number(a[0]), (int) a[1]));
-        strict(table, "format", "date, pattern -> text", (a, context) -> CivilDates.format(date(a[0]), text(a[1]), context.locale()));
+        strict(table, "format", "date, pattern, language? -> text",
+                (a, context) -> CivilDates.format(date(a[0]), text(a[1]), a[2] == null ? context.locale() : Locale.forLanguageTag(text(a[2]))));
         strict(table, "date", "decimal, decimal, decimal -> date", (a, _) -> {
             var parts = Arrays.stream(a).map(value -> DecimalArithmetic.whole(number(value))).toList();
             return parts.contains(null) ? null : CivilDates.of(parts.get(0), parts.get(1), parts.get(2));

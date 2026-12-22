@@ -33,7 +33,7 @@ import java.util.TreeMap;
 public final class DeclaredOperations {
     static final List<Contract> CONTRACTS = List.of(
             MeasurementLatestOperation.CONTRACT, MeasurementHistoryOperation.CONTRACT, MeasurementTypeOperation.CONTRACT,
-            MeasurementAppendOperation.CONTRACT, MedicationListOperation.CONTRACT, MedicationReviewOperation.CONTRACT, AllergyListOperation.CONTRACT, IssueListOperation.CONTRACT, NoteByIssueOperation.CONTRACT,
+            MeasurementAppendOperation.CONTRACT, MedicationListOperation.CONTRACT, MedicationReviewOperation.CONTRACT, WrittenRepeatsOperation.CONTRACT, AllergyListOperation.CONTRACT, IssueListOperation.CONTRACT, NoteByIssueOperation.CONTRACT,
             PreventionListOperation.CONTRACT, PreventionAppendOperation.CONTRACT, PreventionRetireOperation.CONTRACT, EpisodeCurrentOperation.CONTRACT,
             EpisodeListOperation.CONTRACT, EpisodeAdvanceOperation.CONTRACT, LabResultsOperation.CONTRACT, LinkedReportOperation.CONTRACT, RequisitionLinkOperation.CONTRACT, BillingEmployersOperation.CONTRACT, BillingClaimsOperation.CONTRACT,
             BillingServicesOperation.CONTRACT, ClaimReportOperation.CONTRACT, ProviderDirectoryOperation.CONTRACT, SpecialistDirectoryOperation.CONTRACT,
@@ -76,6 +76,11 @@ public final class DeclaredOperations {
             @Override
             public ValueType type(String name) {
                 return ChartFacts.declared(name);
+            }
+
+            @Override
+            public boolean isNumber(String name) {
+                return ChartFacts.declaredNumber(name);
             }
 
             @Override

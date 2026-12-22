@@ -154,7 +154,7 @@ class ChartOfferUnitTest {
         print(token, AnswerPatch.NONE, "born");
 
         assertThat(site.printed.getLast().answers().values()).containsAllEntriesOf(values("name", "FAKE-Old", "born", "1980-02-01"));
-        assertThat(site.printed.getLast().unsaved()).isTrue();
+        assertThat(site.printed.getLast().unsaved()).contains("born");
         FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> print(token, AnswerPatch.NONE, "note"));
         assertThat(refusal.code()).isEqualTo(Code.INVALID);
     }

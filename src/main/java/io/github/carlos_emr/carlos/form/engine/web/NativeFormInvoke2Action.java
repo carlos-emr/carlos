@@ -46,8 +46,9 @@ public class NativeFormInvoke2Action extends FormRouteAction {
         Map<String, Object> input = AnswerCodec.arguments(body.object("input"));
         String receipt = NativeFormSave2Action.receipt(body);
         requireSame(forms, call, token);
-        OperationResult result = forms.invoke(call.user(), call.session(), token, operation, input, receipt);
+        FormLifecycle.Invoked invoked = forms.invoke(call.user(), call.session(), token, operation, input, receipt);
+        OperationResult result = invoked.result();
         if (result.state() == OperationResult.State.DENIED) audit.write(call.user(), FormAudit.Event.REFUSED, call.address(), "operation");
-        JsonReply.send(response, FormPageAssembler.result(result));
+        JsonReply.send(response, FormPageAssembler.result(result).put("renewed", invoked.isRenewed()));
     }
 }

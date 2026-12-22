@@ -24,8 +24,11 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -117,8 +120,18 @@ class ContinuedStore implements FormBackend {
 
     /** The source takes no more rows. What this engine has saved is therefore newer than all of them, also when an old row has a date in the future. */
     private Optional<StoredRecord> latest(FormPlan plan, MappedLayout layout, int demographicNo) {
-        return revisions.latest(plan.id(), demographicNo, layout.source().key()).map(row -> generic.record(plan, demographicNo, row, true))
+        return revisions.latest(plan.id(), demographicNo, layout.source().key()).map(row -> continuation(plan, layout, demographicNo, row, true))
                 .or(() -> mapped.latestId(layout, demographicNo).flatMap(id -> mapped.read(plan, layout, demographicNo, id, false, any -> true)));
+    }
+
+    @Override
+    public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            String source = layout.source().key();
+            return revisions.latest(plan.id(), demographicNo, source).map(RevisionDao.Row::record).or(() -> mapped.latestId(layout, demographicNo))
+                    .map(id -> new RecordRef(source, id));
+        });
     }
 
     @Override
@@ -136,8 +149,22 @@ class ContinuedStore implements FormBackend {
         if (!isContinuation(layout, ref.id())) return mapped.read(plan, layout, demographicNo, ref.id(), lock, id -> newestId(plan, layout, demographicNo, id) == id);
         return revisions.find(plan.id(), demographicNo, ref.source(), ref.id()).map(row -> {
             if (lock) revisions.lock(row.id());
-            return generic.record(plan, demographicNo, row, newestId(plan, layout, demographicNo, ref.id()) == ref.id());
+            return continuation(plan, layout, demographicNo, row, newestId(plan, layout, demographicNo, ref.id()) == ref.id());
         });
+    }
+
+    private StoredRecord continuation(FormPlan plan, MappedLayout layout, int demographicNo, RevisionDao.Row row, boolean latest) {
+        requireOwnChart(layout, demographicNo, row);
+        return generic.record(plan, demographicNo, row, latest);
+    }
+
+    /** What continues a row of another chart can hold the answers of another patient, whoever has moved the one or the other. */
+    private void requireOwnChart(MappedLayout layout, int demographicNo, RevisionDao.Row row) {
+        if (row.continued() == 0) return;
+        var rows = layout.record();
+        int elsewhere = jdbc.sql("SELECT COUNT(*) FROM " + rows.table().quoted() + " WHERE " + rows.owner().quoted() + " = ? AND NOT (" + rows.patient().quoted() + " <=> ?)")
+                .params(row.continued(), demographicNo).query(Integer.class).single();
+        if (elsewhere > 0) throw new StoreRefusal(Code.UNAVAILABLE, "The record continues a row of source " + layout.source().key() + " that is in another chart");
     }
 
     @Override
@@ -165,11 +192,41 @@ class ContinuedStore implements FormBackend {
             String source = layout.source().key();
             StoredRecord base = revision.base();
             if (base == null) return generic.begin(plan, revision, revision.recorded(), source, null, inventory.nextId(source), Snapshot.EMPTY);
-            if (isContinuation(layout, base.ref().id())) return generic.proceed(plan, revision, source, inventory.nextId(source));
+            if (isContinuation(layout, base.ref().id())) {
+                revisions.find(plan.id(), revision.demographicNo(), source, base.ref().id()).ifPresent(row -> requireOwnChart(layout, revision.demographicNo(), row));
+                return generic.proceed(plan, revision, source, inventory.nextId(source));
+            }
             var rows = mapped.base(plan, layout, revision);
             if (newestId(plan, layout, revision.demographicNo(), base.ref().id()) != base.ref().id()) throw new StoreRefusal(Code.ALTERED, "The base record is not the newest revision any more");
             LocalDateTime created = base.created() == null ? revision.recorded() : base.created();
-            return generic.begin(plan, revision, created, source, base.ref().id(), inventory.nextId(source), Snapshot.of(base, MappedRowLoader.kept(plan, layout, rows)));
+            return generic.begin(plan, withAnswers(revision, continued(plan, revision.answers())), created, source, base.ref().id(), inventory.nextId(source),
+                    Snapshot.of(continued(plan, base.answers()), MappedRowLoader.kept(plan, layout, rows)));
         });
+    }
+
+    /**
+     * What stands beside the list of an old record says something about that record, such as who has written it. The continuation
+     * has its own author, so it keeps such a value among the values without a question, where the clinician can still read it.
+     */
+    private static Answers continued(FormPlan plan, Answers answers) {
+        var values = new LinkedHashMap<>(answers.values());
+        values.keySet().removeAll(beside(plan));
+        return new Answers(values, answers.rows());
+    }
+
+    private static Set<String> beside(FormPlan plan) {
+        return plan.storage().children().values().stream().flatMap(child -> child.beside().keySet().stream()).collect(Collectors.toSet());
+    }
+
+    private static Revision withAnswers(Revision r, Answers answers) {
+        return new Revision(r.demographicNo(), r.base(), answers, r.patch(), r.values(), r.providerNo(), r.securityNo(), r.appointmentNo(), r.recorded(), r.submission(), r.complete(), r.language(), r.page(), r.openedOn());
+    }
+
+    @Override
+    public List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
+        if (differences.isEmpty() || revision.base() == null) return differences;
+        var beside = beside(plan);
+        return differences.stream().filter(difference -> !beside.contains(difference.linkId()) || difference.stored() != null
+                || !difference.sent().equals(revision.base().answers().values().get(difference.linkId()))).toList();
     }
 }

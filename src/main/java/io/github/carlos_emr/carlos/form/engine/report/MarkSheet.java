@@ -62,7 +62,7 @@ final class MarkSheet {
     private final float scaleX;
     private final float scaleY;
     private final boolean fromTop;
-    /** Places of the charts that lack points which the user may not see, each with the words about it. */
+    /** Places of the charts that lack points, such as those that the user may not see, each with the words about it. */
     private final Map<FootLines.Area, String> lacking = new LinkedHashMap<>();
 
     /** Starts the page and draws its art. A plot brings its own art to a sheet that has none. */
@@ -251,12 +251,13 @@ final class MarkSheet {
         else unread(mark, mark.number("x", 0) * scaleX, y(mark.number("y", 0) + shift));
     }
 
-    /** A curve without some of its points looks complete. So the plot itself says that they are missing, and why when the user may not see them. */
+    /** A curve without some of its points looks complete. So the plot itself says that they are missing, and why when an operation tells it. */
     private void lack(Located plot, boolean isUnread) {
-        String withheld = values.withheld(plot);
+        String unshown = values.unshown(plot);
         var area = area(plot);
-        if (withheld != null) lacking.put(area, withheld);
-        else if (isUnread) unread(Located.NONE, area.left(), area.top());
+        if (unshown != null) lacking.put(area, unshown);
+        float inside = unshown == null ? 0 : REFERENCE_SIZE;
+        if (isUnread) unread(Located.NONE, area.left() + inside, area.top() - inside);
     }
 
     /** The words stand above a chart. Where one chart begins inside another, as weight does below length, they would hide its points, so the outer one speaks for both. */
@@ -421,7 +422,7 @@ final class MarkSheet {
         float[] art = art(source);
         var plot = new ChartPlot(values, source, scope);
         plot.draw(canvas, width / art[0], height / art[1], height);
-        lack(source, plot.isUnread());
+        lack(source, plot.isUnread() && (values.unshown(source) == null || values.isUntold(source)));
         // Nobody can see on a chart that a point is missing, so the upper left corner has a sign for the list on the last page.
         if (!plot.notDrawn().isEmpty()) {
             var area = area(source);

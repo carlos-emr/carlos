@@ -170,10 +170,19 @@
     line-height: 1.3;
 }
 
+/*
+ * What CARLOS says about an answer stands below its line and never makes a column wider: the fields beside it would pay for
+ * that, and a date of birth would lose its year.
+ */
 .nf-remark {
-    margin-left: 4px;
+    display: block;
+    box-sizing: border-box;
+    width: 0;
+    min-width: 100%;
     font-size: 0.875rem;
     line-height: 1.3;
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 .nf-error-text {
@@ -188,8 +197,20 @@
     color: #332701;
 }
 
-.nf-remark.nf-warning {
-    white-space: nowrap;
+.nf-error.nf-caution {
+    color: #664d03;
+}
+
+@media screen {
+    #native-form .nf-doubtful {
+        outline: 2px dashed #997404;
+        outline-offset: -1px;
+    }
+
+    #native-form .nf-doubtful:focus-visible {
+        outline: 3px dashed #997404;
+        outline-offset: 1px;
+    }
 }
 
 #native-form [aria-invalid="true"] {
@@ -388,6 +409,11 @@
     border-radius: 3px;
     background: #fff;
     font-size: 0.8125rem;
+}
+
+#native-form .nf-plain .nf-error.nf-caution {
+    border-color: #997404;
+    background: #fff3cd;
 }
 
 #native-form .nf-plain .nf-error-text {
@@ -730,6 +756,12 @@
     opacity: 0.65;
 }
 
+.nf-tick-buttons {
+    display: flex;
+    gap: 6px;
+    margin: 6px 0;
+}
+
 .nf-choice-list {
     margin: 6px 0;
     padding: 0;
@@ -847,7 +879,7 @@
     .nf-notices,
     .nf-problems,
     .nf-suggestions,
-    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-error, .nf-counter, .nf-returned, .nf-remark .nf-link),
+    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-command:not(.nf-on-paper), .nf-error, .nf-counter, .nf-returned, :is(.nf-remark, .nf-no-picture) .nf-link),
     #native-form .nf-print-current .nf-away {
         display: none !important;
     }

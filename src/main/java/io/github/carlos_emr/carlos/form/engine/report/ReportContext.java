@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Context of a report: the answers and chart values of the request, or one row of an operation result as the variable
@@ -74,11 +75,21 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return asked.contains(name);
         }
 
-        /** What a chart has to say about values that these expressions do not have because the user may not see them, or null. */
-        String withheld(Collection<Expression> drawn) {
+        /** What the operations behind these expressions say about entries that they do not give, or null. */
+        String unshown(Collection<Expression> drawn) {
+            var told = behind(drawn).stream().map(name -> reasons.get(ReportRequest.unshown(name))).filter(Objects::nonNull).distinct().collect(Collectors.joining(" "));
+            return told.isEmpty() ? null : told;
+        }
+
+        /** Whether one of them could not be read, and {@link #unshown} does not say so. */
+        boolean isUntold(Collection<Expression> drawn) {
+            return behind(drawn).stream().anyMatch(name -> reasons.containsKey(name) && !reasons.containsKey(ReportRequest.unshown(name)));
+        }
+
+        private Set<String> behind(Collection<Expression> expressions) {
             var found = new LinkedHashSet<String>();
-            drawn.forEach(expression -> collect(expression, found));
-            return found.stream().map(name -> reasons.get(ReportRequest.withheld(name))).filter(Objects::nonNull).findFirst().orElse(null);
+            expressions.forEach(expression -> collect(expression, found));
+            return found;
         }
 
         private void ask(String name) {

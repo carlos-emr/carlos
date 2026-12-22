@@ -21,7 +21,7 @@ import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate,
 import {el, freeId, icon} from './dom.js';
 import {pickDate} from './date-picker.js';
 import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
-import {say, words} from './messages.js';
+import {currentLanguage, say, words} from './messages.js';
 
 /** Control of a question for which the package names none. */
 const DEFAULTS = {boolean: 'yesno', string: 'text', text: 'textarea', date: 'date', decimal: 'number', choice: 'select'};
@@ -68,13 +68,19 @@ export function monthNamed(text, writes, language) {
     return Array.from({length: 12}, (none, index) => Day.of(year, index + 1, 1)).find(isNamed) ?? null;
 }
 
+/** People who write in these languages use a comma for decimals. In English 1,000 is a thousand, so a comma is refused there. */
+const DECIMAL_COMMA = /^(es|fr|pl|pt)\b/i;
+
 function numberAnswer(question, text) {
     const {integerDigits = Infinity, fractionDigits = Infinity, min, max, exclusiveMin, signed, accept} = question.control.number ?? {};
-    const given = text.trim();
+    // A text question keeps what is typed as it is.
+    const hasComma = question.type === 'decimal' && DECIMAL_COMMA.test(currentLanguage());
+    const given = hasComma ? text.trim().replace(/^([^,.]*),([^,.]*)$/, '$1.$2') : text.trim();
     const number = parseDecimal(given);
     if (accept === 'text') return answer(text);
     if (number === null) return invalid(text, say('problem.number'));
-    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*))?$/.exec(given) ?? [];
+    // Zeros at the end say nothing about the size of a number, and the chart holds weights such as 82.50.
+    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*?)0*)?$/.exec(given) ?? [];
     const whole = digits.replace(/^0+/, '');
     const against = limit => compareDecimals(number, parseDecimal(String(limit)));
     const problem = signed === false && against(0) < 0 ? say('problem.negative')
@@ -381,23 +387,26 @@ export class Control {
         const isSuggested = view.model.isSuggested(cell);
         const isReturned = view.model.returned.has(cell);
         const {isUnavailable} = this.gate;
+        const storedText = view.model.storedText(cell);
         const isFirst = isUnavailable || !this.isMirror && view.controlsOf(cell).find(control => !control.isMirror) === this;
-        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable || isReturned)) {
+        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable || isReturned || storedText !== null)) {
             this.#note?.remove();
             this.#note = null;
             return;
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isReturned, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isReturned, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, storedText, canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
         const act = (label, action, name) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, 'aria-label': name, on: {click: action}})] : [];
         this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
         this.#note.classList.toggle('nf-returned', isReturned);
-        // Where the answer itself has no visible place, the words need one.
-        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
+        // Where the answer itself has no visible place, the words need one. Below a line of several questions they name theirs.
+        const around = this.root.closest('td, th, div, p, li, fieldset');
+        const isAlone = !around || [...around.querySelectorAll('[data-item]')].every(({dataset}) => dataset.item === cell.id);
+        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + view.wordsOf(cell) + '. '] : isAlone ? [] : [view.nameOf(cell) + ': '];
         this.#note.replaceChildren(...what, ...isUnavailable ? [view.model.damaged.has(cell.id) ? el('span', {class: 'nf-lack', text: say('unreadable.hint')})
                 : el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
             : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
@@ -410,6 +419,7 @@ export class Control {
             }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
             : isReturned ? [say('answer.returned')]
             : state === 'replaced' ? [view.replacedText(cell)]
+            : !state ? [say('answer.stored', {value: storedText})]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
     }

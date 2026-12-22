@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -50,6 +51,10 @@ class DHIRSubmissionManagerUnitTest extends CarlosUnitTestBase {
         record.setDemographicId(92);
         assertThat(manager.claim(rows)).isFalse();
         record.setDemographicId(91);
+        // Nobody recorded whether it was given.
+        ReflectionTestUtils.setField(record, "refused", null);
+        assertThat(manager.claim(rows)).isFalse();
+        record.setRefused(false);
         verify(dhirSubmissionDao, never()).persist(any());
         assertThat(manager.claim(rows)).isTrue();
         assertThat(entry.getStatus()).isEqualTo("pending");

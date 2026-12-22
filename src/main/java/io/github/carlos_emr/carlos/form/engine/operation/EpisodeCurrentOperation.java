@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 class EpisodeCurrentOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "episode.current@1").needs("_form", "r").fixed(ValueType.TEXT, "type").optional(ValueType.TEXT, "id")
-            .gives(ValueType.TEXT, "id", "state", "providerNumber").gives(ValueType.DATE, "startDate", "dueDate").gives(ValueType.BOOLEAN, "closed").single();
+            .gives(ValueType.TEXT, "id", "state").givesNumber(ValueType.TEXT, "providerNumber").gives(ValueType.DATE, "startDate", "dueDate").gives(ValueType.BOOLEAN, "closed").single();
     /** State that ends an episode, in every type. */
     static final String CLOSED = "C";
 

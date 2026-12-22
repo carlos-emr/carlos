@@ -142,6 +142,14 @@ class MappedStore implements FormBackend {
         });
     }
 
+    @Override
+    public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            return latestId(layout, demographicNo).map(id -> new RecordRef(layout.source().key(), id));
+        });
+    }
+
     /** The record that was edited last. A revision that the engine has continued is never the latest, whatever its clock said. */
     Optional<Integer> latestId(MappedLayout layout, int demographicNo) {
         var table = layout.record().table();
@@ -158,10 +166,11 @@ class MappedStore implements FormBackend {
         values.add(table.name());
         values.add(demographicNo);
         values.add(layout.source().key());
+        values.add(demographicNo);
         return jdbc.sql("SELECT " + id + " FROM " + table.quoted() + " t WHERE t." + layout.record().patient().quoted() + " = ?"
                 + String.join("", match.keySet().stream().map(column -> " AND " + column.is()).toList())
                 + " AND NOT EXISTS (SELECT 1 FROM native_form_ledger l WHERE l.native_table = ? AND l.demographic_no = ? AND l.source_id = " + id + ")"
-                + " AND NOT EXISTS (SELECT 1 FROM native_form_instance i WHERE i.source_key = ? AND i.source_record_id = " + id + ")"
+                + " AND NOT EXISTS (SELECT 1 FROM native_form_instance i WHERE i.source_key = ? AND i.source_record_id = " + id + " AND i.demographic_no = ?)"
                 + " ORDER BY " + (dated ? "t." + edited.quoted() + " DESC, " : "") + id + " DESC LIMIT 1").params(values).query(Integer.class).optional();
     }
 
@@ -205,6 +214,11 @@ class MappedStore implements FormBackend {
     }
 
     @Override
+    public Set<String> withheld(FormPlan plan, Map<String, String> values) {
+        return jdbc.read(() -> readable(plan).withheld(values));
+    }
+
+    @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return jdbc.write(() -> {
             var layout = current(plan);
@@ -224,7 +238,7 @@ class MappedStore implements FormBackend {
             var beginning = chain == null ? new Beginning(plan.manifest(), plan.release()) : chain.beginning(revision.base().ref().id());
             String origin = chain == null ? RecordChain.OWN : chain.origin(revision.base().ref().id());
             return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), origin, stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable(), RecordChain.OWN);
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable(), RecordChain.OWN, stored.oneDigitTexts());
         });
     }
 
@@ -251,7 +265,7 @@ class MappedStore implements FormBackend {
     }
 
     static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {
-        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference) && !isSavedPage(layout.storage().record().page(), revision, difference)
+        return differences.stream().filter(difference -> !isStamped(layout, revision, difference) && !isSavedPage(layout.storage().record().page(), revision, difference)
                 && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
     }
 
@@ -264,12 +278,24 @@ class MappedStore implements FormBackend {
         return revision.base() == null || Objects.equals(stored, revision.base().answers().values().get(page.item()));
     }
 
-    /** The dates that a save gives to a new record. A date of creation that the clinician has emptied stays empty, and a record that is edited keeps its day. */
-    private static boolean isStamped(Storage.RecordColumns record, Revision revision, Difference difference) {
-        if (revision.base() != null || difference.sent() != null && difference.sent().state() == Answer.State.VALUE || difference.stored() == null) return false;
-        LocalDate day = revision.openedOn() != null ? revision.openedOn() : revision.recorded().toLocalDate();
-        return difference.sent() == null && isMoment(record.created(), difference, revision.recorded(), day, 0)
-                || isMoment(record.edited(), difference, revision.recorded(), revision.recorded().toLocalDate(), LATER_SECONDS);
+    /**
+     * The dates that a save gives to a new record, and to an edited one when the package lets every revision have them. A date of
+     * creation that the clinician has emptied stays empty.
+     */
+    private static boolean isStamped(MappedLayout layout, Revision revision, Difference difference) {
+        if (difference.stored() == null) return false;
+        var record = layout.storage().record();
+        LocalDateTime recorded = revision.recorded();
+        LocalDate today = recorded.toLocalDate();
+        if (revision.base() != null) {
+            if (MappedRowPersister.isEdited(revision.base().answers().values().get(difference.linkId()), difference.sent())) return false;
+            return record.created() != null && record.created().perRevision() && isMoment(record.created(), difference, recorded, today, 0)
+                    || record.edited() != null && record.edited().perRevision() && isMoment(record.edited(), difference, recorded, today, LATER_SECONDS);
+        }
+        if (difference.sent() != null && difference.sent().state() == Answer.State.VALUE) return false;
+        boolean opened = revision.openedOn() != null && record.created() != null && MappedRowPersister.hasDayOnly(layout, record.created());
+        return difference.sent() == null && isMoment(record.created(), difference, recorded, opened ? revision.openedOn() : today, 0)
+                || isMoment(record.edited(), difference, recorded, today, LATER_SECONDS);
     }
 
     private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, LocalDate day, int laterSeconds) {

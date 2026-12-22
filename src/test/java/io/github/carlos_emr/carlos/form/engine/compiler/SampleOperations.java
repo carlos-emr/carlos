@@ -35,14 +35,16 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
     public SampleOperations() {
         this(List.<FormOperation>of(
                 new Declared("measurement.history@1", FormOperation.Kind.READ,
-                        Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true), "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)),
+                        Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true), "instructions", new FormOperation.Port(ValueType.TEXTS, false, true),
+                                "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)),
                         Map.of("date", ValueType.DATE, "value", ValueType.TEXT), true),
                 new Declared("measurement.append@1", FormOperation.Kind.WRITE,
                         Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "value", new FormOperation.Port(ValueType.TEXT, true, false),
-                                "date", new FormOperation.Port(ValueType.DATE, false, false)),
+                                "instruction", new FormOperation.Port(ValueType.TEXT, false, false), "date", new FormOperation.Port(ValueType.DATE, false, false)),
                         Map.of(), false),
                 new Declared("directory.provider@1", FormOperation.Kind.LOOKUP, Map.of("query", new FormOperation.Port(ValueType.TEXT, false, false)),
                         Map.of("number", ValueType.TEXT, "formattedName", ValueType.TEXT), true),
+                new Declared("medication.list@1", FormOperation.Kind.READ, Map.of(), Map.of("name", ValueType.TEXT, "atc", ValueType.TEXT), true),
                 new Declared("episode.list@1", FormOperation.Kind.READ, Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true)),
                         Map.of("id", ValueType.TEXT, "state", ValueType.TEXT, "dueDate", ValueType.DATE), true),
                 new Declared("episode.advance@1", FormOperation.Kind.WRITE,
@@ -67,6 +69,12 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
     }
 
     private record Declared(String id, Kind kind, Map<String, Port> input, Map<String, ValueType> output, boolean rows) implements FormOperation {
+        /** As the operation of the same name in the application has them. */
+        @Override
+        public Set<String> numbers() {
+            return id.startsWith("directory.") ? Set.of("number") : id.startsWith("medication.") ? Set.of("atc") : Set.of();
+        }
+
         @Override
         public boolean needsRecord() {
             return id.startsWith("requisition.");
