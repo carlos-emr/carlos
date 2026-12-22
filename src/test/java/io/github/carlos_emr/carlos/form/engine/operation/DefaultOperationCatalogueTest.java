@@ -24,21 +24,32 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Property;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.web.NativeFormRouter;
 import java.lang.reflect.Constructor;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.type.filter.AssignableTypeFilter;
@@ -50,7 +61,13 @@ class DefaultOperationCatalogueTest {
     private final PropertyDao table = mock(PropertyDao.class);
     private final SiteSettings settings = new SiteSettings(_ -> null, table, mock(UserPropertyDAO.class));
     private final List<FormOperation> beans = beans();
-    private final DefaultOperationCatalogue catalogue = new DefaultOperationCatalogue(beans, fixture.security, settings);
+    private final EncounterFormDao registry = mock(EncounterFormDao.class);
+    private final FormCatalog packages = mock(FormCatalog.class);
+    private final DefaultOperationCatalogue catalogue = catalogue(beans);
+
+    private DefaultOperationCatalogue catalogue(List<FormOperation> operations) {
+        return new DefaultOperationCatalogue(operations, fixture.security, settings, registry, packages);
+    }
 
     /** Every operation bean that Spring would find, with mocked collaborators. */
     private List<FormOperation> beans() {
@@ -103,6 +120,7 @@ class DefaultOperationCatalogueTest {
     @ParameterizedTest
     @CsvSource({"_billing, _billing, true, false", "_billing, _form, false, false", "_form, _form, true, true", "_form, _billing, false, true"})
     void shouldOfferHistoryOfTheForm_toThoseWhoMayOpenIt(String held, String opens, boolean history, boolean otherForm) {
+        register("other", "../form/formother.jsp?demographic_no=");
         fixture.allowOnly(held);
         for (var target : List.of("form.history", "form.view")) assertThat(catalogue.url(target, Map.of(), fixture.reading(opens)).isPresent()).as(target).isEqualTo(history);
         assertThat(catalogue.url("form", Map.of("name", "other"), fixture.reading(opens)).isPresent()).isEqualTo(otherForm);
@@ -123,9 +141,8 @@ class DefaultOperationCatalogueTest {
         var repeated = new ArrayList<>(beans);
         repeated.add(beans.getFirst());
 
-        assertThatThrownBy(() -> new DefaultOperationCatalogue(repeated, fixture.security, settings)).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> new DefaultOperationCatalogue(beans.subList(1, beans.size()), fixture.security, settings))
-                .isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> catalogue(repeated)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> catalogue(beans.subList(1, beans.size()))).isInstanceOf(IllegalStateException.class);
     }
 
     @ParameterizedTest
@@ -148,8 +165,6 @@ class DefaultOperationCatalogueTest {
     @Test
     void shouldEncodeParameters_ofLinks() {
         assertThat(catalogue.link("form").get("name")).isEqualTo(new FormOperation.Port(ValueType.TEXT, true, true));
-        assertThat(catalogue.url("form", Map.of("name", "Growth 0-36&x=1", "record", "12"), fixture.reading()))
-                .contains("/form/forwardname?form_link=Growth+0-36%26x%3D1&demographic_no=4711&formId=12");
         assertThat(catalogue.url("measurement.history", Map.of("type", "A/B C"), fixture.reading()))
                 .contains("/encounter/oscarMeasurements/SetupDisplayHistory?demographicNo=4711&type=A%2FB+C");
         assertThat(catalogue.url("form", Map.of(), fixture.reading())).isEmpty();
@@ -178,6 +193,46 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("billing.new", date, fixture.reading())).isEmpty();
         assertThat(catalogue.url("measurement.history", Map.of("type", " "), fixture.reading())).isEmpty();
         assertThat(catalogue.url("measurement.history", Map.of(), fixture.reading())).isPresent();
+    }
+
+    private void register(String name, String address) {
+        var row = new EncounterForm();
+        row.setFormName(name);
+        row.setFormValue(address);
+        when(registry.findAll()).thenReturn(List.of(row));
+    }
+
+    /** Sends the address of a link on its way, as the browser would. */
+    private Optional<NativeFormRouter.Claim> claim(String url) throws Exception {
+        var parts = url.split("[?]", 2);
+        var parameters = new HashMap<String, String[]>();
+        for (var pair : parts[1].split("&")) parameters.put(pair.split("=")[0], new String[] {URLDecoder.decode(pair.split("=")[1], StandardCharsets.UTF_8)});
+        return new NativeFormRouter(packages, registry).claim(parts[0], parameters);
+    }
+
+    /** Also a name with signs that mean something in an address. A clinic can rename every form. */
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE Lab 2007", "FAKE A+B 50% & more?"})
+    void shouldLeadToNewRecord_ofTheFormWithThisName(String name) throws Exception {
+        var plan = mock(FormPlan.class);
+        when(plan.id()).thenReturn("fake-lab");
+        when(plan.registration()).thenReturn(new Registration(Map.of(), List.of(new Registration.Entry("first", name, Set.of(), null, Map.of(), null, Map.of())),
+                Set.of(), Set.of(), List.of(), Map.of(), null, false, List.of(), Set.of(), null, null));
+        when(packages.active()).thenReturn(Map.of("fake-lab", plan));
+        assertThat(catalogue.url("form", Map.of("name", name), fixture.saved())).as("unknown to this site").isEmpty();
+
+        // The site has the form, but no package: the page of CARLOS that knows the names gets the request.
+        register(name, "../form/fakelab.jsp?demographic_no=");
+        var url = catalogue.url("form", Map.of("name", name), fixture.saved()).orElseThrow();
+        assertThat(url).startsWith("/form/forwardshortcutname?formname=").endsWith("&demographic_no=4711&formId=0&appointmentNo=55");
+        assertThat(claim(url)).isEmpty();
+
+        // The package has it, listed by the site or not.
+        when(packages.byName(name)).thenReturn(Optional.of(plan));
+        assertThat(claim(url).orElseThrow().url()).isEqualTo("/form/native?form=fake-lab&demographic_no=4711&formId=0&appointmentNo=55");
+        when(registry.findAll()).thenReturn(List.of());
+        var record = catalogue.url("form", Map.of("name", name, "record", "12"), fixture.reading()).orElseThrow();
+        assertThat(claim(record).orElseThrow().url()).isEqualTo("/form/native?form=fake-lab&demographic_no=4711&formId=12");
     }
 
     @Test

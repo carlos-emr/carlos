@@ -221,10 +221,12 @@ People who work at the site, by name. `number` finds one person, also somebody w
 
 ### `directory.specialist@1` (lookup, right of the open form r)
 
-In: `query?: text`, `number?: text`, `specialty?: text`.
+In: `query~: text`, `number?: text`, `specialty?: text`.
 Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty` `warning`; boolean `more`.
 
-Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to several entries finds none of them: the only row then has the `number` as it was asked for and the `warning` `sharedNumber`. When nobody has it there is no row.
+Referral directory of the site by name, at most 200 entries; `more` says that there are others. `query` is `Last, First`, each a part of the name. Without a comma it finds the entries that have each of its words in the name, the specialty or the referral number, and an empty one finds the whole directory. `specialty` is a part of the specialty. Entries that the clinic has hidden are not listed.
+
+A referral `number` gives one row, or none when nobody has it. Zeros at its beginning do not count, unless an entry has exactly this text, and a hidden entry counts only when no other one has the number. When it belongs to different people, the row has only the `number` as it was asked for and the `warning` `sharedNumber`. When all its entries are the same person, for example with two offices, the row has what they agree on and the `warning` `severalEntries`: the clinician has to choose the rest.
 
 ### `directory.letterhead@1` (lookup, right of the open form r)
 
@@ -340,7 +342,7 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 | `prevention.planner` | | `_form` r | Preventive care planner of CARLOS (`/decision/annualreview/annualreviewplanner`) with the open record |
 | `lab.results` | | `_lab` r | Cumulative laboratory results |
 | `careTeam` | | `_demographic` r | Care team |
-| `form` | `=name: text`, `record?: text` | `_form` r | Another form by its name in the form list |
+| `form` | `=name: text`, `record?: text` | `_form` r | A new record of another form, or its record with this number. `name` is the one in the form list of the site or of an installed package. When the site knows no such form there is no link |
 | `form.history` | | right of the open form r | Saved records of this form |
 | `form.view` | `page?: text` | right of the open form r | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
 | `billing.new` | `date?: date`, `claimReport?: text` | `_billing` r | New bill, of the given day or of today |

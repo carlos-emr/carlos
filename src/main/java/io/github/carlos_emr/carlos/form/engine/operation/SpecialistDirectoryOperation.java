@@ -23,21 +23,28 @@ import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /**
- * Referral directory of the site. A referral number that belongs to several entries finds none of them: the only row then
- * has the number and the warning {@code sharedNumber}, so that the form can say why nobody is filled in.
+ * Referral directory of the site. A referral number that belongs to several people finds none of them: the only row then
+ * has the number and the warning {@code sharedNumber}, so that the form can say why nobody is filled in. When all entries
+ * are the same person, for example with two offices, the row has what they agree on and the warning {@code severalEntries}.
  */
 @Component
 class SpecialistDirectoryOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.specialist@1").needsOpenForm("r")
-            .optional(ValueType.TEXT, "query", "number", "specialty")
+            .detail(ValueType.TEXT, "query").optional(ValueType.TEXT, "number", "specialty")
             .gives(ValueType.TEXT, "id", "number", "lastName", "firstName", "formattedName", "title", "address", "phone", "fax", "specialty", "warning").gives(ValueType.BOOLEAN, "more").rows();
     private static final int WIDEST_NUMBER = 10;
+    private static final int MOST = 200;
 
     private final ProfessionalSpecialistDao specialists;
 
@@ -49,16 +56,39 @@ class SpecialistDirectoryOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) {
         var number = input.text("number");
-        if (number != null) {
-            var found = specialists.findActiveReferralCandidates(spellings(number));
-            return found.size() > 1 ? List.of(new Row().text("number", number).text("warning", "sharedNumber").map())
-                    : found.stream().map(one -> row(one, false)).toList();
-        }
-        var specialty = input.text("specialty");
-        var name = ProviderDirectoryOperation.name(input.text("query"));
-        if (name[0].isEmpty() && name[1].isEmpty() && specialty == null) return List.of();
-        var page = specialists.findDirectoryPage(null, name[0], name[1], specialty, null, false, 0);
-        return page.rows().stream().map(one -> row(one, page.pageCount() > 1)).toList();
+        if (number != null) return withNumber(number);
+        var query = Objects.requireNonNullElse(input.text("query"), "").strip();
+        // Without a comma nobody knows which part of the entry is meant, and "cardio li" is as good as "li cardio".
+        var name = query.contains(",") ? ProviderDirectoryOperation.name(query) : new String[] {"", ""};
+        var words = query.contains(",") || query.isEmpty() ? List.<String>of() : List.of(query.split("\\s+"));
+        var found = specialists.searchDirectory(name[0], name[1], Objects.requireNonNullElse(input.text("specialty"), ""), words, MOST + 1);
+        return found.stream().limit(MOST).map(one -> row(one, found.size() > MOST)).toList();
+    }
+
+    private List<Map<String, Object>> withNumber(String number) {
+        var found = specialists.findByReferralNumbers(spellings(number), MOST);
+        // The clinic hides an entry that is no longer right, and sometimes keeps two numbers that differ only in their zeros.
+        var visible = preferred(found, one -> !one.getHideFromView());
+        var rows = preferred(visible, one -> number.equals(StringUtils.strip(one.getReferralNo()))).stream().map(one -> row(one, false)).toList();
+        var different = rows.stream().map(SpecialistDirectoryOperation::withoutNumbers).distinct().toList();
+        if (different.size() < 2) return rows.stream().limit(1).toList();
+        var common = different.getFirst();
+        different.forEach(row -> common.entrySet().retainAll(row.entrySet()));
+        boolean isOnePerson = common.containsKey("formattedName");
+        if (!isOnePerson) common.clear();
+        common.putAll(Map.of("number", number, "warning", isOnePerson ? "severalEntries" : "sharedNumber"));
+        return List.of(common);
+    }
+
+    private static Map<String, Object> withoutNumbers(Map<String, Object> row) {
+        var said = new HashMap<>(row);
+        said.keySet().removeAll(Set.of("id", "number"));
+        return said;
+    }
+
+    private static List<ProfessionalSpecialist> preferred(List<ProfessionalSpecialist> found, Predicate<ProfessionalSpecialist> wanted) {
+        var better = found.stream().filter(wanted).toList();
+        return better.isEmpty() ? found : better;
     }
 
     /** The directory keeps numbers as text. Some sites type leading zeros, others do not. */
