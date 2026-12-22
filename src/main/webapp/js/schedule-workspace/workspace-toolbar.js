@@ -438,9 +438,9 @@
    * otherwise undo the last A while the server goes on to accept it.
    *
    * A choice whose answer was lost (no connection, a server error, an answer that cannot be read) may
-   * have been applied all the same, so it is sent once more: a choice sets one value, and setting it
-   * twice changes nothing. When the second answer is lost too, the selector keeps the choice and the
-   * caller is told the outcome is unknown, since the old value may no longer be the server's.
+   * have been applied all the same. The selector keeps the choice and the caller is told the outcome
+   * is unknown, since the old value may no longer be the server's. It is not sent again: by then a
+   * newer choice, made in another tab, may stand.
    *
    * @param {function(Object): Promise} post sends one choice's fields and settles with the answer
    * @return {function(Object, Object, function(*), function(*, boolean)): Promise} submits fields for
@@ -461,11 +461,6 @@
         revisions.set(select, revision);
       }
       tail = tail.then(function () {
-        return post(fields);
-      }).catch(function (failure) {
-        if (!lost(failure)) {
-          throw failure;
-        }
         return post(fields);
       }).then(function (answer) {
         if (select) {

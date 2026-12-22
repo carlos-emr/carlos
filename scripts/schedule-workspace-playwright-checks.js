@@ -167,8 +167,6 @@ async function workflow(s) {
   const fixture = createUnbookedThrowaway(s);
   registerAppointmentCleanup(s, fixture);
   const owner = h.sqlString(fixture.providerNo);
-  s.cleanup(() => sql.execute(`DELETE FROM scheduledate WHERE provider_no=${owner};
-      DELETE FROM scheduletemplate WHERE provider_no=${owner}`));
   sql.execute(`INSERT INTO property (name,value,provider_no) VALUES ('schedule_open_workspace','true',${owner})`);
   // The schedule opens on the server's today, which can differ from the runner's clock around midnight.
   const today = sql.value("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d')");
@@ -357,11 +355,18 @@ async function workflow(s) {
       const weekly = sql.value(`SELECT BINARY code FROM scheduletemplatecode WHERE confirm='Wk' ORDER BY id LIMIT 1`);
       h.assert(/^[A-Za-z0-9]$/.test(weekly || ''), 'The database has no same-week (Wk) template code');
       const timecode = '_'.repeat(36) + weekly.repeat(4) + '_'.repeat(56);
+      // This run's own name, so the cleanup removes the two rows added here and nothing else.
+      const template = h.sqlString(marker.slice(-20));
+      h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM scheduletemplate WHERE provider_no=${owner} AND name=${template})
+          + (SELECT COUNT(*) FROM scheduledate WHERE provider_no=${owner} AND hour=${template})`) === '0',
+      'The throwaway provider already has this template');
+      s.cleanup(() => sql.execute(`DELETE FROM scheduledate WHERE provider_no=${owner} AND hour=${template};
+          DELETE FROM scheduletemplate WHERE provider_no=${owner} AND name=${template}`));
       const [year, month, day] = sql.value("SELECT DATE_FORMAT(CURDATE() + INTERVAL 10 DAY,'%Y-%m-%d')").split('-');
       sql.execute(`INSERT INTO scheduletemplate (provider_no,name,summary,timecode)
-          VALUES (${owner},'FAKE week','FAKE week',${h.sqlString(timecode)});
+          VALUES (${owner},${template},'FAKE week',${h.sqlString(timecode)});
         INSERT INTO scheduledate (sdate,provider_no,available,priority,hour,creator,status)
-          VALUES (${h.sqlString(`${year}-${month}-${day}`)},${owner},'1','b','FAKE week',${h.sqlString(s.provider)},'A')`);
+          VALUES (${h.sqlString(`${year}-${month}-${day}`)},${owner},'1','b',${template},${h.sqlString(s.provider)},'A')`);
       await assertNoViolations(page, 'the workspace before the template day');
       const address = new URL(page.url());
       address.search = `?mode=day&year=${Number(year)}&month=${Number(month)}&day=${Number(day)}`;

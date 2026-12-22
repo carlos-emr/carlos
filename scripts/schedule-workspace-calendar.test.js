@@ -829,15 +829,13 @@ test('a group chosen in the month forgets the week\'s provider of the old view',
   assert.equal(page.byId('sw-week-provider').textContent, 'FAKE-SELF', 'the toolbar names the week\'s provider');
 });
 
-test('a view choice whose answer is lost twice says the outcome is unknown and offers a reload', async () => {
+test('a view choice whose answer is lost says the outcome is unknown and offers a reload', async () => {
   const page = await shown();
   page.controller.setGroup('_grp_FAKE');
   await page.settle();
   page.posts[0].reject({kind: 'network', status: 0});
   await page.settle();
-  assert.equal(page.posts.length, 2, 'the choice sets one value, so it is sent once more');
-  page.posts[1].reject({kind: 'failed', status: 500});
-  await page.settle();
+  assert.equal(page.posts.length, 1, 'it is not sent again: a newer choice in another tab may stand by now');
   assert.deepEqual(noticesShown(page), ['contextUnknown']);
 });
 

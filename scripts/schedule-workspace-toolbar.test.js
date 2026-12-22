@@ -271,38 +271,28 @@ test('a callback that throws does not stop the queue', async () => {
   assert.deepEqual(accepted, ['second']);
 });
 
-test('contextQueue sends a choice whose answer was lost once more, and keeps it when that is lost too', async () => {
+test('contextQueue keeps a choice whose answer was lost, sends it once, and says the outcome is unknown', async () => {
   const {sent, post} = controlledPost();
   const submit = toolbar.contextQueue(post);
   const select = selector('O');
   const outcomes = [];
   const record = (failure, unknown) => outcomes.push([failure.kind, unknown]);
-  select.value = 'A';
-  submit({group: 'A'}, select, () => outcomes.push('accepted'), record);
-  await settle();
-  sent[0].reject({kind: 'network'});
-  await settle();
-  assert.deepEqual(sent.map((call) => call.fields), [{group: 'A'}, {group: 'A'}]);
-  sent[1].resolve('stored');
-  await settle();
-  assert.deepEqual(outcomes, ['accepted']);
-  assert.equal(select.getAttribute('data-sw-value'), 'A');
+  for (const kind of ['network', 'failed']) {
+    select.value = 'A';
+    submit({group: 'A'}, select, () => outcomes.push('accepted'), record);
+    await settle();
+    sent[sent.length - 1].reject({kind});
+    await settle();
+    assert.equal(select.value, 'A', 'the old value is not put back as if it were the server\'s');
+  }
+  assert.equal(sent.length, 2, 'neither choice is sent again');
+  assert.deepEqual(outcomes, [['network', true], ['failed', true]]);
 
   select.value = 'B';
-  submit({group: 'B'}, select, () => outcomes.push('accepted'), record);
+  submit({group: 'B'}, select, () => {}, record);
   await settle();
-  sent[2].reject({kind: 'failed'});
+  sent[2].reject({kind: 'invalid'});
   await settle();
-  sent[3].reject({kind: 'network'});
-  await settle();
-  assert.deepEqual(outcomes.slice(1), [['network', true]], 'the server may be using either value');
-  assert.equal(select.value, 'B', 'so the old one is not put back as if it were the server\'s');
-
-  select.value = 'C';
-  submit({group: 'C'}, select, () => {}, record);
-  await settle();
-  sent[4].reject({kind: 'invalid'});
-  await settle();
-  assert.equal(sent.length, 5, 'a refusal is an answer: it is not sent again');
-  assert.deepEqual(outcomes[2], ['invalid', false]);
+  assert.deepEqual(outcomes[2], ['invalid', false], 'a refusal is an answer');
+  assert.equal(select.value, 'O');
 });

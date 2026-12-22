@@ -1402,8 +1402,8 @@
         }
         load();
       }, function (failure, unknown) {
-        if (unknown && failure && failure.name !== 'AbortError') {
-          // Sent twice and never answered: the server may be using the new choice or the old one.
+        if (unknown) {
+          // Never answered: the server may be using the new choice or the old one.
           notice('contextUnknown', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
           return;
         }
