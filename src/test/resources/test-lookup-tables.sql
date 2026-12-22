@@ -305,4 +305,3 @@ CREATE TABLE IF NOT EXISTS program_queue (
     present_problems VARCHAR(255) DEFAULT NULL,
     intake_id INT DEFAULT NULL
 );
-

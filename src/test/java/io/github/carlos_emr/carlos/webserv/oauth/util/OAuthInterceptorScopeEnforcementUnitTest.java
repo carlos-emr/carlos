@@ -116,8 +116,37 @@ class OAuthInterceptorScopeEnforcementUnitTest {
         var interceptor = interceptorWith(authenticatedTokenGranting(grants));
         var request = servletRequest("PUT", "/services/eform/instance/5");
         interceptor.handleMessage(messageWith(request));
-        assertThat(request.getAttribute(io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.CONSULTATION_WRITE_GRANTED))
+        assertThat(request.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
                 .isEqualTo(permitted);
+    }
+
+    @Test
+    @DisplayName("should record granted chart-write OAuth scopes on eform.write requests")
+    void shouldRecordGrantedChartWriteScopes_whenHandlingEformWrite() {
+        enableEnforcement();
+
+        var eformOnlyRequest = servletRequest("POST", "/services/eform/instance");
+        interceptorWith(authenticatedTokenGranting("eform.write document.read note.read"))
+                .handleMessage(messageWith(eformOnlyRequest));
+        assertThat(eformOnlyRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(java.util.Set.of());
+        assertThat(eformOnlyRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(Boolean.FALSE);
+
+        var partialRequest = servletRequest("POST", "/services/eform/instance");
+        interceptorWith(authenticatedTokenGranting("eform.write document.write tickler.write note.write"))
+                .handleMessage(messageWith(partialRequest));
+        assertThat(partialRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(java.util.Set.of("document.write", "tickler.write", "note.write"));
+
+        var allRequest = servletRequest("PUT", "/services/eform/instance/5");
+        interceptorWith(authenticatedTokenGranting(
+                "eform.write consultation.write document.write tickler.write prevention.write messaging.write note.write"))
+                .handleMessage(messageWith(allRequest));
+        assertThat(allRequest.getAttribute(OAuthScopes.GRANTED_CHART_WRITE_SCOPES))
+                .isEqualTo(OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        assertThat(allRequest.getAttribute(OAuthScopes.CONSULTATION_WRITE_GRANTED))
+                .isEqualTo(Boolean.TRUE);
     }
 
     @Test

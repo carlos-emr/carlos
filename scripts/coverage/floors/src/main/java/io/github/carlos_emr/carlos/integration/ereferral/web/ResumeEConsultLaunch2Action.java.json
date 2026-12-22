@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ResumeEConsultLaunch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "1059a1f89ed5dd2795519228ffed44bb1ba02268"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

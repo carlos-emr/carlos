@@ -92,6 +92,43 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should let only a parser-checked report SELECT begin with WITH")
+    void shouldAcceptAWithClause_onlyForAParsedReportSelect() {
+        String withClause = "with patients as (select demographic_no from demographic) "
+                + "select demographic_no from patients";
+
+        assertThatCode(() -> LegacyJdbcQuery.trustedParsedReportSelectSql(withClause)).doesNotThrowAnyException();
+        assertThatCode(() -> LegacyJdbcQuery.trustedParsedReportSelectSql("  WITH\npatients AS (SELECT 1) SELECT * FROM patients"))
+                .doesNotThrowAnyException();
+        // The text checks cannot tell a WITH that begins a SELECT from one that begins an UPDATE or a
+        // DELETE (MySQL 8), so every caller that has not parsed the statement still refuses it.
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedReportSelectSql(withClause))
+                .isInstanceOf(SQLException.class).hasMessage("Only SELECT statements are allowed");
+        assertThatThrownBy(() -> LegacyJdbcQuery.validateReportSelectQuery(withClause))
+                .isInstanceOf(SQLException.class).hasMessage("Only SELECT statements are allowed");
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedSelectSql(withClause))
+                .isInstanceOf(SQLException.class).hasMessage("Only SELECT statements are allowed");
+    }
+
+    @Test
+    @DisplayName("should keep every other report SELECT check for a parser-checked statement")
+    void shouldKeepTheOtherReportChecks_forAParsedReportSelect() {
+        // A word that only begins with "with" is not the WITH keyword.
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedParsedReportSelectSql("withdraw from demographic"))
+                .isInstanceOf(SQLException.class).hasMessage("Only SELECT statements are allowed");
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedParsedReportSelectSql("update demographic set sex = 'F'"))
+                .isInstanceOf(SQLException.class).hasMessage("Only SELECT statements are allowed");
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedParsedReportSelectSql(
+                "with p as (select 1) select * from p; delete from demographic"))
+                .isInstanceOf(SQLException.class).hasMessageContaining("Unsafe SQL detected");
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedParsedReportSelectSql(
+                "with p as (select load_file('/tmp/FAKE-file') as f) select f from p"))
+                .isInstanceOf(SQLException.class).hasMessageContaining("Unsafe SQL detected");
+        assertThatThrownBy(() -> LegacyJdbcQuery.trustedParsedReportSelectSql(" "))
+                .isInstanceOf(SQLException.class).hasMessage("SQL query must not be empty");
+    }
+
+    @Test
     @DisplayName("shouldRejectStatementSeparator_forTrustedReportSql")
     void shouldRejectStatementSeparator_forTrustedReportSql() {
         assertThatThrownBy(() -> LegacyJdbcQuery.trustedReportSelectSql(
@@ -532,6 +569,44 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldUseTheCurrentProjection_whenPreparingAValidatedCursor() throws SQLException {
+        var source = mock(DataSource.class);
+        var connection = mock(Connection.class);
+        var statement = mock(PreparedStatement.class);
+        var rows = mock(ResultSet.class);
+        registerMock(DataSource.class, source);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.prepareStatement("select id, clinicType from CVCMapping",
+                ResultSet.TYPE_SCROLL_SENSITIVE, ResultSet.CONCUR_READ_ONLY)).thenReturn(statement);
+        when(statement.executeQuery()).thenReturn(rows);
+        var preview = LegacyJdbcQuery.trustedSelectSql("select id from CVCMapping")
+                .withReportProjection(current -> {
+                    assertThat(current).isSameAs(connection);
+                    return LegacyJdbcQuery.trustedSelectSql("select id, clinicType from CVCMapping");
+                });
+
+        try (var result = LegacyJdbcQuery.getPreparedResultSet(preview)) {
+            assertThat(result.next()).isFalse();
+        }
+        verify(rows).close();
+        verify(statement).close();
+        verify(connection).close();
+    }
+
+    @Test
+    void shouldStopBeforePreparingThePreview_whenTheProjectionLookupFails() throws SQLException {
+        var connection = mock(Connection.class);
+        var failure = new SQLException("Column metadata unavailable");
+        var preview = LegacyJdbcQuery.trustedReportSelectSql("select id from CVCMapping")
+                .withReportProjection(current -> { throw failure; });
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(connection, preview, 10, deadline))
+                .isSameAs(failure);
+        verify(connection, never()).prepareStatement(anyString(), org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt());
+    }
+
+    @Test
     void shouldRejectInvalidBudgets_beforeAcquiringReportConnection() throws Exception {
         DataSource dataSource = mock(DataSource.class);
         registerMock(DataSource.class, dataSource);
@@ -539,6 +614,10 @@ class LegacyJdbcQueryUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, 0, 1))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, 1, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, Integer.MAX_VALUE, 1))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> LegacyJdbcQuery.getBoundedReportResultSet(sql, 0, Long.MAX_VALUE))
                 .isInstanceOf(IllegalArgumentException.class);
         verify(dataSource, never()).getConnection();
     }

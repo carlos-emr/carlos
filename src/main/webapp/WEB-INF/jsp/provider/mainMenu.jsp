@@ -150,16 +150,16 @@
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
                             <li id="search" class="<%= searchTabActive ? "nav-active" : "" %>">
-                                
-                                
+
+
                                     <a HREF="#" ONCLICK="popupPage2('<%=SafeEncode.forJavaScriptAttribute(searchUrl)%>');return false;"
                                        TITLE='<fmt:message key="global.searchPatientRecords"/>'
                                        OnMouseOver="window.status='<fmt:message key="global.searchPatientRecords"/>' ; return true"><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                
+
                             </li>
                         </security:oscarSec>
 
-                        
+
                             <oscar:oscarPropertiesCheck property="NOT_FOR_CAISI" value="no" defaultVal="true">
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_appointment.doctorLink"
                                                    rights="r">
@@ -177,7 +177,7 @@
                                     </li>
                                 </security:oscarSec>
                             </oscar:oscarPropertiesCheck>
-                        
+
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_tickler" rights="r">
                             <li class="<%= ticklerTabActive ? "nav-active" : "" %>">
@@ -190,7 +190,7 @@
                             </li>
                         </security:oscarSec>
 
-                        
+
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r">
                                 <li class="<%= messengerTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -201,8 +201,8 @@
                                         </span></a>
                                 </li>
                             </security:oscarSec>
-                        
-                        
+
+
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
                                 <li id="con" class="<%= consultationTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -211,7 +211,7 @@
                                         <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                 </li>
                             </security:oscarSec>
-                        
+
                         <%
                             boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
                             if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
@@ -223,7 +223,7 @@
                         </li>
                         <% } %>
 
-                        
+
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                 <li class="<%= documentTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -231,9 +231,9 @@
                                        TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewEdoc"/>'><fmt:message key="global.edoc"/></a>
                                 </li>
                             </security:oscarSec>
-                        
 
-                        
+
+
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                 <li class="<%= reportTabActive ? "nav-active" : "" %>">
                                     <a HREF="#"
@@ -242,7 +242,7 @@
                                        OnMouseOver="window.status='<fmt:message key="global.genReport"/>' ; return true"><fmt:message key="global.report"/></a>
                                 </li>
                             </security:oscarSec>
-                        
+
 
                         <oscar:oscarPropertiesCheck property="referral_menu" value="yes">
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.misc" rights="r">
@@ -259,7 +259,7 @@
                             </a></li>
                         </oscar:oscarPropertiesCheck>
 
-                        
+
                         <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_program" rights="r">
                             <%
                                 long programPendingCount = 0L;
@@ -290,7 +290,7 @@
                                 </li>
 
                             </c:if>
-                        
+
 
                         <security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardDisplay" rights="r">
                             <%

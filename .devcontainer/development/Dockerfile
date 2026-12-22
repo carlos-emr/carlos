@@ -1,3 +1,28 @@
+# Copyright (c) 2024. Magenta Health. All Rights Reserved.
+#
+# This software is published under the GPL GNU General Public License.
+# This program is free software; you can redistribute it and/or
+# modify it under the terms of the GNU General Public License
+# as published by the Free Software Foundation; either version 3
+# of the License, or (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program; if not, write to the Free Software
+# Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+#
+# This software was written for
+# Magenta Health
+# Toronto, Ontario, Canada
+#
+# Modifications by CARLOS Contributors, 2026.
+#
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 FROM tomcat:11.0.29-jdk25-temurin@sha256:94e91501407ed6da44f0fce35e20808922fdab488d9a1643994bdcdd4335d1cc
 
 # bash with pipefail, not the default /bin/sh (dash), for EVERY RUN below.
@@ -44,8 +69,6 @@ LABEL author="CARLOS EMR Project" \
       description="CARLOS EMR Docker Image for Development Environment"
 
 ARG TOMCAT_PATH=/usr/local/tomcat
-ARG DOCS_PATH='/home/oscar/development/volumes'
-ARG OSCAR_DOCUMENT="${DOCS_PATH}/CarlosDocument"
 ARG DB_DOCS="/db-data/documents"
 ARG DOCS_DEST="/var/lib/CarlosDocument/carlos/document"
 ARG EFORM_IMAGES_DIR="/var/lib/CarlosDocument/carlos/eform/images"
@@ -254,32 +277,18 @@ RUN mkdir -p /usr/local/tomcat/webapps/ROOT
 
 # Copy scripts and config files
 COPY ./scripts /scripts
-COPY ./setup/setup.sh /setup-dir/setup.sh
 COPY ./setup/setup-hot-reload.sh /setup-dir/setup-hot-reload.sh
 COPY ./config/tomcat/conf/server.xml $TOMCAT_PATH/conf/server.xml
 COPY ./config/shared/volumes/*.properties /root/
 
 # Copy configuration files
 COPY ./openosp_files/index.jsp $TOMCAT_PATH/webapps/ROOT/index.jsp
-COPY ./openosp_files/openosp_favicon.ico $TOMCAT_PATH/webapps/ROOT/openosp_favicon.ico
 COPY ./openosp_files/logging.properties $TOMCAT_PATH/conf/logging.properties
-COPY ./openosp_files/logging-servlet.properties $TOMCAT_PATH/conf/logging-servlet.properties
 COPY ./openosp_files/tomcat-users.xml $TOMCAT_PATH/conf/tomcat-users.xml
 
 # Set up document directories, including seeded document data for the database and the destination
 # of all documents
-RUN mkdir -p $OSCAR_DOCUMENT/carlos/document \
-    $OSCAR_DOCUMENT/carlos/billing/download \
-    $OSCAR_DOCUMENT/carlos/billing/invoices \
-    $OSCAR_DOCUMENT/carlos/form/records \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/inbox \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/outbox \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/sent \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/archive \
-    $OSCAR_DOCUMENT/carlos/encounter/oscarMeasurements/styles \
-    $OSCAR_DOCUMENT/carlos/incomingdocs \
-    $OSCAR_DOCUMENT/carlos/export \
-    $DB_DOCS \
+RUN mkdir -p $DB_DOCS \
     $DOCS_DEST \
     $EFORM_IMAGES_DIR \
     && /scripts/bootstrap-property-directories /root/carlos.properties EFORM_IMAGES_DIR
@@ -300,8 +309,7 @@ RUN echo '#!/bin/bash' > /usr/local/bin/gpg-encrypt-wrapper \
 
 # Convert script files from DOS to Unix format, make executable, and set up PATH
 RUN dos2unix /scripts/* /setup-dir/*.sh \
-    && chmod +x /scripts/* /setup-dir/*.sh \
-    && /setup-dir/setup.sh
+    && chmod +x /scripts/* /setup-dir/*.sh
 ENV PATH="/scripts:${PATH}"
 
 # Expose Tomcat port

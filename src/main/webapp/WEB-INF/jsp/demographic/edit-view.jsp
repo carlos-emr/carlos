@@ -195,17 +195,21 @@
     final String hasPrimary = "Has Primary Care Physician";
     final String empStatus = "Employment Status";
     boolean hasDemoExt = (demographicExt != null && !demographicExt.trim().isEmpty());
+    // As in OSCAR 19: showPrimaryCarePhysicianCheck and showEmploymentStatus show these two selects,
+    // and each reads the value stored under its name without spaces, the name the select posts.
+    // This block read neither (it looped over propDemoExt before filling it, with underscored
+    // keys), so the selects always opened on N/A and every save wrote N/A over the stored answer
+    // (#6919). showEmploymentStatusOnAddEdit, the name these pages used, is still honoured.
     boolean hasHasPrimary = (oscarProps != null && oscarProps.isPropertyActive("showPrimaryCarePhysicianCheck"));
-    boolean hasEmpStatus = (oscarProps != null && oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit"));
-    if (hasDemoExt && propDemoExt != null) {
-        for (String item : propDemoExt) {
-            if (hasPrimary.equals(item)) {
-                hasPrimaryCarePhysician = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(hasPrimary.replace(" ", "_")), "N/A");
-            }
-            if (empStatus.equals(item)) {
-                employmentStatus = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(empStatus.replace(" ", "_")), "N/A");
-            }
-        }
+    boolean hasEmpStatus = (oscarProps != null && (oscarProps.isPropertyActive("showEmploymentStatus")
+            || oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit")));
+    if (hasHasPrimary && demoExt != null
+            && org.apache.commons.lang3.StringUtils.isNotBlank(demoExt.get(hasPrimary.replace(" ", "")))) {
+        hasPrimaryCarePhysician = demoExt.get(hasPrimary.replace(" ", ""));
+    }
+    if (hasEmpStatus && demoExt != null
+            && org.apache.commons.lang3.StringUtils.isNotBlank(demoExt.get(empStatus.replace(" ", "")))) {
+        employmentStatus = demoExt.get(empStatus.replace(" ", ""));
     }
     if (demographicExt != null && !demographicExt.isEmpty()) {
         propDemoExt = demographicExt.split("\\|");
@@ -218,18 +222,7 @@
 
     int nStrShowLen = 20;
 %>
-<%!
-    // Helper methods available in each fragment (delegating to DemographicEditHelper)
-    public String getDisabled(String fieldName) {
-        return DemographicEditHelper.getDisabled(fieldName);
-    }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-%>
+
 <%
     // Computed intermediate values (set by action)
     String rd = (String) request.getAttribute("rd");

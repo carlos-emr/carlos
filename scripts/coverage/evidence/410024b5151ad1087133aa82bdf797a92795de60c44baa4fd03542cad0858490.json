@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "8fadd7fc2de2a899ec154dba1a4289a1974f70a5",
+  "comparisonSha256": "f41024e98e0d12a4a2587e95a4bd9c6ccd9de2184fd39905cbce7d921c5db12d",
+  "baselineCommit": "f1b6b3086f40023dab75d0efd05cea4fb3cb8ea0",
+  "baselineSourceTree": "8fadd7fc2de2a899ec154dba1a4289a1974f70a5",
+  "baselineReportSha256": "e4d49f3ecd3b1490280b44842eb3146b710586cddd34ab8ac56e629721d3c3d3",
+  "baselineLane": "JDK 25 focused unit+integration JaCoCo measurement (1,704 tests) + retained higher floors",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/decisionSupport/prevention/DSPreventionDrools.java": {
+      "executableLines": 182,
+      "lines": 84.07,
+      "instructions": 77.8,
+      "branches": 71.31,
+      "sourceBlob": "bc03d04377e238cea41418944c5969cc5a9975ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": {
+      "executableLines": 114,
+      "lines": 99.12,
+      "instructions": 93.49,
+      "branches": 85.71,
+      "sourceBlob": "96f9c69a257fb6a80b6f942a42d9cdbb4e5097c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 86.08,
+      "instructions": 96.22,
+      "branches": 72.0,
+      "sourceBlob": "82140cc7ff0401fe503ec05a57deea1cbe9d3509"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "executableLines": 659,
+      "lines": 49.01,
+      "instructions": 51.76,
+      "branches": 35.71,
+      "sourceBlob": "52b52cdcd62b7ddf7a2ec965acd6dc2f2f8578f2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/audit/OneIdSecurityAuditService.java": {
+      "executableLines": 31,
+      "lines": 100.0,
+      "instructions": 92.7,
+      "branches": 58.33,
+      "sourceBlob": "250d0e5491c339fa81ca0f8f3de4955e8b288fe3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java": {
+      "executableLines": 218,
+      "lines": 94.95,
+      "instructions": 96.85,
+      "branches": 94.0,
+      "sourceBlob": "e939b5200429d049aa84a28490b20d8fd1c64e02"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "executableLines": 138,
+      "lines": 88.41,
+      "instructions": 91.77,
+      "branches": 85.34,
+      "sourceBlob": "bbbe0f412cb67273ff6922a34c63f994b5be5de9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlDocument.java": {
+      "executableLines": 63,
+      "lines": 98.41,
+      "instructions": 99.61,
+      "branches": 97.62,
+      "sourceBlob": "3d7c463f7340851761a284b01e8abd03a18ec550"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlElement.java": {
+      "executableLines": 239,
+      "lines": 99.58,
+      "instructions": 99.91,
+      "branches": 99.35,
+      "sourceBlob": "c25bf2fba6ae9219572782770e5bb562616e4dda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlNamespace.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "668779a5db4b67691d9e370315079ce9e90276ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlProcessingInstruction.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b8b1a08823b891cd37e0e1a4d4db20ee6a719d87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParser.java": {
+      "executableLines": 101,
+      "lines": 91.09,
+      "instructions": 94.06,
+      "branches": 87.5,
+      "sourceBlob": "2ad26fa84f624af872dffe57e60a231280f9d2f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriter.java": {
+      "executableLines": 214,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.68,
+      "sourceBlob": "90ad89f5a23ee581c581e169fa25cb7fb78887d7"
+    }
+  }
+}

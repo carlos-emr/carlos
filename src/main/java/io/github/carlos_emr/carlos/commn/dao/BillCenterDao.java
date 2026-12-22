@@ -37,6 +37,4 @@ import io.github.carlos_emr.carlos.commn.model.BillCenter;
 
 public interface BillCenterDao extends AbstractDao<BillCenter> {
     List<BillCenter> findAll();
-
-    List<BillCenter> findByBillCenterDesc(String descr);
 }

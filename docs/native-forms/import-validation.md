@@ -14,7 +14,7 @@
 
 ## What the importer does
 
-Use schema map `o19map-12` (format 8) with [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/tree/33df9914aad9ed783987454cd8776abfda1d7766). The CARLOS package supplies both province mappings. The CLI runs the [history checks](https://github.com/carlos-emr/carlos-ctl/blob/33df9914aad9ed783987454cd8776abfda1d7766/carlos_ctl/o19forms.py) in the usual `import-o19` workflow. No form activation command is required.
+Use schema map `o19map-13` (format 8) with [carlos-ctl 1.5.5](https://github.com/carlos-emr/carlos-ctl/tree/33df9914aad9ed783987454cd8776abfda1d7766). The CARLOS package supplies both province mappings. The CLI runs the [history checks](https://github.com/carlos-emr/carlos-ctl/blob/33df9914aad9ed783987454cd8776abfda1d7766/carlos_ctl/o19forms.py) in the usual `import-o19` workflow. No form activation command is required.
 
 * The pinned upstream schema predates the [five Galaxy tables](../../scripts/migration/o19/fixtures/galaxy-native-tables.sql). The [optional Invoice profile](../../scripts/migration/o19/fixtures/legacy-invoice.sql) follows the historical JSP declaration and the supplemental OSCAR trial. Both provinces now have a clinical destination for all six tables. Flyway creates missing tables and leaves existing definitions and records intact. Check custom schemas before proceeding.
 * P2 checks the staged inventory and profile. A family may be completely absent. When present, Rourke 2017 requires its 161-column parent and the shared flag table. BC-AR 2020 requires its header and both child tables. Personal Invoice requires all 21 columns. Unknown-table acknowledgement cannot bypass these rules.

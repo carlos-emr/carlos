@@ -1,0 +1,1 @@
+<p:report xmlns:p="urn:p" title="FAKE ns" description="d"><type>SQL</type><query>select '{pick}' from demographic</query><param id="pick" type="text" description="Choice" /></p:report>

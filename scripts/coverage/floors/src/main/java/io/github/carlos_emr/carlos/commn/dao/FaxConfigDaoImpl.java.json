@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 23,
+    "executableLines": 33,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "8195ac4f694cd2fc80a83295a2f8fb055a31a62a"
+    "sourceBlob": "ec5be91c41780bbd4dadfe089a6e6a42806dce55"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

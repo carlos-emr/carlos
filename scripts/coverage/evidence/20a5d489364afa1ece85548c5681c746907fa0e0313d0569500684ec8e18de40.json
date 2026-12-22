@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "2098150ca0542b75ac3d9adbc0b9dd048376c373",
+  "comparisonSha256": "cf94172de91df4172571f11f73044dc3e5ce2ac1c88cbaa7af85e0a03f2ca86b",
+  "baselineCommit": "83ff0b480b23de43341189fdc0eff41997b9ad58",
+  "baselineSourceTree": "2098150ca0542b75ac3d9adbc0b9dd048376c373",
+  "baselineTestSourceTree": "cc101fc53008be054afff1b45a5cd6ba75a3d610",
+  "baselineReportSha256": "3928a65748a6cfeca2fc8f592b00ac3a94ad4e4f75190eef743f180ccbd2a05c",
+  "baselineTestCounts": {
+    "tests": 546,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "OpenJDK 25.0.5.1 (Temurin), one focused Maven Surefire run with H2 and JaCoCo 0.8.16 on PR #7415 at 83ff0b480b: the 17 test classes that name MessengerGroupManager or MessengerDemographicManager, 546 tests, no failures, errors or skips. Not the release-lane union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessengerGroupManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 12,
+      "sourceBlob": "580f36a2a49b2dc5be18f02565ec52eb4ca42f6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/managers/MessengerDemographicManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "f82e8584eea8f4e440de3f0c44679fbaa2a808ce"
+    }
+  }
+}

@@ -415,6 +415,16 @@ class ReportingConnectionServiceUnitTest {
         }
 
         @Test
+        @DisplayName("refuses stale whole-table and preservation grants on imported consultation history")
+        void shouldRequireNamedLiveColumns_whenArchiveFieldsCanBeAdded() {
+            String target = " ON `carlos`.`consultationRequestsArchive` TO `carlos_report`@`localhost`";
+            assertThat(ReportingConnectionService.refusalReason("GRANT SELECT" + target, audit)).isPresent();
+            assertThat(ReportingConnectionService.refusalReason(
+                    "GRANT SELECT (`Id`, `import_archived_clinicField`)" + target, audit)).isPresent();
+            assertThat(ReportingConnectionService.refusalReason("GRANT SELECT (`Id`)" + target, audit)).isEmpty();
+        }
+
+        @Test
         @DisplayName("accepts a column-list grant that leaves the hidden columns out")
         void shouldAcceptColumnGrant_whenHiddenColumnsAreLeftOut() {
             assertThat(ReportingConnectionService.refusalReason(

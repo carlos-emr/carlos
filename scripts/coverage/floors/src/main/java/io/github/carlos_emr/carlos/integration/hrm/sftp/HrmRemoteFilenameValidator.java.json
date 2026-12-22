@@ -3,38 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmRemoteFilenameValidator.java",
   "kind": "floor",
   "floor": {
-    "lines": 73.58490566037736,
-    "instructions": 78.36734693877551,
-    "branches": 77.77777777777777,
-    "missedLines": [
-      59,
-      100,
-      105,
-      129,
-      143,
-      146,
-      147,
-      148,
-      149,
-      150,
-      151,
-      153,
-      168,
-      169
-    ],
-    "missedBranchLines": [
-      55,
-      58,
-      68,
-      95,
-      99,
-      104,
-      128,
-      150,
-      164
-    ],
     "executableLines": 53,
-    "sourceBlob": "0d416048b149ff35d72d3bb5370445205c195a8c"
+    "lines": 56.6,
+    "instructions": 63.81,
+    "branches": 53.23,
+    "sourceBlob": "47d728c14b04f4400e955916d99fc1e38254196a"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

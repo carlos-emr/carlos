@@ -76,16 +76,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up JDK 25
-        if: steps.release-state.outputs.skip != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
-        with:
-          distribution: temurin
-          java-version: '25'
-
-      - name: Verify Maven toolchain
-        if: steps.release-state.outputs.skip != 'true'
-        run: mvn --version
+      - name: Install pinned CI Python dependencies
+        # defusedxml, for reading pom.xml below; hash-pinned like the ci-validation job's.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/release-validate-venv"
+          "$RUNNER_TEMP/release-validate-venv/bin/python" -m pip install \
+            --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
+          echo "$RUNNER_TEMP/release-validate-venv/bin" >> "$GITHUB_PATH"
 
       - name: Validate CalVer, annotation, source branch, and Maven metadata
         if: steps.release-state.outputs.skip != 'true'
@@ -118,8 +115,12 @@ jobs:
             exit 1
           fi
 
-          project_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
-          scm_tag=$(mvn help:evaluate -Dexpression=project.scm.tag -q -DforceStdout)
+          # Read both values from pom.xml, not through Maven: help:evaluate made this first
+          # check wait on Maven Central, and a Central 429 failed the tag before anything was
+          # built, with no message (the output was captured). The script refuses any value it
+          # cannot read literally (a parent POM, a ${property}, a missing element).
+          project_version=$(python3 scripts/ci/release_pom_metadata.py --field version)
+          scm_tag=$(python3 scripts/ci/release_pom_metadata.py --field scm-tag)
           if [ "$project_version" != "$RELEASE_TAG" ] || [ "$scm_tag" != "$RELEASE_TAG" ]; then
             echo "::error::Tag, project.version, and project.scm.tag must be identical."
             echo "tag=$RELEASE_TAG project.version=$project_version project.scm.tag=$scm_tag"
@@ -207,7 +208,7 @@ jobs:
     needs: [validate, full-check]
     if: always() && needs.validate.outputs.skip != 'true' && inputs.qualification_run_id == '' && needs.full-check.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90  # Maven may wait out a Central 429 (scripts/release-maven/mvn)
     permissions:
       contents: write
       attestations: write
@@ -252,15 +253,21 @@ jobs:
           set -euo pipefail
 
           mkdir -p .m2-cache release-assets
+          # Maven refuses any download, plugins and imported BOMs included, whose SHA-512
+          # is not in .mvn/checksums/checksums.sha512 (docs/maven-trusted-checksums.md).
+          # scripts/release-maven/mvn waits out a Central 429, then uses the mirror.
+          pinned=$(python3 scripts/maven_trusted_checksums.py args carlos --root /workspace | tr '\n' ' ')
           docker run --rm --name carlos-release-build \
             -v "$GITHUB_WORKSPACE:/workspace" \
             -v "$GITHUB_WORKSPACE/.m2-cache:/root/.m2" \
             -w /workspace \
             carlos-release-build-env bash -euo pipefail -c "
               git config --global --add safe.directory /workspace
-              mvn se.vandmo:dependency-lock-maven-plugin:check -q
-              mvn clean -DskipTests=true -DbuildNumber=$TAG_COMMIT -T 1C package
-              mvn org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
+              export PATH=/workspace/scripts/release-maven:\$PATH
+              test \"\$(command -v mvn)\" = /workspace/scripts/release-maven/mvn
+              mvn $pinned se.vandmo:dependency-lock-maven-plugin:check -q
+              mvn $pinned clean -DskipTests=true -DbuildNumber=$TAG_COMMIT -T 1C package
+              mvn $pinned org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
                 -DoutputFormat=json \
                 -DschemaVersion=1.6 \
                 -DincludeBomSerialNumber=true \

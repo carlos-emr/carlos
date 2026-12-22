@@ -56,8 +56,11 @@ This is not decided by the project. It is question Q-63 in the [review list](../
 there is to begin with question 10 and with patients who are pregnant or gave birth recently, and to ask again where it is
 likely that nobody asked.
 
-As long as you use the old forms, an open question cannot stay open. If a scale was not done or not finished, write that into
-the notes of the record.
+As long as you use the old forms of OSCAR 19, OSCAR Pro or a published version of CARLOS, an open question cannot stay open. If a
+scale was not done or not finished, write that into the notes of the record.
+
+The old forms of CARLOS are corrected in the program (22 December 2026), but no published version has the correction yet;
+2026.08.0-beta11 does not have it. With it, an open question stays open there too. A 0 that is already in a record stays 0.
 
 In the new forms, an open question stays open. An old 0 that the program may have stored will get a mark beside the question.
 The mark is built, but it is not in a delivered version yet (COR-134).

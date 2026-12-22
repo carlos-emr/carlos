@@ -32,7 +32,6 @@ def fix_l(raw, kind):
     if not m: return None
     st, out, note, fix = convert_t(m.group(2), kind, None)
     if st != "NUMBER" or fix: return None
-    a = pn.parse("+1" + m.group(1) + "2345678", None) if False else None
     g1 = geocoder.description_for_number(pn.parse("+1" + m.group(1) + "5550100", None), "en")
     g2 = geocoder.description_for_number(pn.parse(out, None), "en")
     prov = lambda g: g.split(",")[-1].strip() if g else ""

@@ -94,6 +94,7 @@ public final class FlywayRunnerNotesTest {
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_seed_native_form_sources"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_index_form_patients_2"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_form_numbers_109"),
+                FORM_PROCEDURE.replace("State:  ", "State: 45000 "),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");
@@ -109,6 +110,10 @@ public final class FlywayRunnerNotesTest {
         Exception cause = new IllegalStateException("migration failed");
         logger.error(PROCEDURE);
         require(sink.events.getLast().equals("error:" + PROCEDURE), "missing procedure errors must pass through");
+        Exception callFailure = new IllegalStateException("form procedure failed");
+        logger.error(FORM_PROCEDURE, callFailure);
+        require(sink.events.getLast().equals("error:" + FORM_PROCEDURE) && sink.cause == callFailure,
+                "failed form procedure calls must retain their exception");
         logger.error(FORM_PROCEDURE);
         require(sink.events.getLast().equals("error:" + FORM_PROCEDURE), "missing form procedure errors must pass through");
         logger.error(INVOICE_PROCEDURE);
@@ -153,11 +158,12 @@ public final class FlywayRunnerNotesTest {
         LogFactory.setConfiguration(configuration);
         Log refetched = LogFactory.getLog(ErrorOverridesSupportStub.class);
         refetched.warn(COLUMN);
+        refetched.warn(FORM_PROCEDURE.replace("State:  ", "State: 42000 "));
         refetched.warn(INVOICE_PROCEDURE.replace("State:  ", "State: 42000 "));
         refetched.warn(ANTENATAL_PROCEDURE.replace("State:  ", "State: 42000 "));
-        require(summary(resetNotes).contains("2 temporary procedure(s)"), "both form notes must survive reset");
         require(resetSink.events.isEmpty(), "expected notes must remain summarized after configuration resets");
         require(summary(resetNotes).contains("1 index(es) and 1 column(s)"), "both notes must survive reset");
+        require(summary(resetNotes).contains("3 temporary procedure(s)"), "explicit procedure state of all form notes must be recognized");
         refetched.warn("retained warning after reset");
         require(resetSink.events.equals(List.of("warn:retained warning after reset")),
                 "real warnings must still pass through after a reset");

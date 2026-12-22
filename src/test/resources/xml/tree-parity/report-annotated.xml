@@ -1,0 +1,1 @@
+<report title="FAKE annotated" description="d"><type>SQL</type><query><![CDATA[select demographic_no from demographic where 1 < 2]]></query><!-- note --><?keep me?></report>

@@ -36,9 +36,20 @@ class PreventionCatalogue {
         return current != null ? current : preventions.getPrevention(type);
     }
 
+    /** What the clinic calls it. The entry of a vaccine without one certain code has a warning in this place; then it is the name under which the vaccine is recorded. */
+    static String name(Map<String, String> item) {
+        return item == null ? null : item.get(uncertain(item) ? "name" : "desc");
+    }
+
+    /** Only the vaccine catalogue has such entries. The name is certain, the code is not. */
+    private static boolean uncertain(Map<String, String> item) {
+        return Boolean.parseBoolean(item.get("catalogueUncertain"));
+    }
+
     /** {@code immunization}, {@code screening} or null when the list does not say. */
     static String category(Map<String, String> item) {
         if (item == null) return null;
+        if (uncertain(item)) return "immunization";
         var heading = item.get("headingName");
         var layout = item.get("layout");
         boolean injection = "injection".equals(layout) || "h1n1".equals(layout);

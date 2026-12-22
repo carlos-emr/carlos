@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ResourceStorageDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 18,
-    "lines": 11.11,
-    "instructions": 5.13,
+    "executableLines": 14,
+    "lines": 14.29,
+    "instructions": 6.67,
     "branches": 100.0,
-    "sourceBlob": "54dbdaf3bdeb72ed84e068e7582f56cd99838015"
+    "sourceBlob": "3a55ff2289f230d0cc191f3bb545173d523b0c0b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

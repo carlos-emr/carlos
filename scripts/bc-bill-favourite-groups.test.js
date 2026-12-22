@@ -40,15 +40,14 @@ function favouriteFunctions() {
   return script;
 }
 
-/** A bill form with one favourite per group and empty "other service" fields. */
-function billForm() {
+/**
+ * A bill form with one favourite per group and empty "other service" fields. The codes can be
+ * given: the form editor lets one code be a favourite in more than one group.
+ */
+function billForm(codes = ['00100', '00200', '00300']) {
   const field = () => ({ value: '' });
   const form = {
-    service: [
-      { value: '00100', checked: false },
-      { value: '00200', checked: false },
-      { value: '00300', checked: false },
-    ],
+    service: codes.map((value) => ({ value, checked: false })),
     xml_other1: field(), xml_other2: field(), xml_other3: field(),
     xml_diagnostic_detail1: field(), xml_diagnostic_detail2: field(), xml_diagnostic_detail3: field(),
   };
@@ -64,7 +63,7 @@ test('shouldCallAddSvcCode_whenAFavouriteIsTickedInAnyGroup', () => {
   for (const [index, html] of boxes.entries()) {
     const list = `billlist${index + 1}`;
     assert.ok(html.includes(`${list}[i].getServiceCode()`), `checkbox ${index + 1} is not the ${list} one`);
-    assert.match(html, /\bonclick="(?:<%=\s*svcCall\s*%>|addSvcCode\('<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*context="javaScriptAttribute"\/>'\))"/,
+    assert.match(html, /\bonclick="(?:<%=\s*svcCall\s*%>|addSvcCode\('<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*context="javaScriptAttribute"\/>', this\))"/,
       `the Group ${index + 1} favourite does not add its code to the bill when ticked`);
   }
 });
@@ -73,7 +72,7 @@ test('shouldEncodeTheCodeForAScriptAttribute_whenAGroupWritesItsHandlerInline', 
   // A handler written in the markup carries the code inside a quoted script string in an attribute.
   let inlineHandlers = 0;
   for (const html of favouriteCheckboxes()) {
-    const inline = /onclick="addSvcCode\('(<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*\/>)'\)"/.exec(html);
+    const inline = /onclick="addSvcCode\('(<carlos:encode\b(?:[^<>]|<%(?:[^%]|%+[^%>])*%+>)*\/>)', this\)"/.exec(html);
     if (!inline) { continue; }
     inlineHandlers += 1;
     assert.match(inline[1], /context="javaScriptAttribute"/);
@@ -105,5 +104,59 @@ test('shouldUntickAFavourite_whenItsCodeNeverReachedTheBill', () => {
   context.checkSelectedCodes();
 
   assert.equal(form.service[2].checked, false);
+  assert.equal(form.xml_other1.value, '');
+});
+
+test('shouldCallAddSvcCodeWithTheClickedBox_whenAFavouriteIsTickedInAnyGroup', () => {
+  // A code can sit in two groups; only the clicked box says whether it was ticked or unticked.
+  const groups = favouriteCheckboxes();
+  assert.ok(SOURCE.includes(`"addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist1[i].getServiceCode()) + "', this)"`));
+  assert.ok(SOURCE.includes(`"addSvcCode('" + SafeEncode.forJavaScriptAttribute(billlist2[i].getServiceCode()) + "', this)"`));
+  assert.match(groups[2], /', this\)"/);
+});
+
+test('shouldBillTheCode_whenItsGroup3BoxIsTickedAndGroup1HasTheSameCodeUnticked', () => {
+  const { form, context } = billForm(['00100', '00200', '00100']);
+  const group3 = form.service[2];
+
+  group3.checked = true;
+  context.addSvcCode(group3.value, group3);
+
+  assert.equal(form.xml_other1.value, '00100');
+  context.checkSelectedCodes();
+  assert.equal(group3.checked, true);
+});
+
+test('shouldKeepTheOtherEntries_whenATickedCodeIsAlreadyOnTheBill', () => {
+  // Typed into the first field by hand, with a tray code and a diagnosis beside it.
+  const { form, context } = billForm(['00100', '00200', '00100']);
+  form.xml_other1.value = '00100';
+  form.xml_other2.value = '00044';
+  form.xml_diagnostic_detail1.value = '250';
+  const group3 = form.service[2];
+
+  group3.checked = true;
+  context.addSvcCode(group3.value, group3);
+
+  assert.equal(form.xml_other1.value, '00100');
+  assert.equal(form.xml_other2.value, '00044');
+  assert.equal(form.xml_other3.value, '');
+  assert.equal(form.xml_diagnostic_detail1.value, '250');
+});
+
+test('shouldKeepTheCodeOnTheBill_whenOneOfTwoTickedBoxesForItIsUnticked', () => {
+  const { form, context } = billForm(['00100', '00200', '00100']);
+  const [group1, , group3] = form.service;
+  group1.checked = true;
+  context.addSvcCode(group1.value, group1);
+  group3.checked = true;
+  context.addSvcCode(group3.value, group3);
+
+  group3.checked = false;
+  context.addSvcCode(group3.value, group3);
+
+  assert.equal(form.xml_other1.value, '00100');
+  group1.checked = false;
+  context.addSvcCode(group1.value, group1);
   assert.equal(form.xml_other1.value, '');
 });

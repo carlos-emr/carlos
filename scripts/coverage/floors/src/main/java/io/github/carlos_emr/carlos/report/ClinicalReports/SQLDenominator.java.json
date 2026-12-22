@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 88,
+    "executableLines": 70,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7900d59e84ff961330b580b5adc474fb2e53a508"
+    "sourceBlob": "48d3deea286080f202f0c0f0e28bfea7b227aa35"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

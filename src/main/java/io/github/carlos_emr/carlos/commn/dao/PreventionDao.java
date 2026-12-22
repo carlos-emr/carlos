@@ -55,11 +55,7 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
 
     List<Prevention> findByDemographicIdAfterDatetimeExclusive(Integer demographicId, Date dateTime);
 
-    List<Integer> findDemographicIdsAfterDatetime(Date dateTime);
-
     List<Prevention> findByProviderDemographicLastUpdateDate(String providerNo, Integer demographicId, Date updatedAfterThisDateExclusive, int itemsToReturn);
-
-    List<Prevention> findNotDeletedByDemographicIdAfterDatetime(Integer demographicId, Date dateTime);
 
     List<Integer> findNonDeletedIdsByDemographic(Integer demographicId);
 
@@ -76,8 +72,6 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
     /** True if this patient's non-deleted imported history has uncertain timing.
      * A null demographic returns false; population SQL never gates unrelated charts. */
     boolean hasUncertainPreventionDates(Integer demographicId);
-
-    List<Integer> findNewPreventionsSinceDemoKey(String keyName);
 
     /**
      * Returns lightweight prevention DTOs for a demographic, bypassing the EAGER

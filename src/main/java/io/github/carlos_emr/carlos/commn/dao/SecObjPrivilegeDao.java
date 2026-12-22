@@ -49,8 +49,6 @@ public interface SecObjPrivilegeDao extends AbstractDao<SecObjPrivilege> {
 
     List<SecObjPrivilege> findByObjectName(String objectName);
 
-    int countObjectsByName(String objName);
-
     List<Object[]> findByFormNamePrivilegeAndProviderNo(String formName, String privilege, String providerNo);
 
     /**

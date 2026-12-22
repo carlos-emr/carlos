@@ -216,6 +216,9 @@ public class DemographicConverter extends AbstractConverter<Demographic, Demogra
         if (d.getExtras() != null) {
             List<DemographicExtTo1> extras = new ArrayList<>();
             for (DemographicExt ext : d.getExtras()) {
+                // Extras arrive oldest first (date, then ID). Match the row used by RestPatientPhones.
+                if ("demo_cell".equals(ext.getKey())) t.setCellPhone(PhoneWire.shown(ext.getValue()));
+                if ("phoneComment".equals(ext.getKey())) t.setPhoneComment(ext.getValue());
                 extras.add(demoExtConverter.getAsTransferObject(loggedInInfo, ext));
             }
             t.setExtras(extras);

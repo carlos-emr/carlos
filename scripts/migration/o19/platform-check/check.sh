@@ -1,4 +1,5 @@
 #!/bin/bash
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Platform checks for the OSCAR 19 import tooling, run on the interpreter
 # and shells the package actually ships against (see ./README.md).
 #

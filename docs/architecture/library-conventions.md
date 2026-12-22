@@ -1,25 +1,5 @@
-<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!--
-Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-
-This software is published under the GPL GNU General Public License.
-This program is free software; you can redistribute it and/or
-modify it under the terms of the GNU General Public License
-as published by the Free Software Foundation; either version 3
-of the License, or (at your option) any later version.
-
-This program is distributed in the hope that it will be useful,
-but WITHOUT ANY WARRANTY; without even the implied warranty of
-MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
-GNU General Public License for more details.
-
-You should have received a copy of the GNU General Public License
-along with this program; if not, write to the Free Software
-Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
-
-CARLOS EMR Project
-https://github.com/carlos-emr/carlos
--->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
 
 # Library conventions for new CARLOS code
 
@@ -47,7 +27,7 @@ Existing-code cleanup must preserve the contracts in
 | ASCII-only case folding (protocols, identifiers) | Guava `Ascii.toLowerCase` / `toUpperCase` | Unicode `toLowerCase(Locale.ROOT)` is not ASCII-only folding. Use `Ascii` where the contract is ASCII; do not apply it to human-language text. See [#2496](https://github.com/carlos-emr/carlos/issues/2496). |
 | HTTP client | Apache HttpClient 5 (`org.apache.hc.client5.*`) | Do not introduce another client for a new integration. Existing JDK `java.net.http.HttpClient` integrations remain; see the decision below. |
 | JSON | Jackson | Avoid Gson and `org.json` for new CARLOS code. Reuse the relevant configured mapper so date, null and domain serialization contracts stay consistent. |
-| XML parsing | `utility.XmlUtils` secure factories for JDOM2 / DOM / SAX | Avoid raw `DocumentBuilderFactory`, `SAXParserFactory` or `SAXBuilder` construction. Keep DTD/entity restrictions in place. |
+| XML parsing | `XmlUtils.createSecureXmlTreeParser()` for an editable tree; `utility.XmlUtils` secure factories for DOM / SAX | Avoid raw `DocumentBuilderFactory` or `SAXParserFactory` construction. Keep DTD/entity restrictions in place. No JDOM; see [the XML tree](../xml-tree.md). |
 | HTML parsing / sanitizing | jsoup | Parsing alone does not sanitize. Use an explicit safelist for untrusted HTML and CARLOS's null-safe encoders for output contexts; see [CLAUDE.md](https://github.com/carlos-emr/carlos/blob/main/CLAUDE.md#owasp-encoding--xss-prevention). |
 | CSV | commons-csv | Avoid `StringEscapeUtils.escapeCsv` and hand-joined CSV. Choose delimiter, quoting, charset and line endings for the consumer; handle spreadsheet formula risks separately. |
 | Logging | Log4j API (`LogManager` / `MiscUtils.getLogger()`) | Avoid SLF4J `LoggerFactory` in CARLOS code. Use parameterized messages; never log PHI or credentials. Sanitize necessary operational identifiers with `LogSafe`. |

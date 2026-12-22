@@ -217,19 +217,19 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     void shouldParseOnlySuccessfulBundledMappings_whenContentChangesOrLoadFails() throws Exception {
         String xml = "<handlers><handler name='First' className='a.B'/><handler name='FIRST' className='c.D'/>"
                 + "<handler name=' First ' className='c.E'/></handlers>";
-        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        var builder = spy(XmlUtils.createSecureXmlTreeParser());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
-            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            parser.when(XmlUtils::createSecureXmlTreeParser).thenReturn(builder);
             Factory.BundledMappings mappings = new Factory.BundledMappings();
             for (int i = 0; i < 50; i++) {
                 assertThat(mappings.resolve(xmlStream(xml), "first")).isEqualTo("c.D");
             }
             assertThat(mappings.resolve(xmlStream(xml), " First ")).isEqualTo("c.E");
-            verify(builder).build(any(InputStream.class));
-            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
-            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.jdom2.JDOMException.class);
+            verify(builder).parse(any(InputStream.class));
+            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.xml.sax.SAXException.class);
+            assertThatThrownBy(() -> mappings.resolve(xmlStream("<broken>"), "First")).isInstanceOf(org.xml.sax.SAXException.class);
             assertThat(mappings.resolve(xmlStream(xml.replace("c.D", "c.Z")), "First")).isEqualTo("c.Z");
-            verify(builder, times(4)).build(any(InputStream.class));
+            verify(builder, times(4)).parse(any(InputStream.class));
         }
     }
 
@@ -284,22 +284,22 @@ class FactoryUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReadLargeLocalMappingsInFull_withoutRetainingThem() throws Exception {
         String xml = "<handlers><!--" + "x".repeat(70_000) + "--><handler name='X' className='a.B'/></handlers>";
-        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        var builder = spy(XmlUtils.createSecureXmlTreeParser());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
-            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            parser.when(XmlUtils::createSecureXmlTreeParser).thenReturn(builder);
             Factory.BundledMappings mappings = new Factory.BundledMappings();
             assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
             assertThat(mappings.resolve(xmlStream(xml), "X")).isEqualTo("a.B");
-            verify(builder, times(2)).build(any(InputStream.class));
+            verify(builder, times(2)).parse(any(InputStream.class));
         }
     }
 
     @Test
     void shouldInitializeFiftyDistinctHandlers_whenBundledMappingIsReused() throws Exception {
         Set<MessageHandler> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        var builder = spy(XmlUtils.createSecureSAXBuilder());
+        var builder = spy(XmlUtils.createSecureXmlTreeParser());
         try (var parser = mockStatic(XmlUtils.class, CALLS_REAL_METHODS)) {
-            parser.when(XmlUtils::createSecureSAXBuilder).thenReturn(builder);
+            parser.when(XmlUtils::createSecureXmlTreeParser).thenReturn(builder);
             Factory.BundledMappings cold = new Factory.BundledMappings();
             for (int i = 0; i < 50; i++) {
                 MessageHandler handler = Factory.getHandler("  pAtHl7  ", PathL7EmbeddedDocumentMessage.message(), cold);
@@ -307,7 +307,7 @@ class FactoryUnitTest extends CarlosUnitTestBase {
                 assertThat(handler.getOBXResult(0, 0)).isEqualTo("5.2");
                 assertThat(seen.add(handler)).isTrue();
             }
-            verify(builder).build(any(InputStream.class));
+            verify(builder).parse(any(InputStream.class));
         }
     }
 

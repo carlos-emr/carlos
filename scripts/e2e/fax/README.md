@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Fax outbound end-to-end tests (SRFax)
 
 Real end-to-end validation of the SRFax outbound faxing path through a

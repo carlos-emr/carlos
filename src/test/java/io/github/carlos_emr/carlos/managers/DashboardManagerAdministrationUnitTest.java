@@ -45,7 +45,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class DashboardManagerAdministrationUnitTest {
     @Mock private SecurityInfoManager security;
     @Mock private DashboardDao dao;
-    @Mock private io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao indicators;
     @Mock private LoggedInInfo info;
     @InjectMocks private DashboardManagerImpl manager;
 
@@ -142,19 +141,4 @@ class DashboardManagerAdministrationUnitTest {
         verify(dao).updateActive(eq(17), eq(false), any(), isNull());
         verifyNoMoreInteractions(dao);
     }
-
-    @Test
-    void shouldRequireDashboardWriteAccess_whenTogglingAnIndicator() {
-        var indicator = new io.github.carlos_emr.carlos.commn.model.IndicatorTemplate();
-        try (var log = mockStatic(LogAction.class)) {
-            manager.toggleStatus(info, 37, DashboardManager.ObjectName.IndicatorTemplate, true);
-            verifyNoInteractions(indicators);
-            when(security.hasPrivilege(info, "_dashboardManager", "w", null)).thenReturn(true);
-            when(indicators.find(37)).thenReturn(indicator);
-            manager.toggleStatus(info, 37, DashboardManager.ObjectName.IndicatorTemplate, true);
-            assertThat(indicator.isActive()).isTrue();
-            verify(indicators).merge(indicator);
-        }
-    }
-
 }

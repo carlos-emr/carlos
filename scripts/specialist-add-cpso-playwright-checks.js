@@ -87,6 +87,9 @@ const specialist = {
   address: '123 Registry Way, Toronto, ON, M5H 2N2',
   phone: '416-555-0100',
   fax: '416-555-0199',
+  // Since #7174 professionalSpecialists stores contacts in E.164; the form keeps the readable form.
+  storedPhone: '+14165550100',
+  storedFax: '+14165550199',
   cpsoNumber: `9${stampDigits.slice(0, 5)}`,
   referralNo: `${stampDigits.slice(0, 6)}`,
   proLetters: 'MD FRCPC',
@@ -295,7 +298,7 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     assert(row, 'professionalSpecialists row was not created');
     assert(row.fName === specialist.firstName && row.lName === specialist.lastName, `saved names were ${row.fName} ${row.lName}`);
     assert(row.address === specialist.address, `saved address was "${row.address}"`);
-    assert(row.phone === specialist.phone && row.fax === specialist.fax, `saved phone/fax were ${row.phone}/${row.fax}`);
+    assert(row.phone === specialist.storedPhone && row.fax === specialist.storedFax, `saved phone/fax were ${row.phone}/${row.fax}`);
     assert(row.proLetters === specialist.proLetters, `saved letters were "${row.proLetters}"`);
     assert(row.specType === specTypeValue, `saved specType ${row.specType}, expected ${specTypeValue}`);
     assert(row.referralNo === specialist.referralNo, `saved referral number was ${row.referralNo}`);

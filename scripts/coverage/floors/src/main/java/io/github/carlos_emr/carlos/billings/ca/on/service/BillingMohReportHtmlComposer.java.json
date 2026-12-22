@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingMohReportHtmlComposer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 55,
+    "lines": 89.09,
+    "instructions": 94.47,
+    "branches": 77.78,
+    "sourceBlob": "ce85213fc10d6b45eeda366137ee3fdaf9999af9"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

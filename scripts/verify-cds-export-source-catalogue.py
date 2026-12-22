@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Verify export coverage rulings and their exact canonical physical-schema binding.
 
 New tables require an explicit ruling. This tool never guesses patient ownership,

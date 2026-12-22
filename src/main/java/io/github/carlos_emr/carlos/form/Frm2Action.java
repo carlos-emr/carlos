@@ -254,6 +254,7 @@ public final class Frm2Action extends ActionSupport {
                     return NONE;
                 } else {
                     props = rec.getFormRecord(loggedInInfo, Integer.parseInt(request.getParameter(PATIENT_PARAMETER)), formId);
+                    ShownTicks.clearAbsent(props, request);
 
                     String name;
                     for (Enumeration e = props.propertyNames(); e.hasMoreElements(); ) {
@@ -327,6 +328,8 @@ public final class Frm2Action extends ActionSupport {
                             props.remove(name);
                         }
                     }
+                    // The loop above finds the answers of a page by its name in theirs. Many ticks have no page in their name.
+                    ShownTicks.clearAbsent(props, request);
                 }
 
                 //update the current record

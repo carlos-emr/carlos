@@ -14,7 +14,9 @@
  *    alert, no result table, the planted secret nowhere in the page, no history row;
  *  - every hidden column the grant list names (casemgmt_note.password,
  *    DigitalSignature.signatureImage) is refused by name and through SELECT *, while the table's
- *    other columns still answer;
+ *    other columns still answer. `import_archived_` in the list is a reserved column PREFIX (the
+ *    preserved OSCAR columns, #7368), not a column: the columns of that table that carry it on this
+ *    schema are probed, and a table that has none hides nothing, so SELECT * is not refused there;
  *  - in MariaDB: the reporting account exists and holds SELECT only, on no restricted table, no
  *    hidden column and no table with hidden columns as a whole, with no schema-wide, global or
  *    role grant.
@@ -38,6 +40,9 @@ const GRANT_LISTS = [
   path.join(__dirname, '..', 'src', 'main', 'resources', 'db', 'reporting', 'carlos_report_grants.sql'),
   '/usr/share/carlos-emr/webapp/carlos/WEB-INF/classes/db/reporting/carlos_report_grants.sql',
 ];
+// Reserved by the grant list: hides every column of the table whose name starts with it, case-insensitively.
+const ARCHIVE_PREFIX = 'import_archived_';
+const isArchived = column => column.toLowerCase().startsWith(ARCHIVE_PREFIX);
 const ROW = /^\('([A-Za-z0-9_]+)', '(reportable|restricted)', (?:NULL|'([A-Za-z0-9_,]+)'), (?:NULL|'[^']+')\)[,;]$/;
 
 function bundleMessage(key, fallback) {
@@ -102,9 +107,13 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM mysql.tables_priv WHERE User=${h.sqlString(REPORT_USER)}
       AND LOWER(Table_name) IN (${lowerList(restricted)})`) === '0', `The ${REPORT_USER} account is granted a restricted table`);
     for (const [hiddenTable, column] of hidden) {
+      // A preserved OSCAR column is hidden by its prefix, whatever the rest of its name.
+      const columnMatch = isArchived(column)
+        ? `LEFT(LOWER(Column_name), ${ARCHIVE_PREFIX.length})=${h.sqlString(ARCHIVE_PREFIX)}`
+        : `Column_name=${h.sqlString(column)}`;
       h.assert(sql.value(`SELECT COUNT(*) FROM mysql.columns_priv WHERE User=${h.sqlString(REPORT_USER)}
-        AND LOWER(Table_name)=${h.sqlString(hiddenTable.toLowerCase())} AND Column_name=${h.sqlString(column)}`) === '0',
-      `The ${REPORT_USER} account is granted the hidden column ${hiddenTable}.${column}`);
+        AND LOWER(Table_name)=${h.sqlString(hiddenTable.toLowerCase())} AND ${columnMatch}`) === '0',
+      `The ${REPORT_USER} account is granted the hidden column ${hiddenTable}.${isArchived(column) ? ARCHIVE_PREFIX + '*' : column}`);
     }
     // A table-wide SELECT on a table with hidden columns reads them too; those tables may only be
     // granted column by column.
@@ -179,11 +188,19 @@ async function workflow(s) {
 
   await s.step('every hidden column is refused by name and through *, the other columns still answer', async () => {
     const before = historyCount();
-    for (const [hiddenTable, column] of hidden) {
+    // Named columns as listed; for the reserved prefix, the columns that carry it on this schema. They exist only
+    // once an OSCAR import preserved them, so a fresh install usually has none and there is nothing to probe.
+    const archivedTables = [...new Set(hidden.filter(([, column]) => isArchived(column)).map(([name]) => name.toLowerCase()))];
+    const archivedColumns = archivedTables.length === 0 ? [] : sql.rows(`SELECT TABLE_NAME, COLUMN_NAME
+      FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()
+      AND LOWER(TABLE_NAME) IN (${archivedTables.map(name => h.sqlString(name)).join(',')})
+      AND LEFT(LOWER(COLUMN_NAME), ${ARCHIVE_PREFIX.length})=${h.sqlString(ARCHIVE_PREFIX)}`);
+    const probed = [...hidden.filter(([, column]) => !isArchived(column)), ...archivedColumns.map(([t, c]) => [t, c])];
+    for (const [hiddenTable, column] of probed) {
       await runQuery(`SELECT ${column} FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden column ${hiddenTable}.${column} by name`, before);
     }
-    for (const hiddenTable of new Set(hidden.map(([name]) => name))) {
+    for (const hiddenTable of new Set(probed.map(([name]) => name))) {
       await runQuery(`SELECT * FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden columns of ${hiddenTable} through *`, before);
     }

@@ -333,7 +333,7 @@ public class UtilXML {
         return xml;
     }
 
-    //escapes all xml inside and including a certain tag (Good to use before parsing with jdom)
+    //escapes all xml inside and including a certain tag (Good to use before parsing with an XML parser)
     //'tag' parameter must be in the form <mytag>; no attributes;
     //must be a complete tag
     //Example:  <param><attr>hello</attr></param>  -->   &lt;param>&lt;attr>hello&lt;/attr>&lt;/param>
