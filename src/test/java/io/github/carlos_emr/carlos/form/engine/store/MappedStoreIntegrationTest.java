@@ -1433,7 +1433,38 @@ class MappedStoreIntegrationTest {
             assertThat(copies.toFile().list()).containsExactlyInAnyOrder(name + "31.xml", name + "32.xml");
             assertThat(xml(copies.resolve(name + "31.xml"))).containsEntry("ID", "" + first.ref().id()).containsEntry("remark", "one < two & \u00E9").containsEntry("demographic_no", "" + PATIENT);
             assertThat(xml(copies.resolve(name + "32.xml"))).containsEntry("ID", "" + second.ref().id()).containsEntry("remark", "changed");
+            // Every column of the row, in its order, and a NULL is not an empty text.
+            for (var saved : Map.of("31.xml", first, "32.xml", second).entrySet()) {
+                var row = database.rows("SELECT * FROM formFakeShapes WHERE ID = ?", saved.getValue().ref().id()).getFirst();
+                assertThat(row).hasSize(13).containsValue(null).containsValue("");
+                assertThat(xml(copies.resolve(name + saved.getKey()))).containsExactlyEntriesOf(row);
+            }
             assertThat(List.of(first, second)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:31", "2026-03-04 10:20:32");
+        });
+    }
+
+    /** The moment of a save is the one of the application. The clock and the zone of the database say nothing about it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"-07:30", "+12:45"})
+    void shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String zone) throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/record/edited/oncePerSecond", "true").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        Path copies = java.nio.file.Files.createDirectory(directory.resolve("copies"));
+        // The pool gives the same connection again as long as nobody else has one.
+        database.commit(() -> database.jdbc.sql("SET SESSION time_zone = '" + zone + "'").update());
+        database.sql("SET SESSION time_zone = ?", zone);
+
+        withCopies(true, copies, () -> {
+            var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
+            var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
+
+            assertThat(database.commit(() -> database.jdbc.sql("SELECT @@SESSION.time_zone").query(String.class).single())).isEqualTo(zone);
+            assertThat(List.of(first, second, read(plan, second.ref().id()))).extracting(StoredRecord::edited).containsExactly(NOW, NOW.plusSeconds(1), NOW.plusSeconds(1));
+            assertThat(List.of(first, second)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:30", "2026-03-04 10:20:31");
+            assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(second.ref());
+            String name = SHAPES + "_" + PATIENT + "_202603041020";
+            assertThat(copies.toFile().list()).containsExactlyInAnyOrder(name + "30.xml", name + "31.xml");
+            assertThat(xml(copies.resolve(name + "31.xml")).get("formEdited")).startsWith("2026-03-04 10:20:31");
         });
     }
 
@@ -1497,7 +1528,7 @@ class MappedStoreIntegrationTest {
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         var fields = factory.newDocumentBuilder().parse(copy.toFile()).getElementsByTagName("Row").item(0).getChildNodes();
         var row = new LinkedHashMap<String, String>();
-        for (int i = 0; i < fields.getLength(); i++) if (fields.item(i) instanceof org.w3c.dom.Element field) row.put(field.getTagName(), field.getTextContent());
+        for (int i = 0; i < fields.getLength(); i++) if (fields.item(i) instanceof org.w3c.dom.Element field) row.put(field.getTagName(), field.hasAttribute("sqlNull") ? null : field.getTextContent());
         return row;
     }
 
