@@ -379,7 +379,7 @@ public class AddPrevention2Action extends ActionSupport {
                 preventionId = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class))
                         .execute(status -> {
                             if (event != null) event.lock();
-                            if (injection) requireOpenPregnancy(demographicNo, recordId, deleting);
+                            if (injection) lockPregnancy(demographicNo, recordId, deleting);
                             if (reservation != null) reservation.storageStarted();
                             return save.get();
                         });
@@ -522,18 +522,21 @@ public class AddPrevention2Action extends ActionSupport {
     }
 
     /**
-     * An RH injection is written only while the pregnancy that it belongs to is open. This holds with and without an
-     * installed RH package, and the pregnancy stays locked until the injection is stored, so it cannot be closed meanwhile.
+     * An RH injection is added or changed only while the pregnancy that it belongs to is open. This holds with and without
+     * an installed RH package, and the pregnancy stays locked until the injection is stored, so it cannot be closed meanwhile.
+     * An injection that was recorded by mistake can be deleted at any time: a closed pregnancy cannot be opened again, and
+     * no other page lists this type.
      *
      * @throws ConcurrentModificationException when the pregnancy is closed, unknown, of another chart, or not the
      *         one the stored injection belongs to
      */
-    private void requireOpenPregnancy(String demographicNo, String recordId, boolean deleting) {
+    private void lockPregnancy(String demographicNo, String recordId, boolean deleting) {
         String posted = request.getParameter("workflowId");
         String workflowId = recordId == null ? posted : PreventionData.getPreventionKeyValues(recordId).get("workflowId");
         boolean moved = recordId != null && !deleting && !Objects.equals(posted, workflowId);
         WorkFlow pregnancy = moved || workflowId == null || !workflowId.matches("[1-9]\\d{0,8}") ? null
                 : SpringUtils.getBean(WorkFlowDao.class).findForUpdate(Integer.parseInt(workflowId));
+        if (deleting) return;
         if (pregnancy == null || !WorkFlowState.RHWORKFLOW.equals(pregnancy.getWorkflowType())
                 || pregnancy.getCurrentState() == null || CLOSED.equals(pregnancy.getCurrentState())
                 || !isInChart(pregnancy.getDemographicNo(), demographicNo)) {
