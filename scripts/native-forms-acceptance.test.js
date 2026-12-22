@@ -239,6 +239,25 @@ test('two programs that were given different answers are not compared', t => {
     assert.match(result.reason, /not the same answers.*: weight$/);
 });
 
+test('a numbered correction counts only if the new form holds exactly the answer that was given', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-exact-')), form = {id: 'F03', package: 'alpha', label: 'ALPHA', wave: 'A'}, typed = 'FAKE "aunt" helps';
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    const put = (program, reopened, findings) => evidence.write(root, form, {region: 'ON', variant: 'female', program, scenario: 'second', status: 'pass', findings,
+        pages: {form: {inputs: {other1Name: typed}, shown: {other1Name: typed}, reopened: {other1Name: reopened}}}, record: {id: 1, row: {other1Name: typed}}});
+    const result = () => compare(root, form, 'ON', 'female', 'oscar19-5040', 'native-engine', {harness: 'x', log: () => {}})[0];
+    put('oscar19-5040', 'FAKE ', [{check: 'reopened', control: 'other1Name', kind: 'truncated'}]);
+    put('native-engine', typed, []);
+    assert.deepEqual([result().status, result().findings.map(f => f.differenceId)], ['pass', ['COR-43']]);
+    put('native-engine', 'FAKE "aunt" he', [{check: 'reopened', control: 'other1Name', kind: 'truncated'}]);
+    assert.deepEqual([result().status, result().findings.map(f => f.differenceId)], ['fail', [undefined]]);
+});
+
+test('every rule for a comparison with a numbered correction says what the new form must hold', () => {
+    const open = require('./native-forms/acceptance/intended.json').filter(r => r.id.startsWith('COR-') && r.evidence !== 'run' && !r.programs.some(p => p.includes('-vs-')))
+        .filter(r => ['row', 'reopened'].some(check => !r.checks || r.checks.includes(check))).filter(r => r.becomes !== 'typed' && !(r.actual && r.controls && r.workflows));
+    assert.deepEqual(open, []);
+});
+
 test('the worklist has 61 forms in six waves and every one is described', () => {
     const all = workflows();
     assert.equal(all.length, 61);

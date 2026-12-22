@@ -124,6 +124,12 @@ function checkSame(check, older, newer, only = () => true) {
     return findings;
 }
 
+/** Whether a program stored (check row) or showed again (check reopened) exactly the answer that stood on its screen at Save. */
+function heldAsTyped({pages = {}, findings = []}, check, name) {
+    const control = name.replace(/^[^.]*\./, ''), own = check === 'row' ? 'stored' : check;
+    return Object.values(pages).some(p => p.shown && control in p.shown) && !findings.some(f => f.check === own && (f.control || f.column) === control);
+}
+
 /** Same answers for the same inputs in two programs. Names that only one program has are findings of their own. */
 function checkPrograms(a, b) {
     const findings = [];
@@ -144,4 +150,4 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkPrograms};
+module.exports = {heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkPrograms};
