@@ -41,9 +41,10 @@ final class FootLines {
     private static final float LEADING = 1;
     /** Free paper at the left and right edge. */
     private static final float SIDE = 18;
-    /** Many printers leave this much of the lower edge white, so the lines get smaller before they stand below it. */
+    /** Many printers leave this much of an edge white, and others less. So the lines get smaller before they come nearer to it. */
     private static final float PRINTABLE = 12;
     private static final float LOWEST = 2;
+    private static final List<Float> EDGES = List.of(PRINTABLE, 8f, 5f, LOWEST);
     private static final float CLEAR = 1;
     /** Distance to what stands on the same line, so that nobody reads both as one text. */
     private static final float ASIDE = 12;
@@ -61,8 +62,11 @@ final class FootLines {
     /** Part of the page that is taken, in points from the lower left corner. */
     record Area(float left, float bottom, float right, float top) { }
 
-    /** @param complete false when the page has no room for one of the two */
-    record Result(List<Block> blocks, boolean complete) { }
+    /**
+     * @param areas where the blocks stand
+     * @param complete false when the page has no room for one of the two
+     */
+    record Result(List<Block> blocks, List<Area> areas, boolean complete) { }
 
     private final PageInk ink;
     private final List<Area> taken;
@@ -112,13 +116,17 @@ final class FootLines {
     /** The number is more important than the statement, which then stands on the pages that have room for it. */
     Result place(String statement, String page) {
         List<Block> found = statement.isEmpty() ? null : largest(this, LARGEST, SMALLEST, size -> both(statement, page, size));
-        if (found != null) return new Result(found, true);
+        if (found != null) return result(found, true);
         Block number = largest(this, LARGEST, SMALLEST, size -> number(page, size));
-        return new Result(number == null ? List.of() : List.of(number), number != null && statement.isEmpty());
+        return result(number == null ? List.of() : List.of(number), number != null && statement.isEmpty());
+    }
+
+    private Result result(List<Block> blocks, boolean complete) {
+        return new Result(blocks, blocks.stream().map(this::area).toList(), complete);
     }
 
     private static <T> T largest(FootLines page, float from, float to, Function<Float, T> lines) {
-        for (float edge : new float[] {PRINTABLE, LOWEST}) {
+        for (float edge : EDGES) {
             page.lowest = edge;
             for (float size = from; size >= to; size -= STEP) {
                 T found = lines.apply(size);
