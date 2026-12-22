@@ -37,6 +37,7 @@ import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -45,7 +46,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,8 +61,6 @@ import org.springframework.stereotype.Service;
 public class PdfReportRenderer implements ReportRenderer {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final int NAMED_QUESTIONS = 5;
-    /** What a database returns for a date column that holds no date. */
-    private static final Pattern NO_DATE = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
     private static final int KNOWN_PAGES = 256;
     private final HtmlPdfRenderService documents;
     private final Supplier<String> statement;
@@ -113,7 +111,7 @@ public class PdfReportRenderer implements ReportRenderer {
             print(values, printed, paper, continuation, source, chosen, request);
             finish(values, printed, paper, continuation, source, elsewhere, request);
             byte[] pdf = paper.finish(edited(values));
-            if (!paper.crowded().isEmpty()) LOGGER.warn("reports.json {} of {} has no room for the confidentiality statement or the page number at the foot of the sheets {}", source.pointer(), plan.id(), paper.crowded());
+            if (!paper.crowded().isEmpty()) LOGGER.warn("reports.json {} of {} has no room for a sentence of the confidentiality statement, or for the page number, at the foot of the sheets {}", source.pointer(), plan.id(), paper.crowded());
             return pdf;
         } catch (Paper.TooLong error) {
             throw new ReportRefused(values.word("tooLong", Paper.MAX_PAGES), List.of());
@@ -150,8 +148,8 @@ public class PdfReportRenderer implements ReportRenderer {
             if (sheet.has("marks")) {
                 new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context());
             } else if (sheet.has("body")) {
-                var document = new DocumentSheet(values, printed, artwork);
-                append(paper, sheet.text("id", ""), document.render(documents, sheet), AnswerTables.whose(values, source));
+                var document = new DocumentSheet(values, printed, artwork, documents);
+                append(paper, sheet.text("id", ""), document.render(sheet), document.pages(), AnswerTables.whose(values, source));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
                     new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).drawPlot(plot, values.context());
@@ -168,15 +166,25 @@ public class PdfReportRenderer implements ReportRenderer {
     }
 
     /** @param whose stands on every page after the first, which begins somewhere in the document */
-    private static void append(Paper paper, String id, byte[] pdf, String whose) {
+    private static void append(Paper paper, String id, byte[] pdf, List<String> text, String whose) {
         try {
-            PageInk[] inks = PageInk.ofPages(pdf);
+            var inks = new EnumMap<PageInk.Edge, PageInk[]>(PageInk.Edge.class);
             var reader = paper.reader(pdf);
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                 var size = reader.getPageSize(page);
-                paper.sheet(id, size.getWidth(), size.getHeight(), true, inks[page - 1], null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                int index = page - 1;
+                paper.sheet(id, size.getWidth(), size.getHeight(), true, edge -> inks.computeIfAbsent(edge, own -> inks(pdf, own))[index], null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                if (text.get(page - 1).indexOf(Paper.REPLACEMENT) >= 0) paper.replaced();
                 if (page > 1) paper.head(whose);
             }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    private static PageInk[] inks(byte[] pdf, PageInk.Edge edge) {
+        try {
+            return PageInk.ofPages(pdf, edge);
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
@@ -204,7 +212,7 @@ public class PdfReportRenderer implements ReportRenderer {
         }
         for (ReportRequest.Kept value : request.undisplayed()) {
             String text = ReportValues.trimmed(value.text());
-            if (!value.details() && !text.isEmpty()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(text).matches() ? values.word("noDate") : text));
+            if (!value.details() && !text.isEmpty()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), values.stored(text)));
         }
         var remarks = new ArrayList<>(continuation.notes.stream().map(note -> new Continuation.Entry("", "", note)).toList());
         printed.openRemarks().forEach((cell, words) -> {
@@ -215,7 +223,7 @@ public class PdfReportRenderer implements ReportRenderer {
             if (question.group() != null && cell.row() == null && unread.isAsked(ReportRequest.stored(question.group()))) return;
             Row row = cell.row() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
             // A remark about a question in every row has no single answer beside it.
-            String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
+            String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.listed(question, place.answer())).findFirst().orElse("");
             if (text.isBlank() && cell.row() == null && unread.isAsked(ReportRequest.stored(cell.item()))) return;
             remarks.add(new Continuation.Entry("", label(values, values.label(question), row), text.isBlank() ? words : text + " \u2013 " + words));
         });
@@ -274,7 +282,7 @@ public class PdfReportRenderer implements ReportRenderer {
     }
 
     private static Continuation.Entry entry(ReportValues values, PrintedAnswers printed, String label, Place place) {
-        return new Continuation.Entry("", label(values, label, place.row()), values.shown(place.question(), place.answer()) + printed.remark(place.question(), place.row()));
+        return new Continuation.Entry("", label(values, label, place.row()), values.listed(place.question(), place.answer()) + printed.remark(place.question(), place.row()));
     }
 
     private static String label(ReportValues values, String label, Row row) {

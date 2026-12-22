@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -37,13 +38,19 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Everything a report turns into text: values, package wording, answers as a reader sees them, and the engine's own words. */
 final class ReportValues {
     /** Value of an expression that needs something that could not be read. */
     static final Object UNREAD = new Object();
+    /** Boxes with and without a tick, as the document printer draws them. */
+    static final String CHECKED = "\u2612";
+    static final String UNCHECKED = "\u2610";
     private static final String WORDS = "native-forms/report";
+    /** What a database returns for a date column that holds no date. */
+    private static final Pattern NO_DATE = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
 
     /** Whether a condition holds. Without what it needs nobody knows. */
     enum Holds { YES, NO, UNREAD }
@@ -152,8 +159,15 @@ final class ReportValues {
     }
 
     String text(Located node, Object value) {
+        if (value instanceof Boolean ticked && isTick(node)) return listed(ticked);
         Question question = node.node().size() == 1 ? plan.questions().get(node.node().path("item").asText()) : null;
         return value instanceof LocalDate date && question != null ? dateFormat(question).format(date) : question != null ? trimmed(text(value)) : text(value);
+    }
+
+    /** Whether an expression gives a tick as it is, of the record or of a row. A calculated yes or no is an answer. */
+    private boolean isTick(Located node) {
+        return (node.has("item") || node.has("field")) && expression(node).references().stream().filter(reference -> PrintedAnswers.ANSWERS.contains(reference.kind()))
+                .map(reference -> plan.questions().get(reference.name())).anyMatch(question -> question != null && question.isTick());
     }
 
     /**
@@ -161,15 +175,7 @@ final class ReportValues {
      * their own source with every text, also with an empty one.
      */
     static String trimmed(String text) {
-        int from = 0;
-        int to = text.length();
-        while (from < to && isWhite(text.charAt(from))) from++;
-        while (from < to && isWhite(text.charAt(to - 1))) to--;
-        return text.substring(from, to);
-    }
-
-    private static boolean isWhite(char point) {
-        return Character.isWhitespace(point) || Character.isSpaceChar(point);
+        return Values.trim(text);
     }
 
     String text(Object value) {
@@ -217,11 +223,17 @@ final class ReportValues {
         return message(new Located(label, ""), context);
     }
 
+    /** A stored value that no question expresses, as it is. The zeros of a date that was never entered say so in words. */
+    String stored(String text) {
+        return NO_DATE.matcher(text).matches() ? word("noDate") : text;
+    }
+
     /** An answer as a reader sees it. A stored value that the question cannot express is shown as it is stored. */
     String shown(Question question, Answer answer) {
         if (answer == null || !answer.isRecorded()) return "";
-        String text = answer.text();
-        if (answer.state() == Answer.State.UNREPRESENTED) return text;
+        // Only an answer that is not recorded has no text.
+        String text = Objects.requireNonNull(answer.text());
+        if (answer.state() == Answer.State.UNREPRESENTED) return stored(text);
         return switch (question.type()) {
             case BOOLEAN -> word(Boolean.parseBoolean(text) ? "yes" : "no");
             case DATE -> dateFormat(question).format(LocalDate.parse(text));
@@ -229,6 +241,19 @@ final class ReportValues {
                     .filter(display -> display != null && !display.isBlank()).findFirst().orElse(text);
             default -> text;
         };
+    }
+
+    /**
+     * An answer beside its name in a list. A tick has its mark instead of the word "Yes", because its name can be an option such as
+     * "Breastfeeding: no", or can lack that word by mistake. Without a tick there is nothing to list.
+     */
+    String listed(Question question, Answer answer) {
+        if (!question.isTick() || answer == null || answer.state() != Answer.State.VALUE) return shown(question, answer);
+        return listed(Answer.YES.equals(answer));
+    }
+
+    private static String listed(boolean ticked) {
+        return ticked ? CHECKED : "";
     }
 
     /** The same defaults as {@code datePattern} in js/native-form/model.js: paper and screen write a date the same way. */

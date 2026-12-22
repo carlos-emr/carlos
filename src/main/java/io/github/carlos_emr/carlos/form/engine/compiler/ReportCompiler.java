@@ -22,12 +22,14 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Choice;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports.Report;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports.Selection;
 import io.github.carlos_emr.carlos.form.engine.report.RepeatedAnswers;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.awt.Dimension;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -42,16 +44,21 @@ import java.util.Set;
 /** Checks reports and plots. A report has to account for every question, so a recorded answer is never left out silently. */
 final class ReportCompiler {
     private static final int MAX_NESTED_ROWS = 2;
+    private static final int LETTER_WIDTH = 612;
+    private static final int LETTER_HEIGHT = 792;
 
     private final Checker check;
     private final Cursor file;
     private final CommandCompiler commands;
+    private final AnswerNameValidator names;
     private final Set<String> plots = new HashSet<>();
 
-    ReportCompiler(Checker check, Cursor file, CommandCompiler commands) {
+    /** @param choices of yes or no questions, whose names on paper have to tell them apart */
+    ReportCompiler(Checker check, Cursor file, CommandCompiler commands, List<Choice> choices) {
         this.check = check;
         this.file = file;
         this.commands = commands;
+        names = new AnswerNameValidator(check, choices);
     }
 
     Reports compile() throws SpecException {
@@ -107,6 +114,7 @@ final class ReportCompiler {
             if ("omit".equals(entry.text("print", "list")) && entry.text("reason", "").isBlank()) throw entry.error(Code.COVERAGE, "needs the reason why a recorded answer is left out");
             known(entry.at("sheets"), sheets);
         }
+        names.validate(list);
         return listed;
     }
 
@@ -151,12 +159,64 @@ final class ReportCompiler {
         if (marks && body) throw sheet.error(Code.SCHEMA, "has either \"marks\" or \"body\"");
         if (marks) {
             marks(sheet.at("marks"), scope, paper, 0);
+            charts(sheet.at("marks"), "marks", size(sheet));
         } else if (body) {
+            document(sheet);
             var nodes = new NodeCompiler(check, commands, plots);
             nodes.nodes(sheet.at("body"), new NodeCompiler.Place(scope, NodeCompiler.Use.PAPER, null, false));
             paper.plain.addAll(nodes.shown());
+            charts(sheet.at("body"), "items", new Dimension(LETTER_WIDTH, LETTER_HEIGHT));
         } else {
             paper.plain.addAll(scope.names().questions().keySet());
+        }
+    }
+
+    /** The document printer knows upright Letter paper only. A sheet that asks for anything else would come out differently without a word. */
+    private static void document(Cursor sheet) throws SpecException {
+        for (String property : List.of("background", "foot")) {
+            if (sheet.at(property).exists()) throw sheet.at(property).error(Code.SCHEMA, "belongs to a sheet with \"marks\"");
+        }
+        var size = sheet.at("size");
+        if (size.exists() && (size.node().get(0).asDouble() != LETTER_WIDTH || size.node().get(1).asDouble() != LETTER_HEIGHT)) {
+            throw size.error(Code.SCHEMA, "is always [612, 792] with \"body\", because a document is printed on upright Letter paper; a sheet with \"marks\" can have any size");
+        }
+    }
+
+    /** Size of a sheet with marks: its own, or the one of its art, which can also come from a chart. */
+    private Dimension size(Cursor sheet) throws SpecException {
+        var size = sheet.at("size");
+        if (size.exists()) return new Dimension((int) Math.ceil(size.node().get(0).asDouble()), (int) Math.ceil(size.node().get(1).asDouble()));
+        if (sheet.at("background").exists()) return art(sheet.at("background"));
+        for (var mark : sheet.at("marks").entries()) {
+            var background = file.at("plots").at(mark.text("plot", "")).at("background");
+            if (background.exists()) return art(background);
+        }
+        return new Dimension(LETTER_WIDTH, LETTER_HEIGHT);
+    }
+
+    private Dimension art(Cursor background) throws SpecException {
+        return check.size(background.at("asset"), background.node().path("page").asInt(1));
+    }
+
+    /** A chart without art of its own is measured on the sheet that it is drawn on. */
+    private void charts(Cursor nodes, String inner, Dimension sheet) throws SpecException {
+        for (var node : nodes.entries()) {
+            charts(node.at(inner), inner, sheet);
+            var plot = file.at("plots").at(node.text("plot", ""));
+            if (plot.exists() && !plot.at("background").exists()) inside(plot, sheet);
+        }
+    }
+
+    /** An axis that ends beside the paper is measured in other units than the paper. Its points would be drawn at a wrong place or not at all. */
+    private static void inside(Cursor plot, Dimension paper) throws SpecException {
+        inside(plot.at("x"), paper.width);
+        inside(plot.at("y"), paper.height);
+    }
+
+    private static void inside(Cursor axis, int length) throws SpecException {
+        for (var end : List.of("from", "to")) {
+            double place = axis.at(end).node().asDouble();
+            if (place < 0 || place > length) throw axis.at(end).error(Code.LIMIT, "lies beside the paper, which goes from 0 to " + length + " here");
         }
     }
 
@@ -230,6 +290,7 @@ final class ReportCompiler {
             for (var end : List.of("min", "max")) coordinate(axis, axis.at(end));
             if (axis.at("min").node().equals(axis.at("max").node()) || axis.at("from").node().equals(axis.at("to").node())) throw axis.error(Code.SCHEMA, "has no length");
         }
+        if (plot.at("background").exists()) inside(plot, art(plot.at("background")));
         for (var outside : plot.at("outside").entries()) {
             for (var corner : outside.at("area").entries()) {
                 var ends = corner.entries();

@@ -173,7 +173,8 @@ class BcarPdfTest {
 
         try (var document = Loader.loadPDF(pdf)) {
             assertThat(document.getNumberOfPages()).isEqualTo(2);
-            assertThat(text(document, 1)).contains("(a)").doesNotContain("WWW");
+            // The name keeps its beginning, so that the pages of two patients can be told apart.
+            assertThat(text(document, 1)).contains("(a)").doesNotContain("t_patientSurname".equals(field) ? "W".repeat(30) : "WWW");
             assertThat(text(document, 2).replaceAll("\\s+", "")).contains("BCAntenatalRecord2020—textthatcontinues", "FAKE-GIVEN", "Dateofbirth:1992-03-14", "(a)Page" + number, answer);
         }
     }

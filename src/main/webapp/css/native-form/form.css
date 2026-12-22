@@ -339,6 +339,10 @@
     vertical-align: middle;
 }
 
+:is(#native-form, .nf-dialog) :where(.nf-together) {
+    white-space: nowrap;
+}
+
 #native-form :where(.nf-as-link, .nf-as-plain, .nf-page-links .nf-link) {
     padding: 0;
     border: 0;

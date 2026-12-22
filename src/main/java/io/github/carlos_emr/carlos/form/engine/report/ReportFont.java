@@ -67,6 +67,10 @@ final class ReportFont {
         return plain(size, Color.BLACK);
     }
 
+    static ReportFont bold(float size) {
+        return new ReportFont(BaseFont.HELVETICA_BOLD, size, Color.BLACK);
+    }
+
     ReportFont sized(float points) {
         return new ReportFont(face, points, colour);
     }

@@ -43,7 +43,7 @@ final class Continuation {
     }
 
     /** a to z, then aa, ab and so on. Never a digit: a sign with a number beside a printed unit would be read as a value. */
-    private static String letters(int index) {
+    static String letters(int index) {
         String last = Character.toString('a' + index % 26);
         return index < 26 ? last : letters(index / 26 - 1) + last;
     }

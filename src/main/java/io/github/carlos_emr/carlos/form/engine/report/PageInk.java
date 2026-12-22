@@ -30,16 +30,20 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 
-/** What is printed in the strip along the lower edge of a page, as a fine grid. Text of the engine goes only where nothing is. */
+/** What is printed in the strip along the lower or the upper edge of a page, as a fine grid. Text of the engine goes only where nothing is. */
 final class PageInk {
     /** Height of the strip in points. */
     static final float STRIP = 48;
+
+    /** Of the page as it is read. */
+    enum Edge { LOWER, UPPER }
+
     private static final PageInk NONE = new PageInk(new BitSet[0]);
     private static final int FINE = 2;
     /** Darkest shade that still counts as paper: a scan is not perfectly white. */
     private static final int PAPER = 225;
 
-    /** From the lower edge up; a set bit is a printed place. */
+    /** From the edge into the page; a set bit is a printed place. */
     private final BitSet[] rows;
 
     private PageInk(BitSet[] rows) {
@@ -51,25 +55,25 @@ final class PageInk {
     }
 
     /** One entry for each page. */
-    static PageInk[] ofPages(byte[] pdf) throws IOException {
+    static PageInk[] ofPages(byte[] pdf, Edge edge) throws IOException {
         try (PDDocument document = Loader.loadPDF(pdf)) {
             var pages = new PageInk[document.getNumberOfPages()];
             for (int i = 0; i < pages.length; i++) {
                 var box = document.getPage(i).getCropBox();
-                pages[i] = of(document, i, box.getWidth(), box.getHeight());
+                pages[i] = of(document, i, box.getWidth(), box.getHeight(), edge);
             }
             return pages;
         }
     }
 
     /** @param page counted from 1; it is stretched over a page of this size */
-    static PageInk ofPdf(byte[] pdf, int page, float width, float height) throws IOException {
+    static PageInk ofPdf(byte[] pdf, int page, float width, float height, Edge edge) throws IOException {
         try (PDDocument document = Loader.loadPDF(pdf)) {
-            return of(document, page - 1, width, height);
+            return of(document, page - 1, width, height, edge);
         }
     }
 
-    private static PageInk of(PDDocument document, int index, float width, float height) throws IOException {
+    private static PageInk of(PDDocument document, int index, float width, float height, Edge edge) throws IOException {
         var page = document.getPage(index);
         var box = page.getCropBox();
         boolean turned = page.getRotation() % 180 != 0;
@@ -77,29 +81,31 @@ final class PageInk {
         var graphics = strip.createGraphics();
         try {
             graphics.setBackground(Color.WHITE);
-            graphics.translate(0, strip.getHeight() - Math.round(height * FINE));
+            if (edge == Edge.LOWER) graphics.translate(0, strip.getHeight() - Math.round(height * FINE));
             new PDFRenderer(document).renderPageToGraphics(index, graphics, width * FINE / (turned ? box.getHeight() : box.getWidth()), height * FINE / (turned ? box.getWidth() : box.getHeight()));
         } finally {
             graphics.dispose();
         }
-        return of(strip);
+        return of(strip, edge);
     }
 
     /** An image stretched over a page of this size. Every point of the image counts, however much it is reduced. */
-    static PageInk ofImage(byte[] bytes, float width, float height) throws IOException {
+    static PageInk ofImage(byte[] bytes, float width, float height, Edge edge) throws IOException {
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
         if (image == null) throw new IOException("Not an image");
         var strip = strip(width);
         double across = (double) strip.getWidth() / image.getWidth();
         double down = (double) height * FINE / image.getHeight();
-        for (int y = (int) Math.max(0, image.getHeight() - strip.getHeight() / down - 1); y < image.getHeight(); y++) {
-            int row = (int) (strip.getHeight() - (image.getHeight() - y) * down);
+        int part = (int) Math.min(image.getHeight(), strip.getHeight() / down + 1);
+        int first = edge == Edge.LOWER ? image.getHeight() - part : 0;
+        for (int y = first; y < first + part; y++) {
+            int row = (int) (edge == Edge.LOWER ? strip.getHeight() - (image.getHeight() - y) * down : y * down);
             for (int x = 0; x < image.getWidth(); x++) {
                 int colour = image.getRGB(x, y);
-                if (row >= 0 && isInk(colour, colour >>> 24)) strip.setRGB((int) (x * across), row, 0);
+                if (row >= 0 && row < strip.getHeight() && isInk(colour, colour >>> 24)) strip.setRGB((int) (x * across), row, 0);
             }
         }
-        return of(strip);
+        return of(strip, edge);
     }
 
     private static BufferedImage strip(float width) {
@@ -111,10 +117,11 @@ final class PageInk {
         return strip;
     }
 
-    private static PageInk of(BufferedImage strip) {
+    private static PageInk of(BufferedImage strip, Edge edge) {
         return new PageInk(IntStream.range(0, strip.getHeight()).mapToObj(row -> {
             var ink = new BitSet(strip.getWidth());
-            for (int x = 0; x < strip.getWidth(); x++) if (isInk(strip.getRGB(x, strip.getHeight() - 1 - row), 255)) ink.set(x);
+            int y = edge == Edge.LOWER ? strip.getHeight() - 1 - row : row;
+            for (int x = 0; x < strip.getWidth(); x++) if (isInk(strip.getRGB(x, y), 255)) ink.set(x);
             return ink;
         }).toArray(BitSet[]::new));
     }
@@ -123,7 +130,7 @@ final class PageInk {
         return opacity > 32 && Math.min(colour >> 16 & 255, Math.min(colour >> 8 & 255, colour & 255)) < PAPER;
     }
 
-    /** Whether nothing is printed between these edges, in points from the lower left corner. */
+    /** Whether nothing is printed between these edges, in points from the left and from the edge of the strip. */
     boolean isFree(float left, float bottom, float right, float top) {
         for (int row = Math.max(0, (int) (bottom * FINE)); row < Math.min(rows.length, Math.ceil(top * FINE)); row++) {
             int ink = rows[row].nextSetBit(Math.max(0, (int) (left * FINE)));

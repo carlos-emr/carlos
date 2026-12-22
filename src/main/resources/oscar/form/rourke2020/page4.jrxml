@@ -363,7 +363,7 @@
 			<element kind="textField" uuid="0fd2ceb5-5ea3-43e4-b4fc-3e99f828a1b3" x="730" y="432" width="100" height="22" blankWhenNull="true" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{p4_wt24m}]]></expression>
 			</element>
-			<element kind="textField" uuid="d9864b20-7446-42af-a52e-e26aa181a826" x="956" y="432" width="60" height="22" blankWhenNull="true" textAdjust="ScaleFont">
+			<element kind="textField" uuid="d9864b20-7446-42af-a52e-e26aa181a826" x="956" y="413" width="60" height="41" blankWhenNull="true" textAdjust="ScaleFont" vTextAlign="Bottom">
 				<expression><![CDATA[$P{p4_hc24m}]]></expression>
 			</element>
 			<element kind="textField" uuid="04fc7423-0ffc-4995-abf9-f1be2967dfaa" x="1030" y="432" width="77" height="22" blankWhenNull="true" textAdjust="ScaleFont">
