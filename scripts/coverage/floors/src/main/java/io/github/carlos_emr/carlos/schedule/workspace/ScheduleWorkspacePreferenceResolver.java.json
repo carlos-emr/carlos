@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspacePreferenceResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
+    "executableLines": 17,
     "lines": 100.0,
-    "instructions": 95.7,
+    "instructions": 95.83,
     "branches": 87.5,
-    "sourceBlob": "57b06e81ef536a0afa962bf09c94d30278cc6592"
+    "sourceBlob": "5d1cafde9947a5e9c2dc8f154b196fac32713fe9"
   },
-  "evidenceSha256": "9b6eb190c1970bdb53ccf5b83aca466d66d3ac95ac3ed740c17b89bcc25faa7a"
+  "evidenceSha256": "5b30e8fd148175edbd579419a92461b04ea99980d0d6bfbac73c9aa13c08fb16"
 }
