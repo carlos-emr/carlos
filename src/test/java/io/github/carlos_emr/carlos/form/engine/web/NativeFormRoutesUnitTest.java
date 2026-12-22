@@ -23,10 +23,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -98,6 +101,12 @@ class NativeFormRoutesUnitTest {
     private Exchange draft(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeDraft", body);
         assertThat(new NativeFormDraft2Action(forms, audit).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private Exchange window(String body) throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeWindow", body);
+        assertThat(new NativeFormWindow2Action(forms, audit).execute()).isEqualTo("none");
         return exchange;
     }
 
@@ -273,7 +282,7 @@ class NativeFormRoutesUnitTest {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "OPTIONS"})
     void shouldRefuseEveryOtherMethod_beforeAnythingRuns(String method) throws Exception {
         for (FormRouteAction action : List.of(new NativeFormSave2Action(forms, audit), new NativeFormDraft2Action(forms, audit), new NativeFormInvoke2Action(forms, audit),
-                new NativeFormReport2Action(forms, audit, catalog))) {
+                new NativeFormWindow2Action(forms, audit), new NativeFormReport2Action(forms, audit, catalog))) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setMethod(method);
 
@@ -283,6 +292,48 @@ class NativeFormRoutesUnitTest {
             assertThat(exchange.response.getHeader("Allow")).isEqualTo("POST");
         }
         verifyNoInteractions(forms, audit, catalog);
+    }
+
+    /** The log takes the form and the patient from the address, so an address that names another chart is refused and nothing runs. */
+    @Test
+    void shouldRefuseTheEditorOfAnotherChart_beforeItIsUsed() throws Exception {
+        doThrow(new FormRefusal(FormRefusal.Code.NOT_FOUND, "FAKE")).when(forms).requireSame(any(), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
+
+        for (Exchange exchange : List.of(save(SAVE), draft("{'token':'t','action':'discard'}"), window("{'token':'t','open':true}"),
+                invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent'}"))) {
+            assertRefused(exchange, 404, "notFound");
+        }
+
+        verify(forms, times(4)).requireSame(same(WebFixture.USER), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
+        verifyNoMoreInteractions(forms);
+    }
+
+    /** The browser gets the answer for a record that does not exist. Only the log says that there is one that this user may not see. */
+    @Test
+    void shouldLogThatAHiddenFormWasRefused_withoutTellingTheBrowser() throws Exception {
+        FormRefusal hidden = mock(FormRefusal.class);
+        when(hidden.code()).thenReturn(FormRefusal.Code.NOT_FOUND);
+        when(hidden.isHidden()).thenReturn(true);
+        when(hidden.getMessage()).thenReturn("FAKE not found");
+        when(forms.save(any(), any(), any())).thenThrow(hidden);
+
+        Exchange exchange = save(SAVE);
+
+        assertRefused(exchange, 404, "notFound");
+        assertThat(exchange.response.getContentAsString()).doesNotContain("denied", "hidden");
+        verify(audit).write(same(WebFixture.USER), any(FormAudit.Event.class), any(FormAddress.class), eq("denied"));
+    }
+
+    // Window
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPassOn_whetherThePageIsStillOpen(boolean open) throws Exception {
+        Exchange exchange = window("{'token':'t','open':" + open + "}");
+
+        verify(forms).window(same(WebFixture.USER), any(), eq("t"), eq(open));
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'open':" + open + "}"));
+        verifyNoInteractions(audit);
     }
 
     // Draft

@@ -41,7 +41,7 @@ public class NativeFormInvoke2Action extends FormRouteAction {
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         String operation = body.requiredText("operation", 128);
-        OperationResult result = forms.invoke(call.user(), call.session(), body.requiredText("token", 200), operation,
+        OperationResult result = forms.invoke(call.user(), call.session(), editor(forms, call, body), operation,
                 AnswerCodec.arguments(body.object("input")), NativeFormSave2Action.receipt(body));
         if (result.state() == OperationResult.State.DENIED) audit.write(call.user(), FormAudit.Event.REFUSED, call.address(), "operation");
         JsonReply.send(response, FormPageAssembler.result(result));

@@ -225,6 +225,16 @@ class NativeFormPageUnitTest {
     }
 
     @Test
+    void shouldSayWhereTheNewestRecordIs_whenItIsNotInThisChart() throws Exception {
+        refuse(FormRefusal.Code.NOT_FOUND, "FAKE: the newest one is in a merged chart");
+
+        open("form", "fake-visit", "demographic_no", "7", "formId", "latest");
+
+        assertThat(explanation(404).text()).isEqualTo("FAKE: the newest one is in a merged chart");
+        assertThat(explanation(404).form()).isNull();
+    }
+
+    @Test
     void shouldDenyLikeEveryPageOfCarlos_whenThePatientIsClosedToTheUser() throws Exception {
         refuse(FormRefusal.Code.DENIED, "FAKE");
 

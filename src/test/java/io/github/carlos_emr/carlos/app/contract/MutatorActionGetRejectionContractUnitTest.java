@@ -212,6 +212,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSave2Action", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraft2Action", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormInvoke2Action", "_form", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormWindow2Action", "_form", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormReport2Action", "_form", "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUpload2Action",

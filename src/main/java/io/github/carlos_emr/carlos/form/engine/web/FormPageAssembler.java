@@ -165,6 +165,7 @@ public class FormPageAssembler {
         urls.put("save", context + FormUrls.address("/form/nativeSave", form, null, patient, null));
         urls.put("draft", context + FormUrls.address("/form/nativeDraft", form, null, patient, null));
         urls.put("invoke", context + FormUrls.address("/form/nativeInvoke", form, null, patient, null));
+        urls.put("window", context + FormUrls.address("/form/nativeWindow", form, null, patient, null));
         urls.put("report", context + FormUrls.address("/form/nativeReport", form, source, patient, null));
         // The page appends the encoded path of the asset.
         urls.put("asset", context + FormUrls.add("/form/nativeAsset", "manifest", plan.manifest()) + "&path=");

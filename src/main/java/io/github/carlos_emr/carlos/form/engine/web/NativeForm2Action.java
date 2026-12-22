@@ -116,11 +116,12 @@ public class NativeForm2Action extends ActionSupport {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");
             explain(FormExplanation.Reason.INVALID, null, null, address, user, request, response);
         } catch (FormRefusal refusal) {
-            audit.write(user, FormAudit.Event.of(refusal), address, JsonReply.code(refusal.code()));
+            audit.write(user, FormAudit.Event.of(refusal), address, FormAudit.detail(refusal));
             switch (refusal.code()) {
                 case DENIED -> throw new SecurityException("missing required sec object (_form)");
                 case UNAVAILABLE -> explain(FormExplanation.Reason.UNAVAILABLE, name(address, user), refusal.getMessage(), address, user, request, response);
-                case NOT_FOUND -> explain(FormExplanation.Reason.NOT_FOUND, null, null, address, user, request, response);
+                // Who asked for the newest record is told where it is. About a number the answer is always the same.
+                case NOT_FOUND -> explain(FormExplanation.Reason.NOT_FOUND, null, address.namesRecord() ? null : refusal.getMessage(), address, user, request, response);
                 default -> explain(FormExplanation.Reason.INVALID, null, null, address, user, request, response);
             }
         } catch (HistoryUnavailable failure) {

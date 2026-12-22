@@ -95,6 +95,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("editor")).isEqualTo(WebFixture.json("{'token':'tok','readingToken':null}"));
         assertThat(data.get("urls")).isEqualTo(WebFixture.json("{'save':'/carlos/form/nativeSave?form=fake-visit&demographic_no=12',"
                 + "'draft':'/carlos/form/nativeDraft?form=fake-visit&demographic_no=12','invoke':'/carlos/form/nativeInvoke?form=fake-visit&demographic_no=12',"
+                + "'window':'/carlos/form/nativeWindow?form=fake-visit&demographic_no=12',"
                 + "'report':'/carlos/form/nativeReport?form=fake-visit&demographic_no=12','asset':'/carlos/form/nativeAsset?manifest=" + WebFixture.MANIFEST + "&path=',"
                 + "'history':'/carlos/form/nativeHistory?form=fake-visit&demographic_no=12','form':'/carlos/form/native?form=fake-visit&demographic_no=12',"
                 + "'latest':'/carlos/form/native?form=fake-visit&demographic_no=12&formId=latest','export':null}"));
