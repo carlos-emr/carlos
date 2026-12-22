@@ -34,6 +34,7 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -258,6 +259,21 @@ class HostilePackageUnitTest {
         shapes().file("assets/grid.png", picture).write(directory);
         if (refused) assertThat(refusal().toString()).isEqualTo("LIMIT assets/grid.png: has more than 34 million pixels");
         else assertThatCode(this::compile).doesNotThrowAnyException();
+    }
+
+    /** Eight by eight equal points in CMYK, written by another program. The last points are missing. */
+    private static final String PRINT_COLOURS = "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwBQNzxGPDJQRkFGWlVQX3jIgnhubnj1r7mRyP///////////////////////////////////////////////////8AA"
+            + "FAgACAAIBEMRAE0RAFkRAEsRAP/EABQAAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADgRDAE0AWQBLAAA/AGmm";
+
+    /** Such files hold every colour inverted. A decoder that does not know this shows a white page as black. */
+    @ParameterizedTest
+    @CsvSource({"mv/Z, ffffffff", "hP/Z, ff000000"})
+    @DisplayName("should accept page art in print colours, which is read with its right colours")
+    void shouldAcceptPicture_inPrintColours(String points, String colour) throws SpecException, IOException {
+        shapes().remove("assets/grid.png").file("assets/grid.jpg", Base64.getDecoder().decode(PRINT_COLOURS + points))
+                .set("reports", "/reports/map/sheets/0/background/asset", "'assets/grid.jpg'").set("layout", "/pages/0/items/0/asset", "'assets/grid.jpg'").write(directory);
+        var art = compile().assets().get("assets/grid.jpg");
+        assertThat(Integer.toHexString(ImageIO.read(art.file().toFile()).getRGB(3, 3))).isEqualTo(colour);
     }
 
     private static byte[] png(int width, int height) {
