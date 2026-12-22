@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const {createHash} = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const {before, describe, it} = require('node:test');
 
@@ -16,6 +17,38 @@ let messages;
 let plot;
 before(async () => {
     [appearance, controls, messages, plot] = await Promise.all(['appearance', 'controls', 'messages', 'plot'].map(name => import(DIRECTORY + name + '.js')));
+});
+
+describe('page data of an authoring directory', () => {
+    const {pageData} = require('./native-form-browser/page-data.js');
+    const made = files => {
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'native-form-'));
+        try {
+            for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(directory, name), JSON.stringify(content));
+            return pageData(directory);
+        } finally {
+            fs.rmSync(directory, {recursive: true});
+        }
+    };
+    const words = node => typeof node === 'string' ? [node] : node.kind === 'text' ? [node.text] : (node.items ?? []).flatMap(words);
+    const form = {id: 'fake-two-files', edition: 'FAKE', release: '1.0.0', title: 'FAKE form', language: 'en', pages: [
+        {text: 'FAKE first', items: [{id: 'weight', type: 'decimal', text: 'FAKE weight'}, {id: 'plain', type: 'string'}]},
+        {text: 'FAKE second', items: [{id: 'seen', type: 'boolean'}, {id: 'side', type: 'choice', options: [{code: 'l', display: 'FAKE left'}, {code: 'r', display: 'FAKE right'}]},
+            {id: 'list', type: 'group', text: 'FAKE list', items: [{id: 'name', type: 'string', text: 'FAKE name'}]}]}
+    ]};
+
+    it('needs form.json only, and has a page for each of its pages', () => {
+        const {layout: {pages}} = made({'form.json': form});
+        assert.deepEqual(pages.map(({id, label}) => [id, label]), [['page-1', 'FAKE first'], ['page-2', 'FAKE second']]);
+        assert.deepEqual(pages.map(({items}) => items.flatMap(words)), [['FAKE weight', 'plain'], ['seen', 'side', 'FAKE list', 'FAKE name']]);
+    });
+
+    it('takes the wording of a question without a text from its control, as the server does', () => {
+        const message = name => ({message: name});
+        const controls = {weight: {label: message('w')}, plain: {label: message('p')}, seen: {control: 'checkbox', label: message('s')}, side: {control: 'radio', label: message('d'), choices: {l: message('l')}}};
+        const {layout: {pages}} = made({'form.json': form, 'layout.json': {pages: [{id: 'page-1', label: 'FAKE 1'}, {id: 'page-2', label: 'FAKE 2'}], controls}});
+        assert.deepEqual(pages.map(({items}) => items.flatMap(words)), [['FAKE weight', message('p')], [' ', message('s'), message('d'), ' ', message('l'), ' FAKE right', 'FAKE list', 'FAKE name']]);
+    });
 });
 
 describe('typed answers', () => {
@@ -69,6 +102,16 @@ describe('typed answers', () => {
         const digits = (fractionDigits, text) => typed({type: 'decimal', control: {number: {fractionDigits}}}, text);
         for (const [fractionDigits, text, result] of [[1, '83.40', '83.40'], [1, '82.500', '82.500'], [0, '7.0', '7.0'], [1, '83.45', 'INVALID'], [1, '83.050', 'INVALID'], [0, '7.01', 'INVALID']])
             assert.equal(digits(fractionDigits, text), result, text);
+    });
+
+    describe('and the limits that the server knows too', () => {
+        const PROBLEMS = {fractionDigits: /whole number|after the decimal/, integerDigits: /before the decimal/, min: /more/, max: /less/, signed: /not negative/};
+        const {cases} = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/test/resources/native-forms/number-cases.json'), 'utf8'));
+        for (const {typed: text, number, broken} of cases) it(text + ' for ' + JSON.stringify(number), () => {
+            const {state, text: result, problem} = controls.typedAnswer({question: {id: 'q', type: 'decimal', options: [], control: {number}}, base: ABSENT}, text);
+            assert.deepEqual([state, result], [broken ? 'INVALID' : 'VALUE', text]);
+            if (broken) assert.match(problem, PROBLEMS[broken]);
+        });
     });
 
     it('reads a comma as the decimal sign where people write it so, and never in English or in a text', () => {
