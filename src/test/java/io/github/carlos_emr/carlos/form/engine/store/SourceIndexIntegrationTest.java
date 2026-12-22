@@ -22,11 +22,13 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +92,22 @@ class SourceIndexIntegrationTest {
         assertThat(indexes.entrySet().stream().filter(entry -> !entry.getValue().contains(OURS)).map(Map.Entry::getKey)).as("no second index").containsExactlyInAnyOrderElementsOf(before);
     }
 
+    /** An export of the clinic asks each of these tables once for every patient. */
+    @Test
+    void shouldFindPatientByIndex_inEveryTableOfTheEngineThatAnExportAsks() throws Exception {
+        var scopes = new TreeMap<String, String>();
+        try (var catalogue = getClass().getResourceAsStream("/cds-export/source-catalogue.json")) {
+            new ObjectMapper().readTree(catalogue).get("patientScopes").properties().stream().filter(scope -> scope.getKey().startsWith("native_form_"))
+                    .forEach(scope -> scopes.put(scope.getKey(), scope.getValue().get(0).asText()));
+        }
+        assertThat(scopes).containsOnlyKeys("native_form_answer", "native_form_note", "native_form_revision").containsValue("demographic_no");
+
+        migrate();
+
+        assertThat(scopes).allSatisfy((table, patient) -> assertThat(database.rows(
+                "SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? AND SEQ_IN_INDEX = 1", table, patient)).as(table).hasSize(1));
+    }
+
     @Test
     void shouldIndexOnlyWhatIsMissing_withoutChangingRows() throws Exception {
         table("formFakePlain", "demographic_no int NOT NULL, zero date, formEdited timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()", "InnoDB");
@@ -125,6 +143,23 @@ class SourceIndexIntegrationTest {
         assertThat(database.rows(definitions)).isEqualTo(first);
     }
 
+    /** The server takes the first characters of such a column with a note. A clinic with a form table of its own can still upgrade. */
+    @Test
+    void shouldNotStopTheUpgrade_forPatientColumnWithText() throws Exception {
+        table("formFakeText", "demographic_no text", "InnoDB");
+        table("formFakeOldText", "demographic_no longtext", "MyISAM");
+        table("formFakeWideText", "demographic_no varchar(4000) CHARACTER SET utf8mb4", "InnoDB");
+        for (String table : List.of("formFakeText", "formFakeOldText", "formFakeWideText")) database.sql("INSERT INTO " + table + " (demographic_no) VALUES ('12')");
+
+        // Repeated on a database that has it already.
+        for (int i = 0; i < 2; i++) {
+            migrate();
+            assertThat(database.rows("SELECT TABLE_NAME AS name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'formFake%Text' AND INDEX_NAME = ? AND SUB_PART > 100 ORDER BY 1", OURS))
+                    .extracting(row -> row.get("name")).containsExactlyInAnyOrder("formFakeText", "formFakeOldText", "formFakeWideText");
+        }
+        assertThat(database.rows("SELECT demographic_no AS id FROM formFakeText UNION ALL SELECT demographic_no FROM formFakeOldText")).extracting(row -> row.get("id")).containsExactly("12", "12");
+    }
+
     private void table(String name, String columns, String engine) {
         database.table("CREATE TABLE " + name + " (ID int AUTO_INCREMENT PRIMARY KEY, " + columns + ") ENGINE=" + engine);
     }
@@ -134,16 +169,36 @@ class SourceIndexIntegrationTest {
                 + "JSON_OBJECT('record', JSON_OBJECT('table', ?, 'id', 'ID', 'patient', ?)), '{}', 'revisions', ?, 'none', 'test')", table, table, patient, listed);
     }
 
-    /** The statements of the migration file itself, under the mode of this test. DELIMITER belongs to the client and not to the server. */
-    private void migrate() throws Exception {
+    /** Every save of an original page asks the ledger whether this engine has written into the same relation. */
+    @Test
+    void shouldFindReleaseByIndex_inTheLedger() throws Exception {
+        String statement = "ALTER TABLE native_form_ledger ADD INDEX IF NOT EXISTS idx_native_form_release (manifest_sha256, native_table)";
+        assertThat(migration("V1.0.59.106__index_releases_of_form_ledger.sql")).endsWith("\n" + statement + ";\n");
+        var before = database.rows("SELECT COUNT(*), MAX(created_at) FROM native_form_ledger");
+
+        // Again on a database that has it already.
+        for (int i = 0; i < 2; i++) database.sql(statement);
+
+        assertThat(database.rows("SELECT COLUMN_NAME AS name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'native_form_ledger' AND INDEX_NAME = 'idx_native_form_release' "
+                + "ORDER BY SEQ_IN_INDEX")).extracting(column -> column.get("name")).containsExactly("manifest_sha256", "native_table");
+        assertThat(database.rows("SELECT COUNT(*), MAX(created_at) FROM native_form_ledger")).isEqualTo(before);
+    }
+
+    private String migration(String file) throws Exception {
         // The narrow test runner starts elsewhere and puts the test resources of the same tree on the class path.
         Path root = Path.of(getClass().getResource("/native-forms/samples/inventory.json").toURI());
         while (!Files.isDirectory(root.resolve("database/mysql/migration"))) root = root.getParent();
-        String text = Files.readString(root.resolve("database/mysql/migration/common/V1.0.59.105__index_patients_of_form_history.sql"));
+        return Files.readString(root.resolve("database/mysql/migration/common").resolve(file));
+    }
+
+    /** The statements of the migration file itself, under the mode of this test. DELIMITER belongs to the client and not to the server. */
+    private void migrate() throws Exception {
+        String text = migration("V1.0.59.105__index_patients_of_form_history.sql");
         int start = text.indexOf("DELIMITER $$"), end = text.indexOf("$$", start + 12);
         database.sql("SET SESSION sql_mode = ?", mode);
         try {
-            for (String statement : List.of("DROP PROCEDURE IF EXISTS carlos_index_form_patients", text.substring(start + 12, end), "CALL carlos_index_form_patients()", "DROP PROCEDURE carlos_index_form_patients")) {
+            for (String statement : List.of("ALTER TABLE native_form_answer ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)",
+                    "ALTER TABLE native_form_note ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)", "DROP PROCEDURE IF EXISTS carlos_index_form_patients", text.substring(start + 12, end), "CALL carlos_index_form_patients()", "DROP PROCEDURE carlos_index_form_patients")) {
                 assertThat(text).contains(statement);
                 database.sql(statement);
             }

@@ -213,9 +213,13 @@ public class ChartHistory implements FormHistory {
         }
 
         private boolean listed(HistorySource source) {
-            // What clinicians save in an installed form must appear, also in a source that was hidden before.
-            return source.listing() == HistorySource.Listing.LISTED
-                    || source.listing() == HistorySource.Listing.SUPPRESSED && handler(source).plan() != null;
+            return switch (source.listing()) {
+                case LISTED -> true;
+                // A clinic that has the relation in its own list of forms has always seen the records in the chart.
+                case DIRECT -> registered(source).isPresent();
+                // What clinicians save in an installed form must appear, also in a source that was hidden before.
+                case SUPPRESSED -> handler(source).plan() != null;
+            };
         }
 
         /**

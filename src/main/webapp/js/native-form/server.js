@@ -25,6 +25,10 @@ import {say} from './messages.js';
 const PATIENCE = 60000;
 const PAUSE = 1000;
 
+/** A confirmed save names the record that it made and says whether this window can go on. Anything else confirms nothing. */
+export const isConfirmation = reply => typeof reply?.record?.id === 'string' && /^[1-9]\d{0,9}$/.test(reply.record.id) &&
+    (reply.token === null || typeof reply.token === 'string' && reply.token !== '');
+
 /** Requests to CARLOS, and what their answers mean. */
 export class Server {
     constructor(urls) {
@@ -73,12 +77,20 @@ export class Server {
         }
     }
 
-    /** Sends a request with a receipt, a second time if the answer to the first was lost. */
-    async sendSafely(url, body) {
-        const first = await this.send(url, body);
+    /**
+     * Sends a request with a receipt, a second time if the answer to the first was lost.
+     *
+     * @param isAnswer whether the data of an answer confirm this request; one that does not is as good as lost
+     */
+    async sendSafely(url, body, isAnswer = () => true) {
+        const ask = async () => {
+            const result = await this.send(url, body);
+            return result.state === 'ok' && !isAnswer(result.data) ? {state: 'unknown'} : result;
+        };
+        const first = await ask();
         if (first.state !== 'unknown') return first;
         await new Promise(resolve => { setTimeout(resolve, PAUSE); });
-        return this.send(url, body);
+        return ask();
     }
 }
 

@@ -93,6 +93,7 @@ final class NodeCompiler {
         check.condition(node.at("when"), scope);
         Styles.declarations(node.at("style"));
         for (var rule : node.at("styleWhen").entries()) check.condition(rule.at("when"), scope);
+        for (var name : List.of("title", "placeholder", "aria-label")) check.message(node.at("attributes").at(name), scope);
         switch (node.text("kind", "")) {
             case "element" -> {
                 if (node.at("region").exists()) regions.add(node.text("region", null));

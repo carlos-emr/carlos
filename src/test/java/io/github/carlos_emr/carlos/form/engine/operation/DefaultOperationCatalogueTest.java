@@ -170,6 +170,14 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("prevention.list", Map.of(), fixture.reading())).isPresent();
     }
 
+    /** The page of a new consultation asks for both itself. */
+    @ParameterizedTest
+    @CsvSource({"_con, w, false", "_eChart, r, false", "_con, r, true"})
+    void shouldOfferConsultation_onlyToThoseWhoMayWriteOne(String object, String right, boolean offered) {
+        fixture.deny(object, right);
+        assertThat(catalogue.url("consultation.new", Map.of(), fixture.reading()).isPresent()).isEqualTo(offered);
+    }
+
     @Test
     void shouldRefuseUnknownTargets_andUndeclaredParameters() {
         assertThat(catalogue.link("https://example.org")).isNull();
@@ -201,6 +209,18 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("reference", Map.of("name", "smtp_password"), fixture.reading())).isEmpty();
         when(table.findByName(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of(row, row));
         assertThat(catalogue.url("reference", parameters, fixture.reading())).isEmpty();
+    }
+
+    /** A pattern with a group that repeats for each part of the address used to end the thread with a full stack. */
+    @Test
+    void shouldAnswer_forVeryLongTopics() {
+        var row = new Property();
+        row.setValue("https://example.org/care");
+        when(table.findByName("resource")).thenReturn(List.of(row));
+        var parts = "a/".repeat(200_000);
+
+        assertThat(catalogue.url("reference", Map.of("name", "resource", "topic", parts + "b"), fixture.reading())).contains("https://example.org/care/" + parts + "b");
+        assertThat(catalogue.url("reference", Map.of("name", "resource", "topic", parts), fixture.reading())).isEmpty();
     }
 
     @Test

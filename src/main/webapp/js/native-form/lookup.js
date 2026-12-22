@@ -32,10 +32,18 @@ import {say} from './messages.js';
  * Each function returns whether the choice was accepted. Only the window that was opened for the current question can answer.
  */
 
-/** Opens a window of its own each time: a window that is used again could belong to the form of another patient. */
+/**
+ * Opens a window of its own each time: a window that is used again could belong to the form of another patient.
+ *
+ * @return the window, null when the browser blocks it. For a page of another site always true: it learns neither where it
+ *     was opened nor can it reach the form, and so the browser does not say whether it opened.
+ */
 export function openWindow({url, width = 1000, height = 800}) {
-    if (new URL(url, location.href).protocol.match(/^https?:$/) === null) throw new Error('Unknown address');
-    return open(url, '_blank', `width=${width},height=${height},resizable=yes,scrollbars=yes`);
+    const {protocol, origin} = new URL(url, location.href);
+    if (protocol.match(/^https?:$/) === null) throw new Error('Unknown address');
+    const isOwn = origin === location.origin;
+    const popup = open(url, '_blank', `width=${width},height=${height},resizable=yes,scrollbars=yes${isOwn ? '' : ',noopener,noreferrer'}`);
+    return isOwn ? popup : true;
 }
 
 /** Window for something of this page that stays open beside it; null when the browser blocks it. */

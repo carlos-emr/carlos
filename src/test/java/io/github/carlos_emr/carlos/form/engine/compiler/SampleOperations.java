@@ -41,12 +41,37 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
                         Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "value", new FormOperation.Port(ValueType.TEXT, true, false),
                                 "date", new FormOperation.Port(ValueType.DATE, false, false)),
                         Map.of(), false),
-                new Declared("directory.provider@1", FormOperation.Kind.LOOKUP, Map.of("search", new FormOperation.Port(ValueType.TEXT, true, false)),
-                        Map.of("id", ValueType.TEXT, "name", ValueType.TEXT), true))
+                new Declared("directory.provider@1", FormOperation.Kind.LOOKUP, Map.of("query", new FormOperation.Port(ValueType.TEXT, false, false)),
+                        Map.of("number", ValueType.TEXT, "formattedName", ValueType.TEXT), true),
+                new Declared("episode.list@1", FormOperation.Kind.READ, Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true)),
+                        Map.of("id", ValueType.TEXT, "state", ValueType.TEXT, "dueDate", ValueType.DATE), true),
+                new Declared("episode.advance@1", FormOperation.Kind.WRITE,
+                        Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "states", new FormOperation.Port(ValueType.TEXTS, true, true),
+                                "state", new FormOperation.Port(ValueType.TEXT, true, false), "id", new FormOperation.Port(ValueType.TEXT, false, false),
+                                "dueDate", new FormOperation.Port(ValueType.DATE, false, false)),
+                        Map.of("id", ValueType.TEXT), false),
+                new Declared("prevention.list@1", FormOperation.Kind.READ,
+                        Map.of("types", new FormOperation.Port(ValueType.TEXTS, false, false), "withExtension", new FormOperation.Port(ValueType.TEXT, false, true),
+                                "extensionValue", new FormOperation.Port(ValueType.TEXT, false, false)),
+                        Map.of("id", ValueType.TEXT, "status", ValueType.TEXT, "dateText", ValueType.TEXT), true),
+                new Declared("prevention.append@1", FormOperation.Kind.WRITE,
+                        Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "status", new FormOperation.Port(ValueType.TEXT, true, false),
+                                "provider", new FormOperation.Port(ValueType.TEXT, true, false), "date", new FormOperation.Port(ValueType.DATE, true, false),
+                                "never", new FormOperation.Port(ValueType.BOOLEAN, false, false), "extension.*", new FormOperation.Port(ValueType.TEXT, false, false),
+                                "unlisted", new FormOperation.Port(ValueType.BOOLEAN, false, true), "withExtension", new FormOperation.Port(ValueType.TEXT, false, true),
+                                "episodeType", new FormOperation.Port(ValueType.TEXT, false, true)),
+                        Map.of("id", ValueType.TEXT), false),
+                new Declared("requisition.link@1", FormOperation.Kind.WRITE, Map.of("report", new FormOperation.Port(ValueType.TEXT, true, false)),
+                        Map.of("id", ValueType.TEXT), false))
                 .stream().collect(Collectors.toMap(FormOperation::id, operation -> operation)));
     }
 
     private record Declared(String id, Kind kind, Map<String, Port> input, Map<String, ValueType> output, boolean rows) implements FormOperation {
+        @Override
+        public boolean needsRecord() {
+            return id.startsWith("requisition.");
+        }
+
         @Override
         public List<Privilege> privileges() {
             return List.of();
@@ -70,7 +95,8 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
 
     @Override
     public Map<String, FormOperation.Port> link(String target) {
-        return target.equals("billing.new") ? Map.of("date", new FormOperation.Port(ValueType.DATE, false, false)) : null;
+        return target.equals("billing.new")
+                ? Map.of("date", new FormOperation.Port(ValueType.DATE, false, false), "claimReport", new FormOperation.Port(ValueType.TEXT, false, false)) : null;
     }
 
     @Override

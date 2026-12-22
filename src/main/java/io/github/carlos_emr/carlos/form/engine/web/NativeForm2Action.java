@@ -121,7 +121,7 @@ public class NativeForm2Action extends ActionSupport {
         } catch (FormRefusal refusal) {
             audit.write(user, FormAudit.Event.of(refusal), address, FormAudit.detail(refusal));
             switch (refusal.code()) {
-                case DENIED -> throw new SecurityException("missing required sec object (_form)");
+                case DENIED -> throw new SecurityException("missing required sec object (" + address.right(catalog) + ")");
                 case UNAVAILABLE -> explain(FormExplanation.Reason.UNAVAILABLE, name(address, user), refusal.getMessage(), address, user, request, response);
                 // Who asked for the newest record is told where it is. About a number the answer is always the same.
                 case NOT_FOUND -> explain(FormExplanation.Reason.NOT_FOUND, null, address.namesRecord() ? null : refusal.getMessage(), address, user, request, response);
@@ -183,7 +183,7 @@ public class NativeForm2Action extends ActionSupport {
 
     private void explain(FormExplanation.Reason reason, String form, String sentence, FormAddress address, LoggedInInfo user, HttpServletRequest request,
                          HttpServletResponse response) throws ServletException, IOException {
-        // Only somebody who may see the forms of this patient gets the name of the patient and the way to the chart.
+        // Only somebody who may see this form of this patient gets the name of the patient and the way to the chart.
         boolean visible = address.patient() > 0 && access.chart(user, address.patient()).readable();
         FormExplanation.of(reason, PageTexts.locale(user, request), form, sentence, address.source() == null ? address.form() : address.source(),
                 visible ? address.patient() : 0).show(request, response);

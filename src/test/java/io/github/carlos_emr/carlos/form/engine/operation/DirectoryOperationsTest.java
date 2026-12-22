@@ -47,6 +47,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
@@ -89,10 +91,41 @@ class DirectoryOperationsTest {
 
         @Test
         void shouldFindPeopleWithBillingNumber_forAnInvoice() throws Exception {
-            assertThat(directory.execute(fixture.reading(), Map.of("numbered", true)).rows()).containsExactly(Map.of("number", "202", "lastName", "FAKE-Doctor",
+            assertThat(directory.execute(fixture.reading(), Map.of("withNumber", List.of("ohipNumber"))).rows()).containsExactly(Map.of("number", "202", "lastName", "FAKE-Doctor",
                     "firstName", "Dee", "formattedName", "FAKE-Doctor, Dee", "type", "doctor", "ohipNumber", "222222", "active", true));
             assertThat(all(directory.execute(fixture.reading(), Map.of("query", "FAKE-doc, d")), "number")).containsExactly("202");
             assertThat(all(directory.execute(fixture.reading(), Map.of("query", "nobody")), "number")).isEmpty();
+        }
+
+        /** The practitioner popup of the antenatal records: OHIP, RMA, billing or HSO number. */
+        @Test
+        void shouldFindEverybodyWithOneOfTheNumbers_beforeTheLimit() throws Exception {
+            var midwife = person("505", "FAKE-Midwife", "Mia", " ", "midwife", "1");
+            midwife.setHsoNo("555");
+            var assistant = person("506", "FAKE-Midwife", "Ria", "", "midwife", "1");
+            assistant.setRmaNo("666");
+            var biller = person("507", "FAKE-Midwife", "Zoe", "", "midwife", "1");
+            biller.setBillingNo("777");
+            var registrar = person("100", "FAKE-Aaa", "Pam", "", "doctor", "1");
+            registrar.setPractitionerNo("111");
+            when(providers.getActiveProviders()).thenReturn(List.of(biller, registrar, assistant, midwife, person("101", "FAKE-Aaa", "Ann", null, "doctor", "1")));
+            var numbers = List.of("ohipNumber", "rmaNumber", "billingNumber", "hsoNumber");
+
+            var found = directory.execute(fixture.reading(), Map.of("withNumber", numbers, "limit", new BigDecimal(3)));
+            assertThat(all(found, "number")).containsExactly("505", "506", "507");
+            assertThat(found.rows()).noneMatch(row -> row.containsKey("more"));
+            assertThat(found.rows().get(0)).containsEntry("hsoNumber", "555").doesNotContainKey("ohipNumber");
+            assertThat(found.rows().get(1)).containsEntry("rmaNumber", "666");
+            assertThat(found.rows().get(2)).containsEntry("billingNumber", "777");
+            assertThat(all(directory.execute(fixture.reading(), Map.of("withNumber", List.of("practitionerNumber"))), "practitionerNumber")).containsExactly("111");
+            assertThatThrownBy(() -> directory.checkFixed(Map.of("withNumber", List.of("hsoNumber", "gone")))).hasMessageContaining("withNumber");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "none", value = {"1, true", "0, false", "2, none", "'', none", "none, none"})
+        void shouldNotSayWhetherSomebodyWorksHere_whenTheStatusIsUnknown(String status, Boolean active) throws Exception {
+            when(providers.getProvider("404")).thenReturn(person("404", "FAKE-Doctor", "Dee", null, "doctor", status));
+            assertThat(directory.execute(fixture.reading(), Map.of("number", "404")).rows()).singleElement().satisfies(row -> assertThat(row.get("active")).isEqualTo(active));
         }
 
         @Test

@@ -13,16 +13,19 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"item": "linkId"}` | Current answer. Boolean: yes, no or missing. A choice gives its code as text. An empty text is missing. Inside a repeating group: the answer of the same row |
 | `{"items": ["a","b"]}` | List of current answers of one type, missing ones included |
 | `{"column": "linkId"}` | List of one question over all rows of its repeating group, in order |
-| `{"stored": "linkId"}` | Answer in the revision that was opened, missing for a new record |
+| `{"written": "linkId"}` | Text of the current answer exactly as it was written or stored, also when it is no value of its type, such as `2020-00-15` for a date. Missing when nothing is there, and for `0000-00-00`, with which a database marks an empty date. Only for a question outside repeating groups |
+| `{"stored": "linkId"}` | Answer in the revision that the window continues: the one that was opened, and after a save the one that it has written. Missing for a new record |
 | `{"fact": "patient.birthDate"}` | [Chart fact](operations.md#facts) |
 | `{"derived": "name"}` | Value of `behaviour.derived` |
 | `{"result": "operation"}`, `{"result": "operation", "field": "name"}` | Output of an operation that is loaded with the record: its rows, or one field |
 | `{"parameter": "name"}` | Declared launch parameter |
 | `{"var": "name"}` | Command argument or step result. `{"var": "found", "field": "date"}` reads one field |
 | `{"var": "row", "field": "date"}` | Inside `where`, `each` and `countRows`: one field of the current row |
-| `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin`, `page` (text) |
+| `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin` (of the first revision: `carlos`, `oscar19`, `unknown`), `page` (text) |
 | `{"record": "savedBefore", "release": "1.2.0"}` | Whether the record began before this release of the package (boolean), see below |
 | `{"submission": true}` | Name of the submission that is being checked, otherwise missing |
+
+**What an answer says although it is no value.** An old record can hold a text that its question does not read, and a box can hold a date that is not finished. `item` is missing then, as for an empty box. `written` tells the two apart: `{"and": [{"missing": {"item": "due"}}, {"answered": {"written": "due"}}]}` is true for a box that is answered without a valid date, which gets a message of its own. A result that reads `written` follows every change of the text, also when the value stays missing. The text can be shown and compared. It is never written to a log, and a message that prints it marks it as the stored text.
 
 **A record that began before a release.** A wording that changed must not appear over answers that were given to the old one. `savedBefore` is true when the first revision of a saved record was saved by the earlier program or by an earlier release of the package. The first revision of the whole chain decides, also after later edits and for a record that continues an original one. For a new record it is false, and it stays false when that record is saved for the first time.
 
@@ -56,7 +59,18 @@ Exact arithmetic can differ from binary arithmetic by one unit of the last digit
 
 **Order.** Calculations, derived values and copies form one graph. It must not contain a cycle and is evaluated in dependency order, then in file order. A command's assignments are applied together before anything is recalculated. One edit triggers one evaluation of what depends on it.
 
-**Dates and today.** `today` is the clinic's calendar day at the server when the editor was opened, and stays the same until it is saved or reopened. `days`, `age` and `addDays` use calendar days without a time zone.
+**Dates and today.** `today` is a calendar day of the clinic, from the clock of the server and never from the clock of the device. A sheet can stay open past midnight, so the place of the expression decides which day it is:
+
+| Place | `today` |
+|---|---|
+| Prefills, live answers, chart refresh, calculations, derived values, conditions, styles and every text on the page | The day on which the sheet was opened, also after a save. Nothing changes under the clinician's hands |
+| Every step of a command except `calculate`, also of a command that an event starts, and the calendar | The day at that moment |
+| Checks | On the page the day at that moment, at the server the day of the request |
+| Effects and the columns that storage sets | The day of the request that saves |
+| Every operation that the server runs | The day of the request that runs it. For the operations of the opening that is the day of the opening |
+| Paper | The day of printing |
+
+The page adds the time that has passed since the opening to the time of the server (`clinic.now` in the [page data](runtime.md)). The day never goes back to a day before the opening. A condition of a step is part of the command. A calculation keeps the day of the opening also when a command starts it or a check reads it, so that the page and the server calculate the same: a rule that compares an answer with `today` names `today` itself. `now.time` follows the same table. `days`, `age` and `addDays` use calendar days without a time zone.
 
 **Limits.** The size of an expression, of all expressions of a file and of one evaluation are in the [table of limits](README.md#limits). Exceeding the work of one request refuses the request.
 

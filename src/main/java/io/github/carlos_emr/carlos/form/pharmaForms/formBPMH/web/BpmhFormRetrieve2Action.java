@@ -75,6 +75,8 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
     HttpServletResponse response = ServletActionContext.getResponse();
 
 
+    /** The page of the refusal shows the text of this key. */
+    private static final String REFUSAL_KEY = "formSubmissionMessageKey";
     private static final String BPMH_PDF_TEMPLATE = "/WEB-INF/classes/oscar/form/prop/bpmh_template_marked.pdf";
     private BpmhForm2Handler bpmhFormHandler;
 
@@ -93,9 +95,11 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return result;
         } catch (RehabSubmission.Stale | NativeFormLedger.Conflict _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute(REFUSAL_KEY, "global.formSubmission.stale");
             return "submissionRefused";
         } catch (IOException unavailable) {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            request.setAttribute(REFUSAL_KEY, "error.nativeForm.storageUnavailable");
             logger.error("BPMH release unavailable ({})", io.github.carlos_emr.carlos.utility.LogSafe.exceptionTrace(unavailable));
             return "submissionRefused";
         } catch (BpmhForm2Handler.UnreadableMedicationHistory unreadable) {
@@ -208,7 +212,7 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
             return SUCCESS;
         } catch (SecurityException | PatientDirectiveException | BpmhForm2Handler.UnreadableMedicationHistory refusal) {
             throw refusal;
-        } catch (NativeFormLedger.Conflict conflicting) {
+        } catch (NativeFormLedger.Conflict | RehabSubmission.Stale conflicting) {
             throw conflicting;
         } catch (IOException | RuntimeException error) {
             return submissionFailure(loggedInInfo, requestedPatient, method, stage[0], error);

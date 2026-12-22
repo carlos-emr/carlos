@@ -63,9 +63,12 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.specialized.WcbSubmission;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -119,7 +122,9 @@ public class WCBAction22Action extends ActionSupport {
             if (bound.isPresent()) {
                 wcb = bound.get();
             } else {
-                // Keep the established uninstalled form path, including its DAO's legacy defaults.
+                // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
+                // must not get a second one beside it, which would then be sent to billing.
+                SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
                 wcb = getWCB();
                 wcb.setProvider_no((String) request.getSession().getAttribute("user"));
                 if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
@@ -129,6 +134,9 @@ public class WCBAction22Action extends ActionSupport {
             }
         } catch (SecurityException denied) {
             throw denied;
+        } catch (RehabSubmission.Stale _) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.nativeForm.staleEditor", "The report was not saved");
+            return NONE;
         } catch (Exception failed) {
             NativeFormController.reject(request, response, failed);
             return NONE;

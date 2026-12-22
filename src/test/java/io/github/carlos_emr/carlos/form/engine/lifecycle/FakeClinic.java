@@ -136,8 +136,10 @@ final class FakeClinic {
             return this;
         }
 
+        /** No two moments are the same. */
         @Override
         public Instant instant() {
+            now = now.plusNanos(1_000);
             return now;
         }
     }
@@ -195,10 +197,14 @@ final class FakeClinic {
     RuntimeException commitFailure;
     /** Whether the database has carried out that commit although nobody was told. */
     boolean committedAnyway;
+    /** Every revision that a save handed to the store, also when it was rolled back. */
+    final List<Revision> revisions = new ArrayList<>();
     /** What the database makes of a revision. */
     UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
+    /** What the table of the record makes of a text. Like most tables of the earlier program, it holds Western European letters only. */
+    UnaryOperator<String> letters = text -> text.replaceAll("[^\\x20-\\xff]", "?");
     /** Questions for which this clinic has no place, because a table of its history does not exist. */
     final Set<String> withoutPlace = new HashSet<>();
     /** Patient whose forms {@link #open} opens. */
@@ -228,11 +234,11 @@ final class FakeClinic {
         var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, stores.deliveries(), messages, clock);
         var edits = new EditResolver(evaluator, messages);
         var saves = proxy(new SaveService(records, edits, evaluator, runner, stores.ledger(), stores.drafts(), stores.deliveries(), messages, clock));
-        var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages));
+        var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages, clock));
         var reports = new ReportService(opener, records, edits, evaluator, request -> {
             printed.add(request);
             return "%PDF-FAKE".getBytes(StandardCharsets.US_ASCII);
-        }, messages);
+        }, messages, clock);
         lifecycle = new FormLifecycleService(new Editors(messages), opener, records, saves, drafts, invocations, reports, messages);
     }
 
@@ -332,14 +338,27 @@ final class FakeClinic {
 
     /** A record as another program or an earlier release left it. */
     RecordRef existing(FormPlan plan, Map<String, Answer> values, Map<String, List<Answers.Row>> rows) {
-        return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest(), null).ref();
+        return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest(), null, null).ref();
+    }
+
+    /** A record with a stored text that nobody can read. */
+    void damaged(FormPlan plan, Map<String, Answer> values, Set<String> unreadable) {
+        RecordRef ref = existing(plan, values, Map.of());
+        StoredRecord from = tables.records.get(ref);
+        tables.records.put(ref, new StoredRecord(ref, from.demographicNo(), from.author(), from.created(), from.edited(), from.manifest(), from.origin(), from.answers(),
+                List.of(new StoredRecord.Undisplayed("drugs", "FAKE drugs", "FAKE [{")), from.fingerprint(), true, true, null, from.beginning(), null, unreadable));
+    }
+
+    /** The row of a record disappears, as when somebody restores a part of the database. */
+    void lose(int id) {
+        tables.records.keySet().removeIf(ref -> ref.id() == id);
     }
 
     /** A record in a table of the earlier program. */
     void inSource(String source, int id, Map<String, Answer> values) {
         var ref = new RecordRef(source, id);
         LocalDateTime day = LocalDateTime.parse("2020-01-02T09:00:00");
-        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null, StoredRecord.Beginning.EARLIER_PROGRAM));
+        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar19", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null, StoredRecord.Beginning.EARLIER_PROGRAM));
     }
 
     /** Builds one save request. */
@@ -387,6 +406,11 @@ final class FakeClinic {
 
         Edit complete() {
             submission = "saveExit";
+            return this;
+        }
+
+        Edit submission(String name) {
+            submission = name;
             return this;
         }
 
@@ -444,14 +468,13 @@ final class FakeClinic {
 
         @Override
         public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
-            return tables.records.values().stream().filter(record -> record.demographicNo() == demographicNo && record.ref().source().equals(plan.id()))
+            return tables.records.values().stream().filter(record -> record.demographicNo() == demographicNo && record.ref().source().equals(plan.numbering()))
                     .reduce((_, second) -> second);
         }
 
-        /** A table of the earlier program that holds Western European letters only. */
         @Override
         public String supported(FormPlan plan, String linkId, String text) {
-            return text.replaceAll("[^\\x20-\\xff]", "?");
+            return letters.apply(text);
         }
 
         @Override
@@ -480,7 +503,8 @@ final class FakeClinic {
         @Override
         public StoredRecord append(FormPlan plan, Revision revision) {
             requireTransaction();
-            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete());
+            revisions.add(revision);
+            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete(), revision.page());
             if (failAfterAppend != null) throw failAfterAppend;
             return readBack.apply(saved);
         }
@@ -497,12 +521,12 @@ final class FakeClinic {
             return new Answers(answers.values(), rows);
         }
 
-        private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete) {
+        private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete, String page) {
             var ref = new RecordRef(plan.numbering(), tables.records.size() + 1);
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
-            var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, "carlos", answers,
+            var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, base == null ? "carlos" : base.origin(), answers,
                     List.of(), "print-" + ref.id(), true, false, complete,
-                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning());
+                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning(), page, Set.of(), "carlos");
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.

@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -81,7 +82,7 @@ public class FormLifecycleService implements FormLifecycle {
             facts.keySet().retainAll(PlanIndex.of(opening.plan()).browserFacts());
             return new OpenedForm(opening.plan(), opening.entry(), opening.page(), opening.demographicNo(), opening.record(), opening.initial(),
                     opening.waiting(), outdated(opening), opening.unavailable(), opened.editable() ? token : null, opened.editable() ? null : token, facts,
-                    opening.results(), opening.parameters(), opened.links(), opened.changes(), opened.notices(), opened.draft(), opening.day(), opened.now(),
+                    opening.results(), opened.denied(), opening.parameters(), opened.links(), opened.changes(), opened.notices(), opened.draft(), opening.day(), opened.now(),
                     opening.zone(), opening.language());
         });
     }
@@ -104,30 +105,33 @@ public class FormLifecycleService implements FormLifecycle {
 
     @Override
     public SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal {
-        return readable(user, () -> {
-            try {
-                return editors.alone(session, user, request.token(), editor -> save(user, session, editor, request));
-            } catch (FormRefusal refusal) {
-                // Without its editor a repeated request cannot be answered as the first one was. But nobody may believe that it was lost.
-                if (refusal.code() == Code.INVALID && !editors.isOpen(session, user, request.token()) && saves.isKnown(user, request.receipt())) {
-                    throw new FormRefusal(Code.CONFLICT, messages.engine(RecordLoader.language(user), "refusal.alreadySaved"));
-                }
-                throw refusal;
-            }
-        });
+        return readable(user, () -> repeatable(user, session, request.token(), () -> saves.isKnown(user, request.receipt()), "refusal.alreadySaved",
+                () -> editors.alone(session, user, request.token(), editor -> save(user, session, editor, request))));
+    }
+
+    /** Without its editor a repeated request cannot be answered as the first one was. But nobody may believe that it was lost, and do it again. */
+    private <T> T repeatable(LoggedInInfo user, HttpSession session, String token, BooleanSupplier isKnown, String text, Work<T> work) throws FormRefusal {
+        try {
+            return work.run();
+        } catch (FormRefusal refusal) {
+            if (refusal.code() != Code.INVALID || editors.isOpen(session, user, token) || !isKnown.getAsBoolean()) throw refusal;
+            throw new FormRefusal(Code.CONFLICT, messages.engine(RecordLoader.language(user), text));
+        }
     }
 
     private SaveOutcome save(LoggedInInfo user, HttpSession session, Editor editor, SaveRequest request) throws FormRefusal {
         SaveService.Saved saved = certain(user, written -> saves.save(user, editor, request, written));
         String next = null;
+        Map<String, String> links = Map.of();
         try {
-            next = editors.advance(session, user, editor, saved.next());
+            next = editors.advance(session, user, editor, saved.next().readOnly() ? null : saved.next());
+            links = opener.links(user, saved.next());
         } catch (RuntimeException failure) {
-            // The record is saved. Only this window cannot go on.
+            // The record is saved. Only this window cannot go on, or it has no links.
             MiscUtils.getLogger().warn("The editor cannot continue after a save: {}", failure.getClass().getName());
         }
-        return new SaveOutcome(saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
-                saved.replayed());
+        return new SaveOutcome(saved.next().plan(), saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
+                saved.assigned(), links, saved.replayed());
     }
 
     private static Map<String, List<String>> rowKeys(FormPlan plan, StoredRecord record) {
@@ -167,7 +171,8 @@ public class FormLifecycleService implements FormLifecycle {
             Opening opening = editor.opening();
             records.requireAccess(user, opening.demographicNo(), "w");
             if (opening.readOnly() || !records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
-            drafts.keep(user, editor, patch);
+            var own = drafts.keep(user, editor, patch);
+            editors.update(session, token, now -> now.withDrafts(own));
             return null;
         }));
     }
@@ -175,10 +180,10 @@ public class FormLifecycleService implements FormLifecycle {
     @Override
     public OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt)
             throws FormRefusal {
-        return readable(user, () -> {
+        return readable(user, () -> repeatable(user, session, token, () -> invocations.isKnown(user, receipt), "refusal.alreadyDone", () -> {
             Opening opening = editors.find(session, user, token).opening();
-            Behaviour.OperationUse use = invocations.find(opening, operation);
             Map<String, Object> sent = arguments == null ? Map.of() : arguments;
+            Behaviour.OperationUse use = invocations.find(opening, operation, sent);
             if (invocations.isWrite(opening, use)) {
                 UUID id = SaveService.receipt(receipt);
                 if (id == null) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
@@ -187,7 +192,7 @@ public class FormLifecycleService implements FormLifecycle {
             OperationRunner.Answered answered = invocations.read(user, opening, use, sent);
             if (PlanIndex.of(opening.plan()).results().contains(use.name())) editors.update(session, token, now -> learn(now, use.name(), answered));
             return answered.result();
-        });
+        }));
     }
 
     /**

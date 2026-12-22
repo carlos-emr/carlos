@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbNoiCodeDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.WcbBpCode;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.WcbNoiCode;
 import io.github.carlos_emr.carlos.billing.CA.dao.WcbBpCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -160,7 +162,16 @@ class LookupOperationsTest {
             ReflectionTestUtils.setField(burn, "level2", "FAKE Burns");
             ReflectionTestUtils.setField(burn, "level3", "FAKE Heat burn");
             ReflectionTestUtils.setField(burn, "usagenote", "FAKE note".getBytes(StandardCharsets.UTF_8));
-            when(injuries.findByCodeOrLevel("burn%")).thenReturn(List.of(burn));
+            // As the search windows of CARLOS and OSCAR 19: "Heat burn" does not begin with the word.
+            when(injuries.findByCodeOrLevel("%burn%")).thenReturn(List.of(burn));
+            var nail = new WcbBpCode();
+            ReflectionTestUtils.setField(nail, "code", "34000");
+            ReflectionTestUtils.setField(nail, "level3", "FAKE FINGER, FINGERNAIL");
+            when(bodyParts.findByCodeOrAnyLevel("%nail%")).thenReturn(List.of(nail));
+            when(bodyParts.findByCodeOrAnyLevel("34000")).thenReturn(List.of(nail));
+            for (var input : List.of(Map.<String, Object>of("system", "bodyPart", "query", "nail"), Map.<String, Object>of("system", "bodyPart", "query", "34000", "exact", true))) {
+                assertThat(search.execute(fixture.reading(), input).rows()).containsExactly(Map.of("code", "34000", "description", "FAKE FINGER, FINGERNAIL"));
+            }
             when(sides.findInjuryLocations()).thenReturn(List.of(new Object[] {"L", "Left"}, new Object[] {"R", "Right"}));
 
             assertThat(search.execute(fixture.reading(), Map.of("system", "natureOfInjury", "query", "burn")).rows()).containsExactly(
@@ -310,6 +321,28 @@ class LookupOperationsTest {
                     .containsExactly(Map.of("name", "Dr. FAKE Note", "phone", "555-0142", "source", "note"));
             assertThat(member.execute(fixture.reading(), Map.of("role", "pharmacist", "noteName", "Pharmacy")).rows())
                     .containsExactly(Map.of("name", "FAKE Drugs", "source", "note"));
+        }
+
+        /** The numbers of somebody else are worse than none. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "none", value = {
+                "Family Physician: Dr. FAKE A, P: 1, F: 2;Pharmacy: FAKE Drugs, P: 3, F: 4 | Dr. FAKE A | 1 | 2",
+                "Pharmacy: FAKE Drugs, P: 3, F: 4;Family Physician: Dr. FAKE A | Dr. FAKE A | none | none",
+                "Family Physician: Dr. FAKE A, P: 1, Pharmacy: FAKE Drugs, P: 3, F: 4 | Dr. FAKE A | 1 | none",
+                "Family Physician: Dr. FAKE A;P: 3, F: 4 | Dr. FAKE A | none | none",
+                "Family Physician: Dr. FAKE A, P: 1, F: 2;Family Physician: Dr. FAKE B, F: 5 | Dr. FAKE B | none | 5",
+                "Family Physician: Dr. FAKE A, new in May, F: 2, P: 1 | Dr. FAKE A | 1 | 2",
+                "Pharmacy: FAKE Drugs, P: 3, F: 4 | none | none | none",
+                "Family Physician: , P: 3, F: 4 | none | none | none"})
+        void shouldGiveNumbers_ofTheNamedPersonOnly(String lines, String name, String phone, String fax) throws Exception {
+            team();
+            note("<unotes>" + lines.replace(";", "\r\n") + "</unotes>");
+            var expected = new HashMap<String, Object>();
+            if (name != null) expected.putAll(Map.of("name", name, "source", "note"));
+            if (phone != null) expected.put("phone", phone);
+            if (fax != null) expected.put("fax", fax);
+            assertThat(member.execute(fixture.reading(), Map.of("role", "family physician", "noteName", "familyphysician", "notePhone", "p", "noteFax", "f")).rows())
+                    .isEqualTo(expected.isEmpty() ? List.of() : List.of(expected));
         }
 
         @Test

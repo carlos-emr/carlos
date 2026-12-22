@@ -80,7 +80,14 @@ class AnswerCasesUnitTest {
         }
         var sent = new LinkedHashMap<String, JsonNode>();
         each.path("sent").properties().forEach(entry -> sent.put(entry.getKey(), entry.getValue()));
-        for (var patch : List.of(sent, entries)) assertThat(recorded(filled(plan, each, patch))).isEqualTo(expected(each));
+        List<String> asks = texts(each.path("asks"));
+        for (var patch : List.of(sent, entries)) {
+            Edit edit = filled(plan, each, patch);
+            if (!asks.isEmpty()) {
+                assertThat(site.refused(edit).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
+            }
+            assertThat(recorded(edit.accept(asks.toArray(String[]::new)))).isEqualTo(expected(each));
+        }
     }
 
     @ParameterizedTest(name = "{0}")
@@ -136,8 +143,13 @@ class AnswerCasesUnitTest {
     private String opened(FormPlan plan, JsonNode each) throws FormRefusal {
         if (!each.has("stored")) return site.open(FORM, "new").token();
         var values = new LinkedHashMap<String, Answer>();
-        each.path("stored").properties().forEach(entry -> values.put(entry.getKey(), Answer.of(entry.getValue().asText())));
+        each.path("stored").properties().forEach(entry -> values.put(entry.getKey(), stored(entry.getValue())));
         return site.open(FORM, Integer.toString(site.existing(plan, values, Map.of()).id())).token();
+    }
+
+    /** A text, or a state with its text as in the page data. */
+    private static Answer stored(JsonNode answer) {
+        return answer.isArray() ? new Answer(Answer.State.valueOf(answer.path(0).asText()), answer.path(1).asText()) : Answer.of(answer.asText());
     }
 
     private Map<String, String> recorded(Edit edit) throws FormRefusal {

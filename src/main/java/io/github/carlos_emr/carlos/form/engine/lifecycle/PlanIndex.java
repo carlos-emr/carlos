@@ -117,7 +117,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
             if (expression == null) continue;
             for (Reference reference : expression.references()) {
                 switch (reference.kind()) {
-                    case ITEM, COLUMN -> {
+                    case ITEM, WRITTEN, COLUMN -> {
                         found.add(reference);
                         found.addAll(sources(plan, "item:" + reference.name(), known));
                     }
@@ -168,6 +168,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
         behaviour.effects().forEach(effect -> {
             all.add(effect.when());
             nested(effect.input(), all);
+            all.addAll(effect.assign().values());
         });
         if (behaviour.lifecycle() != null) messages.add(behaviour.lifecycle().encounterText());
         behaviour.links().values().forEach(link -> all.addAll(link.with().values()));

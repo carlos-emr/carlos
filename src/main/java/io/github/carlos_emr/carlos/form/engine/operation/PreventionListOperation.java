@@ -35,20 +35,26 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
- * Immunizations and screenings of the chart, also refused ones: the status says which. {@code withExtension} and
- * {@code extensionValue} read only those that carry this detail, for example the ones that belong to one episode.
+ * Immunizations, screenings and histories of the chart, also refused ones: the status says which. A stored state that
+ * nobody knows is {@code unknown} and never the usual one. {@code withExtension} and {@code extensionValue} read only those
+ * that carry this detail, for example the ones that belong to one episode.
  */
 @Component
 class PreventionListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "prevention.list@1").needs("_prevention", "r")
             .optional(ValueType.TEXTS, "types").option(ValueType.TEXT, "category", "status", "order", "withExtension").optional(ValueType.TEXT, "extensionValue")
-            .gives(ValueType.TEXT, "id", "type", "name", "category", "dateText", "status", "provider", "providerNumber", "extension.*")
+            .gives(ValueType.TEXT, "id", "type", "name", "category", "dateText", "status", "statusText", "provider", "providerNumber", "extension.*")
             .gives(ValueType.DATE, "date", "nextDate").gives(ValueType.BOOLEAN, "never").rows();
     /** Provider number of somebody who is not in the clinic's directory; the name is then a detail of the prevention. */
     static final String OTHER_PROVIDER = "-1";
+    private static final String UNKNOWN = "unknown";
+    /** What the stored states 0, 1, 2 and 3 mean. The screen for a history asks another question and stores the answer in the same place. */
+    private static final List<String> STATES = List.of("given", "refused", "ineligible", "external");
+    private static final List<String> ANSWERS = List.of("yes", "no", "previous");
 
     private final PreventionDao preventions;
     private final PreventionCatalogue catalogue;
@@ -69,34 +75,42 @@ class PreventionListOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var types = input.texts("types").stream().map(PreventionTypeAliases::current).collect(Collectors.toSet());
         var category = input.word("category", null, "immunization", "screening");
-        var status = input.word("status", null, "given", "refused", "ineligible", "external");
+        var status = input.word("status", null, Stream.of(STATES, ANSWERS, List.of(UNKNOWN)).flatMap(List::stream).toArray(String[]::new));
         var order = Comparator.comparing((Found one) -> one.prevention().getPreventionDate(), Comparator.nullsLast(Comparator.naturalOrder()))
                 .thenComparing(one -> one.prevention().getId());
         boolean newest = "newest".equals(input.word("order", "oldest", "oldest", "newest"));
 
         var stored = preventions.findNotDeletedByDemographicId(context.demographicNo()).stream().distinct()
                 .filter(one -> !input.values().containsKey("types") || types.contains(PreventionTypeAliases.current(one.getPreventionType())))
-                .filter(one -> status == null || status.equals(status(one)))
                 .filter(carrying(input)).toList();
         var partial = details.partialDates(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, stored.stream().map(Prevention::getId).toList());
         var items = new HashMap<String, Map<String, String>>();
-        stored.forEach(one -> items.computeIfAbsent(Objects.toString(one.getPreventionType(), ""), catalogue::find));
+        stored.forEach(one -> items.computeIfAbsent(listed(one), catalogue::find));
         var names = names(stored);
-        return stored.stream().filter(one -> category == null || category.equals(PreventionCatalogue.category(items.get(Objects.toString(one.getPreventionType(), "")))))
+        return stored.stream().filter(one -> category == null || category.equals(PreventionCatalogue.category(items.get(listed(one)))))
+                .filter(one -> status == null || status.equals(status(one, items.get(listed(one)))))
                 .map(one -> new Found(one, PreventionTypeAliases.current(one.getPreventionType()),
                         ChartDate.of(one.getPreventionDate(), partial.get(one.getId())), extensions(one)))
-                .sorted(newest ? order.reversed() : order)
-                .map(one -> describe(one, items.get(Objects.toString(one.prevention().getPreventionType(), "")), names)).toList();
+                .sorted(newest ? order.reversed() : order).map(one -> describe(one, items.get(listed(one.prevention())), names)).toList();
+    }
+
+    private static String listed(Prevention one) {
+        return Objects.toString(one.getPreventionType(), "");
     }
 
     private static Map<String, Object> describe(Found found, Map<String, String> item, Map<String, String> names) {
         var one = found.prevention();
         var provider = Row.blankToNull(one.getProviderNo());
+        var status = status(one, item);
         var row = new Row().text("id", one.getId().toString()).text("type", found.type()).text("name", item == null ? null : item.get("desc"))
                 .text("category", PreventionCatalogue.category(item)).put("date", found.date().day()).text("dateText", found.date().text())
-                .text("status", status(one)).text("providerNumber", provider)
+                .text("status", status).text("statusText", UNKNOWN.equals(status) ? one.getRefusedStoredValue() : null).text("providerNumber", provider)
                 .text("provider", OTHER_PROVIDER.equals(provider) ? found.extensions().get("providerName") : provider == null ? null : names.get(provider))
-                .date("nextDate", one.getNextDate()).put("never", one.isNever());
+                .date("nextDate", one.getNextDate()).put("never", switch (one.getNeverStoredValue()) {
+                    case "0" -> false;
+                    case "1" -> true;
+                    default -> null;
+                });
         found.extensions().forEach((key, value) -> row.text("extension." + key, value));
         return row.map();
     }
@@ -107,8 +121,10 @@ class PreventionListOperation extends ClinicalOperation {
                 .collect(Collectors.toMap(Provider::getProviderNo, Provider::getFormattedName, (first, _) -> first));
     }
 
-    static String status(Prevention one) {
-        return one.isRefused() ? "refused" : one.isIneligible() ? "ineligible" : one.isCompletedExternally() ? "external" : "given";
+    static String status(Prevention one, Map<String, String> item) {
+        var words = item != null && "history".equals(item.get("layout")) ? ANSWERS : STATES;
+        int state = one.getRefusedRawValue();
+        return state >= 0 && state < words.size() ? words.get(state) : UNKNOWN;
     }
 
     static Map<String, String> extensions(Prevention one) {

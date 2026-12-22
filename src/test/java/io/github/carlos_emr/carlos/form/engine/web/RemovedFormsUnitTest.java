@@ -27,7 +27,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -35,7 +37,15 @@ import org.junit.jupiter.api.Test;
 
 @Tag("unit")
 class RemovedFormsUnitTest {
-    private final FakeForms site = new FakeForms();
+    private final Set<String> engineTables = new HashSet<>();
+    private boolean databaseFails;
+    private final FakeForms site = new FakeForms() {
+        @Override
+        public boolean isWrittenByEngine(String table) {
+            if (databaseFails) throw new IllegalStateException("FAKE database error");
+            return engineTables.contains(table);
+        }
+    };
     private final FormAudit audit = WebFixture.audit();
     private final RemovedForms removed = new RemovedForms(site.registry, site, site.access(), audit);
     private final Exchange exchange = Exchange.get("/form/fakegone", "demographic_no", "7");
@@ -119,5 +129,48 @@ class RemovedFormsUnitTest {
 
         assertThat(explanation().patient()).isZero();
         assertThat(explanation().links()).isEmpty();
+    }
+
+    @Test
+    void shouldExplainAnOriginalPage_afterItsInstalledFormWasRemoved() throws Exception {
+        site.register("FAKE annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        assertThat(removed.explainUninstalled(exchange.request, exchange.response, "/form/formannual")).isFalse();
+
+        engineTables.add("formAnnual");
+
+        assertThat(removed.explainUninstalled(exchange.request, exchange.response, "/form/other")).isFalse();
+        verifyNoInteractions(audit);
+        assertThat(removed.explainUninstalled(exchange.request, exchange.response, "/form/formannual")).isTrue();
+        assertThat(explanation().form()).isEqualTo("FAKE annual");
+        assertThat(explanation().text()).contains("not installed", "The saved record is kept");
+        assertThat(explanation().patient()).isEqualTo(7);
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.UNAVAILABLE), eq(null), eq(null), eq(null), eq(7), eq("removed"));
+    }
+
+    @Test
+    void shouldSayThatNothingWasSaved_whenTheFormWasRemovedWhileItsPageWasOpen() throws Exception {
+        site.register("FAKE annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual")).isFalse();
+
+        engineTables.add("formAnnual");
+
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Never")).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, null)).isFalse();
+        verifyNoInteractions(audit);
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual")).isTrue();
+        assertThat(explanation().form()).isEqualTo("FAKE annual");
+        assertThat(explanation().text()).startsWith("What you did last was not saved.").contains("not installed");
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.UNAVAILABLE), eq(null), eq(null), eq(null), eq(7), eq("removed"));
+    }
+
+    @Test
+    void shouldLeaveTheAnswerToTheCaller_whenTheDatabaseCannotTell() throws Exception {
+        site.register("FAKE annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+        databaseFails = true;
+
+        assertThat(removed.explainUninstalled(exchange.request, exchange.response, "/form/formannual")).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual")).isFalse();
+
+        assertThat(exchange.response.getForwardedUrl()).isNull();
     }
 }

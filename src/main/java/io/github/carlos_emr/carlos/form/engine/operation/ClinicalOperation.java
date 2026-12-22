@@ -48,6 +48,11 @@ abstract class ClinicalOperation implements FormOperation {
     /** Rows without missing values, already limited and ordered. */
     abstract List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure;
 
+    /** See {@link OperationResult#remark}. */
+    OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
+        return null;
+    }
+
     @Override
     public final OperationResult execute(OperationContext context, Map<String, Object> input) throws OperationFailure {
         contract.check(input);
@@ -55,7 +60,9 @@ abstract class ClinicalOperation implements FormOperation {
             requireSave(context);
             var missing = missing(context);
             if (missing != null) throw new SecurityException("missing required sec object (" + missing + ")");
-            return OperationResult.ok(run(context, new Input(input)));
+            var values = new Input(input);
+            var rows = run(context, values);
+            return new OperationResult(OperationResult.State.OK, rows, null, remark(values, rows));
         }
         if (missing(context) != null) return denied();
         try {
@@ -133,6 +140,11 @@ abstract class ClinicalOperation implements FormOperation {
     @Override
     public final Map<String, ValueType> output() {
         return contract.output();
+    }
+
+    @Override
+    public final void checkFixed(Map<String, Object> fixed) {
+        contract.checkFixed(fixed);
     }
 
     @Override

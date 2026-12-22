@@ -22,12 +22,15 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -117,6 +120,7 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
             /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
@@ -186,12 +190,14 @@ class PackageRulesUnitTest {
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
             /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
             /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
+            /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
+            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | `` | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
             /derived/ageAtVisit/type       | 'date'                           | TYPE        | /derived/ageAtVisit/value | date
             /choices/0/members/0           | 'comments'                       | TYPE        | | not a yes or no question
@@ -221,6 +227,7 @@ class PackageRulesUnitTest {
             /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'fill', 'from': null}]} | TYPE | /commands/a/steps/0/from | needs the rows
             /commands/a                    | {'steps': [{'do': 'assign', 'assign': [{'item': 'comments'}]}]} | SCHEMA | /commands/a/steps/0/assign/0 | "value"
             /prefill/0                     | {'item': 'patientName'}          | SCHEMA      | | "value"
+            /prefill                       | [{'item': 'tobaccoNever', 'value': true}, {'item': 'tobaccoCurrent', 'value': true}] | REFERENCE | /choices/0/members | exclude each other
             /events                        | [{'on': 'open'}]                 | SCHEMA      | /events/0 | "command"
             /events                        | [{'on': 'open', 'command': {'with': {}}}] | SCHEMA | /events/0/command | needs "name"
             /events                        | [{'on': 'click', 'command': 'save'}] | SCHEMA  | /events/0 | needs "items"
@@ -239,6 +246,43 @@ class PackageRulesUnitTest {
     @DisplayName("should refuse behaviour that breaks a rule")
     void shouldRefuse_forBehaviour(String place, String json, Code code, String pointer, String message) {
         refuse("visit-check", "behaviour", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /commands/addEntry/steps/0/operation | 'gone' | REFERENCE |  | Unknown operation
+            /commands/addEntry/steps/0/operation | 'entries' | REFERENCE |  | changes nothing, so it belongs in a step after the window
+            /commands/addEntry/steps/0/input | {'status': 'given', 'provider': 'x'} | REFERENCE | /commands/addEntry/steps/0 | needs the input "date"
+            /commands/addEntry/steps/0/input/type | 'OTHER' | TYPE |  | is fixed by the package
+            /commands/addEntry/steps/0/input/episodeType | 'OTHER' | TYPE |  | is fixed by the package
+            /commands/addEntry/steps/0/input/gone | 'x' | REFERENCE |  | Unknown input
+            /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'status'} | TYPE |  | date
+            /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/input/date/var | gone
+            /commands/addEntry/steps/0/sections/1/fields/0/id | 'status' | REFERENCE |  | is used by two fields
+            /commands/addEntry/steps/0/sections/0/fields/0/when | {'var': 'entry', 'field': 'isLast'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/when/var | isLast
+            /commands/addEntry/steps/0/sections/0/fields/0/value | {'var': 'entry', 'field': 'provider'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/value/var | entry
+            /commands/addEntry/steps/0/sections/0/fields/1/value | 'soon' | TYPE |  | date
+            /commands/addEntry/steps/0/sections/0/fields/1/maxLength | 5 | SCHEMA |  | has no meaning for a field of the type date
+            /commands/addEntry/steps/0/sections/0/fields/1/options | [{'label': 'x', 'value': 'x'}] | SCHEMA |  | has no meaning for a field of the type date
+            /commands/addEntry/steps/0/sections/1/fields/1/required | true | SCHEMA |  | has no meaning for a field of the type boolean
+            /commands/addEntry/steps/0/sections/0/fields/3 | {'id': 'x', 'label': 'x', 'type': 'choice'} | SCHEMA |  | needs "options" or "from"
+            /commands/addEntry/steps/0/sections/0/fields/0/options/1/value | 'given' | REFERENCE |  | is the value of two options
+            /commands/addEntry/steps/0/sections/0/fields/2/from/rows | {'derived': 'open'} | TYPE |  | rows is expected
+            /commands/addEntry/steps/0/sections/0/fields/2/from/value | {'var': 'row', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/2/from/value/var | gone
+            /commands/addEntry/steps/0/sections | [] | SCHEMA |  | at least 1
+            /commands/addEntry/readOnly | true | REFERENCE | /commands/addEntry/steps/0 | cannot enter
+            /effects/0/assign | {'gone': 1} | REFERENCE | /effects/0/assign/gone | Unknown question
+            /effects/0/assign | {'expectedOn': {'var': 'row', 'field': 'id'}} | REFERENCE | /effects/0/assign/expectedOn | can be entered by the clinician
+            /effects/0/assign | {} | SCHEMA |  | at least 1
+            /calculations/- | {'item': 'note', 'value': {'text': {'item': 'episode'}}} | REFERENCE | /effects/0/assign/episode | is read by the calculation or copy of "note"
+            /effects/0/assign/episode | {'var': 'row', 'field': 'id'} | TYPE |  | decimal
+            /effects/0/assign/episode | {'number': {'var': 'row', 'field': 'gone'}} | REFERENCE | /effects/0/assign/episode/number/var | gone
+            /effects/- | {'id': 'again', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'B', 'states': ['1'], 'state': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign/episode | is assigned by another effect already
+            /effects/- | {'id': 'again', 'operation': 'requisition.link@1', 'on': ['save'], 'input': {'report': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign | needs the saved record
+            """)
+    @DisplayName("should refuse a window for entries, or an answer that takes the result of a write, that breaks a rule")
+    void shouldRefuse_forEntriesOutsideTheRecord(String place, String json, Code code, String pointer, String message) {
+        refuse("episode-note", "behaviour", place, json, code, pointer, message);
     }
 
     @ParameterizedTest
@@ -262,8 +306,53 @@ class PackageRulesUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            prevention.retire@1  | {'types': ['FAKE'], 'withExtension': 'FAKE', 'episodeType': 'FAKE'} |
+            prevention.retire@1  | {'types': ['FAKE'], 'episodeType': 'FAKE'} | episodeType needs withExtension
+            measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': 0}]} |
+            measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': '0'}]} | least of another type
+            """)
+    @DisplayName("should refuse options that do not fit together when the package is installed")
+    void shouldRefuse_forOptionsOfAnOperation(String operation, String input, String message) throws SpecException {
+        var uses = "['" + String.join("', '", new TreeSet<>(List.of("measurement.append@1", "measurement.history@1", operation))) + "']";
+        SamplePackage.of("shape-map").set("manifest.json", "/requires/operations", uses)
+                .set("behaviour", "/operations/extra", "{'operation': '" + operation + "', 'load': 'demand', 'input': " + input + "}").write(directory);
+        if (message == null) {
+            assertThat(realOperations().compile(directory).behaviour().operations()).containsKey("extra");
+            return;
+        }
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
+    }
+
+    /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */
+    @Test
+    void shouldRefuseASuggestionForASavedRecord_thatRowsCalculateWith() {
+        SamplePackage.of("visit-check").set("behaviour", "/calculations/-", "{'item': 'medicineDose', 'value': {'text': {'item': 'comfortScore'}}}")
+                .set("behaviour", "/prefill/-", "{'item': 'comfortScore', 'value': 1, 'record': 'page'}").write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
+        assertThat(refusal).hasMessageContaining("is read by the calculation or copy of \"medicineDose\", which is not made again in the rows of a saved record");
+        assertThat(refusal.pointer()).isEqualTo("/prefill/3/item");
+    }
+
+    @Test
+    @DisplayName("should refuse a list of medications that does not say which ones")
+    void shouldRefuse_forListWithoutScope() {
+        SamplePackage.of("shape-map").set("behaviour", "/operations/extra", "{'operation': 'medication.list@1', 'input': {'order': 'newest'}}").write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("needs the input \"scope\"").returns("/operations/extra", SpecException::pointer);
+    }
+
+    private static PackageCompiler realOperations() {
+        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
             /record/page                   | {'column': 'last_page', 'codes': {'gone': 'pg1'}} | REFERENCE | /record/page/codes/gone | Unknown page "gone"
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'gone'} | REFERENCE | /record/page/item | Unknown question
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'remark'} | REFERENCE | /record/page/item | can be entered by the clinician
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'outline'} | TYPE | /record/page/item | is not a question with a text
             /record/page                   | {'column': 'last_page', 'codes': {}} | SCHEMA | /record/page/codes | must have
             /record/page                   | {'column': 'last_page', 'codes': {'map': ''}} | SCHEMA | /record/page/codes/map | must have
             /record/page                   | {'column': 'remark', 'codes': {'map': 'pg1'}} | REFERENCE | /fields/remark | has another purpose already
@@ -279,6 +368,10 @@ class PackageRulesUnitTest {
             /fields/remark/codec           | 'decimal'                        | TYPE      | | belongs to a question of type decimal
             /fields/remark/codec           | 'date'                           | TYPE      | | belongs to a question of type date
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
+            /fields/outline/readAsYes      | ['on']                           | SCHEMA    | | belongs to the codec flagText
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
@@ -387,8 +480,14 @@ class PackageRulesUnitTest {
             /history/sources/-             | 'shapes2019'                     | REFERENCE | /history/sources/1 | No presentation of the package stores its records in this source
             /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
             /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
+            /right                         | '_admin'                         | SCHEMA    | | must be one of
+            /right                         | '_billing$1'                     | SCHEMA    | | must be one of
+            /right                         | ['_form', '_billing']            | SCHEMA    | | must be one of
+            /right                         | null                             | SCHEMA    | | must be one of
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
-            /presentations                 | [{'alternate': 'gone', 'origins': ['x']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'gone', 'origins': ['unknown']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar19', 'unmarked']}] | SCHEMA | /presentations/0/origins/1 | must be one of
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar-19.5036']}] | SCHEMA | /presentations/0/origins/0 | must be one of
             """)
     @DisplayName("should refuse a registration that names something unknown")
     void shouldRefuse_forRegistration(String place, String json, Code code, String pointer, String message) {

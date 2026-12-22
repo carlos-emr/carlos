@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -118,6 +119,73 @@ class UnfinishedAnswersUnitTest {
 
         assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(Map.of(new Cell("smoker", null), "Suggested, not saved", new Cell("packs", null), "Suggested, not saved"));
         assertThat(remarks(null, token, new AnswerPatch(values("smoker", "FAKE never"), Map.of()))).containsOnlyKeys(new Cell("packs", null));
+    }
+
+    /** A page that was never saved. The record has neither its suggestion nor what was made of it, also when another page was saved. */
+    @Test
+    void shouldSayOnPaper_thatThePageOfASuggestionWasNeverSaved() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-unfinished", "reports": {"reports": {"current": {"shows": "current"}}}, "pages": [
+                  {"items": [{"id": "note", "type": "text", "text": "FAKE note"}]},
+                  {"items": [{"id": "rhesus", "type": "string", "text": "FAKE rhesus factor"}, {"id": "packs", "type": "decimal", "text": "FAKE packs"},
+                    {"id": "twice", "type": "decimal", "text": "FAKE double"}, {"id": "same", "type": "string", "text": "FAKE rhesus factor again"}]}],
+                 "behaviour": {
+                  "prefill": [{"item": "rhesus", "value": "FAKE unknown", "record": "page"}, {"item": "packs", "value": 2, "record": "page"}],
+                  "calculations": [{"item": "twice", "value": {"mul": [{"item": "packs"}, 2]}}],
+                  "copies": [{"from": "rhesus", "to": "same"}]}}
+                """);
+        String token = site.open(FORM, "new").token();
+        var all = Map.of(new Cell("rhesus", null), "Suggested, not saved", new Cell("packs", null), "Suggested, not saved",
+                new Cell("twice", null), "Made of suggested answers, not saved", new Cell("same", null), "Made of suggested answers, not saved");
+        assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(all);
+        assertThat(remarks(null, token, new AnswerPatch(values("packs", "3"), Map.of()))).containsOnlyKeys(new Cell("rhesus", null), new Cell("same", null));
+
+        SaveOutcome first = site.save(edit(token).set("note", "FAKE").page("page-1"));
+        assertThat(remarks(null, first.token(), AnswerPatch.NONE)).isEqualTo(all);
+        // Also when the record is opened again: what follows from a suggestion is shown beside it.
+        OpenedForm again = site.open(FORM, "1");
+        assertThat(again.initial()).isEqualTo(values("rhesus", "FAKE unknown", "packs", "2", "twice", "4", "same", "FAKE unknown"));
+        assertThat(remarks(null, again.token(), AnswerPatch.NONE)).isEqualTo(all);
+
+        SaveOutcome second = site.save(edit(again.token()).page("page-2"));
+        assertThat(second.record().answers().values()).containsAllEntriesOf(again.initial());
+        assertThat(remarks(null, second.token(), AnswerPatch.NONE)).isEmpty();
+    }
+
+    /** The page shows the suggestion and an empty result. With the suggestion the record would hold an empty result that nobody was asked about. */
+    @Test
+    void shouldAskAboutAResult_whenOnlyItsSuggestionIsKnown() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-unfinished", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]},
+                  {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
+                    {"id": "twice", "type": "decimal", "text": "FAKE double dose"}]}],
+                 "behaviour": {
+                  "prefill": [{"item": "perKilo", "value": 2, "record": "page"}],
+                  "calculations": [{"item": "dose", "value": {"mul": [{"item": "perKilo"}, {"result": "weight", "field": "kilo"}]}, "override": "allowed"},
+                    {"item": "twice", "value": {"mul": [{"item": "dose"}, 2]}}],
+                  "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
+                """);
+        site.existing(plan, values("note", "FAKE"), Map.of());
+        fails();
+        String token = site.open(FORM, "1").token();
+
+        // The suggestion is not part of the first page.
+        SaveOutcome first = site.save(edit(token).set("note", "FAKE other").page("page-1"));
+        assertThat(site.refused(edit(first.token()).page("page-2")).issues()).extracting(FormRefusal.Issue::check).containsExactly("calculation:dose", "calculation:twice");
+        // A dose that the clinician knows is one.
+        assertThat(site.save(edit(token(first.record())).set("dose", "90").page("page-2")).record().answers().values()).containsAllEntriesOf(values("dose", "90", "twice", "180"));
+
+        site.existing(plan, values("note", "FAKE"), Map.of());
+        SaveOutcome kept = site.save(edit(token(site.open(FORM, "latest").record())).page("page-2").accept("calculation:dose", "calculation:twice"));
+        assertThat(kept.record().answers().values()).containsEntry("perKilo", Answer.of("2")).doesNotContainKey("dose");
+        String id = Integer.toString(kept.record().ref().id());
+        assertThat(site.open(FORM, id).outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
+        weight.behaviour = (_, _) -> one("kilo", new BigDecimal("50"));
+        assertThat(site.open(FORM, id).initial()).isEqualTo(values("dose", "100", "twice", "200"));
+    }
+
+    private String token(StoredRecord record) throws FormRefusal {
+        return site.open(FORM, Integer.toString(record.ref().id())).token();
     }
 
     // Results that were kept

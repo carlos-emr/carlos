@@ -34,6 +34,9 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.List;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -244,6 +247,24 @@ class HostilePackageUnitTest {
         assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.png: cannot be read as a picture");
     }
 
+    @Test
+    @DisplayName("should refuse a picture that is cut off or damaged, or that hides something")
+    void shouldRefuse_forDamagedPicture() throws SpecException {
+        byte[] whole = png(4, 4);
+        shapes().file("assets/grid.png", whole).write(directory);
+        assertThat(compile().assets()).containsKey("assets/grid.png");
+        byte[] damaged = whole.clone();
+        // One bit in the data of the points: 8 signature, 25 header, 8 length and name.
+        damaged[45] ^= 1;
+        for (byte[] picture : List.of(Arrays.copyOf(whole, whole.length - 12), Arrays.copyOf(whole, whole.length - 20), damaged, Arrays.copyOf(whole, whole.length + 9))) {
+            shapes().file("assets/grid.png", picture).write(directory);
+            assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.png: is a damaged picture, or has something behind it");
+        }
+        byte[] photograph = Base64.getDecoder().decode(PRINT_COLOURS + "mv/Z");
+        shapes().file("assets/grid.jpg", Arrays.copyOf(photograph, photograph.length - 6)).write(directory);
+        assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.jpg: is a damaged picture, or has something behind it");
+    }
+
     /** A picture above the limit could be installed but not printed when the two limits are different. */
     @ParameterizedTest
     @CsvSource({"65535, 65535, true", "8000, 4251, true", "8000, 4250, false"})
@@ -258,6 +279,21 @@ class HostilePackageUnitTest {
         shapes().file("assets/grid.png", picture).write(directory);
         if (refused) assertThat(refusal().toString()).isEqualTo("LIMIT assets/grid.png: has more than 34 million pixels");
         else assertThatCode(this::compile).doesNotThrowAnyException();
+    }
+
+    /** Eight by eight equal points in CMYK, written by another program. The last points are missing. */
+    private static final String PRINT_COLOURS = "/9j/7gAOQWRvYmUAZAAAAAAA/9sAQwBQNzxGPDJQRkFGWlVQX3jIgnhubnj1r7mRyP///////////////////////////////////////////////////8AA"
+            + "FAgACAAIBEMRAE0RAFkRAEsRAP/EABQAAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADgRDAE0AWQBLAAA/AGmm";
+
+    /** Such files hold every colour inverted. A decoder that does not know this shows a white page as black. */
+    @ParameterizedTest
+    @CsvSource({"mv/Z, ffffffff", "hP/Z, ff000000"})
+    @DisplayName("should accept page art in print colours, which is read with its right colours")
+    void shouldAcceptPicture_inPrintColours(String points, String colour) throws SpecException, IOException {
+        shapes().remove("assets/grid.png").file("assets/grid.jpg", Base64.getDecoder().decode(PRINT_COLOURS + points))
+                .set("reports", "/reports/map/sheets/0/background/asset", "'assets/grid.jpg'").set("layout", "/pages/0/items/0/asset", "'assets/grid.jpg'").write(directory);
+        var art = compile().assets().get("assets/grid.jpg");
+        assertThat(Integer.toHexString(ImageIO.read(art.file().toFile()).getRGB(3, 3))).isEqualTo(colour);
     }
 
     private static byte[] png(int width, int height) {

@@ -69,6 +69,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.upload.ImageUpload2Action;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -227,7 +228,7 @@ class FrmXmlUpload2ActionSecurityUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldRejectFailedOrEmptyLegacyArchive_withoutSuccess(boolean invalidEntry) throws Exception {
-        registerMock(FormXmlImportService.class, new FormXmlImportService(mock(EncounterFormDao.class)));
+        registerMock(FormXmlImportService.class, new FormXmlImportService(mock(EncounterFormDao.class), mock(OriginalFormTable.class)));
         request.setMethod("POST");
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull()))
                 .thenReturn(true);
@@ -453,6 +454,29 @@ class FrmXmlUpload2ActionSecurityUnitTest extends CarlosUnitTestBase {
                 Files.deleteIfExists(staged.get());
             }
         }
+    }
+
+    @Test
+    void shouldNameTheForm_whenAnArchiveHasRecordsOfAnInstalledForm() throws Exception {
+        request.setMethod("POST");
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.eform"), eq("w"), isNull())).thenReturn(true);
+        Path upload = tempDir.resolve("installed-form.zip");
+        try (ZipOutputStream archive = new ZipOutputStream(Files.newOutputStream(upload))) {
+            archive.putNextEntry(new ZipEntry("forms.xml"));
+            archive.write("<Results/>".getBytes(StandardCharsets.UTF_8));
+            archive.closeEntry();
+        }
+        var importer = mock(FormXmlImportService.class);
+        var refused = mock(FormXmlImportService.NotImportable.class);
+        when(refused.table()).thenReturn("formFAKE");
+        when(importer.importArchive(any(ZipFile.class))).thenThrow(refused);
+        registerMock(FormXmlImportService.class, importer);
+        var action = new FrmXmlUpload2Action();
+        action.setFile1(upload.toFile());
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.ERROR);
+
+        assertThat(action.getActionErrors()).singleElement().asString().startsWith("Nothing was imported. The archive has records of formFAKE.").contains("administrator");
     }
 
     private Path createEFormArchive(String propertiesEntryName) throws Exception {

@@ -21,11 +21,32 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
-/** Rows of an operation. An operation with a single result has exactly one row. */
-public record OperationResult(State state, List<Map<String, Object>> rows, String message) {
+/**
+ * Rows of an operation. An operation with a single result has exactly one row.
+ *
+ * @param remark what the clinician has to know about a write that was carried out differently from what the form says, or null
+ */
+public record OperationResult(State state, List<Map<String, Object>> rows, String message, Remark remark) {
     public OperationResult {
         rows = List.copyOf(rows);
+    }
+
+    public OperationResult(State state, List<Map<String, Object>> rows, String message) {
+        this(state, rows, message, null);
+    }
+
+    /** Text {@code form.engine.operation.<key>} of the engine, which the caller words in the language of the form. */
+    public record Remark(String key, List<String> arguments) {
+        Remark(String key, Object... arguments) {
+            this(key, Stream.of(arguments).map(String::valueOf).toList());
+        }
+
+        @Override
+        public String toString() {
+            return "Remark[" + key + "]";
+        }
     }
 
     /** Whether the rows can be relied on. */

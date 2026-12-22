@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.value
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
@@ -36,6 +37,11 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -104,6 +110,24 @@ class EditorAccessUnitTest {
         assertThat(site.refused(edit(second).set("note", "FAKE")).getMessage()).contains("64").isNotEqualTo(site.refused(edit("unknown")).getMessage());
         assertThat(site.refused(edit(null)).code()).isEqualTo(Code.INVALID);
         assertThat(site.save(edit(first).set("note", "FAKE").receipt(site.receipts().getFirst().id().toString())).replayed()).isTrue();
+    }
+
+    @Test
+    void shouldWriteNoAnswerToDisk_whenTheServerKeepsItsSessions() throws Exception {
+        install();
+        String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE secret")).token();
+        var written = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(written)) {
+            out.writeObject(site.session.serializeState());
+        }
+        assertThat(written.toString(StandardCharsets.ISO_8859_1)).contains(Editors.class.getName()).doesNotContain("secret").doesNotContain(token);
+
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(written.toByteArray()))) {
+            site.session.deserializeState((Serializable) in.readObject());
+        }
+        assertThat(site.refused(edit(token).set("note", "FAKE more"))).hasMessage(site.refused(edit("unknown")).getMessage());
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE more")).record().answers().values())
+                .containsEntry("note", Answer.of("FAKE more"));
     }
 
     @Test
@@ -176,7 +200,7 @@ class EditorAccessUnitTest {
                 () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
                 () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null)),
                 () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token, null, "print", null)));
-        assertThat(requests).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
+        assertThat(requests).hasSize(6).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
                 .hasMessage("missing required sec object (_" + right.replaceAll("_|:r", "") + ")"));
         assertThat(site.records()).hasSize(1);
     }
@@ -269,6 +293,19 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "new").token()).isNotNull();
     }
 
+    /** Otherwise nobody could tell later who saved the record. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none,11", "'',11", "' ',11", "101,0"})
+    void shouldRefuseEditor_whenTheUserHasNoProviderOrNoAccount(String provider, int account) throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.user = FakeClinic.user(provider, account);
+
+        assertThat(catchThrowableOfType(SecurityException.class, () -> site.open(FORM, "new"))).hasMessage("missing required sec object (_form)");
+        assertThat(catchThrowableOfType(SecurityException.class, () -> site.save(edit(token).set("note", "FAKE")))).isNotNull();
+        assertThat(site.receipts()).isEmpty();
+    }
+
     @Test
     void shouldPresentAnAlternate_onlyForItsOrigin() throws FormRefusal {
         FormPlan plan = install("{}");
@@ -276,14 +313,17 @@ class EditorAccessUnitTest {
         site.existing(site.install(with(plan, alternate, "carlos")), values("note", "FAKE"), Map.of());
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
 
-        site.install(with(plan, alternate, "fakeOther"));
+        site.install(with(plan, alternate, "oscar19"));
         assertThat(site.open(FORM, "1").plan().questions()).containsKey("count");
     }
 
-    static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
+    static FormPlan with(FormPlan plan, FormPlan alternate, String origin) { return with(plan, alternate, origin, null); }
+
+    /** @param when what the stored answers have to say for this alternate, null for every record of that origin */
+    static FormPlan with(FormPlan plan, FormPlan alternate, String origin, Expression when) {
         Registration from = plan.registration();
         var registration = new Registration(from.names(), from.entries(), from.aliasNames(), from.aliasClasses(), from.aliasPaths(), from.parameters(),
-                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)),
+                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), when)),
                 alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
                 from.badgeOperation(), from.attachableReport());
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),

@@ -29,35 +29,38 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
  * What one opened form was made of. A save uses the same values, so a form that is saved after midnight or after a new
- * package was installed follows the rules and the day that the clinician saw.
+ * package was installed follows the rules that the clinician saw. Also its day stays, for everything that the page shows.
  *
  * @param readOnly nothing can be saved from here
  * @param record saved revision, null for a new record
  * @param newest newest revision of that record, or of a longitudinal form, when it was opened; null when there was none
  * @param outdated results of the saved revision that were not calculated from the answers beside them, with the reason
- * @param unavailable questions without a place for an answer at this site
+ * @param unavailable questions without a place for an answer at this site, and those whose stored text is damaged
  * @param initial answers that are shown and not stored yet
  * @param waiting suggested answers that a save does not include by itself, with the page whose first save includes them, or
  *        an empty text when only the clinician's confirmation does
  * @param asked what the operations were asked whose results are in use, by name
- * @param refresh chart values that the clinician was offered
+ * @param refresh chart values that the clinician was offered. They stay: the page can offer one again after another answer was saved
  * @param renewed operations that were read again in this editor and gave another result
- * @param draft base of the draft that was offered, null when there is none
+ * @param drafts those of this window: the one that was offered to it and the one that it kept last
  * @param window null when this is what the window was opened with
  */
 record Opening(FormPlan plan, String entry, String page, int demographicNo, Integer appointmentNo, LocalDate day, ZoneId zone, String language,
-               Map<String, String> parameters, boolean readOnly, StoredRecord record, RecordRef newest, Map<Place, OperationResult.State> outdated,
+               Map<String, String> parameters, boolean readOnly, StoredRecord record, RecordRef newest, Map<Place, Missing> outdated,
                Set<String> unavailable, Map<String, Answer> initial, Map<String, String> waiting, Map<String, Object> facts,
-               Map<String, OperationResult> results, Map<String, Map<String, Object>> asked, Map<String, Answer> refresh, Set<String> renewed, OfferedDraft draft, Window window) {
+               Map<String, OperationResult> results, Map<String, Map<String, Object>> asked, Map<String, Answer> refresh, Set<String> renewed, List<KeptDraft> drafts, Window window) {
     Opening {
         outdated = Map.copyOf(outdated);
         unavailable = Set.copyOf(unavailable);
@@ -67,11 +70,15 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
         asked = Map.copyOf(asked);
         refresh = Map.copyOf(refresh);
         renewed = Set.copyOf(renewed);
+        drafts = List.copyOf(drafts);
         if (window == null) window = Window.of(shown(record, initial));
     }
 
-    /** @param base null when that draft was started as a new record */
-    record OfferedDraft(RecordRef base) { }
+    /**
+     * @param base null when that draft was started as a new record
+     * @param kept its moment, which tells it from the draft of another window
+     */
+    record KeptDraft(RecordRef base, LocalDateTime kept) { }
 
     /** Answers as the clinician saw them first. */
     Answers shown() {
@@ -98,22 +105,42 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
         return new FormContext.Known(plan, stored(), facts, results, parameters, FormContext.record(plan, record, readOnly, page), null, zone, language, unavailable, work);
     }
 
-    /** The record is always named, so that an operation for new records never replaces what a saved one holds. */
-    OperationContext call(LoggedInInfo user, RecordRef written, String receipt) {
+    /** Day of a request in this editor. A clock that was set back does not lead to a day before the opening. */
+    LocalDate today(Clock clock) {
+        LocalDate now = LocalDate.now(clock);
+        return now.isBefore(day) ? day : now;
+    }
+
+    /**
+     * The record is always named, so that an operation for new records never replaces what a saved one holds.
+     *
+     * @param today day of the request
+     */
+    OperationContext call(LoggedInInfo user, RecordRef written, String receipt, LocalDate today) {
         RecordRef ref = written != null ? written : record == null ? null : record.ref();
-        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, day, zone, ref, receipt);
+        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, ref, receipt);
+    }
+
+    /** For a write whose result becomes part of the revision. There is none yet that it could name. */
+    OperationContext early(LoggedInInfo user, String receipt, LocalDate today) {
+        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, null, receipt);
     }
 
     /** The same opening with everything that was read from the chart. */
     Opening filled(Map<String, Object> chart, Map<String, OperationResult> read, Map<String, Map<String, Object>> inputs,
-                   Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> shown, Map<String, String> suggested, Map<String, Answer> offered) {
+                   Map<Place, Missing> stillOutdated, Map<String, Answer> shown, Map<String, String> suggested, Map<String, Answer> offered) {
         return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, stillOutdated, unavailable,
-                shown, suggested, chart, read, inputs, offered, Set.of(), draft, null);
+                shown, suggested, chart, read, inputs, offered, Set.of(), drafts, null);
     }
 
     Opening with(Map<String, OperationResult> newResults, Map<String, Map<String, Object>> newAsked, Set<String> newRenewed) {
         return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, outdated, unavailable,
-                initial, waiting, facts, newResults, newAsked, refresh, newRenewed, draft, window);
+                initial, waiting, facts, newResults, newAsked, refresh, newRenewed, drafts, window);
+    }
+
+    Opening withDrafts(List<KeptDraft> now) {
+        return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, outdated, unavailable,
+                initial, waiting, facts, results, asked, refresh, renewed, now, window);
     }
 
     /**
@@ -121,11 +148,12 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
      *
      * @param sent answers of that save, with the rows as the browser named them
      * @param keepDraft the clinician has not decided about the offered draft yet
+     * @param isDone the record cannot be edited any more
      */
-    Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> stillInitial,
-                  Map<String, String> stillWaiting, Map<String, Answer> stillOffered, Set<Window.Step> done, boolean keepDraft) {
-        return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, saved,
-                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, stillOffered, Set.of(), keepDraft ? draft : null,
+    Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, Missing> stillOutdated, Map<String, Answer> stillInitial,
+                  Map<String, String> stillWaiting, Set<Window.Step> done, boolean keepDraft, boolean isDone) {
+        return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, isDone, saved,
+                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, refresh, Set.of(), keepDraft ? drafts : List.of(),
                 window.after(sent, saved.answers(), shown(saved, stillInitial), done));
     }
 

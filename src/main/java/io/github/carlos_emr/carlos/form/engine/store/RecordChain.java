@@ -35,15 +35,22 @@ import java.util.Map;
  * and returns a shorter line with a mere warning, so an old revision would look like the newest one.
  */
 final class RecordChain {
+    static final String OWN = "carlos";
+    /** Nobody has verified where the record comes from. */
+    static final String UNKNOWN = "unknown";
     private final String table;
     private final Map<Integer, Link> links = new HashMap<>();
     private final Map<Integer, List<Integer>> successors = new HashMap<>();
 
     /**
      * @param base record that was edited, 0 for a new one
-     * @param mounted whether this engine wrote the record. The others are verified imports
+     * @param origin {@link #OWN} for a record that this site wrote. The others are verified imports
      */
-    record Link(int record, int base, boolean mounted, Beginning release) { }
+    record Link(int record, int base, String origin, Beginning release) {
+        boolean mounted() {
+            return origin.equals(OWN);
+        }
+    }
 
     RecordChain(String table, List<Link> rows) {
         this.table = table;
@@ -80,13 +87,34 @@ final class RecordChain {
      * @throws StoreRefusal when the ledger cannot tell
      */
     Beginning beginning(int record) {
+        Link first = first(record);
+        return first != null && first.mounted() ? first.release() : Beginning.EARLIER_PROGRAM;
+    }
+
+    /**
+     * Where the first revision behind a record comes from. A record that is edited here stays a record of that origin.
+     *
+     * @throws StoreRefusal when the ledger cannot tell
+     */
+    String origin(int record) {
+        Link first = first(record);
+        return first == null ? UNKNOWN : first.origin();
+    }
+
+    /** Where the row itself comes from. */
+    String revisionOrigin(int record) {
         Link link = links.get(record);
-        while (link != null && link.mounted()) {
-            if (link.base() == 0) return link.release();
+        return link == null ? UNKNOWN : link.origin();
+    }
+
+    /** The first revision, null when it has no ledger row. */
+    private Link first(int record) {
+        Link link = links.get(record);
+        while (link != null && link.mounted() && link.base() != 0) {
             if (link.base() >= link.record()) throw unclear(link.record());
             link = links.get(link.base());
         }
-        return Beginning.EARLIER_PROGRAM;
+        return link;
     }
 
     /** For questions about all records of the patient, where one damaged row can hide the newest of them. */

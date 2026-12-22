@@ -180,7 +180,7 @@ class RecordChoiceUnitTest {
                 {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}]}], 
                  "storage": {"backend": "mapped", "source": "fakeEarlier", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {"old": {"column": "old"}}}}
                 """);
-        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "fakeNever"));
+        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "unknown"));
         site.forms.granted.put(plan.manifest(), Set.of("fakeEarlier"));
         site.forms.describe("fakeEarlier");
         site.forms.row("fakeEarlier", 5, "2020-01-02");
@@ -190,6 +190,84 @@ class RecordChoiceUnitTest {
 
         assertThat(opened.plan().questions()).containsOnlyKeys("old");
         assertThat(opened.record().answers().values()).containsEntry("old", Answer.of("FAKE"));
+    }
+
+    /** A stored marker tells which questions an old record was asked. Without one, or with another one, the present questions stand. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2,old", "' ',note", "p1,note", "none,note"})
+    void shouldChooseTheQuestions_byWhatTheRecordSays(String marker, String question) throws FormRefusal {
+        FormPlan earlier = site.compile("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}, {"id": "marker", "type": "string", "text": "FAKE marker"}]}]}
+                """);
+        plan = site.compile("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}, {"id": "marker", "type": "string", "text": "FAKE marker"}]}],
+                 "behaviour": {"derived": {"numbered": {"type": "boolean", "value": {"in": [{"item": "marker"}, ["1", "2", "3"]]}}}}}
+                """);
+        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "oscar19", plan.behaviour().derived().get("numbered")));
+        site.inSource(FORM, 1, marker == null ? Map.of() : values("marker", marker));
+        site.forms.saved(new RecordRef(FORM, 1), FORM, null, "2020-01-02T09:00:00", "101");
+
+        assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys(question, "marker");
+        assertThat(site.open(FORM, "new").plan().questions()).containsOnlyKeys("note", "marker");
+    }
+
+    // The page of the last save
+
+    @Test
+    void shouldOpenOnThePageOfTheLastSave_unlessTheAddressNamesOne() throws FormRefusal {
+        site.install("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}, {"items": [{"id": "edition", "type": "string", "text": "FAKE edition"}]}],
+                 "registration": {"entries": [{"id": "one"}, {"id": "last", "page": "page-1"}]}}
+                """);
+        site.save(edit(site.open(FORM, "new").token()).set("edition", "FAKE").page("page-2"));
+
+        assertThat(site.open(FORM, "1").page()).isEqualTo("page-2");
+        assertThat(site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, FakeClinic.PATIENT, "1", null, "last", null, null, Map.of(), false)).page()).isEqualTo("page-1");
+        assertThat(site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, FakeClinic.PATIENT, "1", null, "last", "page-2", null, Map.of(), false)).page())
+                .isEqualTo("page-2");
+        assertThat(site.refused(edit(site.open(FORM, "1").token()).set("note", "FAKE").page("page-9")).code()).isEqualTo(Code.INVALID);
+    }
+
+    // A stored text that is damaged
+
+    /** The text itself stands with the other recorded values. An empty list would say that there are no medicines. */
+    @Test
+    void shouldSayThatAListCannotBeRead_onThePageAndOnPaper() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "drugs", "type": "group", "text": "FAKE drugs", "max": 5, "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}]},
+                   {"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "reports": {"reports": {"print": {}}}}
+                """);
+        site.damaged(plan, values("note", "FAKE"), Set.of("drug"));
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.token()).isNull();
+        assertThat(opened.unavailable()).containsExactly("drug");
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
+        assertThat(site.printed.getLast().remarks().values()).containsOnly("The stored text cannot be read. It is listed with the other recorded values.");
+    }
+
+    // The words of the program that a record comes from
+
+    /** An edit makes a new revision here, and it is still a record of the earlier program, with its questions and words. */
+    @Test
+    void shouldKeepTheOldWords_afterARecordWasEdited() throws FormRefusal {
+        FormPlan earlier = site.compile("{\"id\": \"fake-choice\", \"pages\": [{\"items\": [{\"id\": \"note\", \"type\": \"text\", \"text\": \"FAKE earlier note\"}]}]}");
+        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "oscar19"));
+        site.inSource(FORM, 1, values("note", "FAKE"));
+        site.forms.saved(new RecordRef(FORM, 1), FORM, null, "2020-01-02T09:00:00", "101");
+
+        OpenedForm old = site.open(FORM, "1");
+        assertThat(old.plan().questions()).containsOnlyKeys("note");
+        site.save(edit(old.token()).set("note", "FAKE corrected"));
+
+        OpenedForm edited = site.open(FORM, "2");
+        assertThat(edited.plan().questions()).containsOnlyKeys("note");
+        assertThat(FormContext.record(edited.plan(), edited.record(), false, null)).containsEntry("origin", "oscar19");
+        assertThat(edited.record().revisionOrigin()).isEqualTo("carlos");
+        assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
+        assertThat(site.open(FORM, "new").plan().questions()).containsKey("edition");
     }
 
     // The entry of a saved record

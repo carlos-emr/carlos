@@ -454,6 +454,11 @@
     color: #b02a37;
 }
 
+/* A package that writes one label after the other means one line, not that a button touches the word before it. */
+.nf-carlos :where(label:not(.nf-option):has(> input:is([type="radio"], [type="checkbox"]))) {
+    margin-right: 0.75em;
+}
+
 .nf-carlos .nf-options {
     display: flex;
     flex-wrap: wrap;
@@ -619,6 +624,86 @@
     margin: 8px 0;
 }
 
+.nf-entry-section {
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+}
+
+.nf-entry-section legend {
+    float: none;
+    margin: 0 0 4px;
+    border-bottom: 1px solid #ced4da;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+/* The label stands before its field; in a narrow window or beside long words it stands above it. */
+.nf-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin-bottom: 6px;
+}
+
+.nf-entry-label {
+    flex: 0 0 10rem;
+}
+
+.nf-entry-required::after {
+    content: " *";
+    /* The field itself says that it is required. */
+    content: " *" / "";
+    color: #b02a37;
+}
+
+.nf-entry-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nf-entry .form-select {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+}
+
+.nf-entry .nf-error {
+    flex-basis: 100%;
+}
+
+.nf-entry .nf-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+}
+
+.nf-entry .nf-calendar-button {
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+}
+
+/* What was sent stays readable while its answer is not certain. */
+.nf-entry :is(input, select):disabled {
+    color: #212529;
+    opacity: 1;
+}
+
+.nf-entry-status {
+    margin: 8px 0 0;
+}
+
+.nf-entry-status:empty {
+    display: none;
+}
+
+.nf-dialog-buttons [aria-disabled="true"] {
+    opacity: 0.65;
+}
+
 .nf-choice-list {
     margin: 6px 0;
     padding: 0;
@@ -736,7 +821,7 @@
     .nf-notices,
     .nf-problems,
     .nf-suggestions,
-    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-error, .nf-counter, .nf-remark .nf-link),
+    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-error, .nf-counter, .nf-returned, .nf-remark .nf-link),
     #native-form .nf-print-current .nf-away {
         display: none !important;
     }
@@ -751,6 +836,35 @@
     #native-form :focus {
         outline: none !important;
         box-shadow: none !important;
+    }
+
+    /* On the screen a pale control says that it cannot be used. On paper it would only be hard to read. */
+    #native-form :where(input, select, textarea):disabled {
+        color: #000;
+        opacity: 1;
+    }
+
+    /* A browser draws a box that cannot be changed so pale that a printer without colours can lose the tick. */
+    #native-form .nf-plain :where(input:is([type=checkbox], [type=radio]):disabled) {
+        appearance: none;
+        width: 13px;
+        height: 13px;
+        border: 1px solid #000;
+        border-radius: 2px;
+        background: #fff center / contain no-repeat;
+        print-color-adjust: exact;
+    }
+
+    #native-form .nf-plain :where(input[type=radio]:disabled) {
+        border-radius: 50%;
+    }
+
+    #native-form .nf-plain :where(input[type=checkbox]:disabled:checked) {
+        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3e%3cpath d='M2.5 6.5 5 9.5l5-6.5' fill='none' stroke='%23000' stroke-width='2'/%3e%3c/svg%3e");
+    }
+
+    #native-form .nf-plain :where(input[type=radio]:disabled:checked) {
+        background-image: radial-gradient(#000 50%, transparent 55%);
     }
 
     /* The handle in the corner of a text area is for a mouse. */

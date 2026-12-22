@@ -26,6 +26,13 @@
          "properties": {"value": {"$ref": "#/$defs/expression"}}}
       ]
     },
+    "words": {
+      "$comment": "A message without values to fill in: literal text in the package language, or a key of the package locale files.",
+      "oneOf": [
+        {"type": "string", "maxLength": 1000},
+        {"type": "object", "required": ["text"], "additionalProperties": false, "properties": {"text": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"}}}
+      ]
+    },
     "expression": {
       "$comment": "A literal or an object with one operator. The compiler checks operator names, argument counts and types.",
       "oneOf": [

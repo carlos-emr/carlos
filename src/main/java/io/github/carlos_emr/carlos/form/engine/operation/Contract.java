@@ -31,18 +31,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * Declared shape of one operation, as listed in {@code operations.md}. It can be read without the application, but not run.
  *
  * @param details inputs that only add something when they have a value. Without one nothing is recorded, and nothing else changes.
  *                In a list each entry can be missing, but not the list
+ * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
  */
-record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, List<Privilege> privileges)
-        implements FormOperation {
+record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, List<Privilege> privileges,
+                Consumer<Map<String, Object>> agreement) implements FormOperation {
 
     static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
+    }
+
+    @Override
+    public void checkFixed(Map<String, Object> fixed) {
+        agreement.accept(fixed);
     }
 
     @Override
@@ -65,6 +72,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         for (var port : input.entrySet()) {
             if (port.getValue().required() && !values.containsKey(port.getKey())) throw OperationFailure.unanswered(port.getKey());
         }
+        agreement.accept(values);
     }
 
     private boolean isDetail(String name) {
@@ -83,6 +91,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final Set<String> details = new HashSet<>();
         private final Map<String, ValueType> output = new LinkedHashMap<>();
         private final List<Privilege> privileges = new ArrayList<>();
+        private Consumer<Map<String, Object>> agreement = _ -> { };
 
         private Builder(Kind kind, String id) {
             this.kind = kind;
@@ -117,6 +126,18 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return ports(new Port(type, false, true), names);
         }
 
+        /** An option that says nothing without another one. */
+        Builder together(String option, String needed) {
+            return agreeing(values -> {
+                if (values.containsKey(option) && !values.containsKey(needed)) throw new IllegalArgumentException(option + " needs " + needed);
+            });
+        }
+
+        Builder agreeing(Consumer<Map<String, Object>> check) {
+            agreement = agreement.andThen(check);
+            return this;
+        }
+
         private Builder ports(Port port, String... names) {
             for (var name : names) input.put(name, port);
             return this;
@@ -136,7 +157,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         }
 
         private Contract build(boolean rows) {
-            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges));
+            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges), agreement);
         }
     }
 }

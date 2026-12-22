@@ -28,7 +28,9 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -194,6 +196,33 @@ class FormRulesUnitTest {
         assertThat(site.save(edit(site.open(FORM, "2").token()).rows("tests", row("2"), row("new-1", "count", "4"))).record().answers().values())
                 .containsEntry("total", Answer.BLANK);
         assertThat(site.save(edit(site.open(FORM, "3").token()).rows("tests")).record().answers().values()).containsEntry("total", Answer.of("0"));
+    }
+
+    /** The clinician corrects a price and types the recorded cost again, because that is on the bill. The page sends it, and it is stored as it is shown. */
+    @Test
+    void shouldStoreTheTypedResultOfARow_whenItIsTheRecordedOne() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "tests", "type": "group", "text": "FAKE tests", "max": 3, "items": [
+                     {"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "price", "type": "decimal", "text": "FAKE price"},
+                     {"id": "cost", "type": "decimal", "text": "FAKE cost"}]}, {"id": "total", "type": "decimal", "text": "FAKE total"}]}],
+                 "reports": {"reports": {"current": {"shows": "current"}}},
+                 "behaviour": {"calculations": [{"item": "cost", "value": {"mul": [{"item": "count"}, {"item": "price"}]}, "override": "allowed"},
+                     {"item": "total", "value": {"sumOf": [{"column": "cost"}]}}]}}
+                """);
+        OpenedForm opened = site.open(FORM, "new");
+        SaveOutcome first = site.save(edit(opened.token()).rows("tests", row("new-1", "count", "2", "price", "3")));
+        String key = first.rowKeys().get("tests").getFirst();
+        var patch = new AnswerPatch(Map.of(), Map.of("tests", List.of(row(key, "price", "4", "cost", "6"))));
+
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, first.token(), patch, "current", null));
+        assertThat(site.printed.getLast().answers().rows().get("tests").getFirst().values()).containsEntry("cost", Answer.of("6"));
+
+        StoredRecord saved = site.save(edit(first.token()).rows("tests", row(key, "price", "4", "cost", "6"))).record();
+        assertThat(saved.answers().rows().get("tests").getFirst().values()).containsAllEntriesOf(values("price", "4", "cost", "6"));
+        assertThat(saved.answers().values()).containsEntry("total", Answer.of("6"));
+        // What the page does not send is calculated: 2 of 5 are 10.
+        StoredRecord next = site.save(edit(site.open(FORM, "2").token()).rows("tests", row(saved.answers().rows().get("tests").getFirst().key(), "price", "5"))).record();
+        assertThat(next.answers().values()).containsEntry("total", Answer.of("10"));
     }
 
     @Test

@@ -63,11 +63,11 @@ class CodeSearchOperation extends ClinicalOperation {
                         WcbBpCodeDao bodyParts, WcbNoiCodeDao injuries, BillingBCDao sides) {
         super(CONTRACT, security);
         this.sides = sides;
-        Search parts = (text, _) -> bodyParts.findByCodeOrAnyLevel(text).stream()
+        // The patterns of these three queries come from the caller.
+        Search parts = (pattern, _) -> bodyParts.findByCodeOrAnyLevel(pattern).stream()
                 .map(one -> row(one.getCode(), one.getLevel3()).text("group", group(one.getLevel1(), one.getLevel2())).text("note", one.getUsagenote()));
-        Search kinds = (text, _) -> injuries.findByCodeOrLevel(text + "%").stream()
+        Search kinds = (pattern, _) -> injuries.findByCodeOrLevel(pattern).stream()
                 .map(one -> row(one.getCode(), one.getLevel3()).text("group", group(one.getLevel1(), one.getLevel2())).text("note", text(one.getUsagenote())));
-        // The patterns of this query come from the caller.
         Search fee = (pattern, context) -> fees.search(pattern, region(), Row.stored(context.today())).stream().map(one -> row(one.getServiceCode(), one.getDescription()));
         sources = Map.of(
                 "icd9", new Source((text, _) -> icd9.searchCode(text).stream().map(one -> row(one.getIcd9(), one.getDescription())),
@@ -76,7 +76,7 @@ class CodeSearchOperation extends ClinicalOperation {
                 "diagnosis", new Source((text, _) -> diagnoses.search(text).stream().filter(one -> region().equalsIgnoreCase(one.getRegion()) && isActive(one))
                         .map(CodeSearchOperation::row), (text, _) -> diagnoses.findByDiagnosticCodeAndRegion(text, region()).stream().map(CodeSearchOperation::row)),
                 "fee", new Source((text, context) -> Stream.concat(fee.find(text + "%", context), fee.find("%" + text + "%", context)), fee),
-                "bodyPart", new Source(parts, parts), "natureOfInjury", new Source(kinds, kinds));
+                "bodyPart", new Source(anywhere(parts), parts), "natureOfInjury", new Source(anywhere(kinds), kinds));
     }
 
     @Override
@@ -98,6 +98,10 @@ class CodeSearchOperation extends ClinicalOperation {
                 // An exact code first, then the order of the code system.
                 .sorted(Comparator.comparing(row -> !isCode(text, row))).toList();
         return rows.size() <= limit ? rows : rows.subList(0, limit).stream().map(CodeSearchOperation::cut).toList();
+    }
+
+    private static Search anywhere(Search search) {
+        return (text, context) -> search.find("%" + text + "%", context);
     }
 
     private static String region() {

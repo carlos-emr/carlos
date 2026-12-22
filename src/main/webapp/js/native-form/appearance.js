@@ -17,6 +17,8 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
+import {words} from './messages.js';
+
 /**
  * Appearance that a package brings: selectors, style properties, classes and attributes. Everything goes through the CSS
  * object model, so a content security policy without inline styles holds and a value cannot become a rule.
@@ -136,7 +138,7 @@ export function dress(element, node) {
     for (const name of node.classes ?? []) element.classList.add(className(name));
     for (const [name, value] of Object.entries(node.attributes ?? {})) {
         if (!ATTRIBUTES.has(name)) throw new Error('Unknown attribute ' + name);
-        element.setAttribute(name, value);
+        element.setAttribute(name, typeof value === 'object' ? words(value) : value);
     }
     setStyle(element, node.style);
     return element;

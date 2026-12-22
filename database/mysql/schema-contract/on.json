@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "774eaf7b3674c519b4bd36d39c230653db702ed9352ef04dcd136b8f0782c18c",
+ "migration_sha256": "679d3dc64ca8c256b64751ebc26ae2e927f2e344afbc967be600e2a916e059ca",
  "province": "on",
  "schema": {
   "checks": [
@@ -152075,6 +152075,28 @@
     0,
     3,
     "record_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    1,
+    "manifest_sha256",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    2,
+    "native_table",
     "A",
     null,
     "BTREE",
