@@ -66,10 +66,18 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      *
      * @param column column of the record that holds a {@link Kind#LIST}, otherwise null
      * @param at property that holds the list when the stored text is an object, or null
+     * @param beside other properties of that object by the question that reads them
      */
     public record Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                         String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
-                        String longer, boolean optional, String column, String at) {
+                        String longer, boolean optional, String column, String at, Map<String, String> beside) {
+        /** Child without questions beside its list. */
+        public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
+                     String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
+                     String longer, boolean optional, String column, String at) {
+            this(name, kind, owner, patient, match, key, value, id, order, group, author, edited, maxCharacters, maxBytes, longer, optional, column, at, Map.of());
+        }
+
         /** Child relation of the record. */
         public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                      String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
@@ -85,21 +93,28 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it.
      *
      * @param readAsYes further stored texts that are read as chosen; what is written is always {@code yes}
+     * @param oneDigit a stored day or month of a date text may have one digit, as in 1/6/2026; what is written always has two
      */
     public record Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
-                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable, Set<String> readAsYes) {
-        /** Field with one stored text for a chosen answer. */
+                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable, Set<String> readAsYes, boolean oneDigit) {
+        /** Field that reads each answer from one spelling. */
         public Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
                      String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable) {
-            this(linkId, column, child, key, codec, yes, no, cleared, unset, format, ignoreCase, sources, immutable, Set.of());
+            this(linkId, column, child, key, codec, yes, no, cleared, unset, format, ignoreCase, sources, immutable, Set.of(), false);
         }
     }
 
     /** Conversion between a column and an answer. */
     public enum Codec { TEXT, FLAG, INTEGER, DECIMAL, DATE, TIMESTAMP, TIME, DATE_TEXT, CODE, FLAG_TEXT, OPAQUE }
 
-    /** @param longest greatest number of characters of a text value, 0 for any other. The column of a site has to hold as many */
-    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest) { }
+    /**
+     * Column that a save sets by itself. It is a copy for lists and reports, and no answer is read from it.
+     *
+     * @param longest greatest number of characters of a text that the package can shorten, otherwise 0. The column of a site has to hold as many
+     * @param isWhole whether the number of a person, a practice or a telephone is in the text, so that nothing of it may be left out. When the
+     *                column of the site cannot hold it, the save leaves the column empty and says so
+     */
+    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest, boolean isWhole) { }
 
     /**
      * Column without a question, also one that a save sets by itself. A recorded value that differs from {@code defaultValue} is

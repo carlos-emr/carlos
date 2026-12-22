@@ -16,7 +16,7 @@
         "print": {"type": "object", "additionalProperties": false,
           "properties": {"size": {"enum": ["letter", "legal", "a4"]}, "orientation": {"enum": ["portrait", "landscape"]},
                          "margin": {"type": "string", "pattern": "^[0-9]{1,3}([.][0-9]{1,2})?(mm|in|pt)$"},
-                         "pages": {"enum": ["current", "all"]}}}
+                         "pages": {"$comment": "Pages that the browser prints. Default: all.", "enum": ["current", "all"]}}}
       }
     },
     "patientLine": {"$comment": "screen: the line with the patient's name, sex and age stays on the screen. For a printed page that goes to a third party, such as a letter or an invoice, and names the patient itself. Absent: on the screen and on paper.", "enum": ["screen"]},
@@ -25,17 +25,17 @@
       "type": "array", "maxItems": 2000,
       "items": {"type": "object", "additionalProperties": false, "required": ["select", "set"],
         "properties": {"select": {"type": "string", "minLength": 1, "maxLength": 1000}, "set": {"$ref": "#/$defs/style"},
-                       "media": {"enum": ["all", "screen", "print"]}, "important": {"type": "boolean"}}}
+                       "media": {"$comment": "Default: all.", "enum": ["all", "screen", "print"]}, "important": {"type": "boolean"}}}
     },
     "navigation": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "style": {"$comment": "none: every page is shown in order.", "enum": ["none", "tabs", "links", "pager", "steps", "custom"]},
-        "show": {"$comment": "one: one page at a time. all: the pages follow each other. spread: side by side.", "enum": ["one", "all", "spread"]},
+        "style": {"$comment": "Default: tabs with more than one page, otherwise none. none: every page is shown in order.", "enum": ["none", "tabs", "links", "pager", "steps", "custom"]},
+        "show": {"$comment": "Default: one, or all when the style is none. one: one page at a time. all: the pages follow each other. spread: side by side.", "enum": ["one", "all", "spread"]},
         "combined": {"$comment": "Label of an extra tab that shows every page.", "$ref": "common.schema.json#/$defs/message"},
-        "placement": {"enum": ["top", "bottom", "both"]},
-        "initial": {"$comment": "Id of the first page to open, as an expression.", "$ref": "common.schema.json#/$defs/expression"},
-        "saveOnLeave": {"$comment": "never: unsaved answers stay in the editor. changed: ask to save. always: save and continue.", "enum": ["never", "changed", "always"]},
+        "placement": {"$comment": "Default: top.", "enum": ["top", "bottom", "both"]},
+        "initial": {"$comment": "Id of the first page to open, as an expression. It is the id in pages of this file.", "$ref": "common.schema.json#/$defs/expression"},
+        "saveOnLeave": {"$comment": "never (default): unsaved answers stay in the editor. changed: ask to save. always: save and continue.", "enum": ["never", "changed", "always"]},
         "next": {"$ref": "common.schema.json#/$defs/message"},
         "previous": {"$ref": "common.schema.json#/$defs/message"},
         "classes": {"$ref": "#/$defs/classes"},
@@ -43,10 +43,10 @@
       }
     },
     "actions": {
-      "$comment": "The form's own action bar. Buttons in the page tree can call the same commands.",
+      "$comment": "The form's own action bar. Without it: Save, Save and exit, Print (of the screen) and Exit. Buttons in the page tree can call the same commands.",
       "type": "object", "additionalProperties": false, "required": ["items"],
       "properties": {
-        "placement": {"enum": ["top", "bottom", "both", "none"]},
+        "placement": {"$comment": "Default: bottom.", "enum": ["top", "bottom", "both", "none"]},
         "align": {"enum": ["left", "center", "right", "justify"]},
         "classes": {"$ref": "#/$defs/classes"},
         "style": {"$ref": "#/$defs/style"},
@@ -60,13 +60,13 @@
       "additionalProperties": {
         "type": "object", "additionalProperties": false,
         "properties": {
-          "control": {"$comment": "yesno: two radio buttons for one boolean. radio: one button for each option of a choice, or a single button for a boolean that excludes others.", "enum": ["text", "textarea", "checkbox", "yesno", "radio", "select", "date", "number", "hidden", "readout"]},
+          "control": {"$comment": "yesno: two radio buttons for one boolean. radio: one button for each option of a choice, or a single button for a boolean that excludes others. checkbox: a box that nobody touched is not answered. readout: the answer as plain text without a field, for a question that nobody types. hidden: runtime.md says where its answer is listed.", "enum": ["text", "textarea", "checkbox", "yesno", "radio", "select", "date", "number", "hidden", "readout"]},
           "size": {"type": "integer", "minimum": 1, "maximum": 1000},
           "rows": {"type": "integer", "minimum": 1, "maximum": 200},
           "cols": {"type": "integer", "minimum": 1, "maximum": 500},
           "wrap": {"enum": ["soft", "hard", "off"]},
           "placeholder": {"$ref": "common.schema.json#/$defs/message"},
-          "label": {"$comment": "Accessible name. Required where the question text is not visible beside the control.", "$ref": "common.schema.json#/$defs/message"},
+          "label": {"$comment": "Name of the control for a screen reader, and of a question without text in messages. Without it the text of the question is used.", "$ref": "common.schema.json#/$defs/message"},
           "group": {"$comment": "Only for the control hidden.", "$ref": "common.schema.json#/$defs/keptGroup"},
           "default": {"$comment": "Only for the control hidden: the answer that means nothing was recorded, such as the false of a tick box that every old record holds. It is not listed.", "type": ["boolean", "string"], "maxLength": 255},
           "autoGrow": {"type": "boolean"},
@@ -113,23 +113,24 @@
     "date": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "order": {"$comment": "Order in which a typed date is read and shown.", "enum": ["year-first", "day-first", "month-first"]},
-        "separator": {"enum": ["/", "-"]},
-        "accept": {"$comment": "date: a full date. partial: a year or a year and month as well. text: any text, a valid date is still recognized.", "enum": ["date", "partial", "text"]},
-        "writes": {"$comment": "What the calendar writes into a text instead of a full date. Month names are in the language of the form.", "enum": ["yyyy", "yyyy/MM", "yyyy-MM", "MM/yyyy", "MMM yyyy", "MMMM yyyy"]},
-        "minYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
+        "order": {"$comment": "Order in which a typed date is read and shown. Default: year-first.", "enum": ["year-first", "day-first", "month-first"]},
+        "separator": {"$comment": "Default: - for a date question, / for a text.", "enum": ["/", "-"]},
+        "accept": {"$comment": "date (default): a full date. partial: a year or a year and month as well, always with the year first. text: any text, a valid date is still recognized.", "enum": ["date", "partial", "text"]},
+        "writes": {"$comment": "What the calendar writes into a text instead of a full date. With partial only yyyy, yyyy/MM and yyyy-MM, because the control reads it again. Month names are in the language of the window.", "enum": ["yyyy", "yyyy/MM", "yyyy-MM", "MM/yyyy", "MMM yyyy", "MMMM yyyy"]},
+        "minYear": {"$comment": "From 1000 when it is absent, and maxYear to 9999. Not above maxYear.", "type": "integer", "minimum": 1000, "maximum": 9999},
         "maxYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
         "picker": {"type": "boolean"},
         "typed": {"type": "boolean"}
       }
     },
     "number": {
+      "$comment": "Rules, not hints: the page and the server refuse a number that breaks one, at every save. Nothing is rounded, and no check has to repeat them.",
       "type": "object", "additionalProperties": false,
       "properties": {
-        "integerDigits": {"type": "integer", "minimum": 1, "maximum": 30},
-        "fractionDigits": {"type": "integer", "minimum": 0, "maximum": 12},
-        "min": {"type": "number"}, "max": {"type": "number"}, "exclusiveMin": {"type": "boolean"},
-        "signed": {"type": "boolean"},
+        "integerDigits": {"$comment": "Most digits before the point.", "type": "integer", "minimum": 1, "maximum": 30},
+        "fractionDigits": {"$comment": "Most digits after the point. Zeros at the end do not count, so 82.50 fits one digit. 0 is a whole number.", "type": "integer", "minimum": 0, "maximum": 12},
+        "min": {"$comment": "Limits that no number can meet, such as a min above max, are refused with the package.", "type": "number"}, "max": {"type": "number"}, "exclusiveMin": {"$comment": "min itself is not allowed. Default: false.", "type": "boolean"},
+        "signed": {"$comment": "false: no negative numbers. Default: true.", "type": "boolean"},
         "accept": {"$comment": "number: digits only. text: an original free text column whose numbers can be calculated with.", "enum": ["number", "text"]}
       }
     },
@@ -166,7 +167,7 @@
          "properties": {"kind": {"enum": ["field", "mirror"]}, "item": {"$ref": "common.schema.json#/$defs/linkId"},
            "option": {"$comment": "Code of the choice that this radio button records, or yes or no for a yesno control.", "type": "string", "maxLength": 255},
            "label": {"$ref": "common.schema.json#/$defs/message"},
-           "editable": {"type": "boolean"},
+           "editable": {"$comment": "A mirror is only read unless this is true.", "type": "boolean"},
            "commands": {"type": "object", "additionalProperties": false,
              "properties": {"doubleClick": {"$ref": "#/$defs/command"}, "click": {"$ref": "#/$defs/command"}, "change": {"$ref": "#/$defs/command"},
                             "key": {"type": "object", "maxProperties": 8, "propertyNames": {"pattern": "^((Alt|Ctrl|Shift)[+])?(F[1-9]|F1[0-2]|Enter|Delete|Escape|[A-Z])$"},
@@ -175,7 +176,7 @@
            "when": {"$ref": "common.schema.json#/$defs/expression"},
            "styleWhen": {"$ref": "#/$defs/styleWhen"}}},
         {"type": "object", "required": ["kind", "value"], "additionalProperties": false,
-         "properties": {"kind": {"const": "value"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+         "properties": {"kind": {"$comment": "Shows a value as it is, for a choice its code.", "const": "value"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
            "empty": {"$ref": "common.schema.json#/$defs/message"}, "lines": {"$comment": "Keep line breaks.", "type": "boolean"},
            "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
            "when": {"$ref": "common.schema.json#/$defs/expression"}}},

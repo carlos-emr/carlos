@@ -295,7 +295,7 @@ class InstalledFormsUnitTest {
     @DisplayName("should refuse a package that reads a site setting without approval")
     void shouldRefusePackage_withUnapprovedSetting() {
         var generation = new SampleGeneration(root, 1);
-        generation.add(SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}")
+        generation.add(SamplePackage.of("visit-check").set("behaviour", "/prefill/0", "{'item': 'patientName', 'value': {'fact': 'site.setting.FAKE_ward'}, 'overflow': 'blank'}")
                 .set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward']"), "active", _ -> { });
         generation.use();
         var refused = forms().problem("visit-check").orElseThrow();

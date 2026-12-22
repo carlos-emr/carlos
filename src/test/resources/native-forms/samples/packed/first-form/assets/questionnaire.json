@@ -1,0 +1,62 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {"profile": ["https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0"]},
+  "implicitRules": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
+  "language": "en",
+  "extension": [
+    {
+      "url": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout",
+      "valueAttachment": {
+        "contentType": "application/json",
+        "data": "eyJmb3JtYXQiOjEsImxheW91dCI6eyJzdHlsZXMiOlt7InNlbGVjdCI6Ii53YWxrcyB0ZCwgLndhbGtzIHRoIiwic2V0Ijp7InBhZGRpbmciOiIycHggOHB4In19XSwiY29udHJvbHMiOnsidmlzaXREYXRlIjp7ImxhYmVsIjp7InRleHQiOiJ2aXNpdERhdGUifX0sIndlaWdodCI6eyJsYWJlbCI6eyJ0ZXh0Ijoid2VpZ2h0In0sImNvbnRyb2wiOiJudW1iZXIiLCJzaXplIjo2LCJudW1iZXIiOnsiaW50ZWdlckRpZ2l0cyI6MywiZnJhY3Rpb25EaWdpdHMiOjEsIm1pbiI6MSwibWF4Ijo0MDB9fSwiaGFzUGFpbiI6eyJsYWJlbCI6eyJ0ZXh0IjoiaGFzUGFpbiJ9fSwicGFpbldoZXJlIjp7ImxhYmVsIjp7InRleHQiOiJwYWluV2hlcmUifX0sInJlbWFya3MiOnsibGFiZWwiOnsidGV4dCI6InJlbWFya3MifSwicm93cyI6NCwiY29scyI6NjB9LCJ3YWxrRGF5Ijp7ImxhYmVsIjp7InRleHQiOiJ3YWxrRGF5In19LCJ3YWxrTWludXRlcyI6eyJsYWJlbCI6eyJ0ZXh0Ijoid2Fsa01pbnV0ZXMifSwiY29udHJvbCI6Im51bWJlciIsInNpemUiOjUsIm51bWJlciI6eyJmcmFjdGlvbkRpZ2l0cyI6MCwibWluIjoxLCJtYXgiOjE0NDB9fSwidG90YWxNaW51dGVzIjp7ImxhYmVsIjp7InRleHQiOiJ0b3RhbE1pbnV0ZXMifSwiY29udHJvbCI6InJlYWRvdXQifSwicmV2aWV3ZWRPbiI6eyJsYWJlbCI6eyJ0ZXh0IjoicmV2aWV3ZWRPbiJ9fX0sInBhZ2VzIjpbeyJpZCI6InRvZGF5IiwibGFiZWwiOnsidGV4dCI6InRvZGF5UGFnZSJ9LCJpdGVtcyI6W3sia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJwIiwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoibGFiZWwiLCJmb3IiOiJ2aXNpdERhdGUiLCJpdGVtcyI6W3sia2luZCI6InRleHQiLCJ0ZXh0Ijp7InRleHQiOiJ2aXNpdERhdGUifX1dfSwiICIseyJraW5kIjoiZmllbGQiLCJpdGVtIjoidmlzaXREYXRlIn1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoicCIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiZm9yIjoid2VpZ2h0IiwiaXRlbXMiOlt7ImtpbmQiOiJ0ZXh0IiwidGV4dCI6eyJ0ZXh0Ijoid2VpZ2h0In19XX0sIiAiLHsia2luZCI6ImZpZWxkIiwiaXRlbSI6IndlaWdodCJ9LCIga2ciXX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImZpZWxkc2V0IiwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoibGVnZW5kIiwiaXRlbXMiOlt7ImtpbmQiOiJ0ZXh0IiwidGV4dCI6eyJ0ZXh0IjoiaGFzUGFpbiJ9fV19LHsia2luZCI6ImZpZWxkIiwiaXRlbSI6Imhhc1BhaW4ifV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJwIiwid2hlbiI6eyJpdGVtIjoiaGFzUGFpbiJ9LCJpdGVtcyI6W3sia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJsYWJlbCIsImZvciI6InBhaW5XaGVyZSIsIml0ZW1zIjpbeyJraW5kIjoidGV4dCIsInRleHQiOnsidGV4dCI6InBhaW5XaGVyZSJ9fV19LCIgIix7ImtpbmQiOiJmaWVsZCIsIml0ZW0iOiJwYWluV2hlcmUifV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJwIiwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoibGFiZWwiLCJmb3IiOiJyZW1hcmtzIiwiaXRlbXMiOlt7ImtpbmQiOiJ0ZXh0IiwidGV4dCI6eyJ0ZXh0IjoicmVtYXJrcyJ9fV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJiciJ9LHsia2luZCI6ImZpZWxkIiwiaXRlbSI6InJlbWFya3MifV19XX0seyJpZCI6IndhbGtzIiwibGFiZWwiOnsidGV4dCI6IndhbGtzUGFnZSJ9LCJpdGVtcyI6W3sia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0YWJsZSIsImNsYXNzZXMiOlsid2Fsa3MiXSwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoidGhlYWQiLCJpdGVtcyI6W3sia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0ciIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6InRoIiwiaXRlbXMiOlt7ImtpbmQiOiJ0ZXh0IiwidGV4dCI6eyJ0ZXh0Ijoid2Fsa0RheSJ9fV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0aCIsIml0ZW1zIjpbeyJraW5kIjoidGV4dCIsInRleHQiOnsidGV4dCI6IndhbGtNaW51dGVzIn19XX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6InRkIn1dfV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0Ym9keSIsIml0ZW1zIjpbeyJraW5kIjoicmVwZWF0IiwiZ3JvdXAiOiJ3YWxrcyIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6InRyIiwiaXRlbXMiOlt7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoidGQiLCJpdGVtcyI6W3sia2luZCI6ImZpZWxkIiwiaXRlbSI6IndhbGtEYXkifV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0ZCIsIml0ZW1zIjpbeyJraW5kIjoiZmllbGQiLCJpdGVtIjoid2Fsa01pbnV0ZXMifV19LHsia2luZCI6ImVsZW1lbnQiLCJ0YWciOiJ0ZCIsIml0ZW1zIjpbeyJraW5kIjoiYnV0dG9uIiwiY29tbWFuZCI6eyJuYW1lIjoicm93UmVtb3ZlIiwid2l0aCI6eyJncm91cCI6IndhbGtzIn19fV19XX1dfV19XX0seyJraW5kIjoiZWxlbWVudCIsInRhZyI6InAiLCJpdGVtcyI6W3sia2luZCI6ImJ1dHRvbiIsImNvbW1hbmQiOnsibmFtZSI6InJvd0FkZCIsIndpdGgiOnsiZ3JvdXAiOiJ3YWxrcyJ9fX1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoicCIsIml0ZW1zIjpbeyJraW5kIjoidGV4dCIsInRleHQiOnsidGV4dCI6Im9uZVdhbGsifSwid2hlbiI6eyJlcSI6W3siY291bnRSb3dzIjpbIndhbGtzIl19LDFdfX0seyJraW5kIjoidGV4dCIsInRleHQiOnsidGV4dCI6IndhbGtDb3VudCIsIndpdGgiOnsiY291bnQiOnsiY291bnRSb3dzIjpbIndhbGtzIl19fX0sIndoZW4iOnsibmUiOlt7ImNvdW50Um93cyI6WyJ3YWxrcyJdfSwxXX19LCIgIix7ImtpbmQiOiJ0ZXh0IiwidGV4dCI6eyJ0ZXh0IjoidG90YWxNaW51dGVzIn19LCI6ICIseyJraW5kIjoiZmllbGQiLCJpdGVtIjoidG90YWxNaW51dGVzIn1dfSx7ImtpbmQiOiJlbGVtZW50IiwidGFnIjoicCIsIml0ZW1zIjpbeyJraW5kIjoiZWxlbWVudCIsInRhZyI6ImxhYmVsIiwiZm9yIjoicmV2aWV3ZWRPbiIsIml0ZW1zIjpbeyJraW5kIjoidGV4dCIsInRleHQiOnsidGV4dCI6InJldmlld2VkT24ifX1dfSwiICIseyJraW5kIjoiZmllbGQiLCJpdGVtIjoicmV2aWV3ZWRPbiJ9XX1dfV0sImFjdGlvbnMiOnsiaXRlbXMiOlt7ImtpbmQiOiJidXR0b24iLCJjb21tYW5kIjoic2F2ZSJ9LHsia2luZCI6ImJ1dHRvbiIsImNvbW1hbmQiOiJzYXZlRXhpdCJ9LHsia2luZCI6ImJ1dHRvbiIsImNvbW1hbmQiOiJwcmludERpYXJ5IiwibGFiZWwiOnsidGV4dCI6InByaW50RGlhcnkifX0seyJraW5kIjoiYnV0dG9uIiwiY29tbWFuZCI6ImV4aXQifV19fSwiY29tcGFuaW9ucyI6eyJyZWdpc3RyYXRpb24iOnsicGF0aCI6ImFzc2V0cy9yZWdpc3RyYXRpb24uanNvbiIsInNoYTI1NiI6IjU0ZmYxMzYxZDIwYWE2YzM3Y2ZjYWQxZGRiYzlkOTI3Yjc0NGExMDkxYjVlMmIyN2ZjOWNjYjg5M2Y3NmY0OGYifSwiYmVoYXZpb3VyIjp7InBhdGgiOiJhc3NldHMvYmVoYXZpb3VyLmpzb24iLCJzaGEyNTYiOiJkNTU0MDIxMWI4ODcyNjBjZDJiYzI0ZWNkN2ExOWM3NDllM2E0Y2MyNTJhM2U4MWRhZWNiNTM0NTM4YmY1NWZjIn0sInN0b3JhZ2UiOnsicGF0aCI6ImFzc2V0cy9zdG9yYWdlLmpzb24iLCJzaGEyNTYiOiJlNWJiOTEzMDNjZTU0NDNhZTQzMjMzMzFlMjk0ZTUxMjI1OGE5Zjc1NjE0YjUxMDAzNDVkYmY5M2ExNjA3ODEwIn0sInJlcG9ydHMiOnsicGF0aCI6ImFzc2V0cy9yZXBvcnRzLmpzb24iLCJzaGEyNTYiOiI2ZjBhNGJlN2U4YjJmMGJmYjg2ODBhZTdlZWNkOGI0OGVlYzFjMzc5Njk4MjYyNTUyZGQyNzY4YjU5ZDZiYTA1In0sImxvY2FsZXMiOnsiZW4iOnsicGF0aCI6ImFzc2V0cy9sb2NhbGUvZW4uanNvbiIsInNoYTI1NiI6ImFjNzVhYTBmYmI3ZDk0YTVjMjQzYWU1OWMwMGVlYWMwNmQ5YmUzZWFlMmEyNTFlZjNlODRjZDkyOTA0NWQ3OWUifSwiZnIiOnsicGF0aCI6ImFzc2V0cy9sb2NhbGUvZnIuanNvbiIsInNoYTI1NiI6IjE2MzY5NmFiYTk2YjY2NTFmY2M5MjkzNjk4NjJjMDk2OGU0MjcxYzlmMWExNWNkNWI5ZGIxZThhMzJkMzY4M2YifX19fQ=="
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+      "valueCoding": {"system": "http://hl7.org/fhir/version-algorithm", "code": "semver"}
+    }
+  ],
+  "modifierExtension": [
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
+      "valueCanonical": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout"
+    }
+  ],
+  "url": "https://carlos-emr.github.io/native-forms/Questionnaire/first-form",
+  "version": "1.0.0",
+  "title": "FAKE walking diary",
+  "status": "draft",
+  "experimental": true,
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "item": [
+    {
+      "linkId": "page-1",
+      "text": "Today",
+      "type": "group",
+      "item": [
+        {"linkId": "visitDate", "type": "date"},
+        {"linkId": "weight", "type": "decimal"},
+        {"linkId": "hasPain", "type": "boolean"},
+        {"linkId": "painWhere", "type": "string", "maxLength": 80},
+        {"linkId": "remarks", "type": "text", "maxLength": 2000}
+      ]
+    },
+    {
+      "linkId": "page-2",
+      "text": "Walks",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "walks",
+          "type": "group",
+          "text": "Walks",
+          "extension": [{"url": "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs", "valueInteger": 60}],
+          "repeats": true,
+          "item": [{"linkId": "walkDay", "type": "date"}, {"linkId": "walkMinutes", "type": "decimal"}]
+        },
+        {"linkId": "totalMinutes", "type": "decimal"},
+        {"linkId": "reviewedOn", "type": "date", "required": true}
+      ]
+    }
+  ]
+}

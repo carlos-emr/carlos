@@ -79,6 +79,11 @@ public final class DeclaredOperations {
             }
 
             @Override
+            public boolean isNumber(String name) {
+                return ChartFacts.declaredNumber(name);
+            }
+
+            @Override
             public Map<String, Object> read(OperationContext context, Set<String> names) {
                 throw new UnsupportedOperationException("Facts exist only in the application");
             }

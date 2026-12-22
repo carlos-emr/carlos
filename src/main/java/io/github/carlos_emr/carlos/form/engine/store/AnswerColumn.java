@@ -47,13 +47,16 @@ import java.util.stream.Collectors;
  * @param child the column belongs to a row that exists only for this answer
  * @param characters limit of the package for a child value, 0 when only the column limits it
  * @param bytes the same in bytes of the column's character set
+ * @param dayOnly the column has a time that the save writes, and the question shows only its day
  */
-record AnswerColumn(Question question, Storage.Field field, Codec codec, Column column, boolean child, int characters, int bytes) {
+record AnswerColumn(Question question, Storage.Field field, Codec codec, Column column, boolean child, int characters, int bytes, boolean dayOnly) {
     private static final Pattern CLOCK = Pattern.compile("[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?");
     private static final Pattern MOMENT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?");
     private static final Pattern INTEGER = Pattern.compile("-?[0-9]+");
     private static final Pattern FRACTION = Pattern.compile("(:[0-9]{2})\\.0+$");
+    private static final Pattern ONE_DIGIT = Pattern.compile("(?<![0-9])[0-9](?![0-9])");
     private static final String MIDNIGHT = " 00:00:00";
+    private static final int DAY = "yyyy-MM-dd".length();
 
     /** What a column or a child row becomes. An absent child row is no row; an absent column takes the default of the database. */
     record Cell(boolean present, String text) {
@@ -69,17 +72,23 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     static final class Unfit extends Exception {
         private static final long serialVersionUID = 1L;
         final StoreRefusal.Reason reason;
+        final transient StoreRefusal.Size size;
 
         Unfit(StoreRefusal.Reason reason) {
+            this(reason, null);
+        }
+
+        Unfit(StoreRefusal.Reason reason, StoreRefusal.Size size) {
             super(reason.name(), null, false, false);
             this.reason = reason;
+            this.size = size;
         }
     }
 
     /** Chooses the conversion that was left out and checks that question, conversion, rules and column belong together. */
     static AnswerColumn bind(Question question, Storage.Field field, Column column, boolean child, int characters, int bytes) throws StorageMismatch {
         Codec codec = field.codec() != null ? field.codec() : usual(question.type(), column.kind());
-        var bound = new AnswerColumn(question, field, codec, column, child, characters, bytes);
+        var bound = new AnswerColumn(question, field, codec, column, child, characters, bytes, false);
         boolean typeFits = switch (question.type()) {
             case BOOLEAN -> codec == Codec.FLAG || codec == Codec.FLAG_TEXT;
             case DATE -> codec == Codec.DATE || codec == Codec.TIMESTAMP || codec == Codec.DATE_TEXT;
@@ -105,6 +114,11 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             if (!cell.present() && unset && !child && !column.nullable() && !column.defaulted()) throw bound.mismatch("has no default for an unanswered");
         }
         return bound;
+    }
+
+    /** The same column for a date that the save writes with its time. An untouched answer is copied with it. */
+    AnswerColumn withDayOnly() {
+        return new AnswerColumn(question, field, codec, column, child, characters, bytes, true);
     }
 
     private static Codec usual(Question.Type type, Kind kind) {
@@ -141,8 +155,8 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             case FLAG -> stored.equals("1") ? "true" : stored.equals("0") ? "false" : null;
             case FLAG_TEXT -> same(stored, field.yes()) || field.readAsYes().stream().anyMatch(word -> same(stored, word)) ? "true" : same(stored, field.no()) ? "false" : null;
             case CODE -> question.options().stream().map(Question.Option::code).filter(code -> same(stored, code)).findFirst().orElse(stored);
-            case TIMESTAMP -> question.type() == Question.Type.DATE && stored.endsWith(MIDNIGHT)
-                    ? stored.substring(0, stored.length() - MIDNIGHT.length()) : withoutFraction(stored);
+            case TIMESTAMP -> question.type() == Question.Type.DATE && (dayOnly || stored.endsWith(MIDNIGHT))
+                    ? stored.substring(0, Math.min(stored.length(), DAY)) : withoutFraction(stored);
             case DATE_TEXT -> question.type() == Question.Type.DATE ? iso(stored) : stored;
             case TIME -> withoutFraction(stored);
             case TEXT, INTEGER, DECIMAL, DATE, OPAQUE -> stored;
@@ -155,7 +169,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         var fault = AnswerText.fault(question, answer);
         if (fault.isPresent()) throw new Unfit(fault.get());
         if (codec == Codec.OPAQUE) throw new Unfit(StoreRefusal.Reason.NOT_AVAILABLE);
-        if (answer.state() == State.BLANK && column.kind() == Kind.TEXT && field.cleared() == null && !child) return Cell.of("");
+        if (answer.state() == State.BLANK && column.kind() == Kind.TEXT && field.cleared() == null && !child && question.type() != Question.Type.BOOLEAN) return Cell.of("");
         // A mark that is taken away and has no word of its own is stored like a cleared answer: as an empty value, as NULL, or by removing its row.
         boolean isTakenAway = codec == Codec.FLAG_TEXT && field.no() == null && answer.equals(Answer.NO);
         if (answer.state() != State.VALUE || isTakenAway) return empty(field.cleared(), false);
@@ -175,6 +189,16 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         if (codec == Codec.INTEGER && value != null && (value.equals("true") || value.equals("false"))) text = value.equals("true") ? "1" : "0";
         if (codec == Codec.TIMESTAMP && value != null && AnswerText.isDate(value)) text = value + MIDNIGHT;
         return write(Answer.of(text == null ? null : supported(text)));
+    }
+
+    /** Whether the column holds this text without leaving out or replacing a character. */
+    boolean holdsWhole(String text) {
+        try {
+            write(Answer.of(text));
+            return true;
+        } catch (Unfit unfit) {
+            return false;
+        }
     }
 
     /** What an unanswered question becomes in a new record. */
@@ -283,7 +307,8 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             }
             default -> stored.getBytes(StandardCharsets.UTF_8).length;
         };
-        if (!isWithin(stored.codePointCount(0, stored.length()), size)) throw new Unfit(StoreRefusal.Reason.TOO_LONG);
+        var tooLong = tooLong(stored.codePointCount(0, stored.length()), size);
+        if (tooLong != null) throw new Unfit(StoreRefusal.Reason.TOO_LONG, tooLong);
     }
 
     /** Whether every text of so many characters fits, whatever characters it has. */
@@ -293,7 +318,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             case "utf8", "utf8mb3" -> 3;
             default -> 4;
         };
-        return column.kind() != Kind.TEXT || isWithin(length, (long) length * widest);
+        return column.kind() != Kind.TEXT || tooLong(length, (long) length * widest) == null;
     }
 
     /** The text with a question mark for every character that this column cannot hold. */
@@ -318,9 +343,17 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return text.getBytes(charset).length;
     }
 
-    private boolean isWithin(long textCharacters, long textBytes) {
-        return (column.characters() == 0 || textCharacters <= column.characters()) && (column.bytes() == 0 || textBytes <= column.bytes())
-                && (characters == 0 || textCharacters <= characters) && (bytes == 0 || textBytes <= bytes);
+    /** The limit that the text exceeds, in characters when it has more than the column and the package allow. Null when it fits. */
+    private StoreRefusal.Size tooLong(long textCharacters, long textBytes) {
+        long mostCharacters = least(column.characters(), characters);
+        long mostBytes = least(column.bytes(), bytes);
+        if (textCharacters > mostCharacters) return new StoreRefusal.Size(textCharacters, mostCharacters, false);
+        return textBytes > mostBytes ? new StoreRefusal.Size(textBytes, mostBytes, true) : null;
+    }
+
+    /** A limit of 0 is none. */
+    private static long least(long one, long two) {
+        return Math.min(one == 0 ? Long.MAX_VALUE : one, two == 0 ? Long.MAX_VALUE : two);
     }
 
     private boolean keeps(Answer written, Answer read) {
@@ -379,17 +412,17 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
                 if (!text && column.kind() != Kind.INTEGER && column.kind() != Kind.DECIMAL && column.kind() != Kind.FLOAT) throw mismatch("cannot be zero for");
                 yield Cell.of("0");
             }
-            default -> throw mismatch("needs a rule for an unanswered");
+            default -> throw mismatch("cannot be NULL, so the package has to state unset and cleared for");
         };
     }
 
     private String usualRule(boolean unset, boolean text) {
         if (child) return unset ? "absent" : "remove";
-        if (text && codec == Codec.FLAG_TEXT) return "zero";
-        if (text && !(unset && column.nullable())) return "blank";
+        boolean isYesNo = question.type() == Question.Type.BOOLEAN;
+        if (text && !isYesNo && !(unset && column.nullable())) return "blank";
         if (column.nullable()) return "null";
-        // A number that must exist cannot say "not answered". The package has to choose.
-        return codec == Codec.FLAG ? "zero" : "undeclared";
+        // A number or a mark that must exist cannot say "not answered", and a No that nobody has chosen would be a wrong answer. The package has to choose.
+        return "undeclared";
     }
 
     private boolean same(String stored, String expected) {
@@ -401,10 +434,16 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return DateTimeFormatter.ofPattern(format.replace('y', 'u'), Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     }
 
+    /** The stored text of a date that was read although its day or month has one digit, null for any other. */
+    String oneDigitText(String stored) {
+        return stored != null && field.oneDigit() && ONE_DIGIT.matcher(stored).find() && iso(stored) != null ? stored : null;
+    }
+
     private String iso(String stored) {
+        String full = field.oneDigit() ? ONE_DIGIT.matcher(stored).replaceAll("0$0") : stored;
         try {
-            LocalDate date = LocalDate.parse(stored, pattern());
-            return date.format(pattern()).equals(stored) ? date.toString() : null;
+            LocalDate date = LocalDate.parse(full, pattern());
+            return date.format(pattern()).equals(full) ? date.toString() : null;
         } catch (DateTimeException other) {
             return null;
         }

@@ -446,8 +446,8 @@ function moved(date, amount, move) {
 const TABLE = new Map();
 /**
  * Adds one operator. Signature: T is any one plain type, O one that has an order (text, decimal, date), [] a list,
- * + one or more values and lists of that type in any mix, ? an optional parameter; digits, size, character, order, unit
- * and pattern are literals. An operator without a body is implemented in the compiler below.
+ * + one or more values and lists of that type in any mix, ? an optional parameter; digits, size, character, order, unit,
+ * pattern and language are literals. An operator without a body is implemented in the compiler below.
  * open: the body wants to see missing arguments, otherwise one of them makes the result missing.
  */
 function define(name, signature, body, open = false) {
@@ -525,6 +525,8 @@ define('trim', 'text -> text', text => text.trim());
 define('upper', 'text -> text', text => text.toUpperCase());
 define('lower', 'text -> text', text => text.toLowerCase());
 define('slice', 'text, decimal, decimal? -> text', slice);
+// The compiler of the server tells the two apart: a slice shortens, a part is meant.
+define('part', 'text, decimal, decimal? -> text', slice);
 define('padLeft', 'text, size, character -> text', (text, size, character) => character.repeat(Math.max(0, size - Array.from(text).length)) + text);
 define('length', 'text -> decimal', text => whole(Array.from(text).length));
 define('replace', 'text, text, text -> text', replaced);
@@ -536,7 +538,7 @@ define('leadingNumber', 'text -> decimal', text => {
 });
 
 define('fixed', 'decimal, digits -> text', (value, digits) => new Decimal(halfUp(value, digits), digits).toString());
-define('format', 'date, pattern -> text', (date, pattern, frame) => formatDate(date, pattern, frame.context.locale));
+define('format', 'date, pattern, language? -> text', (date, pattern, language, frame) => formatDate(date, pattern, language ?? frame.context.locale));
 define('date', 'decimal, decimal, decimal -> date', (...parts) => {
     const [year, month, day] = parts.slice(0, 3).map(index);
     return Day.of(year, month, day);
@@ -592,7 +594,8 @@ const literals = {
     order: (value, pointer) => check(ORDERS.includes(value), value, pointer, 'One of ' + ORDERS.join(', ') + ' is expected'),
     unit: (value, pointer) => check(UNITS.includes(value), value, pointer, 'One of ' + UNITS.join(', ') + ' is expected'),
     pattern: (value, pointer) => check(typeof value === 'string' && PATTERN.test(value), value, pointer,
-        'A date pattern of yyyy yy MM M MMM MMMM dd d and separators is expected')
+        'A date pattern of yyyy yy MM M MMM MMMM dd d and separators is expected'),
+    language: (value, pointer) => check(Object.hasOwn(MONTHS, value), value, pointer, 'One of ' + Object.keys(MONTHS).join(', ') + ' is expected')
 };
 function check(valid, value, pointer, message) {
     if (!valid) throw new ExpressionError(pointer, message);
@@ -733,8 +736,9 @@ class Compilation {
         check(typeof name === 'string', null, at, 'A name is expected');
         const type = typeOf(name) ?? undefined;
         check(type !== undefined || (!site.scope && kind !== 'record'), null, at, 'Unknown ' + kind + ' "' + name + (field ? '.' + field : '') + '"');
-        const overGroup = kind === 'item' && site.overGroup && (!site.scope || site.scope.column(name));
-        this.refer(overGroup ? 'column' : kind, name, field);
+        const ofEveryRow = site.overGroup && (site.scope ? site.scope.column(name) : kind === 'item');
+        check(!ofEveryRow || kind !== 'stored', null, at, 'An answer of a row cannot be read as it was stored while the rows of its group are gone through');
+        this.refer(ofEveryRow && kind === 'item' ? 'column' : kind, name, field);
         return {type, run: frame => read(frame, source(frame.context, name))};
     }
 

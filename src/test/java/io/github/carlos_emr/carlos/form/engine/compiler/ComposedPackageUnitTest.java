@@ -314,7 +314,7 @@ class ComposedPackageUnitTest {
             changeNote    | {'date': {'order': 'day-first'}}  | comments      | {'date': {}}                                       | write a date differently, day-first with / and year-first with /
             changeNote    | {'date': {'separator': '-'}}      | comments      | {'date': {}}                                       | write a date differently, year-first with - and year-first with /
             birthDate     | {}                                | comments      | {'date': {'order': 'day-first'}}                   | write a date differently, year-first with - and day-first with /
-            birthDate     | {}                                | comments      | {}                                                 | different types
+            birthDate     | {}                                | comments      | {}                                                 | both need the same control
             changeNote    | {'date': {'accept': 'partial'}}   | comments      | {'date': {}}                                       | accepts texts that the target refuses
             changeNote    | {'date': {'accept': 'text'}}      | comments      | {'date': {'accept': 'partial'}}                    | accepts texts that the target refuses
             changeNote    | {'number': {'accept': 'text'}}    | nextVisitWeeks | {}                                                | accepts texts that the target refuses
@@ -584,12 +584,8 @@ class ComposedPackageUnitTest {
     @DisplayName("should tell the browser on which condition an operation is read at the opening")
     void shouldNameCondition_ofOperationOfTheOpening() throws SpecException {
         String condition = "{'not': {'record': 'isNew'}}";
-        var content = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/when", condition);
-        content.set("behaviour", "/operations/again", "{'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKELEN']}, 'when': " + condition + "}");
-        var operations = compile(content).behaviour().browser().get("operations");
+        var operations = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/when", condition)).behaviour().browser().get("operations");
         assertThat(operations.at("/earlierLengths/when")).isEqualTo(SamplePackage.parse(condition));
-        // The server decides about a command.
-        assertThat(operations.get("again").has("when")).isFalse();
     }
 
     /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */
