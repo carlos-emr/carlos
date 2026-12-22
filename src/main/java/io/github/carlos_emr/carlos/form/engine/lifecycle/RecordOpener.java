@@ -395,7 +395,7 @@ public class RecordOpener {
             plan.pages().forEach(page -> open.add(page.id()));
             for (Question question : plan.questions().values()) {
                 if (ignored.contains(question.linkId())) continue;
-                boolean answered = question.group() == null ? AnswerValues.isRecorded(base.stored().values().get(question.linkId()))
+                boolean answered = question.group() == null ? AnswerValues.isAnswer(base.stored().values().get(question.linkId()))
                         : !base.stored().rows().getOrDefault(question.group(), List.of()).isEmpty();
                 if (answered) open.remove(question.page());
             }
@@ -511,7 +511,11 @@ public class RecordOpener {
                 Question question = plan.questions().get(item);
                 Object value = expression.evaluate(context);
                 // The clinician cannot shorten what he cannot edit, so a long text must not make the form impossible to save.
-                Answer answer = value == null ? Answer.NULL : fitting(question, AnswerValues.answer(question, value), question.readOnly() ? "cut" : null);
+                // A part of a health number is the number of somebody else, so the box is empty then, also when an earlier number was in it.
+                boolean isNumber = Behaviour.readsNumber(expression, plan.behaviour().derived());
+                Answer answer = value == null ? Answer.NULL
+                        : fitting(question, AnswerValues.answer(question, value), !question.readOnly() ? null : isNumber ? "blank" : "cut");
+                if (answer == null && isNumber && leftOut.contains(item)) answer = Answer.NULL;
                 if (answer != null && !AnswerValues.sameValue(question, state.get(item), answer)) state.set(item, answer);
             });
         }

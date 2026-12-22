@@ -381,6 +381,23 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "2").initial()).isEmpty();
     }
 
+    /** A part of a health number is the number of somebody else, and so is the one that the patient had before. */
+    @Test
+    void shouldLeaveANumberOut_whenTheBoxCannotHoldAllOfIt() throws FormRefusal {
+        FormPlan plan = site.install(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", LIVE_NAME.replace("patient.name", "patient.hin"))
+                .replace("\"FAKE name\", ", "\"FAKE name\", \"maxLength\": 10, "));
+        site.existing(plan, values("name", "9000000001"), Map.of());
+        site.facts.put("patient.hin", "900000000123");
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.initial()).containsEntry("name", Answer.NULL);
+        assertThat(texts(opened)).containsExactly("The chart has more text than this form can save, so it was not filled in: FAKE name.");
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values().getOrDefault("name", Answer.NULL).isRecorded()).isFalse();
+        site.facts.put("patient.hin", "9000000002");
+        assertThat(site.open(FORM, "2").initial()).containsEntry("name", Answer.of("9000000002"));
+    }
+
     /** A letter outside of the basic plane takes two units of a Java text and one place of a utf8mb4 column. */
     @Test
     void shouldNotCutInsideALetter_ofAnAnswerThatNobodyCanEdit() throws FormRefusal {

@@ -85,7 +85,7 @@ A denied or failed operation is not an empty chart. A calculation, a prefill, a 
 | Rule that a question has to be answered | The same with the id `required:<linkId>` |
 | Dependency that shows, enables or clears | The question stays open and keeps its answer |
 | Command, effect | It does not run; an effect asks with `effect:<id>` |
-| Report | A saved record prints with its stored answers and names what could not be read. Unsaved answers are not printed when a check or a result is open |
+| Report | A saved record prints with its stored answers and names what could not be read. Unsaved answers print with a mark that they are not saved, and are not printed when a check or a result is open. A new form in which nothing was entered prints without the mark; a suggestion on it keeps its own remark |
 
 A calculation has more rules:
 
