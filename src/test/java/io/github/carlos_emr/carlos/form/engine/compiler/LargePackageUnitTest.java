@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.lang.management.ManagementFactory;
 import java.time.Duration;
 import java.util.function.IntFunction;
 import org.junit.jupiter.api.DisplayName;
@@ -114,15 +115,17 @@ class LargePackageUnitTest {
         assertThat(plan.questions()).hasSize(1500);
         assertThat(plan.layoutExpressions()).hasSize(1499);
         assertThat(plan.behaviour().order()).hasSize(30);
+        // Processor time of this thread: the time of the clock would also measure what else the build machine is doing.
+        var clock = ManagementFactory.getThreadMXBean();
         long best = Long.MAX_VALUE;
         for (int i = 0; i < 5; i++) {
-            long start = System.nanoTime();
+            long start = clock.getCurrentThreadCpuTime();
             compiler.compile(directory);
-            best = Math.min(best, System.nanoTime() - start);
+            best = Math.min(best, clock.getCurrentThreadCpuTime() - start);
         }
         System.getLogger("test").log(System.Logger.Level.INFO, "1500 questions compile in {0} ms", best / 1_000_000);
-        // The bound leaves room for a busy build machine; the usual time is a small part of it.
-        assertThat(Duration.ofNanos(best)).isLessThan(Duration.ofSeconds(1));
+        // The usual time is a small part of this bound.
+        assertThat(Duration.ofNanos(best)).isPositive().isLessThan(Duration.ofSeconds(1));
     }
 
     private SpecException refusal(SamplePackage content) {
