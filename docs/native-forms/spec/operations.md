@@ -303,6 +303,17 @@ The clinic's own rule for the type decides what is accepted. The chart keeps the
 
 An entry has at most one kind of limit. Without one it accepts every text of up to 255 characters.
 
+The types are those of the clinic (Administration, Measurements). A new installation has, among others, `WT` with the instruction `in kg` (0 to 300), `HT` with `in cm` (0 to 300) and `BP` with `sitting position` (a text such as `120/80`). The rule of the clinic holds for the reading, so keep the limits of the question within it, or read them with `measurement.type@1`.
+
+To file a value only when somebody entered it here, offer the reading of the chart as a suggestion and name the question in `edited` of the effect. A suggestion that is confirmed unchanged is stored in the form and not filed again:
+
+```json
+{"operations": {"lastWeight": {"operation": "measurement.latest@1", "input": {"types": ["WT"], "instructions": ["in kg"]}}},
+ "prefill": [{"item": "weight", "value": {"number": {"result": "lastWeight", "field": "value"}}, "record": "offered"}],
+ "effects": [{"id": "weightToChart", "operation": "measurement.append@1", "on": ["saveExit"], "edited": ["weight"], "when": {"answered": {"item": "weight"}},
+  "input": {"type": "WT", "instruction": "in kg", "value": {"text": {"item": "weight"}}, "date": {"item": "visitDate"}}}]}
+```
+
 ### `prevention.append@1` (write, `_prevention` w)
 
 In: `=type: text`, `status: text`, `provider: text`, `date?: date`, `dateText?: text`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.

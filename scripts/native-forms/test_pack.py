@@ -59,8 +59,18 @@ class PackageTool(unittest.TestCase):
         self.assertEqual(1, self.run_tool('check', directory))
         self.assertIn(message, self.errors.getvalue())
 
+    def test_the_first_example_of_the_specification_makes_a_package(self):
+        page = (Path(__file__).resolve().parents[2] / 'docs/native-forms/spec/README.md').read_text(encoding='utf-8')
+        examples = [json.loads(example) for example in re.findall(r'```json\n(.*?)```', page, re.S)]
+        form = self.root / 'form'
+        form.mkdir()
+        (form / 'form.json').write_text(json.dumps(examples[0]), encoding='utf-8')
+        (form / 'LICENSE.md').write_text('FAKE\n', encoding='utf-8')
+        self.assertEqual(0, self.run_tool('pack', form, self.root / 'package'))
+        self.assertEqual(0, self.run_tool('check', self.root / 'package'))
+
     def test_the_stored_packages_are_what_the_tool_makes(self):
-        self.assertEqual(['episode-note', 'partly-stored', 'shape-map', 'visit-check'], NAMES)
+        self.assertEqual(['episode-note', 'first-form', 'partly-stored', 'shape-map', 'visit-check'], NAMES)
         for name in NAMES:
             self.assertEqual(0, self.run_tool('pack', AUTHORING / name, self.root / name))
             self.assertEqual(tree(PACKED / name), tree(self.root / name))
