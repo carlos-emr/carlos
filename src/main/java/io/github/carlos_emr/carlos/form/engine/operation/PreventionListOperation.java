@@ -95,7 +95,7 @@ class PreventionListOperation extends ClinicalOperation {
         var row = new Row().text("id", one.getId().toString()).text("type", found.type()).text("name", item == null ? null : item.get("desc"))
                 .text("category", PreventionCatalogue.category(item)).put("date", found.date().day()).text("dateText", found.date().text())
                 .text("status", status(one)).text("providerNumber", provider)
-                .text("provider", OTHER_PROVIDER.equals(provider) ? found.extensions().get("providerName") : names.get(provider))
+                .text("provider", OTHER_PROVIDER.equals(provider) ? found.extensions().get("providerName") : provider == null ? null : names.get(provider))
                 .date("nextDate", one.getNextDate()).put("never", one.isNever());
         found.extensions().forEach((key, value) -> row.text("extension." + key, value));
         return row.map();

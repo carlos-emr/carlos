@@ -33,6 +33,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import org.mockito.stubbing.Answer;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -81,6 +83,14 @@ final class OperationFixture {
             TransactionSynchronizationManager.clearSynchronization();
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }
+    }
+
+    /** What a DAO does with a new row: gives it an identifier. */
+    static Answer<Void> stores(int id) {
+        return call -> {
+            ReflectionTestUtils.setField((Object) call.getArgument(0), "id", id);
+            return null;
+        };
     }
 
     static Provider provider(String number, String last, String first, String ohip) {
