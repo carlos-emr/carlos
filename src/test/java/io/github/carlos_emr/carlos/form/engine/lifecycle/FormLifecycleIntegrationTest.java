@@ -753,7 +753,8 @@ class FormLifecycleIntegrationTest {
         if (how.equals("refused") || how.equals("denied")) {
             // Not DENIED: the user may save the form, and the page leads to the answer that the entry is made of.
             assertThat(refusal.code()).isEqualTo(Code.CHECK);
-            assertThat(refusal.issues()).extracting(Issue::item, Issue::check, Issue::confirmable).containsExactly(tuple("edgeTop", "effect:recordLength", false));
+            assertThat(refusal.issues()).extracting(Issue::item, Issue::check, Issue::confirmable)
+                    .containsExactly(tuple("edgeTop", "effect:recordLength", false), tuple("measuredOn", "effect:recordLength", false));
             assertThat(refusal.getMessage()).contains(how.equals("refused") ? "FAKE The chart refuses this entry." : "You are not allowed to make an entry in the chart");
         } else assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
         assertThat(everything()).isEqualTo(before);
