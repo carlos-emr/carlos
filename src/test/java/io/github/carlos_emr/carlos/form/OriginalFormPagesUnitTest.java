@@ -25,8 +25,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Properties;
 import java.util.TreeMap;
 import java.util.regex.MatchResult;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.junit.jupiter.api.Tag;
@@ -51,11 +54,22 @@ class OriginalFormPagesUnitTest {
     /** What stands inside of a tag: code of the page, a tag that writes a value, and both can hold a ">". */
     private static final String INSIDE = "(?:" + CODE + "|<(?![%/])(?:" + CODE + "|[^<>])*+>|[^<>])*+";
     private static final Pattern CONTROL = Pattern.compile("<(input|textarea)\\b(" + INSIDE + ")>((?:" + CODE + "|<carlos:" + INSIDE + ">|[^<])*+)");
+    /** A cell of a table that has no other one inside. */
+    private static final Pattern CELL = Pattern.compile("<td\\b[^>]*>((?:(?!</?td\\b).)*+)</td>", Pattern.DOTALL);
+    private static final Pattern MESSAGE = Pattern.compile("<fmt:message key=\"([\\w.]+)\"/>");
     private static final Pattern NAME = Pattern.compile("\\bname\\s*=\\s*\"([\\w.]+)\"");
     private static final Pattern ANSWER = Pattern.compile("props\\.getProperty\\(\\s*\"([\\w.]+)\"|FormPropertyEncoder\\.prop\\w+\\(\\s*props,\\s*\"([\\w.]+)\"");
 
     private static String page(String name) throws IOException {
         return COMMENT.matcher(Files.readString(PAGES.resolve(name + ".jsp"), StandardCharsets.UTF_8)).replaceAll("");
+    }
+
+    private static Properties words(String language) throws IOException {
+        var words = new Properties();
+        try (var bundle = Files.newBufferedReader(Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
+            words.load(bundle);
+        }
+        return words;
     }
 
     private static TreeMap<String, String> pages() throws IOException {
@@ -111,15 +125,26 @@ class OriginalFormPagesUnitTest {
         }
     }
 
+    /** What stands in a cell of a table, in the words of one language. */
+    private static String text(String cell, Properties words) {
+        String said = MESSAGE.matcher(cell).replaceAll(key -> Matcher.quoteReplacement(Objects.requireNonNull(words.getProperty(key.group(1)), key.group(1))));
+        return said.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").strip();
+    }
+
+    /** Some headings have the unit in the page and some in their text, so the text that a clinician reads is what counts. */
     @ParameterizedTest
-    @CsvSource({"formrourke1", "formrourke2", "formrourke3"})
-    void shouldNameTheUnit_ofEveryMeasurementOfTheRourke(String name) throws IOException {
-        String page = page(name);
-        for (var unit : List.of(List.of("height", "cm"), List.of("weight", "kg"), List.of("headCircumference", "cm"))) {
-            String heading = "<fmt:message key=\"form.rourke." + unit.getFirst() + "Short\"/>";
-            int headings = page.split(Pattern.quote(heading), -1).length - 1;
-            assertThat(headings).as(unit.getFirst()).isPositive();
-            assertThat(page.split(Pattern.quote(heading + " <small>(" + unit.getLast() + ")</small>"), -1)).as(unit.getFirst()).hasSize(headings + 1);
+    @CsvSource({"formrourke1, 12", "formrourke2, 12", "formrourke3, 7"})
+    void shouldNameTheUnit_ofEveryMeasurementOfTheRourke(String name, int expected) throws IOException {
+        Properties english = words("en");
+        var headings = CELL.matcher(page(name).replaceAll("(?s)<%.*?%>", "")).results().map(cell -> cell.group(1))
+                .filter(cell -> text(cell, english).matches("(?:Ht\\.|Wt\\.|Hd\\. Circ).*")).toList();
+        assertThat(headings).as("headings of measurements").hasSize(expected);
+        for (String measurement : List.of("Ht.", "Wt.", "Hd. Circ")) assertThat(headings).anyMatch(heading -> text(heading, english).startsWith(measurement));
+        for (String language : List.of("en", "es", "fr", "pl", "pt_BR")) {
+            Properties words = words(language);
+            for (String heading : headings) {
+                assertThat(text(heading, words)).as(language).contains(text(heading, english).startsWith("Wt.") ? "(kg)" : "(cm)");
+            }
         }
     }
 
