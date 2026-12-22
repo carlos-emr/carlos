@@ -65,10 +65,12 @@ cannot hold a notice of their own.
 
 Pages, screenshots and result tables added to `docs/` since February 2026 are
 under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
-[`docs/REUSE.toml`](docs/REUSE.toml) lists them. Code samples keep the licence
-of the code they come from. Older documents keep their original terms, and
-material from other organizations, such as the Ministry of Health manuals in
-`docs/billing/`, stays under its owner's terms.
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them. The clean-room evidence in
+`docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
+same file. Code samples keep the licence of the code they come from. Older
+documents keep their original terms, and material from other organizations, such
+as the Ministry of Health manuals in `docs/billing/`, stays under its owner's
+terms.
 
 ## Trademark Notice
 
