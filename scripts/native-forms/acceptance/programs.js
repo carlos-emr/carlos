@@ -84,6 +84,7 @@ class StockCarlos extends Oscar {
 function originalNames(storage) {
     return Object.fromEntries(Object.entries(storage.fields).map(([item, field]) => [item, field.column || field.key.join('.')]));
 }
+const DATE_FORMATS = {'year-first': '%Y/%m/%d', 'month-first': '%m/%d/%Y', 'day-first': '%d/%m/%Y'};
 const isYesNo = control => control.type === 'radio' && control.options.every(o => o.value === 'true' || o.value === 'false');
 
 /** Shows a form of the engine under the names and answer kinds of the original page, so that one plan of inputs serves both. */
@@ -92,15 +93,22 @@ class NativeView extends View {
 
     rename(key) { const [, item, number = ''] = /^(.*?)(#\d+)?$/.exec(key); return (this.names[item] || item) + number; }
 
-    /** The controls as the original would have them, and the way back to the engine's own. */
+    /** The controls as the original would have them, and the way back to the engine's own. The page data say how a date is written. */
     async controls() {
         await this.agent('setOnePage', Boolean(this.opened && this.opened.page));
+        const orders = await this.page.evaluate(() => Object.fromEntries(Object.entries(JSON.parse(document.getElementById('native-form-data').textContent).questions)
+            .filter(([, q]) => q.type === 'date' || q.control && q.control.date).map(([id, q]) => [id, q.control && q.control.date && q.control.date.order || 'year-first'])));
         this.own = new Map();
-        return (await super.controls()).map(control => {
+        return this.dated((await this.agent('controls')).map(control => {
             const key = this.rename(control.key), {options, ...rest} = control;
             this.own.set(key, control);
-            return isYesNo(control) ? {...rest, key, name: this.rename(control.name), type: 'checkbox', value: 'true'} : {...control, key, name: this.rename(control.name)};
-        });
+            if (isYesNo(control)) return {...rest, key, name: this.rename(control.name), type: 'checkbox', value: 'true'};
+            return {...control, key, name: this.rename(control.name), ...control.name in orders && {dateFormat: DATE_FORMATS[orders[control.name]]}};
+        }));
+    }
+    async look(measured) {
+        const look = await super.look(measured), named = list => list.map(entry => ({...entry, name: this.rename(entry.name)}));
+        return {...look, questions: [...new Set(look.questions.map(name => this.rename(name)))], ...measured && {controls: named(look.controls)}};
     }
     async state() {
         if (!this.own) await this.controls();
@@ -126,7 +134,7 @@ class NativeView extends View {
  * and saves by JSON request. The configuration names the folder with the installed packages.
  */
 class NativeEngine extends StockCarlos {
-    constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; }
+    constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; this.sheet = '.nf-sheet'; }
 
     names(workflow) { return originalNames(JSON.parse(fs.readFileSync(path.join(this.config.packages, workflow.package, 'assets/storage.json'), 'utf8'))); }
     view(tab, workflow, patient) { return new NativeView(this, tab, workflow, patient); }

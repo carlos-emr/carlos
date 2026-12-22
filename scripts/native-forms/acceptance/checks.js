@@ -132,7 +132,9 @@ function checkPrograms(a, b) {
             if (ignore(name)) continue;
             const x = left?.[name], y = right?.[name];
             if (x === undefined || y === undefined) findings.push({check, control: name, kind: x === undefined ? 'only-second' : 'only-first', expected: x ?? null, actual: y ?? null});
-            else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) findings.push({check, control: name, kind: 'different', expected: x, actual: y});
+            else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) {
+                findings.push({check, control: name, kind: isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : 'different', expected: x, actual: y});
+            }
         }
     };
     compare('shown-at-save', a.shown, b.shown);

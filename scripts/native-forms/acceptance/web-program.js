@@ -51,10 +51,11 @@ class View {
         page.on('popup', popup => this.popups.push(popup));
     }
     agent(method, ...args) { return this.page.evaluate(([name, values]) => window.nfAgent[name](...values), [method, args]); }
-    /** Controls of the page. Dates that the page only checks in its script get their format from the worklist. */
-    async controls() {
+    async controls() { return this.dated(await this.agent('controls')); }
+    /** Dates that the page only checks in its script get their format from the worklist, by the original name. */
+    dated(controls) {
         const {dates, dateFormat} = this.workflow.rules || {}, isDate = dates && new RegExp(`^(?:${dates})$`);
-        return (await this.agent('controls')).map(c => isDate && !c.dateFormat && c.type === 'text' && isDate.test(c.name) ? {...c, dateFormat} : c);
+        return controls.map(c => isDate && !c.dateFormat && c.type === 'text' && isDate.test(c.name) ? {...c, dateFormat} : c);
     }
     state() { return this.agent('state'); }
     async fill(values) {
