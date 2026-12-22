@@ -141,6 +141,7 @@ common/V1.0.59.77__chartspace_layout.sql
 common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
 common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
 common/V1.0.59.80__add_clinical_programs.sql
+common/V1.0.59.81__fix_hibernate_schema_drift.sql
 common/V1.0.59.82__account_mfa_attempts.sql
 common/V1.0.59.83__appointment_search.sql
 common/V1.0.59.84__widen_patient_alert.sql
@@ -150,3 +151,5 @@ on/V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql
 on/V1.0.59.88__hrm_sftp_transport_and_audit.sql
 on/V1.0.59.89__olis_integration_and_audit.sql
 on/V1.0.59.90__smart_ereferral_econsult_foundation.sql
+on/V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
+bc/V1.0.59.92__align_wcb_provider_no.sql

@@ -459,7 +459,7 @@
     <!--  #FORMS/EFORMS END-->
 
     <!-- #REPORTS-->
-    
+
         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r"
                            reverse="<%=false%>">
             <div class="adminBox">
@@ -481,16 +481,20 @@
                            onclick='postToPopup("ageSexForm",600,900);return false;'><fmt:message key="admin.admin.btnAgeSexReport"/></a>
                         <form id="ageSexForm" method="post" action="${pageContext.request.contextPath}/oscarReport/DbReportAgeSex" target="groupno" style="display:none"></form>
                     </li>
+                    <%
+                        if (oscarVariables.getProperty("billregion", "").equals("ON")) {
+                    %>
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/ViewOscarReportVisitControl");return false;'><fmt:message key="admin.admin.btnVisitReport"/></a></li>
-                        <%-- This links doesnt make sense on Brazil. Hide then --%>
-
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/ViewOscarReportCatchment");return false;'><fmt:message key="admin.admin.btnPCNCatchmentReport"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/oscarReport/FluBilling?orderby=");return false;'><fmt:message key="admin.admin.btnFluBillingReport"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(600,1000,"${pageContext.request.contextPath}/oscarReport/obec");return false;'><fmt:message key="admin.admin.btnOvernightChecking"/></a></li>
+                    <%
+                        }
+                    %>
 
 
                     <li><a href="#"
@@ -520,11 +524,11 @@
                 </ul>
             </div>
         </security:oscarSec>
-    
+
     <!-- #REPORTS END -->
 
     <!-- #ECHART -->
-    
+
         <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.encounter,_admin.issueEditor" rights="r"
                            reverse="<%=false%>">
 
@@ -549,11 +553,11 @@
                 </ul>
             </div>
         </security:oscarSec>
-    
+
     <!-- #ECHART END-->
 
 
-    
+
 
         <!-- #Schedule Management -->
         <security:oscarSec roleName="<%=roleName$%>"
@@ -815,7 +819,7 @@
         <!-- #Data Management END-->
 
 
-    
+
 
 
     <hr style="color: black;"/>

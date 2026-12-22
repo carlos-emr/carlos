@@ -36,6 +36,26 @@ import static org.mockito.Mockito.when;
 @Tag("report")
 class LabPDFCreatorObrCommentUnitTest {
     @Test
+    void shouldStyleRepeatedFlags_usingTheSameClassificationAsTheChart() {
+        var handler = mock(MessageHandler.class);
+        when(handler.getOBXAbnormalFlag(0, 0)).thenReturn("A~AA", "N~LL", "N");
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.RED, LabPDFCreator.getTextColor(handler, 0, 0));
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.BLUE, LabPDFCreator.getTextColor(handler, 0, 0));
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.BLACK, LabPDFCreator.getTextColor(handler, 0, 0));
+    }
+
+    @Test
+    void shouldStyleHighAndLowWordFlags_consistentWithChartClassification() {
+        var handler = mock(MessageHandler.class);
+        when(handler.getOBXAbnormalFlag(0, 0)).thenReturn("HIGH", "LOW", "L~HIGH", "N~LOW", "HIGH~N");
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.RED, LabPDFCreator.getTextColor(handler, 0, 0));
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.BLUE, LabPDFCreator.getTextColor(handler, 0, 0));
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.RED, LabPDFCreator.getTextColor(handler, 0, 0));
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.BLUE, LabPDFCreator.getTextColor(handler, 0, 0));
+        org.junit.jupiter.api.Assertions.assertEquals(java.awt.Color.RED, LabPDFCreator.getTextColor(handler, 0, 0));
+    }
+
+    @Test
     @DisplayName("should print a TRUENORTH HTML comment's text in embedded fonts, in any script")
     void shouldPrintTrueNorthComment_withEmbeddedFonts() throws Exception {
         MessageHandler handler = mock(MessageHandler.class, RETURNS_SMART_NULLS);

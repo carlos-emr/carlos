@@ -67,19 +67,23 @@ public class CasemgmtNoteLockDaoImpl extends AbstractDaoImpl<CasemgmtNoteLock> i
     }
 
     @Override
-    public int claimIdle(Long id, Date idleSince, Date notAfter, String providerNo, String ipAddress,
+    public int claimIdle(Long id, Long noteId, Date idleSince, Date notAfter, String providerNo, String ipAddress,
                          String sessionId, Date now) {
         // Reading the row, deciding it is idle and then merging it races with its holder's
-        // renewal or release. Keep the idleness check in the UPDATE itself.
+        // renewal or release. Keep the idleness check in the UPDATE itself. The note is checked
+        // too: a save that outlasted the lease may commit while this waits on the row, pointing
+        // it at the revision it stored (pointAtRevision), and that row is no longer the lock on
+        // the note that was asked for.
         return entityManager.createQuery("update CasemgmtNoteLock lock set lock.providerNo = :provider,"
                 + " lock.ipAddress = :ip, lock.sessionId = :session, lock.lockAcquired = :now"
-                + " where lock.id = :id and (lock.lockAcquired is null or lock.lockAcquired <= :idleSince"
-                + " or lock.lockAcquired > :notAfter)")
+                + " where lock.id = :id and lock.noteId = :note and (lock.lockAcquired is null"
+                + " or lock.lockAcquired <= :idleSince or lock.lockAcquired > :notAfter)")
                 .setParameter("provider", providerNo)
                 .setParameter("ip", ipAddress)
                 .setParameter("session", sessionId)
                 .setParameter("now", now)
                 .setParameter("id", id)
+                .setParameter("note", noteId)
                 .setParameter("idleSince", idleSince)
                 .setParameter("notAfter", notAfter)
                 .executeUpdate();

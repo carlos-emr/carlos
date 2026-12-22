@@ -281,7 +281,7 @@
 
     <%
         if (nItems == 0 && nLastPage <= 0) {
-    %> 
+    %>
     <fmt:message key="demographic.search.noResultsWereFound"/>
     <form method="post" action="${pageContext.request.contextPath}/demographic/ViewDemographicAddARecordHtm">
 <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>

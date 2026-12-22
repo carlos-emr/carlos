@@ -2033,7 +2033,10 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         responses.setNumToReturn(1);
         int excluded = TEST_DEMOGRAPHIC_NO + 1;
         List<Object[]> counts = List.of(new Object[]{TEST_DEMOGRAPHIC_NO, 201L}, new Object[]{excluded, 80L});
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, excluded)).thenReturn(false);
+        var snapshot = Mockito.mock(SecurityInfoManager.PrivilegeSnapshot.class);
+        when(mockSecurityInfoManager.readOnlySnapshot(eq(mockLoggedInInfo), any())).thenReturn(snapshot);
+        when(snapshot.hasPrivilege(eq("_con"), eq("r"), anyString())).thenReturn(true);
+        when(snapshot.isAllowedAccessToPatientRecord(TEST_DEMOGRAPHIC_NO)).thenReturn(true);
         when(mockConsultRequestDao.countsByPatient(requests)).thenReturn(counts);
         when(mockConsultResponseDao.countsByPatient(responses)).thenReturn(counts);
         when(mockConsultRequestDao.search(requests, List.of(excluded)))
@@ -2042,6 +2045,10 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(java.util.Collections.singletonList(buildResponseSearchRow(TEST_RESPONSE_ID)));
         var first = consultationManager.searchPage(mockLoggedInInfo, requests);
         var second = consultationManager.searchPage(mockLoggedInInfo, responses);
+        verify(mockSecurityInfoManager, Mockito.times(2)).readOnlySnapshot(eq(mockLoggedInInfo), any());
+        verify(snapshot, Mockito.times(2)).isAllowedAccessToPatientRecord(TEST_DEMOGRAPHIC_NO);
+        verify(snapshot, Mockito.times(2)).isAllowedAccessToPatientRecord(excluded);
+        verify(mockSecurityInfoManager, never()).isAllowedAccessToPatientRecord(eq(mockLoggedInInfo), anyInt());
         assertThat(first.total()).isEqualTo(201);
         assertThat(second.total()).isEqualTo(201);
         assertThat(first.items()).hasSize(1);

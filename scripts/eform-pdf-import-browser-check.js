@@ -75,6 +75,7 @@ function pdf(objects) {
 }
 
 async function reopenSavedForm(page) {
+    await page.waitForFunction(() => !eformSavePending);
     await page.evaluate(() => loadEformById(42));
     await page.waitForFunction(() => !eformLoadPending);
     assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');

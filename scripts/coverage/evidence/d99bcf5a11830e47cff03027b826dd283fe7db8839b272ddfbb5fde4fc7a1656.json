@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "24d18061d97975b6d513b51a54f1cf20c2b6ae6e",
+  "comparisonSha256": "a9cce417e2eabf15e83be40c408718fb67a938af0031c34ac1799378463d6ee1",
+  "baselineCommit": "6a62840598ba982bd7d08a7ae7c2ace3666274b7",
+  "baselineSourceTree": "24d18061d97975b6d513b51a54f1cf20c2b6ae6e",
+  "baselineReportSha256": "de7a440a34d2fcc60685e70685aa9aa97689ac617c535e4ecf60c4a0d6a9e7a1",
+  "baselineLane": "Ubuntu 24.04 and OpenJDK 25, focused Maven eForm PDF servlet tests with fresh JaCoCo execution",
+  "baselineTestCounts": {
+    "tests": 52,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineTestCountFormat": "Surefire testcase elements across the hashed XML reports.",
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.eform.actions.PrintPDF2ActionTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnicodeUnitTest",
+    "io.github.carlos_emr.carlos.eform.util.EFormPDFServletUnitTest",
+    "io.github.carlos_emr.carlos.form.pdfservlet.FormPdfMergeFailureUnitTest",
+    "io.github.carlos_emr.carlos.util.ConcatPDFUnitTest"
+  ],
+  "baselineTestReportsSha256": "8cfeeaf21a97bc6c402c8bc3df1d3eb1247414e367d930b33f732ce77546a23f",
+  "baselineTestReportsHashFormat": "SHA-256 of a name-to-SHA-256 JSON object, sorted keys, compact separators and a final LF",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java": {
+      "lines": 66.66666666666667,
+      "instructions": 60.714285714285715,
+      "branches": 100.0,
+      "sourceBlob": "9fd17d228cfff427492b94e526b73f7c2363626d"
+    }
+  }
+}

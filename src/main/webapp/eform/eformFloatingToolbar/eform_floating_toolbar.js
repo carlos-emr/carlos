@@ -1050,7 +1050,15 @@ function checkEFormPhoneInputs() {
     if (!window.carlosPhoneInput) return true;
     const form = getEForm();
     const fax = document.getElementById('remoteFaxNumber');
-    return (!form || window.carlosPhoneInput.check(form)) && (!fax || window.carlosPhoneInput.check(fax));
+    for (const scope of [form, fax]) {
+        if (!scope || window.carlosPhoneInput.check(scope)) continue;
+        const invalid = scope.querySelector?.('[aria-invalid="true"]') || scope;
+        const section = invalid.closest?.('details');
+        if (section) section.open = true;
+        invalid.focus?.();
+        return false;
+    }
+    return true;
 }
 
 	/**
@@ -1218,8 +1226,8 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
                             type: 'checkbox', name: this.name, value: this.value,
                             id: this.id.substring('delegate_'.length), class: 'unlisted_attachment_check'
                         });
-                        const label = jq('<label>').append(element).append(
-                            document.createTextNode(' Existing attachment unavailable in this list; uncheck to remove.'));
+                        const message = eformUnavailableAttachmentLabel(jq('#attachDocumentsForm'), this.name, this.value);
+                        const label = jq('<label>').append(element).append(document.createTextNode(' ' + message));
                         jq('#attachDocumentsForm').append(jq('<div>').append(label));
                     }
                 }
@@ -1249,6 +1257,17 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
             closeBtn.removeClass("ui-button-icon-only");
             closeBtn.addClass("save-and-close-button");
             closeBtn.html("Save and Close");
+        },
+
+        close: function () {
+            // The picker fragment cancels a preview still loading on dialogclose, but binds that
+            // handler through window.jQuery. A form that loads its own jQuery has replaced it, and
+            // this dialog's events, raised through the saved copy, never reach it: closing (Escape
+            // included) would leave the preview's locked spinner over the form. Cancelling twice
+            // where both run is harmless.
+            if (typeof window.cancelAttachmentPreview === "function") {
+                window.cancelAttachmentPreview();
+            }
         },
 
         beforeClose: function (event, ui) {
@@ -1294,6 +1313,15 @@ eformToolbarJQuery()(document).on('click', '*[data-poload]', function () {
         }
     });
 });
+
+/** The server supplies the lab label only for users with lab read access to this patient. */
+function eformUnavailableAttachmentLabel(picker, name, value) {
+    const labLabel = picker.attr('data-unavailable-lab');
+    if (name === 'labNo' && labLabel && /^(UNRESOLVED|HL7|MDS|CML|BCP):[1-9][0-9]*$/.test(value)) {
+        return labLabel.replace('{0}', value.replace(/^UNRESOLVED:/, ''));
+    }
+    return picker.attr('data-unavailable-attachment');
+}
 
 /** Preserve the lab source when transferring a picker selection to the saved form. */
 function eformAttachmentSubmissionValue(element) {
@@ -1585,6 +1613,9 @@ function remotePrint() {
     }
     // Same reason as remoteSaveOnly above: Print saves, and must not inherit a cancelled Fax's intent.
     clearWorkflowFlags();
+    if (!isAdminPreview() && (!checkEFormPhoneInputs() || eFormValidationBlocked())) {
+        return;
+    }
 
     if (typeof formPrint === "function") {
         try {
@@ -1900,7 +1931,7 @@ function prepareSaveBeforeScriptOnlySubmit(button) {
         if (target !== button && !(typeof button.contains === "function" && button.contains(target))) {
             return;
         }
-        if (eFormValidationBlocked()) {
+        if (!checkEFormPhoneInputs() || eFormValidationBlocked()) {
             event.preventDefault();
             event.stopImmediatePropagation();
             return;

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/service/SmartAdminService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 84,
+    "lines": 1.19,
+    "instructions": 1.22,
+    "branches": 0.0,
+    "sourceBlob": "ef6013c1f2ec3f6811f0bcdf401dd4a966160004"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

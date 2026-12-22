@@ -79,6 +79,9 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('labelfNationCom').value = communitySelect.value ? selectedOption.text.trim() : '';
             communityClearedByUser = !communitySelect.value;
         });
+        if (communitySelect.dataset?.phonePostback !== undefined) {
+            communitySelect.dispatchEvent(new Event('change'));
+        }
     }
 
 });

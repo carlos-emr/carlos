@@ -87,8 +87,8 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "d27f90d4e796048c505e2f920cacf3a64842eada2c02ae2b73fa2acf500362a0",
-      "minimumAssertions": 1398
+      "sourceSha256": "9b3095c114d6ac5c07f52d0d8d66a75f7cf2d9f8f1ba994e798d29384ca279cf",
+      "minimumAssertions": 1464
     },
     {
       "id": "tablet-signature-browser-check",
@@ -117,7 +117,7 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "08c40a164c83c27e568cd423d31e78c17f24dc98aa2c8a3e73e0838ab2b258f6",
+      "sourceSha256": "975378b70077365f8278f5935069af95db505a8c823b74c02b5a8478f591af5d",
       "minimumAssertions": 147
     },
     {
@@ -273,7 +273,7 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "0eedf430a85d7a2f24d876291ea842ba166c62336fcae75e59ea40f050eb5a18",
+      "sourceSha256": "71957c8f76c54cc5b7d1ba2612f3db55d2ee979424807f43ed89f7c9b36f9f82",
       "minimumAssertions": 160
     }
   ],

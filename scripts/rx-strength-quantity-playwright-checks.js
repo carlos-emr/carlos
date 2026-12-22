@@ -285,10 +285,12 @@ async function workflow(s) {
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'Allocated drops lost their bilateral site');
     const taper = 'Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days';
-    await enterInstructions(rx, card, `${taper} (6 drops total)`);
+    // A drop count written after a taper is the whole course's total (0329612123): 28 + 6 = 34 is accepted, while the
+    // second step's own 6, read as a step total before that change, now conflicts with the course and calculates nothing.
+    await enterInstructions(rx, card, `${taper} (34 drops total)`);
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
-    const mismatch = await enterInstructions(rx, card, `${taper} (12 drops total)`);
-    h.assert(mismatch.clearCalculatedQuantity === true, 'A conflicting second-step total was accepted');
+    const mismatch = await enterInstructions(rx, card, `${taper} (6 drops total)`);
+    h.assert(mismatch.clearCalculatedQuantity === true, 'A total that conflicts with the whole taper course was accepted');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '', card);
     await enterInstructions(rx, card, 'Instill 1 drop in both eyes twice daily for 7 days, then stop. Recheck in 2 weeks.');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);

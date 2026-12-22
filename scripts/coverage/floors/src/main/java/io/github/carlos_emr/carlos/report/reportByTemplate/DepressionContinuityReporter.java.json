@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/DepressionContinuityReporter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 121,
+    "executableLines": 123,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "7dcb6a21e8e341b99af53dd636dce401ed59b47c"
+    "sourceBlob": "529ee6035cc488c2857c2ca5ac93bf82ec9b6200"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

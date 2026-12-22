@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Direct-response contract of the download servlets and the hidden-but-live admin download pages
- * (coverage-plan area: direct responses outside the Struts route measurement).
+ * Direct-response contract of the download servlets, the hidden-but-live admin download pages and the MOH
+ * files download (coverage-plan area: direct responses outside the Struts route measurement).
  *
  * WHY. /servlet/BackupDownload, /servlet/OscarDownload, admin/ViewAdminBackupDownload and
  * admin/ViewOscarLogging stream files from server directories (database and document backups, the OHIP
@@ -17,18 +17,19 @@
  * under DOCUMENT_DIR/obec and OscarDownload enforces `_report r`, `OBECE*.TXT` naming, canonical containment
  * under DOCUMENT_DIR/obec, and a session-issued download token; `ohipdownload` / `homepath` enforce canonical
  * `HOME_DIR` containment plus province-specific billing authorization (`BillingOnFileAccessService` in ON,
- * `BcTeleplanAccessValidator` in BC). BackupDownload's directory is the session's `backupfilepath`
- * (`admin/ViewAdminBackupDownload` sets it to `backup_path`, `billing/CA/ON/moveMOHFiles` sets it to an EDT
- * folder).
+ * `BcTeleplanAccessValidator` in BC). Since #7271 BackupDownload serves only the configured `backup_path`
+ * (503 when it is not set); it no longer reads a session directory, so the MOH files page cannot point it at an
+ * EDT folder. The MOH files page serves its own files instead (`billing/CA/ON/moveMOHFiles?folder=&download=`,
+ * `_admin.billing` w, INBOX and ARCHIVE only).
  *
  * Asserted:
  *   - the roles (doctor, nurse, receptionist, and two roles the check builds: `_report` r alone and
  *     `_admin.reporting` r alone) hold the objects this check assumes and sign in through the login form;
  *   - the administrator is listed and served the EXACT bytes of the seeded marker file (bytes that are not
  *     valid UTF-8) with `Content-Disposition: attachment;filename=...`, nosniff and a matching Content-Length,
- *     for BackupDownload (through the MOH files folder), the OBEC key and the OHIP claim-disk key; the backup
- *     page and the log viewer are asserted the same way where the installed configuration lets the service
- *     read the directory;
+ *     for the MOH files download (INBOX), the OBEC key and the OHIP claim-disk key; BackupDownload no longer
+ *     serves that MOH file (the application's 404, or 503 when backup_path is unset); the backup page and the
+ *     log viewer are asserted the same way where the installed configuration lets the service read the directory;
  *   - doctor, nurse and receptionist are refused by every route with the application's own 403 (h.assertRefused:
  *     its response header or error page, never the front door's page) and nothing is served; OscarDownload
  *     refuses a session that has not opened its page, serves a role that opened a page its role may open, and
@@ -85,18 +86,18 @@ const LOG_DATE = '1999-12-31';
 const STEP = {
   setup: 'the roles hold the objects this check assumes and their logins sign in',
   seed: 'the marker files are seeded where the application serves them, and the rows that cannot be seeded are recorded as skipped',
-  backupBytes: 'BackupDownload: the administrator is served the exact bytes of the marker file with its Content-Disposition',
+  mohBytes: 'billing/CA/ON/moveMOHFiles: the administrator is served the exact bytes of the MOH inbox marker file with its Content-Disposition, and BackupDownload, which serves only backup_path, does not serve it',
   backupPage: 'admin/ViewAdminBackupDownload: the administrator\'s page lists the marker file and its link serves the exact bytes (skipped when the service cannot see backup_path)',
   logPage: 'admin/ViewOscarLogging: the administrator reads the marker log HTML-encoded in the viewer (skipped when LOGGING_PATH is not set)',
   oscarBytes: 'OscarDownload: the administrator is served the exact bytes of the OBEC and OHIP marker files after opening their pages',
-  refuseBackup: 'BackupDownload refuses doctor, nurse and receptionist and serves nothing',
+  refuseBackup: 'BackupDownload and the MOH files download refuse doctor, nurse and receptionist and serve nothing',
   refuseBackupPage: 'admin/ViewAdminBackupDownload refuses doctor, nurse and receptionist and lists nothing',
   refuseLog: 'admin/ViewOscarLogging refuses doctor, nurse and receptionist and shows nothing',
   leastPrivilege: 'two least-privilege logins, holding exactly _report r and exactly _admin.reporting r, sign in',
   logGate: 'admin/ViewOscarLogging admits a login holding only _admin.reporting (the intended OR gate) and refuses one holding neither _admin nor _admin.reporting',
-  reportingOnlyBackup: 'a login holding only _admin.reporting is refused by BackupDownload and the backup page',
+  reportingOnlyBackup: 'a login holding only _admin.reporting is refused by BackupDownload, the backup page and the MOH files download',
   oscarArming: 'OscarDownload serves a login only after it opened the page that arms the key: refused before, served after a page its role may open, refused after one it may not',
-  anonymous: 'a request without a session gets the application\'s 401 from both servlets and nothing is served from either page',
+  anonymous: 'a request without a session gets the application\'s 401 from both servlets and nothing is served from any page',
   traversal: 'a traversal filename or homepath gets the application\'s 400 (or the front door\'s block, reported as application not reached) and no file bytes',
   neverHtml: 'every download body is the file and never an HTML page, and no error is sent as an attachment',
   frontDoor: 'the run went through the front door when one is expected',
@@ -106,9 +107,9 @@ const STEP = {
 
 // What each seeded role is assumed to hold (secObjPrivilege, the roles the install seeds). `o` is NORIGHTS.
 const ROLE_EXPECTATIONS = {
-  doctor: { holds: ['_report', '_billing', '_edoc'], lacks: ['_admin', '_admin.backup', '_admin.reporting'] },
-  nurse: { holds: [], lacks: ['_admin', '_admin.backup', '_admin.reporting', '_report', '_billing', '_edoc'] },
-  receptionist: { holds: ['_billing'], lacks: ['_admin', '_admin.backup', '_admin.reporting', '_report', '_edoc'] },
+  doctor: { holds: ['_report', '_billing', '_edoc'], lacks: ['_admin', '_admin.backup', '_admin.reporting', '_admin.billing'] },
+  nurse: { holds: [], lacks: ['_admin', '_admin.backup', '_admin.reporting', '_admin.billing', '_report', '_billing', '_edoc'] },
+  receptionist: { holds: ['_billing'], lacks: ['_admin', '_admin.backup', '_admin.reporting', '_admin.billing', '_report', '_edoc'] },
 };
 const ROLES = ['doctor', 'nurse', 'receptionist'];
 
@@ -170,6 +171,7 @@ async function workflow(s) {
     oscar: (key, name) => `servlet/OscarDownload?homepath=${key}&filename=${name}`,
     log: (date, type) => `admin/ViewOscarLogging?reportDate=${date}&reportType=${type}`,
     moh: 'billing/CA/ON/moveMOHFiles?folder=INBOX',
+    mohDownload: name => `billing/CA/ON/moveMOHFiles?folder=INBOX&download=${name}`,
     backupPage: 'admin/ViewAdminBackupDownload',
   };
   const ownedRows = () => String(sql.value(`SELECT COUNT(*) FROM provider WHERE last_name=${h.sqlString(marker)}`));
@@ -200,11 +202,13 @@ async function workflow(s) {
     return { res, opened: res.status === 200 && KEYS[key].pageHas.test(res.text) };
   }
 
-  async function armBackupViaMoh() {
+  /** The MOH files listing links the marker file to its own download (#7271), never to BackupDownload. */
+  async function openMohListing() {
     const res = await get('admin', R.moh, 'MOH files folder');
     h.assert(res.status === 200 && /id="reportFolder"/.test(res.text), `The MOH files folder page did not render (HTTP ${res.status})`);
-    h.assert(res.text.includes(`servlet/BackupDownload?filename=${seeds.moh.name}`),
-      'The MOH files listing does not show the marker file with its BackupDownload link');
+    h.assert(res.text.includes(`billing/CA/ON/moveMOHFiles?folder=INBOX&amp;download=${seeds.moh.name}"`),
+      'The MOH files listing does not show the marker file with its moveMOHFiles download link');
+    h.assert(!res.text.includes('servlet/BackupDownload'), 'The MOH files listing still links BackupDownload, which serves only backup_path');
   }
 
   await s.step(STEP.setup, async () => {
@@ -257,12 +261,19 @@ async function workflow(s) {
     }
   });
 
-  await s.step(STEP.backupBytes, async () => {
+  await s.step(STEP.mohBytes, async () => {
     if (!seeds.moh) return;
-    await armBackupViaMoh();
-    const res = await get('admin', R.backup(seeds.moh.name), 'BackupDownload');
-    D.assertServedExactly(res, { bytes: seeds.moh.bytes, name: seeds.moh.name, label: 'BackupDownload (MOH files folder)' });
-    backupVia = { name: 'the MOH files folder', arm: armBackupViaMoh, seed: seeds.moh };
+    await openMohListing();
+    const res = await get('admin', R.mohDownload(seeds.moh.name), 'MOH files download');
+    D.assertServedExactly(res, { bytes: seeds.moh.bytes, name: seeds.moh.name, label: 'MOH files download (INBOX)' });
+    // Opening the MOH page no longer points BackupDownload at the EDT folder: it looks in backup_path alone, which
+    // does not hold this file (404), or answers 503 when backup_path is not set.
+    const backupPath = (property('backup_path') || '').trim();
+    const statuses = unreadable ? [404, 503] : [backupPath ? 404 : 503];
+    const backup = await get('admin', R.backup(seeds.moh.name), 'BackupDownload, MOH file');
+    h.assert(backup.fromApp && statuses.includes(backup.status),
+      `BackupDownload answered HTTP ${backup.status}${backup.fromApp ? '' : ' from outside the application'} for a MOH inbox file, not the application's ${statuses.join('/')}`);
+    D.assertNothingServed(backup, { label: 'BackupDownload, MOH file', forbidden: allPayloads() });
   });
 
   await s.step(STEP.backupPage, async () => {
@@ -282,7 +293,7 @@ async function workflow(s) {
     h.assert(page.text.includes(`servlet/BackupDownload?filename=${seeds.backup.name}`), 'The backup page does not list the marker file with its link');
     const res = await get('admin', R.backup(seeds.backup.name), 'BackupDownload');
     D.assertServedExactly(res, { bytes: seeds.backup.bytes, name: seeds.backup.name, label: 'BackupDownload (backup_path)' });
-    backupVia = backupVia || { name: 'the backup page', arm: async () => { await get('admin', R.backupPage, 'backup page'); }, seed: seeds.backup };
+    backupVia = { name: 'the backup page', arm: async () => { await get('admin', R.backupPage, 'backup page'); }, seed: seeds.backup };
   });
 
   await s.step(STEP.logPage, async () => {
@@ -328,7 +339,10 @@ async function workflow(s) {
 
   await s.step(STEP.refuseBackup, async () => {
     const name = seeds.moh ? seeds.moh.name : `${marker}-moh.txt`;
-    for (const role of ROLES) await expectRefused(role, R.backup(name), 'BackupDownload');
+    for (const role of ROLES) {
+      await expectRefused(role, R.backup(name), 'BackupDownload');
+      await expectRefused(role, R.mohDownload(name), 'MOH files download');
+    }
   });
 
   await s.step(STEP.refuseBackupPage, async () => {
@@ -381,7 +395,7 @@ async function workflow(s) {
         `A request without a session answered HTTP ${res.status} (${res.type || 'no type'}), not the application's 401 text/plain`);
       D.assertNothingServed(res, { label: 'servlet without a session', forbidden: allPayloads() });
     }
-    for (const route of [R.backupPage, R.log(LOG_DATE, 'general')]) {
+    for (const route of [R.backupPage, R.log(LOG_DATE, 'general'), R.mohDownload(`${marker}-moh.txt`)]) {
       const res = await get('anon', route, 'page without a session');
       // The unauthenticated-page contract (UnauthenticatedRejectionResolver): the application redirects a browser page to /logoutPage.
       h.assert(res.fromApp && !res.waf && res.status >= 300 && res.status < 400 && /\/logoutPage$/.test(res.headers.location || ''),
@@ -397,6 +411,14 @@ async function workflow(s) {
       targets.push({ name: `BackupDownload (${backupVia.name})`, arm: backupVia.arm, seed: backupVia.seed, url: name => R.backup(name), bare: 'servlet/BackupDownload' });
     }
     else skip('BackupDownload traversal', 'no readable BackupDownload directory on this install');
+    if (seeds.moh) {
+      // The MOH download refuses a name that is not one path component with 400; a plain name it does not hold
+      // (x.jsp, x.war: it has no extension list beyond .sh) is its 404. Either way nothing is served.
+      targets.push({
+        name: 'MOH files download (INBOX)', arm: openMohListing, seed: seeds.moh, url: name => R.mohDownload(name),
+        bare: 'billing/CA/ON/moveMOHFiles?folder=INBOX&download=', statuses: [400, 404],
+      });
+    }
     for (const [key, spec] of Object.entries(KEYS)) {
       const seed = seeds[spec.seed];
       if (!seed) continue;
@@ -405,12 +427,13 @@ async function workflow(s) {
         bare: `servlet/OscarDownload?homepath=${key}`,
       });
     }
-    const outcomes = { 'app-400': 0, waf: 0 };
+    const outcomes = { 'app-400': 0, 'app-404': 0, waf: 0 };
     const notReached = [];
-    // The application owes a rejected name or key its 400 and nothing else: a 403/405 from it would be a different gate answering.
+    // The application owes a rejected name or key its 400 (the MOH download also its 404) and nothing else: a 403/405
+    // from it would be a different gate answering.
     const probe = async (target, route, label, { mustReach }) => {
       const res = await get('admin', route, label);
-      const outcome = D.judgeBlocked(res, { label: `${target.name} ${label}`, forbidden: allPayloads(), statuses: [400] });
+      const outcome = D.judgeBlocked(res, { label: `${target.name} ${label}`, forbidden: allPayloads(), statuses: target.statuses || [400] });
       outcomes[outcome] += 1;
       target.sent += mustReach ? 1 : 0;
       if (outcome === 'waf') {
@@ -439,11 +462,11 @@ async function workflow(s) {
         for (const key of KEY_PLAIN) await probe(target, R.oscar(key, target.seed.name), `homepath=${key || '(empty)'}`, { mustReach: true });
         await probe(target, `servlet/OscarDownload?filename=${target.seed.name}`, 'no homepath', { mustReach: true });
       }
-      // Every probe meant to reach the application drew the application's 400, none of them the front door's page.
+      // Every probe meant to reach the application drew the application's refusal, none of them the front door's page.
       h.assert(target.sent > 0 && target.reached === target.sent,
-        `${target.name}: ${target.reached} of ${target.sent} probes meant to reach the application drew its 400`);
+        `${target.name}: ${target.reached} of ${target.sent} probes meant to reach the application drew its ${(target.statuses || [400]).join('/')}`);
     }
-    console.log(`  NOTE ${NAME}: traversal probes -- application 400: ${outcomes['app-400']}, front door blocked: ${outcomes.waf}`);
+    console.log(`  NOTE ${NAME}: traversal probes -- application 400: ${outcomes['app-400']}, application 404 (MOH download, a plain name it does not hold): ${outcomes['app-404']}, front door blocked: ${outcomes.waf}`);
     if (notReached.length) {
       console.log(`  NOTE ${NAME}: application not reached for ${notReached.length} literal traversal shape(s) -- the front door's rules blocked them first, `
         + 'so the application\'s own answer to them was not observed (no direct Tomcat port exists in this install to repeat them without the front door)');
@@ -504,6 +527,7 @@ async function workflow(s) {
     // _admin.reporting opens the viewer only; the backup routes need _admin or _admin.backup.
     const name = seeds.moh ? seeds.moh.name : `${marker}-moh.txt`;
     await expectRefused('reportingOnly', R.backup(name), 'BackupDownload');
+    await expectRefused('reportingOnly', R.mohDownload(name), 'MOH files download');
     const page = await expectRefused('reportingOnly', R.backupPage, 'backup page');
     h.assert(!/class="table table-striped/.test(page.text), 'The refusal page lists backup files');
   });

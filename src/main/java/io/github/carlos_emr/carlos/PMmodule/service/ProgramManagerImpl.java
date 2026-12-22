@@ -213,8 +213,21 @@ public class ProgramManagerImpl implements ProgramManager {
         programTeamDAO.saveProgramTeam(team);
     }
 
+    /** {@inheritDoc} */
+    @Override
     public void deleteProgramTeam(String id) {
-        programTeamDAO.deleteProgramTeam(Integer.valueOf(id));
+        final Integer teamId;
+        try {
+            teamId = Integer.valueOf(id);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Program team ID must be an integer", e);
+        }
+        ProgramTeam team = programTeamDAO.getProgramTeam(teamId);
+        if (team != null && (hasAnyAdmissionsInTeam(team.getProgramId(), teamId)
+                || !getAllProvidersInTeam(team.getProgramId(), teamId).isEmpty())) {
+            throw new org.springframework.dao.DataIntegrityViolationException("Program team is still referenced");
+        }
+        programTeamDAO.deleteProgramTeam(teamId);
     }
 
     public boolean teamNameExists(Integer programId, String teamName) {
@@ -251,6 +264,12 @@ public class ProgramManagerImpl implements ProgramManager {
 
     public List<Admission> getAllClientsInTeam(Integer programId, Integer teamId) {
         return admissionDao.getAdmissionsInTeam(programId, teamId);
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    public boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId) {
+        return admissionDao.hasAnyAdmissionsInTeam(programId, teamId);
     }
 
     public List<Program> search(Program criteria) {

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/SendEReferralMessage2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 107,
+    "lines": 82.24,
+    "instructions": 85.84,
+    "branches": 50.0,
+    "sourceBlob": "84d976f8c47309500c8bbbb46dd13162452acd95"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

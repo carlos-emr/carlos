@@ -913,18 +913,9 @@ async function entryValidation(s) {
   }).click();
   checks.push((await field(page, 'xml_slicode').inputValue()).trim() === 'HOP');
   await page.close();
-  const propertiesFile = process.env.ON_BILLING_PROPERTIES || '/etc/carlos-emr/carlos.properties';
-  const properties = fs.readFileSync(propertiesFile, 'utf8').split(/\r?\n/);
-  const setting = properties.filter(line => /^\s*onBillingSingleClick\s*[=:]/.test(line)).pop();
-  check(setting && /^\s*onBillingSingleClick\s*[=:]\s*yes\s*$/.test(setting), 'Single-click package profile is not enabled; fixture precondition failed');
-  const fresh = await openOntarioBillForm(s, NAME);
-  const box = fresh.page.locator('tr:visible').filter({has: fresh.page.locator('[data-service-code]')}).locator('input[type="checkbox"][name^="xml_"]:visible').first();
-  check(await box.count() === 1, 'The visible service grid offered no service checkbox');
-  const code = (await box.getAttribute('name')).replace(/^xml_/, '');
-  await box.click();
-  const posted = await fresh.page.locator('input[name^="serviceCode"]').evaluateAll(es => es.map(e => e.value));
-  checks.push(Boolean(code) && posted.filter(v => v === code).length === 1);
-  check(checks.every(Boolean), `Bill entry: referral alert ${checks[0]}, invalid year alert ${checks[1]}, HOP retained ${checks[2]}, single click added once ${checks[3]}`);
+  // Single-click entry needs onBillingSingleClick=yes at startup: billing-on-single-click covers it
+  // under its own property profile (#7425).
+  check(checks.every(Boolean), `Bill entry: referral alert ${checks[0]}, invalid year alert ${checks[1]}, HOP retained ${checks[2]}`);
 }
 function accounts(bytes) {
   return bytes.toString('ascii').split(/[\r\n]+/).filter(r => r.startsWith('HEH')).map(r => Number(r.slice(23, 31)));

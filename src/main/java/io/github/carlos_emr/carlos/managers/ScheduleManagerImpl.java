@@ -42,6 +42,7 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.BitSet;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -265,7 +266,8 @@ public class ScheduleManagerImpl implements ScheduleManager {
         // UI, REST, HL7 and BookingWs store the last occupied minute. A 09:00 half hour
         // occupies 09:00 through 09:29, leaving 09:30 free.
         for (Appointment appointment : appointments) {
-            if (cancelledOrAbsent(appointment.getStatus())) continue;
+            // Match hasBooking: only the exact deletion code frees a slot.
+            if ("D".equals(appointment.getStatus()) || cancelledOrAbsent(appointment.getStatus())) continue;
             if (appointment.getStartTime() == null || appointment.getEndTime() == null) {
                 occupied.set(0, MINUTES_PER_DAY);
                 break;
@@ -593,17 +595,26 @@ public class ScheduleManagerImpl implements ScheduleManager {
 
     public List<Object[]> listAppointmentsByPeriodProvider(LoggedInInfo loggedInInfo, Date sDate, Date eDate, String providers) {
         SimpleDateFormat df = new SimpleDateFormat("yyyy-MM-dd");
-        LogAction.addLogSynchronous(loggedInInfo, "listAppointmentsByPeriodProvider", "/" + df.format(sDate)
-                + "/" + df.format(eDate) + "/" + providers);
+        String sDateFormatted = sDate != null ? df.format(sDate) : "";
+        String eDateFormatted = eDate != null ? df.format(eDate) : "";
+        LogAction.addLogSynchronous(loggedInInfo, "listAppointmentsByPeriodProvider", "/" + sDateFormatted
+                + "/" + eDateFormatted + "/" + providers);
 
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)) {
             throw new RuntimeException("Access Denied");
         }
 
-        List<Integer> providerNos = new ArrayList<Integer>();
-        String[] providersArray = providers.split(",");
-        for (String prv : providersArray) {
-            providerNos.add(Integer.parseInt(prv));
+        List<String> providerNos = new ArrayList<>();
+        if (providers != null) {
+            for (String prv : providers.split(",")) {
+                String trimmed = prv.trim();
+                if (!trimmed.isEmpty()) {
+                    providerNos.add(trimmed);
+                }
+            }
+        }
+        if (providerNos.isEmpty()) {
+            return Collections.emptyList();
         }
 
         List<Object[]> apptsExt = oscarAppointmentDao.listAppointmentsByPeriodProvider(sDate, eDate, providerNos);

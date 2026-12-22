@@ -145,7 +145,7 @@ public class AddEditServiceCodeViewModelAssembler {
         List<BillingService> bsList = billingServiceDao.findByServiceCode(serviceCode);
         int count = 0;
         for (BillingService bs : bsList) {
-            if (!BillingOnConstants.isOntarioRegion(bs.getRegion())) continue;
+            if (!BillingOnConstants.isOntarioFeeForEditing(bs.getRegion(), bs.getServiceCode())) continue;
             count++;
             state.codes.put(bs.getId().toString(), MyDateFormat.getMyStandardDate(bs.getBillingserviceDate()));
             if (count == 1) {
@@ -182,11 +182,11 @@ public class AddEditServiceCodeViewModelAssembler {
             return;
         }
         BillingService bs = billingServiceDao.find(serviceNo);
-        if (bs != null && BillingOnConstants.isOntarioRegion(bs.getRegion()) && serviceCode.equals(bs.getServiceCode())) {
+        if (bs != null && BillingOnConstants.isOntarioFeeForEditing(bs.getRegion(), bs.getServiceCode()) && serviceCode.equals(bs.getServiceCode())) {
             // List every row of the code (as a search does) so the chosen
             // older row stays selectable and its id is the one posted.
             for (BillingService codeRow : billingServiceDao.findByServiceCode(serviceCode)) {
-                if (BillingOnConstants.isOntarioRegion(codeRow.getRegion())) {
+                if (BillingOnConstants.isOntarioFeeForEditing(codeRow.getRegion(), codeRow.getServiceCode())) {
                     state.codes.put(codeRow.getId().toString(), MyDateFormat.getMyStandardDate(codeRow.getBillingserviceDate()));
                 }
             }

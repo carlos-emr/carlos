@@ -37,6 +37,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePasswordValidator;
+import io.github.carlos_emr.carlos.www.admin.SecurityUpdatePinHandler;
+import io.github.carlos_emr.carlos.security.PinCredentials;
 
 import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
@@ -65,6 +67,7 @@ public class SecurityUpdate2Action extends ActionSupport {
     public static final String OUTCOME_SAVED = "saved";
     public static final String OUTCOME_USER_NAME_INVALID = "userNameInvalid";
     public static final String OUTCOME_PASSWORD_INVALID = "passwordInvalid";
+    public static final String OUTCOME_PIN_INVALID = "pinInvalid";
     public static final String OUTCOME_FAILED = "failed";
     /** The form was rendered before another save changed the login; answered with HTTP 409. */
     public static final String OUTCOME_EDIT_CONFLICT = "editConflict";
@@ -138,6 +141,10 @@ public class SecurityUpdate2Action extends ActionSupport {
             request.setAttribute(PASSWORD_ERROR_ATTRIBUTE, passwordError);
             return outcome(request, OUTCOME_PASSWORD_INVALID);
         }
+        String pin = request.getParameter("pin");
+        if (!SecurityUpdatePinHandler.keepsStoredPin(pin) && !pin.isEmpty() && !PinCredentials.validForLogin(pin)) {
+            return outcome(request, OUTCOME_PIN_INVALID);
+        }
         Integer securityNo = securityNo(request.getParameter("security_no"));
         if (securityNo == null) {
             return outcome(request, OUTCOME_FAILED);
@@ -165,7 +172,7 @@ public class SecurityUpdate2Action extends ActionSupport {
                 request.getParameter("b_LocalLockSet"),
                 request.getParameter("b_RemoteLockSet"),
                 password,
-                request.getParameter("pin"),
+                pin,
                 "1".equals(request.getParameter("forcePasswordReset")),
                 "1".equals(request.getParameter("enableMfa")),
                 SecurityEditVersion.isPresent(renderedVersion) ? renderedVersion.trim() : null);

@@ -31,6 +31,7 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.interactive.form.PDAcroForm;
 import io.github.carlos_emr.carlos.commn.dao.ConsultDocsDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDocsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultDocs;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
@@ -50,6 +51,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.eform.EFormUtil;
+import io.github.carlos_emr.carlos.eform.EFormSubmissionGuard;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApproval;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
@@ -117,6 +119,8 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
     private ConsultDocsDao consultDocsDao;
     @Autowired
     private EFormDocsDao eFormDocsDao;
+    @Autowired
+    private EFormDataDao eFormDataDao;
 
     @Autowired
     private ConsultationManager consultationManager;
@@ -173,6 +177,32 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
         return consultAttachments;
     }
 
+    @Override
+    public void requireUnchangedEFormLabs(LoggedInInfo info, int fdid, int patient, Set<String> shown) {
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(info, patient)
+                || !securityInfoManager.hasPrivilege(info, "_eform", SecurityInfoManager.READ, patient)
+                || !canReadLabs(info, patient)) {
+            throw new SecurityException("Lab access denied");
+        }
+        var owner = eFormDataDao.lockForAttachmentSync(fdid);
+        if (owner == null || !Integer.valueOf(patient).equals(owner.getDemographicId()) || !owner.isCurrent()) {
+            throw new IllegalArgumentException("Reload the current eForm before editing attachments");
+        }
+        var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(fdid, DocumentType.LAB.getType());
+        if (!activeLabKeys(rows).equals(shown)) {
+            throw new org.springframework.dao.OptimisticLockingFailureException("The eForm lab selection changed");
+        }
+    }
+
+    private static Set<String> activeLabKeys(List<EFormDocs> rows) {
+        // Compare source and number. A verified result can have the same number as the unresolved link.
+        Set<String> active = new HashSet<>();
+        for (var row : rows) {
+            active.add(LabAttachmentReference.stored(row.getLabType(), row.getDocumentNo()).key());
+        }
+        return active;
+    }
+
     /**
      * Retrieves a list of document IDs attached to a specific electronic form (eForm).
      *
@@ -191,10 +221,17 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
      * @throws RuntimeException if the user lacks the required "_eform" read privilege
      */
     public List<String> getEFormAttachments(LoggedInInfo loggedInInfo, Integer fdid, DocumentType documentType, Integer demographicNo) {
+        if (documentType == DocumentType.LAB
+                && (demographicNo == null || demographicNo <= 0 || fdid == null || fdid <= 0)) {
+            throw new SecurityException("Invalid eForm or patient");
+        }
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_eform", SecurityInfoManager.READ, demographicNo)) {
             throw new RuntimeException("missing required sec object (_eform)");
         }
 
+        if (documentType == DocumentType.LAB && !canReadEFormLabs(loggedInInfo, fdid, demographicNo)) {
+            return List.of();
+        }
         List<String> eFormAttachments = new ArrayList<>();
         List<EFormDocs> eFormDocs = eFormDocsDao.findByFdidIdDocType(fdid, documentType.getType());
         for (EFormDocs eFormDocs1 : eFormDocs) {
@@ -204,6 +241,66 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
                     : String.valueOf(eFormDocs1.getDocumentNo()));
         }
         return eFormAttachments;
+    }
+
+    private boolean canReadEFormLabs(LoggedInInfo info, Integer fdid, Integer patient) {
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("Patient record access denied");
+        }
+        EFormData owner = eformDataManager.findByFdid(info, fdid);
+        if (owner == null || !patient.equals(owner.getDemographicId())) {
+            throw new SecurityException("eForm does not match patient");
+        }
+        return canReadLabs(info, patient);
+    }
+
+    private boolean canReadLabs(LoggedInInfo info, Integer patient) {
+        return securityInfoManager.hasPrivilege(info, "_lab", SecurityInfoManager.READ, null)
+                && securityInfoManager.hasPrivilege(info, "_lab", SecurityInfoManager.READ, patient);
+    }
+
+    @Override
+    public List<RetainedLabMarker> prepareLabCopy(LoggedInInfo info, EFormSubmissionGuard.CopySource source,
+                                                  Integer patient, Integer fid, String[] selected) {
+        if (source == null) return List.of();
+        // A new fdid has no links to preserve. Check the original under the same locks as
+        // revision and in-place edits, even if the browser omitted every lab input.
+        eFormDataDao.lockPatientForSave(patient);
+        EFormData owner = eFormDataDao.lockForAttachmentSync(source.fdid());
+        if (owner == null || !patient.equals(owner.getDemographicId()) || !fid.equals(owner.getFormId())) {
+            throw new SecurityException("Saved eForm does not match patient and template");
+        }
+        var rows = eFormDocsDao.findByFdidIdDocTypeForUpdate(source.fdid(), DocumentType.LAB.getType());
+        if (source.visibleLabs().isEmpty() && rows.isEmpty()) return List.of();
+        if (source.visibleLabs().isEmpty() || !canReadLabs(info, patient)
+                || !securityInfoManager.hasPrivilege(info, "_eform", SecurityInfoManager.READ, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(info, patient)) {
+            throw new SecurityException("eForm attachment selection unavailable");
+        }
+        if (!owner.isCurrent() || !activeLabKeys(rows).equals(source.visibleLabs())) {
+            throw new IllegalArgumentException("Reload the current eForm before editing attachments");
+        }
+        DocumentAttach.requireDistinctUnresolvedLinks(rows, Set.of());
+        return retainedMarkers(source.fdid(), rows, selected);
+    }
+
+    private List<RetainedLabMarker> retainedMarkers(int sourceFdid, List<EFormDocs> rows, String[] selected) {
+        String prefix = LabAttachmentReference.UNRESOLVED + ":";
+        Set<String> wanted = new HashSet<>();
+        for (String key : selected) {
+            if (key.startsWith(prefix)) wanted.add(key);
+        }
+        List<RetainedLabMarker> retained = new ArrayList<>();
+        for (var row : rows) {
+            // Native NULL sources have the same UI key but cannot be copied as imported metadata.
+            if (LabAttachmentReference.UNRESOLVED.equals(row.getLabType())
+                    && wanted.remove(prefix + row.getDocumentNo())) {
+                int rowId = row.getId();
+                retained.add(target -> eFormDocsDao.copyImportedLabMarker(sourceFdid, rowId, target));
+            }
+        }
+        if (!wanted.isEmpty()) throw new IllegalArgumentException("Unknown unresolved lab attachment");
+        return retained;
     }
 
     /**

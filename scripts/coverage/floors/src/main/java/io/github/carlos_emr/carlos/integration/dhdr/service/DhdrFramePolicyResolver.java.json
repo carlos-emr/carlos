@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrFramePolicyResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 15,
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 75.0,
-    "sourceBlob": "9b73222232c97f795d4afb9759f37d5586f7f352"
+    "branches": 100.0,
+    "sourceBlob": "d263590e6eae9f020fec1d3fa07c341473c366ec"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

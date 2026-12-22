@@ -2148,7 +2148,8 @@ public class FormRourke2017 extends AbstractModel<Integer> implements Serializab
         setFormProperty(props, "p4_wt48m", getP4Wt48m());
 
         for (FormBooleanValue booleanValue : getBooleanValueMap().values()) {
-            setFormProperty(props, booleanValue.getId().getFieldName(), booleanValue.getValue() ? "checked='checked'" : "");
+            setFormProperty(props, booleanValue.getId().getFieldName(),
+                    Boolean.TRUE.equals(booleanValue.getValue()) ? "checked='checked'" : "");
         }
         return props;
     }
