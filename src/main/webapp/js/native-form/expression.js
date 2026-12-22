@@ -483,7 +483,7 @@ test('eq', 'T, T -> boolean', equal);
 test('ne', 'T, T -> boolean', (a, b) => !equal(a, b));
 test('contains', 'text, text -> boolean', (a, b) => a.includes(b));
 test('startsWith', 'text, text -> boolean', (a, b) => a.startsWith(b));
-test('consistsOf', 'text, text -> boolean', (a, b) => Array.from(a).every(character => b.includes(character)));
+test('consistsOf', 'text, text -> boolean', (a, b) => [...a].every(character => b.includes(character)));
 define('lt', 'O, O -> boolean', (a, b) => compare(a, b) < 0);
 define('le', 'O, O -> boolean', (a, b) => compare(a, b) <= 0);
 define('gt', 'O, O -> boolean', (a, b) => compare(a, b) > 0);
