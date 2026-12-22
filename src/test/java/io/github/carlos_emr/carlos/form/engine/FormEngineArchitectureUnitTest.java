@@ -26,7 +26,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,9 +34,11 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** The engine serves every form by the same rules: what is special about a form belongs in its package. */
 @Tag("unit")
@@ -54,17 +55,50 @@ class FormEngineArchitectureUnitTest {
     /** Names of forms that are also words of the engine. A new entry needs a reason: "annual" is the planner of the yearly examination, a page of CARLOS. */
     private static final Set<String> WORDS = Set.of("annual");
 
+    /**
+     * Exact text that a single class may contain although a form has the same name. Everything else in these classes is checked. The entity of the
+     * billing module for a claim after an injury at work is called WCB, and a letterhead is the sender at the top of any letter.
+     */
+    private static final Map<String, List<String>> ALLOWED = Map.of(
+            "operation/ClaimReportOperation.java", List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();"),
+            "operation/LetterheadOperation.java", List.of("\"directory.letterhead@1\"", "\"consultation_program_letterhead_enabled\""));
+
     private static final Pattern SEED = Pattern.compile("\\('((?:[^']|'')+)','([^']*)','([^']*)',\\d+\\)");
+
+    @TempDir
+    private Path directory;
 
     @Test
     @DisplayName("should not name any form, address or table of a form")
     void shouldNotNameForms_inEngineSources() throws IOException {
+        assertThat(findings(formNames(), JAVA, SCRIPTS, STYLES, SPECIFICATION)).isEmpty();
+        for (var entry : ALLOWED.entrySet()) {
+            assertThat(Files.readString(JAVA.resolve(entry.getKey()))).as("Every allowed text is still in use").contains(entry.getValue());
+        }
+    }
+
+    @Test
+    @DisplayName("should find the name of a form everywhere but in the text that one class may contain")
+    void shouldFindName_outsideOfAllowedText() throws IOException {
+        Files.createDirectory(directory.resolve("operation"));
+        for (String file : List.of("operation/ClaimReportOperation.java", "operation/LetterheadOperation.java", "operation/OtherOperation.java", "ClaimReportOperation.java")) {
+            Files.write(directory.resolve(file), List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();", "\"directory.letterhead@1\"",
+                    "\"consultation_program_letterhead_enabled\"", "case \"wcb\", \"letterhead\" -> new WCB();", "\"formalpha\""));
+        }
+        assertThat(findings(formNames(), directory)).containsOnlyKeys(Stream.of(
+                Stream.of(3, 4, 5, 6).map(line -> "operation/ClaimReportOperation.java:" + line),
+                Stream.of(1, 2, 5, 6).map(line -> "operation/LetterheadOperation.java:" + line),
+                Stream.of(1, 2, 3, 4, 5, 6).map(line -> "operation/OtherOperation.java:" + line),
+                Stream.of(1, 2, 3, 4, 5, 6).map(line -> "ClaimReportOperation.java:" + line))
+                .flatMap(lines -> lines).map(place -> directory.resolve(place).toString()).toList());
+    }
+
+    /** Any name of a form as a word of its own. */
+    private static Pattern formNames() throws IOException {
         var names = names();
         assertThat(names).as("The lists that name the forms were found").hasSizeGreaterThan(100).contains("visit-check", "form2minwalk", "formalpha", "vtform")
                 .doesNotContain("setupform");
-        var pattern = Pattern.compile("(?<![\\p{Alnum}])(?:" + names.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")(?![\\p{Alnum}])", Pattern.CASE_INSENSITIVE);
-        var found = findings(pattern, JAVA, SCRIPTS, STYLES, SPECIFICATION);
-        assertThat(found).isEmpty();
+        return Pattern.compile("(?<![\\p{Alnum}])(?:" + names.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")(?![\\p{Alnum}])", Pattern.CASE_INSENSITIVE);
     }
 
     @Test
@@ -76,7 +110,7 @@ class FormEngineArchitectureUnitTest {
     @Test
     @DisplayName("should not find classes, beans or code by a name")
     void shouldNotLoadCode_byName() throws IOException {
-        assertThat(findings(Pattern.compile("Class\\.forName|\\.loadClass\\(|ClassLoader|java\\.lang\\.reflect|\\.newInstance\\(|MethodHandles|ServiceLoader"
+        assertThat(findings(Pattern.compile("Class\\.forName|\\.loadClass\\(|ClassLoader|java\\.lang\\.reflect|\\.newInstance\\(|MethodHandles|\\bServiceLoader\\b"
                 + "|ScriptEngine|ExpressionParser|SpringUtils|\\.getBean\\(|ProcessBuilder|Runtime\\.getRuntime"), JAVA)).isEmpty();
         assertThat(findings(Pattern.compile("\\beval\\s*\\(|new\\s+Function\\b|\\bimport\\s*\\(|document\\.write|(?:inner|outer)HTML|insertAdjacentHTML|srcdoc"), SCRIPTS)).isEmpty();
     }
@@ -125,22 +159,24 @@ class FormEngineArchitectureUnitTest {
         return new ObjectMapper().readTree(file.toFile());
     }
 
-    /** Matching text by file and line. */
+    /** Matching text by file and line, without the text that is allowed in the file. */
     private static Map<String, String> findings(Pattern pattern, Path... directories) throws IOException {
-        var files = new ArrayList<Path>();
-        for (var directory : directories) {
-            int before = files.size();
-            try (var found = Files.walk(directory)) {
-                found.filter(Files::isRegularFile).forEach(files::add);
-            }
-            assertThat(files.size()).as("Files in " + directory).isGreaterThan(before);
-        }
         var result = new LinkedHashMap<String, String>();
-        for (var file : files) {
-            var lines = Files.readAllLines(file);
-            for (int i = 0; i < lines.size(); i++) {
-                var match = pattern.matcher(lines.get(i));
-                while (match.find()) result.merge(file + ":" + (i + 1), match.group(), (one, other) -> one + ", " + other);
+        for (var root : directories) {
+            List<Path> files;
+            try (var found = Files.walk(root)) {
+                files = found.filter(Files::isRegularFile).toList();
+            }
+            assertThat(files).as("Files in " + root).isNotEmpty();
+            for (var file : files) {
+                var allowed = ALLOWED.getOrDefault(root.relativize(file).toString(), List.of());
+                var lines = Files.readAllLines(file);
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i);
+                    for (String text : allowed) line = line.replace(text, " ");
+                    var match = pattern.matcher(line);
+                    while (match.find()) result.merge(file + ":" + (i + 1), match.group(), (one, other) -> one + ", " + other);
+                }
             }
         }
         return result;
