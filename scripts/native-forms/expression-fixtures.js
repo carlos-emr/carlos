@@ -48,6 +48,7 @@ function scopeOf(types) {
         parameter: name => types.parameter?.[name],
         result: (name, field) => named('result', name, field),
         variable: (name, field) => named('variable', name, field),
+        release: () => types.release,
         isGroup: name => Object.hasOwn(types.group ?? {}, name),
         inside: name => ({...scopeOf(types), item: key => types.group[name][key] ?? types.item?.[key]})
     };
@@ -74,7 +75,7 @@ function contextOf({parseValue}, types, given) {
         parameter: name => parameter[name],
         variable: name => variable[name],
         result: name => result[name],
-        record: name => parseValue(dates[name] ?? 'text', given.record?.[name]),
+        record: name => name === 'firstRelease' ? given.record?.[name] ?? null : parseValue(dates[name] ?? 'text', given.record?.[name]),
         submission: () => given.submission,
         rows: name => group[name],
         at(row) {

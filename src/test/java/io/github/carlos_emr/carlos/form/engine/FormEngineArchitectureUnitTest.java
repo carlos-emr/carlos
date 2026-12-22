@@ -54,9 +54,6 @@ class FormEngineArchitectureUnitTest {
     /** Names of forms that are also words of the engine. A new entry needs a reason: "annual" is the planner of the yearly examination, a page of CARLOS. */
     private static final Set<String> WORDS = Set.of("annual");
 
-    /** Uses the directions of a prescription in words, which are written in one place only, a class that is named after a form. */
-    private static final Path DIRECTIONS = JAVA.resolve("operation/MedicationReader.java");
-
     private static final Pattern SEED = Pattern.compile("\\('((?:[^']|'')+)','([^']*)','([^']*)',\\d+\\)");
 
     @Test
@@ -67,7 +64,6 @@ class FormEngineArchitectureUnitTest {
                 .doesNotContain("setupform");
         var pattern = Pattern.compile("(?<![\\p{Alnum}])(?:" + names.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")(?![\\p{Alnum}])", Pattern.CASE_INSENSITIVE);
         var found = findings(pattern, JAVA, SCRIPTS, STYLES, SPECIFICATION);
-        found.entrySet().removeIf(entry -> entry.getKey().startsWith(DIRECTIONS + ":") && entry.getValue().equals("formBPMH"));
         assertThat(found).isEmpty();
     }
 

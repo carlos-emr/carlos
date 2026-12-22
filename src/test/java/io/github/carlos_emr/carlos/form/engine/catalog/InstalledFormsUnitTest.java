@@ -290,6 +290,21 @@ class InstalledFormsUnitTest {
         assertThat(forms().nameProblem("Sign out")).isEmpty();
     }
 
+    @Test
+    @DisplayName("should refuse a package that reads a site setting without approval")
+    void shouldRefusePackage_withUnapprovedSetting() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}")
+                .set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward']"), "active", _ -> { });
+        generation.use();
+        var refused = forms().problem("visit-check").orElseThrow();
+        assertThat(refused.state()).isEqualTo(HandlerState.NOT_APPROVED);
+        assertThat(refused.detail()).contains("has not approved the settings site.setting.FAKE_ward");
+        generation.line(0).putArray("settings").add("site.setting.FAKE_ward");
+        generation.write();
+        assertThat(later(3601).active()).containsOnlyKeys("visit-check");
+    }
+
     /** A generation that the installer would refuse: a copy of the first form claims a name, an address and nothing else of the second. */
     private SampleGeneration contested() {
         var generation = new SampleGeneration(root, 1);

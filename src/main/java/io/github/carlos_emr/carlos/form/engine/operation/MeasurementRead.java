@@ -26,13 +26,14 @@ import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Comparator;
 import java.util.Date;
-import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** Reads measurements of named types. {@code instructions} stands beside {@code types}; a missing entry accepts every instruction. */
+/** Reads measurements of named types. {@code instructions} stands beside {@code types}; an empty text accepts every instruction. */
 abstract class MeasurementRead extends ClinicalOperation {
     private final MeasurementManager measurements;
     private final MeasurementsExtDao details;
@@ -50,18 +51,28 @@ abstract class MeasurementRead extends ClinicalOperation {
                 .thenComparing(Measurement::getId, Comparator.reverseOrder());
     }
 
-    List<Measurement> readings(OperationContext context, Input input) {
+    /** One type, and the instruction it was measured with, or null for any. */
+    record Wanted(String type, String instruction) {
+        boolean fits(Measurement reading) {
+            return type.equals(reading.getType()) && (instruction == null || instruction.equals(Row.blankToNull(reading.getMeasuringInstruction())));
+        }
+    }
+
+    /** A type can be asked for with several instructions. */
+    static Set<Wanted> wanted(Input input) {
         var types = input.column("types");
         var instructions = input.column("instructions");
-        var wanted = new HashMap<String, String>();
+        var wanted = new LinkedHashSet<Wanted>();
         for (int i = 0; i < types.size(); i++) {
-            if (Row.blankToNull(types.get(i)) != null) wanted.put(types.get(i).strip(), i < instructions.size() ? instructions.get(i) : null);
+            if (Row.blankToNull(types.get(i)) != null) wanted.add(new Wanted(types.get(i).strip(), i < instructions.size() ? Row.blankToNull(instructions.get(i)) : null));
         }
+        return wanted;
+    }
+
+    List<Measurement> readings(OperationContext context, Set<Wanted> wanted) {
         if (wanted.isEmpty()) return List.of();
-        return measurements.getMeasurementByType(context.user(), context.demographicNo(), List.copyOf(wanted.keySet())).stream()
-                .filter(reading -> wanted.containsKey(reading.getType()))
-                .filter(reading -> wanted.get(reading.getType()) == null || wanted.get(reading.getType()).equals(reading.getMeasuringInstruction()))
-                .toList();
+        return measurements.getMeasurementByType(context.user(), context.demographicNo(), wanted.stream().map(Wanted::type).distinct().toList()).stream()
+                .filter(reading -> wanted.stream().anyMatch(one -> one.fits(reading))).toList();
     }
 
     /** The unit stands with results that a laboratory sent. For others the measuring instruction tells it. */

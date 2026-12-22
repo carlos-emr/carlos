@@ -121,6 +121,7 @@ class PackageRulesUnitTest {
             /pages/0/items/1/items/8/when  | {'answerd': 1}                   | SCHEMA    | /layout/pages/0/items/1/items/8/when/answerd | Unknown operator
             /pages/0/items/1/items/8/when  | {'item': 'nothing'}              | REFERENCE | /layout/pages/0/items/1/items/8/when/item | nothing
             /pages/0/items/1/items/8/when  | {'item': 'visitDate'}            | TYPE      | | boolean
+            /pages/0/items/1/items/8/when  | {'record': 'savedBefore', 'release': '1.0.1'} | REFERENCE | /layout/pages/0/items/1/items/8/when/release | higher than the release of the package
             /pages/0/items/1/items/8/items/0/text/text | 'gone'               | REFERENCE | | The wording "gone" is missing in the locale file for en
             /pages/0/items/1/items/8/items/0/text/with | {'year': 1}          | REFERENCE | /layout/pages/0/items/1/items/8/items/0/text | needs a value for {years}
             /pages/0/items/2/items/2/commands/doubleClick/name | 'gone'       | REFERENCE | /layout/pages/0/items/2/items/2/commands/doubleClick | Unknown command "gone"

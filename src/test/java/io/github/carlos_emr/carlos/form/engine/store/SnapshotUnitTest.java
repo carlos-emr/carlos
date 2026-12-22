@@ -62,9 +62,29 @@ class SnapshotUnitTest {
     void shouldKeepEveryState_throughJson() {
         var values = Map.of("comments", Answer.of(HOSTILE), "comfortScore", Answer.NULL, "patientName", Answer.BLANK, "visitDate", new Answer(State.UNREPRESENTED, "0000-00-00"),
                 "changeNote", new Answer(State.UNREPRESENTED, ""));
-        var snapshot = new Snapshot(values, Map.of("medicines", List.of(row("r4", "a"), row("r2", HOSTILE))), Map.of("medicines", 5), List.of(new Undisplayed("c", null, "x"), new Undisplayed("d", "D", " ")));
+        var snapshot = new Snapshot(values, Map.of("medicines", List.of(row("r4", "a"), row("r2", HOSTILE))), Map.of("medicines", 5), 
+                List.of(kept("c", "x", false, true, null), new KeptValue("d", "D", " ", false, false, true, null, null), new KeptValue("z", null, "0000-00-00", false, true, true, null, null), kept("e", null, false, false, null), kept("f", "", false, false, null),
+                        kept("g", "00FF", true, true, null), kept("medicines[r4].note", "n", false, true, "r4")));
 
         assertThat(Snapshot.parse(snapshot.json(plan))).isEqualTo(snapshot);
+        assertThat(snapshot.view(plan).undisplayed()).containsExactly(new Undisplayed("c", null, "x"), new Undisplayed("d", "D", " "), new Undisplayed("z", null, "0000-00-00", true), new Undisplayed("g", null, "[2 bytes]"),
+                new Undisplayed("medicines[r4].note", null, "n"));
+    }
+
+    @Test
+    void shouldDropValueBesideAnswers_onlyWithItsRow() {
+        var start = new Snapshot(Map.of(), Map.of("medicines", List.of(row("7", "a"), row("8", "b"))), Map.of(),
+                List.of(kept("medicines[7].note", "x", false, true, "7"), kept("medicines[8].note", "y", false, true, "8"), kept("c", "z", false, false, null)));
+
+        var turned = start.edited(plan, new Answers(Map.of(), Map.of("medicines", List.of(row("8", "b"), row("new-1", "c"), row("7", "a")))));
+        var fewer = turned.edited(plan, new Answers(Map.of(), Map.of("medicines", List.of(row("8", "b"), row("r1", "c")))));
+
+        assertThat(turned.retained()).isEqualTo(start.retained());
+        assertThat(fewer.retained()).extracting(KeptValue::column).containsExactly("medicines[8].note", "c");
+    }
+
+    private static KeptValue kept(String column, String text, boolean binary, boolean disclosed, String row) {
+        return new KeptValue(column, null, text, binary, false, disclosed, row == null ? null : "medicines", row);
     }
 
     @Test
@@ -82,7 +102,7 @@ class SnapshotUnitTest {
     @Test
     void shouldCarryRowsOfUnknownGroup_whenEdited() {
         var known = SamplePackage.plan("shape-map");
-        var start = new Snapshot(Map.of("remark", Answer.of("r"), "earlier", Answer.of("e")), Map.of("lines", List.of(row("r1", "a"))), Map.of("lines", 2), List.of(new Undisplayed("c", null, "x")));
+        var start = new Snapshot(Map.of("remark", Answer.of("r"), "earlier", Answer.of("e")), Map.of("lines", List.of(row("r1", "a"))), Map.of("lines", 2), List.of(kept("c", "x", false, true, null)));
 
         assertThat(start.view(known).undisplayed()).containsExactlyInAnyOrder(new Undisplayed("earlier", null, "e"), new Undisplayed("lines[r1].medicineName", null, "a"), new Undisplayed("c", null, "x"));
         var edited = start.edited(known, new Answers(Map.of("remark", Answer.of("new")), Map.of()));

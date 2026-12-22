@@ -1,0 +1,129 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/** The page that authors of packages read must say what the program does. */
+@Tag("unit")
+@DisplayName("Specification of operations")
+class OperationSpecificationTest {
+    private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
+    private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
+    private static final Pattern NAME = Pattern.compile("`([^`]+)`");
+
+    private final String page = read();
+
+    private static String read() {
+        try {
+            return Files.readString(Path.of("docs/native-forms/spec/operations.md"));
+        } catch (IOException failure) {
+            throw new IllegalStateException(failure);
+        }
+    }
+
+    @Test
+    void shouldDescribeEveryOperation_asTheProgramDeclaresIt() {
+        var written = SECTION.matcher(page).results().collect(Collectors.toMap(section -> section.group(1), section -> List.of(section.group(2), section.group(3),
+                new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6))), (_, _) -> List.of("twice"), TreeMap::new));
+        var declared = DeclaredOperations.CONTRACTS.stream().collect(Collectors.toMap(Contract::id, contract -> List.of(lower(contract.kind()),
+                contract.privileges().stream().map(needed -> '`' + needed.object() + "` " + needed.right()).collect(Collectors.joining(", ")),
+                declared(contract), contract.rows() ? "Rows" : "One row", new TreeMap<>(contract.output().entrySet().stream()
+                        .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue()))))), (_, _) -> List.of("twice"), TreeMap::new));
+
+        assertThat(written.keySet()).isEqualTo(declared.keySet());
+        assertThat(Pattern.compile("(?m)^### ").matcher(page).results().count()).isEqualTo(declared.size());
+        declared.forEach((id, contract) -> assertThat(written.get(id)).as(id).isEqualTo(contract));
+    }
+
+    @Test
+    void shouldDescribeEveryLink_asTheProgramDeclaresIt() {
+        var written = new TreeMap<String, List<Object>>();
+        for (var cells : table("## Links")) {
+            written.put(NAME.matcher(cells.get(0)).results().findFirst().orElseThrow().group(1), List.of(new TreeMap<>(ports(cells.get(1))), cells.get(2).replace("`", "")));
+        }
+        var declared = new TreeMap<String, List<Object>>();
+        Links.TARGETS.forEach((target, link) -> declared.put(target, List.of(new TreeMap<>(link.parameters().entrySet().stream()
+                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), link.object() == null ? "" : link.object())));
+
+        assertThat(written).isEqualTo(declared);
+    }
+
+    @Test
+    void shouldListEveryFact_withItsType() {
+        var written = new TreeMap<String, String>();
+        for (var cells : table("## Facts")) {
+            NAME.matcher(cells.get(0)).results().map(name -> name.group(1)).forEach(name -> assertThat(written.put(name, cells.get(1))).as(name).isNull());
+        }
+        var declared = new TreeMap<String, String>();
+        ChartFacts.names().forEach(name -> declared.put(name, lower(ChartFacts.declared(name.replace("<key>", "example")))));
+
+        assertThat(written).isEqualTo(declared);
+    }
+
+    private List<List<String>> table(String heading) {
+        var section = page.substring(page.indexOf("\n" + heading + "\n") + heading.length() + 2);
+        section = section.contains("\n## ") ? section.substring(0, section.indexOf("\n## ")) : section;
+        return section.lines().filter(line -> line.startsWith("| `")).map(line -> List.of(line.substring(1).split("\\|", -1)).stream().map(String::strip).toList()).toList();
+    }
+
+    private static Map<String, String> ports(String text) {
+        var ports = new LinkedHashMap<String, String>();
+        PORT.matcher(text).results().forEach((MatchResult port) -> ports.put(port.group(2), port.group(1) + port.group(3) + ' ' + port.group(4)));
+        assertThat(ports).as(text).hasSize((int) text.chars().filter(sign -> sign == '`').count() / 2);
+        return ports;
+    }
+
+    private static Map<String, String> outputs(String text) {
+        var outputs = new TreeMap<String, String>();
+        for (var part : text.split("; ")) {
+            NAME.matcher(part).results().forEach(name -> outputs.put(name.group(1), part.substring(0, part.indexOf(' '))));
+        }
+        return outputs;
+    }
+
+    private static Map<String, String> declared(Contract contract) {
+        return contract.input().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey,
+                port -> notation(port.getValue(), contract.details().contains(port.getKey())), (first, _) -> first, TreeMap::new));
+    }
+
+    private static String notation(FormOperation.Port port, boolean detail) {
+        return (port.fixed() ? "=" : "") + (detail ? "~" : port.required() ? "" : "?") + ' ' + lower(port.type());
+    }
+
+    private static String lower(Enum<?> value) {
+        return value.name().toLowerCase(Locale.ROOT);
+    }
+}
