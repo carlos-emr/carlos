@@ -143,7 +143,7 @@ class Runner {
 
     async scenario(scenario, base) {
         const {program, workflow, patient} = this, findings = [], notes = [], pages = {}, files = [];
-        let record = base, previous = base ? program.savedRow(workflow, base) : null, blocked = null;
+        let record = base, previous = base ? program.savedRow(workflow, base) : null, blocked = null, refused;
         for (const page of this.pages) {
             const name = page || 'form', view = await program.open(workflow, patient, {record, page});
             const entry = view.status < 400 ? await this.enter(view, scenario, name) : {saved: {reason: `HTTP ${view.status}`}, controls: [], shown: {}, inputs: {}};
@@ -151,9 +151,10 @@ class Runner {
             this.controls[name] = entry.controls;
             await view.close();
             if (entry.saved.unchanged && (record || page !== this.pages.at(-1))) { pages[name].unchanged = true; continue; }
-            const refusal = entry.saved.unchanged ? entry.saved.reason : scenario === 'blank' && !entry.saved.id && (entry.saved.dialogs || []).findLast(text => text.startsWith('alert'));
-            if (refusal) return {status: 'absent', refusal, reason: `${name} cannot be saved: ${refusal}`, proof: 'the answer of the opened page to Save', findings, pages, browser: program.noise(), files};
-            if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; break; }
+            const refusal = entry.saved.unchanged ? entry.saved.reason : !entry.saved.id && (entry.saved.dialogs || []).findLast(text => text.startsWith('alert')) || undefined;
+            // No blank record can exist then. A refusal of answers leaves the case open, but two programs can agree on it.
+            if (refusal && (entry.saved.unchanged || scenario === 'blank')) return {status: 'absent', refusal, reason: `${name} cannot be saved: ${refusal}`, proof: 'the answer of the opened page to Save', findings, pages, browser: program.noise(), files};
+            if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; refused = refusal; break; }
             if (entry.saved.status >= 400) findings.push({check: 'saved', control: name, kind: 'error-after-storing', expected: 'an answer that confirms the save', actual: `HTTP ${entry.saved.status}`});
             if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});
             const saved = program.savedRow(workflow, entry.saved.id);
@@ -166,7 +167,7 @@ class Runner {
             record = entry.saved.id;
             previous = saved;
         }
-        if (blocked) return {status: 'blocked', reason: blocked, findings, notes, pages, browser: program.noise(), files};
+        if (blocked) return {status: 'blocked', reason: blocked, refusal: refused, findings, notes, pages, browser: program.noise(), files};
         for (const page of this.pages) {
             const name = page || 'form', view = await program.open(workflow, patient, {record, page});
             const reopened = await view.state();
