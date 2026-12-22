@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "shape-map",
+  "edition": "legacy",
+  "release": "2.1.0",
+  "title": "FAKE shape map",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-only",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "pages": [
+    {
+      "text": "Shapes",
+      "items": [
+        {"id": "measuredOn", "type": "date", "text": "Measured on"},
+        {"id": "circleSeen", "type": "boolean", "text": "Circle"},
+        {"id": "squareSeen", "type": "boolean", "text": "Square"},
+        {"id": "shapeSize", "type": "choice", "text": "Size", "options": [{"code": "1", "display": "small"}, {"code": "2", "display": "medium"}, {"code": "3", "display": "large"}]},
+        {"id": "outline", "type": "boolean", "text": "Outline drawn"},
+        {"id": "edgeTop", "type": "string", "text": "Length of the top edge", "maxLength": 60},
+        {"id": "edgeLeft", "type": "string", "text": "Length of the left edge", "maxLength": 60},
+        {"id": "edgeSum", "type": "string", "text": "Both edges", "readOnly": true, "maxLength": 20},
+        {"id": "area", "type": "decimal", "text": "Area"},
+        {"id": "remark", "type": "string", "text": "Remark", "maxLength": 255}
+      ]
+    }
+  ]
+}

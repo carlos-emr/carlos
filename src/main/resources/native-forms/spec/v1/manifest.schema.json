@@ -9,8 +9,8 @@
   "properties": {
     "format": {"const": 1},
     "specification": {"const": "1.0.0"},
-    "id": {"$ref": "common.schema.json#/$defs/id"},
-    "edition": {"$ref": "common.schema.json#/$defs/id"},
+    "id": {"$ref": "common.schema.json#/$defs/formId"},
+    "edition": {"$ref": "common.schema.json#/$defs/formId"},
     "release": {"$ref": "common.schema.json#/$defs/release"},
     "title": {"type": "string", "minLength": 1, "maxLength": 255},
     "language": {"$ref": "common.schema.json#/$defs/language"},
