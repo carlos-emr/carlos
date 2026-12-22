@@ -63,7 +63,7 @@ public final class Values {
     }
 
     /** Removes the same blanks as the browser, which counts no-break spaces and the byte order mark. */
-    static String trim(String text) {
+    public static String trim(String text) {
         int start = 0;
         int end = text.length();
         while (start < end && isBlank(text.charAt(start))) start++;

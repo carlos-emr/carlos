@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.awt.Dimension;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -38,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 /** Checks and compiles the parts that all files share: expressions, wording, and references to questions and media. */
@@ -168,6 +170,26 @@ final class Checker {
         return new Message(null, key, null, values);
     }
 
+    /** Languages in which the package has words, its own among them. */
+    Set<String> languages() {
+        var all = new TreeSet<>(locales.keySet());
+        all.add(language);
+        return all;
+    }
+
+    /** Language of the questions. */
+    String language() {
+        return language;
+    }
+
+    /** What a message says in one language. A message with calculated parts stands for itself, because nobody knows yet what they are. */
+    String wording(JsonNode message, String language) {
+        if (message.isTextual()) return message.textValue();
+        String key = message.path("text").textValue();
+        if (key == null || message.has("with")) return message.toString();
+        return locales.getOrDefault(language, Map.of()).getOrDefault(key, locales.getOrDefault(this.language, Map.of()).getOrDefault(key, key));
+    }
+
     // ---- references
 
     Question question(Cursor at) throws SpecException {
@@ -194,6 +216,11 @@ final class Checker {
         if (picture && !asset.contentType().startsWith("image/")) throw at.error(Code.TYPE, "must be a PNG or JPEG file");
         files.use(asset.path());
         return asset;
+    }
+
+    /** @see PackageFiles#size */
+    Dimension size(Cursor asset, int page) throws SpecException {
+        return files.size(asset(asset, false), page);
     }
 
     // ---- inputs of operations and links

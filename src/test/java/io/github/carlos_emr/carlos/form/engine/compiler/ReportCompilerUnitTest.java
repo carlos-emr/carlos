@@ -24,6 +24,9 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.file.Path;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -72,6 +75,38 @@ class ReportCompilerUnitTest {
                 .extracting(SpecException::pointer).isEqualTo("/reports/map/defaultSelection");
     }
 
+    /** Three ticks of one question had one label, so a tick at "no" was printed as the topic with a Yes behind it. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "Shape: circle | Shape: square | | ",
+        " | | | ",
+        "Shape | Shape: square | circle | 1",
+        "Shape: circle | Shape | square | 2",
+        "Circle or square | circle  or SQUARE | circleSeen | 2",
+        "Circle, area | | | ",
+        "Area: circle | area | area | 2",
+    })
+    void shouldRefuseLabel_thatDoesNotTellAnswersApart(String circle, String square, String named, String entry) throws Exception {
+        var form = SamplePackage.of("shape-map").set("behaviour", "/choices", "[{'members': ['circleSeen', 'squareSeen', 'outline']}]");
+        for (String[] tick : new String[][] {{"circleSeen", circle}, {"squareSeen", square}}) {
+            form = form.set("reports", "/reports/map/unplaced/-", "{'item': '%s'%s}".formatted(tick[0], tick[1] == null ? "" : ", 'label': '" + tick[1] + "'"));
+        }
+        if (named == null) compile(form);
+        else assertThat(refused(form)).hasMessageContainingAll("\"" + named + "\"", "1".equals(entry) ? "circleSeen" : "squareSeen").extracting(SpecException::pointer).isEqualTo("/reports/map/unplaced/" + entry + "/label");
+    }
+
+    /** A landscape sheet with a body came out upright. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"'size': [842, 595], | size", "'size': [595, 842], | size", "'background': {'asset': 'assets/grid.png'}, | background", "'foot': {'x': 300, 'y': 20}, | foot",
+        "'size': [612, 792], | ", " | "})
+    void shouldRefuseASheetWithABody_thatIsNoLetterPaper(String more, String pointer) throws Exception {
+        String fields = Stream.of("measuredOn", "circleSeen", "squareSeen", "outline", "shapeSize", "edgeTop", "edgeLeft", "edgeSum", "remark").map("{'kind': 'field', 'item': '%s'}"::formatted).collect(Collectors.joining(", "));
+        String sheet = "{'id': 'front', %s'body': [%s]}".formatted(Objects.requireNonNullElse(more, ""), fields);
+        var form = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0", sheet);
+        if (pointer == null) compile(form);
+        else assertThat(refused(form)).hasMessageContaining("marks").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/" + pointer);
+    }
+
     /** A row of the chart is no answer of the form, so nobody would miss its tick behind the form. */
     @ParameterizedTest
     @CsvSource(quoteCharacter = '"', delimiter = '|', value = {
@@ -86,6 +121,16 @@ class ReportCompilerUnitTest {
         if (accepted == null) assertThat(refused(goesOn)).hasMessageContaining("overflow").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/0/marks/1");
         else compile(goesOn);
         compile(SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/0", rows.formatted("'overflow': 'refuse', ")));
+    }
+
+    /** The marks of a sheet can be measured in pixels of its art, a chart without art never is. Its points were drawn beside the paper without a word. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"/x/to | 612 | ", "/x/to | 1027 | goes from 0 to 612", "/x/from | -1 | goes from 0 to 612", "/y/from | 793 | goes from 0 to 792",
+        "/background | {'asset': 'assets/grid.png'} | goes from 0 to 16"})
+    void shouldRefuseChart_thatGoesBesideThePaper(String part, String value, String message) throws Exception {
+        var form = plot("decimal", "0", "10", "1").set("reports", "/plots/chart" + part, value);
+        if (message == null) compile(form);
+        else assertThat(refused(form)).hasMessageContaining(message).extracting(SpecException::pointer).isEqualTo("/plots/chart" + ("/background".equals(part) ? "/x/from" : part));
     }
 
     @Test

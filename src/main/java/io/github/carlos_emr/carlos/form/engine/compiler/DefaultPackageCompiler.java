@@ -193,7 +193,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var rules = behaviour.compile(derived, submissions);
             registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
             var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
-            var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands).compile();
+            var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands, rules.choices()).compile();
             commands.finish(nodes);
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
