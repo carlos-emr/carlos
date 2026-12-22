@@ -242,6 +242,10 @@ test('printed words are compared by text and by position', () => {
     assert.deepEqual(result.missing.map(w => w.text), ['3.2']);
     assert.deepEqual(result.extra.map(w => w.text), ['<b>']);
     assert.deepEqual(result.moved.map(w => [w.text, w.x, w.toPage]), [['kg', 70, 2]]);
+    const other = compareWords({words: parseWords(page([['Weight', 10], ['Discharge', 100]]))}, {words: parseWords(page([['Weight', 18], ['Dischar', 102]]))});
+    assert.deepEqual(other.shifted.map(w => [w.text, w.toX]), [['Weight', 18]]);
+    assert.deepEqual(other.cut.map(w => [w.text, w.toText]), [['Discharge', 'Dischar']]);
+    assert.deepEqual([other.missing, other.extra, other.moved], [[], [], []]);
 });
 
 test('a difference of wording is accepted only as it was read', () => {
@@ -471,6 +475,10 @@ test('a tick that could not be taken away is excused only in the original', () =
     const tick = {check: 'reopened', control: 'ar2_Autopsy', kind: 'different', expected: true, actual: false}, idOf = (f, programs, kind) => applyIntended([f], {workflow: 'F13', programs, kind})[0].differenceId;
     assert.equal(idOf({...tick, asTyped: true}, ['oscar19-5040', 'native-engine'], 'comparison'), 'COR-125');
     assert.equal(idOf({...tick, asTyped: false}, ['oscar19-5040', 'native-engine'], 'comparison'), undefined);
+    const lost = {check: 'row', control: 'x', kind: 'different', expected: 'FAKE', actual: ''}, pair = [{id: 'COR-24', programs: ['old-vs-other'], was: 'typed', actual: 'null|'}];
+    const idOfPair = finding => applyIntended([finding], {workflow: 'F14', programs: ['old', 'other', 'old-vs-other'], kind: 'comparison'}, pair)[0].differenceId;
+    assert.equal(idOfPair({...lost, wasTyped: true}), 'COR-24');
+    assert.equal(idOfPair({...lost, wasTyped: false, asTyped: true}), undefined);
     assert.equal(idOf({check: 'stored', control: 'ar2_Autopsy', kind: 'appeared', expected: false, actual: '1'}, ['native-engine'], 'run'), undefined);
 });
 

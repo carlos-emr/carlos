@@ -58,7 +58,7 @@ const fingerprint = ({expected, actual}) => createHash('sha256').update(JSON.str
 
 /** Every word that a finding lists, or an empty list if it lists none or only some of them. */
 function listedWords({expected, actual}) {
-    const lists = [expected, actual].map(v => v?.first && [v.first, v.only] || v?.words && [v.words.map(w => w.text), v.count]).filter(Boolean);
+    const lists = [expected, actual].map(v => v?.first && [v.first, v.only] || v?.words && [v.words.map(w => w.toText?.length > w.text.length ? w.toText : w.text), v.count]).filter(Boolean);
     return lists.every(([words, count]) => words.length === count) ? lists.flatMap(([words]) => words) : [];
 }
 
@@ -68,6 +68,7 @@ function listedWords({expected, actual}) {
  * `words` is the pattern of each single word that a finding lists. A pattern over the whole list would take minutes to fail.
  * `pins` accepts only differences that a reviewer has read in full, by their fingerprint: another word or another count is a new difference.
  * In a comparison, `becomes: "typed"` asks that the second program holds exactly the answer that was given; other expected values stand in `actual`.
+ * `was: "typed"` asks it of the first program, for a mistake that only the second of two originals makes. Such a rule names the pair as its program.
  */
 function applyIntended(findings, {workflow, programs, kind}, rules = [...require('./intended.json'), ...kept.rules]) {
     const matches = (pattern, value) => !pattern || new RegExp(`^(?:${pattern})$`).test(value && typeof value === 'object' ? JSON.stringify(value) : String(value));
@@ -76,7 +77,7 @@ function applyIntended(findings, {workflow, programs, kind}, rules = [...require
         const rule = rules.find(r => (!r.workflows || r.workflows.includes(workflow)) && programs.some(p => r.programs.includes(p)) && (!r.evidence || r.evidence === kind) &&
             matches(r.expected, finding.expected) && matches(r.actual, finding.actual) &&
             (!r.words || words.length > 0 && words.every(word => matches(r.words, word))) && (!r.pins || r.pins.includes(fingerprint(finding))) && (!r.checks || r.checks.includes(finding.check)) && (!r.kinds || r.kinds.includes(finding.kind)) &&
-            matches(r.controls, finding.control || finding.column) && (!r.box || r.box === finding.box) && (!r.printedWith || r.printedWith === finding.printedWith) && (r.becomes !== 'typed' || finding.asTyped === true));
+            matches(r.controls, finding.control || finding.column) && (!r.box || r.box === finding.box) && (!r.printedWith || r.printedWith === finding.printedWith) && (r.becomes !== 'typed' || finding.asTyped === true) && (r.was !== 'typed' || finding.wasTyped === true));
         return rule ? {...finding, differenceId: rule.id} : finding;
     });
 }

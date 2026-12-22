@@ -46,11 +46,14 @@ function pictures(pdf, resolution = 70) {
         .sort().map(f => path.join(folder, f));
 }
 
-/** Words that only one document has, and equal words on another page or more than the tolerance apart. Lost text and other layout stay separate. */
-function compareWords(a, b, tolerance = 3) {
+/**
+ * What became of the words of the first document. `shifted` words stand up to 20 points beside their place, as another typeface causes it, and `moved`
+ * ones farther away or on another page. A word is `cut` if the other document has only its beginning there, or more of it. The rest is `missing` or `extra`.
+ */
+function compareWords(a, b, tolerance = 3, near = 20) {
     const waiting = new Map();
     for (const word of b.words) waiting.set(word.text, [...waiting.get(word.text) || [], word]);
-    const result = {missing: [], extra: [], moved: []};
+    const result = {missing: [], extra: [], cut: [], shifted: [], moved: []};
     const distance = (p, q) => p.page !== q.page ? 1e4 * Math.abs(p.page - q.page) : Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
     const nearest = word => (waiting.get(word.text) || []).reduce((best, c) => !best || distance(word, c) < distance(word, best) ? c : best, null);
     const take = word => { const list = waiting.get(word.text); return list.splice(list.indexOf(word), 1)[0]; };
@@ -58,10 +61,15 @@ function compareWords(a, b, tolerance = 3) {
     const rest = a.words.filter(word => { const same = nearest(word); if (!same || distance(word, same) > tolerance) return true; take(same); return false; });
     for (const word of rest) {
         const other = nearest(word);
-        if (other) { take(other); result.moved.push({...word, toPage: other.page, toX: other.x, toY: other.y}); }
+        if (other) { take(other); result[distance(word, other) <= near ? 'shifted' : 'moved'].push({...word, toPage: other.page, toX: other.x, toY: other.y}); }
         else result.missing.push(word);
     }
     result.extra = [...waiting.values()].flat();
+    result.missing = result.missing.filter(word => {
+        const other = result.extra.find(e => distance(word, e) <= 2 * tolerance && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
+        if (other) { result.extra.splice(result.extra.indexOf(other), 1); result.cut.push({...word, toText: other.text}); }
+        return !other;
+    });
     return result;
 }
 
