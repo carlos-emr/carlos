@@ -82,16 +82,6 @@ class ComposedPackageUnitTest {
         assertThat(earlier.alternates()).isEmpty();
     }
 
-    /** One date of a page can stand for several columns, which older records filled on different days. */
-    @Test
-    @DisplayName("should know the answers that a column of the record follows")
-    void shouldKeepAnswers_thatAColumnFollows() throws SpecException {
-        var columns = compile(SamplePackage.of("shape-map").set("storage", "/columns/edge_date",
-                "{'set': 'revision', 'value': {'first': [{'item': 'measuredOn'}, {'fact': 'today'}]}, 'codec': 'date', 'edited': ['edgeTop', 'measuredOn']}")).storage().columns();
-        assertThat(columns.get("edge_date").edited()).containsExactlyInAnyOrder("edgeTop", "measuredOn");
-        assertThat(columns.get("layout_version").edited()).isEmpty();
-    }
-
     @Test
     @DisplayName("should refuse an alternate that no record reaches")
     void shouldRefuse_forAlternateBehindAnother() throws SpecException {

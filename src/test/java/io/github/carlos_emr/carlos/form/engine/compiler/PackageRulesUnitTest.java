@@ -283,9 +283,6 @@ class PackageRulesUnitTest {
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
-            /columns/layout_version        | {'set': 'create', 'value': '2', 'edited': ['remark']} | REFERENCE | /columns/layout_version/edited | needs "set": "revision"
-            /columns/layout_version        | {'set': 'revision', 'value': '2', 'edited': ['gone']} | REFERENCE | /columns/layout_version/edited/0 | Unknown question
-            /columns/layout_version        | {'set': 'revision', 'value': '2', 'edited': []} | SCHEMA | /columns/layout_version/edited | at least 1 entries
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
             /children/marks/group          | 'gone'                           | SCHEMA    | /children/marks | has no group
             """)

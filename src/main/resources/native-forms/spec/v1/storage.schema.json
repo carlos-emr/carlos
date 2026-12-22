@@ -76,9 +76,7 @@
           "type": "object", "maxProperties": 200,
           "propertyNames": {"$ref": "common.schema.json#/$defs/column"},
           "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["set", "value"],
-            "properties": {"set": {"enum": ["create", "revision"]}, "value": {"$ref": "common.schema.json#/$defs/expression"}, "codec": {"$ref": "#/$defs/codec"},
-                           "edited": {"$comment": "Only with revision: the column is written only by a save that changes one of these answers. Otherwise it keeps what is stored, and a new record has nothing there.",
-                                      "type": "array", "minItems": 1, "maxItems": 200, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/linkId"}}}}
+            "properties": {"set": {"enum": ["create", "revision"]}, "value": {"$ref": "common.schema.json#/$defs/expression"}, "codec": {"$ref": "#/$defs/codec"}}}
         },
         "retained": {
           "$comment": "Columns without a question: their label, the value that means nothing was recorded, and the list in which a recorded value is shown. A column that is not listed anywhere is copied unchanged and shown in the same way.",
