@@ -36,12 +36,27 @@ public interface FormCatalog {
 
     Optional<FormPlan> active(String formId);
 
+    /**
+     * Current release of a form, also when it cannot start new records because another package claims the same thing. Its
+     * saved records can be read.
+     */
+    default Optional<FormPlan> current(String formId) {
+        return active(formId);
+    }
+
+    /** The one current release that opens records of a source which no release has pinned. */
+    default Optional<FormPlan> reader(String source) {
+        return active().values().stream().filter(plan -> grantedSources(plan.manifest()).contains(source)
+                && (plan.registration().historySources().contains(source) || source.equals(plan.storage().source()))).findFirst();
+    }
+
     /** Exact release of a saved record, also when it is no longer active. */
     Optional<FormPlan> release(String manifest);
 
     /** Why {@link #active(String)} is empty. */
     Optional<HandlerProblem> problem(String formId);
 
+    /** Why {@link #release(String)} is empty. When it is present, why its records can only be read. */
     Optional<HandlerProblem> releaseProblem(String manifest);
 
     List<HandlerProblem> problems();

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog.Installed;
@@ -43,7 +45,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -118,7 +128,7 @@ class InstalledFormsUnitTest {
         assertThat(forms().grantedSources(shapes)).containsExactly("fakeShapes");
         assertThat(forms().presenter(shapes)).isPresent();
         assertThat(forms().installed()).extracting(Installed::formId, Installed::state, Installed::problem)
-                .containsExactly(org.assertj.core.groups.Tuple.tuple("visit-check", "active", null), org.assertj.core.groups.Tuple.tuple("shape-map", "active", null));
+                .containsExactly(tuple("visit-check", "active", null), tuple("shape-map", "active", null));
         verify(sources).apply(any(JsonNode.class), eq("ON"));
     }
 
@@ -190,32 +200,213 @@ class InstalledFormsUnitTest {
         assertThat(later(3601).problem("shape-map").orElseThrow().detail()).contains("not granted the sources fakeShapes");
     }
 
-    @Test
-    @DisplayName("should refuse both forms that claim the same name and leave the rest")
-    void shouldRefuseBoth_withSameAlias() {
+    /** A generation that the installer would refuse: a copy of the first form claims a name, an address and nothing else of the second. */
+    private SampleGeneration contested() {
         var generation = new SampleGeneration(root, 1);
         generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
         generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
-        generation.add(named("visit-check", "visit-copy").set("registration", "/aliases", "{'names': ['FakeShapes']}"), "active", _ -> { });
-        generation.use();
-        assertThat(forms().active()).containsOnlyKeys("visit-check");
-        assertThat(forms().problems()).extracting(HandlerProblem::formId).containsExactly("shape-map", "visit-copy");
-        assertThat(forms().problems()).allSatisfy(problem -> {
-            assertThat(problem.state()).isEqualTo(HandlerState.INVALID);
-            assertThat(problem.detail()).contains("The name \"FakeShapes\" belongs to several packages: shape-map 2.1.0, visit-copy 1.0.0");
-        });
-        assertThat(forms().sourceProblem("fakeShapes")).get().extracting(HandlerProblem::formId).isEqualTo("shape-map");
+        generation.add(named("visit-check", "visit-copy").set("registration", "/aliases", "{'names': ['FakeShapes'], 'paths': [{'path': '/form/fakeshapes'}]}"), "active", _ -> { });
+        return generation.use();
     }
 
     @Test
-    @DisplayName("should refuse two active releases of one form")
-    void shouldRefuseBoth_withTwoActiveReleases() {
+    @DisplayName("should refuse new records of both forms that claim the same name and leave the rest")
+    void shouldRefuseNewRecords_withContestedName() {
+        contested();
+        assertThat(forms().active()).containsOnlyKeys("visit-check");
+        for (var problems : List.of(forms().problems(), forms().installed().stream().map(Installed::problem).filter(Objects::nonNull).toList())) {
+            assertThat(problems).extracting(HandlerProblem::formId).containsExactly("shape-map", "visit-copy");
+            assertThat(problems).allSatisfy(problem -> {
+                assertThat(problem.state()).isEqualTo(HandlerState.INVALID);
+                assertThat(problem.detail()).contains("The name \"FakeShapes\" belongs to several packages: shape-map 2.1.0, visit-copy 1.0.0");
+            });
+        }
+        assertThat(forms().problem("shape-map")).isPresent();
+        assertThat(forms().problem("visit-check")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should still open saved records of contested forms through their exact release")
+    void shouldOpenSavedRecords_withContestedName() {
+        var generation = contested();
+        for (int line : new int[] {1, 2}) {
+            String manifest = generation.line(line).get("manifest").textValue();
+            assertThat(forms().release(manifest)).get().extracting(FormPlan::manifest).isEqualTo(manifest);
+            assertThat(forms().presenter(manifest)).get().extracting(FormPlan::manifest).isEqualTo(manifest);
+            // The lifecycle opens it for reading only because of this.
+            assertThat(forms().releaseProblem(manifest)).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.INVALID);
+        }
+        assertThat(forms().current("shape-map")).isPresent();
+        assertThat(forms().reader("fakeShapes")).get().extracting(FormPlan::id).isEqualTo("shape-map");
+    }
+
+    @Test
+    @DisplayName("should refuse only the contested address and name of contested forms")
+    void shouldKeepOtherAddresses_withContestedName() {
+        contested();
+        assertThat(forms().byName("FakeShapes")).isEmpty();
+        assertThat(forms().route("/form/fakeshapes", Map.of())).isEmpty();
+        assertThat(forms().route("/form/fakeshapesprint", Map.of())).isPresent();
+        assertThat(forms().route("/form/fakeshapes", Map.of("preset", new String[] {"large"}))).get().extracting(FormCatalog.Route::entry).isEqualTo("shape-map-large");
+    }
+
+    @Test
+    @DisplayName("should let nobody open records of a source that two forms claim, except through their release")
+    void shouldRefuseSource_whenContested() {
         var generation = new SampleGeneration(root, 1);
-        generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
-        generation.add(release("visit-check", "1.1.0"), "active", _ -> { });
+        String first = generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
+        String second = generation.add(named("visit-check", "visit-copy").set("registration", "/history", "{'sources': ['fakeShapes']}"), "active",
+                line -> line.putArray("sources").add("fakeShapes"));
         generation.use();
         assertThat(forms().active()).isEmpty();
+        assertThat(forms().reader("fakeShapes")).isEmpty();
+        assertThat(forms().sourceProblem("fakeShapes")).get().extracting(HandlerProblem::detail).asString()
+                .contains("The source fakeShapes belongs to several packages: shape-map 2.1.0, visit-copy 1.0.0");
+        assertThat(forms().release(first)).isPresent();
+        assertThat(forms().release(second)).isPresent();
+    }
+
+    @Test
+    @DisplayName("should not let a package without the grant contest a source")
+    void shouldKeepSource_fromUnapprovedClaim() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
+        generation.add(named("visit-check", "visit-copy").set("registration", "/history", "{'sources': ['fakeShapes']}"), "active", _ -> { });
+        generation.use();
+        assertThat(forms().active()).containsOnlyKeys("shape-map");
+        assertThat(forms().problem("visit-copy")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.NOT_APPROVED);
+        assertThat(forms().reader("fakeShapes")).get().extracting(FormPlan::id).isEqualTo("shape-map");
+    }
+
+    @Test
+    @DisplayName("should refuse new records with two active releases of one form and still open both releases")
+    void shouldRefuseNewRecords_withTwoActiveReleases() {
+        var generation = new SampleGeneration(root, 1);
+        String first = generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
+        String second = generation.add(release("visit-check", "1.1.0"), "active", _ -> { });
+        generation.use();
+        assertThat(forms().active()).isEmpty();
+        assertThat(forms().current("visit-check")).isEmpty();
         assertThat(forms().problems()).hasSize(2).allSatisfy(problem -> assertThat(problem.detail()).contains("The form visit-check belongs to several packages"));
+        assertThat(forms().release(first).orElseThrow().release()).isEqualTo("1.0.0");
+        assertThat(forms().release(second).orElseThrow().release()).isEqualTo("1.1.0");
+    }
+
+    @Test
+    @DisplayName("should keep a release revoked that the policy also lists as active")
+    void shouldKeepRevoked_withRepeatedRelease() {
+        var generation = new SampleGeneration(root, 1);
+        String manifest = generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
+        var again = generation.line(0).deepCopy().put("state", "revoked");
+        ((ArrayNode) generation.policy().get("packages")).add(again);
+        generation.use();
+        assertThat(forms().active()).isEmpty();
+        assertThat(forms().release(manifest)).isEmpty();
+        assertThat(forms().releaseProblem(manifest)).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.REVOKED);
+    }
+
+    @Test
+    @DisplayName("should say that an approved release is not there")
+    void shouldReportMissing_forAbsentDirectory() {
+        var generation = SampleGeneration.ofSamples(root);
+        for (String state : List.of("active", "history")) {
+            ((ArrayNode) generation.policy().get("packages")).addObject().put("id", "absent-" + state).put("release", "1.0.0").put("manifest", state.equals("active") ? "1".repeat(64) : "2".repeat(64))
+                    .put("path", "packages/absent-" + state + "/1.0.0-111111111111").put("state", state);
+        }
+        generation.write();
+        assertThat(forms().active()).containsOnlyKeys("visit-check", "shape-map");
+        assertThat(forms().problem("absent-active")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.MISSING);
+        assertThat(forms().releaseProblem("2".repeat(64))).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.RELEASE_MISSING);
+        assertThat(forms().installed().get(3).problem().detail()).isEqualTo("RELEASE_MISSING policy.json#/packages/3: The package directory does not exist");
+    }
+
+    @Test
+    @DisplayName("should offer 59 forms when 1 of 60 is damaged")
+    void shouldKeepOtherForms_withOneDamagedOfSixty() throws IOException {
+        var generation = new SampleGeneration(root, 1);
+        for (int i = 0; i < 60; i++) generation.add(named("visit-check", "visit-" + i), "active", _ -> { });
+        generation.use();
+        Files.write(generation.directory(17).resolve("assets/reports.json"), new byte[] {'{'});
+        assertThat(forms().active()).hasSize(59).doesNotContainKey("visit-17");
+        assertThat(forms().problems()).singleElement().extracting(HandlerProblem::formId).isEqualTo("visit-17");
+        assertThat(forms().active().keySet().stream().limit(2)).containsExactly("visit-0", "visit-1");
+    }
+
+    @Test
+    @DisplayName("should answer from the old generation while the new one is compiled, and leave a running request its plan")
+    void shouldAnswerFromOld_whileNewIsCompiled() throws Exception {
+        var generation = SampleGeneration.ofSamples(root);
+        var compiling = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        var started = new AtomicBoolean();
+        PackageCompiler slow = directory -> {
+            if (started.get()) {
+                compiling.countDown();
+                Awaits.await(proceed);
+            }
+            return SamplePackage.compiler().compile(directory);
+        };
+        var workers = new ArrayList<Thread>();
+        forms = new InstalledForms(slow, sources, root, () -> "ON", () -> now, task -> workers.add(Thread.ofVirtual().start(task)));
+        FormPlan opened = forms.active("shape-map").orElseThrow();
+        started.set(true);
+        var next = new SampleGeneration(root, 2);
+        next.add(release("visit-check", "1.1.0"), "active", _ -> { });
+        next.use();
+        now = now.plusSeconds(6);
+        assertThat(forms.generation()).isEqualTo(generation.name());
+        Awaits.await(compiling);
+        assertThat(forms.generation()).isEqualTo(generation.name());
+        assertThat(forms.active()).containsOnlyKeys("visit-check", "shape-map");
+        proceed.countDown();
+        assertThat(workers).hasSize(1);
+        workers.getFirst().join();
+        assertThat(forms.generation()).isEqualTo(next.name());
+        assertThat(forms.active()).containsOnlyKeys("visit-check");
+        // The plan of the running request is still complete, including its media.
+        assertThat(opened.questions()).containsKey("edgeSum");
+        assertThat(Files.size(opened.assets().get("assets/grid.png").file())).isPositive();
+        assertThat(forms.releaseProblem(opened.manifest())).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.RELEASE_MISSING);
+    }
+
+    /** Waiting without an endless test. */
+    private static final class Awaits {
+        static void await(CountDownLatch latch) {
+            try {
+                if (!latch.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("Nothing happened");
+            } catch (InterruptedException interrupted) {
+                throw new IllegalStateException(interrupted);
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("should never mix two generations when CURRENT changes under many requests")
+    void shouldStayConsistent_underConcurrentSwitches() throws Exception {
+        var one = SampleGeneration.ofSamples(root);
+        var two = new SampleGeneration(root, 2);
+        two.add(release("visit-check", "1.1.0"), "active", _ -> { });
+        two.write();
+        var clock = new AtomicLong();
+        forms = new InstalledForms(SamplePackage.compiler(), sources, root, () -> "ON", () -> Instant.EPOCH.plusSeconds(clock.incrementAndGet()),
+                task -> Thread.ofVirtual().start(task));
+        var seen = new ConcurrentHashMap<String, Boolean>();
+        try (var requests = Executors.newVirtualThreadPerTaskExecutor()) {
+            var results = new ArrayList<Future<?>>();
+            for (int i = 0; i < 300; i++) {
+                SampleGeneration.use(root, i % 2 == 0 ? two.name() : one.name());
+                results.add(requests.submit(() -> {
+                    var active = forms.active();
+                    String release = active.get("visit-check").release();
+                    seen.put(release, true);
+                    assertThat(active.containsKey("shape-map")).isEqualTo(release.equals("1.0.0"));
+                }));
+                if (i % 25 == 0) Thread.sleep(20);
+            }
+            for (var result : results) result.get();
+        }
+        assertThat(seen).containsOnlyKeys("1.0.0", "1.1.0");
+        assertThat(forms.problems()).isEmpty();
     }
 
     @Test
