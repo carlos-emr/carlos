@@ -52,6 +52,11 @@ public interface FormOperation {
      */
     default void checkFixed(Map<String, Object> fixed) { }
 
+    /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
+    default boolean needsRecord() {
+        return false;
+    }
+
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */
     List<Privilege> privileges();
 

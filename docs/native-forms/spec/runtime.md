@@ -132,6 +132,8 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
+**Columns without a question** (`storage.columns`) are set by the server: with `"set": "create"` once, with `"set": "revision"` by every save. When the value of the second kind depends on chart information that cannot be read, the column keeps what the record that is continued has. One box of a page often stands for several columns, for example one date for three findings. Such columns are questions and not `columns`: each one is a question that cannot be edited, with a locked calculation that takes the shared box when its own finding or the box was changed and else `{"stored": …}` of itself. So dates of an old record that differ from each other stay as they are, and the page can say that they differ.
+
 **Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for it. A package gives a column without a question its label and default under `storage.retained`, and a hidden question its default under `layout.controls.<id>`, for example `false` for a tick box that every old record holds as 0. It chooses the list:
 
 | `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Listed |
@@ -177,7 +179,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```json
 {"contract": 1,
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
- "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null, "firstRelease": "1.0.0"},
+ "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "revisionOrigin": "carlos", "page": null, "firstRelease": "1.0.0"},
  "editor": {"token": null, "readingToken": null},
  "urls": {"save": "", "draft": "", "invoke": "", "window": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
@@ -192,10 +194,10 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
- "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
+ "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "now": "2026-01-31T09:30:00-05:00", "timeZone": "America/Toronto"}}
 ```
 
-`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Its `unavailable` is there too: the page shows these words of the package before the reason that the server gives for a refused write. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
 
 A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 

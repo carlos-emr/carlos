@@ -114,6 +114,17 @@ class OperationSpecificationTest {
                 .matches(text -> text.contains("{0}") == hasArguments));
     }
 
+    /** A write that forgets it would run before its record has a number. */
+    @Test
+    void shouldAskForTheRecord_inEveryWriteThatReadsIt() throws Exception {
+        try (var sources = Files.list(Path.of("src/main/java", OperationResult.class.getPackageName().split("[.]")))) {
+            for (var source : sources.toList()) {
+                var text = Files.readString(source);
+                if (text.contains("Contract.of(Kind.WRITE")) assertThat(text.contains("boolean needsRecord()")).as(source.getFileName().toString()).isEqualTo(text.contains("context.record()"));
+            }
+        }
+    }
+
     private static String needs(List<FormOperation.Privilege> all) {
         return all.stream().map(needed -> '`' + needed.object() + "` " + needed.right()).collect(Collectors.joining(", "));
     }

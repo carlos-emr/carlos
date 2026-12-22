@@ -316,7 +316,7 @@ Confirms that the chart still has exactly the medications, and with `withAllergi
 In: `report: text`, `requested: date`.
 One row: text `id`.
 
-Links the saved request to the laboratory report that answers it. A report answers one request.
+Links the saved request to the laboratory report that answers it. A report answers one request. It needs the number of the saved request, so no answer can take its result.
 
 ### `billing.claimReport@1` (write, `_billing` w)
 

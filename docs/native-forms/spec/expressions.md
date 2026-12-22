@@ -20,7 +20,7 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"parameter": "name"}` | Declared launch parameter |
 | `{"var": "name"}` | Command argument or step result. `{"var": "found", "field": "date"}` reads one field |
 | `{"var": "row", "field": "date"}` | Inside `where`, `each` and `countRows`: one field of the current row |
-| `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin`, `page` (text) |
+| `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin` (of the first revision: `carlos`, `oscar19`, `unknown`), `revisionOrigin` (the same for the open revision itself), `page` (text) |
 | `{"record": "savedBefore", "release": "1.2.0"}` | Whether the record began before this release of the package (boolean), see below |
 | `{"submission": true}` | Name of the submission that is being checked, otherwise missing |
 
@@ -56,7 +56,18 @@ Exact arithmetic can differ from binary arithmetic by one unit of the last digit
 
 **Order.** Calculations, derived values and copies form one graph. It must not contain a cycle and is evaluated in dependency order, then in file order. A command's assignments are applied together before anything is recalculated. One edit triggers one evaluation of what depends on it.
 
-**Dates and today.** `today` is the clinic's calendar day at the server when the editor was opened, and stays the same until it is saved or reopened. `days`, `age` and `addDays` use calendar days without a time zone.
+**Dates and today.** `today` is a calendar day of the clinic, from the clock of the server and never from the clock of the device. A sheet can stay open past midnight, so the place of the expression decides which day it is:
+
+| Place | `today` |
+|---|---|
+| Prefills, live answers, chart refresh, calculations, derived values, conditions, styles and every text on the page | The day on which the sheet was opened, also after a save. Nothing changes under the clinician's hands |
+| Every step of a command except `calculate`, also of a command that an event starts, and the calendar | The day at that moment |
+| Checks | On the page the day at that moment, at the server the day of the request |
+| Effects and the columns that storage sets | The day of the request that saves |
+| Every operation that the server runs | The day of the request that runs it. For the operations of the opening that is the day of the opening |
+| Paper | The day of printing |
+
+The page adds the time that has passed since the opening to the time of the server (`clinic.now` in the [page data](runtime.md)). The day never goes back to a day before the opening. A condition of a step is part of the command. A calculation keeps the day of the opening also when a command starts it or a check reads it, so that the page and the server calculate the same: a rule that compares an answer with `today` names `today` itself. `now.time` follows the same table. `days`, `age` and `addDays` use calendar days without a time zone.
 
 **Limits.** The size of an expression, of all expressions of a file and of one evaluation are in the [table of limits](README.md#limits). Exceeding the work of one request refuses the request.
 
