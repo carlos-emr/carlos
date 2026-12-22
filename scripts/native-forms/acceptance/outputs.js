@@ -33,8 +33,9 @@ function parseWords(html) {
             .map(([, x, y, text]) => ({page: index + 1, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: entities(text)})));
 }
 
-function readPdf(file) {
-    const html = execFileSync('pdftotext', ['-bbox', file, '-'], {encoding: 'utf8', maxBuffer: 1 << 28});
+/** Pages and words of a PDF. A browser writes the words in the order of the page, which `inSequence` keeps; otherwise they come line by line. */
+function readPdf(file, inSequence = false) {
+    const html = execFileSync('pdftotext', [...inSequence ? ['-raw'] : [], '-bbox', file, '-'], {encoding: 'utf8', maxBuffer: 1 << 28});
     return {pages: html.split('<page ').length - 1, words: parseWords(html)};
 }
 
@@ -93,8 +94,14 @@ function hostText(words, {kind, pages, statement}) {
     return {words: words.filter((_, i) => !taken.has(i)), host: stated === pages && numbered === pages ? 'complete' : stated + numbered ? `statement on ${stated} and number on ${numbered} of ${pages} pages` : 'none'};
 }
 
-/** First place where the words that both documents have come in another order, or null. */
-function otherOrder(a, b) {
+/**
+ * First place where the words that both documents have come in another order, or null. Answers and printed wording are looked at separately,
+ * because a page break beside a large box may put its text before or after the wording next to it.
+ */
+function otherOrder(a, b, answers = new Set()) {
+    return firstOther(a.filter(w => !answers.has(w.text)), b.filter(w => !answers.has(w.text))) || firstOther(a.filter(w => answers.has(w.text)), b.filter(w => answers.has(w.text)));
+}
+function firstOther(a, b) {
     const keep = (words, other) => { const left = new Map(); for (const w of other) left.set(w.text, (left.get(w.text) || 0) + 1);
         return words.filter(w => { const n = left.get(w.text) || 0; left.set(w.text, n - 1); return n > 0; }).map(w => w.text); };
     const one = keep(a, b), two = keep(b, a), at = one.findIndex((word, i) => word !== two[i]);

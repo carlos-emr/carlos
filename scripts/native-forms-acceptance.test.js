@@ -182,6 +182,10 @@ test('another order of the same words is reported', () => {
     const page = text => text.split(' ').map((text, i) => ({page: 1, x: i, y: 0, text}));
     assert.equal(otherOrder(page('Weight 12 Height 80'), page('Weight 12 Height 80')), null);
     assert.equal(otherOrder(page('Weight 12 Height 80'), page('Weight 80 Height 12')).at, 1);
+    const answers = new Set(['12', '80']);
+    assert.equal(otherOrder(page('Weight 12 kg Height 80'), page('Weight kg 12 Height 80'), answers), null, 'an answer beside its question may come before or after the wording');
+    assert.ok(otherOrder(page('Weight 12 Height 80'), page('Weight 80 Height 12'), answers), 'exchanged answers');
+    assert.ok(otherOrder(page('Weight 12 Height 80'), page('Height 12 Weight 80'), answers), 'exchanged questions');
 });
 
 test('the database reader keeps NULL, the word NULL and line ends apart', () => {

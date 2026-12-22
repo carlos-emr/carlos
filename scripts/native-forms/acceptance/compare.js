@@ -69,7 +69,7 @@ function compareInventories(a, b) {
 }
 
 function comparePrints(a, b, folders) {
-    const findings = [], prints = [], host = [];
+    const findings = [], prints = [], host = [], answers = new Set([a, b].flatMap(e => Object.values(e.pages || {}).flatMap(p => Object.values(p.shown || {}))).filter(v => typeof v === 'string').flatMap(v => v.split(/\s+/)));
     // Evidence made before the text was recorded names only the version of the statement.
     const statement = [a, b].map(e => e.settings?.confidentialityStatement).find(text => / /.test(text || ''));
     const list = e => new Map((e.prints || []).map(p => [`${p.page} ${p.button} ${(e.prints || []).filter(q => q.page === p.page && q.button === p.button).indexOf(p)}`, p]));
@@ -81,10 +81,11 @@ function comparePrints(a, b, folders) {
         if (!x.wordFile || !y.wordFile) { if (x.kind !== y.kind) add('kind', x.kind, y.kind); continue; }
         prints.push([x, y]);
         if (x.pageCount !== y.pageCount) add('pages', x.pageCount, y.pageCount);
-        const [p, q] = [x, y].map((e, i) => outputs.hostText(load(path.join(folders[i], e.wordFile)), {kind: e.kind, pages: e.pageCount, statement}));
+        const [p, q] = [x, y].map((e, i) => outputs.hostText(outputs.readPdf(path.join(folders[i], e.file), e.kind === 'browser print').words, {kind: e.kind, pages: e.pageCount, statement}));
         host.push({page: x.page, control: x.button, text: [p.host, q.host]});
         if (p.host !== q.host) add('host-text', p.host, q.host);
-        const words = outputs.compareWords(p, q), order = outputs.otherOrder(p.words, q.words);
+        // The words of a program's PDF have their fixed place, which `moved` compares; a browser lays the page out anew.
+        const words = outputs.compareWords(p, q), order = x.kind === 'browser print' && outputs.otherOrder(p.words, q.words, answers);
         if (order) add('words-order', order.first, order.second);
         for (const kind of ['missing', 'extra', 'moved']) {
             if (words[kind].length) add(`words-${kind}`, `${p.words.length} words`, {count: words[kind].length, words: words[kind].slice(0, LISTED)});
