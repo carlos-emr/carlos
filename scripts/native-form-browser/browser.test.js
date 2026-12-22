@@ -270,6 +270,25 @@ describe('questions and controls', () => {
         assert.equal(await field(page, 'walkDate').inputValue(), '29/03/2024');
     });
 
+    it('says why a result was not calculated when a stored answer cannot be read, and calculates it once that question is answered', async () => {
+        const data = pageData(directory('river-walk'), {answers: {values: {distance: ['UNREPRESENTED', 'far'], hours: ['VALUE', '2'], speed: ['VALUE', '5.0']}, rows: {}}, record: {id: '7', isNew: false}});
+        data.layout.pages[0].items.push({kind: 'text', text: {value: {item: 'distance'}}});
+        const page = await openData(data, {assets: directory('river-walk')});
+        const remark = page.locator('.nf-remark', {hasText: 'Not recalculated'});
+        assert.equal(await remark.count(), 0, 'nothing was changed');
+        assert.match(await page.locator('.nf-page').first().textContent(), /Not available$/, 'a text never leaves out in silence what cannot be read');
+        await fill(page, {hours: '4'});
+        await remark.waitFor();
+        assert.match(await remark.textContent(), /A stored answer that it needs cannot be read/);
+        assert.equal(await field(page, 'speed').textContent(), '5.0');
+        await button(page, 'Save').click();
+        await dialog(page).getByText(/earlier result/).waitFor();
+        await answer(page, 'Cancel');
+        await fill(page, {distance: '10'});
+        await remark.waitFor({state: 'detached'});
+        assert.equal(await field(page, 'speed').textContent(), '2.5');
+    });
+
     it('shows recorded values that are no answers of today without changing them', async () => {
         const answers = {values: {walkDate: ['UNREPRESENTED', '0000-00-00'], path: ['VALUE', 'x'], distance: ['VALUE', '77.25'], guide: ['VALUE', 'a guide with a name that is too long']}, rows: {}};
         const page = await openWalk({answers, record: {id: '7', isNew: false}});

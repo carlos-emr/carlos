@@ -33,13 +33,16 @@ const kinds = (form, events, options) => form.findings(events, options).map(({ki
 
 describe('answers in the browser and on the server', () => {
     const {cases, saves} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
-    const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, VALUE(text)]));
+    const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, Array.isArray(text) ? text : VALUE(text)]));
     const put = (form, edits) => form.edit(Object.entries(edits).map(([id, text]) => [form.cell(id), model.answer(text)]));
-    for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = []} of cases) it(name, () => {
+    for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = [], asks = []} of cases) it(name, () => {
         const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), behaviour, record: {isNew: !stored}, values: texts(stored)});
         for (const edit of edits) put(form, edit);
-        assert.deepEqual(form.findings(['save']).flatMap(({cells}) => cells.map(({id}) => id)), refused);
+        const found = form.findings(['save']);
+        const of = wanted => found.filter(({severity}) => severity === wanted);
+        assert.deepEqual(of('error').flatMap(({cells}) => cells.map(({id}) => id)), refused);
         if (refused.length) return;
+        assert.deepEqual(of('confirm').map(({id}) => id), asks);
         assert.deepEqual(form.patch().set, sent);
         const recorded = items.map(({id}) => form.cell(id)).filter(cell => model.isRecorded(cell.answer));
         assert.deepEqual(Object.fromEntries(recorded.map(cell => [cell.id, cell.answer.text])), answers);
@@ -563,6 +566,76 @@ describe('saving', () => {
         const left = form.restore({set: {a: 'typed', b: true, c: null, gone: 'z'}, rows: {g: [{key: '4', set: {n: 'q'}}, {key: 'new-3', set: {n: 'r'}}]}}, parse);
         assert.deepEqual(left, ['gone']);
         assert.deepEqual(form.patch(), {set: {a: 'typed', b: true, c: null}, rows: {g: [{key: '4', set: {n: 'q'}}, {key: 'new-1', set: {n: 'r'}}]}});
+    });
+});
+
+describe('results that are made of a stored answer that nobody can read', () => {
+    const FOREIGN = ['UNREPRESENTED', '7'];
+    const points = item => ({cases: [[{item}, 10], 0]});
+    /** Two ticks, their sum as a derived value, a result of it, and a result of that one. */
+    const score = (more = {}, rule = {}) => open({questions: {a: 'boolean', b: 'boolean', other: 'string', total: 'decimal', next: 'decimal'}, values: {a: FOREIGN, total: VALUE('59'), next: VALUE('60')},
+        behaviour: {derived: {sum: {type: 'decimal', value: {add: [points('a'), points('b')]}}}, ...more,
+            calculations: [{item: 'total', value: {derived: 'sum'}, ...rule}, {item: 'next', value: {add: [{item: 'total'}, 1]}}]}});
+    const state = (form, id) => [shown(form, id), form.resultState(form.cell(id))];
+
+    it('stay as they are recorded while nothing changes, and are marked and asked about after an edit', () => {
+        const form = score();
+        enter(form, 'other', 'x');
+        assert.deepEqual([state(form, 'total'), kinds(form, ['save'])], [['59', null], []]);
+        enter(form, 'b', 'true');
+        assert.deepEqual([state(form, 'total'), state(form, 'next')], [['59', 'stale'], ['60', 'stale']], 'never the lower number that leaves the answer out');
+        assert.deepEqual(form.findings(['save']).map(({id, severity}) => [id, severity]), [['calculation:total', 'confirm'], ['calculation:next', 'confirm']]);
+        assert.deepEqual(form.patch().set, {b: true, other: 'x'});
+        assert.deepEqual([form.reasonOf(form.cell('total')), form.reasonOf(form.cell('next'))], ['unreadable', 'unreadable'], 'the words can say why');
+    });
+
+    it('are calculated as soon as that question has another answer, also none', () => {
+        for (const [text, result] of [['true', '20'], ['false', '10'], [null, '10']]) {
+            const form = score();
+            enter(form, 'b', 'true');
+            enter(form, 'a', text);
+            assert.deepEqual([state(form, 'total'), state(form, 'next')], [[result, null], [String(Number(result) + 1), null]], String(text));
+        }
+        const only = score();
+        enter(only, 'a', null);
+        assert.deepEqual(state(only, 'total'), ['0', null], 'taking the unreadable answer away is a change of an input');
+        only.edit([[only.cell('a'), only.cell('a').base]]);
+        assert.deepEqual(state(only, 'total'), ['59', null]);
+        assert.equal(only.isDirty, false);
+    });
+
+    it('stay when the clinician asks for a calculation, which is named as impossible, and are not cleared for want of a value', () => {
+        const form = score({}, {mode: 'command'});
+        enter(form, 'b', 'true');
+        assert.deepEqual(form.calculate(['total']).map(({id}) => id), ['total']);
+        assert.deepEqual(state(form, 'total'), ['59', 'stale']);
+        const sum = open({questions: {a: 'decimal', b: 'decimal', sum: 'decimal'}, values: {a: ['UNREPRESENTED', 'x'], b: VALUE('1'), sum: VALUE('5')}, behaviour: {calculations: [{item: 'sum', value: {add: [{item: 'a'}, {item: 'b'}]}}]}});
+        enter(sum, 'b', '2');
+        assert.deepEqual(state(sum, 'sum'), ['5', 'stale']);
+        enter(sum, 'b', null);
+        assert.deepEqual(state(sum, 'sum'), ['5', 'stale'], 'an answer that nobody can read is not the same as no answer');
+    });
+
+    it('have a check ask instead of passing or refusing, and leave conditions as they were', () => {
+        const form = score({checks: [{id: 'low', items: ['b'], valid: {lt: [{derived: 'sum'}, 30]}, on: ['save'], message: 'm'}, {id: 'hint', items: ['b'], valid: {item: 'a'}, severity: 'warning', on: ['save'], message: 'm'}],
+            dependencies: [{items: ['other'], when: {item: 'a'}, effect: 'show', otherwise: 'keep'}, {items: ['next'], when: {gt: [{derived: 'sum'}, 100]}, effect: 'lock'}]});
+        enter(form, 'b', 'true');
+        assert.deepEqual(form.findings(['save']).filter(({kind}) => kind === 'unchecked').map(({id, severity, reason}) => [id, severity, reason]),
+            [['unchecked:low', 'confirm', 'unreadable'], ['unchecked:hint', 'warning', 'unreadable']]);
+        assert.deepEqual([form.gate(form.cell('other')).shown, form.gate(form.cell('next')).locked], [false, true], 'the second is locked only because nobody may type over it');
+        assert.deepEqual([form.lack({item: 'a'}), form.holds({not: {item: 'a'}}), form.lackOfResult({derived: 'sum'})], [null, true, 'unreadable']);
+    });
+
+    it('are a matter of their own row, and of every row for a total', () => {
+        const form = open({questions: {all: 'decimal'}, groups: {g: {items: {x: 'decimal', twice: 'decimal'}}}, values: {all: VALUE('9')},
+            rows: {g: [{key: '1', values: {x: ['UNREPRESENTED', 'x'], twice: VALUE('8')}}, {key: '2', values: {x: VALUE('1'), twice: VALUE('2')}}]},
+            behaviour: {calculations: [{item: 'twice', value: {mul: [{item: 'x'}, 2]}}, {item: 'all', value: {sum: {column: 'x'}}}]}});
+        const [first, second] = form.rows('g');
+        enter(form, 'x', '5', second);
+        assert.deepEqual([shown(form, 'twice', first), shown(form, 'twice', second), form.resultState(form.cell('twice', second))], ['8', '10', null]);
+        assert.deepEqual(state(form, 'all'), ['9', 'stale']);
+        enter(form, 'x', '4', first);
+        assert.deepEqual([shown(form, 'twice', first), state(form, 'all')], ['8', ['9', null]]);
     });
 });
 

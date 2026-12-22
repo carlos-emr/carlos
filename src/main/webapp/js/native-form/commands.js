@@ -245,9 +245,9 @@ export class Commands {
 
     // ---- answers
 
-    /** A calculated value for a question. A value that needs what is not in the chart information of this window is none. */
+    /** A calculated value for a question. A value that needs what is missing, or what nobody can read, is none: lack says why. */
     #valueFor(cell, json, scope) {
-        return {cell, value: this.model.value(json, scope), isLacking: this.model.lack(json, scope) !== null};
+        return {cell, value: this.model.value(json, scope), lack: this.model.lackOfResult(json, scope)};
     }
 
     /** Applies values that a command calculated as one edit of the clinician. */
@@ -255,7 +255,7 @@ export class Commands {
         const {model, view} = this;
         const edits = [];
         const locked = [];
-        for (const {cell, value} of changes.filter(({isLacking}) => !isLacking)) {
+        for (const {cell, value} of changes.filter(({lack}) => !lack)) {
             const text = textOf(cell.question, value);
             const next = text === null ? NULL : canonicalAnswer(cell, text);
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
@@ -264,16 +264,16 @@ export class Commands {
         model.edit(edits);
         edits.forEach(([cell]) => view.settled(cell));
         const told = [...locked.map(cell => say('problem.locked', {question: view.nameOf(cell)})),
-            ...changes.filter(({isLacking}) => isLacking).map(({cell}) => view.nameOf(cell) + ': ' + say('answer.notCalculatedHint'))];
+            ...changes.filter(({lack}) => lack).map(({cell, lack}) => view.nameOf(cell) + ': ' + say(lack === 'unreadable' ? 'answer.notCalculatedUnreadable' : 'answer.notCalculatedHint'))];
         return told.length ? inform(told) : undefined;
     }
 
     async assign({assign, confirmReplace}, scope) {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
-            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {isLacking: true} : {}}))
+            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable'} : {}}))
             .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
-        const replaces = ({cell, value, isLacking}) => !isLacking && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
+        const replaces = ({cell, value, lack}) => !lack && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
         await this.#assign(changes);
         return true;
@@ -540,7 +540,7 @@ const STEPS = {
         const targets = items?.map(item => typeof item === 'string' ? item : scope.items[item.var].id);
         const blocked = this.model.calculate(targets);
         blocked.forEach(cell => this.view.settled(cell));
-        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(cell).join('. ')));
+        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(this.model, cell).join('. ')));
     },
     confirm({message}, scope) { return confirm(this.view.wording(message, scope)); },
     async alert({message, stop}, scope) {

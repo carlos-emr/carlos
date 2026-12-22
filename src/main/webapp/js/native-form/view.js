@@ -193,10 +193,10 @@ export class FormView {
 
     wording(message, place) { return wording(message, json => this.textAt(json, place)); }
 
-    /** A value of the package as people read it. What a failed or refused read would have given is said, never left empty or zero. */
+    /** A value of the package as people read it. What cannot be read, in the chart or in the record, is said, never left empty or zero. */
     textAt(json, place) {
-        const lack = this.model.lack(json, place);
-        if (lack === 'unavailable') return say('value.unavailable');
+        const lack = this.model.lackOfResult(json, place);
+        if (lack === 'unavailable' || lack === 'unreadable') return say('value.unavailable');
         const text = show(this.model.value(json, place));
         return lack === null ? text : text ? say('value.stale', {value: text}) : say('answer.notCalculated');
     }
@@ -231,7 +231,7 @@ export class FormView {
             if (isStale) this.#stale.add(cell);
             else this.#stale.delete(cell);
         }
-        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(cell).join('. ')).join(' '));
+        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(this.model, cell).join('. ')).join(' '));
     }
 
     /** Work that measures the page is done once, after everything that belongs to one edit. */
@@ -619,7 +619,7 @@ export class FormView {
 
     /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
     sentenceOf(cell) {
-        const state = this.model.resultState(cell) === 'stale' ? staleText(cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
+        const state = this.model.resultState(cell) === 'stale' ? staleText(this.model, cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
         return this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + (state && ' (' + state + ')');
     }
 
@@ -710,14 +710,15 @@ export class FormView {
     }
 
     /** Text of a finding of the model for people. */
-    textOf({kind, message, text, params, row, cells, submission}) {
+    textOf({kind, message, text, params, row, cells, submission, reason}) {
         if (kind === 'invalid') return text;
         if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
         if (kind === 'unknown' || kind === 'unchecked') {
             const names = [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
-            return names ? say('problem.' + kind, {question: names}) : say('problem.uncheckedForm');
+            const why = reason === 'unreadable' ? 'Unreadable' : '';
+            return names ? say('problem.' + kind + why, {question: names}) : say('problem.uncheckedForm' + why);
         }
         return say('problem.' + kind, params);
     }
