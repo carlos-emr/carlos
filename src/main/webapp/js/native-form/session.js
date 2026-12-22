@@ -872,7 +872,7 @@ export class Session {
         const isOld = draft.isOlder === true || this.#hasSaved;
         const replaced = model.replacedBy(draft, canonicalAnswer).filter(({cell}) => isOld || cell.isEdited);
         const lines = replaced.map(({cell, next}) => say('draft.replace', {question: view.nameOf(cell), now: answerText(cell, cell.answer),
-            then: answerText(cell, next) || say('answer.none')}));
+            next: answerText(cell, next) || say('answer.none')}));
         if (lines.length && !await showDialog({title: say('draft.replaces'), body: [el('ul', {}, ...lines.map(text => el('li', {text})))],
             buttons: [{label: say('dialog.cancel'), value: null, focus: true}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
         const left = model.restore(draft, canonicalAnswer);

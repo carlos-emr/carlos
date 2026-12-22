@@ -379,9 +379,10 @@ describe('questions and controls', () => {
 
         it('are both on paper, which says that they exclude each other', async () => {
             const page = await openData(both());
-            const print = async () => {
+            const print = async isChanged => {
                 await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; delete document.body.dataset.printed; });
                 await button(page, 'Print').click();
+                if (isChanged) await answer(page, 'Print without saving');
                 await page.waitForSelector('body[data-printed]');
                 await page.emulateMedia({media: 'print'});
                 return page.locator('.nf-print-list:visible', {hasText: 'exclude each other'}).locator('li').allTextContents();
@@ -392,7 +393,7 @@ describe('questions and controls', () => {
             await page.evaluate(() => dispatchEvent(new Event('afterprint')));
             await field(page, 'bootsHigh').click();
             assert.deepEqual(await ticks(page), ['bootsHigh']);
-            assert.deepEqual(await print(), []);
+            assert.deepEqual(await print(true), []);
         });
     });
 
@@ -967,7 +968,7 @@ describe('commands of a package', () => {
     it('tells a page of another site nothing about the form, and leaves it no way back to it', async () => {
         const other = await start();
         try {
-            const data = pageData(directory('kite-club'), {...KITE, links: {away: {url: other.origin + '/carlos/lookup', width: 500, height: 400}, own: {url: '/carlos/lookup', width: 500, height: 400}}});
+            const data = pageData(directory('kite-club'), {...KITE, links: {away: {url: other.origin + '/carlos/lookup'}, own: {url: '/carlos/lookup'}}});
             for (const command of ['away', 'own']) {
                 data.behaviour.links[command] = {to: 'specialist.lookup'};
                 data.behaviour.commands[command] = {steps: [{do: 'open', link: command}, {do: 'alert', message: 'FAKE opened'}]};
@@ -2927,7 +2928,10 @@ describe('drafts and timed saves', () => {
     });
 
     it('tells a stored text that is damaged from a question that has no place here', async () => {
-        const page = await openWalk({unavailable: ['homeTown'], unreadable: ['guide'], record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+        const data = pageData(directory('river-walk'), {unavailable: ['homeTown'], record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+        // The records of the fixture have no damaged text, so that it does not know a name in this list.
+        data.unreadable.push('guide');
+        const page = await openData(data, {assets: directory('river-walk')});
         const [damaged, missing] = [notice(page, 'is damaged and cannot be read'), notice(page, 'Either this clinic has no place for them')];
         const {guide, homeTown} = pageData(directory('river-walk')).questions;
         assert.deepEqual([(await damaged.textContent()).includes(guide.text), (await damaged.textContent()).includes(homeTown.text)], [true, false]);
@@ -4381,6 +4385,7 @@ describe('the chart around the form', () => {
             const page = await openData(data, {assets: directory('river-walk')});
             await take(page);
             await button(page, 'Print now').click();
+            await answer(page, 'Print without saving');
             await dialog(page).locator('iframe').waitFor();
             const [{token, set, refresh}] = backend.bodies('nativeReport');
             assert.deepEqual([token, set, refresh], ['token-0', {}, ['homeTown', 'guide']]);

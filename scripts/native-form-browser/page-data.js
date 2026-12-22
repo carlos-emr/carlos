@@ -18,8 +18,8 @@ const FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/nat
 /** What the package or the record decides: the fixture says only that it is there. */
 const FREE = /^(layout|behaviour|plots|messages|facts|parameters|types|initial|waiting|answers\.values|answers\.rows\.\*\[\]\.values|draft\.(set|rows)|results\.\*\.rows|chartRefresh\[\]\.answer)$/;
 const NAMED = /^(questions|groups|reports|results|links|answers\.rows)$/;
-/** The pages of the fixture have only parts of a report with a condition. */
-const OPTIONAL = new Set(['reports.*.selections[].when']);
+/** The pages of the fixture have only parts of a report with a condition and links whose window has a size. */
+const OPTIONAL = new Set(['reports.*.selections[].when', 'links.*.width', 'links.*.height']);
 const kindOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
 
 /** Refuses a key that the server does not send, one that is missing, and a value of a kind that it never has there. */
