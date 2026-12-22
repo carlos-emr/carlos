@@ -463,8 +463,7 @@ class PdfReportRendererUnitTest {
         void shouldListValues_withoutAQuestion() throws Exception {
             var kept = List.of(new Kept("clinic", "FAKE clinic", true), new Kept("old_column", "FAKE value", false), new Kept("old_date", "0000-00-00 00:00:00", false));
             String page = PrintedPdf.pages(renderer.render(sheet("").request("r", null, Map.of(), kept, false, "en"))).getLast();
-            assertThat(page).containsSubsequence("Stored values without a question", "old_column FAKE value", "old_date no valid date stored", "Stored details of the patient", "clinic FAKE clinic")
-                    .doesNotContain("0000");
+            assertThat(page).containsSubsequence("Stored values without a question", "old_column FAKE value", "old_date no valid date stored").doesNotContain("0000", "clinic");
         }
 
         @Test
@@ -474,7 +473,24 @@ class PdfReportRendererUnitTest {
                     {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', marks: []}],
                      unplaced: [{item: 'origin', print: 'omit', reason: 'FAKE'}, {item: 'clinic', print: 'omit', reason: 'FAKE'}, {item: 'seenBy', print: 'omit', reason: 'FAKE'}]}}}""", Map.of(), folder);
             assertThat(PrintedPdf.pages(print(form, Map.of("origin", "FAKE-A", "clinic", "FAKE-B", "seenBy", "FAKE-C")))).last().asString()
-                    .containsSubsequence("Stored values without a question", "Origin FAKE-A", "Stored details", "Clinic FAKE-B").doesNotContain("FAKE-C");
+                    .containsSubsequence("Stored values without a question", "Origin FAKE-A").doesNotContain("FAKE-B", "FAKE-C");
+        }
+
+        /** A letter that leaves the clinic carries no technical details, unless the report has a place for them. */
+        @Test
+        void shouldKeepDetailsOffThePaper_unlessThePackageAsksForThem() throws Exception {
+            String questions = "{clinic: {text: 'Clinic', control: 'hidden', source: {group: 'details'}}, origin: {text: 'Origin', control: 'hidden'}}";
+            String sheet = "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [%s]}], unplaced: [%s]}}}";
+            var details = Map.<String, Object>of("clinic", "FAKE-B");
+            var quiet = new ReportFixture(questions, sheet.formatted("", ""), Map.of(), folder);
+            assertThat(PrintedPdf.pages(renderer.render(quiet.request("r", null, details, List.of(new Kept("ref", "FAKE-D", true)), false, "en")))).hasSize(1).first().asString().isBlank();
+            assertThat(PrintedPdf.pages(print(quiet, Map.of("clinic", "FAKE-B", "origin", "FAKE-A")))).hasSize(2).last().asString().contains("Origin FAKE-A").doesNotContain("FAKE-B");
+            var placed = new ReportFixture(questions, sheet.formatted("{kind: 'text', value: {item: 'clinic'}, x: 50, y: 700}", ""), Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(placed, details))).hasSize(1).first().asString().contains("FAKE-B");
+            var asked = new ReportFixture(questions, sheet.formatted("", "{item: 'clinic', print: 'list'}"), Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(asked, details))).hasSize(2).last().asString().contains("Clinic FAKE-B");
+            var must = new ReportFixture(questions, sheet.formatted("", "{item: 'clinic', print: 'refuse'}"), Map.of(), folder);
+            assertThatThrownBy(() -> print(must, details)).isInstanceOf(ReportRefused.class);
         }
 
         @Test
