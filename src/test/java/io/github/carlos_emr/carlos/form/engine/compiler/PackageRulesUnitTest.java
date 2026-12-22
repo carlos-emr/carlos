@@ -261,7 +261,7 @@ class PackageRulesUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-            /reports/map/unplaced                      | []                                   | COVERAGE  | /reports/map | "area" is neither printed nor listed
+            /reports/map/unplaced                      | []                                   | COVERAGE  | /reports/map | "area" is not repeated on the paper and not listed
             /reports/map/unplaced/0/print              | 'omit'                               | COVERAGE  | /reports/map/unplaced/0 | needs the reason
             /reports/map/unplaced/-                    | {'item': 'remark', 'label': 'x'}     | COVERAGE  | /reports/map/unplaced/1 | has a place on the paper
             /reports/map/sheets/0/marks/2/when         | {'item': 'gone'}                     | REFERENCE | /reports/map/sheets/0/marks/2/when/item | gone

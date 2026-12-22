@@ -22,6 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRefused;
@@ -31,6 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -93,15 +96,28 @@ public class ReportService {
 
     private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, boolean unsaved) throws FormRefusal {
         StoredRecord record = opening.record();
-        List<String> undisplayed = record == null ? List.of()
-                : record.undisplayed().stream().map(each -> (each.label() == null ? each.column() : each.label()) + ": " + each.text()).toList();
+        List<ReportRequest.Kept> undisplayed = record == null ? List.of()
+                : record.undisplayed().stream().map(each -> new ReportRequest.Kept(each.label() == null ? each.column() : each.label(), each.text(), false)).toList();
         FormPlan plan = opening.plan();
         try {
-            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unsaved, opening.language()));
+            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unavailable(plan, context), Map.of(),
+                    unsaved, opening.language()));
         } catch (ReportRefused refused) {
             throw new FormRefusal(Code.REPORT, refused.getMessage(), refused.items().stream()
                     .map(item -> new Issue(item, null, messages.question(plan, opening.language(), item, 0), false)).toList());
         }
+    }
+
+    /** Paper has no place for "press to read": an operation that waits for a command and was not run is unavailable as well. */
+    private Map<String, String> unavailable(FormPlan plan, FormContext context) {
+        var reasons = new HashMap<String, String>();
+        for (Behaviour.OperationUse use : plan.behaviour().operations().values()) {
+            OperationResult result = context.known().results().get(use.name());
+            if (result == null ? use.onOpen() : result.state() == OperationResult.State.OK) continue;
+            String reason = result == null || result.message() == null ? messages.engine(context.known().language(), "operation.failed") : result.message();
+            reasons.put(use.name(), reason);
+        }
+        return reasons;
     }
 
     private Reports.Report report(Opening opening, ReportCommand command) throws FormRefusal {

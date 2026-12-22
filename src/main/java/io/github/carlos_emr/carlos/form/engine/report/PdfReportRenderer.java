@@ -22,9 +22,12 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Place;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
+import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.DateTimeException;
@@ -35,7 +38,9 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.openpdf.text.pdf.PdfReader;
 import org.springframework.stereotype.Service;
@@ -48,6 +53,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class PdfReportRenderer implements ReportRenderer {
     private static final int NAMED_QUESTIONS = 5;
+    /** What a database returns for a date column that holds no date. */
+    private static final Pattern NO_DATE = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
     private final HtmlPdfRenderService documents;
 
     public PdfReportRenderer(HtmlPdfRenderService documents) {
@@ -62,41 +69,54 @@ public class PdfReportRenderer implements ReportRenderer {
         var values = new ReportValues(request);
         var source = new Located(report.source(), "/reports/" + report.id());
         if (request.unsaved() && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
+        requireRead(source.at("requires").items().stream().map(name -> request.unavailable().get(name.node().asText())).filter(Objects::nonNull).distinct().toList(), values);
         for (Located check : source.at("checks").items()) {
-            if (check.has("refuseWhen") && values.holds(check, "refuseWhen", values.context())) {
-                throw new ReportRefused(values.message(check.at("message"), values.context()), items(values, check.pointer()));
+            switch (values.holds(check, "refuseWhen", values.context())) {
+                case YES -> throw new ReportRefused(values.message(check.at("message"), values.context()), items(values, check.pointer()));
+                case UNREAD -> requireRead(values.unread(), values);
+                case NO -> { }
             }
         }
         List<Located> all = source.at("sheets").items();
-        List<Located> chosen = chosen(report, request.selection(), all, values);
-        var printed = new PrintedAnswers(values, request.answers());
+        List<Located> chosen = chosen(report, request, all, values);
+        var printed = new PrintedAnswers(plan, request.answers(), request.remarks());
         var watermarks = new ArrayList<String>();
         if (request.unsaved()) watermarks.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
         try {
             var paper = new Paper(values, values.message(report.title()), watermarks);
             var continuation = new Continuation();
-            print(values, printed, paper, continuation, source, chosen);
-            finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request.undisplayed());
+            print(values, printed, paper, continuation, source, chosen, request);
+            finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request);
             return paper.finish(edited(values));
         } catch (Paper.TooLong error) {
             throw new ReportRefused(values.word("tooLong", Paper.MAX_PAGES), List.of());
         }
     }
 
-    private static List<Located> chosen(Reports.Report report, String selection, List<Located> sheets, ReportValues values) throws ReportRefused {
-        if (selection == null) return sheets.stream().toList();
-        Reports.Selection chosen = report.selections().get(selection);
+    /** Without these results nobody can say what belongs on the paper, or the package does not want a paper without them. */
+    private static void requireRead(List<String> reasons, ReportValues values) throws ReportRefused {
+        if (!reasons.isEmpty()) throw new ReportRefused(values.word("unreadRefused", String.join(" ", reasons)), List.of());
+    }
+
+    private static List<Located> chosen(Reports.Report report, ReportRequest request, List<Located> sheets, ReportValues values) throws ReportRefused {
+        if (request.selection() == null) return sheets;
+        Reports.Selection chosen = report.selections().get(request.selection());
         if (chosen == null) throw new IllegalArgumentException("Unknown selection");
-        if (chosen.when() != null && !Boolean.TRUE.equals(chosen.when().evaluate(values.context()))) throw new ReportRefused(values.word("nothing"), List.of());
+        Holds holds = values.holds(chosen.when());
+        if (holds == Holds.UNREAD) requireRead(values.unread(), values);
+        if (holds != Holds.YES) throw new ReportRefused(values.word("nothing"), List.of());
         return sheets.stream().filter(sheet -> chosen.sheets().contains(sheet.text("id", ""))).toList();
     }
 
-    private void print(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source, List<Located> sheets) throws ReportRefused {
+    private void print(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source, List<Located> sheets,
+                       ReportRequest request) throws ReportRefused {
         var artwork = new Artwork(values.plan().assets());
         boolean nothing = true;
         for (Located sheet : sheets) {
-            if (!values.holds(sheet, "when", values.context())) continue;
+            Holds holds = values.holds(sheet, "when", values.context());
+            if (holds == Holds.UNREAD) requireRead(values.unread(), values);
+            if (holds != Holds.YES) continue;
             nothing = false;
             if (sheet.has("marks")) {
                 new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
@@ -105,7 +125,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 append(paper, document.render(documents, sheet));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
-                    new MarkSheet(values, printed, continuation, artwork, paper, new Located(com.fasterxml.jackson.databind.node.MissingNode.getInstance(), ""), art).plot(plot, values.context());
+                    new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).plot(plot, values.context());
                 }
             } else {
                 var tables = new AnswerTables(values, printed, paper);
@@ -123,7 +143,7 @@ public class PdfReportRenderer implements ReportRenderer {
             var reader = new PdfReader(pdf);
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                 var size = reader.getPageSize(page);
-                paper.sheet(size.getWidth(), size.getHeight(), true).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                paper.sheet(size.getWidth(), size.getHeight(), true, null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
             }
         } catch (IOException error) {
             throw new UncheckedIOException(error);
@@ -132,26 +152,41 @@ public class PdfReportRenderer implements ReportRenderer {
 
     /** Lists what is not on the sheets, or refuses. */
     private static void finish(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source,
-                               Set<String> elsewhere, List<String> undisplayed) throws ReportRefused {
+                               Set<String> elsewhere, ReportRequest request) throws ReportRefused {
         Map<String, Located> unplaced = new HashMap<>();
         source.at("unplaced").items().forEach(entry -> unplaced.put(entry.text("item", ""), entry));
         var missing = new ArrayList<Continuation.Entry>();
+        var kept = new ArrayList<Continuation.Entry>();
+        var details = new ArrayList<Continuation.Entry>();
         for (Place place : printed.missing()) {
             Question question = place.question();
             Located rule = unplaced.get(question.linkId());
-            String print = rule == null ? "list" : rule.text("print", "list");
-            if ("omit".equals(print) || elsewhere.contains(question.linkId())) continue;
+            String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? "list" : rule.text("print", "list");
+            boolean hidden = question.isHidden();
+            // A package can leave out an answer that the page shows, but not one that nobody would know of.
+            if ("omit".equals(print) && !hidden || elsewhere.contains(question.linkId())) continue;
             if ("refuse".equals(print)) continuation.refused.add(question.linkId());
             String label = rule != null && rule.has("label") ? values.message(rule.at("label"), values.context()) : values.label(question);
-            if (place.row() != null) label += " (" + values.word("row", place.row().number()) + ")";
-            missing.add(new Continuation.Entry("", label, values.shown(question, place.answer())));
+            (!hidden ? missing : question.keptGroup() == KeptGroup.DETAILS ? details : kept).add(entry(values, printed, label, place));
         }
         if (!continuation.refused.isEmpty()) {
-            String named = continuation.refused.stream().map(id -> values.plan().questions().get(id)).filter(java.util.Objects::nonNull)
+            String named = continuation.refused.stream().map(id -> values.plan().questions().get(id)).filter(Objects::nonNull)
                     .map(values::label).limit(NAMED_QUESTIONS).collect(Collectors.joining(", "));
             throw new ReportRefused(values.word("noRoom", named), List.copyOf(continuation.refused));
         }
-        if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && undisplayed.isEmpty()) return;
+        for (ReportRequest.Kept value : request.undisplayed()) {
+            (value.details() ? details : kept).add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(value.text()).matches() ? values.word("noDate") : value.text()));
+        }
+        var remarks = new ArrayList<>(continuation.notes.stream().map(note -> new Continuation.Entry("", "", note)).toList());
+        printed.openRemarks().forEach((cell, words) -> {
+            Question question = values.plan().questions().get(cell.item());
+            if (elsewhere.contains(cell.item())) return;
+            Row row = question.group() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
+            String text = printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
+            remarks.add(new Continuation.Entry("", label(values, values.label(question), row), text.isBlank() ? words : text + " \u2013 " + words));
+        });
+        if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && kept.isEmpty() && details.isEmpty() && remarks.isEmpty()
+                && values.unread().isEmpty()) return;
         var tables = new AnswerTables(values, printed, paper);
         Located title = source.at("continuation").at("title");
         boolean small = paper.width() < 300 || paper.height() < 400;
@@ -160,7 +195,18 @@ public class PdfReportRenderer implements ReportRenderer {
         tables.entries(values.word("overflowing"), continuation.overflowing);
         tables.entries(values.word("withoutPlace"), missing);
         tables.entries(values.word("notOnChart"), continuation.notOnChart);
-        tables.entries(values.word("undisplayed"), undisplayed.stream().map(line -> new Continuation.Entry("", "", line)).toList());
+        tables.entries(values.word("unreadList"), values.unread().stream().map(reason -> new Continuation.Entry("", "", reason)).toList());
+        tables.entries(PrintedAnswers.REMARK + " " + values.word("remarks"), remarks);
+        tables.entries(values.word("undisplayed"), kept);
+        tables.entries(values.word("details"), details);
+    }
+
+    private static Continuation.Entry entry(ReportValues values, PrintedAnswers printed, String label, Place place) {
+        return new Continuation.Entry("", label(values, label, place.row()), values.shown(place.question(), place.answer()) + printed.remark(place.question(), place.row()));
+    }
+
+    private static String label(ReportValues values, String label, Row row) {
+        return row == null ? label : label + " (" + values.word("row", row.number()) + ")";
     }
 
     /** Questions that have their place on a sheet that was not asked for, or that belong to such sheets only. */

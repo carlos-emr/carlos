@@ -19,16 +19,19 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports.Report;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports.Selection;
+import io.github.carlos_emr.carlos.form.engine.report.RepeatedAnswers;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,8 +45,7 @@ final class ReportCompiler {
     private final Checker check;
     private final Cursor file;
     private final CommandCompiler commands;
-    /** Questions that each plot shows. */
-    private final Map<String, Set<String>> plots = new HashMap<>();
+    private final Set<String> plots = new HashSet<>();
 
     ReportCompiler(Checker check, Cursor file, CommandCompiler commands) {
         this.check = check;
@@ -52,7 +54,10 @@ final class ReportCompiler {
     }
 
     Reports compile() throws SpecException {
-        for (var plot : file.at("plots").entries()) plots.put(plot.key(), plot(plot));
+        for (var plot : file.at("plots").entries()) {
+            plot(plot);
+            plots.add(plot.key());
+        }
         var reports = new LinkedHashMap<String, Report>();
         for (var report : file.at("reports").entries()) reports.put(report.key(), report(report));
         return new Reports(Collections.unmodifiableMap(reports), file.at("plots").node(), Collections.unmodifiableMap(check.compiled()));
@@ -70,28 +75,36 @@ final class ReportCompiler {
             check.shown(line.at("value"), scope);
         }
         check.message(report.at("continuation").at("title"), scope);
-        var printed = new HashSet<String>();
+        for (var name : report.at("requires").entries()) if (!scope.names().operations().containsKey(name.text())) throw name.unknown("operation");
+        var paper = new OnPaper(new HashSet<>(), new HashSet<>(), new HashSet<>(), new ArrayList<>());
         var sheets = new HashSet<String>();
         for (var sheet : report.at("sheets").entries()) {
             if (!sheets.add(sheet.text("id", null))) throw sheet.at("id").error(Code.REFERENCE, "is used by two sheets");
-            sheet(sheet, printed);
+            sheet(sheet, paper);
         }
-        unplaced(report.at("unplaced"), printed, sheets);
+        paper.printed.addAll(RepeatedAnswers.ofValues(paper.values));
+        paper.printed.addAll(paper.plain);
+        var listed = unplaced(report.at("unplaced"), paper.plain, sheets);
         for (var question : scope.names().questions().keySet()) {
-            if (!printed.contains(question)) throw report.error(Code.COVERAGE, "\"" + question + "\" is neither printed nor listed in \"unplaced\"");
+            if (!paper.printed.contains(question) && !paper.named.contains(question) && !listed.contains(question)) {
+                throw report.error(Code.COVERAGE, "\"" + question + "\" is not repeated on the paper and not listed in \"unplaced\"");
+            }
         }
         return new Report(report.key(), title, report.text("file", report.key()), "current".equals(report.text("shows", "saved")), report.node(),
                 selections(report.at("selections"), sheets));
     }
 
-    private void unplaced(Cursor list, Set<String> printed, Set<String> sheets) throws SpecException {
+    private Set<String> unplaced(Cursor list, Set<String> plain, Set<String> sheets) throws SpecException {
+        var listed = new HashSet<String>();
         for (var entry : list.entries()) {
             String item = check.question(entry.at("item")).linkId();
-            if (!printed.add(item)) throw entry.error(Code.COVERAGE, "\"" + item + "\" has a place on the paper or is listed twice");
+            if (plain.contains(item) || !listed.add(item)) throw entry.error(Code.COVERAGE, "\"" + item + "\" has a place on the paper or is listed twice");
             check.message(entry.at("label"), check.scope());
+            check.condition(entry.at("when"), check.scope());
             if ("omit".equals(entry.text("print", "list")) && entry.text("reason", "").isBlank()) throw entry.error(Code.COVERAGE, "needs the reason why a recorded answer is left out");
             known(entry.at("sheets"), sheets);
         }
+        return listed;
     }
 
     private Map<String, Selection> selections(Cursor list, Set<String> sheets) throws SpecException {
@@ -108,7 +121,24 @@ final class ReportCompiler {
         for (var sheet : names.entries()) if (!sheets.contains(sheet.text())) throw sheet.unknown("sheet");
     }
 
-    private void sheet(Cursor sheet, Set<String> printed) throws SpecException {
+    /**
+     * What the sheets of a report do with the questions.
+     *
+     * @param printed repeated as they are, at least in some records
+     * @param plain printed whenever they are recorded: the value of a text is this question and nothing else
+     * @param named a text is about them; the renderer lists their answers when it does not repeat them
+     * @param values shown values, which repeat a question alone or together, like the three parts of a date
+     */
+    private record OnPaper(Set<String> printed, Set<String> plain, Set<String> named, List<JsonNode> values) {
+        /** A sign or fixed words that stand there only for one answer. */
+        void sign(Cursor mark, Expression condition, PackageScope scope) {
+            var read = new HashSet<String>();
+            Checker.questions(condition, scope, read);
+            if (read.size() == 1) printed.addAll(RepeatedAnswers.ofCondition(mark.at("when").node()));
+        }
+    }
+
+    private void sheet(Cursor sheet, OnPaper paper) throws SpecException {
         var scope = check.scope();
         check.condition(sheet.at("when"), scope);
         background(sheet.at("background"));
@@ -117,13 +147,13 @@ final class ReportCompiler {
         boolean body = sheet.at("body").exists();
         if (marks && body) throw sheet.error(Code.SCHEMA, "has either \"marks\" or \"body\"");
         if (marks) {
-            marks(sheet.at("marks"), scope, printed, 0);
+            marks(sheet.at("marks"), scope, paper, 0);
         } else if (body) {
-            var nodes = new NodeCompiler(check, commands, plots.keySet());
+            var nodes = new NodeCompiler(check, commands, plots);
             nodes.nodes(sheet.at("body"), new NodeCompiler.Place(scope, NodeCompiler.Use.PAPER, null, false));
-            printed.addAll(nodes.shown());
+            paper.plain.addAll(nodes.shown());
         } else {
-            printed.addAll(scope.names().questions().keySet());
+            paper.plain.addAll(scope.names().questions().keySet());
         }
     }
 
@@ -133,21 +163,30 @@ final class ReportCompiler {
         if (background.at("page").exists() && !asset.contentType().equals("application/pdf")) throw background.at("page").error(Code.TYPE, "belongs to a PDF file");
     }
 
-    private void marks(Cursor marks, PackageScope scope, Set<String> printed, int depth) throws SpecException {
+    private void marks(Cursor marks, PackageScope scope, OnPaper paper, int depth) throws SpecException {
         for (var mark : marks.entries()) {
-            Checker.questions(check.condition(mark.at("when"), scope), scope, printed);
-            printed.addAll(check.questions(mark.at("item")));
+            var condition = check.condition(mark.at("when"), scope);
+            paper.named.addAll(check.questions(mark.at("item")));
             switch (mark.text("kind", "")) {
-                case "text" -> Checker.questions(check.shown(mark.at("value"), scope), scope, printed);
-                case "caption" -> check.message(mark.at("text"), scope);
+                case "text" -> {
+                    check.shown(mark.at("value"), scope);
+                    var value = mark.at("value").node();
+                    paper.values.add(value);
+                    if (value.path("item").isTextual() && condition == null) paper.plain.add(value.get("item").asText());
+                    if (value.isTextual()) paper.sign(mark, condition, scope);
+                }
+                case "mark", "box" -> paper.sign(mark, condition, scope);
+                case "caption" -> {
+                    check.message(mark.at("text"), scope);
+                    paper.sign(mark, condition, scope);
+                }
+                case "note" -> check.message(mark.at("text"), scope);
                 case "plot" -> {
-                    var shown = plots.get(mark.text("plot", null));
-                    if (shown == null) throw mark.at("plot").unknown("plot");
-                    printed.addAll(shown);
+                    if (!plots.contains(mark.text("plot", null))) throw mark.at("plot").unknown("plot");
                 }
                 case "rows" -> {
                     if (depth == MAX_NESTED_ROWS) throw mark.error(Code.LIMIT, "Rows can stand in rows only once");
-                    marks(mark.at("marks"), row(mark.at("from"), scope), printed, depth + 1);
+                    marks(mark.at("marks"), row(mark.at("from"), scope), paper, depth + 1);
                 }
                 default -> { }
             }
@@ -164,10 +203,8 @@ final class ReportCompiler {
         return inside;
     }
 
-    /** @return questions that the plot shows */
-    private Set<String> plot(Cursor plot) throws SpecException {
+    private void plot(Cursor plot) throws SpecException {
         var scope = check.scope();
-        var shown = new HashSet<String>();
         check.message(plot.at("title"), scope);
         background(plot.at("background"));
         for (var axis : List.of(plot.at("x"), plot.at("y"))) {
@@ -186,19 +223,18 @@ final class ReportCompiler {
             check.message(series.at("label"), scope);
             var points = series.at("points");
             if (points.node().isArray()) {
-                for (var point : points.entries()) point(plot, point, scope, shown);
+                for (var point : points.entries()) point(plot, point, scope);
             } else {
-                point(plot, points, row(points.at("from"), scope), shown);
-                Checker.questions(check.rows(points.at("from"), scope), scope, shown);
+                point(plot, points, row(points.at("from"), scope));
             }
         }
-        return shown;
     }
 
-    /** A date stands on a date axis only. */
+    /** A date axis has dates, any other axis has numbers. */
     private static void coordinate(Cursor axis, Cursor value) throws SpecException {
-        if (!value.node().isTextual()) return;
-        if (!"date".equals(axis.text("type", "decimal"))) throw value.error(Code.TYPE, "is a date, but the axis is decimal");
+        boolean date = "date".equals(axis.text("type", "decimal"));
+        if (value.node().isTextual() != date) throw value.error(Code.TYPE, date ? "is a number, but the axis has dates" : "is a date, but the axis has numbers");
+        if (!date) return;
         try {
             LocalDate.parse(value.text());
         } catch (DateTimeParseException invalid) {
@@ -206,10 +242,10 @@ final class ReportCompiler {
         }
     }
 
-    private void point(Cursor plot, Cursor point, PackageScope scope, Set<String> shown) throws SpecException {
+    private void point(Cursor plot, Cursor point, PackageScope scope) throws SpecException {
         for (var name : List.of("x", "y")) {
             var type = "date".equals(plot.at(name).text("type", "decimal")) ? ValueType.DATE : ValueType.DECIMAL;
-            Checker.questions(check.expression(point.at(name), scope, type), scope, shown);
+            check.expression(point.at(name), scope, type);
         }
         check.message(point.at("label"), scope);
     }

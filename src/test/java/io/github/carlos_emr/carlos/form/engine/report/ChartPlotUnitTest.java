@@ -1,0 +1,87 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.TestFactory;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The cases of {@code native-forms/plots.json}, which the browser runs as well. */
+@Tag("unit")
+@DisplayName("Places of the points of a plot")
+class ChartPlotUnitTest {
+    @TempDir
+    private Path folder;
+
+    @TestFactory
+    Stream<DynamicTest> shouldPlacePoints_asTheScreenDoes() throws IOException {
+        JsonNode file;
+        try (var source = getClass().getResourceAsStream("/native-forms/plots.json")) {
+            file = ReportFixture.JSON.readTree(source);
+        }
+        var cases = new ArrayList<JsonNode>();
+        file.get("cases").forEach(cases::add);
+        assertThat(cases).isNotEmpty();
+        return cases.stream().map(each -> DynamicTest.dynamicTest(each.get("name").asText(), () -> check(file, each)));
+    }
+
+    private void check(JsonNode file, JsonNode each) {
+        ObjectNode plot = ReportFixture.JSON.createObjectNode();
+        plot.set("x", each.has("x") ? each.get("x") : file.get("x"));
+        plot.set("y", file.get("y"));
+        plot.set("series", each.get("series"));
+        if (each.has("outside")) plot.set("outside", each.get("outside"));
+        ObjectNode reports = ReportFixture.JSON.createObjectNode();
+        reports.putObject("plots").set("p", plot);
+        reports.putObject("reports").putObject("r").put("title", "FAKE");
+        var form = new ReportFixture(file.get("questions").toString(), reports.toString(), Map.of(), folder);
+        var values = new ReportValues(form.request("r", null, answers(each.get("answers"))));
+        var drawn = new ChartPlot(values, ChartPlot.source(values, "p"), values.context());
+        assertThat(drawn.places()).usingRecursiveComparison().isEqualTo(ReportFixture.JSON.convertValue(each.get("places"), new TypeReference<List<List<float[]>>>() { }));
+        assertThat(drawn.notDrawn()).hasSize(each.get("notDrawn").asInt());
+    }
+
+    private static Map<String, Object> answers(JsonNode source) {
+        var answers = new LinkedHashMap<String, Object>();
+        source.properties().forEach(entry -> {
+            if (!entry.getValue().isArray()) answers.put(entry.getKey(), entry.getValue().asText());
+            else {
+                var rows = new ArrayList<Map<String, Object>>();
+                entry.getValue().forEach(row -> rows.add(answers(row)));
+                answers.put(entry.getKey(), List.copyOf(rows));
+            }
+        });
+        return answers;
+    }
+}

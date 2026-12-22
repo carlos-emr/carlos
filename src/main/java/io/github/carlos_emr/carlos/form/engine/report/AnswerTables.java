@@ -90,10 +90,10 @@ final class AnswerTables {
                 continue;
             }
             List<Place> places = printed.places(question, null);
-            boolean recorded = places.stream().anyMatch(place -> place.answer().isRecorded());
-            if (!recorded && "hidden".equals(ReportValues.control(question))) continue;
+            // A hidden answer is listed behind the report, with the others that have no question on the form.
+            if (question.isHidden()) continue;
             if (list == null) list = list();
-            entry(list, values.label(question), recorded ? values.shown(question, places.getFirst().answer()) : "");
+            entry(list, values.label(question), shown(question, null));
             places.forEach(printed::add);
         }
         close(list);
@@ -127,7 +127,8 @@ final class AnswerTables {
     }
 
     private String shown(Question member, Row row) {
-        return printed.places(member, row).stream().map(place -> values.shown(member, place.answer())).findFirst().orElse("");
+        String value = printed.places(member, row).stream().map(place -> values.shown(member, place.answer())).findFirst().orElse("");
+        return (value + printed.remark(member, row)).strip();
     }
 
     void section(String text) {

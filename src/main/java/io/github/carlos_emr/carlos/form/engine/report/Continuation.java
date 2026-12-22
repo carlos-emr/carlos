@@ -31,6 +31,8 @@ final class Continuation {
 
     final List<Entry> overflowing = new ArrayList<>();
     final List<Entry> notOnChart = new ArrayList<>();
+    /** Words behind the signs that the package puts beside its marks. */
+    final Set<String> notes = new LinkedHashSet<>();
     final Set<String> refused = new LinkedHashSet<>();
 
     /** Keeps the complete text and returns the reference to print in its place. */
