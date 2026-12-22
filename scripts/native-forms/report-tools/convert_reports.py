@@ -252,6 +252,8 @@ class Conversion:
         if 'box' in rule:
             box = rule['box']
             stamp = {**stamp, 'y': mark['y'] - box.get('up', 0), 'bottom': box['bottom'], 'right': box['right'], 'leading': box['leading']}
+        elif 'bottom' in stamp:
+            stamp = {**stamp, 'y': mark['y'], 'bottom': stamp['bottom'] + rule.get('dy', 0)}
         right = min(rule.get('right', stamp.get('right', edge)), edge)
         if 'bottom' in stamp:
             top, bottom = sorted((stamp['y'], stamp['bottom']))
