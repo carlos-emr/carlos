@@ -16,6 +16,9 @@ carlos-emr (2026.09.0~snapshot33) resolute; urgency=medium
     Records previously hidden solely by the retired filters may become visible.
   * Preserve longer OSCAR billing identifiers, lab disciplines and measurement
     mapping types on import. Include the companion preflight and recovery changes.
+  * Prepare 2026.08.0-beta12. Stop requiring libmodsecurity3t64 3.0.17, which
+    Ubuntu 26.04 does not have, so the three CARLOS packages install without
+    the two optional libmodsecurity files.
 
  -- CARLOS EMR Maintainers <michael@maplecreekmedical.ca>  Sun, 06 Dec 2026 11:56:35 -0500
 

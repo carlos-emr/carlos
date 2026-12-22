@@ -1,5 +1,12 @@
 # CARLOS 2026.08 release notes
 
+## Beta 12
+
+CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files
+(`carlos-emr`, `carlos-emr-drugref`, `carlos-ctl`) install on Ubuntu 26.04 again.
+Beta 11 itself still needs the two `libmodsecurity` files from its release page.
+[Beta 11 upgrade command](install-deb.md#upgrades)
+
 ## Beta 11 for clinics moving from OSCAR 19
 
 - When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.

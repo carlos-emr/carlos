@@ -31,8 +31,8 @@ eForm PDF rendering, and the `carlos-ctl` administration tool — with every
 long-running component under an unprivileged account.
 
 Download the release's `.deb` files and checksums into one empty directory.
-If a newer fixed ModSecurity pair is already installed, move both backport
-`.deb` files and their checksums out of that directory before installing.
+The two `libmodsecurity` files are optional, except for 2026.08.0-beta11
+([details](docs/install-deb.md#install)).
 
 ```bash
 (

@@ -495,5 +495,21 @@ Depends: libharfbuzz0b
         self.assertEqual(self.carlos_emr_depends(control), ["libfreetype6"])
 
 
+class TestNoModsecurityVersionFloor(unittest.TestCase):
+    """carlos-emr installs on the ModSecurity engine Ubuntu 26.04 ships.
+
+    2026.08.0-beta11 required libmodsecurity3t64 (>= 3.0.17) while Ubuntu had
+    3.0.14, so apt refused an upgrade given only the three CARLOS packages.
+    A floor would also refuse a fix Ubuntu backports to 3.0.14.
+    """
+
+    def test_carlos_emr_sets_no_floor_on_the_engine(self):
+        control = (ROOT / "debian" / "control").read_text(encoding="utf-8")
+        relations = "\n".join(line for line in control.splitlines()
+                              if not line.startswith("#"))
+        self.assertIn("libnginx-mod-http-modsecurity,", relations)
+        self.assertEqual(re.findall(r"libmodsecurity\S*\s*\([^)]*\)", relations), [])
+
+
 if __name__ == "__main__":
     unittest.main()
