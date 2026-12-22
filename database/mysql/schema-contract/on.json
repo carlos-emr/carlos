@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "73da240f455f4d09f081ffaa2cf9f084bdd21eac7c95d029986f67f4e88cd44a",
+ "migration_sha256": "774eaf7b3674c519b4bd36d39c230653db702ed9352ef04dcd136b8f0782c18c",
  "province": "on",
  "schema": {
   "checks": [
@@ -151785,6 +151785,17 @@
    ],
    [
     "native_form_answer",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_answer",
     "ix_native_answer_question",
     1,
     1,
@@ -152119,6 +152130,17 @@
     0,
     4,
     "note_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_note",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
