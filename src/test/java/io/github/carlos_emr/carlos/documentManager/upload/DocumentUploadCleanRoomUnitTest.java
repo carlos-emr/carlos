@@ -385,8 +385,13 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /**
+     * A document that was stored but could not be routed to the provider's inbox must not be
+     * reported as a clean upload: the uploader shows the error entry instead of a success row
+     * for a document nobody will find in the inbox. The metadata row was already written.
+     */
     @Test
-    void shouldIsolatePostSaveFailureAndStillReturnSuccessJson_whenInboxRoutingThrows(@TempDir Path tempRoot)
+    void shouldReportErrorJsonAfterDocumentIsStored_whenInboxRoutingThrows(@TempDir Path tempRoot)
             throws Exception {
         Path docDir = Files.createDirectory(tempRoot.resolve("docs"));
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", docDir.toString());
@@ -417,8 +422,11 @@ class DocumentUploadCleanRoomUnitTest extends CarlosUnitTestBase {
 
             assertThat(response.getStatus()).isEqualTo(200);
             JsonNode root = JSON.readTree(response.getContentAsString());
-            assertThat(root.get(0).get("name").asText()).isEqualTo("scan.pdf");
-            assertThat(root.get(0).get("size").asLong()).isEqualTo(MINIMAL_PDF.length);
+            assertThat(root).hasSize(1);
+            assertThat(root.get(0).hasNonNull("error")).isTrue();
+            assertThat(root.get(0).has("name")).isFalse();
+            assertThat(root.get(0).has("size")).isFalse();
+            verify(providerInboxRoutingDao).addToProviderInbox("101", 777, "DOC");
             assertThat(docCaptor.getValue().getProgramId()).isEqualTo(12);
             assertThat(docCaptor.getValue().getSource()).isEqualTo("scanner");
             assertThat(docCaptor.getValue().getContentType()).isEqualTo("application/pdf");

@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -68,6 +69,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 import org.springframework.stereotype.Repository;
 
@@ -300,15 +302,39 @@ class Batch3aCharacterizationTest extends CarlosUnitTestBase {
     @DisplayName("HRMDocumentDao Contracts")
     class DocumentDaoContractTests {
 
+        /**
+         * The row lock is a single-table native {@code SELECT ... FOR UPDATE} on the document
+         * row; the entity is then loaded without a lock mode. A locked {@code find} would make
+         * MariaDB emit one {@code LEFT JOIN ... FOR UPDATE} across the eager child tables.
+         */
         @Test
         void shouldAcquirePessimisticWriteLock_whenFindingForUpdate() {
             HRMDocument expected = new HRMDocument();
-            when(mockEntityManager.find(HRMDocument.class, 77, LockModeType.PESSIMISTIC_WRITE))
-                    .thenReturn(expected);
+            when(mockQuery.getResultList()).thenReturn(List.of(77));
+            when(mockEntityManager.find(HRMDocument.class, 77)).thenReturn(expected);
 
             HRMDocumentDao dao = createDocumentDao();
             assertThat(dao.findForUpdate(77)).isSameAs(expected);
-            verify(mockEntityManager).find(HRMDocument.class, 77, LockModeType.PESSIMISTIC_WRITE);
+
+            assertThat(capturedQueryStrings)
+                    .containsExactly("SELECT id FROM HRMDocument WHERE id = :id FOR UPDATE");
+            InOrder lockThenLoad = inOrder(mockQuery, mockEntityManager);
+            lockThenLoad.verify(mockQuery).setParameter("id", 77);
+            lockThenLoad.verify(mockQuery).getResultList();
+            lockThenLoad.verify(mockEntityManager).find(HRMDocument.class, 77);
+            verify(mockEntityManager, never())
+                    .find(HRMDocument.class, 77, LockModeType.PESSIMISTIC_WRITE);
+        }
+
+        @Test
+        void shouldReturnNullWithoutLoadingEntity_whenRowToLockIsMissing() {
+            HRMDocumentDao dao = createDocumentDao();
+
+            assertThat(dao.findForUpdate(404)).isNull();
+
+            assertThat(capturedQueryStrings)
+                    .containsExactly("SELECT id FROM HRMDocument WHERE id = :id FOR UPDATE");
+            verify(mockEntityManager, never()).find(HRMDocument.class, 404);
         }
 
         @Test

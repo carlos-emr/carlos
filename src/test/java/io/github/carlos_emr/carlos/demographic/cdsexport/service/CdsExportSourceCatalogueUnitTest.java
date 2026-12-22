@@ -67,10 +67,19 @@ class CdsExportSourceCatalogueUnitTest {
                 "olis_transaction_log", "olis_consent_override_log", "olis_alert_event",
                 "fhir_smart_client", "fhir_smart_launch_context", "fhir_smart_authorization",
                 "fhir_smart_jti_replay", "fhir_smart_signing_key",
-                "ereferral_config", "ereferral_credential_vault", "ereferral_request",
-                "ereferral_message_log", "ereferral_communication",
-                "ereferral_questionnaire_response", "ereferral_audit_log")) {
-            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+                "ereferral_config", "ereferral_credential_vault",
+                "ereferral_message_log", "ereferral_audit_log")) {
+            assertThat(catalogue.tables().get(table))
+                    .as("%s", table)
+                    .isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        }
+        // Patient-linked eReferral / eConsult rows leave with the patient as data-summary Reports
+        // (CdsExportDataSummaryRegistry), so they are documents, not local operational state.
+        for (String table : List.of("ereferral_request", "ereferral_communication",
+                "ereferral_questionnaire_response")) {
+            assertThat(catalogue.tables().get(table))
+                    .as("%s", table)
+                    .isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
         }
         for (String table : List.of("olis_request_nomenclature", "olis_result_nomenclature")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
