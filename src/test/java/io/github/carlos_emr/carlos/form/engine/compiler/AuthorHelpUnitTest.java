@@ -162,12 +162,13 @@ class AuthorHelpUnitTest {
             /controls/comfortScore/number/max            | {'max': -1, 'signed': false}
             /controls/comfortScore/number/min            | {'min': 100, 'integerDigits': 2}
             /controls/comfortScore/number/max            | {'max': -100, 'integerDigits': 2}
-            /controls/birthDate/date/minYear             | {'minYear': 2030, 'maxYear': 2020}
+            /controls/birthDate/date/minYear             | {'date': {'minYear': 2030, 'maxYear': 2020}}
             """)
     @DisplayName("should refuse limits that no answer can meet")
     void shouldRefuse_forLimitsWithoutAnAnswer(String pointer, String limits) {
-        String control = pointer.substring(0, pointer.lastIndexOf('/'));
-        assertThat(problems(SamplePackage.of("visit-check").set("layout", control, limits))).containsExactly("SCHEMA questionnaire.json!native-layout#/layout" + pointer);
+        // The question for the date of birth has no control yet, so its limits come with one.
+        String place = pointer.substring(0, pointer.lastIndexOf(limits.startsWith("{'date'") ? "/date/" : "/"));
+        assertThat(problems(SamplePackage.of("visit-check").set("layout", place, limits))).containsExactly("SCHEMA questionnaire.json!native-layout#/layout" + pointer);
     }
 
     @Test
