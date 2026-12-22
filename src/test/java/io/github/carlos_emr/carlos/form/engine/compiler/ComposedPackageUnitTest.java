@@ -600,6 +600,7 @@ class ComposedPackageUnitTest {
     /** Two answers that nobody can type and that a command takes from one row of a list. */
     private static SamplePackage withChosenColleague() {
         return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'colleagues': {'operation': 'directory.provider@1', 'load': 'open', 'input': {}}}")
+                .set("manifest.json", "/requires/operations", "['directory.provider@1']")
                 .set("layout", "/controls/changeNote", "{'control': 'hidden'}").set("layout", "/controls/comments", "{'control': 'hidden'}")
                 .set("behaviour", "/commands/pick", """
                         {'steps': [{'do': 'choose', 'as': 'who', 'title': 'FAKE', 'from': {'where': [{'result': 'colleagues'}, {'answered': {'var': 'row', 'field': 'number'}}]},
