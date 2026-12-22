@@ -29,9 +29,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 
-import java.text.DateFormat;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
@@ -46,14 +44,15 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
 
-import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AppDefinitionDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -71,8 +70,6 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryTo1;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
-
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 
 
 /**
@@ -99,6 +96,9 @@ public class FormsService extends AbstractServiceImpl {
 
     @Autowired
     private FormsManager formsManager;
+
+    @Autowired
+    private FormHistory formHistory;
 
     @Autowired
     private AppDefinitionDao appDefinitionDao;
@@ -223,38 +223,15 @@ public class FormsService extends AbstractServiceImpl {
         requireRead(SECOBJ_FORMS, patientId);
         FormListTo1 formListTo1 = new FormListTo1();
 
-        List<EncounterForm> encounterForms = formsManager.getAllEncounterForms();
-        Collections.sort(encounterForms, EncounterForm.BC_FIRST_COMPARATOR);
-
-        for (EncounterForm encounterForm : encounterForms) {
-            String table = StringUtils.trimToNull(encounterForm.getFormTable());
-            if (table != null) {
-
-                EctFormData.PatientForm[] pforms = EctFormData.getPatientFormsFromLocalAndRemote(getLoggedInInfo(), patientId, table);
-                int formId = 0;
-                String name = encounterForm.getFormName();
-
-                if (pforms.length > 0) {
-
-                    EctFormData.PatientForm pfrm = pforms[0];
-                    formId = Integer.parseInt(pfrm.getFormId());
-                    Date date;
-
-                    //d-MMM-y
-                    DateFormat formatter = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX");
-                    String dateStr = pfrm.getCreated();
-                    try {
-                        date = formatter.parse(dateStr);
-                    } catch (ParseException ex) {
-                        date = null;
-                    }
-
-                    formListTo1.add(FormTo1.create(null, demographicNo, formId, FormsManager.FORM, name, null, null, date, false));
-
-                }
-
-            }
+        ChartForms forms = formHistory.chart(getLoggedInInfo(), demographicNo);
+        for (List<HistoryEntry> records : forms.byForm()) {
+            records.stream().filter(record -> record.demographicNo() == demographicNo).findFirst()
+                    .ifPresent(newest -> formListTo1.add(FormTo1.create(null, demographicNo, newest.ref().id(), FormsManager.FORM,
+                            newest.label(), null, null, newest.created() == null ? null : Timestamp.valueOf(newest.created()), false)));
         }
+        // A client must not take a list with a gap for the whole history.
+        forms.problems().forEach(problem -> formListTo1.getProblems()
+                .add((problem.label() == null ? "" : problem.label() + ": ") + problem.clinical()));
 
         return formListTo1;
     }

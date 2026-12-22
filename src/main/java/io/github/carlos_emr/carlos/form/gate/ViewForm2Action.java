@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.structured.specialized.RhForm;
 import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
@@ -65,7 +66,10 @@ public class ViewForm2Action extends ActionSupport {
         String internalView = FormViewRoutes.resolveInternalViewFromAction(
                 actionName, request.getServletContext());
         if (internalView == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            // The page of a known form can be gone because an installed form replaced it. The records are not.
+            if (!SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            }
             return NONE;
         }
 

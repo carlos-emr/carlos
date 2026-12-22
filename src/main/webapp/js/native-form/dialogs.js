@@ -1,0 +1,84 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+import {el, button, freeId} from './dom.js';
+import {say} from './messages.js';
+
+let open = 0;
+/** While a question is open, timed work waits. */
+export const isDialogOpen = () => open > 0;
+
+/**
+ * Shows a modal dialog. The browser keeps the focus inside, closes it with Escape and gives the focus back afterwards.
+ *
+ * @param body nodes or texts
+ * @param buttons {label, value, primary, accept}: accept can refuse to close by returning false, or replace the value
+ * @param at element beside which the dialog opens; absent: in the middle
+ * @return value of the button, null when the dialog was cancelled
+ */
+export function showDialog({title, body = [], buttons, at, wide, opened}) {
+    return new Promise(resolve => {
+        const id = freeId('nf-dialog-title');
+        const dialog = el('dialog', {class: 'nf-dialog' + (wide ? ' nf-wide' : ''), 'aria-labelledby': id});
+        let result = null;
+        const choose = async ({value, accept}) => {
+            const accepted = accept ? await accept() : value;
+            if (accepted === false && accept) return;
+            result = accept && accepted !== undefined && accepted !== true ? accepted : value;
+            dialog.close();
+        };
+        const footer = el('div', {class: 'nf-dialog-buttons'}, ...buttons.map(choice =>
+            button(choice.label, () => choose(choice), 'btn btn-sm ' + (choice.primary ? 'btn-primary' : 'btn-secondary'), {autofocus: choice.focus})));
+        dialog.append(el('h2', {id, class: 'nf-dialog-title', text: title}),
+            el('div', {class: 'nf-dialog-body'}, ...body.map(part => typeof part === 'string' ? el('p', {text: part}) : part)), footer);
+        const primary = buttons.find(choice => choice.primary);
+        dialog.addEventListener('keydown', event => {
+            // A key pressed in a dialog is never a shortcut of the form behind it.
+            event.stopPropagation();
+            if (event.key !== 'Enter' || event.isComposing || !primary || !event.target.matches('input:not([type=button])')) return;
+            event.preventDefault();
+            choose(primary);
+        });
+        dialog.addEventListener('close', () => {
+            open--;
+            dialog.remove();
+            resolve(result);
+        }, {once: true});
+        document.body.append(dialog);
+        open++;
+        dialog.showModal();
+        if (at) place(dialog, at);
+        opened?.(dialog, value => { result = value; dialog.close(); });
+    });
+}
+
+function place(dialog, anchor) {
+    const target = anchor.getBoundingClientRect();
+    const {width, height} = dialog.getBoundingClientRect();
+    const below = target.bottom + height + 4 <= innerHeight;
+    dialog.style.setProperty('margin', '0');
+    dialog.style.setProperty('left', Math.max(4, Math.min(target.left, innerWidth - width - 4)) + 'px');
+    dialog.style.setProperty('top', Math.max(4, below ? target.bottom + 2 : target.top - height - 2) + 'px');
+}
+
+export const inform = (message, title = say('problem.warnings')) =>
+    showDialog({title, body: [].concat(message), buttons: [{label: say('dialog.ok'), value: true, primary: true, focus: true}]});
+
+export const confirm = async (message, {title = say('dialog.confirm'), accept = say('dialog.continue'), refuse = say('dialog.cancel')} = {}) =>
+    await showDialog({title, body: [].concat(message), buttons: [{label: refuse, value: null, focus: true}, {label: accept, value: true, primary: true}]}) === true;

@@ -1,0 +1,77 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
+import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+/** Names, instructions and limits that the clinic configured for measurement types, so that a form shows the clinic's own wording. */
+@Component
+class MeasurementTypeOperation extends ClinicalOperation {
+    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "measurement.type@1").needs("_measurement", "r")
+            .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions")
+            .gives(ValueType.TEXT, "type", "name", "description", "instruction", "rule").gives(ValueType.DECIMAL, "least", "most", "longest")
+            .gives(ValueType.BOOLEAN, "numeric").rows();
+
+    private final MeasurementTypeDao types;
+    private final ValidationsDao rules;
+
+    MeasurementTypeOperation(SecurityInfoManager security, MeasurementTypeDao types, ValidationsDao rules) {
+        super(CONTRACT, security);
+        this.types = types;
+        this.rules = rules;
+    }
+
+    /** Both tables are short site configuration, so one read of each serves any number of types. */
+    @Override
+    List<Map<String, Object>> run(OperationContext context, Input input) {
+        var wanted = input.column("types");
+        var instructions = input.column("instructions");
+        var configured = types.findAll().stream().filter(type -> type.getType() != null).collect(Collectors.groupingBy(MeasurementType::getType));
+        var byId = rules.findAll().stream().collect(Collectors.toMap(rule -> rule.getId().toString(), rule -> rule));
+        var rows = new ArrayList<Map<String, Object>>();
+        for (int i = 0; i < wanted.size(); i++) {
+            var type = Row.blankToNull(wanted.get(i));
+            var instruction = i < instructions.size() ? instructions.get(i) : null;
+            configured.getOrDefault(type == null ? "" : type, List.of()).stream()
+                    .filter(each -> instruction == null || instruction.equals(each.getMeasuringInstruction()))
+                    .findFirst().ifPresent(each -> rows.add(describe(each, byId.get(Row.blankToNull(each.getValidation())))));
+        }
+        return rows;
+    }
+
+    private static Map<String, Object> describe(MeasurementType type, Validations rule) {
+        var row = new Row().text("type", type.getType()).text("name", type.getTypeDisplayName()).text("description", type.getTypeDescription())
+                .text("instruction", type.getMeasuringInstruction());
+        if (rule == null) return row.map();
+        return row.text("rule", rule.getName()).put("least", MeasurementRules.least(rule)).put("most", MeasurementRules.most(rule))
+                .number("longest", rule.getMaxLength() == null || rule.getMaxLength() == 0 ? null : rule.getMaxLength())
+                .put("numeric", Boolean.TRUE.equals(rule.isNumeric())).map();
+    }
+}

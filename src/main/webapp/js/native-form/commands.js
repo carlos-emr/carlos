@@ -1,0 +1,524 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+import {confirm, inform, showDialog} from './dialogs.js';
+import {button, el, freeId, isKey, isTextEntry} from './dom.js';
+import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
+import {lookUp, openWindow} from './lookup.js';
+import {say, show} from './messages.js';
+import {expression, isRecorded, NULL, textOf} from './model.js';
+import {canonicalAnswer} from './controls.js';
+import {known, Owner} from './view.js';
+
+/** Commands that every form has. Those marked true can also be used in a record that is only read. */
+const BUILT_IN = {save: false, saveExit: false, exit: true, print: true, nextPage: true, previousPage: true, page: true, help: true, refreshChart: false,
+    rowAdd: false, rowRemove: false, rowUp: false, rowDown: false};
+const LONG_LIST = 12;
+/** Commands and steps that need nothing from the server. They do not wait for a save that is on its way. */
+const LOCAL = new Set(['nextPage', 'previousPage', 'page', 'help', 'rowAdd', 'rowRemove', 'rowUp', 'rowDown']);
+const LOCAL_STEPS = new Set(['assign', 'clear', 'calculate', 'confirm', 'alert', 'choose', 'ask', 'page', 'focus', 'toggle', 'rows', 'stop', 'help']);
+
+/** Value of an expression in the form in which the server reads it. */
+function wire(value) {
+    if (value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(wire);
+    return Object.getPrototypeOf(value) === Object.prototype ? Object.fromEntries(Object.entries(value).map(([name, entry]) => [name, wire(entry)])) : formatValue(value);
+}
+
+/** Rows as a variable: the list, whose fields are those of the first row. */
+const asVariable = rows => Object.assign([...rows], Object.fromEntries(Object.entries(rows[0] ?? {}).filter(([name]) => name !== 'length')));
+
+/**
+ * Runs what a package lists as steps of a command. A step returns false to end the command. Commands wait for each other,
+ * so that a save never overtakes the edit that a slower command is still making. Only the work on the page goes on while
+ * the server is being waited for.
+ */
+export class Commands {
+    #queue = Promise.resolve();
+    #local = Promise.resolve();
+    #running = new Set();
+    #events = new Map();
+
+    constructor(data, model, view, session) {
+        this.data = data;
+        this.model = model;
+        this.view = view;
+        this.session = session;
+        const {commands = {}, events = [], operations = {}, lifecycle = {}} = data.behaviour ?? {};
+        this.definitions = commands;
+        this.operations = operations;
+        this.lifecycle = known(lifecycle, ['submissions', 'completeOn', 'autosave', 'saveWhen', 'confirmSave', 'readOnlyAfterSave', 'encounterText',
+            'enterSaves', 'initialFocus'], 'lifecycle property');
+        for (const [name, definition] of Object.entries(commands)) {
+            known(definition, ['arguments', 'readOnly', 'steps'], 'property of command ' + name + ':');
+            for (const step of definition.steps) if (!Object.hasOwn(STEPS, step.do)) throw new Error('Unknown step ' + step.do);
+        }
+        for (const event of events) {
+            if (!['open', 'change', 'click', 'doubleClick', 'focus', 'leave', 'key'].includes(event.on)) throw new Error('Unknown event ' + event.on);
+            this.#definition(event.command);
+            for (const item of event.items ?? [null]) {
+                const key = event.on + ' ' + (item ?? '');
+                this.#events.set(key, [...this.#events.get(key) ?? [], event]);
+            }
+        }
+    }
+
+    // ---- what is offered
+
+    #definition(command) {
+        const {name} = typeof command === 'string' ? {name: command} : command;
+        if (Object.hasOwn(this.definitions, name)) return this.definitions[name];
+        if (Object.hasOwn(BUILT_IN, name)) return null;
+        throw new Error('Unknown command ' + name);
+    }
+
+    #isUsable(command) {
+        const definition = this.#definition(command);
+        return !this.model.readOnly || (definition ? definition.readOnly === true : BUILT_IN[command.name ?? command]);
+    }
+
+    /** Whether a button of the command is there at all, when it can be pressed, and what that depends on. */
+    offer(command, place) {
+        const isOffered = this.#isUsable(command);
+        const name = command.name ?? command;
+        const always = {isOffered, isEnabled: () => true, keys: []};
+        if (Object.hasOwn(this.definitions, name)) return always;
+        const {model, view} = this;
+        if (name === 'nextPage' || name === 'previousPage') {
+            const keys = view.layout.pages.flatMap(page => page.when === undefined ? [] : [...expression(page.when).keys]);
+            return {isOffered, isEnabled: () => view.pages.neighbour(name === 'nextPage' ? 1 : -1) !== undefined, keys: ['record', ...keys]};
+        }
+        if (!name.startsWith('row')) return always;
+        const {row} = place;
+        const group = model.group(command.with?.group ?? row?.group);
+        const rows = () => model.rows(group.id);
+        const isEnabled = {
+            rowAdd: () => !group.max || rows().length < group.max, rowRemove: () => rows().length > (group.min ?? 0),
+            rowUp: () => rows()[0] !== row, rowDown: () => rows().at(-1) !== row
+        }[name];
+        return {isOffered, isEnabled, keys: ['group:' + group.id]};
+    }
+
+    /** Wording of a built-in command for a button without its own. */
+    wordingOf(name) {
+        return Object.hasOwn(BUILT_IN, name) && !Object.hasOwn(this.definitions, name) && name !== 'page' ? say('action.' + name) : '';
+    }
+
+    /** Regions that a command does nothing but open and close. */
+    regionsOf(command) {
+        const steps = this.#definition(command)?.steps ?? [];
+        return steps.length && steps.every(step => step.do === 'toggle') ? steps.flatMap(step => step.regions) : [];
+    }
+
+    // ---- starting
+
+    /**
+     * Runs an action after everything that was started before it.
+     *
+     * @param source what the clinician pressed: pressing it again before it has finished does nothing
+     * @param isLocal the action needs nothing from the server
+     */
+    start(source, action, isLocal = false) {
+        if (source && this.#running.has(source)) return this.#queue;
+        if (source) this.#running.add(source);
+        const run = earlier => earlier.then(action).catch(error => this.session.fail(error)).finally(() => this.#running.delete(source));
+        return isLocal ? this.#local = run(this.#local) : this.#queue = run(Promise.all([this.#queue, this.#local]));
+    }
+
+    /** Whether changing the page only shows another one. */
+    get isPagingLocal() { return this.model.readOnly || this.view.pages.saveOnLeave === 'never'; }
+
+    #isLocal(command) {
+        const definition = this.#definition(command);
+        const names = definition ? definition.steps.map(step => step.do) : [command.name ?? command];
+        return names.every(name => (definition ? LOCAL_STEPS : LOCAL).has(name) && (this.isPagingLocal || !['page', 'nextPage', 'previousPage'].includes(name)));
+    }
+
+    press(command, place, source) { return this.start(source, () => this.execute(command, place), this.#isLocal(command)); }
+
+    /** Runs the commands of an event at a question, and its checks after a change. */
+    happen(type, control, event) {
+        const {cell, node} = control;
+        if (type === 'change') this.#check(cell);
+        const wanted = [node.commands?.[type], ...(this.#events.get(type + ' ' + cell.id) ?? []).map(({command}) => command)];
+        this.#runAll(wanted, {...control.place, items: {item: cell}}, event);
+    }
+
+    #runAll(commands, place, event) {
+        const usable = commands.filter(command => command !== undefined && this.#isUsable(command));
+        if (usable.length && event?.type === 'keydown') event.preventDefault();
+        for (const command of usable) this.press(command, place, null);
+        return usable.length > 0;
+    }
+
+    key(control, event) {
+        const cell = control?.cell;
+        const place = control ? {...control.place, items: {item: cell}} : {};
+        const own = Object.entries(control?.node.commands?.key ?? {}).filter(([wanted]) => isKey(event, wanted)).map(([, command]) => command);
+        const events = [...cell ? this.#events.get('key ' + cell.id) ?? [] : [], ...this.#events.get('key ') ?? []];
+        if (this.#runAll([...own, ...events.filter(({key}) => isKey(event, key)).map(({command}) => command)], place, event)) return;
+        if (this.lifecycle.enterSaves && isKey(event, 'Enter') && !event.isComposing && isTextEntry(event.target) && event.target.localName === 'input')
+            this.#runAll(['save'], {}, event);
+    }
+
+    opened() {
+        this.#runAll((this.#events.get('open ') ?? []).map(({command}) => command), {});
+    }
+
+    #check(cell) {
+        const {model, view} = this;
+        const checks = model.checks.filter(check => check.on.includes('change') && check.items.includes(cell.id));
+        for (const item of new Set(checks.flatMap(check => check.items))) view.setIssue(model.cell(item, cell.row));
+        for (const finding of model.findings(['change'], {counts: other => other === cell})) {
+            if (finding.kind !== 'check') continue;
+            const text = view.textOf(finding);
+            view.setIssue(cell, text);
+            view.announce(text);
+        }
+    }
+
+    // ---- running
+
+    /** @return false when the command ended early */
+    async execute(command, place) {
+        const {name, with: given = {}} = typeof command === 'string' ? {name: command} : command;
+        if (!this.#isUsable(command)) return false;
+        const definition = this.#definition(command);
+        if (!definition) return this.#builtIn(name, given, place);
+        const scope = {row: place.row, items: {}, variables: {...place.variables}};
+        for (const [argument, type] of Object.entries(definition.arguments ?? {})) {
+            const value = given[argument];
+            if (type !== 'item') scope.variables[argument] = value === undefined ? null : this.model.value(value, place);
+            else if (value !== undefined) scope.items[argument] = this.#target(value, place);
+        }
+        for (const step of definition.steps) {
+            if (this.model.isTrue(step.when, scope) && await STEPS[step.do].call(this, step, scope) === false) return false;
+        }
+        return true;
+    }
+
+    /** Question that a step names, or that the command received. */
+    #target(target, {row, items}) {
+        const cell = typeof target === 'string' ? this.model.cell(target, row) : items?.[target.var];
+        if (!cell) throw new Error('Unknown question ' + (target.var ?? target));
+        return cell;
+    }
+
+    #builtIn(name, given, place) {
+        const {view, session} = this;
+        switch (name) {
+            case 'save': case 'saveExit': return session.save(name);
+            case 'exit': return session.exit();
+            case 'print': return this.printScreen();
+            case 'nextPage': case 'previousPage': return this.openPage(view.pages.neighbour(name === 'nextPage' ? 1 : -1));
+            case 'page': return this.openPage(this.model.value(given.page, place));
+            case 'refreshChart': return session.refreshChart();
+            case 'help': return inform(say('help.about', this.data.form), say('action.help'));
+            default: return this.#moveRow({rowAdd: 'add', rowRemove: 'remove', rowUp: 'up', rowDown: 'down'}[name], given.group ?? place.row?.group, place);
+        }
+    }
+
+    // ---- answers
+
+    /** Applies values that a command calculated as one edit of the clinician. */
+    #assign(changes) {
+        const {model, view} = this;
+        const edits = [];
+        const locked = [];
+        for (const {cell, value} of changes) {
+            const text = textOf(cell.question, value);
+            const next = text === null ? NULL : canonicalAnswer(cell, text);
+            if (!model.isLockedByRule(cell)) edits.push([cell, next]);
+            else if (next.text !== cell.answer.text) locked.push(cell);
+        }
+        model.edit(edits);
+        edits.forEach(([cell]) => view.settled(cell));
+        return locked.length ? inform(locked.map(cell => say('problem.locked', {question: view.nameOf(cell)}))) : undefined;
+    }
+
+    async assign({assign, confirmReplace}, scope) {
+        // Every value is calculated from the answers before the step, whatever the order of the entries.
+        const changes = assign.filter(entry => this.model.isTrue(entry.when, scope))
+            .map(({item, value, ifEmpty}) => ({cell: this.#target(item, scope), value: this.model.value(value, scope), ifEmpty}))
+            .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
+        const replaces = ({cell, value}) => isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
+        if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
+        await this.#assign(changes);
+        return true;
+    }
+
+    // ---- rows
+
+    async #moveRow(action, group, scope, values = []) {
+        const {model, view} = this;
+        let {row} = scope;
+        if (action === 'add') {
+            row = model.addRow(group);
+            if (!row) {
+                await inform(say('rows.full', {max: model.group(group).max}));
+                return false;
+            }
+            await this.#assign(values.map(([item, value]) => ({cell: model.cell(item, row), value: model.value(value, scope)})));
+            view.announce(say('rows.added', {row: model.rows(group).length}));
+            const first = [...row.cells.values()].find(cell => view.controlsOf(cell).length);
+            if (first) view.focus(first);
+            return true;
+        }
+        if (!row || row.group !== group) throw new Error('No row of ' + group);
+        const rows = model.rows(group);
+        const at = rows.indexOf(row);
+        if (action !== 'remove') {
+            if (!model.moveRow(row, action === 'up' ? -1 : 1)) return false;
+            view.announce(say('rows.moved', {row: model.rows(group).indexOf(row) + 1}));
+            return true;
+        }
+        if (!row.isEmpty && !await confirm(say('rows.remove'), {accept: say('action.rowRemove')})) return false;
+        model.removeRow(row);
+        view.announce(say('rows.removed'));
+        // The button that had the focus is gone with its row.
+        const next = model.rows(group)[Math.min(at, rows.length - 2)];
+        const cell = next && [...next.cells.values()].find(other => view.controlsOf(other).length);
+        if (cell) view.focus(cell);
+        return true;
+    }
+
+    async #fill({group, from, assign = {}}, scope) {
+        const {model} = this;
+        const entries = model.value(from, scope) ?? [];
+        const empty = model.rows(group).filter(row => row.isEmpty);
+        let missed = 0;
+        const changes = [];
+        for (const entry of entries) {
+            const row = empty.shift() ?? model.addRow(group);
+            if (!row) {
+                missed++;
+                continue;
+            }
+            const inside = {...scope, variables: {...scope.variables, row: entry}};
+            for (const [item, value] of Object.entries(assign)) changes.push({cell: model.cell(item, row), value: model.value(value, inside)});
+        }
+        await this.#assign(changes);
+        if (missed) await inform(say('rows.notAdded', {count: missed, max: model.group(group).max}));
+        return true;
+    }
+
+    rows({group, action, from, assign}, scope) {
+        return action === 'fill' ? this.#fill({group, from, assign}, scope) : this.#moveRow(action, group, scope, Object.entries(assign ?? {}));
+    }
+
+    // ---- asking
+
+    async choose({title, options, from, label, multiple, other, selected, as}, scope) {
+        const {model, view} = this;
+        const labelOf = row => label === undefined ? Object.values(row).filter(value => value !== null).map(show).join(', ')
+            : show(model.value(label, {...scope, variables: {...scope.variables, row}}));
+        const choices = options ? options.map(option => typeof option === 'string' ? {label: option, value: option}
+            : {label: view.wording(option.label, scope), value: model.value(option.value, scope)})
+            : (model.value(from, scope) ?? []).map(row => ({label: labelOf(row), value: row}));
+        const heading = title === undefined ? say('dialog.choose') : view.wording(title, scope);
+        if (!choices.length && other === undefined) {
+            await inform(say('dialog.nothing'), heading);
+            return false;
+        }
+        const now = [].concat(selected === undefined ? [] : model.value(selected, scope) ?? []);
+        const isNow = ({value}) => now.some(entry => equal(entry, value));
+        let close;
+        const list = el('ul', {class: 'nf-choice-list'}, ...choices.map((choice, index) => el('li', {}, multiple
+            ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice)}), ' ' + choice.label)
+            : button(choice.label, () => close({value: choice.value}), 'btn btn-sm btn-outline-secondary nf-choice-button' + (isNow(choice) ? ' active' : ''),
+                {'aria-current': isNow(choice) ? 'true' : null}))));
+        const body = [list];
+        if (choices.length > LONG_LIST) {
+            const filter = el('input', {type: 'search', class: 'form-control form-control-sm', 'aria-label': say('dialog.search'), placeholder: say('dialog.search')});
+            filter.addEventListener('input', () => [...list.children].forEach(item => { item.hidden = !item.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()); }));
+            body.unshift(filter);
+        }
+        const text = other === undefined ? null : el('input', {type: 'text', class: 'form-control form-control-sm'});
+        if (text) body.push(el('label', {class: 'nf-dialog-field'}, view.wording(other, scope), text));
+        const typed = () => text?.value.trim() ? [text.value.trim()] : [];
+        const buttons = [{label: say('dialog.cancel'), value: null}];
+        if (multiple) buttons.push({label: say('dialog.ok'), primary: true,
+            accept: () => ({value: [...[...list.querySelectorAll('input:checked')].map(input => choices[input.value].value), ...typed()]})});
+        else if (text) buttons.push({label: say('dialog.ok'), primary: true, accept: () => typed().length ? {value: typed()[0]} : (text.focus(), false)});
+        const result = await showDialog({title: heading, body, buttons, opened: (dialog, finish) => {
+            close = finish;
+            (dialog.querySelector('.active') ?? dialog.querySelector('.nf-dialog-body input, .nf-dialog-body button'))?.focus();
+        }});
+        if (!result) return false;
+        scope.variables[as] = Array.isArray(result.value) && from !== undefined ? asVariable(result.value) : result.value;
+        return true;
+    }
+
+    async ask({message, type = 'text', value, as}, scope) {
+        const {model, view} = this;
+        const given = value === undefined ? null : model.value(value, scope);
+        const problem = el('p', {class: 'nf-error', role: 'alert', id: freeId('nf-ask')});
+        const input = el('input', {type: 'text', class: 'form-control form-control-sm', value: given === null ? '' : show(given), 'aria-describedby': problem.id,
+            inputmode: type === 'decimal' ? 'decimal' : null});
+        const hint = say('date.year-first', {separator: '-'});
+        const parse = {text: text => text, decimal: parseDecimal, date: text => parseDate(text)}[type];
+        if (!parse) throw new Error('Unknown type ' + type);
+        const result = await showDialog({
+            title: view.wording(message, scope), body: [el('label', {class: 'nf-dialog-field'}, type === 'date' ? hint : '', input), problem],
+            opened: () => input.focus(),
+            buttons: [{label: say('dialog.cancel'), value: null}, {label: say('dialog.ok'), primary: true, accept: () => {
+                const text = input.value.trim();
+                const parsed = text === '' ? null : parse(text);
+                if (text === '' || parsed !== null) return {value: parsed};
+                problem.textContent = type === 'date' ? say('problem.date', {pattern: hint}) : say('problem.number');
+                input.setAttribute('aria-invalid', 'true');
+                input.focus();
+                return false;
+            }}]
+        });
+        if (!result) return false;
+        scope.variables[as] = result.value;
+        return true;
+    }
+
+    // ---- chart information and other windows
+
+    /** Values that the operation takes from the form, and those of the step. */
+    inputOf(operation, input, scope) {
+        const given = {...this.operations[operation]?.input, ...input};
+        return Object.fromEntries(Object.entries(given).map(([name, value]) => [name, wire(this.model.value(value, scope))]));
+    }
+
+    async invoke({operation, input, as}, scope) {
+        const result = await this.session.invoke(operation, this.inputOf(operation, input, scope));
+        if (!result) return false;
+        if (as) scope.variables[as] = asVariable(result.rows);
+        return true;
+    }
+
+    async open({link, saved, as}, scope) {
+        const target = this.data.links?.[link];
+        if (!target?.url) {
+            await inform(say('open.unavailable'));
+            return false;
+        }
+        if (saved && !this.session.record.id) {
+            await inform(say('open.needsSave'));
+            return false;
+        }
+        if (saved && this.model.isDirty && !await confirm(say('open.unsaved'))) return false;
+        const popup = openWindow(target);
+        if (!popup) {
+            await inform(say('open.blocked'));
+            return false;
+        }
+        if (!as) return true;
+        const fields = await lookUp(popup);
+        if (!fields) return false;
+        scope.variables[as] = fields;
+        return true;
+    }
+
+    // ---- pages and printing
+
+    /** Goes to another page, after its checks and the save that the form asks for. */
+    async openPage(id) {
+        const {model, session, view} = this;
+        const {pages} = view;
+        if (id === undefined || id === null || pages.isAt(id)) return true;
+        if (!pages.has(id)) {
+            await inform(say('open.unavailable'));
+            return false;
+        }
+        const {current} = pages;
+        if (!model.readOnly) {
+            const here = cell => view.pageOf(cell) === current;
+            if (!await session.examine(['leavePage'], {counts: here, title: say('problem.page')})) return false;
+            if (pages.saveOnLeave !== 'never' && model.isDirty) {
+                const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
+                    title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
+                        {label: say('action.save'), value: 'save', primary: true, focus: true}]});
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true})) return false;
+            }
+        }
+        pages.show(id, true);
+        return true;
+    }
+
+    /** The browser's own print of the pages. */
+    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never'} = {}) {
+        const {model, session, view} = this;
+        if (!model.readOnly) {
+            if (!await session.examine(['print'], {title: say('problem.print')})) return false;
+            if ((save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true})) return false;
+        }
+        const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
+            title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
+                {label: say('print.all'), value: 'all', primary: true, focus: true}]});
+        if (!wanted) return false;
+        view.print(wanted === 'ask' ? 'all' : wanted);
+        return true;
+    }
+
+    async help({title, items, asset}, scope) {
+        const {view} = this;
+        const owner = new Owner();
+        const body = view.render(items ?? [], {...scope, owner});
+        if (asset) {
+            const address = view.asset(asset);
+            body.push(/\.pdf$/i.test(asset) ? el('iframe', {class: 'nf-document', src: address, title: view.wording(title, scope)}) : el('img', {class: 'nf-help-image', src: address, alt: view.wording(title, scope)}));
+        }
+        await showDialog({title: view.wording(title, scope), body, wide: true, buttons: [{label: say('dialog.close'), value: true, primary: true, focus: true}]});
+        owner.end();
+        return true;
+    }
+}
+
+/** The closed list of steps. */
+const STEPS = {
+    assign(step, scope) { return this.assign(step, scope); },
+    clear({items}, scope) {
+        return this.assign({assign: items.map(item => ({item, value: null}))}, scope);
+    },
+    async calculate({items}, scope) {
+        const targets = items?.map(item => typeof item === 'string' ? item : scope.items[item.var].id);
+        const blocked = this.model.calculate(targets);
+        blocked.forEach(cell => this.view.settled(cell));
+        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + say('answer.notCalculated')));
+    },
+    confirm({message}, scope) { return confirm(this.view.wording(message, scope)); },
+    async alert({message, stop}, scope) {
+        await inform(this.view.wording(message, scope));
+        return stop !== true;
+    },
+    choose(step, scope) { return this.choose(step, scope); },
+    ask(step, scope) { return this.ask(step, scope); },
+    invoke(step, scope) { return this.invoke(step, scope); },
+    open(step, scope) { return this.open(step, scope); },
+    submit({submission}) { return this.session.save(submission); },
+    exit() { return this.session.exit(); },
+    async print({report, selection, pages, save}) {
+        return report === undefined ? this.printScreen({pages, save}) : this.session.printReport({report, selection, save});
+    },
+    page({page}, scope) { return this.openPage(this.model.value(page, scope)); },
+    focus({item}, scope) {
+        const cell = typeof item === 'string' ? this.model.cell(item, scope.row) : scope.items[item.var];
+        if (cell) this.view.focus(cell);
+    },
+    toggle({regions, show: isShown}) { this.view.toggleRegions(regions, isShown); },
+    rows(step, scope) { return this.rows(step, scope); },
+    refresh() { return this.session.refreshChart(); },
+    stop() { return false; },
+    help(step, scope) { return this.help(step, scope); }
+};

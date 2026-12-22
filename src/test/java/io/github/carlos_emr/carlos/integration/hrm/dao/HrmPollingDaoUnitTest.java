@@ -21,20 +21,35 @@ package io.github.carlos_emr.carlos.integration.hrm.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
+import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionPipelineService;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.hrm.service.HrmSftpPollingOrchestrator;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClientFactory;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.TypedQuery;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -44,7 +59,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
  * Exercises the HRM polling DAOs at the JPA boundary. The fixture verifies query shape, parameters,
@@ -151,23 +170,29 @@ class HrmPollingDaoUnitTest {
     }
 
     @ParameterizedTest(name = "requested retained hashes {0}, effective limit {1}")
-    @CsvSource({"0,5000", "7,7"})
+    @CsvSource(value = {"0,unlimited", "-1,unlimited", "7,7"}, nullValues = "unlimited")
     void shouldBoundTheRetainedQueue_whenListingPriorSuccessfulFiles(
-            int requested, int expected, @Mock TypedQuery<String> query) {
+            int requested, Integer expected, @Mock TypedQuery<String> query) {
         String first = "a".repeat(64);
         String second = "b".repeat(64);
         when(entityManager.createQuery(
-                        "SELECT DISTINCT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
                                 + "WHERE i.remoteDeleted = false "
                                 + "AND i.remoteFilenameSha256 IS NOT NULL "
                                 + "AND i.outcome IN (:committedOutcomes) "
-                                + "ORDER BY i.remoteFilenameSha256 ASC",
+                                + "GROUP BY i.remoteFilenameSha256 "
+                                + "ORDER BY MAX(i.id) DESC",
                         String.class))
                 .thenReturn(query);
         when(query.getResultList()).thenReturn(List.of(first, second));
 
         assertThat(items.findRetainedProcessedFilenameHashes(requested)).containsExactly(first, second);
-        verify(query).setMaxResults(expected);
+        if (expected == null) {
+            // The orchestrator asks for every hash: a cap would let a retained file be fetched again.
+            verify(query, never()).setMaxResults(anyInt());
+        } else {
+            verify(query).setMaxResults(expected);
+        }
     }
 
     @Test
@@ -194,7 +219,8 @@ class HrmPollingDaoUnitTest {
         assertThat(alert.getAcknowledgedAt()).isEqualTo(NOW);
         assertThat(alert.getLastUpdateUser()).isEqualTo(PROVIDER);
         assertThat(alert.getLastUpdateDate()).isEqualTo(NOW);
-        verify(entityManager).merge(alert);
+        // The row stays managed in the caller's transaction, so the commit writes it without a merge.
+        verify(entityManager, never()).merge(any());
     }
 
     @Test
@@ -202,10 +228,25 @@ class HrmPollingDaoUnitTest {
         HrmAlertEvent alert = new HrmAlertEvent();
         alert.setId(17L);
         when(entityManager.find(HrmAlertEvent.class, 17L)).thenReturn(alert);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        LoggedInInfo administrator = mock(LoggedInInfo.class);
+        when(administrator.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        when(security.hasPrivilege(administrator, "_hrm.administrator", "w", null)).thenReturn(true);
+        // The changed row is written when the transaction commits, so that is where a write fails.
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        TransactionStatus status = new SimpleTransactionStatus();
+        when(transactions.getTransaction(any())).thenReturn(status);
         PersistenceException failure = new PersistenceException("Synthetic write failure");
-        when(entityManager.merge(alert)).thenThrow(failure);
+        doThrow(failure).when(transactions).commit(status);
+        HrmSftpPollingOrchestrator orchestrator = new HrmSftpPollingOrchestrator(
+                new HrmFeatureAvailability(() -> "ON"), configs, mock(HrmPollLockDao.class), runs, items, alerts,
+                mock(HrmCredentialVaultService.class), mock(HrmIngestionPipelineService.class),
+                mock(HrmSftpClientFactory.class), security, transactions, Clock.fixed(NOW, ZoneOffset.UTC));
 
-        assertThatThrownBy(() -> alerts.acknowledge(17L, PROVIDER, NOW)).isSameAs(failure);
+        try (MockedStatic<LogAction> audit = mockStatic(LogAction.class)) {
+            assertThatThrownBy(() -> orchestrator.acknowledgeAlert(administrator, 17L)).isSameAs(failure);
+            audit.verifyNoInteractions();
+        }
     }
 
     @Test

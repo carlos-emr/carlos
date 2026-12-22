@@ -774,7 +774,10 @@ class Compilation {
             return () => value;
         }
         const {type, run} = this.expression(source, site, pointer, depth);
-        if (type === undefined) return run;
+        if (type === undefined) {
+            generic.add(type, pointer);
+            return run;
+        }
         const list = isList(type);
         check(type !== 'rows' && (list ? parameter.list || parameter.many : !parameter.list || type === MISSING), null, pointer,
             name + ': ' + (parameter.list ? 'a list' : 'a single value') + ' is expected, found ' + describe(type));

@@ -142,7 +142,8 @@ class OlisPersistenceUnitTest {
         assertThat(locks.tryAcquireLease("poll", "B", NOW.plusSeconds(60), lease, PROVIDER)).isTrue();
         assertThat(lock.getOwnerNode()).isEqualTo("B");
         assertThat(lock.getExpiresAt()).isEqualTo(NOW.plusSeconds(120));
-        verify(em).merge(lock);
+        // The locked row is managed: the flush writes the new owner without a merge.
+        verify(em, never()).merge(lock);
         verify(em, times(2)).flush();
     }
 

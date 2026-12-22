@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "reports": {
+    "sheet": {"title": "Kite sheet", "shows": "current", "sheets": [{"id": "front"}, {"id": "back"}], "selections": {"front": {"label": "Front only", "sheets": ["front"]}, "calm": {"label": "Calm days", "sheets": ["back"], "when": {"lt": [{"item": "wind"}, 5]}}}},
+    "kept": {"title": "Kept sheet", "shows": "saved", "sheets": [{"id": "all"}]}
+  },
+  "plots": {
+    "windPlot": {
+      "title": "Wind and gust", "x": {"min": 0, "max": 100, "from": 40, "to": 340, "label": "Wind"}, "y": {"min": 0, "max": 100, "from": 240, "to": 40, "label": "Gust"},
+      "series": [
+        {"label": "Now", "points": [{"x": {"item": "wind"}, "y": {"item": "gust"}, "label": "This flight"}], "symbol": "cross", "size": 8, "colour": "#b02a37"},
+        {"label": "Earlier", "points": {"from": {"result": "earlier"}, "x": {"number": {"var": "row", "field": "value"}}, "y": {"number": {"var": "row", "field": "value"}}, "label": {"value": {"var": "row", "field": "date"}}}, "join": true}
+      ],
+      "outside": [{"area": [[80, 80], [100, 80], [100, 100], [80, 100]]}]
+    }
+  }
+}

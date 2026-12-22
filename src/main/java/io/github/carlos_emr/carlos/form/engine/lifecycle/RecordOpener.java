@@ -1,0 +1,391 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.ChartChange;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
+import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/** Prepares a new or saved record for the screen, a report or an export. It only reads. */
+@Service
+public class RecordOpener {
+    private static final Pattern NUMBER = Pattern.compile("[1-9][0-9]{0,9}");
+    private static final String ELLIPSIS = "\u2026";
+    private final RecordLoader records;
+    private final FactSource facts;
+    private final OperationRunner operations;
+    private final OperationCatalogue catalogue;
+    private final PlanEvaluator evaluator;
+    private final DraftService drafts;
+    private final OscarAppointmentDao appointments;
+    private final MessageComposer messages;
+    private final Clock clock;
+
+    @Autowired
+    public RecordOpener(RecordLoader records, FactSource facts, OperationRunner operations, OperationCatalogue catalogue, PlanEvaluator evaluator,
+                        DraftService drafts, OscarAppointmentDao appointments, MessageComposer messages) {
+        this(records, facts, operations, catalogue, evaluator, drafts, appointments, messages, Clock.systemDefaultZone());
+    }
+
+    RecordOpener(RecordLoader records, FactSource facts, OperationRunner operations, OperationCatalogue catalogue, PlanEvaluator evaluator,
+                 DraftService drafts, OscarAppointmentDao appointments, MessageComposer messages, Clock clock) {
+        this.records = records;
+        this.facts = facts;
+        this.operations = operations;
+        this.catalogue = catalogue;
+        this.evaluator = evaluator;
+        this.drafts = drafts;
+        this.appointments = appointments;
+        this.messages = messages;
+        this.clock = clock;
+    }
+
+    /** @param editable the user can save this record now */
+    record Opened(Opening opening, boolean editable, List<ChartChange> changes, List<Notice> notices, AnswerPatch draft, Map<String, String> links) { }
+
+    Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
+        records.requireAccess(user, request.demographicNo(), "r");
+        var notices = new ArrayList<Notice>();
+        RecordLoader.Loaded loaded = find(user, request, notices);
+        FormPlan plan = loaded.plan();
+        StoredRecord record = loaded.record();
+        String language = messages.language(plan, user.getLocale());
+        boolean editable = !request.readOnly() && loaded.writable() && (record == null
+                || !record.readOnly() && !plan.behaviour().lifecycle().readOnlyAfterSave());
+        if (!editable && !request.readOnly() && record == null) throw records.denied(user);
+
+        Registration.Entry entry = entry(plan, request.entry(), language);
+        LaunchParameters parameters = LaunchParameters.accept(plan, entry, request.parameters() == null ? Map.of() : request.parameters());
+        if (!parameters.refused().isEmpty()) warn(notices, language, "notice.parameters");
+        RecordRef newest = records.newest(plan, request.demographicNo(), record);
+        if (record != null && !record.ref().equals(newest)) warn(notices, language, "notice.older");
+        DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
+        if (draft != null && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
+
+        var base = new Opening(plan, request.entry() == null && record != null ? null : entry == null ? null : entry.id(), page(plan, entry, request.page()),
+                request.demographicNo(), appointment(request), LocalDate.now(clock), clock.getZone(), language, parameters.values(), record, newest,
+                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), draft == null ? null : draft.old());
+        // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
+        OperationContext call = base.call(user, null, null);
+        Map<String, Object> chart = facts.read(call, PlanIndex.of(plan).facts());
+        var filling = new Filling(base, chart, call, notices);
+        filling.run(editable || record == null, editable && record != null);
+        Opening opening = filling.opening();
+        var hidden = evaluator.hidden(new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown())));
+        if (!hidden.isEmpty()) {
+            notices.add(new Notice("info", messages.engine(language, "notice.hidden", messages.questions(plan, language, hidden))));
+        }
+        return new Opened(opening, editable, filling.changes, List.copyOf(notices), draft == null ? null : draft.patch(), links(opening, call));
+    }
+
+    private RecordLoader.Loaded find(LoggedInInfo user, OpenRequest request, List<Notice> notices) throws FormRefusal {
+        String wanted = request.record();
+        if (wanted != null && !"new".equals(wanted) && !"latest".equals(wanted)) {
+            if (!NUMBER.matcher(wanted).matches() || Long.parseLong(wanted) > Integer.MAX_VALUE) throw records.notFound(user);
+            return records.load(user, request.demographicNo(), request.formId(), request.source(), Integer.parseInt(wanted));
+        }
+        RecordLoader.Loaded fresh = "latest".equals(wanted) ? null : records.forNewRecord(user, request.demographicNo(), request.formId());
+        if (fresh != null && ("new".equals(wanted) || !fresh.plan().registration().longitudinal())) return fresh;
+        Optional<HistoryEntry> latest = records.latest(user, request.demographicNo(), request.formId());
+        if (latest.isEmpty()) {
+            if (fresh == null) throw records.notFound(user);
+            return fresh;
+        }
+        HistoryEntry entry = latest.get();
+        if (entry.problem() != null) throw new FormRefusal(Code.UNAVAILABLE, entry.problem().clinical());
+        // The records of a merged chart belong to its own number and are opened from the list.
+        if (entry.demographicNo() != request.demographicNo()) {
+            String language = RecordLoader.language(user);
+            if (fresh == null) throw new FormRefusal(Code.NOT_FOUND, messages.engine(language, "notice.merged"));
+            warn(notices, language, "notice.merged");
+            return fresh;
+        }
+        return records.load(user, request.demographicNo(), request.formId(), entry.ref().source(), entry.ref().id());
+    }
+
+    private Registration.Entry entry(FormPlan plan, String wanted, String language) throws FormRefusal {
+        List<Registration.Entry> entries = plan.registration().entries();
+        if (wanted == null) return entries.isEmpty() ? null : entries.getFirst();
+        return entries.stream().filter(entry -> entry.id().equals(wanted)).findFirst()
+                .orElseThrow(() -> new FormRefusal(Code.INVALID, messages.engine(language, "refusal.invalid")));
+    }
+
+    private static String page(FormPlan plan, Registration.Entry entry, String wanted) {
+        String preset = entry == null ? null : entry.page();
+        Predicate<String> known = id -> plan.pages().stream().anyMatch(page -> page.id().equals(id));
+        return known.test(wanted) ? wanted : known.test(preset) ? preset : plan.pages().isEmpty() ? null : plan.pages().getFirst().id();
+    }
+
+    /** An appointment of another patient is ignored: its date and reason must not reach this chart. */
+    private Integer appointment(OpenRequest request) {
+        if (request.appointmentNo() == null || request.appointmentNo() <= 0) return null;
+        var found = appointments.find(request.appointmentNo());
+        return found == null || found.getDemographicNo() != request.demographicNo() ? null : request.appointmentNo();
+    }
+
+    private Map<String, String> links(Opening opening, OperationContext call) {
+        var context = new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+        var links = new LinkedHashMap<String, String>();
+        opening.plan().behaviour().links().forEach((name, link) -> {
+            var with = new HashMap<String, Object>();
+            if (link.asset() != null) {
+                with.put("manifest", opening.plan().manifest());
+                with.put("path", link.asset());
+            }
+            link.with().forEach((parameter, value) -> {
+                Object evaluated = value.evaluate(context);
+                if (evaluated != null) with.put(parameter, evaluated);
+            });
+            try {
+                catalogue.url(link.to(), with, call).ifPresent(url -> links.put(name, url));
+            } catch (RuntimeException failure) {
+                // A form is usable without a link. The class is enough to find the cause.
+                MiscUtils.getLogger().error("Link {} of form {} failed: {}", name, opening.plan().id(), failure.getClass().getName());
+            }
+        });
+        return links;
+    }
+
+    private void warn(List<Notice> notices, String language, String key, Object... arguments) {
+        notices.add(new Notice("warning", messages.engine(language, key, arguments)));
+    }
+
+    /** Everything that is shown on top of the stored answers. */
+    private final class Filling {
+        private final Opening base;
+        private final FormPlan plan;
+        private final Map<String, Object> chart;
+        private final OperationContext call;
+        private final List<Notice> notices;
+        private final Map<String, OperationResult> results = new LinkedHashMap<>();
+        private final Map<String, String> waiting = new HashMap<>();
+        private final Map<String, Answer> refresh = new LinkedHashMap<>();
+        private final List<ChartChange> changes = new ArrayList<>();
+        private final WorkLimit limit = new WorkLimit();
+        private final AnswerState state;
+        private Map<String, Answer> initial = Map.of();
+
+        private Filling(Opening base, Map<String, Object> chart, OperationContext call, List<Notice> notices) {
+            this.base = base;
+            this.plan = base.plan();
+            this.chart = chart;
+            this.call = call;
+            this.notices = notices;
+            this.state = new AnswerState(base.stored());
+        }
+
+        private void run(boolean fill, boolean compareWithChart) {
+            // Values that an operation can use come first, then the operations, then what is made of their results.
+            Set<String> late = afterOperations();
+            if (fill) prefill(item -> !late.contains(item));
+            operations.load(context(state), call, results);
+            if (fill) prefill(late::contains);
+            if (fill) calculate();
+            if (compareWithChart) {
+                live();
+                compare();
+            }
+            var shown = new LinkedHashMap<String, Answer>();
+            state.answers().values().forEach((item, answer) -> {
+                if (!answer.equals(base.stored().values().get(item))) shown.put(item, answer);
+            });
+            initial = shown;
+        }
+
+        private Opening opening() {
+            return new Opening(plan, base.entry(), base.page(), base.demographicNo(), base.appointmentNo(), base.day(), base.zone(), base.language(),
+                    base.parameters(), base.record(), base.newest(), initial, waiting, chart, results, refresh, Set.of(), base.draft());
+        }
+
+        private FormContext context(AnswerState answers) {
+            // The results are read through this map, so an operation sees those that were loaded before it.
+            return new FormContext(new FormContext.Known(plan, base.stored(), chart, results, base.parameters(),
+                    FormContext.record(base.record(), false, base.page()), null, base.zone(), base.language(), limit), answers);
+        }
+
+        /** Questions that have a prefill made of the result of an operation. */
+        private Set<String> afterOperations() {
+            var late = new HashSet<String>();
+            plan.behaviour().prefill().stream().filter(prefill -> usesResult(prefill.value()) || usesResult(prefill.when()))
+                    .forEach(prefill -> late.add(prefill.item()));
+            return late;
+        }
+
+        private boolean usesResult(Expression expression) {
+            return expression != null && expression.references().stream().anyMatch(reference -> reference.kind() == Kind.RESULT
+                    || reference.kind() == Kind.DERIVED && usesResult(plan.behaviour().derived().get(reference.name())));
+        }
+
+        /**
+         * A new record takes every prefill. A saved record only takes those of a page that nobody has filled in yet.
+         * The first one that applies to a question decides.
+         */
+        private void prefill(Predicate<String> now) {
+            Set<String> open = openPages();
+            var decided = new HashSet<String>();
+            EvaluationContext context = context(state);
+            for (Behaviour.Prefill prefill : plan.behaviour().prefill()) {
+                Question question = plan.questions().get(prefill.item());
+                if (question.group() != null || !now.test(prefill.item()) || decided.contains(prefill.item())) continue;
+                if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page()))) continue;
+                if (prefill.when() != null && !Boolean.TRUE.equals(prefill.when().evaluate(context))) continue;
+                decided.add(prefill.item());
+                Object value = prefill.value().evaluate(context);
+                if (value == null) {
+                    if (prefill.missing() != null) notices.add(new Notice("warning", messages.text(plan, base.language(), prefill.missing(), context)));
+                    continue;
+                }
+                Answer answer = fitting(question, AnswerValues.answer(question, value), prefill.overflow());
+                if (answer == null) continue;
+                state.set(prefill.item(), answer);
+                if ("page".equals(prefill.record())) waiting.put(prefill.item(), question.page());
+                if ("offered".equals(prefill.record())) waiting.put(prefill.item(), "");
+            }
+        }
+
+        /** Pages without any recorded answer. */
+        private Set<String> openPages() {
+            var open = new HashSet<String>();
+            plan.pages().forEach(page -> open.add(page.id()));
+            for (Question question : plan.questions().values()) {
+                boolean answered = question.group() == null ? AnswerValues.isRecorded(base.stored().values().get(question.linkId()))
+                        : !base.stored().rows().getOrDefault(question.group(), List.of()).isEmpty();
+                if (answered) open.remove(question.page());
+            }
+            return open;
+        }
+
+        private Answer fitting(Question question, Answer answer, String overflow) {
+            AnswerValues.Broken broken = AnswerValues.broken(question, answer);
+            if (broken == null) return answer;
+            String name = messages.question(plan, base.language(), question.linkId(), 0);
+            if (!"length".equals(broken.key())) {
+                warn(notices, base.language(), "notice.chartUnusable", name);
+                return null;
+            }
+            int limit = question.maxLength();
+            String text = answer.text();
+            return switch (overflow == null ? "refuse" : overflow) {
+                case "cut" -> Answer.of(text.substring(0, text.offsetByCodePoints(0, limit)));
+                case "ellipsis" -> Answer.of(text.substring(0, text.offsetByCodePoints(0, limit - 1)) + ELLIPSIS);
+                case "blank" -> null;
+                default -> {
+                    // Shown in full. The save refuses it until the clinician has decided what to leave out.
+                    warn(notices, base.language(), "notice.chartTooLong", name, limit, AnswerValues.length(text));
+                    yield answer;
+                }
+            };
+        }
+
+        /** Results that follow from the prefilled values. A stored result is never touched by opening its record. */
+        private void calculate() {
+            var filled = new AnswerState(state.answers());
+            if (base.record() == null) {
+                evaluator.settle(Evaluation.ofNewRecord(context(new AnswerState(Answers.EMPTY)), context(filled)));
+            } else {
+                evaluator.settle(new Evaluation(context(new AnswerState(base.stored())), context(filled), Map.of(), Set.of()));
+            }
+            if (base.record() == null) {
+                filled.answers().values().forEach(state::set);
+                return;
+            }
+            Set<String> open = openPages();
+            for (String item : plan.behaviour().calculations().keySet()) {
+                Question question = plan.questions().get(item);
+                if (question.group() == null && open.contains(question.page()) && AnswerValues.isRecorded(filled.get(item))) state.set(item, filled.get(item));
+            }
+        }
+
+        /** The chart value replaces the copy in the record when the form is saved. A failed read is not an empty chart. */
+        private void live() {
+            EvaluationContext context = context(state);
+            plan.behaviour().live().forEach((item, expression) -> {
+                if (isUnavailable(expression)) return;
+                Question question = plan.questions().get(item);
+                Object value = expression.evaluate(context);
+                Answer answer = value == null ? Answer.NULL : fitting(question, AnswerValues.answer(question, value), null);
+                if (answer != null && !AnswerValues.sameValue(question, state.get(item), answer)) state.set(item, answer);
+            });
+        }
+
+        private void compare() {
+            Behaviour.ChartRefresh offered = plan.behaviour().chartRefresh();
+            if (offered == null) return;
+            EvaluationContext context = context(state);
+            for (Behaviour.RefreshItem each : offered.items()) {
+                Question question = plan.questions().get(each.item());
+                Object value = each.value().evaluate(context);
+                // Nothing in the chart is no reason to offer to erase what was recorded.
+                if (value == null) continue;
+                Answer answer = AnswerValues.answer(question, value);
+                if (AnswerValues.broken(question, answer) != null || AnswerValues.sameValue(question, state.get(each.item()), answer)) continue;
+                String label = each.label() == null ? messages.question(plan, base.language(), each.item(), 0)
+                        : messages.text(plan, base.language(), each.label(), context);
+                changes.add(new ChartChange(each.item(), label, messages.answer(question, base.language(), state.get(each.item())),
+                        messages.answer(question, base.language(), answer)));
+                // A warning only informs. The clinician changes the answer by hand.
+                if (!"warn".equals(offered.mode())) refresh.put(each.item(), answer);
+            }
+        }
+
+        private boolean isUnavailable(Expression expression) {
+            return expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
+                case RESULT -> results.containsKey(reference.name()) && results.get(reference.name()).state() != OperationResult.State.OK;
+                case DERIVED -> isUnavailable(plan.behaviour().derived().get(reference.name()));
+                default -> false;
+            });
+        }
+    }
+}

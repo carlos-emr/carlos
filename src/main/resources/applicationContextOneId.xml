@@ -38,7 +38,6 @@
 
     <!-- OneID resolves Clock by type. OLIS names its own clock with @Qualifier. -->
     <bean id="oneIdClock"
-          primary="true"
           class="java.time.Clock"
           factory-method="systemUTC"
           primary="true"
