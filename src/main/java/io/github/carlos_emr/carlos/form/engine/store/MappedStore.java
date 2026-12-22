@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.IntPredicate;
 import org.springframework.stereotype.Component;
@@ -119,7 +121,7 @@ class MappedStore implements FormBackend {
         String id = "t." + layout.record().owner().quoted();
         boolean dated = edited != null && (edited.kind() == Kind.DATE || edited.kind() == Kind.DATETIME);
         var match = layout.record().match();
-        var values = new java.util.ArrayList<Object>(java.util.List.of(demographicNo));
+        var values = new ArrayList<Object>(List.of(demographicNo));
         match.forEach((column, value) -> values.addAll(column.isValues(value)));
         values.add(table.name());
         values.add(demographicNo);

@@ -490,7 +490,7 @@ body.cs-resizing, body.cs-resizing * { cursor: inherit; }
 .cs-row-abnormal, .cs-row-overdue { color: var(--cs-alert); }
 .cs-row-unread .cs-row-name { font-weight: 700; }
 .cs-tag-abnormal { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
-.cs-tag-urgent, .cs-tag-high-priority { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
+.cs-tag-urgent, .cs-tag-high-priority, .cs-tag-unavailable { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); }
 .cs-tag-overdue { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
 .cs-tag-no-report { color: var(--bs-secondary-text-emphasis); background: var(--bs-secondary-bg-subtle); }
 

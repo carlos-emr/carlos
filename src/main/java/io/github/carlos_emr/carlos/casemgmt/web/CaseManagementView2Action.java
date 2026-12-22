@@ -807,7 +807,7 @@ public class CaseManagementView2Action extends ActionSupport {
                     loggedInInfo, EFormUtil.DATE, EFormUtil.CURRENT, demoNo, null);
 
             // add forms to notes list as single line items
-            ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(demographicId);
+            ArrayList<PatientForm> allPatientForms = EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId);
 
             for (HashMap<String, ? extends Object> eform : eForms) {
                 notesToDisplay.add(new NoteDisplayNonNote(eform));

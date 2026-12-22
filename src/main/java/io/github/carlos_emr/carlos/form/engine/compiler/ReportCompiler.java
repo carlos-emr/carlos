@@ -25,6 +25,8 @@ import io.github.carlos_emr.carlos.form.engine.plan.Reports.Report;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports.Selection;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -74,7 +76,7 @@ final class ReportCompiler {
             if (!sheets.add(sheet.text("id", null))) throw sheet.at("id").error(Code.REFERENCE, "is used by two sheets");
             sheet(sheet, printed);
         }
-        unplaced(report.at("unplaced"), printed);
+        unplaced(report.at("unplaced"), printed, sheets);
         for (var question : scope.names().questions().keySet()) {
             if (!printed.contains(question)) throw report.error(Code.COVERAGE, "\"" + question + "\" is neither printed nor listed in \"unplaced\"");
         }
@@ -82,23 +84,28 @@ final class ReportCompiler {
                 selections(report.at("selections"), sheets));
     }
 
-    private void unplaced(Cursor list, Set<String> printed) throws SpecException {
+    private void unplaced(Cursor list, Set<String> printed, Set<String> sheets) throws SpecException {
         for (var entry : list.entries()) {
             String item = check.question(entry.at("item")).linkId();
             if (!printed.add(item)) throw entry.error(Code.COVERAGE, "\"" + item + "\" has a place on the paper or is listed twice");
             check.message(entry.at("label"), check.scope());
             if ("omit".equals(entry.text("print", "list")) && entry.text("reason", "").isBlank()) throw entry.error(Code.COVERAGE, "needs the reason why a recorded answer is left out");
+            known(entry.at("sheets"), sheets);
         }
     }
 
     private Map<String, Selection> selections(Cursor list, Set<String> sheets) throws SpecException {
         var result = new LinkedHashMap<String, Selection>();
         for (var entry : list.entries()) {
-            for (var sheet : entry.at("sheets").entries()) if (!sheets.contains(sheet.text())) throw sheet.unknown("sheet");
+            known(entry.at("sheets"), sheets);
             result.put(entry.key(), new Selection(entry.key(), check.message(entry.at("label"), check.scope()), List.copyOf(entry.texts("sheets")),
                     check.condition(entry.at("when"), check.scope())));
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    private static void known(Cursor names, Set<String> sheets) throws SpecException {
+        for (var sheet : names.entries()) if (!sheets.contains(sheet.text())) throw sheet.unknown("sheet");
     }
 
     private void sheet(Cursor sheet, Set<String> printed) throws SpecException {
@@ -165,7 +172,15 @@ final class ReportCompiler {
         background(plot.at("background"));
         for (var axis : List.of(plot.at("x"), plot.at("y"))) {
             check.message(axis.at("label"), scope);
+            for (var end : List.of("min", "max")) coordinate(axis, axis.at(end));
             if (axis.at("min").node().equals(axis.at("max").node()) || axis.at("from").node().equals(axis.at("to").node())) throw axis.error(Code.SCHEMA, "has no length");
+        }
+        for (var outside : plot.at("outside").entries()) {
+            for (var corner : outside.at("area").entries()) {
+                var ends = corner.entries();
+                coordinate(plot.at("x"), ends.getFirst());
+                coordinate(plot.at("y"), ends.getLast());
+            }
         }
         for (var series : plot.at("series").entries()) {
             check.message(series.at("label"), scope);
@@ -178,6 +193,17 @@ final class ReportCompiler {
             }
         }
         return shown;
+    }
+
+    /** A date stands on a date axis only. */
+    private static void coordinate(Cursor axis, Cursor value) throws SpecException {
+        if (!value.node().isTextual()) return;
+        if (!"date".equals(axis.text("type", "decimal"))) throw value.error(Code.TYPE, "is a date, but the axis is decimal");
+        try {
+            LocalDate.parse(value.text());
+        } catch (DateTimeParseException invalid) {
+            throw value.error(Code.TYPE, "is no date");
+        }
     }
 
     private void point(Cursor plot, Cursor point, PackageScope scope, Set<String> shown) throws SpecException {

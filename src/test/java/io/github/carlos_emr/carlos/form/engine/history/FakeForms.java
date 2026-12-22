@@ -58,7 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** A site with FAKE forms for tests: catalogue, saved records, privileges, registered forms and merged charts. */
-public final class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
+public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public static final int CHART = 7;
     public static final HistorySource.Access OPEN = new HistorySource.Access(List.of(), Set.of(), false);
     public static final Registration.Access FREE = new Registration.Access(List.of(), Set.of(), false);
@@ -81,10 +81,12 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     public final Map<String, StorageMismatch> unverified = new HashMap<>();
     public final Map<String, Usage> usage = new HashMap<>();
     public final Map<String, Usage> releaseUsage = new HashMap<>();
+    public final Map<String, SavedRelease> savedReleases = new HashMap<>();
     public final Map<String, Long> deliveries = new HashMap<>();
     public final List<Set<String>> asked = new ArrayList<>();
     public boolean inventoryFails;
     public boolean engineFails;
+    public boolean countFails;
 
     public final List<EncounterForm> registered = new ArrayList<>();
     public final Map<Integer, List<Integer>> merged = new HashMap<>();
@@ -126,7 +128,12 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     }
 
     public ChartHistory history() {
-        return new ChartHistory(this, availability(), this, access(), registry, merges, () -> province);
+        return history(availability(), this);
+    }
+
+    /** The history of a site whose records are somewhere else, for example in a database. */
+    public ChartHistory history(FormAvailability available, RecordDirectory directory) {
+        return new ChartHistory(this, available, directory, access(), registry, merges, () -> province);
     }
 
     public ChartForms chart() {
@@ -143,10 +150,24 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     /** {@code source} is null for a generic form. */
     public FormPlan install(String id, String source, Registration.Access access, Registration.Entry... entries) {
         FormPlan plan = plan(id, "m-" + id, source, access, entries);
-        active.put(id, plan);
-        releases.put(plan.manifest(), plan);
+        activate(plan);
         if (source != null) granted.put(plan.manifest(), Set.of(source));
         return plan;
+    }
+
+    /** A form that is continued rather than repeated. */
+    public void continued(String id) {
+        activate(plan(id, "m-" + id, null, FREE, true, null, entry(id, "FAKE " + id, true, 10)));
+    }
+
+    /** A form whose records can be attached with this report. */
+    public void attachable(String id, String report) {
+        activate(plan(id, "m-" + id, null, FREE, false, report, entry(id, "FAKE " + id, true, 10)));
+    }
+
+    private void activate(FormPlan plan) {
+        active.put(plan.id(), plan);
+        releases.put(plan.manifest(), plan);
     }
 
     public static Registration.Entry entry(String id, String label, boolean offerNew, int order) {
@@ -154,8 +175,13 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     }
 
     public static FormPlan plan(String id, String manifest, String source, Registration.Access access, Registration.Entry... entries) {
+        return plan(id, manifest, source, access, false, null, entries);
+    }
+
+    private static FormPlan plan(String id, String manifest, String source, Registration.Access access, boolean continued,
+                                 String attachable, Registration.Entry... entries) {
         Registration registration = new Registration(Map.of("en", "FAKE " + id), List.of(entries), Set.of(id + "-alias"), Set.of(), List.of(), Map.of(),
-                800, 600, access, false, List.of(), source == null ? Set.of() : Set.of(source), null, null, null);
+                800, 600, access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable, null);
         Storage storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(),
                 List.of(), false);
         return new FormPlan(id, "1", "1.0.0", "1.0.0", "FAKE " + id, "en", null, manifest, Map.of(), Map.of(), List.of(), null, Map.of(), registration,
@@ -324,7 +350,13 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
 
     @Override
     public Map<String, Usage> releaseUsage() {
+        if (countFails) throw new IllegalStateException("FAKE count failure");
         return releaseUsage;
+    }
+
+    @Override
+    public Map<String, SavedRelease> savedReleases() {
+        return savedReleases;
     }
 
     @Override

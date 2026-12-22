@@ -1,0 +1,395 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only */
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {before, describe, it} = require('node:test');
+
+const MODULES = path.join(__dirname, '../src/main/webapp/js/native-form/');
+let model;
+before(async () => { model = await import(MODULES + 'model.js'); });
+
+/** Page data of an invented form; questions are given as {id: type} or {id: {type, …}}. */
+function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, behaviour = {}, results = {}, record, facts = {}, types = {}, token = 'token-0'}) {
+    const all = {};
+    const add = (id, question, group = null) => { all[id] = {text: 'Question ' + id, page: 'p', options: [], maxLength: null, group, ...typeof question === 'string' ? {type: question} : question}; };
+    for (const [id, question] of Object.entries(questions)) add(id, question);
+    const made = Object.fromEntries(Object.entries(groups).map(([id, {items, ...more}]) => {
+        for (const [item, question] of Object.entries(items)) add(item, question, id);
+        return [id, {text: id, page: 'p', items: Object.keys(items), min: 0, max: 3, ...more}];
+    }));
+    return new model.FormModel({view: 'edit', form: {language: 'en'}, record: {id: '9', isNew: false, isReadOnly: false, ...record}, editor: {token}, questions: all, groups: made,
+        layout: {controls}, answers: {values, rows}, initial, behaviour, results, facts, types, parameters: {}, clinic: {timeZone: 'America/Toronto'}});
+}
+
+const VALUE = text => ['VALUE', text];
+const enter = (form, id, text, row) => form.edit([[form.cell(id, row), model.answer(text)]]);
+const shown = (form, id, row) => form.cell(id, row).answer.text;
+const kinds = (form, events, options) => form.findings(events, options).map(({kind, id, cells}) => [kind, id ?? cells[0]?.id].join(' '));
+
+describe('answers', () => {
+    it('sends nothing for answers that nobody changed, whatever their state', () => {
+        const form = open({questions: {a: 'string', b: 'string', c: 'boolean', d: 'date', e: 'decimal'}, values: {a: ['NULL', null], b: ['BLANK', ''], d: ['UNREPRESENTED', '2020-00-00'], e: VALUE('1.50')}});
+        assert.equal(form.isDirty, false);
+        assert.deepEqual(form.patch(), {set: {}, rows: {}});
+        assert.equal(form.cell('d').value, null);
+        assert.equal(shown(form, 'e'), '1.50');
+    });
+
+    it('takes an edit back to exactly the answer that was opened', () => {
+        const form = open({questions: {a: 'string', b: 'string'}, values: {a: ['BLANK', '']}});
+        for (const id of ['a', 'b']) {
+            enter(form, id, 'x');
+            assert.equal(form.isDirty, true);
+            enter(form, id, null);
+            assert.equal(form.isDirty, false, id);
+        }
+        assert.equal(form.cell('a').answer.state, 'BLANK');
+        assert.equal(form.cell('b').answer.state, 'ABSENT');
+    });
+
+    it('sends changes in the form of the save request', () => {
+        const form = open({questions: {a: 'string', b: 'boolean', c: 'boolean', d: 'decimal', e: 'string'}, values: {a: VALUE('old'), c: VALUE('true'), e: VALUE('gone')}});
+        enter(form, 'a', '');
+        enter(form, 'b', 'true');
+        enter(form, 'c', 'false');
+        enter(form, 'd', '2.0');
+        enter(form, 'e', null);
+        assert.deepEqual(form.patch().set, {a: '', b: true, c: false, d: '2.0', e: null});
+    });
+
+    it('keeps an invalid entry visible, unsent and blocking', () => {
+        const form = open({questions: {a: 'decimal'}, values: {a: VALUE('5')}});
+        form.edit([[form.cell('a'), model.invalid('5,x', 'number')]]);
+        assert.equal(shown(form, 'a'), '5,x');
+        assert.equal(form.cell('a').value, null);
+        assert.equal(form.isDirty, true);
+        assert.deepEqual(form.patch().set, {});
+        assert.deepEqual(kinds(form, ['save']), ['invalid a']);
+    });
+
+    it('complains about a long text only when it was changed', () => {
+        const form = open({questions: {a: {type: 'string', maxLength: 3}}, values: {a: VALUE('legacy')}});
+        assert.deepEqual(kinds(form, ['save']), []);
+        enter(form, 'a', 'legacies');
+        assert.deepEqual(kinds(form, ['save']), ['length a']);
+    });
+
+    it('starts a new record with its defaults as untouched answers', () => {
+        const form = open({questions: {a: 'string'}, initial: {a: VALUE('from the chart')}, record: {id: null, isNew: true}});
+        assert.equal(shown(form, 'a'), 'from the chart');
+        assert.equal(form.isDirty, false);
+    });
+
+    it('refuses data that it does not know', () => {
+        assert.throws(() => open({questions: {a: 'colour'}}), /Unknown question type of a/);
+        assert.throws(() => open({questions: {a: 'string'}, values: {a: ['MAYBE', '1']}}), /Unknown answer state of a/);
+        assert.throws(() => open({behaviour: {surprise: 1}}), /Unknown behaviour surprise/);
+        assert.throws(() => open({questions: {a: 'boolean'}, behaviour: {dependencies: [{items: ['a'], when: true, effect: 'dance'}]}}), /Unknown effect dance/);
+        assert.throws(() => open({questions: {a: 'boolean'}, behaviour: {choices: [{members: ['a'], relation: 'odd'}]}}), /Unknown relation odd/);
+    });
+
+    it('changes nothing in a record that is read only', () => {
+        const form = open({questions: {a: 'string'}, record: {isReadOnly: true}});
+        enter(form, 'a', 'x');
+        assert.equal(form.isDirty, false);
+        assert.equal(form.gate(form.cell('a')).locked, true);
+    });
+});
+
+describe('rules', () => {
+    it('evaluates each result once per edit, in dependency order', () => {
+        const form = open({questions: {a: 'decimal', b: 'decimal', c: 'decimal', d: 'decimal'}, behaviour: {calculations: [
+            {item: 'd', value: {add: [{item: 'b'}, {item: 'c'}]}}, {item: 'c', value: {mul: [{item: 'b'}, 10]}}, {item: 'b', value: {add: [{item: 'a'}, 1]}}]}});
+        let writes = 0;
+        const cell = form.cell('d');
+        const {set} = cell;
+        cell.set = next => { writes++; set.call(cell, next); };
+        let turns = 0;
+        form.subscribe(() => turns++);
+        enter(form, 'a', '1');
+        assert.equal(shown(form, 'd'), '22');
+        assert.deepEqual([writes, turns], [1, 1]);
+    });
+
+    it('leaves a stored result alone until something that it is made of has another value', () => {
+        const form = open({questions: {a: 'decimal', b: 'decimal', c: 'decimal'}, values: {a: VALUE('2'), b: VALUE('99')}, behaviour: {calculations: [{item: 'b', value: {mul: [{item: 'a'}, 2]}}]}});
+        enter(form, 'c', '1');
+        enter(form, 'a', '2.0');
+        assert.equal(shown(form, 'b'), '99', 'the same number written in another way');
+        enter(form, 'a', '3');
+        assert.equal(shown(form, 'b'), '6');
+        enter(form, 'a', '2.0');
+        assert.equal(shown(form, 'b'), '99', 'taking the edit back brings the recorded result back');
+        assert.deepEqual(form.patch().set, {a: '2.0', c: '1'}, 'an exact other notation of the same number is still an edit');
+    });
+
+    it('clears, blanks or keeps a result without inputs, as declared, and never makes it zero', () => {
+        const form = open({questions: {a: 'decimal', b: 'decimal', c: 'string', d: 'decimal'}, values: {a: VALUE('1'), b: VALUE('2'), c: VALUE('2'), d: VALUE('2')}, behaviour: {calculations: [
+            {item: 'b', value: {mul: [{item: 'a'}, 2]}}, {item: 'c', value: {text: {mul: [{item: 'a'}, 2]}}, missing: 'blank'}, {item: 'd', value: {mul: [{item: 'a'}, 2]}, missing: 'keep'}]}});
+        enter(form, 'a', null);
+        assert.deepEqual(form.patch().set, {a: null, b: null, c: ''});
+        assert.equal(shown(form, 'd'), '2');
+        assert.deepEqual(kinds(form, ['save']), [], 'a missing input is not a failure');
+    });
+
+    it('calculates on command only where that is declared', () => {
+        const form = open({questions: {a: 'decimal', b: 'decimal'}, behaviour: {calculations: [{item: 'b', value: {mul: [{item: 'a'}, 2]}, mode: 'command'}]}});
+        enter(form, 'a', '4');
+        assert.equal(shown(form, 'b'), null);
+        assert.deepEqual(form.calculate(['b']), []);
+        assert.equal(shown(form, 'b'), '8');
+    });
+
+    it('keeps one of several exclusive answers, and does not touch a contradiction in the record', () => {
+        const form = open({questions: {a: 'boolean', b: 'boolean', c: 'boolean', d: 'string'}, values: {a: VALUE('true'), b: VALUE('true')}, behaviour: {choices: [{members: ['a', 'b', 'c'], required: true, label: 'x'}]}});
+        enter(form, 'd', 'x');
+        assert.deepEqual(form.patch().set, {d: 'x'});
+        enter(form, 'c', 'true');
+        assert.deepEqual(form.patch().set, {a: false, b: false, c: true, d: 'x'});
+        enter(form, 'c', null);
+        assert.deepEqual(kinds(form, ['complete']), ['choice a']);
+        assert.deepEqual(kinds(form, ['save']), []);
+    });
+
+    it('keeps the two places of one answer the same', () => {
+        const form = open({questions: {a: 'boolean', b: 'boolean'}, behaviour: {choices: [{members: ['a', 'b'], relation: 'mirror'}]}});
+        enter(form, 'b', 'true');
+        assert.equal(form.cell('a').value, true);
+        enter(form, 'a', null);
+        assert.equal(form.isDirty, false);
+    });
+
+    it('clears a dependent answer only when the clinician turns the condition off', () => {
+        const behaviour = {dependencies: [{items: ['b'], when: {item: 'a'}, effect: 'enable', otherwise: 'clear'}, {items: ['c'], when: {item: 'a'}, effect: 'show'}]};
+        const contradictory = open({questions: {a: 'boolean', b: 'string', c: 'string', d: 'string'}, values: {b: VALUE('kept')}, behaviour});
+        assert.equal(contradictory.gate(contradictory.cell('b')).enabled, false);
+        enter(contradictory, 'd', 'x');
+        assert.equal(shown(contradictory, 'b'), 'kept');
+        enter(contradictory, 'a', 'true');
+        assert.equal(contradictory.gate(contradictory.cell('b')).enabled, true);
+        enter(contradictory, 'c', 'also kept');
+        enter(contradictory, 'a', 'false');
+        assert.deepEqual(contradictory.patch().set, {a: false, b: null, c: 'also kept', d: 'x'});
+        assert.equal(contradictory.gate(contradictory.cell('c')).shown, false);
+    });
+
+    it('requires answers at the declared events, but not where the question cannot be answered', () => {
+        const form = open({questions: {a: 'boolean', b: 'string', c: {type: 'string', required: true}, d: {type: 'string', required: true}}, behaviour: {dependencies: [
+            {items: ['b'], when: {item: 'a'}, effect: 'require', on: ['save'], message: 'Say more.'}, {items: ['d'], when: {item: 'a'}, effect: 'show'}]}});
+        assert.deepEqual(kinds(form, ['save']), []);
+        assert.deepEqual(kinds(form, ['complete']), ['required c']);
+        enter(form, 'a', 'true');
+        assert.deepEqual(kinds(form, ['save']), ['required b']);
+        assert.deepEqual(kinds(form, ['save', 'complete']), ['required c', 'required d', 'required b']);
+    });
+
+    it('copies an answer while the condition holds', () => {
+        const form = open({questions: {a: 'string', b: 'boolean', c: 'string'}, values: {a: VALUE('one'), c: VALUE('own')}, behaviour: {copies: [{from: 'a', to: 'c', when: {item: 'b'}}]}});
+        enter(form, 'a', 'two');
+        assert.equal(shown(form, 'c'), 'own');
+        enter(form, 'b', 'true');
+        assert.equal(shown(form, 'c'), 'two');
+        assert.equal(form.gate(form.cell('c')).locked, true);
+        enter(form, 'a', null);
+        assert.equal(shown(form, 'c'), null);
+        enter(form, 'b', 'false');
+        assert.equal(form.gate(form.cell('c')).locked, false);
+    });
+
+    it('finds failed checks for edited answers only, unless they always apply', () => {
+        const check = {valid: {lt: [{item: 'a'}, 10]}, items: ['a'], on: ['save'], message: 'm'};
+        const form = open({questions: {a: 'decimal', b: 'string'}, values: {a: VALUE('11')}, behaviour: {checks: [{id: 'edited', ...check}, {id: 'always', ...check, scope: 'always', severity: 'confirm'}]}});
+        enter(form, 'b', 'x');
+        assert.deepEqual(kinds(form, ['save']), ['check always']);
+        enter(form, 'a', '12');
+        assert.deepEqual(kinds(form, ['save']), ['check edited', 'check always']);
+        enter(form, 'a', null);
+        assert.deepEqual(kinds(form, ['save']), [], 'a comparison without a value is neither true nor false');
+    });
+
+    it('ends a circle of rules with an error, not with an endless loop', () => {
+        assert.throws(() => open({questions: {a: 'decimal', b: 'decimal'}, behaviour: {calculations: [{item: 'a', value: {item: 'b'}}, {item: 'b', value: {item: 'a'}}]}}), /Circular calculation/);
+    });
+});
+
+describe('repeating groups', () => {
+    const list = {groups: {g: {items: {name: 'string', count: 'decimal', twice: 'decimal'}}}, questions: {total: 'decimal', other: 'string'},
+        rows: {g: [{key: '11', values: {name: VALUE('one'), count: VALUE('1')}}, {key: '12', values: {name: VALUE('two'), count: VALUE('2')}}]},
+        behaviour: {calculations: [{item: 'twice', value: {mul: [{item: 'count'}, 2]}}, {item: 'total', value: {sum: {column: 'count'}}}]}};
+
+    it('sends all rows of a changed group and only the changed answers of each', () => {
+        const form = open(list);
+        assert.deepEqual(form.patch().rows, {});
+        enter(form, 'count', '5', form.rows('g')[1]);
+        assert.deepEqual(form.patch(), {set: {total: '6'}, rows: {g: [{key: '11', set: {}}, {key: '12', set: {count: '5', twice: '10'}}]}});
+    });
+
+    it('adds, moves and removes rows with stable keys', () => {
+        const form = open(list);
+        const added = form.addRow('g');
+        enter(form, 'count', '7', added);
+        assert.equal(form.moveRow(added, -1), true);
+        assert.equal(form.moveRow(form.rows('g')[0], -1), false);
+        form.removeRow(form.rows('g')[0]);
+        assert.deepEqual(form.patch().rows.g, [{key: 'new-1', set: {count: '7', twice: '14'}}, {key: '12', set: {}}]);
+        assert.equal(shown(form, 'total'), '9');
+        form.addRow('g');
+        assert.equal(form.addRow('g'), null, 'the group is full');
+        const cell = added.cells.get('count');
+        form.saved(form.snapshot(), {g: {'new-1': '31', 'new-2': '32'}});
+        assert.equal(form.isDirty, false);
+        assert.deepEqual(form.rows('g').map(({key}) => key), ['31', '12', '32']);
+        assert.equal(form.rows('g')[0].cells.get('count'), cell, 'the row on the page stays the same');
+    });
+
+    it('keeps an edit made while a new row was being saved', () => {
+        const form = open(list);
+        const row = form.addRow('g');
+        enter(form, 'name', 'sent', row);
+        const snapshot = form.snapshot();
+        enter(form, 'name', 'newer', row);
+        const later = form.addRow('g');
+        assert.equal(later, null);
+        form.saved(snapshot, {g: {'new-1': '13'}});
+        assert.deepEqual(form.patch(), {set: {}, rows: {g: [{key: '11', set: {}}, {key: '12', set: {}}, {key: '13', set: {name: 'newer'}}]}});
+    });
+});
+
+describe('saving', () => {
+    it('keeps newer edits as changes when a slow answer arrives', () => {
+        const form = open({questions: {a: 'string', b: 'string'}, values: {a: VALUE('old')}});
+        enter(form, 'a', 'sent');
+        const snapshot = form.snapshot();
+        enter(form, 'a', 'old');
+        enter(form, 'b', 'newer');
+        form.saved(snapshot, {});
+        assert.deepEqual(form.patch().set, {a: 'old', b: 'newer'}, 'going back to the earlier text is a change of what was saved');
+    });
+
+    it('restores a draft as edits', () => {
+        const form = open({questions: {a: 'string', b: 'boolean', c: 'string'}, values: {c: VALUE('x')}, groups: {g: {items: {n: 'string'}}}, rows: {g: [{key: '4', values: {}}]}});
+        const parse = (cell, text) => model.answer(text);
+        const left = form.restore({set: {a: 'typed', b: true, c: null, gone: 'z'}, rows: {g: [{key: '4', set: {n: 'q'}}, {key: 'new-3', set: {n: 'r'}}]}}, parse);
+        assert.deepEqual(left, ['gone']);
+        assert.deepEqual(form.patch(), {set: {a: 'typed', b: true, c: null}, rows: {g: [{key: '4', set: {n: 'q'}}, {key: 'new-1', set: {n: 'r'}}]}});
+    });
+});
+
+describe('results that need chart information which is not available', () => {
+    const rule = {item: 'risk', value: {mul: [{item: 'a'}, {result: 'factor', field: 'value'}]}};
+    const form = (state, more = {}) => open({questions: {a: 'decimal', risk: 'decimal', other: 'string', next: 'decimal'}, values: {a: VALUE('2'), risk: VALUE('20')},
+        results: {factor: {state, rows: state === 'ok' ? [{value: '10'}] : []}}, types: {results: {factor: {value: 'decimal'}}},
+        behaviour: {calculations: [{...rule, override: more.override}, {item: 'next', value: {add: [{item: 'risk'}, 1]}}]}, ...more});
+    const ok = {state: 'ok', rows: []};
+    const factor = (opened, value) => ({state: 'ok', rows: opened.typedResult('factor', {...ok, rows: [{value}]}).rows});
+
+    for (const state of ['denied', 'failed']) {
+        it(`${state}: keeps the stored result and asks nothing while no input changed`, () => {
+            const opened = form(state);
+            enter(opened, 'other', 'x');
+            enter(opened, 'a', '2.0');
+            assert.equal(shown(opened, 'risk'), '20');
+            assert.equal(opened.resultState(opened.cell('risk')), null);
+            assert.deepEqual(kinds(opened, ['save']), []);
+            assert.equal('risk' in opened.patch().set, false);
+        });
+
+        it(`${state}: marks the stored result as not recalculated after an input changed, and has the save ask`, () => {
+            const opened = form(state);
+            enter(opened, 'a', '3');
+            assert.equal(shown(opened, 'risk'), '20', 'the earlier result stays visible');
+            assert.equal(opened.resultState(opened.cell('risk')), 'stale');
+            assert.equal(opened.resultState(opened.cell('next')), 'stale', 'so does everything that is made of it');
+            const found = opened.findings(['save']);
+            assert.deepEqual(found.map(({id, severity}) => [id, severity]), [['calculation:risk', 'confirm'], ['calculation:next', 'confirm']]);
+            assert.equal('risk' in opened.patch().set, false, 'an old result is never sent as a new one');
+            enter(opened, 'a', '2');
+            assert.equal(opened.resultState(opened.cell('risk')), null, 'the edit was taken back');
+        });
+
+        it(`${state}: leaves the result of a new record missing, never zero`, () => {
+            const opened = form(state, {values: {}, initial: {a: VALUE('2')}, record: {id: null, isNew: true}});
+            assert.equal(shown(opened, 'risk'), null);
+            assert.equal(opened.resultState(opened.cell('risk')), 'stale');
+            assert.deepEqual(kinds(opened, ['save']), ['stale calculation:risk', 'stale calculation:next']);
+            enter(opened, 'a', '4');
+            assert.equal(shown(opened, 'risk'), null);
+            assert.equal(shown(opened, 'next'), null);
+        });
+    }
+
+    it('uses the declared empty result when an input is missing: that is not a failure', () => {
+        const opened = form('failed');
+        enter(opened, 'a', null);
+        assert.equal(shown(opened, 'risk'), null);
+        assert.equal(opened.resultState(opened.cell('risk')), null);
+        assert.deepEqual(kinds(opened, ['save']), []);
+        const fresh = form('failed', {values: {}, record: {id: null, isNew: true}});
+        assert.equal(fresh.resultState(fresh.cell('risk')), null, 'nothing was entered yet');
+    });
+
+    it('does not ask again for a result that was accepted at the last save, until an input changes', () => {
+        const opened = form('failed');
+        enter(opened, 'a', '3');
+        opened.saved(opened.snapshot(), {});
+        assert.equal(opened.resultState(opened.cell('risk')), 'stale', 'it is still not the current result');
+        assert.deepEqual(kinds(opened, ['save']), []);
+        enter(opened, 'a', '4');
+        assert.deepEqual(kinds(opened, ['save']), ['stale calculation:risk', 'stale calculation:next']);
+    });
+
+    it('calculates as soon as a retry succeeds', () => {
+        const opened = form('failed');
+        enter(opened, 'a', '3');
+        opened.setResult('factor', factor(opened, '10'));
+        assert.deepEqual([shown(opened, 'risk'), shown(opened, 'next')], ['30', '31']);
+        assert.equal(opened.resultState(opened.cell('risk')), null);
+        assert.deepEqual(kinds(opened, ['save']), []);
+    });
+
+    it('does not replace the stored result after a retry when no input changed', () => {
+        const opened = form('failed');
+        opened.setResult('factor', factor(opened, '50'));
+        assert.equal(shown(opened, 'risk'), '20');
+        assert.equal(opened.isDirty, false);
+    });
+
+    it('keeps a manual value when a later retry succeeds, until a recalculation is asked for', () => {
+        const opened = form('failed', {override: 'allowed'});
+        const risk = opened.cell('risk');
+        enter(opened, 'a', '3');
+        enter(opened, 'risk', '28');
+        assert.equal(opened.resultState(risk), null, 'a typed value is not an old result');
+        assert.deepEqual(kinds(opened, ['save']), []);
+        assert.equal(shown(opened, 'next'), '29');
+        opened.setResult('factor', factor(opened, '10'));
+        assert.equal(shown(opened, 'risk'), '28');
+        assert.equal(opened.resultState(risk), 'manual');
+        enter(opened, 'a', '4');
+        assert.equal(shown(opened, 'risk'), '28', 'also after another input changed');
+        assert.equal(opened.patch().set.risk, '28');
+        opened.saved(opened.snapshot(), {});
+        assert.equal(shown(opened, 'risk'), '28', 'also after a save');
+        assert.deepEqual(opened.calculate(['risk']), []);
+        assert.equal(shown(opened, 'risk'), '40');
+        assert.equal(opened.resultState(risk), null);
+        enter(opened, 'a', '5');
+        assert.equal(shown(opened, 'risk'), '50', 'and from then on it is calculated again');
+    });
+
+    it('reports a recalculation that is still impossible and keeps the value', () => {
+        const opened = form('denied', {override: 'allowed'});
+        enter(opened, 'a', '3');
+        enter(opened, 'risk', '28');
+        assert.deepEqual(opened.calculate(['risk']).map(({id}) => id), ['risk']);
+        assert.equal(shown(opened, 'risk'), '28');
+        assert.equal(opened.resultState(opened.cell('risk')), 'stale');
+    });
+
+    it('treats a derived value that needs the information in the same way', () => {
+        const opened = open({questions: {a: 'decimal', risk: 'decimal'}, values: {a: VALUE('2'), risk: VALUE('20')}, results: {factor: {state: 'failed', rows: []}},
+            behaviour: {derived: {f: {value: {result: 'factor', field: 'value'}, type: 'decimal'}}, calculations: [{item: 'risk', value: {mul: [{item: 'a'}, {derived: 'f'}]}}]}});
+        enter(opened, 'a', '3');
+        assert.equal(opened.resultState(opened.cell('risk')), 'stale');
+    });
+});

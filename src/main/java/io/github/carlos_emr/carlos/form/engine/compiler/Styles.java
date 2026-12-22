@@ -115,7 +115,10 @@ final class Styles {
         for (var token = next(TOKEN); token != null; token = next(TOKEN)) {
             String tag = token.group("tag");
             String state = token.group("state");
-            if (tag != null && (token.start() > start || !TAGS.contains(tag)) || state != null && !STATES.contains(state)) throw refused();
+            if (tag != null && (token.start() > start || !TAGS.contains(tag)) || state != null && !STATES.contains(state)) {
+                position = token.start();
+                throw refused();
+            }
             if (token.group("function") != null) {
                 list(token.group("function").equals("has"), depth + 1);
                 if (next(CLOSING) == null) throw refused();

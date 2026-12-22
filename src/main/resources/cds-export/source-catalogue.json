@@ -414,8 +414,15 @@
     "mobile_revocation": "OPERATIONAL",
     "msgDemoMap": "DOCUMENT",
     "mygroup": "REFERENCE",
+    "native_form_answer": "DOCUMENT",
+    "native_form_delivery": "OPERATIONAL",
+    "native_form_draft": "OPERATIONAL",
+    "native_form_instance": "OPERATIONAL",
     "native_form_ledger": "OPERATIONAL",
     "native_form_note": "DOCUMENT",
+    "native_form_release": "REFERENCE",
+    "native_form_revision": "DOCUMENT",
+    "native_form_source": "REFERENCE",
     "MyGroupAccessRestriction": "REFERENCE",
     "o19_imported_signature_owner": "OPERATIONAL",
     "OceanSetting": "OPERATIONAL",
@@ -795,7 +802,9 @@
       "msgDemoMap",
       "native_document_files",
       "native_eform_renderings",
+      "native_form_answer",
       "native_form_note",
+      "native_form_revision",
       "program_client_restriction",
       "program_queue",
       "provider",
@@ -1193,7 +1202,13 @@
     "msgDemoMap": [
       "demographic_no"
     ],
+    "native_form_answer": [
+      "demographic_no"
+    ],
     "native_form_note": [
+      "demographic_no"
+    ],
+    "native_form_revision": [
       "demographic_no"
     ],
     "prescribe": [
@@ -1526,8 +1541,15 @@
     "messagetbl": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. Messages attached to the patient (msgDemoMap) go to the data summary with their attachments; provider-only mail is not patient data and is not exported. Needs an indirect scope via msgDemoMap (today any row blocks every patient).",
     "messengerMembershipLock": "Messenger membership serialization row or provider display/read preference, without message body or patient assignment. Messages, attachments and clinical correspondence remain separately gated. See docs/cds-export-source-rulings.md.",
     "msgDemoMap": "Exported as a CARLOS data-summary Report (message (data summary)): every column of each patient row is rendered with its exact value. The link that makes a message patient data.",
+    "native_form_answer": "Every answer of a native form revision, one row for each question, exported with its revision. The row repeats what the snapshot of the revision holds, in a form that a reader without CARLOS can follow.",
+    "native_form_delivery": "Receipts of confirmed form operations and work queued for another system. The clinical effect itself (measurement, order, message) is stored and exported under the ruling of its own table.",
+    "native_form_draft": "Unsaved answers of one user, private to that user and never part of the chart. Nobody has signed or saved them; exporting them would present them as recorded. Reviewer ruling requested: a draft is discarded by a save or by its author.",
+    "native_form_instance": "Groups the revisions of one record. Patient, author, time and content are in each revision, which is exported.",
     "native_form_ledger": "Immutable release pins and retry receipts contain operational identity and digests only. Clinical answers and supplemental notes belong to the associated encounter-form revision.",
     "native_form_note": "Supplemental clinical notes belong to the patient and specific encounter-form revision identified by demographic_no, form_class and form_id. Preserve the note key and complete original text in Reports, without joining to a different chart or edition.",
+    "native_form_release": "Name, language and restrictions of the form releases that saved records. No patient data.",
+    "native_form_revision": "One saved revision of a native form with its complete content, exactly as stored, including values of an earlier source that have no question any more.",
+    "native_form_source": "Site list of the relations that hold historical form records. No patient data; the records are exported under the ruling of their own tables.",
     "o19_imported_signature_owner": "OSCAR 19 import provenance: which imported DigitalSignature rows the migration bound to which patient and module (V1.0.59.35). It holds no clinical value of its own; each signature row is exported with its parent under the DigitalSignature ruling.",
     "other_id": "PATIENT-LINKED (conditionally): interface routing key (e.g. PHS/STAR TMR id), not chart content and meaningless to a receiving EMR.",
     "phone_number_original": "Archive of the phone and fax values the number conversion met (V1.0.59.71/72), kept so a changed value can be reviewed or restored. Each value stays exported with its own row under that table's ruling; the copies are not chart data and are not exported.",

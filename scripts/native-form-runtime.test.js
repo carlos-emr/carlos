@@ -1,0 +1,144 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only */
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const {before, describe, it} = require('node:test');
+
+const DIRECTORY = path.join(__dirname, '../src/main/webapp/js/native-form/');
+const RESOURCES = path.join(__dirname, '../src/main/resources/');
+const sources = () => fs.readdirSync(DIRECTORY).filter(name => name.endsWith('.js')).map(name => [name, fs.readFileSync(DIRECTORY + name, 'utf8')]);
+
+let appearance;
+let controls;
+let messages;
+let plot;
+before(async () => {
+    [appearance, controls, messages, plot] = await Promise.all(['appearance', 'controls', 'messages', 'plot'].map(name => import(DIRECTORY + name + '.js')));
+});
+
+describe('typed answers', () => {
+    const ABSENT = {state: 'ABSENT', text: null};
+    const typed = (question, text, base = ABSENT) => {
+        const {state, text: result} = controls.typedAnswer({question: {id: 'q', options: [], control: {}, ...question}, base}, text);
+        return state === 'VALUE' ? result : state;
+    };
+
+    it('reads a date in the order of its question', () => {
+        for (const [order, text] of [['year-first', '2026-02-03'], ['day-first', '3/2/2026'], ['month-first', '02/03/2026']])
+            assert.equal(typed({type: 'date', control: {date: {order}}}, text), '2026-02-03', order);
+        assert.equal(typed({type: 'date'}, '2026-02-30'), 'INVALID');
+        assert.equal(typed({type: 'date', control: {date: {minYear: 1900, maxYear: 2100}}}, '1899-12-31'), 'INVALID');
+        assert.equal(typed({type: 'date'}, ''), 'NULL');
+    });
+
+    it('keeps a date of a text question in the format of the question', () => {
+        const control = {date: {order: 'day-first', separator: '/'}};
+        assert.equal(typed({type: 'string', control}, '3-2-2026'), '03/02/2026');
+        assert.equal(typed({type: 'string', control}, 'soon'), 'INVALID');
+        assert.equal(typed({type: 'string', control: {date: {...control.date, accept: 'text'}}}, 'soon'), 'soon');
+        for (const [text, result] of [['2026', '2026'], ['2026-02', '2026-02'], ['2026-13', 'INVALID'], ['02', 'INVALID']])
+            assert.equal(typed({type: 'string', control: {date: {accept: 'partial'}}}, text), result, text);
+    });
+
+    it('checks numbers against every declared limit', () => {
+        const number = {min: 0, max: 20, exclusiveMin: true, integerDigits: 2, fractionDigits: 1, signed: false};
+        for (const [text, result] of [['1.5', '1.5'], ['20', '20'], ['0', 'INVALID'], ['-1', 'INVALID'], ['20.1', 'INVALID'], ['1.25', 'INVALID'], ['100', 'INVALID'], ['1,5', 'INVALID'], ['1e1', 'INVALID'], [' 7 ', '7']])
+            assert.equal(typed({type: 'decimal', control: {number}}, text), result, text);
+        assert.equal(typed({type: 'string', control: {number: {accept: 'text'}}}, 'about 5'), 'about 5');
+    });
+
+    it('reads times with and without a colon', () => {
+        const time = {compact: true};
+        for (const [text, result] of [['0930', '09:30'], ['9:30', '09:30'], ['24:00', 'INVALID'], ['930', 'INVALID'], ['12:60', 'INVALID']])
+            assert.equal(typed({type: 'string', control: {time}}, text), result, text);
+        assert.equal(typed({type: 'string', control: {time: {seconds: true}}}, '9:30:05'), '09:30:05');
+    });
+
+    it('never refuses or rewrites what is already in the record', () => {
+        const base = {state: 'VALUE', text: '1.250'};
+        assert.equal(controls.typedAnswer({question: {type: 'decimal', control: {number: {fractionDigits: 1}}}, base}, '1.250'), base);
+        const lines = {state: 'VALUE', text: 'one\r\ntwo'};
+        assert.equal(controls.typedAnswer({question: {type: 'text', control: {}}, base: lines}, 'one\ntwo'), lines);
+    });
+});
+
+describe('appearance of a package', () => {
+    it('keeps every selector inside the sheet', () => {
+        const {scopedSelector} = appearance;
+        assert.equal(scopedSelector('table td.a, .b > input[type=text]:focus'), '#native-form .nf-sheet table td.pk-a, #native-form .nf-sheet .pk-b>input[type="text"]:focus');
+        assert.equal(scopedSelector('tr:not(.a, :first-child)'), '#native-form .nf-sheet tr:not(.pk-a,:first-child)');
+        for (const wrong of ['', 'body', '*', 'td{', '#a', 'td::before', '[onclick]', 'td:not(', 'td)', '/* */ td', 'td,', ', td', 'td,,p', '~ p', 'td, + p', 'html td', ':root'])
+            assert.throws(() => scopedSelector(wrong), /Unknown selector/, wrong);
+    });
+
+    it('refuses declarations that could leave the sheet or load something', () => {
+        const target = {style: {setProperty() { }}};
+        appearance.setStyle(target, {'background-color': 'rgba(0, 0, 0, 0.5)', 'position': 'absolute', 'width': 'calc((100% - 2em) / 3)', 'transform': 'translateX(2px) rotate(90deg)', 'height': 'round(up, 100ch, 1px)'});
+        for (const [name, value] of [['background', 'url(x)'], ['position', 'fixed'], ['position', 'sticky'], ['color', 'red;top:0'], ['--x', '1'], ['width', 'expression(1)'], ['background-image', 'image-set("a")'], ['background', 'red Image-Set ("a")'], ['background', 'cross-fade(a)'], ['width', 'env(x)'], ['width', 'calc(1px + var(--x))'], ['color', '\\75rl(a)']])
+            assert.throws(() => appearance.setStyle(target, {[name]: value}), /Unknown style/, name + ' ' + value);
+    });
+
+    it('accepts and refuses the same style values as the schema', () => {
+        const {pattern, not} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style.additionalProperties;
+        const [allowed, refused] = [new RegExp(pattern), new RegExp(not.pattern.replace('(?i:', '(?:'), 'i')];
+        const target = {style: {setProperty() { }}};
+        for (const name of ['rgb', 'RGBA', 'hsl', 'calc', 'min', 'max', 'clamp', 'round', 'minmax', 'repeat', 'fit-content', 'linear-gradient', 'repeating-radial-gradient',
+            'translateX', 'scale', 'rotate', 'skewY', 'matrix', 'url', 'src', 'image', 'image-set', '-webkit-image-set', 'cross-fade', 'element', 'paint', 'var', 'env', 'attr', 'expression', 'xcalc', 'calc-x']) {
+            for (const value of [name + '(1)', '1px ' + name + '(1)', 'calc(1px + ' + name + '(1))']) {
+                let isAccepted = true;
+                try { appearance.setStyle(target, {width: value}); } catch { isAccepted = false; }
+                assert.equal(isAccepted, allowed.test(value) && !refused.test(value), value);
+                assert.equal(isAccepted, !/url|src|image|cross|element|paint|var|env|attr|expression|xcalc|calc-x/.test(value), value);
+            }
+        }
+    });
+});
+
+describe('plots', () => {
+    it('places values on a linear axis and leaves the others out', () => {
+        const axis = {min: 10, max: 20, from: 100, to: 300};
+        assert.deepEqual([10, 15, 20, 9.9, 20.1].map(value => plot.position(axis, value)), [100, 200, 300, null, null]);
+        assert.equal(plot.position({min: 0, max: 100, from: 240, to: 40}, 25), 190);
+    });
+
+    it('counts the edge of an area as inside', () => {
+        const area = [[0, 0], [10, 0], [10, 10], [0, 10]];
+        assert.deepEqual([[5, 5], [0, 5], [10, 10], [11, 5], [-1, -1]].map(point => plot.inside(point, area)), [true, true, true, false, false]);
+    });
+});
+
+describe('wording', () => {
+    const PREFIX = 'form.engine.';
+    const places = text => [...text.matchAll(/\{([A-Za-z]+)\}/g)].map(match => match[1]).sort();
+
+    function bundle(language) {
+        const entries = fs.readFileSync(RESOURCES + 'oscarResources_' + language + '.properties', 'latin1').split(/\r?\n/)
+            .filter(line => line.startsWith(PREFIX)).map(line => [line.slice(PREFIX.length, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]);
+        return new Map(entries.map(([key, text]) => [key, text.replace(/\\u([0-9a-f]{4})/gi, (code, digits) => String.fromCharCode(parseInt(digits, 16)))]));
+    }
+
+    it('is in every language, with the same places for values', () => {
+        for (const language of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+            const texts = bundle(language);
+            for (const [key, english] of Object.entries(messages.ENGLISH)) {
+                assert.ok(texts.get(key), language + ' ' + key);
+                assert.deepEqual(places(texts.get(key)), places(english), language + ' ' + key);
+                if (language === 'en') assert.equal(texts.get(key), english, key);
+            }
+        }
+    });
+
+    it('is defined for every key that the runtime names', () => {
+        for (const [name, text] of sources()) for (const [, key] of text.matchAll(/say\('([a-zA-Z.-]+[a-zA-Z])'[,)]/g)) assert.ok(Object.hasOwn(messages.ENGLISH, key), name + ' ' + key);
+    });
+});
+
+describe('sources of the runtime', () => {
+    it('neither evaluate text, write markup, nor keep answers in the browser', () => {
+        for (const [name, text] of sources()) {
+            const code = text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+            assert.doesNotMatch(code, /\beval\(|new Function|innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|indexedDB|document\.cookie/, name);
+        }
+    });
+});

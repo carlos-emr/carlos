@@ -43,7 +43,6 @@ import org.apache.commons.codec.digest.DigestUtils;
  * changes only what it is about.
  */
 public final class SamplePackage {
-    /** The one question that every specification companion hangs on. */
     public static final String QUESTIONNAIRE = "assets/questionnaire.json";
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -132,11 +131,21 @@ public final class SamplePackage {
 
     /** Changes the page layout inside the Questionnaire. */
     public SamplePackage layout(Consumer<ObjectNode> change) {
-        return attachment(root -> change.accept((ObjectNode) root.get("layout")));
+        return attachment(QUESTIONNAIRE, root -> change.accept((ObjectNode) root.get("layout")));
     }
 
-    private SamplePackage attachment(Consumer<ObjectNode> change) {
-        return edit(QUESTIONNAIRE, root -> {
+    /** Adds a second presentation, which starts as a copy of the first one and has the same companions. */
+    public SamplePackage alternate(String key, Consumer<ObjectNode> change) {
+        String path = "assets/questionnaire-" + key + ".json";
+        edit("manifest.json", manifest -> manifest.withObject("/alternates").put(key, path));
+        return file(path, files.get(QUESTIONNAIRE)).edit(path, root -> {
+            root.put("url", root.get("url").textValue() + '-' + key);
+            change.accept(root);
+        });
+    }
+
+    private SamplePackage attachment(String questionnaire, Consumer<ObjectNode> change) {
+        return edit(questionnaire, root -> {
             for (var extension : root.get("extension")) {
                 if (!extension.has("valueAttachment")) continue;
                 var attachment = (ObjectNode) extension.get("valueAttachment");
@@ -149,12 +158,19 @@ public final class SamplePackage {
 
     /** Writes the package with correct digests. The digest of the manifest is the result. */
     public String write(Path directory) {
-        attachment(root -> {
-            for (var companion : root.get("companions")) {
-                if (companion.has("path")) digest(companion);
-                else companion.forEach(this::digest);
-            }
-        });
+        for (String questionnaire : files.keySet().stream().filter(path -> path.startsWith("assets/questionnaire")).toList()) {
+            attachment(questionnaire, root -> {
+                for (var companion : root.get("companions")) {
+                    if (companion.has("path")) digest(companion);
+                    else companion.forEach(this::digest);
+                }
+            });
+        }
+        return writeWithManifest(directory);
+    }
+
+    /** Corrects only the digests in the manifest, also when the layout cannot be read. */
+    public String writeWithManifest(Path directory) {
         edit("manifest.json", manifest -> {
             var sums = manifest.putObject("sha256");
             files.forEach((path, content) -> {

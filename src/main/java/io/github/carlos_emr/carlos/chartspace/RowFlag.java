@@ -39,5 +39,7 @@ public enum RowFlag {
     /** High priority (ticklers). */
     HIGH_PRIORITY,
     /** A lab requisition with no report linked yet (the legacy {@code *name*} on Forms). */
-    NO_REPORT
+    NO_REPORT,
+    /** This installation cannot open the record, for example because its form is not installed. */
+    UNAVAILABLE
 }

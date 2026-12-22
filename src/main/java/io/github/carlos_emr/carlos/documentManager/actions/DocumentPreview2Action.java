@@ -806,6 +806,7 @@ public class DocumentPreview2Action extends ActionSupport {
         List<EctFormData.PatientForm> allForms = hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)
                 ? formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicId, false, true)
                 : new ArrayList<>();
+        allForms.removeIf(form -> form.problem != null);
 
         request.setAttribute("allDocuments", allDocuments);
         request.setAttribute("allHRMDocuments", allHRMDocuments);

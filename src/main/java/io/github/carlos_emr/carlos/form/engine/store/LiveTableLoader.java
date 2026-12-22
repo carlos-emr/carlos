@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -52,35 +53,38 @@ class LiveTableLoader {
         return known.getOrDefault(name, Optional.empty());
     }
 
-    /** Loads all missing descriptions with one statement. */
     void load(Collection<String> names) {
         var missing = names.stream().filter(name -> !known.containsKey(name)).distinct().toList();
         if (missing.isEmpty()) return;
-        record Row(String table, boolean transactional, Column column) { }
-        List<Row> rows = jdbc.read(() -> jdbc.sql("""
-                SELECT t.TABLE_NAME, t.TABLE_TYPE = 'BASE TABLE' AND COALESCE(t.ENGINE, '') = 'InnoDB' AS transactional, c.COLUMN_NAME, c.DATA_TYPE,
-                       c.COLUMN_TYPE LIKE '%unsigned%' AS is_unsigned, c.IS_NULLABLE = 'YES' AS nullable, c.COLUMN_DEFAULT IS NOT NULL
-                       AND c.COLUMN_DEFAULT <> 'NULL' AS defaulted, c.EXTRA LIKE '%auto_increment%' AS automatic,
-                       COALESCE(c.GENERATION_EXPRESSION, '') <> '' AS is_generated, c.CHARACTER_SET_NAME, COALESCE(c.CHARACTER_MAXIMUM_LENGTH, 0) AS characters,
-                       COALESCE(c.CHARACTER_OCTET_LENGTH, 0) AS bytes, COALESCE(c.NUMERIC_PRECISION, c.DATETIME_PRECISION, 0) AS digits, COALESCE(c.NUMERIC_SCALE, -1) AS scale
-                  FROM information_schema.TABLES t
-                  JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME
-                 WHERE t.TABLE_SCHEMA = DATABASE() AND t.TABLE_NAME IN (:names)
-                 ORDER BY t.TABLE_NAME, c.ORDINAL_POSITION""").param("names", missing)
-                .query((row, index) -> new Row(row.getString(1), row.getBoolean(2), new Column(row.getString(3), row.getString(4).toLowerCase(java.util.Locale.ROOT),
-                        row.getBoolean(5), row.getBoolean(6), row.getBoolean(7), row.getBoolean(8), row.getBoolean(9), row.getString(10),
-                        row.getLong(11), row.getLong(12), row.getInt(13), row.getInt(14)))).list());
-        for (String name : missing) {
-            var columns = new LinkedHashMap<String, Column>();
-            boolean transactional = false;
-            // The names may be compared without case. Only the exact relation counts.
-            for (Row row : rows) {
-                if (!row.table().equals(name)) continue;
-                transactional = row.transactional();
-                columns.put(row.column().name(), row.column());
-            }
-            // A relation that does not exist yet is asked for again: an import or a restore can add it.
-            if (!columns.isEmpty()) known.put(name, Optional.of(new LiveTable(name, transactional, columns)));
-        }
+        jdbc.read(() -> {
+            for (String name : missing) describe(name).ifPresent(table -> known.put(name, Optional.of(table)));
+            return null;
+        });
+    }
+
+    /**
+     * Two statements with a literal name each. The server then opens this one relation; for a join or a list of names it
+     * opens every relation of every database, which takes seconds.
+     */
+    private Optional<LiveTable> describe(String name) {
+        // The names may be compared without case. Only the exact relation counts.
+        var transactional = jdbc.sql("""
+                SELECT TABLE_NAME, TABLE_TYPE = 'BASE TABLE' AND COALESCE(ENGINE, '') = 'InnoDB' FROM information_schema.TABLES
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name""").param("name", name)
+                .query((row, index) -> Map.entry(row.getString(1), row.getBoolean(2))).list().stream().filter(row -> row.getKey().equals(name)).findFirst();
+        // A relation that does not exist yet is asked for again: an import or a restore can add it.
+        if (transactional.isEmpty()) return Optional.empty();
+        var columns = new LinkedHashMap<String, Column>();
+        jdbc.sql("""
+                SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE LIKE '%unsigned%', IS_NULLABLE = 'YES', COLUMN_DEFAULT IS NOT NULL AND COLUMN_DEFAULT <> 'NULL',
+                       EXTRA LIKE '%auto_increment%', COALESCE(GENERATION_EXPRESSION, '') <> '', CHARACTER_SET_NAME, COALESCE(CHARACTER_MAXIMUM_LENGTH, 0),
+                       COALESCE(CHARACTER_OCTET_LENGTH, 0), COALESCE(NUMERIC_PRECISION, DATETIME_PRECISION, 0), COALESCE(NUMERIC_SCALE, -1)
+                  FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name
+                 ORDER BY ORDINAL_POSITION""").param("name", name)
+                .query((row, index) -> new Column(row.getString(1), row.getString(2).toLowerCase(Locale.ROOT), row.getBoolean(3), row.getBoolean(4),
+                        row.getBoolean(5), row.getBoolean(6), row.getBoolean(7), row.getString(8), row.getLong(9), row.getLong(10), row.getInt(11), row.getInt(12)))
+                .list().forEach(column -> columns.put(column.name(), column));
+        return Optional.of(new LiveTable(name, transactional.get().getValue(), columns));
     }
 }

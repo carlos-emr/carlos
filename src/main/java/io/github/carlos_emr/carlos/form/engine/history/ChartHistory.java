@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.net.URLEncoder;
@@ -142,7 +143,7 @@ public class ChartHistory implements FormHistory {
             try {
                 return query.get();
             } catch (RuntimeException failure) {
-                MiscUtils.getLogger().error("Saved forms: {} could not be read", what, failure);
+                MiscUtils.getLogger().error("Saved forms: {} could not be read: {}", what, LogSafe.exceptionTrace(failure));
                 report(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, what).in(locale, null));
                 return otherwise;
             }
@@ -258,7 +259,7 @@ public class ChartHistory implements FormHistory {
             String url = builtIn.map(row -> "/form/forwardshortcutname?formname=" + encoded(row.name()) + "&demographic_no=" + chart + "&formId=" + ref.id())
                     .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart, handler.problem() != null));
             found.put(ref, new HistoryEntry(ref, chart, problem == null && plan != null ? plan.id() : null, label, record.created(), record.edited(),
-                    record.author(), false, record.complete(), problem == null ? null : problem.in(locale, label), url));
+                    record.author(), false, record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
         }
 
         /** The site's own name first, because clinicians know it from the menu. */
@@ -276,15 +277,9 @@ public class ChartHistory implements FormHistory {
         /** In order, with the newest record of each form marked. */
         private List<HistoryEntry> records() {
             Set<String> seen = new HashSet<>();
-            return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(group(entry)) ? entry
+            return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(entry.form()) ? entry
                     : new HistoryEntry(entry.ref(), entry.demographicNo(), entry.formId(), entry.label(), entry.created(), entry.edited(), entry.author(),
-                            true, entry.complete(), entry.problem(), entry.url())).toList();
-        }
-
-        /** Records that a clinician knows as one form. */
-        private static String group(HistoryEntry entry) {
-            return entry.formId() != null ? entry.formId()
-                    : entry.problem() != null && entry.problem().formId() != null ? entry.problem().formId() : entry.ref().source();
+                            true, entry.complete(), entry.problem(), entry.url(), entry.manifest())).toList();
         }
 
         private List<ChartForms.Offer> offers() {
@@ -301,7 +296,7 @@ public class ChartHistory implements FormHistory {
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
                     if (menu != null && !menu.offerNew()) continue;
                     entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
-                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=0"));
+                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new"));
                 }
                 HandlerProblem problem = entries.isEmpty() ? null : availability.toStart(plan.id()).problem();
                 if (problem == null) offers.addAll(entries);

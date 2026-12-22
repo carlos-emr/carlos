@@ -1,0 +1,4 @@
+[
+  {"id": "C01", "workflows": ["F53"], "programs": ["oscar19-5040", "stock-carlos"], "controls": "p[34]_immunization",
+    "reason": "The original table has no column for the Guide III and IV immunization notes; the engine keeps them."}
+]

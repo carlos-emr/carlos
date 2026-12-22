@@ -1,0 +1,51 @@
+{
+  "format": 1, "id": "river-walk", "edition": "2026", "release": "1.0.0", "title": "FAKE river walk", "language": "en", "region": "CA", "license": "AGPL-3.0-only", "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "pages": [
+    {
+      "text": "Walk",
+      "items": [
+        {"id": "walkDate", "type": "date", "text": "Date of the walk", "required": true},
+        {"id": "guide", "type": "string", "text": "Guide", "maxLength": 20},
+        {"id": "distance", "type": "decimal", "text": "Distance in km"},
+        {"id": "hours", "type": "decimal", "text": "Hours"},
+        {"id": "speed", "type": "decimal", "text": "Average speed", "readOnly": true},
+        {"id": "wet", "type": "boolean", "text": "Did it rain?"},
+        {"id": "rain", "type": "text", "text": "Where did it rain?", "maxLength": 200},
+        {"id": "bootsNone", "type": "boolean", "text": "No boots"},
+        {"id": "bootsLow", "type": "boolean", "text": "Low boots"},
+        {"id": "bootsHigh", "type": "boolean", "text": "High boots"},
+        {"id": "path", "type": "choice", "text": "Path", "options": [{"code": "g", "display": "Gravel"}, {"code": "s", "display": "Sand"}, {"code": "t", "display": "Tar"}]},
+        {"id": "startTime", "type": "string", "text": "Start time", "maxLength": 5},
+        {"id": "marked", "type": "boolean", "text": "Path is marked"},
+        {"id": "markedAgain", "type": "boolean", "text": "Path is marked (summary)"}
+      ]
+    },
+    {
+      "text": "Birds",
+      "items": [
+        {
+          "id": "birds", "type": "group", "text": "Birds seen", "max": 4,
+          "items": [
+            {"id": "birdName", "type": "string", "text": "Bird", "maxLength": 40, "required": true},
+            {"id": "birdCount", "type": "decimal", "text": "Count"},
+            {"id": "birdPairs", "type": "decimal", "text": "Pairs", "readOnly": true},
+            {"id": "birdYoung", "type": "boolean", "text": "Young birds"}
+          ]
+        },
+        {"id": "birdTotal", "type": "decimal", "text": "All birds", "readOnly": true}
+      ]
+    },
+    {
+      "text": "Notes",
+      "items": [
+        {"id": "homeTown", "type": "string", "text": "Town at home", "maxLength": 40},
+        {"id": "sameTown", "type": "boolean", "text": "The walk was at home"},
+        {"id": "walkTown", "type": "string", "text": "Town of the walk", "maxLength": 40},
+        {"id": "extra", "type": "string", "text": "Extra remark", "maxLength": 60},
+        {"id": "sealed", "type": "boolean", "text": "Report is sealed"},
+        {"id": "summary", "type": "text", "text": "Summary", "maxLength": 400},
+        {"id": "weather", "type": "choice", "text": "Weather", "options": [{"code": "1", "display": "Fine"}, {"code": "2", "display": "Mixed"}, {"code": "3", "display": "Poor"}]}
+      ]
+    }
+  ]
+}

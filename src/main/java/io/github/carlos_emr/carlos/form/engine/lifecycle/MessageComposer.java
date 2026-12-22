@@ -1,0 +1,126 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Values;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Message;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Map;
+import java.util.MissingResourceException;
+import java.util.ResourceBundle;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.stereotype.Service;
+
+/** Sentences for the clinician: texts of the engine in the language of the form, and the reviewed wording of a package. */
+@Service
+public class MessageComposer {
+    private static final String BUNDLE = "oscarResources";
+    private static final String PREFIX = "form.engine.";
+    private static final Pattern PLACE = Pattern.compile("[{]([A-Za-z0-9_.-]{1,128})[}]");
+    private static final int LISTED = 12;
+    // Never the language of the server: a missing translation is English.
+    private static final ResourceBundle.Control EXACT = ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
+
+    /** Language of a form page: the user's language when the package has reviewed wording for it, otherwise its own. */
+    public String language(FormPlan plan, Locale user) {
+        if (user == null) return plan.language();
+        String wanted = user.toLanguageTag();
+        if (plan.locales().containsKey(wanted) || wanted.equals(plan.language())) return wanted;
+        return plan.locales().containsKey(user.getLanguage()) ? user.getLanguage() : plan.language();
+    }
+
+    /** Text of the engine. The places {@code {0}}, {@code {1}} … are filled with the arguments. */
+    public String engine(String language, String key, Object... arguments) {
+        String text;
+        try {
+            text = bundle(Locale.forLanguageTag(language)).getString(PREFIX + key);
+        } catch (MissingResourceException _) {
+            text = bundle(Locale.ENGLISH).getString(PREFIX + key);
+        }
+        return fill(text, place -> {
+            int index = place.length() == 1 ? place.charAt(0) - '0' : -1;
+            return index >= 0 && index < arguments.length ? String.valueOf(arguments[index]) : null;
+        });
+    }
+
+    /** Wording of the package. A key without a text in this language is shown in the language of the package. */
+    public String text(FormPlan plan, String language, Message message, EvaluationContext context) {
+        if (message == null) return null;
+        if (message.literal() != null) return message.literal();
+        if (message.value() != null) {
+            String value = Values.text(message.value().evaluate(context));
+            return value == null ? "" : value;
+        }
+        String text = plan.locales().getOrDefault(language, Map.of()).get(message.key());
+        if (text == null) text = plan.locales().getOrDefault(plan.language(), Map.of()).getOrDefault(message.key(), message.key());
+        return fill(text, place -> {
+            var expression = message.with().get(place);
+            String value = expression == null ? null : Values.text(expression.evaluate(context));
+            return expression == null ? null : value == null ? "" : value;
+        });
+    }
+
+    /** Name of a question as the clinician sees it. {@code row} counts from 1, 0 means that it is not in a row. */
+    public String question(FormPlan plan, String language, String item, int row) {
+        Question question = plan.questions().get(item);
+        var group = plan.groups().get(item);
+        String text = question != null ? question.text() : group != null ? group.text() : null;
+        if (question != null && (text == null || text.isBlank())) {
+            var label = question.control().source().path("label");
+            text = label.isTextual() ? label.asText() : plan.locales().getOrDefault(language, Map.of()).get(label.path("text").asText());
+        }
+        if (text == null || text.isBlank()) text = item;
+        return row > 0 ? engine(language, "question.row", text, row) : text;
+    }
+
+    /** An answer as text for a comparison that the clinician reads. */
+    String answer(Question question, String language, Answer answer) {
+        if (!AnswerValues.isRecorded(answer)) return engine(language, "value.none");
+        if (question.type() == Question.Type.BOOLEAN && answer.state() == Answer.State.VALUE) {
+            return engine(language, Answer.YES.equals(answer) ? "value.yes" : "value.no");
+        }
+        return question.options().stream().filter(option -> option.code().equals(answer.text())).map(Question.Option::display).findFirst().orElse(answer.text());
+    }
+
+    /** Names for a sentence, without an endless list. */
+    public String questions(FormPlan plan, String language, Collection<String> items) {
+        String names = String.join(", ", items.stream().distinct().limit(LISTED).map(item -> question(plan, language, item, 0)).toList());
+        long more = items.stream().distinct().count() - LISTED;
+        return more > 0 ? engine(language, "question.more", names, more) : names;
+    }
+
+    private static ResourceBundle bundle(Locale locale) {
+        return ResourceBundle.getBundle(BUNDLE, locale, EXACT);
+    }
+
+    private static String fill(String text, Function<String, String> value) {
+        return PLACE.matcher(text).replaceAll(match -> {
+            String filled = value.apply(match.group(1));
+            return Matcher.quoteReplacement(filled == null ? match.group() : filled);
+        });
+    }
+}

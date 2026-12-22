@@ -84,6 +84,28 @@ class VerifyFormsMainUnitTest {
     }
 
     @Test
+    @DisplayName("should refuse a generation in which two packages claim the same thing and name both")
+    void shouldAnswerOne_forContestedClaims() throws IOException {
+        for (String contest : new String[] {"name \"FakeShapes\"", "address /form/fakeshapes", "source fakeShapes"}) {
+            var generation = new SampleGeneration(root.resolve(Integer.toString(contest.hashCode())), 1);
+            generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
+            var other = SamplePackage.of("visit-check").set("registration", contest.startsWith("source") ? "/history" : "/aliases", switch (contest.charAt(0)) {
+                case 'n' -> "{'classes': ['FakeShapes']}";
+                case 'a' -> "{'paths': [{'path': '/form/fakeshapes'}]}";
+                default -> "{'sources': ['fakeShapes']}";
+            });
+            generation.add(other, "active", line -> line.putArray("sources").add("fakeShapes"));
+            generation.write();
+            assertThat(run("verify", generation.directory().toString(), "--json")).as(contest).isEqualTo(1);
+            assertThat(json().get("problems")).as(contest).hasSize(2).allSatisfy(problem -> {
+                assertThat(problem.get("rule").textValue()).isEqualTo("INVALID");
+                assertThat(problem.get("message").textValue()).isEqualTo("The " + contest + " belongs to several packages: shape-map 2.1.0, visit-check 1.0.0");
+            });
+            assertThat(json().get("packages")).allSatisfy(entry -> assertThat(entry.get("state").textValue()).isEqualTo("INVALID"));
+        }
+    }
+
+    @Test
     @DisplayName("should check releases for earlier records too but accept revoked ones")
     void shouldCheckHistory_butNotRevoked() throws IOException {
         var generation = new SampleGeneration(root, 1);
