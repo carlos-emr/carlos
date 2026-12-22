@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "c850a232a737e485c9a1514ec783568ad58c2b05cefe05c51338a6e2160980c1",
+ "migration_sha256": "2e84da5c82cacfa8dbad140157e4459c872da1cf2f5b85d67f3f6e5ad94e22a8",
  "province": "on",
  "schema": {
   "checks": [
@@ -53319,7 +53319,7 @@
    [
     "formInvoice",
     "c_phn",
-    "varchar(40)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
