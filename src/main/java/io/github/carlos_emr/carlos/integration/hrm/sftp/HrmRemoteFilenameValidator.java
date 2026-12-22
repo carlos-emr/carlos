@@ -65,10 +65,10 @@ public final class HrmRemoteFilenameValidator {
         }
         for (int i = 0; i < filename.length(); i++) {
             char ch = filename.charAt(i);
-            if (ch == '/' || ch == '\\' || ch < 0x20 || ch == 0x7F) {
+            if (ch == '/' || ch == '\\' || ch == '*' || ch == '?' || ch < 0x20 || ch == 0x7F) {
                 throw new HrmSftpException(
                         HrmSftpException.Category.INVALID_FILENAME,
-                        "Remote filename contains forbidden path or control characters");
+                        "Remote filename contains forbidden path, glob, or control characters");
             }
         }
         if (filename.contains("..")) {
@@ -85,11 +85,11 @@ public final class HrmRemoteFilenameValidator {
      * <p>Defaults to {@value HrmSftpConfig#DEFAULT_REMOTE_DIRECTORY} when null or blank.
      * Supports relative entries (e.g. {@code Test}, {@code ./Test}, {@code inbox/out}) and
      * absolute paths (e.g. {@code /outbound/hrm}) while rejecting {@code ..} traversal
-     * segments, backslashes, and control characters.</p>
+     * segments, backslashes, glob wildcards, and control characters.</p>
      *
      * @param rawDirectory String configured remote directory (may be null or blank)
      * @return String safely normalized directory path
-     * @throws IllegalArgumentException if the directory contains traversal or control characters
+     * @throws IllegalArgumentException if the directory contains traversal, glob, or control characters
      */
     public static String normalizeRemoteDirectory(String rawDirectory) {
         if (rawDirectory == null || rawDirectory.isBlank()) {
@@ -101,7 +101,7 @@ public final class HrmRemoteFilenameValidator {
         }
         for (int i = 0; i < trimmed.length(); i++) {
             char ch = trimmed.charAt(i);
-            if (ch == '\\' || ch < 0x20 || ch == 0x7F) {
+            if (ch == '\\' || ch == '*' || ch == '?' || ch < 0x20 || ch == 0x7F) {
                 throw new IllegalArgumentException("Remote directory contains forbidden characters");
             }
         }

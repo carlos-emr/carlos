@@ -110,29 +110,44 @@ final class EFormPdfAssetUrlRewriter {
         pruneMissingStampsScript(document);
     }
 
+    static boolean isResourceOrEventAttribute(String lowerKey) {
+        return RESOURCE_ATTRIBUTES.contains(lowerKey)
+                || (lowerKey.length() > 2 && lowerKey.startsWith("on"));
+    }
+
     private static void rewriteResourceAttributes(
             Element element, String imageServletBase, String imageServletPrefix, String shareBase) {
         for (Attribute attr : element.attributes()) {
             String key = attr.getKey();
             String lowerKey = key.toLowerCase(Locale.ROOT);
-            if (!RESOURCE_ATTRIBUTES.contains(lowerKey)) {
+            boolean isEventHandler = lowerKey.length() > 2 && lowerKey.startsWith("on");
+            if (!RESOURCE_ATTRIBUTES.contains(lowerKey) && !isEventHandler) {
                 continue;
             }
             String original = attr.getValue();
             if (original == null || original.isEmpty()) {
                 continue;
             }
-            String rewritten = EFormAssetReferences.foldMarkerLeadingSlash(original);
-            rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
-            rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
-                    .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
-            rewritten = ENCODED_MARKER_PATTERN.matcher(rewritten)
-                    .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
-            rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
-            if ("style".equals(lowerKey)) {
-                rewritten = encodeImageFileParametersInCss(rewritten, imageServletBase);
+            String rewritten;
+            if (isEventHandler) {
+                rewritten = EFormAssetReferences.foldLiteralMarkerLeadingSlash(original);
+                rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
+                rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
+                        .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+                rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
             } else {
-                rewritten = encodeImageFileParametersInUrl(rewritten, imageServletBase);
+                rewritten = EFormAssetReferences.foldMarkerLeadingSlash(original);
+                rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
+                rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
+                        .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+                rewritten = ENCODED_MARKER_PATTERN.matcher(rewritten)
+                        .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+                rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
+                if ("style".equals(lowerKey)) {
+                    rewritten = encodeImageFileParametersInCss(rewritten, imageServletBase);
+                } else {
+                    rewritten = encodeImageFileParametersInUrl(rewritten, imageServletBase);
+                }
             }
             if (!rewritten.equals(original)) {
                 element.attr(key, rewritten);

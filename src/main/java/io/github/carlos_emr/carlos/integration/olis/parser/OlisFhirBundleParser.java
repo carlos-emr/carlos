@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.olis.parser;
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.DataFormatException;
 import ca.uhn.fhir.parser.IParser;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.olis.fhir.OlisFhirConsentDetector;
 import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
 import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport.ConsentWarning;
@@ -183,9 +182,22 @@ public class OlisFhirBundleParser {
      * @throws OlisParseException if payload is missing, oversized, or structurally invalid
      */
     public OlisFhirBundleParseResult parseJson(String jsonPayload) {
+        return parseJson(jsonPayload, false);
+    }
+
+    /**
+     * Parses a FHIR R4 JSON {@link Bundle} payload into normalized reports and consent metadata,
+     * preserving blocked observation values when an audited consent override has been verified.
+     *
+     * @param jsonPayload     String raw FHIR R4 JSON payload (max 4 MiB)
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult parsed reports, consent warnings, and next-page link
+     * @throws OlisParseException if payload is missing, oversized, or structurally invalid
+     */
+    public OlisFhirBundleParseResult parseJson(String jsonPayload, boolean overrideApplied) {
         enforcePayloadBounds(jsonPayload);
         Bundle bundle = parseBundle(jsonPayload, false);
-        return normalizeBundle(bundle);
+        return normalizeBundle(bundle, overrideApplied);
     }
 
     /**
@@ -196,10 +208,23 @@ public class OlisFhirBundleParser {
      * @throws OlisParseException if payload is missing, oversized, contains DTD/XXE, or is invalid
      */
     public OlisFhirBundleParseResult parseXml(String xmlPayload) {
+        return parseXml(xmlPayload, false);
+    }
+
+    /**
+     * Parses a FHIR R4 XML {@link Bundle} payload after enforcing strict XXE/DOCTYPE defenses,
+     * preserving blocked observation values when an audited consent override has been verified.
+     *
+     * @param xmlPayload      String raw FHIR R4 XML payload (max 4 MiB)
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult parsed reports, consent warnings, and next-page link
+     * @throws OlisParseException if payload is missing, oversized, contains DTD/XXE, or is invalid
+     */
+    public OlisFhirBundleParseResult parseXml(String xmlPayload, boolean overrideApplied) {
         enforcePayloadBounds(xmlPayload);
         enforceHardenedXml(xmlPayload);
         Bundle bundle = parseBundle(xmlPayload, true);
-        return normalizeBundle(bundle);
+        return normalizeBundle(bundle, overrideApplied);
     }
 
     /**
@@ -211,12 +236,25 @@ public class OlisFhirBundleParser {
      * @throws OlisParseException if payload violates bounds, XML security, or FHIR structure
      */
     public OlisFhirBundleParseResult parse(String payload) {
+        return parse(payload, false);
+    }
+
+    /**
+     * Parses either a FHIR R4 JSON or XML payload, preserving blocked observation values when an
+     * audited consent override has been verified.
+     *
+     * @param payload         String raw FHIR R4 JSON or XML payload
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult parsed bundle result
+     * @throws OlisParseException if payload violates bounds, XML security, or FHIR structure
+     */
+    public OlisFhirBundleParseResult parse(String payload, boolean overrideApplied) {
         enforcePayloadBounds(payload);
         String trimmed = payload.trim();
         if (trimmed.startsWith("<")) {
-            return parseXml(payload);
+            return parseXml(payload, overrideApplied);
         }
-        return parseJson(payload);
+        return parseJson(payload, overrideApplied);
     }
 
     /**
@@ -226,6 +264,18 @@ public class OlisFhirBundleParser {
      * @return OlisFhirBundleParseResult normalized reports, consent warnings, and pagination link
      */
     public OlisFhirBundleParseResult normalizeBundle(Bundle bundle) {
+        return normalizeBundle(bundle, false);
+    }
+
+    /**
+     * Normalizes an already-parsed HAPI FHIR R4 {@link Bundle} into canonical OLIS reports,
+     * preserving blocked observation values when an audited consent override has been verified.
+     *
+     * @param bundle          Bundle parsed FHIR R4 Bundle
+     * @param overrideApplied boolean {@code true} only after server-side PCOI override verification
+     * @return OlisFhirBundleParseResult normalized reports, consent warnings, and pagination link
+     */
+    public OlisFhirBundleParseResult normalizeBundle(Bundle bundle, boolean overrideApplied) {
         if (bundle == null) {
             throw new OlisParseException("OLIS_FHIR_NULL_BUNDLE", "FHIR Bundle is required");
         }
@@ -245,7 +295,7 @@ public class OlisFhirBundleParser {
         boolean anyReport320 = bundleConsent.blocked320();
         for (DiagnosticReport dr : diagnosticReports) {
             OlisNormalizedReport normalized = normalizeDiagnosticReport(
-                    dr, resourceIndex, bundleConsent, bundleWarnings);
+                    dr, resourceIndex, bundleConsent, bundleWarnings, overrideApplied);
             normalizedReports.add(normalized);
             for (TestRequestRecord req : normalized.testRequests()) {
                 if (req.testRequestBlocked()) {
@@ -296,7 +346,8 @@ public class OlisFhirBundleParser {
             DiagnosticReport report,
             Map<String, Resource> bundleIndex,
             OlisFhirConsentDetector.ConsentDetectionResult bundleConsent,
-            List<ConsentWarning> bundleWarnings) {
+            List<ConsentWarning> bundleWarnings,
+            boolean overrideApplied) {
 
         Map<String, Resource> localIndex = buildLocalIndex(report, bundleIndex);
 
@@ -325,7 +376,6 @@ public class OlisFhirBundleParser {
         OrganizationInfo reportingLab = null;
         OrganizationInfo performingLab = null;
         OrganizationInfo collectingLab = null;
-        OrganizationInfo destinationLab = null;
         OrganizationInfo orderingFacility = null;
         PractitionerInfo orderingProvider = null;
         PractitionerInfo attendingProvider = null;
@@ -434,7 +484,8 @@ public class OlisFhirBundleParser {
             obsSeq++;
             Set<String> visited = new HashSet<>();
             ObservationRecord rec = parseObservation(
-                    obs, localIndex, String.valueOf(obsSeq), visited, 0, bundleConsent.blocked920());
+                    obs, localIndex, String.valueOf(obsSeq), visited, 0,
+                    bundleConsent.blocked920(), overrideApplied);
             allObservations.add(rec);
             resolvedObservations.add(obs);
             if (rec.blocked() || hasBlockedChild(rec.childObservations())) {
@@ -552,7 +603,7 @@ public class OlisFhirBundleParser {
                 List<String> reqNotes = extractAnnotations(sr.getNote());
                 List<ObservationRecord> assignedObs = obsBuckets.get(idx);
                 if ((srBlocked || patientSnapshot.patientLevelBlocked()) && !assignedObs.isEmpty()) {
-                    assignedObs = markBlockedRecursive(assignedObs);
+                    assignedObs = markBlockedRecursive(assignedObs, overrideApplied);
                 }
                 testRequests.add(new TestRequestRecord(
                         reqCode,
@@ -578,7 +629,7 @@ public class OlisFhirBundleParser {
             String reqName = enrichRequestName(reqCode, extractConceptDisplay(report.getCode()));
             boolean reqBlocked = bundleConsent.blocked320();
             List<ObservationRecord> obsList = (reqBlocked || patientSnapshot.patientLevelBlocked())
-                    ? markBlockedRecursive(allObservations) : allObservations;
+                    ? markBlockedRecursive(allObservations, overrideApplied) : allObservations;
             testRequests.add(new TestRequestRecord(
                     reqCode,
                     reqName,
@@ -638,12 +689,12 @@ public class OlisFhirBundleParser {
                 reportingLab,
                 performingLab,
                 collectingLab,
-                destinationLab,
+                null,
                 orderingFacility,
                 testRequests,
                 reportWarnings,
                 anyBlocked,
-                false,
+                overrideApplied,
                 "");
     }
 
@@ -653,7 +704,8 @@ public class OlisFhirBundleParser {
             String subId,
             Set<String> visited,
             int depth,
-            boolean parentBlocked) {
+            boolean parentBlocked,
+            boolean overrideApplied) {
 
         String visitKey = obs.hasId() ? obs.getId() : "obj@" + System.identityHashCode(obs);
         visited.add(visitKey);
@@ -727,15 +779,16 @@ public class OlisFhirBundleParser {
                     : extractConceptDisplay(obs.getDataAbsentReason());
         }
 
-        String refRange = blocked ? "" : extractReferenceRange(obs);
-        String abnormalFlag = blocked ? "" : extractInterpretationFlag(obs);
-        if (blocked) {
+        boolean redacted = blocked && !overrideApplied;
+        String refRange = redacted ? "" : extractReferenceRange(obs);
+        String abnormalFlag = redacted ? "" : extractInterpretationFlag(obs);
+        if (redacted) {
             value = OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
             units = "";
         }
         String obsTime = extractObservationTimestamp(obs);
         String perfLab = extractObservationPerformerName(obs, localIndex);
-        List<String> notes = blocked ? List.of() : extractAnnotations(obs.getNote());
+        List<String> notes = redacted ? List.of() : extractAnnotations(obs.getNote());
 
         List<ObservationRecord> children = new ArrayList<>();
         if (depth < MAX_HAS_MEMBER_DEPTH && obs.hasHasMember()) {
@@ -751,7 +804,7 @@ public class OlisFhirBundleParser {
                 }
                 childIdx++;
                 children.add(parseObservation(
-                        child, localIndex, subId + "." + childIdx, visited, depth + 1, blocked));
+                        child, localIndex, subId + "." + childIdx, visited, depth + 1, blocked, overrideApplied));
             }
         }
 
@@ -769,7 +822,7 @@ public class OlisFhirBundleParser {
                 obsTime,
                 perfLab,
                 blocked,
-                false,
+                blocked && overrideApplied,
                 children,
                 notes);
     }
@@ -907,15 +960,22 @@ public class OlisFhirBundleParser {
         return out;
     }
 
-    private static List<ObservationRecord> markBlockedRecursive(List<ObservationRecord> list) {
+    private static List<ObservationRecord> markBlockedRecursive(
+            List<ObservationRecord> list, boolean overrideApplied) {
         List<ObservationRecord> out = new ArrayList<>(list.size());
         for (ObservationRecord obs : list) {
+            boolean redacted = !overrideApplied;
             out.add(new ObservationRecord(
                     obs.observationCode(), obs.observationName(), obs.codingSystem(),
-                    obs.subId(), obs.valueType(), OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER,
-                    "", "", "", obs.resultStatus(),
-                    obs.observationTimestamp(), obs.performingLabName(), true, false,
-                    markBlockedRecursive(obs.childObservations()), List.of()));
+                    obs.subId(), obs.valueType(),
+                    redacted ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER : obs.value(),
+                    redacted ? "" : obs.units(),
+                    redacted ? "" : obs.referenceRange(),
+                    redacted ? "" : obs.abnormalFlag(),
+                    obs.resultStatus(),
+                    obs.observationTimestamp(), obs.performingLabName(), true, overrideApplied,
+                    markBlockedRecursive(obs.childObservations(), overrideApplied),
+                    redacted ? List.of() : obs.observationNotes()));
         }
         return out;
     }
@@ -1360,9 +1420,6 @@ public class OlisFhirBundleParser {
         }
     }
 
-    @SuppressFBWarnings(
-            value = "XXE_XMLREADER",
-            justification = "Hardened SAXParserFactory disables DOCTYPE, external entities, and external DTD/schema access")
     private static void enforceHardenedXml(String xmlPayload) {
         try {
             SAXParserFactory spf = SAXParserFactory.newInstance();

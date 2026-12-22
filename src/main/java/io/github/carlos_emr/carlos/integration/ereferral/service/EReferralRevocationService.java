@@ -22,20 +22,27 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.service;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.function.Consumer;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +56,7 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>{@code ereferral_communication.message_text} (set to {@code null}, {@code payload_redacted = true})</li>
  *   <li>{@code ereferral_questionnaire_response.response_json} and {@code narrative_html} (set to {@code null})</li>
  *   <li>Any staged revocation-scoped attachment blobs via an optional cleanup hook</li>
+ *   <li>Pending outbound retry queue rows for the revoked referral and any linked {@link ConsultationRequest}</li>
  * </ul>
  *
  * <p>Strictly non-PHI tombstone metadata ({@code fhirServiceRequestId}, {@code status = REVOKED},
@@ -73,6 +81,8 @@ public class EReferralRevocationService {
     private final EReferralQuestionnaireResponseDao questionnaireResponseDao;
     private final SmartAuditService auditService;
     private final Clock clock;
+    private EReferralMessageLogDao messageLogDao;
+    private ConsultationRequestDao consultationRequestDao;
     private Consumer<Long> stagedAttachmentPurger = ignored -> { };
 
     public EReferralRevocationService(
@@ -98,6 +108,16 @@ public class EReferralRevocationService {
         this.stagedAttachmentPurger = stagedAttachmentPurger != null ? stagedAttachmentPurger : ignored -> { };
     }
 
+    /** Injects {@link EReferralMessageLogDao} to cancel pending retries and stage outbound revocations. */
+    public void setMessageLogDao(EReferralMessageLogDao messageLogDao) {
+        this.messageLogDao = messageLogDao;
+    }
+
+    /** Injects {@link ConsultationRequestDao} to cancel linked CARLOS consultation requests on revocation. */
+    public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
+        this.consultationRequestDao = consultationRequestDao;
+    }
+
     /**
      * Atomically revokes an eReferral/eConsult by its FHIR {@code ServiceRequest.id} and erases
      * every stored PHI field across request, communication, and questionnaire response rows.
@@ -114,6 +134,31 @@ public class EReferralRevocationService {
             String actorUser,
             String clientId,
             String correlationId) {
+        return revokeAndErasePhiInternal(fhirServiceRequestId, actorUser, clientId, correlationId, false);
+    }
+
+    /**
+     * Atomically revokes a locally initiated eReferral/eConsult, cancels pending outbound retries
+     * and linked consultation requests, and optionally enqueues an outbound
+     * {@code revoke-service-request} message for partner delivery.
+     */
+    @Transactional
+    public RevocationReceipt revokeAndErasePhi(
+            String fhirServiceRequestId,
+            String actorUser,
+            String clientId,
+            String correlationId,
+            boolean enqueueOutboundRevocation) {
+        return revokeAndErasePhiInternal(
+                fhirServiceRequestId, actorUser, clientId, correlationId, enqueueOutboundRevocation);
+    }
+
+    private RevocationReceipt revokeAndErasePhiInternal(
+            String fhirServiceRequestId,
+            String actorUser,
+            String clientId,
+            String correlationId,
+            boolean enqueueOutboundRevocation) {
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(fhirServiceRequestId);
         if (foundOpt.isEmpty()) {
@@ -163,6 +208,37 @@ public class EReferralRevocationService {
             }
         }
         int bulkQrs = questionnaireResponseDao.erasePhiByRequestId(reqId, now, actorUser);
+
+        if (messageLogDao != null) {
+            messageLogDao.cancelPendingByServiceRequestRef(fhirServiceRequestId, actorUser, now);
+            if (enqueueOutboundRevocation) {
+                EReferralMessageLog outboundRevoke = new EReferralMessageLog();
+                outboundRevoke.setMessageHeaderId("mh-rev-" + UUID.randomUUID());
+                outboundRevoke.setEventCode(EReferralEventCode.REVOKE_SERVICE_REQUEST.getCode());
+                outboundRevoke.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+                outboundRevoke.setServiceRequestRef(fhirServiceRequestId);
+                outboundRevoke.setCorrelationId(
+                        correlationId != null && !correlationId.isBlank() ? correlationId : UUID.randomUUID().toString());
+                outboundRevoke.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+                outboundRevoke.setRetryCount(0);
+                outboundRevoke.setNextRetryAt(now);
+                outboundRevoke.setDeadLettered(false);
+                outboundRevoke.setCreatedAt(now);
+                outboundRevoke.setLastUpdateUser(actorUser);
+                outboundRevoke.setLastUpdateDate(now);
+                messageLogDao.persist(outboundRevoke);
+            }
+        }
+
+        if (consultationRequestDao != null && req.getConsultationRequestId() != null) {
+            ConsultationRequest consult = consultationRequestDao.find(req.getConsultationRequestId());
+            if (consult != null) {
+                consult.setStatus("4");
+                consult.setStatusText("Cancelled (eReferral revoked)");
+                consult.setLastUpdateDate(Date.from(now.toInstant(ZoneOffset.UTC)));
+                consultationRequestDao.merge(consult);
+            }
+        }
 
         if (reqId != null) {
             stagedAttachmentPurger.accept(reqId);

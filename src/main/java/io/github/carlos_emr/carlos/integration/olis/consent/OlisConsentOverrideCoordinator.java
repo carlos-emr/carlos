@@ -271,6 +271,10 @@ public class OlisConsentOverrideCoordinator {
         Objects.requireNonNull(transport, "transport");
         Objects.requireNonNull(blockType, "blockType");
         Objects.requireNonNull(decision, "decision");
+        if (decision == PcoiConsentCodes.Decision.CONTINUE) {
+            throw new OlisValidationException(
+                    "CONTINUE decisions cannot be recorded directly; use HL7 inline override or PCOI viewlet completion");
+        }
         String validatedReason = validateReason(decision, reasonText);
         PcoiConsentCodes.ConsentBasis basis = consentBasis != null
                 ? consentBasis : PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS;

@@ -225,10 +225,10 @@ class CategoryDataAndPatientInfoCleanRoomUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDelegateAllSingleCategoryQueriesAndHonorVisibilityFilters() throws Exception {
-        when(categoryDao.count(any(), eq(Operation.LAB_UNMATCHED), isNull())).thenReturn(new Counts(1, List.of()));
-        when(categoryDao.count(any(), eq(Operation.ABNORMAL), isNull())).thenReturn(new Counts(2, List.of()));
-        when(categoryDao.count(any(), eq(Operation.NORMAL), isNull())).thenReturn(new Counts(3, List.of()));
-        when(categoryDao.count(any(), eq(Operation.DOCUMENT_UNMATCHED), isNull())).thenReturn(new Counts(4, List.of()));
+        when(categoryDao.count(any(), eq(Operation.LAB_UNMATCHED), isNull(), any())).thenReturn(new Counts(1, List.of()));
+        when(categoryDao.count(any(), eq(Operation.ABNORMAL), isNull(), any())).thenReturn(new Counts(2, List.of()));
+        when(categoryDao.count(any(), eq(Operation.NORMAL), isNull(), any())).thenReturn(new Counts(3, List.of()));
+        when(categoryDao.count(any(), eq(Operation.DOCUMENT_UNMATCHED), isNull(), any())).thenReturn(new Counts(4, List.of()));
         when(categoryDao.count(any(), eq(Operation.LAB_PATIENT), isNull(), any()))
                 .thenReturn(new Counts(5, List.of(new PatientCount(20, "FAKE-Lab", "FAKE-Pat", 5, 0, 0))));
         when(categoryDao.count(any(), eq(Operation.LAB_DEMOGRAPHIC), eq("42")))

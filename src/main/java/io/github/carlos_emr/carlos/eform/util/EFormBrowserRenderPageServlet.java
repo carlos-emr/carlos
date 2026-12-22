@@ -111,10 +111,15 @@ public final class EFormBrowserRenderPageServlet extends HttpServlet {
         if (browserRender) {
             renderToken = EFormRenderTokenService.RenderToken.fromRequestValue(
                     request.getParameter(RENDER_TOKEN_PARAM));
+            renderGrant = EFormRenderTokenService.getInstance().peek(renderToken);
+            if (renderGrant == null || renderGrant.fdid() != formDataId) {
+                EFormRenderLoopbackSupport.sendErrorQuietly(
+                        response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
+                return;
+            }
             EFormRenderTokenService.RenderSession renderSession =
                     EFormRendererRequestAuthorization.exchangeBootstrap(request, renderToken);
-            renderGrant = EFormRenderTokenService.getInstance().peek(renderToken);
-            if (renderSession == null || renderGrant == null || renderGrant.fdid() != formDataId) {
+            if (renderSession == null) {
                 EFormRenderLoopbackSupport.sendErrorQuietly(
                         response, HttpServletResponse.SC_FORBIDDEN, "Access denied");
                 return;

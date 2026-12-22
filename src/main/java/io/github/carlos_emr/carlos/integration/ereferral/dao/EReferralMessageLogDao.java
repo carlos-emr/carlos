@@ -66,14 +66,72 @@ public class EReferralMessageLogDao extends AbstractDaoImpl<EReferralMessageLog>
     public List<EReferralMessageLog> findDueRetries(LocalDateTime now, int maxResults) {
         TypedQuery<EReferralMessageLog> query = entityManager.createQuery(
                 "SELECT m FROM EReferralMessageLog m "
-                        + "WHERE m.deadLettered = FALSE AND m.outcome = :pending "
+                        + "WHERE m.deadLettered = FALSE "
+                        + "AND (m.outcome = :pending OR m.outcome = :inFlight) "
                         + "AND m.nextRetryAt IS NOT NULL AND m.nextRetryAt <= :now "
                         + "ORDER BY m.nextRetryAt ASC",
                 EReferralMessageLog.class);
         query.setParameter("pending", EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        query.setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT);
         query.setParameter("now", now);
         query.setMaxResults(Math.max(1, Math.min(maxResults, 100)));
         return query.getResultList();
+    }
+
+    /**
+     * Atomically claims a due retry row for delivery across cluster nodes via compare-and-set.
+     *
+     * @param id         Long message log row id
+     * @param now        LocalDateTime current UTC timestamp
+     * @param leaseUntil LocalDateTime lease expiry timestamp for crash recovery
+     * @return int 1 if claimed by this worker, 0 if already claimed or modified concurrently
+     */
+    public int claimForDelivery(Long id, LocalDateTime now, LocalDateTime leaseUntil) {
+        if (id == null) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE EReferralMessageLog m SET m.outcome = :inFlight, m.nextRetryAt = :leaseUntil, "
+                        + "m.lastUpdateUser = 'retry-worker', m.lastUpdateDate = :now "
+                        + "WHERE m.id = :id AND m.deadLettered = FALSE "
+                        + "AND (m.outcome = :pending OR m.outcome = :inFlight) "
+                        + "AND m.nextRetryAt IS NOT NULL AND m.nextRetryAt <= :now")
+                .setParameter("id", id)
+                .setParameter("pending", EReferralMessageLog.OUTCOME_RETRY_PENDING)
+                .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
+                .setParameter("now", now)
+                .setParameter("leaseUntil", leaseUntil)
+                .executeUpdate();
+    }
+
+    /**
+     * Cancels all pending outbound retry rows (other than {@code revoke-service-request}) when a
+     * referral is revoked so revoked PHI is never retransmitted.
+     *
+     * @param serviceRequestRef String FHIR ServiceRequest id
+     * @param actor             String revoking user/actor
+     * @param now               LocalDateTime current UTC timestamp
+     * @return int number of pending outbound rows cancelled
+     */
+    public int cancelPendingByServiceRequestRef(String serviceRequestRef, String actor, LocalDateTime now) {
+        if (serviceRequestRef == null || serviceRequestRef.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE EReferralMessageLog m SET m.outcome = :cancelled, m.nextRetryAt = NULL, "
+                        + "m.errorCategory = 'SERVICE_REQUEST_REVOKED', m.lastUpdateUser = :actor, "
+                        + "m.lastUpdateDate = :now "
+                        + "WHERE m.serviceRequestRef = :srRef AND m.direction = :outbound "
+                        + "AND m.eventCode <> 'revoke-service-request' "
+                        + "AND (m.outcome = :pending OR m.outcome = :inFlight)")
+                .setParameter("cancelled", EReferralMessageLog.OUTCOME_CANCELLED)
+                .setParameter("actor", actor != null ? actor : "system")
+                .setParameter("now", now)
+                .setParameter("srRef", serviceRequestRef)
+                .setParameter("outbound", EReferralMessageLog.DIRECTION_OUTBOUND)
+                .setParameter("pending", EReferralMessageLog.OUTCOME_RETRY_PENDING)
+                .setParameter("inFlight", EReferralMessageLog.OUTCOME_IN_FLIGHT)
+                .executeUpdate();
     }
 
     public List<EReferralMessageLog> findDeadLettered(int maxResults) {

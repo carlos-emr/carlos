@@ -165,6 +165,7 @@
    * @param {string} documentsTokenList
    * @param {string} [csrfHeaderName]
    * @param {string} [csrfTokenValue]
+   * @param {string|number} [requestId]
    * @returns {Promise<Response>}
    */
   function postEReferAttachments(
@@ -173,16 +174,21 @@
     demographicNo,
     documentsTokenList,
     csrfHeaderName,
-    csrfTokenValue
+    csrfTokenValue,
+    requestId
   ) {
     const base = typeof contextPath === 'string' ? contextPath.replace(/\/$/, '') : '';
     const body = new URLSearchParams();
     body.set('method', String(methodName || ''));
     body.set('demographicNo', String(demographicNo || ''));
     body.set('documents', String(documentsTokenList || ''));
+    if (requestId !== undefined && requestId !== null && String(requestId).trim() !== '') {
+      body.set('requestId', String(requestId).trim());
+    }
 
     const headers = {
-      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+      'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+      'X-Requested-With': 'XMLHttpRequest'
     };
     if (csrfHeaderName && csrfTokenValue) {
       headers[csrfHeaderName] = csrfTokenValue;

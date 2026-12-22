@@ -124,7 +124,15 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
      * @return HRMDocument locked entity or {@code null} if not found
      */
     public HRMDocument findForUpdate(int id) {
-        return entityManager.find(HRMDocument.class, Integer.valueOf(id), LockModeType.PESSIMISTIC_WRITE);
+        // Lock only the single HRMDocument row first so MariaDB does not emit a multi-table
+        // LEFT JOIN ... FOR UPDATE across eager child associations.
+        Query lockQuery = entityManager.createNativeQuery(
+                "SELECT id FROM HRMDocument WHERE id = :id FOR UPDATE");
+        lockQuery.setParameter("id", Integer.valueOf(id));
+        if (lockQuery.getResultList().isEmpty()) {
+            return null;
+        }
+        return entityManager.find(HRMDocument.class, Integer.valueOf(id));
     }
 
     /**
@@ -324,6 +332,33 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
         query.setParameter("facility", sourceFacility);
         query.setParameter("reportNo", sourceFacilityReportNo);
         query.setParameter("reportDate", reportDate);
+        return query.getResultList();
+    }
+
+    /**
+     * Finds HRM documents matching a sending facility and facility report number regardless of
+     * {@code reportDate}, allowing callers to resolve amended versions whose report timestamp
+     * drifted while enforcing patient-level scoping in application code.
+     *
+     * @param sourceFacility         String sending facility identifier
+     * @param sourceFacilityReportNo String sending facility report number
+     * @return List of matching {@link HRMDocument} rows ordered by {@code id ASC}
+     */
+    public List<HRMDocument> findByFacilityAndReportNo(
+            String sourceFacility, String sourceFacilityReportNo) {
+        if (sourceFacility == null || sourceFacility.isBlank()
+                || sourceFacilityReportNo == null || sourceFacilityReportNo.isBlank()) {
+            return Collections.emptyList();
+        }
+        TypedQuery<HRMDocument> query = entityManager.createQuery(
+                "SELECT d FROM HRMDocument d "
+                        + "WHERE d.sourceFacility = :facility "
+                        + "AND d.sourceFacilityReportNo = :reportNo "
+                        + "ORDER BY d.id ASC",
+                HRMDocument.class);
+        query.setParameter("facility", sourceFacility);
+        query.setParameter("reportNo", sourceFacilityReportNo);
+        query.setMaxResults(50);
         return query.getResultList();
     }
 

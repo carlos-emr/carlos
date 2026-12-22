@@ -107,10 +107,7 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
-        String demoParam = demographicNo == null ? null : String.valueOf(demographicNo);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.LAB, "r", demoParam)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.LAB + ")");
-        }
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -137,30 +134,32 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
         Instant now = clock.instant();
         Optional<OlisSearchSessionStore.StoredPcoiSession> pcoiOpt = OlisSearchSessionStore.consumePcoiSession(
                 request.getSession(false), providerNo, demographicNo, now);
+        if (pcoiOpt.isEmpty()) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false,
+                            "errorCode", "NO_ACTIVE_PCOI_SESSION",
+                            "overrideGranted", false,
+                            "message", "No active PCOI consent viewlet session was found for this patient."));
+            return NONE;
+        }
 
+        OlisSearchSessionStore.StoredPcoiSession state = pcoiOpt.get();
+        int effectiveDemoNo = state.demographicNo();
+        String hubTopic = state.hubTopic();
+        CmsPatientContext patientContext = state.patientContext();
         CmsCallScope scope = null;
-        String hubTopic = null;
-        CmsPatientContext patientContext = null;
-        int effectiveDemoNo = demographicNo == null ? 0 : demographicNo;
-
-        if (pcoiOpt.isPresent()) {
-            OlisSearchSessionStore.StoredPcoiSession state = pcoiOpt.get();
-            effectiveDemoNo = state.demographicNo();
-            hubTopic = state.hubTopic();
-            patientContext = state.patientContext();
-            if (state.cmsEndpoint() != null && state.cmsEndpoint().isUsable() && state.launchContext() != null) {
-                scope = new CmsCallScope(
-                        request,
-                        state.launchContext(),
-                        state.gatewayClientId(),
-                        state.wholeCall(),
-                        providerNo,
-                        OlisPrivileges.LAB,
-                        "r",
-                        state.cmsEndpoint(),
-                        now.plus(state.wholeCall().multipliedBy(2L)),
-                        0);
-            }
+        if (state.cmsEndpoint() != null && state.cmsEndpoint().isUsable() && state.launchContext() != null) {
+            scope = new CmsCallScope(
+                    request,
+                    state.launchContext(),
+                    state.gatewayClientId(),
+                    state.wholeCall(),
+                    providerNo,
+                    OlisPrivileges.LAB,
+                    "r",
+                    state.cmsEndpoint(),
+                    now.plus(state.wholeCall().multipliedBy(2L)),
+                    0);
         }
 
         DhdrConsentCodes.FinalOutcome finalOutcome = consentCoordinator.completeFhirPcoiSession(
@@ -175,18 +174,15 @@ public class RecordOlisViewletOutcome2Action extends ActionSupport {
                 dropped);
 
         boolean overrideGranted = finalOutcome == DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED;
-        if (pcoiOpt.isPresent()) {
-            OlisSearchSessionStore.StoredPcoiSession state = pcoiOpt.get();
-            consentCoordinator.recordPcoiViewletOutcome(
-                    providerNo,
-                    state.demographicNo(),
-                    state.blockType(),
-                    state.consentBasis(),
-                    state.reasonText(),
-                    finalOutcome,
-                    state.hubTopicHash(),
-                    state.transactionLogId());
-        }
+        consentCoordinator.recordPcoiViewletOutcome(
+                providerNo,
+                state.demographicNo(),
+                state.blockType(),
+                state.consentBasis(),
+                state.reasonText(),
+                finalOutcome,
+                state.hubTopicHash(),
+                state.transactionLogId());
 
         auditLogService.recordTransaction(
                 providerNo,

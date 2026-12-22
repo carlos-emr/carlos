@@ -158,14 +158,29 @@
         var tr = createTextNodeElement('tr', redacted ? '' : severityClass(obs.severity), null);
         var indent = depth > 0 ? new Array(depth + 1).join('  ') + '\u2514 ' : '';
         var obsLabel = obs.observationName || obs.observationCode || '';
+        var isEd = !redacted && obs.valueType && String(obs.valueType).toUpperCase() === 'ED';
+        var displayVal = redacted
+                ? '[BLOCKED - Patient Consent Required]'
+                : (isEd ? '[Embedded Document — import or print PDF to view]' : (obs.value || ''));
         tr.appendChild(createTextNodeElement('td', '', indent + obsLabel));
-        tr.appendChild(createTextNodeElement('td', 'fw-semibold',
-                redacted ? '[BLOCKED - Patient Consent Required]' : (obs.value || '')));
+        tr.appendChild(createTextNodeElement('td', 'fw-semibold', displayVal));
         tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.units || '')));
         tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.referenceRange || '')));
         tr.appendChild(createTextNodeElement('td', '', redacted ? '' : (obs.abnormalFlag || '')));
         tr.appendChild(createTextNodeElement('td', '', obs.resultStatus || ''));
         tbody.appendChild(tr);
+
+        if (!redacted && Array.isArray(obs.observationNotes) && obs.observationNotes.length > 0) {
+            obs.observationNotes.forEach(function (note) {
+                if (note) {
+                    var noteTr = createTextNodeElement('tr', 'table-light small text-body-secondary', null);
+                    var noteTd = createTextNodeElement('td', 'ps-4 fst-italic', 'Note: ' + String(note));
+                    noteTd.colSpan = 6;
+                    noteTr.appendChild(noteTd);
+                    tbody.appendChild(noteTr);
+                }
+            });
+        }
 
         (obs.childObservations || []).forEach(function (child) {
             renderObservationRows(tbody, child, depth + 1);
@@ -205,6 +220,14 @@
                 var reqLabel = ((req.requestCode || '') + ' ' + (req.requestName || '')).trim();
                 var reqHeader = createTextNodeElement('h3', 'h6 mt-2 mb-1', reqLabel || 'Test Request');
                 body.appendChild(reqHeader);
+
+                if (Array.isArray(req.requestNotes) && req.requestNotes.length > 0) {
+                    req.requestNotes.forEach(function (rNote) {
+                        if (rNote) {
+                            body.appendChild(createTextNodeElement('div', 'small text-body-secondary fst-italic mb-1', 'Order Note: ' + String(rNote)));
+                        }
+                    });
+                }
 
                 var table = createTextNodeElement('table', 'table table-sm table-bordered mb-2 small', null);
                 var thead = document.createElement('thead');
@@ -298,6 +321,37 @@
         var pdfBtn = el('olisPrintPdfBtn');
         var pcoiContainer = el('olisPcoiFrameContainer');
         var pcoiFrame = el('olisPcoiFrame');
+        var transportSelect = el('olisTransport');
+
+        function syncTransportControls() {
+            var isHl7 = transportSelect && transportSelect.value === 'HL7_SOAP';
+            ['olisDateAxis', 'olisStatus', 'olisAbnormalFlag', 'olisBirthDate'].forEach(function (id) {
+                var field = el(id);
+                if (field) {
+                    field.disabled = !!isHl7;
+                }
+            });
+        }
+        if (transportSelect) {
+            transportSelect.addEventListener('change', syncTransportControls);
+        }
+
+        if (window.CarlosOlisResume && window.location && window.location.search
+                && window.location.search.indexOf('resume=1') !== -1) {
+            var waiting = window.CarlosOlisResume.consumeWaitingSearch(15);
+            if (waiting) {
+                if (waiting.transport && transportSelect) {
+                    transportSelect.value = waiting.transport;
+                }
+                if (waiting.startDate && el('olisStartDate')) {
+                    el('olisStartDate').value = waiting.startDate;
+                }
+                if (waiting.endDate && el('olisEndDate')) {
+                    el('olisEndDate').value = waiting.endDate;
+                }
+            }
+        }
+        syncTransportControls();
 
         function executeQuery(overrideApplied) {
             hideStatus();
@@ -410,13 +464,7 @@
         if (continueBtn) {
             continueBtn.addEventListener('click', function () {
                 if (state.lastTransport === 'HL7_SOAP') {
-                    recordDecision('CONTINUE').then(function (resp) {
-                        if (!resp.ok) {
-                            showStatus('danger', resp.message || resp.errorCode || 'Unable to record consent decision.');
-                            return;
-                        }
-                        executeQuery(true);
-                    });
+                    executeQuery(true);
                     return;
                 }
                 postForm(root.getAttribute('data-consent-context-url'), {
@@ -454,7 +502,12 @@
         var refuseBtn = el('olisConsentRefuseBtn');
         if (refuseBtn) {
             refuseBtn.addEventListener('click', function () {
-                recordDecision('REFUSE').then(function () {
+                recordDecision('REFUSE').then(function (resp) {
+                    if (!resp || !resp.ok) {
+                        showStatus('danger', (resp && (resp.message || resp.errorCode))
+                                || 'Unable to record consent refusal.');
+                        return;
+                    }
                     if (consentPanel) {
                         consentPanel.classList.add('d-none');
                     }
@@ -466,7 +519,12 @@
         var cancelBtn = el('olisConsentCancelBtn');
         if (cancelBtn) {
             cancelBtn.addEventListener('click', function () {
-                recordDecision('CANCEL').then(function () {
+                recordDecision('CANCEL').then(function (resp) {
+                    if (!resp || !resp.ok) {
+                        showStatus('danger', (resp && (resp.message || resp.errorCode))
+                                || 'Unable to record consent cancellation.');
+                        return;
+                    }
                     if (consentPanel) {
                         consentPanel.classList.add('d-none');
                     }

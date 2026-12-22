@@ -60,6 +60,7 @@ public class OtnEconsult implements Serializable {
     private String docDescription = DEFAULT_DOC_DESCRIPTION;
 
     public OtnEconsult() {
+        // Required by JAXB/Jackson
     }
 
     public static DocumentType getDoctype() {

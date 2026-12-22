@@ -91,10 +91,7 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
-        String demoParam = demographicNo == null ? null : String.valueOf(demographicNo);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.LAB, "r", demoParam)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.LAB + ")");
-        }
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -118,9 +115,16 @@ public class RecordOlisConsentDecision2Action extends ActionSupport {
 
         PcoiConsentCodes.Decision decision = PcoiConsentCodes.Decision
                 .fromCode(request.getParameter("decision")).orElse(null);
+        if (decision == PcoiConsentCodes.Decision.CONTINUE) {
+            OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
+                    Map.of("ok", false, "errorCode", "OVERRIDE_DECISION_NOT_ALLOWED",
+                            "message", "Consent overrides must be completed through the PCOI viewlet session."));
+            return NONE;
+        }
         if (decision == null) {
             OlisWebReplies.writeJson(response, HttpServletResponse.SC_BAD_REQUEST,
-                    Map.of("ok", false, "errorCode", "INVALID_DECISION", "message", "Invalid consent decision."));
+                    Map.of("ok", false, "errorCode", "INVALID_DECISION",
+                            "message", "Only REFUSE or CANCEL decisions may be recorded via consentDecision."));
             return NONE;
         }
         PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis

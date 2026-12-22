@@ -53,7 +53,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "MAX(b.demographic_name) AS demographic_name, "
                     + "MAX(b.provider_no) AS provider_no, "
                     + "COALESCE(CAST(MAX(br.id) AS CHAR), '') AS recipient_id, "
-                    + "COALESCE(br.name, '') AS recipient_name, "
+                    + "COALESCE(MAX(br.name), '') AS recipient_name, "
                     + "MAX(b.status) AS billing_status, "
                     + "COUNT(bm.billingmaster_no) AS item_count, "
                     + "SUM(COALESCE(CAST(NULLIF(TRIM(bm.bill_amount), '') AS DECIMAL(12, 2)), 0) "
@@ -72,7 +72,12 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "WHERE UPPER(b.billingtype) = 'PRI' "
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
-                    + "GROUP BY b.demographic_no, COALESCE(br.name, '') "
+                    + "GROUP BY b.demographic_no, "
+                    + "         LOWER(TRIM(COALESCE(br.name, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.address, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.city, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.province, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.postal, ''))) "
                     + "ORDER BY MAX(b.billing_date) DESC";
 
     private static final String SQL_UNPAID_SUMMARIES_BY_PROVIDER =
@@ -80,7 +85,7 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "MAX(b.demographic_name) AS demographic_name, "
                     + "MAX(b.provider_no) AS provider_no, "
                     + "COALESCE(CAST(MAX(br.id) AS CHAR), '') AS recipient_id, "
-                    + "COALESCE(br.name, '') AS recipient_name, "
+                    + "COALESCE(MAX(br.name), '') AS recipient_name, "
                     + "MAX(b.status) AS billing_status, "
                     + "COUNT(bm.billingmaster_no) AS item_count, "
                     + "SUM(COALESCE(CAST(NULLIF(TRIM(bm.bill_amount), '') AS DECIMAL(12, 2)), 0) "
@@ -100,7 +105,12 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
                     + "  AND b.provider_no = :providerId "
-                    + "GROUP BY b.demographic_no, COALESCE(br.name, '') "
+                    + "GROUP BY b.demographic_no, "
+                    + "         LOWER(TRIM(COALESCE(br.name, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.address, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.city, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.province, ''))), "
+                    + "         LOWER(TRIM(COALESCE(br.postal, ''))) "
                     + "ORDER BY MAX(b.billing_date) DESC";
 
     private static final String SQL_LINE_ITEMS_NO_RECIPIENT =
@@ -146,6 +156,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "FROM billing b "
                     + "INNER JOIN billingmaster bm ON bm.billing_no = b.billing_no "
                     + "INNER JOIN bill_recipients br ON br.billingNo = b.billing_no "
+                    + "INNER JOIN bill_recipients br2 ON br2.id = :recipientId "
+                    + "INNER JOIN billing b2 ON b2.billing_no = br2.billingNo AND b2.demographic_no = :demographicNo "
                     + "LEFT JOIN ("
                     + "    SELECT service_code, MAX(description) AS description "
                     + "    FROM billingservice "
@@ -162,17 +174,19 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "  AND b.status <> 'A' "
                     + "  AND bm.billingstatus = 'P' "
                     + "  AND b.demographic_no = :demographicNo "
-                    + "  AND COALESCE(br.name, '') = ("
-                    + "      SELECT COALESCE(br2.name, '') "
-                    + "      FROM bill_recipients br2 "
-                    + "      WHERE br2.id = :recipientId"
-                    + "  ) "
+                    + "  AND LOWER(TRIM(COALESCE(br.name, ''))) = LOWER(TRIM(COALESCE(br2.name, ''))) "
+                    + "  AND LOWER(TRIM(COALESCE(br.address, ''))) = LOWER(TRIM(COALESCE(br2.address, ''))) "
+                    + "  AND LOWER(TRIM(COALESCE(br.city, ''))) = LOWER(TRIM(COALESCE(br2.city, ''))) "
+                    + "  AND LOWER(TRIM(COALESCE(br.province, ''))) = LOWER(TRIM(COALESCE(br2.province, ''))) "
+                    + "  AND LOWER(TRIM(COALESCE(br.postal, ''))) = LOWER(TRIM(COALESCE(br2.postal, ''))) "
                     + "ORDER BY b.billing_date DESC, b.billing_no DESC";
 
-    private static final String SQL_RECIPIENT_BY_ID =
-            "SELECT id, name, address, city, province, postal "
-                    + "FROM bill_recipients "
-                    + "WHERE id = :recipientId";
+    private static final String SQL_RECIPIENT_BY_ID_AND_DEMOGRAPHIC =
+            "SELECT br.id, br.name, br.address, br.city, br.province, br.postal "
+                    + "FROM bill_recipients br "
+                    + "INNER JOIN billing b ON b.billing_no = br.billingNo "
+                    + "WHERE br.id = :recipientId "
+                    + "  AND b.demographic_no = :demographicNo";
 
     /**
      * Finds unpaid private billing statement summaries grouped by patient and recipient.
@@ -254,15 +268,17 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
     }
 
     /**
-     * Looks up a third-party billing recipient by primary key.
+     * Looks up a third-party billing recipient scoped to the owning patient's billing record.
      *
      * @param recipientId recipient primary key
-     * @return matching {@link BcPrivateBillingRecipient}, or empty if not found
+     * @param demographicNo owning patient demographic number
+     * @return matching {@link BcPrivateBillingRecipient}, or empty if absent or owned by another patient
      */
     @SuppressWarnings("unchecked")
-    public Optional<BcPrivateBillingRecipient> findRecipientById(int recipientId) {
-        Query query = entityManager().createNativeQuery(SQL_RECIPIENT_BY_ID);
+    public Optional<BcPrivateBillingRecipient> findRecipientById(int recipientId, int demographicNo) {
+        Query query = entityManager().createNativeQuery(SQL_RECIPIENT_BY_ID_AND_DEMOGRAPHIC);
         query.setParameter("recipientId", recipientId);
+        query.setParameter("demographicNo", demographicNo);
         List<Object[]> rows = query.getResultList();
         if (rows == null || rows.isEmpty() || rows.get(0) == null || rows.get(0).length < 6) {
             return Optional.empty();

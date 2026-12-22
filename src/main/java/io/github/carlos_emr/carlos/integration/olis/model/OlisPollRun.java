@@ -107,6 +107,7 @@ public class OlisPollRun extends AbstractModel<Long> {
 
     /** Default JPA constructor. */
     public OlisPollRun() {
+        // Required by JPA
     }
 
     @Override

@@ -111,10 +111,7 @@ public class ImportOlisResult2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
-        String demoParam = demographicNo == null ? null : String.valueOf(demographicNo);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.LAB, "w", demoParam)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.LAB + ")");
-        }
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "w", demographicNo);
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -175,8 +172,11 @@ public class ImportOlisResult2Action extends ActionSupport {
                 }
                 String normalizedFormat = format == null ? "" : format.trim().toUpperCase(Locale.ROOT);
                 if ("HL7".equals(normalizedFormat)) {
-                    OlisNormalizedReport parsed = hl7Parser.parseSingleReport(payload);
-                    boolean payloadClaimsOverride = claimsOverride(parsed);
+                    List<OlisNormalizedReport> parsedList = hl7Parser.parse(payload).reports();
+                    if (parsedList.isEmpty()) {
+                        throw new OlisParseException("EMPTY_HL7_REPORT", "HL7 payload did not contain any OLIS report");
+                    }
+                    boolean payloadClaimsOverride = parsedList.stream().anyMatch(ImportOlisResult2Action::claimsOverride);
                     boolean verifiedOverride = false;
                     if (clientRequestedOverride || payloadClaimsOverride) {
                         verifiedOverride = consentCoordinator.hasVerifiedActiveOverride(
@@ -186,9 +186,12 @@ public class ImportOlisResult2Action extends ActionSupport {
                             return NONE;
                         }
                     }
-                    OlisNormalizedReport effective = parsed.withOverrideApplied(verifiedOverride);
-                    results = List.of(ingestionService.ingestNormalizedReport(
-                            effective, demographicNo, providerNo, providerNo));
+                    results = new ArrayList<>(parsedList.size());
+                    for (OlisNormalizedReport parsed : parsedList) {
+                        OlisNormalizedReport effective = parsed.withOverrideApplied(verifiedOverride);
+                        results.add(ingestionService.ingestNormalizedReport(
+                                effective, demographicNo, providerNo, providerNo));
+                    }
                 } else {
                     boolean verifiedOverride = false;
                     if (clientRequestedOverride) {

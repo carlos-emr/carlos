@@ -168,6 +168,9 @@ public class FormRourkeDiscussionRadioSelect extends TagSupport {
         }
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = {"XSS_JSP_PRINT", "XSS_SERVLET"},
+            justification = "htmlAttrSection and jsAttrSection are pre-encoded via SafeEncode.forHtmlAttribute and SafeEncode.forJavaScriptAttribute; suffix is a fixed literal constant")
     private void appendRadioCell(
             StringBuilder html,
             String rawSection,

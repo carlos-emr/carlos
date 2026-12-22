@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.fhir;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
@@ -49,6 +50,9 @@ import org.hl7.fhir.r4.model.Resource;
  *
  * @since 2026-12-21
  */
+@SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII HTTP Content-Type media-type normalization using Locale.ROOT")
 public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
 
     private static final String FHIR_JSON_CONTENT_TYPE = "application/fhir+json; fhirVersion=4.0; charset=UTF-8";
@@ -76,6 +80,8 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
     }
 
     @Override
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "Strictly checks POST _search media type against application/x-www-form-urlencoded; never echoed or trusted for security bypass")
     public void handle(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -85,7 +91,7 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
         String trimmed = subPath.substring(1);
         String[] parts = trimmed.split("/", -1);
         String resourceType = parts[0];
-        String fhirBaseUrl = deriveFhirBaseUrl(request);
+        String fhirBaseUrl = resolveFhirBaseUrl(request);
 
         Resource payload;
         if ("POST".equals(request.getMethod()) && parts.length == 2 && "_search".equals(parts[1])) {
@@ -94,11 +100,11 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
                         415, "unsupported_media_type", "POST _search requires application/x-www-form-urlencoded");
             }
             Map<String, String> params = flattenSingleParams(request);
-            Bundle results = restService.searchResources(principal, resourceType, params, fhirBaseUrl, correlationId);
+            Bundle results = restService.searchResources(principal, resourceType, params, fhirBaseUrl, correlationId, true);
             payload = results;
         } else if ("GET".equals(request.getMethod()) && parts.length == 1) {
             Map<String, String> params = flattenSingleParams(request);
-            Bundle results = restService.searchResources(principal, resourceType, params, fhirBaseUrl, correlationId);
+            Bundle results = restService.searchResources(principal, resourceType, params, fhirBaseUrl, correlationId, false);
             payload = results;
         } else if ("GET".equals(request.getMethod()) && parts.length == 2) {
             payload = restService.readResource(principal, resourceType, parts[1], correlationId);
@@ -135,15 +141,11 @@ public class FhirR4RestEndpointDispatcher implements FhirR4EndpointDispatcher {
         return out;
     }
 
-    private static String deriveFhirBaseUrl(HttpServletRequest request) {
-        String scheme = request.isSecure() ? "https" : "http";
-        String host = request.getServerName();
-        int port = request.getServerPort();
-        String portPart = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)
-                ? ""
-                : ":" + port;
-        String ctx = request.getContextPath();
-        String normalizedCtx = (ctx == null || "/".equals(ctx)) ? "" : ctx;
-        return scheme + "://" + host + portPart + normalizedCtx + FhirSmartProtocolFilter.FHIR_R4_PREFIX;
+    private static String resolveFhirBaseUrl(HttpServletRequest request) {
+        Object resolved = request.getAttribute(FhirSmartProtocolFilter.RESOLVED_FHIR_BASE_URL_ATTR);
+        if (resolved instanceof String base && !base.isBlank()) {
+            return base;
+        }
+        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
     }
 }

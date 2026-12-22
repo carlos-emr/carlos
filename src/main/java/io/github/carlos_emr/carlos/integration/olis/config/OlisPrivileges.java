@@ -22,8 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.olis.config;
 
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
 /**
- * Security object identifiers used for RBAC privilege checks across the OntarioMD OLIS module.
+ * Security object identifiers and clinical RBAC enforcement helpers used across the OntarioMD OLIS module.
  *
  * @since 2026-12-20
  */
@@ -35,6 +38,9 @@ public final class OlisPrivileges {
     /** Clinical OLIS patient query privilege object. */
     public static final String OLIS = "_olis";
 
+    /** Demographic chart access object required for patient-scoped OLIS operations. */
+    public static final String DEMOGRAPHIC = "_demographic";
+
     /** Administrative OLIS configuration, credential vault, polling, and nomenclature object. */
     public static final String ADMIN_OLIS = "_admin.olis";
 
@@ -42,5 +48,36 @@ public final class OlisPrivileges {
     public static final String FHIR_OBSERVATION_READ_SCOPE = "user/Observation.read";
 
     private OlisPrivileges() {
+    }
+
+    /**
+     * Enforces clinical OLIS authorization: {@code _lab} ({@code labRight}), {@code _olis r},
+     * and — when {@code demographicNo != null} — {@code _demographic r} plus per-patient chart
+     * lockout enforcement via {@link SecurityInfoManager#isAllowedAccessToPatientRecord}.
+     *
+     * @param securityInfoManager SecurityInfoManager RBAC privilege evaluator
+     * @param loggedInInfo        LoggedInInfo authenticated clinician session
+     * @param labRight            String required right on {@code _lab} ({@code "r"} or {@code "w"})
+     * @param demographicNo       Integer optional patient demographic number (nullable for unscoped views)
+     * @throws SecurityException if any required privilege or patient-chart access check fails
+     */
+    public static void requireClinicalAccess(
+            SecurityInfoManager securityInfoManager,
+            LoggedInInfo loggedInInfo,
+            String labRight,
+            Integer demographicNo) {
+        String demoParam = demographicNo == null ? null : String.valueOf(demographicNo);
+        if (loggedInInfo == null
+                || !securityInfoManager.hasPrivilege(loggedInInfo, LAB, labRight, demoParam)) {
+            throw new SecurityException("missing required sec object (" + LAB + ")");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, OLIS, "r", demoParam)) {
+            throw new SecurityException("missing required sec object (" + OLIS + ")");
+        }
+        if (demographicNo != null
+                && (!securityInfoManager.hasPrivilege(loggedInInfo, DEMOGRAPHIC, "r", demoParam)
+                        || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo))) {
+            throw new SecurityException("missing required sec object (" + DEMOGRAPHIC + ")");
+        }
     }
 }

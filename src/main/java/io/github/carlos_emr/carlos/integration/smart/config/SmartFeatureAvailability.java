@@ -36,6 +36,9 @@ import java.util.function.Supplier;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII-only provincial region code comparison using Locale.ROOT")
 public class SmartFeatureAvailability {
 
     private static final String ONTARIO_REGION = "ON";

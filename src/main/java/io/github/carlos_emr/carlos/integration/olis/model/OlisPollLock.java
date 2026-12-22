@@ -65,6 +65,7 @@ public class OlisPollLock extends AbstractModel<String> {
 
     /** Default JPA constructor. */
     public OlisPollLock() {
+        // Required by JPA
     }
 
     @Override

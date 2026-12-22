@@ -79,6 +79,11 @@ public record HrmReportMutationOutcome(
                 providers == null ? List.of() : List.copyOf(providers));
     }
 
+    public static HrmReportMutationOutcome okProvidersUpdated(List<AssignedProviderSummary> providers) {
+        return new HrmReportMutationOutcome(200, true, "Success", null, null,
+                providers == null ? List.of() : List.copyOf(providers));
+    }
+
     public static HrmReportMutationOutcome fail(int httpStatus, String message) {
         return new HrmReportMutationOutcome(httpStatus, false, message, null, null, null);
     }

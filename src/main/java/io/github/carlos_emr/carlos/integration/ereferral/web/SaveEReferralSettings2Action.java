@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -30,15 +31,21 @@ import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidat
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@code POST /admin/ereferral/saveSettings}: POST-only admin mutator persisting validated
@@ -56,6 +63,7 @@ public class SaveEReferralSettings2Action extends ActionSupport {
     private final transient SmartOriginValidator originValidator;
     private final transient SmartAuditService auditService;
     private final transient Clock clock;
+    private transient TransactionTemplate transactionTemplate;
 
     private boolean enabled;
     private boolean smartEnabled;
@@ -81,44 +89,60 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         this.originValidator = originValidator != null ? originValidator : new SmartOriginValidator();
         this.auditService = auditService;
         this.clock = clock != null ? clock : Clock.systemUTC();
+        PlatformTransactionManager txMgr = resolveOptionalBean(PlatformTransactionManager.class);
+        this.transactionTemplate = txMgr != null ? new TransactionTemplate(txMgr) : null;
     }
 
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
+    @StrutsParameter
     public void setEnabled(boolean enabled) {
         this.enabled = enabled;
     }
 
+    @StrutsParameter
     public void setSmartEnabled(boolean smartEnabled) {
         this.smartEnabled = smartEnabled;
     }
 
+    @StrutsParameter
     public void setDirectMessagingEnabled(boolean directMessagingEnabled) {
         this.directMessagingEnabled = directMessagingEnabled;
     }
 
+    @StrutsParameter
     public void setContextualLaunchEnabled(boolean contextualLaunchEnabled) {
         this.contextualLaunchEnabled = contextualLaunchEnabled;
     }
 
+    @StrutsParameter
     public void setCwmAnalyticsEnabled(boolean cwmAnalyticsEnabled) {
         this.cwmAnalyticsEnabled = cwmAnalyticsEnabled;
     }
 
+    @StrutsParameter
     public void setFhirBaseUrl(String fhirBaseUrl) {
         this.fhirBaseUrl = fhirBaseUrl;
     }
 
+    @StrutsParameter
     public void setPccgEndpointUrl(String pccgEndpointUrl) {
         this.pccgEndpointUrl = pccgEndpointUrl;
     }
 
+    @StrutsParameter
     public void setOtnhubLaunchUrl(String otnhubLaunchUrl) {
         this.otnhubLaunchUrl = otnhubLaunchUrl;
     }
 
+    @StrutsParameter
     public void setAllowedPartnerOrigins(String allowedPartnerOrigins) {
         this.allowedPartnerOrigins = allowedPartnerOrigins;
     }
 
+    @StrutsParameter
     public void setMaxRetryAttempts(int maxRetryAttempts) {
         this.maxRetryAttempts = maxRetryAttempts;
     }
@@ -154,36 +178,73 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return NONE;
         }
 
-        SmartPlatformConfig config = configDao.findSingleton().orElseGet(() -> {
-            SmartPlatformConfig created = new SmartPlatformConfig();
-            created.setId(SmartPlatformConfig.SINGLETON_ID);
-            return created;
-        });
-        config.setEnabled(enabled);
-        config.setSmartEnabled(smartEnabled);
-        config.setDirectMessagingEnabled(directMessagingEnabled);
-        config.setContextualLaunchEnabled(contextualLaunchEnabled);
-        config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
-        config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
-        config.setPccgEndpointUrl(normalizedPccg);
-        config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
-        config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
-        config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
-        config.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
-        config.setLastUpdateDate(clock.instant());
-        configDao.merge(config);
+        String actor = loggedInInfo.getLoggedInProviderNo();
+        persistSettingsAtomically(actor, normalizedPccg, normalizedAllowedOrigins);
 
         if (auditService != null) {
             auditService.record(
-                    loggedInInfo.getLoggedInProviderNo(), null,
+                    actor, null,
                     "EREFERRAL_ADMIN_SETTINGS_SAVED", "ADMIN", null,
                     "SUCCESS", UUID.randomUUID().toString(), null);
         }
 
-        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", ctx + "/admin/ereferral/viewSettings?saved=1");
+        redirectToSettings(request, response);
         return NONE;
+    }
+
+    private void persistSettingsAtomically(
+            String actor, String normalizedPccg, String normalizedAllowedOrigins) {
+        Runnable saveWork = () -> {
+            Optional<SmartPlatformConfig> existing = configDao.findSingletonForUpdate();
+            if (existing.isEmpty()) {
+                existing = configDao.findSingleton();
+            }
+            SmartPlatformConfig config = existing.orElseGet(() -> {
+                SmartPlatformConfig created = new SmartPlatformConfig();
+                created.setId(SmartPlatformConfig.SINGLETON_ID);
+                return created;
+            });
+            config.setEnabled(enabled);
+            config.setSmartEnabled(smartEnabled);
+            config.setDirectMessagingEnabled(directMessagingEnabled);
+            config.setContextualLaunchEnabled(contextualLaunchEnabled);
+            config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
+            config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
+            config.setPccgEndpointUrl(normalizedPccg);
+            config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
+            config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
+            config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
+            config.setLastUpdateUser(actor);
+            config.setLastUpdateDate(clock.instant());
+            configDao.merge(config);
+        };
+        if (transactionTemplate != null) {
+            transactionTemplate.executeWithoutResult(status -> saveWork.run());
+        } else {
+            saveWork.run();
+        }
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Same-application context-relative redirect to fixed eReferral settings route validated by RedirectValidationUtils")
+    private static void redirectToSettings(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
+        String target = ctx + "/admin/ereferral/viewSettings?saved=1";
+        if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 
     private void validateOptionalHttps(String url, String fieldName) {

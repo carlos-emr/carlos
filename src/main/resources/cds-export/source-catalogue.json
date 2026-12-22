@@ -2,7 +2,7 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "0fb76ac819e923b9f913d6d7426b15181b8d29d7afb7f45b7338bb0427c97e04"
+      "physicalContractSha256": "aac4f3496d52bffb6a060547d645f86491fea35e04b3ada4ed55a9c97063537a"
     },
     "bc": {
       "physicalContractSha256": "87a55344ed984fb58851c7e0c71b91ed9881f9f0d426c7532d149a66258abc72"
@@ -219,12 +219,12 @@
     "erefer_attachment": "OPERATIONAL",
     "erefer_attachment_data": "OPERATIONAL",
     "ereferral_audit_log": "OPERATIONAL",
-    "ereferral_communication": "OPERATIONAL",
+    "ereferral_communication": "DOCUMENT",
     "ereferral_config": "OPERATIONAL",
     "ereferral_credential_vault": "OPERATIONAL",
     "ereferral_message_log": "OPERATIONAL",
-    "ereferral_questionnaire_response": "OPERATIONAL",
-    "ereferral_request": "OPERATIONAL",
+    "ereferral_questionnaire_response": "DOCUMENT",
+    "ereferral_request": "DOCUMENT",
     "Facility": "REFERENCE",
     "facility_message": "OPERATIONAL",
     "favorites": "REFERENCE",
@@ -696,6 +696,9 @@
       "eform_values",
       "emailAttachment",
       "emailLog",
+      "ereferral_communication",
+      "ereferral_questionnaire_response",
+      "ereferral_request",
       "faxes",
       "form2MinWalk",
       "formAdfV2",
@@ -964,6 +967,9 @@
       "demographicNo"
     ],
     "encounter": [
+      "demographic_no"
+    ],
+    "ereferral_request": [
       "demographic_no"
     ],
     "faxes": [
@@ -1383,6 +1389,9 @@
     "encounterWindow": "Provider UI preferences and saved search definitions; no patient clinical occurrence. Reviewed owning model and physical schema; see docs/cds-export-source-rulings.md.",
     "erefer_attachment": "a one-hour staging list of chart item ids for an Ocean submission, no clinical text; the referenced items are exported themselves.",
     "erefer_attachment_data": "PATIENT-LINKED via parent: (lab_type, lab_id) references only. Today unscoped, so 220 demo rows block every patient.",
+    "ereferral_communication": "Exported as a CARLOS data-summary Report (Consultation request): every column of each patient-linked eReferral/eConsult communication row is rendered with its exact value, scoped indirectly via ereferral_request_id -> ereferral_request.demographic_no; revoked referrals have payload_redacted=1 and null message_text.",
+    "ereferral_questionnaire_response": "Exported as a CARLOS data-summary Report (Consultation request): every column of each patient-linked Ontario eForms SDC QuestionnaireResponse row is rendered with its exact value, scoped indirectly via ereferral_request_id -> ereferral_request.demographic_no; revoked referrals have erased response_json and narrative_html.",
+    "ereferral_request": "Exported as a CARLOS data-summary Report (Consultation request): every column of each patient's Ontario eReferral / eConsult request row is rendered with its exact value; revoked referrals retain non-PHI tombstone metadata only.",
     "facility_message": "System announcement text, no patient key.",
     "favorites": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "favoritesprivilege": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",

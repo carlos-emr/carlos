@@ -79,6 +79,18 @@
                 </select>
             </div>
             <div class="mb-2">
+                <label for="clientSecret" class="form-label"><fmt:message key="smart.admin.label.clientSecret"/></label>
+                <input type="password" class="form-control" id="clientSecret" name="clientSecret" autocomplete="new-password">
+            </div>
+            <div class="mb-2">
+                <label for="jwksUri" class="form-label"><fmt:message key="smart.admin.label.jwksUri"/></label>
+                <input type="url" class="form-control" id="jwksUri" name="jwksUri">
+            </div>
+            <div class="mb-2">
+                <label for="jwksJson" class="form-label"><fmt:message key="smart.admin.label.jwksJson"/></label>
+                <textarea class="form-control" id="jwksJson" name="jwksJson" rows="3"></textarea>
+            </div>
+            <div class="mb-2">
                 <label for="redirectUris" class="form-label"><fmt:message key="smart.admin.label.redirectUris"/></label>
                 <textarea class="form-control" id="redirectUris" name="redirectUris" rows="2" required></textarea>
             </div>

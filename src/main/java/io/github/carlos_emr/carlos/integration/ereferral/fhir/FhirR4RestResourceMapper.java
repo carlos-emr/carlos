@@ -65,6 +65,9 @@ import org.hl7.fhir.r4.model.Task;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII FHIR status and administrative gender code normalization using Locale.ROOT")
 public final class FhirR4RestResourceMapper {
 
     /** Canonical FHIR Organization id for the local CARLOS clinic. */

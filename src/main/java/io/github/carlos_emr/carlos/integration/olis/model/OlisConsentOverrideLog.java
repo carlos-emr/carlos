@@ -89,6 +89,7 @@ public class OlisConsentOverrideLog extends AbstractModel<Long> {
 
     /** Default JPA constructor. */
     public OlisConsentOverrideLog() {
+        // Required by JPA
     }
 
     @Override

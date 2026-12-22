@@ -316,6 +316,9 @@ class OlisPostMergeReviewFixesUnitTest {
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(sec.hasPrivilege(loggedInInfo, "_lab", "r", "111")).thenReturn(true);
+        when(sec.hasPrivilege(loggedInInfo, "_olis", "r", "111")).thenReturn(true);
+        when(sec.hasPrivilege(loggedInInfo, "_demographic", "r", "111")).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(loggedInInfo, 111)).thenReturn(true);
 
         String pageWithNextLink = """
                 {

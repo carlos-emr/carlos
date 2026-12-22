@@ -258,7 +258,7 @@ public class OlisHl7AndSoapUnitTest {
                     .contains("BinarySecurityToken").contains("HIALRequest");
 
             TLSClientParameters tls = cxfClient.buildTlsClientParameters(creds);
-            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLS");
+            assertThat(tls.getSecureSocketProtocol()).isEqualTo("TLSv1.2");
             assertThat(tls.isDisableCNCheck()).isFalse();
             assertThat(tls.getKeyManagers()).isNotEmpty();
             assertThat(tls.getTrustManagers()).isNotEmpty();

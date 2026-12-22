@@ -36,6 +36,7 @@ import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
 import java.text.ParseException;
 import java.time.Clock;
@@ -72,15 +73,22 @@ public class SmartJwtAssertionVerifier {
     private final Function<String, String> remoteJwksFetcher;
     private final Clock clock;
 
+    private static final int MAX_JWKS_KEYS = 32;
+    private static final int MAX_JWKS_BYTES = 256 * 1024;
+    private static final int JWKS_TIMEOUT_MS = 5_000;
+    private static final int MIN_RSA_BITS = 2048;
+
+    private static final SmartOriginValidator DEFAULT_ORIGIN_VALIDATOR = new SmartOriginValidator();
+
     /**
-     * Constructs the verifier with inline JWKS support and a rollback-safe {@code REQUIRES_NEW}
-     * replay-protection service.
+     * Constructs the verifier with inline and SSRF-hardened remote HTTPS JWKS support and a
+     * rollback-safe {@code REQUIRES_NEW} replay-protection service.
      *
      * @param replayProtectionService SmartReplayProtectionService REQUIRES_NEW replay helper
      * @param clock                   Clock UTC clock
      */
     public SmartJwtAssertionVerifier(SmartReplayProtectionService replayProtectionService, Clock clock) {
-        this(replayProtectionService, uri -> null, clock);
+        this(replayProtectionService, SmartJwtAssertionVerifier::fetchRemoteJwksDefault, clock);
     }
 
     /**
@@ -96,7 +104,9 @@ public class SmartJwtAssertionVerifier {
             Function<String, String> remoteJwksFetcher,
             Clock clock) {
         this.replayProtectionService = Objects.requireNonNull(replayProtectionService, "replayProtectionService");
-        this.remoteJwksFetcher = remoteJwksFetcher != null ? remoteJwksFetcher : uri -> null;
+        this.remoteJwksFetcher = remoteJwksFetcher != null
+                ? remoteJwksFetcher
+                : SmartJwtAssertionVerifier::fetchRemoteJwksDefault;
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
@@ -109,7 +119,7 @@ public class SmartJwtAssertionVerifier {
      */
     public SmartJwtAssertionVerifier(SmartJtiReplayDao jtiReplayDao, Clock clock) {
         this(new SmartReplayProtectionService(null, Objects.requireNonNull(jtiReplayDao, "jtiReplayDao")),
-                uri -> null, clock);
+                SmartJwtAssertionVerifier::fetchRemoteJwksDefault, clock);
     }
 
     /**
@@ -202,7 +212,8 @@ public class SmartJwtAssertionVerifier {
         verifySignature(jwt, jwkSet, alg);
 
         String jtiHash = SmartSecretHasher.sha256Hex(jti);
-        if (!replayProtectionService.recordJtiIfFresh(clientId, jtiHash, exp, now)) {
+        // Retain the jti through exp + CLOCK_SKEW so an assertion cannot be replayed during the skew window.
+        if (!replayProtectionService.recordJtiIfFresh(clientId, jtiHash, exp.plus(CLOCK_SKEW), now)) {
             throw new SmartProtocolException(401, "invalid_client", "Client assertion jti replay detected");
         }
     }
@@ -212,11 +223,15 @@ public class SmartJwtAssertionVerifier {
         if ((rawJson == null || rawJson.isBlank()) && client.getJwksUri() != null && !client.getJwksUri().isBlank()) {
             rawJson = remoteJwksFetcher.apply(client.getJwksUri());
         }
-        if (rawJson == null || rawJson.isBlank()) {
-            throw new SmartProtocolException(401, "invalid_client", "Client has no registered JWKS");
+        if (rawJson == null || rawJson.isBlank() || rawJson.length() > MAX_JWKS_BYTES) {
+            throw new SmartProtocolException(401, "invalid_client", "Client has no valid registered JWKS");
         }
         try {
-            return JWKSet.parse(rawJson);
+            JWKSet parsed = JWKSet.parse(rawJson);
+            if (parsed.getKeys().size() > MAX_JWKS_KEYS) {
+                throw new SmartProtocolException(401, "invalid_client", "Client JWKS exceeds maximum key count");
+            }
+            return parsed;
         } catch (ParseException e) {
             throw new SmartProtocolException(401, "invalid_client", "Registered client JWKS is invalid");
         }
@@ -231,6 +246,12 @@ public class SmartJwtAssertionVerifier {
             throw new SmartProtocolException(401, "invalid_client", "No matching JWK found for kid");
         }
         for (JWK candidate : candidates) {
+            if (candidate.getKeyUse() != null && !com.nimbusds.jose.jwk.KeyUse.SIGNATURE.equals(candidate.getKeyUse())) {
+                continue;
+            }
+            if (candidate.getAlgorithm() != null && !alg.getName().equals(candidate.getAlgorithm().getName())) {
+                continue;
+            }
             try {
                 JWSVerifier verifier = buildVerifier(candidate, alg);
                 if (verifier != null && jwt.verify(verifier)) {
@@ -245,11 +266,53 @@ public class SmartJwtAssertionVerifier {
 
     private static JWSVerifier buildVerifier(JWK jwk, JWSAlgorithm alg) throws JOSEException {
         if (JWSAlgorithm.ES384.equals(alg) && jwk instanceof ECKey ecKey) {
+            if (!com.nimbusds.jose.jwk.Curve.P_384.equals(ecKey.getCurve())) {
+                return null;
+            }
             return new ECDSAVerifier(ecKey.toPublicJWK());
         }
         if (JWSAlgorithm.RS384.equals(alg) && jwk instanceof RSAKey rsaKey) {
+            if (rsaKey.size() < MIN_RSA_BITS) {
+                return null;
+            }
             return new RSASSAVerifier(rsaKey.toPublicJWK());
         }
         return null;
+    }
+
+    private static String fetchRemoteJwksDefault(String rawJwksUri) {
+        java.net.URI uri = DEFAULT_ORIGIN_VALIDATOR.validateHttpsUri(rawJwksUri, "jwks_uri");
+        DEFAULT_ORIGIN_VALIDATOR.resolveAndValidatePublicAddresses(uri, "jwks_uri");
+        try {
+            javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) uri.toURL().openConnection();
+            conn.setRequestMethod("GET");
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(JWKS_TIMEOUT_MS);
+            conn.setReadTimeout(JWKS_TIMEOUT_MS);
+            conn.setRequestProperty("Accept", "application/jwk-set+json, application/json");
+            try {
+                if (conn.getResponseCode() != 200) {
+                    return null;
+                }
+                try (java.io.InputStream in = conn.getInputStream();
+                     java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                    byte[] buf = new byte[4096];
+                    int total = 0;
+                    int read;
+                    while ((read = in.read(buf)) != -1) {
+                        total += read;
+                        if (total > MAX_JWKS_BYTES) {
+                            return null;
+                        }
+                        out.write(buf, 0, read);
+                    }
+                    return out.toString(java.nio.charset.StandardCharsets.UTF_8);
+                }
+            } finally {
+                conn.disconnect();
+            }
+        } catch (java.io.IOException e) {
+            return null;
+        }
     }
 }

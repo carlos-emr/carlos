@@ -23,13 +23,17 @@
 package io.github.carlos_emr.carlos.integration.ereferral.pdf;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import java.awt.Color;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Font;
@@ -48,12 +52,18 @@ import org.openpdf.text.pdf.PdfWriter;
  * CARLOS's CJK-safe {@link PdfFonts} helper.
  *
  * <p>Renders referral metadata, SDC {@code QuestionnaireResponse} extracted questions/answers,
- * clinical attachment manifest, and optionally appends valid binary {@code %PDF-} clinical
- * attachments into a single consolidated PDF document.</p>
+ * clinical communications thread, clinical attachment manifest, and optionally appends valid
+ * binary {@code %PDF-} clinical attachments into a single consolidated PDF document (bounded by
+ * {@link #MAX_MERGED_PAGES}).</p>
  *
  * @since 2026-12-21
  */
 public class EReferralPdfComposer {
+
+    private static final Logger LOG = LogManager.getLogger(EReferralPdfComposer.class);
+
+    /** Hard ceiling on total pages in a merged legal referral packet PDF to prevent memory exhaustion. */
+    public static final int MAX_MERGED_PAGES = 200;
 
     /** Descriptor for an attachment included in or appended to the consolidated referral PDF. */
     public record AttachmentEntry(String title, String contentType, byte[] pdfBytes) {
@@ -64,6 +74,31 @@ public class EReferralPdfComposer {
         @Override
         public byte[] pdfBytes() {
             return pdfBytes == null ? null : pdfBytes.clone();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (!(o instanceof AttachmentEntry other)) {
+                return false;
+            }
+            return Objects.equals(title, other.title)
+                    && Objects.equals(contentType, other.contentType)
+                    && Arrays.equals(pdfBytes, other.pdfBytes);
+        }
+
+        @Override
+        public int hashCode() {
+            int result = Objects.hash(title, contentType);
+            return 31 * result + Arrays.hashCode(pdfBytes);
+        }
+
+        @Override
+        public String toString() {
+            return "AttachmentEntry{title='" + title + "', contentType='" + contentType
+                    + "', pdfBytesLength=" + (pdfBytes == null ? 0 : pdfBytes.length) + '}';
         }
     }
 
@@ -83,11 +118,34 @@ public class EReferralPdfComposer {
             String reasonText,
             List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
             List<AttachmentEntry> attachments) {
+        return compose(request, patientLabel, reasonText, sdcAnswers, List.of(), attachments);
+    }
+
+    /**
+     * Composes a consolidated referral summary + SDC questionnaire + clinical communications thread
+     * + attachment PDF.
+     *
+     * @param request        EReferralRequest referral metadata (refuses revoked referrals)
+     * @param patientLabel   String optional non-empty display label for the printed chart copy
+     * @param reasonText     String optional referral clinical reason text
+     * @param sdcAnswers     List&lt;SdcQuestionnaireService.ExtractedAnswer&gt; extracted SDC Q&amp;A rows
+     * @param communications List&lt;EReferralCommunication&gt; optional clinical communications thread
+     * @param attachments    List&lt;AttachmentEntry&gt; optional linked attachments (valid PDFs appended)
+     * @return byte[] valid {@code %PDF-} binary bytes
+     */
+    public byte[] compose(
+            EReferralRequest request,
+            String patientLabel,
+            String reasonText,
+            List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
+            List<EReferralCommunication> communications,
+            List<AttachmentEntry> attachments) {
         Objects.requireNonNull(request, "request");
         if (request.isRevoked()) {
             throw new IllegalStateException("Cannot compose clinical PDF for a revoked referral");
         }
-        byte[] summaryPdf = renderSummaryPage(request, patientLabel, reasonText, sdcAnswers, attachments);
+        byte[] summaryPdf = renderSummaryPage(
+                request, patientLabel, reasonText, sdcAnswers, communications, attachments);
         List<AttachmentEntry> pdfAttachments = attachments == null ? List.of()
                 : attachments.stream()
                         .filter(a -> a != null && isPdfBytes(a.pdfBytes()))
@@ -103,6 +161,7 @@ public class EReferralPdfComposer {
             String patientLabel,
             String reasonText,
             List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
+            List<EReferralCommunication> communications,
             List<AttachmentEntry> attachments) {
         Font titleFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 14f, Font.BOLD, Color.BLACK);
         Font headingFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 11f, Font.BOLD, Color.DARK_GRAY);
@@ -110,9 +169,8 @@ public class EReferralPdfComposer {
         Font bodyFont = PdfFonts.getFont(BaseFont.HELVETICA, 9.5f, Font.NORMAL, Color.BLACK);
 
         ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
-        Document doc = new Document(PageSize.LETTER, 36f, 36f, 40f, 36f);
-        try {
-            PdfWriter.getInstance(doc, out);
+        try (Document doc = new Document(PageSize.LETTER, 36f, 36f, 40f, 36f);
+                PdfWriter ignoredWriter = PdfWriter.getInstance(doc, out)) {
             doc.open();
 
             doc.add(paragraph("CARLOS EMR — Ontario eReferral / eConsult Summary", titleFont, 8f));
@@ -151,6 +209,25 @@ public class EReferralPdfComposer {
                 doc.add(qa);
             }
 
+            if (communications != null && !communications.isEmpty()) {
+                List<EReferralCommunication> visibleComms = communications.stream()
+                        .filter(c -> c != null && !c.isPayloadRedacted()
+                                && c.getMessageText() != null && !c.getMessageText().isBlank())
+                        .toList();
+                if (!visibleComms.isEmpty()) {
+                    doc.add(paragraph("Clinical Communications (" + visibleComms.size() + ")", headingFont, 6f));
+                    PdfPTable commTable = new PdfPTable(2);
+                    commTable.setWidthPercentage(100f);
+                    commTable.setWidths(new float[] {30f, 70f});
+                    for (EReferralCommunication comm : visibleComms) {
+                        String header = safe(comm.getDirection()) + " (" + safe(comm.getSenderRole()) + ")"
+                                + (comm.getSentAt() != null ? "\n" + comm.getSentAt() : "");
+                        addRow(commTable, header, comm.getMessageText().trim(), labelFont, bodyFont);
+                    }
+                    doc.add(commTable);
+                }
+            }
+
             if (attachments != null && !attachments.isEmpty()) {
                 doc.add(paragraph("Clinical Attachments (" + attachments.size() + ")", headingFont, 6f));
                 for (AttachmentEntry att : attachments) {
@@ -160,43 +237,50 @@ public class EReferralPdfComposer {
                     }
                 }
             }
+            doc.close();
         } catch (DocumentException ex) {
             throw new IllegalStateException("Failed to compose eReferral summary PDF", ex);
-        } finally {
-            if (doc.isOpen()) {
-                doc.close();
-            }
         }
         return out.toByteArray();
     }
 
     private byte[] mergePdfStreams(byte[] summaryPdf, List<AttachmentEntry> pdfAttachments) {
         ByteArrayOutputStream mergedOut = new ByteArrayOutputStream(summaryPdf.length + 16_384);
-        Document mergedDoc = new Document();
-        try {
-            PdfCopy copy = new PdfCopy(mergedDoc, mergedOut);
+        try (Document mergedDoc = new Document();
+                PdfCopy copy = new PdfCopy(mergedDoc, mergedOut)) {
             mergedDoc.open();
-            appendReaderPages(copy, summaryPdf);
+            int appendedPages = appendReaderPages(copy, summaryPdf, 0);
             for (AttachmentEntry att : pdfAttachments) {
-                appendReaderPages(copy, att.pdfBytes());
+                if (appendedPages >= MAX_MERGED_PAGES) {
+                    LOG.warn("eReferral PDF packet reached page cap ({}); remaining attachment pages omitted",
+                            MAX_MERGED_PAGES);
+                    break;
+                }
+                try {
+                    appendedPages = appendReaderPages(copy, att.pdfBytes(), appendedPages);
+                } catch (IOException | RuntimeException corruptEx) {
+                    LOG.warn("Skipping unreadable eReferral PDF attachment ({})",
+                            corruptEx.getClass().getSimpleName());
+                }
             }
+            mergedDoc.close();
         } catch (DocumentException | IOException ex) {
             throw new IllegalStateException("Failed to merge eReferral PDF attachments", ex);
-        } finally {
-            if (mergedDoc.isOpen()) {
-                mergedDoc.close();
-            }
         }
         return mergedOut.toByteArray();
     }
 
-    private static void appendReaderPages(PdfCopy copy, byte[] pdfBytes) throws IOException, DocumentException {
+    private static int appendReaderPages(PdfCopy copy, byte[] pdfBytes, int currentPages)
+            throws IOException, DocumentException {
+        int totalPages = currentPages;
         try (PdfReader reader = new PdfReader(pdfBytes)) {
             int pages = reader.getNumberOfPages();
-            for (int page = 1; page <= pages; page++) {
+            for (int page = 1; page <= pages && totalPages < MAX_MERGED_PAGES; page++) {
                 copy.addPage(copy.getImportedPage(reader, page));
+                totalPages++;
             }
         }
+        return totalPages;
     }
 
     private static Paragraph paragraph(String text, Font font, float spacingAfter) {

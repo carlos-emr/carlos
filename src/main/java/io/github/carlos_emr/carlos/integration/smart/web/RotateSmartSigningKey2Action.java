@@ -22,17 +22,20 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Objects;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/smart/rotateKey}: POST-only admin mutator rotating CARLOS's active
@@ -59,6 +62,7 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
         this.adminService = Objects.requireNonNull(adminService, "adminService");
     }
 
+    @StrutsParameter
     public void setAlgorithm(String algorithm) {
         this.algorithm = algorithm;
     }
@@ -84,9 +88,21 @@ public class RotateSmartSigningKey2Action extends ActionSupport {
 
         adminService.rotateSigningKey(loggedInInfo, algorithm);
 
-        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", ctx + "/admin/smart/viewClients?rotated=1");
+        redirectToClients(request, response);
         return NONE;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Same-application context-relative redirect to fixed SMART admin clients route validated by RedirectValidationUtils")
+    private static void redirectToClients(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
+        String target = ctx + "/admin/smart/viewClients?rotated=1";
+        if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
     }
 }

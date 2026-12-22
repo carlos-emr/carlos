@@ -41,9 +41,11 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderInboxItem;
 import io.github.carlos_emr.carlos.commn.model.Queue;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.documentManager.DocumentListAccess;
 import io.github.carlos_emr.carlos.documentManager.EDoc;
 import io.github.carlos_emr.carlos.documentManager.EDocUtil;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -59,6 +61,7 @@ import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.mds.data.CategoryData;
+import java.nio.charset.StandardCharsets;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -198,7 +201,16 @@ public class DmsInboxManage2Action extends ActionSupport {
 //	}
 
     public String previewPatientDocLab() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null) {
+            throw new SecurityException("missing authenticated session");
+        }
         String demographicNo = request.getParameter("demog");
+        Integer requestedDemo = LabPatientAccess.positiveIdentity(demographicNo);
+        if (requestedDemo != null) {
+            LabPatientAccess.requirePatient(securityInfoManager, loggedInInfo, requestedDemo);
+        }
+
         String docs = request.getParameter("docs");
         String labs = request.getParameter("labs");
         String providerNo = request.getParameter("providerNo");
@@ -207,30 +219,63 @@ public class DmsInboxManage2Action extends ActionSupport {
         ArrayList<EDoc> docPreview = new ArrayList<EDoc>();
         ArrayList<LabResultData> labPreview = new ArrayList<LabResultData>();
 
-        if (docs.length() == 0) {
-            // do nothing
-        } else {
+        if (docs != null && !docs.isBlank()
+                && securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_edoc", "r", null)) {
             String[] did = docs.split(",");
             List<String> didList = new ArrayList<String>();
-            for (int i = 0; i < did.length; i++) {
-                if (did[i].length() > 0) {
-                    didList.add(did[i]);
+            for (String rawId : did) {
+                if (rawId != null && !rawId.isBlank()) {
+                    didList.add(rawId.trim());
                 }
             }
-            if (didList.size() > 0) docPreview = EDocUtil.listDocsPreviewInbox(didList);
-
+            if (!didList.isEmpty()) {
+                ArrayList<EDoc> readable = DocumentListAccess.readableDocuments(
+                        loggedInInfo, securityInfoManager, EDocUtil.listDocsPreviewInbox(didList));
+                if (requestedDemo != null) {
+                    String expectedDemo = String.valueOf(requestedDemo);
+                    for (EDoc doc : readable) {
+                        if (expectedDemo.equals(doc.getModuleId())) {
+                            docPreview.add(doc);
+                        }
+                    }
+                } else {
+                    docPreview = readable;
+                }
+            }
         }
 
-        if (labs.length() == 0) {
-            // do nothing
-        } else {
+        if (labs != null && !labs.isBlank()
+                && securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_lab", "r", null)) {
             String[] labids = labs.split(",");
             List<String> ls = new ArrayList<String>();
-            for (int i = 0; i < labids.length; i++) {
-                if (labids.length > 0) ls.add(labids[i]);
+            for (String rawLabId : labids) {
+                if (rawLabId != null && !rawLabId.isBlank()) {
+                    ls.add(rawLabId.trim());
+                }
             }
-
-            if (ls.size() > 0) labPreview = Hl7textResultsData.getNotAckLabsFromLabNos(ls);
+            if (!ls.isEmpty()) {
+                PatientLabRoutingDao routingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
+                ArrayList<LabResultData> visibleLabs = LabPatientAccess.visibleResults(
+                        Hl7textResultsData.getNotAckLabsFromLabNos(ls),
+                        securityInfoManager, routingDao, loggedInInfo);
+                if (requestedDemo != null) {
+                    for (LabResultData lab : visibleLabs) {
+                        Integer labNo = LabPatientAccess.positiveIdentity(lab.segmentID);
+                        if (labNo == null) {
+                            continue;
+                        }
+                        List<io.github.carlos_emr.carlos.commn.model.PatientLabRouting> routes =
+                                routingDao.findByLabNoAndLabType(labNo, lab.labType != null ? lab.labType : "HL7");
+                        boolean linkedToRequested = routes != null && routes.stream()
+                                .anyMatch(r -> r != null && requestedDemo.equals(r.getDemographicNo()));
+                        if (linkedToRequested) {
+                            labPreview.add(lab);
+                        }
+                    }
+                } else {
+                    labPreview = visibleLabs;
+                }
+            }
         }
 
         request.setAttribute("docPreview", docPreview);
@@ -239,9 +284,13 @@ public class DmsInboxManage2Action extends ActionSupport {
         request.setAttribute("searchProviderNo", searchProviderNo);
         request.setAttribute("ackStatus", ackStatus);
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
-        Demographic demographic = demographicManager.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo);
+        Demographic demographic = requestedDemo != null
+                ? demographicManager.getDemographic(loggedInInfo, demographicNo)
+                : null;
         String demoName = "Not, Assigned";
-        if (demographic != null) demoName = demographic.getFirstName() + "," + demographic.getLastName();
+        if (demographic != null) {
+            demoName = demographic.getFirstName() + "," + demographic.getLastName();
+        }
         request.setAttribute("demoName", demoName);
         return "doclabPreview";
     }
@@ -344,6 +393,7 @@ public class DmsInboxManage2Action extends ActionSupport {
         request.setAttribute("ackStatus", status);
         request.setAttribute("abnormalStatus", abnormalStatus);
         request.setAttribute("startDate", startDate);
+        request.setAttribute("olisSearchEnabled", isOlisConfiguredAndEnabled());
         request.setAttribute("endDate", endDate);
         request.setAttribute("categoryData", categoryData);
 
@@ -418,7 +468,7 @@ public class DmsInboxManage2Action extends ActionSupport {
             try {
                 int parsedSize = Integer.parseInt(pageSizeParam.trim());
                 if (parsedSize > 0) {
-                    pageSize = parsedSize;
+                    pageSize = Math.min(parsedSize, 200);
                 }
             } catch (NumberFormatException ignored) {
                 pageSize = 20;
@@ -785,37 +835,47 @@ public class DmsInboxManage2Action extends ActionSupport {
     }
 
     public String isDocumentLinkedToDemographic() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", "r", null)) {
+            throw new SecurityException("missing required sec object (_edoc)");
+        }
         boolean success = false;
         String demoId = null;
-        try {
-            String docId = request.getParameter("docId");
-            logger.debug("DocId:{}", LogSafe.sanitize(docId));
-            if (docId != null) {
-                docId = docId.trim();
-                if (docId.length() > 0) {
-                    EDoc doc = EDocUtil.getDoc(docId);
-                    demoId = doc.getModuleId();
-
-                    if (demoId != null) {
-                        logger.debug("DemoId:{}", LogSafe.sanitize(demoId));
-                        Integer demographicId = Integer.parseInt(demoId);
-                        if (demographicId > 0) {
-                            logger.debug("Success true");
-                            success = true;
-                        }
+        String docId = request.getParameter("docId");
+        logger.debug("DocId:{}", LogSafe.sanitize(docId));
+        Integer docNo = docId == null ? null : LabPatientAccess.positiveIdentity(docId.trim());
+        if (docNo != null) {
+            if (!DocumentListAccess.mayReadDocument(loggedInInfo, securityInfoManager, docNo)) {
+                throw new SecurityException("access to patient record is restricted");
+            }
+            try {
+                EDoc doc = EDocUtil.getDoc(docNo.toString());
+                demoId = doc != null ? doc.getModuleId() : null;
+                if (demoId != null) {
+                    logger.debug("DemoId:{}", LogSafe.sanitize(demoId));
+                    Integer demographicId = LabPatientAccess.positiveIdentity(demoId.trim());
+                    if (demographicId != null) {
+                        LabPatientAccess.requirePatient(securityInfoManager, loggedInInfo, demographicId);
+                        logger.debug("Success true");
+                        success = true;
                     }
                 }
+            } catch (SecurityException se) {
+                throw se;
+            } catch (Exception e) {
+                logger.error("Error", e);
             }
-        } catch (Exception e) {
-            logger.error("Error", e);
         }
 
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
         HashMap<String, Object> hm = new HashMap<String, Object>();
         hm.put("isLinkedToDemographic", success);
         hm.put("demoId", demoId);
         ObjectNode jsonObject = objectMapper.valueToTree(hm);
         try {
-            response.getOutputStream().write(jsonObject.toString().getBytes());
+            response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException ioe) {
             logger.error("Error", ioe);
         }
@@ -824,28 +884,41 @@ public class DmsInboxManage2Action extends ActionSupport {
     }
 
     public String isLabLinkedToDemographic() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null
+                || !securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
+            throw new SecurityException("missing required sec object (_lab)");
+        }
         boolean success = false;
         String demoId = null;
-        try {
-            String qn = request.getParameter("labid");
-            if (qn != null) {
-                qn = qn.trim();
-                if (qn.length() > 0) {
-                    CommonLabResultData c = new CommonLabResultData();
-                    demoId = c.getDemographicNo(qn, "HL7");
-                    success = (demoId != null && !"0".equals(demoId));
+        String qn = request.getParameter("labid");
+        Integer labNo = qn == null ? null : LabPatientAccess.positiveIdentity(qn.trim());
+        if (labNo != null) {
+            PatientLabRoutingDao routingDao = SpringUtils.getBean(PatientLabRoutingDao.class);
+            LabPatientAccess.requireLab(securityInfoManager, routingDao, loggedInInfo, labNo, "HL7");
+            try {
+                CommonLabResultData c = new CommonLabResultData();
+                demoId = c.getDemographicNo(labNo.toString(), "HL7");
+                Integer demographicId = demoId == null ? null : LabPatientAccess.positiveIdentity(demoId.trim());
+                if (demographicId != null) {
+                    LabPatientAccess.requirePatient(securityInfoManager, loggedInInfo, demographicId);
+                    success = true;
                 }
+            } catch (SecurityException se) {
+                throw se;
+            } catch (Exception e) {
+                logger.error("Error", e);
             }
-        } catch (Exception e) {
-            logger.error("Error", e);
         }
 
+        response.setContentType("application/json;charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
         HashMap<String, Object> hm = new HashMap<>();
         hm.put("isLinkedToDemographic", success);
         hm.put("demoId", demoId);
         ObjectNode jsonObject = objectMapper.valueToTree(hm);
         try {
-            response.getOutputStream().write(jsonObject.toString().getBytes());
+            response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
         } catch (java.io.IOException ioe) {
             logger.error("Error", ioe);
         }
@@ -1121,5 +1194,23 @@ public class DmsInboxManage2Action extends ActionSupport {
 
     private static String coalesce(String value) {
         return value == null ? "" : value;
+    }
+
+    private static boolean isOlisConfiguredAndEnabled() {
+        try {
+            if (!new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()) {
+                return false;
+            }
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
+            if (configDao == null) {
+                return false;
+            }
+            return configDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
+                    .orElse(false);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
     }
 }

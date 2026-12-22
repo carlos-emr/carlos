@@ -70,19 +70,53 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
      * @return List of lowercase hex SHA-256 filename hashes
      */
     public List<String> findRetainedProcessedFilenameHashes(int maxCount) {
-        int limit = maxCount > 0 ? maxCount : 5000;
         TypedQuery<String> query = entityManager.createQuery(
-                "SELECT DISTINCT i.remoteFilenameSha256 FROM HrmPollItem i "
+                "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
                         + "WHERE i.remoteDeleted = false "
                         + "AND i.remoteFilenameSha256 IS NOT NULL "
                         + "AND i.outcome IN (:committedOutcomes) "
-                        + "ORDER BY i.remoteFilenameSha256 ASC",
+                        + "GROUP BY i.remoteFilenameSha256 "
+                        + "ORDER BY MAX(i.id) DESC",
                 String.class);
         query.setParameter("committedOutcomes", List.of(
                 HrmPollItem.Outcome.INGESTED.name(),
                 HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
                 HrmPollItem.Outcome.ROUTED_EXISTING.name()));
-        query.setMaxResults(limit);
+        if (maxCount > 0) {
+            query.setMaxResults(maxCount);
+        }
+        return query.getResultList();
+    }
+
+    /**
+     * Returns SHA-256 hashes of remote filenames that failed with a terminal non-transient poison
+     * outcome ({@code DECRYPT_FAILED}, {@code SCHEMA_INVALID}) or terminal size/filename rejection
+     * ({@code FILE_TOO_LARGE}, {@code INVALID_FILENAME}) while retained on the remote server so
+     * subsequent poll cycles quarantine them instead of repeatedly triggering alert storms or
+     * starving valid reports.
+     *
+     * @param maxCount int maximum number of hashes to return ({@code <= 0} returns all)
+     * @return List of lowercase hex SHA-256 filename hashes ordered most-recently-seen first
+     */
+    public List<String> findQuarantinedPoisonFilenameHashes(int maxCount) {
+        TypedQuery<String> query = entityManager.createQuery(
+                "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        + "WHERE i.remoteDeleted = false "
+                        + "AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "AND (i.outcome IN (:poisonOutcomes) "
+                        + "OR i.errorCode IN (:poisonErrorCodes)) "
+                        + "GROUP BY i.remoteFilenameSha256 "
+                        + "ORDER BY MAX(i.id) DESC",
+                String.class);
+        query.setParameter("poisonOutcomes", List.of(
+                HrmPollItem.Outcome.DECRYPT_FAILED.name(),
+                HrmPollItem.Outcome.SCHEMA_INVALID.name()));
+        query.setParameter("poisonErrorCodes", List.of(
+                "FILE_TOO_LARGE",
+                "INVALID_FILENAME"));
+        if (maxCount > 0) {
+            query.setMaxResults(maxCount);
+        }
         return query.getResultList();
     }
 }

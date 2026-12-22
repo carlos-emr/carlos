@@ -111,6 +111,9 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Referrer-Policy", "no-referrer");
         response.setHeader("X-Frame-Options", "DENY");
+        response.setHeader(
+                ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'");
         response.setContentType("text/html;charset=UTF-8");
 
         String correlationId = UUID.randomUUID().toString();
@@ -212,8 +215,8 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         boolean sameClinician = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
         boolean assuranceOk = SmartBrowser.isClinicianAssuranceVerified(staff, staged.authMethod());
-        boolean chartOk = sameClinician && securityInfoManager.hasPrivilege(
-                staff, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(staged.demographicNo()));
+        boolean chartOk = sameClinician
+                && SmartPrivileges.hasPatientChartAccess(securityInfoManager, staff, staged.demographicNo());
         boolean requiresDirectOneId = io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext
                 .AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod()) || staged.oneIdBrowserGrantId() != null;
         boolean oneIdOk = !requiresDirectOneId
@@ -230,7 +233,7 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         URI callback = URI.create(staged.redirectUri());
         response.setHeader(
                 ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
-                ResponseDefaultsFilter.BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
+                ResponseDefaultsFilter.CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION
                         + "; form-action 'self' https://" + callback.getRawAuthority());
 
         request.setAttribute("smartClient", staged.clientDisplayName());
@@ -322,14 +325,6 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
     }
 
     private static String deriveRequestFhirBaseUrl(HttpServletRequest request) {
-        String scheme = request.isSecure() ? "https" : "http";
-        String host = request.getServerName();
-        int port = request.getServerPort();
-        String portPart = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)
-                ? ""
-                : ":" + port;
-        String ctx = request.getContextPath();
-        String normalizedCtx = (ctx == null || "/".equals(ctx)) ? "" : ctx;
-        return scheme + "://" + host + portPart + normalizedCtx + FhirSmartProtocolFilter.FHIR_R4_PREFIX;
+        return FhirSmartProtocolFilter.deriveValidatedRequestFhirBaseUrl(request);
     }
 }

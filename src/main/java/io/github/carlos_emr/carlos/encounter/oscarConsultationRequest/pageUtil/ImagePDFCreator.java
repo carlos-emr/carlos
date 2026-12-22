@@ -119,6 +119,9 @@ public class ImagePDFCreator {
         }
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "DOCUMENT_DIR is resolved via PathValidationUtils.resolveConfiguredDirectory and imagePath is contained via PathValidationUtils.validateExistingPath")
     private File resolveAndValidateImageFile() throws DocumentException {
         if (imagePath == null || imagePath.isBlank()) {
             throw new DocumentException("Image path is required");
@@ -130,7 +133,7 @@ public class ImagePDFCreator {
 
         final File validated;
         try {
-            File allowedDir = new File(configuredDocDir);
+            File allowedDir = PathValidationUtils.resolveConfiguredDirectory(configuredDocDir, "DOCUMENT_DIR");
             validated = PathValidationUtils.validateExistingPath(new File(imagePath), allowedDir);
         } catch (SecurityException e) {
             logger.error("Rejected image PDF conversion outside configured document directory");
@@ -310,6 +313,7 @@ public class ImagePDFCreator {
     private void appendPageContent(Document document, Image pdfImage, int pageNumber, int totalPages)
             throws DocumentException {
         boolean hasHeader = imageTitle != null && !imageTitle.isBlank();
+        float reservedHeaderHeight = 0f;
         if (hasHeader) {
             Font headerFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10, Font.NORMAL, Color.DARK_GRAY);
             String headerText = totalPages > 1
@@ -319,11 +323,14 @@ public class ImagePDFCreator {
             header.setAlignment(Element.ALIGN_LEFT);
             header.setSpacingAfter(8f);
             document.add(header);
+            int estimatedLines = Math.max(1, (int) Math.ceil(headerText.length() / 75.0));
+            reservedHeaderHeight = Math.min(200f, HEADER_RESERVED_HEIGHT_PT + (estimatedLines - 1) * 14f);
         }
 
         float printableWidth = PageSize.LETTER.getWidth() - (PAGE_MARGIN_PT * 2f);
-        float printableHeight = PageSize.LETTER.getHeight() - (PAGE_MARGIN_PT * 2f)
-                - (hasHeader ? HEADER_RESERVED_HEIGHT_PT : 0f);
+        float printableHeight = Math.max(
+                72f,
+                PageSize.LETTER.getHeight() - (PAGE_MARGIN_PT * 2f) - reservedHeaderHeight);
         pdfImage.scaleToFit(printableWidth, printableHeight);
         pdfImage.setAlignment(Element.ALIGN_CENTER);
         document.add(pdfImage);
