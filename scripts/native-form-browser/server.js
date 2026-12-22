@@ -241,7 +241,7 @@ class Backend {
             const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
             // A new form of the same patient is opened as this one was. The record has what was saved in it.
             const saved = record === form.record ? {answers: form.answers, initial: {}, waiting: form.waiting, chartRefresh: form.data.chartRefresh.filter(({item}) => form.offered.has(item))} : {};
-            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft: form.draft ? {saved: '2026-06-15T10:20:30', page: form.draft.page, set: form.draft.set, rows: form.draft.rows} : form.data.draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
+            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft: form.draft ? {saved: '2026-06-15T10:20:30', page: form.draft.page, isOlder: false, notice: null, set: form.draft.set, rows: form.draft.rows} : form.data.draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));

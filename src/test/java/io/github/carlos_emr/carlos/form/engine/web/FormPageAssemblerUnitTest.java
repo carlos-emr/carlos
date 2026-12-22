@@ -131,7 +131,7 @@ class FormPageAssemblerUnitTest {
         var answers = new Answers(Map.of("note", Answer.of("FAKE")), Map.of("items", List.of(new Answers.Row("7", Map.of("itemName", Answer.NULL)))));
         var record = WebFixture.record(new RecordRef("fakeSource", 41), answers, List.of(new StoredRecord.Undisplayed("old_column", null, "kept"),
                 new StoredRecord.Undisplayed("old_day", "Day", "2020-02-31", true, KeptGroup.DETAILS)), null);
-        var draft = new OpenedForm.OfferedDraft(new AnswerPatch(Map.of("note", Answer.NULL), Map.of()), LocalDateTime.of(2026, 1, 30, 9, 5), "second", true);
+        var draft = new OpenedForm.OfferedDraft(new AnswerPatch(Map.of("note", Answer.NULL), Map.of()), LocalDateTime.of(2026, 1, 30, 9, 5), "second", "FAKE older");
 
         ObjectNode data = pages.data(opened(plan, record, "tok", Map.of(), draft, "en"), "", "history");
 
@@ -144,7 +144,9 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("urls").get("form").textValue()).isEqualTo("/form/native?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");
         assertThat(data.get("urls").get("export").textValue()).isEqualTo("/form/nativeExport?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");
         assertThat(data.get("urls").get("latest").textValue()).isEqualTo("/form/native?form=fake-visit&demographic_no=12&formId=latest");
-        assertThat(data.get("draft")).isEqualTo(WebFixture.json("{'set':{'note':null},'rows':{},'saved':'2026-01-30T09:05:00','page':'second','isOlder':true}"));
+        assertThat(data.get("draft")).isEqualTo(WebFixture.json("{'set':{'note':null},'rows':{},'saved':'2026-01-30T09:05:00','page':'second','isOlder':true,'notice':'FAKE older'}"));
+        // It stands and goes with the offer, so it is not one of the general notices as well.
+        assertThat(data.get("notices")).extracting(notice -> notice.get("text").textValue()).doesNotContain("FAKE older");
     }
 
     @Test

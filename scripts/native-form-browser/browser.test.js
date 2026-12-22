@@ -2935,7 +2935,7 @@ describe('saving', () => {
     });
 
     it('asks before unsaved answers are lost', async () => {
-        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, set: {}, rows: {}}});
+        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, notice: null, set: {}, rows: {}}});
         await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
         await button(page, 'Use them').click();
         await fill(page, {guide: 'FAKE guide'});
@@ -3135,7 +3135,7 @@ describe('work that nobody waits for', () => {
         await waitForState(page, 'could not be kept on the server');
         await told(page, 'FAKE no draft');
         assert.equal(await field(page, 'line1').inputValue(), 'FAKE one');
-        const data = pageData(directory('river-walk'), {draft: {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, set: {guide: 'FAKE kept'}, rows: {}}});
+        const data = pageData(directory('river-walk'), {draft: {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, notice: null, set: {guide: 'FAKE kept'}, rows: {}}});
         const offered = await openData(data, {assets: directory('river-walk')});
         const use = notice(offered, 'unsaved answers from').getByRole('button', {name: 'Use them'});
         await offered.evaluate(() => {
@@ -3865,7 +3865,7 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(body, {token: 'token-0', action: 'keep', page: 'walk', set: {guide: 'FAKE guide'}, rows: {}});
         await page.waitForTimeout(1200);
         assert.equal(backend.bodies('nativeDraft').length, 1, 'the same answers are kept once');
-        const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, gone: 'x'}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
+        const draft = {saved: '2026-06-15T10:20:30', page: 'notes', isOlder: false, notice: null, set: {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, gone: 'x'}, rows: {birds: [{key: 'new-1', set: {birdName: 'FAKE wren'}}]}};
         const later = await openWalk({draft});
         await later.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
         await later.locator('.nf-notice', {hasText: 'left out: gone'}).waitFor();
@@ -3900,7 +3900,7 @@ describe('drafts and timed saves', () => {
     });
 
     describe('while the clinician has not decided about offered answers', () => {
-        const draft = {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, set: {guide: 'FAKE kept', distance: '5'}, rows: {}};
+        const draft = {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, notice: null, set: {guide: 'FAKE kept', distance: '5'}, rows: {}};
         const offer = page => page.locator('.nf-notice', {hasText: 'unsaved answers from'});
         async function opened(name, more = {}) {
             const data = pageData(directory(name), {...name === 'kite-club' ? KITE : {}, draft, ...more});
@@ -3920,6 +3920,26 @@ describe('drafts and timed saves', () => {
             await page.waitForTimeout(300);
             assert.deepEqual(backend.requests, []);
             assert.equal(await state(page).textContent(), 'Unsaved changes');
+        });
+
+        it('says with the offer that the record is another one by now, and no longer than the offer stands', async () => {
+            const older = {draft: {...draft, isOlder: true, notice: 'FAKE started from another version.'}, record: {id: '7', isNew: false}};
+            const discarded = await opened('river-walk', older);
+            const words = page => page.getByText('FAKE started from another version.');
+            await offer(discarded).filter({has: words(discarded)}).waitFor();
+            backend.next('nativeDraft', unavailable);
+            await offer(discarded).getByRole('button', {name: 'Discard them'}).click();
+            await eventually(() => assert.equal(backend.bodies('nativeDraft').length, 1));
+            await offer(discarded).getByRole('button', {name: 'Discard them', disabled: false}).waitFor();
+            assert.deepEqual([await offer(discarded).count(), await words(discarded).count()], [1, 1]);
+            await offer(discarded).getByRole('button', {name: 'Discard them'}).click();
+            await offer(discarded).waitFor({state: 'detached'});
+            assert.equal(await words(discarded).count(), 0);
+            const used = await opened('river-walk', older);
+            await offer(used).getByRole('button', {name: 'Use them'}).click();
+            await offer(used).waitFor({state: 'detached'});
+            assert.equal(await field(used, 'guide').inputValue(), 'FAKE kept');
+            assert.equal(await words(used).count(), 0);
         });
 
         it('has a save leave them alone, still offers them, and keeps new answers again after the decision', async () => {
@@ -3958,7 +3978,7 @@ describe('drafts and timed saves', () => {
         });
 
         it('says which newer saved answers an older draft would replace, and discards it only when asked', async () => {
-            const page = await opened('river-walk', {draft: {...draft, isOlder: true}, record: {id: '7', isNew: false}, answers: {values: {guide: ['VALUE', 'FAKE newer'], distance: ['VALUE', '5']}, rows: {}}});
+            const page = await opened('river-walk', {draft: {...draft, isOlder: true, notice: 'FAKE older record'}, record: {id: '7', isNew: false}, answers: {values: {guide: ['VALUE', 'FAKE newer'], distance: ['VALUE', '5']}, rows: {}}});
             await offer(page).getByRole('button', {name: 'Use them'}).click();
             assert.deepEqual(await dialog(page).locator('li').allTextContents(), ['Guide: FAKE newer becomes FAKE kept']);
             await answer(page, 'Cancel');
@@ -3970,7 +3990,7 @@ describe('drafts and timed saves', () => {
         });
 
         it('says of a box whether it is ticked, and yes or no only of a question that offers these words', async () => {
-            const page = await opened('river-walk', {draft: {...draft, set: {marked: false, wet: false}, isOlder: true}, record: {id: '7', isNew: false},
+            const page = await opened('river-walk', {draft: {...draft, set: {marked: false, wet: false}, isOlder: true, notice: 'FAKE older record'}, record: {id: '7', isNew: false},
                 answers: {values: {marked: ['VALUE', 'true'], wet: ['VALUE', 'true']}, rows: {}}});
             const {marked, wet} = pageData(directory('river-walk')).questions;
             await offer(page).getByRole('button', {name: 'Use them'}).click();
@@ -4000,7 +4020,7 @@ describe('drafts and timed saves', () => {
         });
 
         for (const way of ['Exit', 'Save and exit']) it('is removed when the clinician leaves before that with “' + way + '”, also when it was one of an earlier window', async () => {
-            const page = await inTime(60, {draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, set: {guide: 'FAKE wrong field'}, rows: {}},
+            const page = await inTime(60, {draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, notice: null, set: {guide: 'FAKE wrong field'}, rows: {}},
                 answers: {values: {guide: ['VALUE', 'FAKE old'], hours: ['VALUE', '4'], distance: ['VALUE', '10'], walkDate: ['VALUE', '2026-06-14'], bootsLow: ['VALUE', 'true']}, rows: {}}});
             await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
             await button(page, 'Use them').click();
@@ -4889,7 +4909,7 @@ describe('large forms', () => {
         });
         const data = largeForm(2000);
         const all = Object.entries(data.questions).filter(([, {readOnly}]) => !readOnly).map(([id, {type}]) => [id, {boolean: true, decimal: '5', date: '2026-06-01', choice: 'a'}[type] ?? 'FAKE answer of ' + id]);
-        data.draft = {saved: '2026-06-15T10:20:30', page: null, isOlder: false, set: Object.fromEntries(all), rows: {}};
+        data.draft = {saved: '2026-06-15T10:20:30', page: null, isOlder: false, notice: null, set: Object.fromEntries(all), rows: {}};
         await page.goto(server.origin + backend.add(data));
         await button(page, 'Use them').click();
         await page.waitForFunction(() => window.keepNow && document.querySelector('.nf-state').textContent.startsWith('Unsaved'));

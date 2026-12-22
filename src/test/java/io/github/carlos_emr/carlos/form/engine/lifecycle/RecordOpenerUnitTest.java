@@ -673,9 +673,23 @@ class RecordOpenerUnitTest {
         OpenedForm opened = site.open(FORM, "2");
 
         assertThat(opened.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
-        assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
+        assertThat(opened.draft().notice()).startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
+        assertThat(texts(opened)).as("the sentence goes with the offer").isEmpty();
         site.save(edit(opened.token()).set("note", "FAKE merged"));
         assertThat(site.drafts()).isEmpty();
+    }
+
+    @Test
+    void shouldSayWhatBecameOfTheDraft_whenNothingOfItCanBeOffered() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        draft(slow, "phone", "far too long for this form");
+
+        OpenedForm opened = site.open(FORM, "2");
+
+        assertThat(opened.draft()).isNull();
+        assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10");
     }
 
     /** A form that was only read, or whose changes were all taken back, leaves nothing that would be offered at the next opening. */

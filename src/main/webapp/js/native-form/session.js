@@ -946,7 +946,7 @@ export class Session {
         this.#isUndecided = true;
         const hasTimer = this.#autosave.mode !== 'off';
         view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
-            more: hasTimer ? [el('p', {text: say('draft.undecided')})] : [], actions: [
+            more: [draft.notice, hasTimer && say('draft.undecided')].filter(Boolean).map(text => el('p', {text})), actions: [
                 {label: say('draft.restore'), run: () => this.#restoreDraft(draft)},
                 {label: say('draft.discard'), run: async () => {
                     if ((await this.#keep('discard')).state !== 'ok') return false;

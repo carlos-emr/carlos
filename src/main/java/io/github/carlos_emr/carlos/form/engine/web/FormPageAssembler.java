@@ -136,7 +136,8 @@ public class FormPageAssembler {
         data.set("notices", FormRouteAction.notices(notices));
         OpenedForm.OfferedDraft draft = opened.draft();
         if (draft == null) data.putNull("draft");
-        else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder()));
+        else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder())
+                .put("notice", draft.notice()));
         ObjectNode messages = data.putObject("messages");
         messages(plan, opened.language(), messages);
         data.putObject("clinic").put("today", opened.today().toString())
