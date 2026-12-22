@@ -102,7 +102,7 @@ A calculation has more rules:
 
 The server finds these cases itself. An accepted `calculation:` id that was not needed is ignored, because the server can have data that the browser lacks, and the calculated result is stored. A timed save is refused instead of asked about; the browser keeps a private draft. A denied operation says that the information is not available to the user and nothing else about it.
 
-The server does not run operations again at save. It uses the results of the opening and of every later successful `invoke` of the same editor, so calculation and screen agree. The first success after a failure fills a new record; on a saved record it takes effect when an input changes.
+The server does not run operations again at save. It uses the results of the opening and of every later successful `invoke` of the same editor, so calculation and screen agree. The first success after a failure fills a new record; on a saved record it takes effect when an input changes. So a laboratory result that is corrected while the form is open is saved as the clinician saw it, as with an accepted chart value; the next opening reads the corrected one.
 
 A result is remembered with the answers that were sent for it. When a lookup is repeated with the same answers and fails, the earlier rows stay valid. When it is repeated with other answers and fails, the earlier rows are dropped, because they belong to another question. An operation that needs an answer which is not there does not run: its state is failed, and the page says that nothing was looked up.
 
