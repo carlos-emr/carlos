@@ -92,6 +92,12 @@ public final class SiteForms {
         return found;
     }
 
+    /** Menu rows without a relation of their own that neither an installed form nor CARLOS itself answers. */
+    public List<Row> unanswered(FormCatalog catalog) {
+        return rows.stream().filter(row -> row.order() > 0 && row.table() == null && row.builtIn() == null && !row.external()
+                && entry(row, catalog).isEmpty()).toList();
+    }
+
     /** Rows by the installed form and entry that they stand for, see {@link #key}. */
     Map<String, Row> placed(FormCatalog catalog) {
         Map<String, Row> placed = new HashMap<>();
