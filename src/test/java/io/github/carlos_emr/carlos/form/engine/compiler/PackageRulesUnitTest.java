@@ -189,6 +189,8 @@ class PackageRulesUnitTest {
             /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
             /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
+            /prefill/0/value               | {'fact': 'patient.hin'}          | COVERAGE    | /prefill/0/overflow | must be "blank" or "refuse" here
+            /prefill/0                     | {'item': 'patientName', 'value': {'join': [' ', 'x', {'fact': 'clinic.phone'}]}, 'overflow': 'cut'} | COVERAGE | /prefill/0/overflow | must be "blank"
             /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
             /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question

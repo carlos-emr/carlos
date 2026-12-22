@@ -54,6 +54,14 @@ public final class Values {
         return date == null ? null : CivilDates.format(date, pattern, locale);
     }
 
+    /**
+     * Whether a value answers a question. A text of blanks, tabs and line breaks does not: the earlier pages stored that for every
+     * empty text box. This is for conditions, checks and paper. What is stored, compared, exported or shown as history stays as it is.
+     */
+    public static boolean isAnswer(Object value) {
+        return value != null && !(value instanceof String text && trim(text).isEmpty());
+    }
+
     /** Removes the same blanks as the browser, which counts no-break spaces and the byte order mark. */
     static String trim(String text) {
         int start = 0;
