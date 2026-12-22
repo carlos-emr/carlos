@@ -204,10 +204,10 @@ public class FormsManagerImpl implements FormsManager {
                         .filter(this::isAttachable).toList()
                 : formHistory.chart(loggedInInfo, demographicId).records();
         Set<String> forms = new HashSet<>();
-        // The first record of a form is its latest one. The number does not decide that.
-        return records.stream().filter(record -> demographicId.equals(record.demographicNo())).filter(record -> getAllVersions || forms.add(record.form()))
+        return records.stream().filter(record -> demographicId.equals(record.demographicNo()))
                 .sorted(Comparator.comparing(HistoryEntry::label).thenComparing(record -> record.ref().source())
                         .thenComparing(record -> record.ref().id(), Comparator.reverseOrder()))
+                .filter(record -> getAllVersions || forms.add(record.form()))
                 .map(PatientForm::new).collect(Collectors.toCollection(ArrayList::new));
     }
 
