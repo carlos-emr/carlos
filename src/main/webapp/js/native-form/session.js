@@ -41,6 +41,8 @@ const idsOf = findings => [...new Set(findings.map(({id}) => id))];
  */
 export class Session {
     #attempt = null;
+    /** What the server has found wrong in the last save that was pressed: {isOfAnswers, sentences, cells}, or null. */
+    #refused = null;
     #isSending = false;
     #isLeaving = false;
     /** A save has made the record one that is only read. The window shows it so as soon as nothing is running any more. */
@@ -330,13 +332,24 @@ export class Session {
      * @param hasRecord whether it can show the saved record instead
      * @return 'page' to print them as they are, 'saved' to print the saved record, null to correct the answers first
      */
-    async askToPrint(findings, title, {isPossible = true, hasRecord = false} = {}) {
+    askToPrint(findings, title, options) {
+        return this.#askToPrint({sentences: this.#sentences(findings), cells: findings.flatMap(({cells}) => cells)}, title, options);
+    }
+
+    /**
+     * The same after the server has refused the save before a print, because of something that the page did not know, such as
+     * an entry in the chart. Printing would otherwise save again and be refused again, every time.
+     *
+     * @return as {@link askToPrint}; null as well when the save has ended in another way
+     */
+    async askAfterRefusal(title, options) { return this.#refused && this.#askToPrint(this.#refused, title, options); }
+
+    async #askToPrint({sentences, cells}, title, {isPossible = true, hasRecord = false} = {}) {
         const {view} = this;
-        const wanted = await showDialog({title, body: [say(isPossible ? 'print.uncorrected' : 'print.uncorrectedReport'), el('ul', {}, ...this.#sentences(findings).map(text => el('li', {text})))],
+        const wanted = await showDialog({title, body: [say(isPossible ? 'print.uncorrected' : 'print.uncorrectedReport'), el('ul', {}, ...sentences.map(text => el('li', {text})))],
             buttons: [{label: say('dialog.cancel'), value: null, focus: true}, ...hasRecord ? [{label: say('print.saved'), value: 'saved'}] : [],
                 {label: say(isPossible ? 'print.asIs' : 'print.pagesAsIs'), value: 'page', primary: true}]});
-        const [cell] = findings.flatMap(({cells}) => cells);
-        if (!wanted && cell) view.focus(cell);
+        if (!wanted && cells.length) view.focus(cells[0]);
         return wanted;
     }
 
@@ -373,6 +386,7 @@ export class Session {
     async save(submission, {isStep, isAsking = !isStep, already, repeats = this.#attempt} = {}) {
         const {model, view} = this;
         const isExit = this.#after(submission) === 'exit' && !isStep;
+        this.#refused = null;
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
         // An earlier attempt without an answer comes first: only then is it known what is still to be saved.
         const isRepeated = this.#attempt !== null;
@@ -476,6 +490,7 @@ export class Session {
             return this.#send(this.#prepare(attempt.submission, {...attempt.examined, accepted: [...new Set([...attempt.examined.accepted, ...idsOf(questions)])]}));
         }
         if (code === 'check' || code === 'invalid') {
+            this.#refused = {isOfAnswers: code === 'check', sentences: entries.length ? entries.map(({text}) => text) : [message || say('save.' + code)], cells: entries.flatMap(({cells}) => cells)};
             view.showProblems([say('save.' + code), message].filter(Boolean).join(' '), entries);
             return false;
         }
@@ -1086,11 +1101,19 @@ export class Session {
         const isSaving = isDeclared || answer === 'save';
         const already = canSave() ? await this.examine(['print'], {title: say('problem.print'), isSaving}) : NOTHING;
         if (!already) return false;
-        // The server makes a paper of answers that a check of the save refuses, but not of an entry that is no answer.
-        const isPossible = definition.shows === 'current' && !model.problems().length;
-        const instead = wrong.length ? await this.askToPrint(wrong, title, {isPossible, hasRecord: Boolean(this.record.id)}) : undefined;
+        // The server makes a paper of answers that a check of the save refuses, but not of an entry that is no answer, nor for a window that it does not know.
+        const isPossible = () => definition.shows === 'current' && !model.problems().length && this.#refused?.isOfAnswers !== false;
+        const hasRecord = () => Boolean(this.record.id);
+        this.#refused = null;
+        let instead = wrong.length ? await this.askToPrint(wrong, title, {isPossible: isPossible(), hasRecord: hasRecord()}) : undefined;
         if (instead === null) return false;
-        if (instead === 'page' && !isPossible) return this.commands.printScreen({isAsked: true});
+        const isOfPages = () => instead === 'page' && !isPossible();
+        if (isOfPages()) return this.commands.printScreen({isAsked: true});
+        const saves = async options => {
+            if (await this.save('save', {isStep: true, ...options})) return true;
+            instead = await this.askAfterRefusal(title, {isPossible: isPossible(), hasRecord: hasRecord()});
+            return instead !== null;
+        };
         if (!isSaving && !this.record.id && definition.shows !== 'current') {
             await inform(say('print.needsSave'), title);
             return false;
@@ -1098,13 +1121,15 @@ export class Session {
         // Whoever cancels the choice of pages has not saved anything either.
         const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, title) : this.#chooseSelection(definition, title));
         if (wanted === null) return false;
-        if (isSaving && !await this.save('save', {isStep: true, isAsking, already})) return false;
+        if (isSaving && !await saves({isAsking, already})) return false;
+        if (isOfPages()) return this.commands.printScreen({isAsked: true});
         // The save can have made the record one that is only read.
         const isCurrent = definition.shows === 'current' && canSave() && instead !== 'saved' && (!this.record.id || model.isDirty || model.suggested.length > 0);
         if (model.isDirty && !isCurrent && !instead) {
             const wish = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
                 ...canSave() ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
-            if (!wish || wish === 'save' && !await this.save('save', {isStep: true, isAsking: true})) return false;
+            if (!wish || wish === 'save' && !await saves({isAsking: true})) return false;
+            if (isOfPages()) return this.commands.printScreen({isAsked: true});
         }
         view.setState(say('print.preparing'));
         const taken = this.#taken();

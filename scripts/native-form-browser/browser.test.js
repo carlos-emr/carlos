@@ -5150,7 +5150,7 @@ describe('printing and reports', () => {
     });
 
     describe('of answers that a check of the save refuses', () => {
-        const opened = async ({shows = 'saved', report = 'walk', save = 'changed', guide = 'FAKE nobody', change = () => {}, ...more} = {}) => {
+        const opened = async ({shows = 'saved', report = 'walk', save = 'changed', guide = 'FAKE nobody', change = () => {}, replies = [], ...more} = {}) => {
             const data = pageData(directory('river-walk'), {reports: {walk: {title: 'FAKE walk', shows, selections: []}}, ...more});
             data.behaviour.checks = [...data.behaviour.checks ?? [], {id: 'named', on: ['save'], scope: 'edited', items: ['guide'], severity: 'error', valid: {ne: [{item: 'guide'}, 'FAKE nobody']}, message: 'FAKE Who leads the walk?'}];
             data.behaviour.commands = {...data.behaviour.commands, paper: {steps: [{do: 'print', ...report && {report}, save}]}};
@@ -5159,6 +5159,7 @@ describe('printing and reports', () => {
             const page = await openData(data);
             await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; });
             if (guide) await fill(page, {guide});
+            backend.next('nativeSave', ...replies);
             await button(page, 'FAKE paper').click();
             return page;
         };
@@ -5216,6 +5217,67 @@ describe('printing and reports', () => {
             assert.deepEqual([words, wrong.length, buttons], [CANNOT, 2, ['Cancel', 'Print the pages as they are']]);
             await answer(page, 'Print the pages as they are');
             await page.waitForSelector('body[data-printed]');
+        });
+
+        // Only the server knows some of them, such as an entry in the chart that it will not make. Every further press would be refused as well.
+        describe('and that only the server finds', () => {
+            const WORDS = 'FAKE Weight has a date in the future.';
+            const refuses = (code = 'check', ...items) => () => [422, {error: {code, message: '', items: items.map(item => ({item, message: WORDS})), confirm: []}}];
+            const refused = ({items = ['guide'], code, ...more} = {}) => opened({guide: 'FAKE Ash', replies: [refuses(code, ...items), refuses(code, ...items)], ...more});
+
+            it('offers the pages or the saved record in place of a report of what is saved', async () => {
+                const page = await refused({record});
+                assert.deepEqual(await asked(page), [CANNOT, [WORDS], ['Cancel', 'Print the saved record', 'Print the pages as they are']]);
+                await answer(page, 'Cancel');
+                assert.deepEqual([await focused(page), await isPrinted(page), await field(page, 'guide').inputValue()], ['guide', false, 'FAKE Ash']);
+                assert.equal(await page.locator('.nf-problems li', {hasText: WORDS}).count(), 1);
+                await button(page, 'FAKE paper').click();
+                await answer(page, 'Print the saved record');
+                await dialog(page).locator('iframe').waitFor();
+                assert.deepEqual(backend.bodies('nativeReport').map(body => [body.token, body.record, body.set]), [[null, '7', {}]]);
+                await answer(page, 'Close');
+                backend.next('nativeSave', refuses('check', 'guide'));
+                await button(page, 'FAKE paper').click();
+                await answer(page, 'Print the pages as they are');
+                await page.waitForSelector('body[data-printed]');
+                await page.emulateMedia({media: 'print'});
+                assert.match(await page.locator('.nf-print-note:visible').textContent(), /not saved/);
+                assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeReport').length], [3, 1]);
+            });
+
+            it('makes the report of the answers in the window when it can show them, and nothing of it is saved', async () => {
+                const page = await refused({record, shows: 'current'});
+                assert.deepEqual(await asked(page), [CAN, [WORDS], ['Cancel', 'Print the saved record', 'Print as it is']]);
+                await answer(page, 'Print as it is');
+                await dialog(page).locator('iframe').waitFor();
+                assert.deepEqual(backend.bodies('nativeReport').map(body => [body.token, body.record, body.set]), [['token-0', null, {guide: 'FAKE Ash'}]]);
+                await answer(page, 'Close');
+                assert.deepEqual([await state(page).textContent(), await isPrinted(page)], ['Unsaved changes', false]);
+            });
+
+            it('asks for no report of a window that the server does not know', async () => {
+                const page = await refused({shows: 'current', code: 'invalid'});
+                assert.deepEqual(await asked(page), [CANNOT, [WORDS], ['Cancel', 'Print the pages as they are']]);
+                await answer(page, 'Print the pages as they are');
+                await page.waitForSelector('body[data-printed]');
+                assert.deepEqual(backend.bodies('nativeReport'), []);
+            });
+
+            it('prints the pages after a save that they were to wait for', async () => {
+                const page = await refused({report: null, save: 'changed', items: ['guide', 'distance']});
+                assert.deepEqual(await asked(page), [CAN, [WORDS], ['Cancel', 'Print as it is']], 'one sentence for two questions stands once');
+                await answer(page, 'Print as it is');
+                await page.waitForSelector('body[data-printed]');
+            });
+
+            for (const [report, shows] of [[null], ['walk', 'saved'], ['walk', 'current']]) it('prints nothing after a no to a question of the server: ' + (shows ?? 'the pages'), async () => {
+                const confirm = [{id: 'FAKE', message: 'FAKE Save it all the same?'}];
+                const page = await opened({report, shows, guide: 'FAKE Ash', replies: [() => [422, {error: {code: 'check', message: '', items: [], confirm}}]]});
+                assert.deepEqual((await asked(page))[0], ['FAKE Save it all the same?']);
+                await answer(page, 'Cancel');
+                await page.waitForTimeout(300);
+                assert.deepEqual([await dialog(page).count(), await isPrinted(page), backend.bodies('nativeReport'), backend.bodies('nativeSave').length], [0, false, [], 1]);
+            });
         });
 
         it('says the same before the pages themselves are printed, and saves first as soon as nothing is wrong', async () => {
@@ -5417,7 +5479,7 @@ describe('printing and reports', () => {
     });
 
     for (const [name, words, ...replies] of [['was not confirmed', 'did not confirm', lost, lost], ['met a newer record', 'This record was changed in another window', () => [409, {error: {code: 'stale', message: 'FAKE stale'}}]],
-        ['was refused', 'FAKE refused', () => [422, {error: {code: 'check', message: 'FAKE refused', items: []}}]]])
+        ['was refused', 'FAKE refused', () => [422, {error: {code: 'check', message: 'FAKE refused', items: []}}]], ['belongs to a session that has ended', 'You have been signed out', () => [401, {}]]])
         it(`prints nothing when the save before the report ${name}, and afterwards what was saved`, async () => {
             const data = pageData(directory('kite-club'), KITE);
             data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
@@ -5429,6 +5491,9 @@ describe('printing and reports', () => {
             await eventually(async () => assert.match(await page.locator('#native-form').textContent(), new RegExp(words)));
             await page.waitForTimeout(300);
             assert.deepEqual([backend.bodies('nativeReport'), await page.locator('iframe').count()], [[], 0]);
+            // Only what the server found wrong in the answers leaves something to choose.
+            assert.equal(await dialog(page).count(), name === 'was refused' ? 1 : 0);
+            if (name === 'was refused') await answer(page, 'Cancel');
             const asked = page.waitForEvent('dialog');
             await page.close({runBeforeUnload: true});
             await (await asked).dismiss();

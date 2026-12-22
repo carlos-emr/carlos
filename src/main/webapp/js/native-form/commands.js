@@ -664,7 +664,7 @@ export class Commands {
             const isSaving = isDeclared || wanted === 'save';
             const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
             if (!already || wrong.length && !await session.askToPrint(wrong, say('action.print'))) return false;
-            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already})) return false;
+            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already}) && !await session.askAfterRefusal(say('action.print'))) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
