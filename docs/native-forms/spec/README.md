@@ -100,6 +100,8 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 
 **Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
 
+**Words of old records.** A record keeps the words under which it began. `presentations` names an alternate for the origins of the first revision, and the first entry that fits is used: `carlos` is a record that the engine began, `oscar19` a verified import from OSCAR 19, `unknown` a record of the earlier program, for which nobody noted where it was written. These three are all that the engine can tell apart. A later revision has the origin of the record that it continues, also when its answers were edited, so an edit never puts the words of today over an answer to the old ones. A new record always gets the primary presentation. A single sentence that changed needs no alternate: [`savedBefore`](expressions.md) chooses it.
+
 `history.sources` can only name a source that the storage of the package or of one of its alternates reads. The chart would list records of any other source, and none of them could be opened.
 
 A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an entry has to fit its type. It always comes from the address, and is only as trustworthy as that.

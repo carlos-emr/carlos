@@ -34,7 +34,9 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -243,6 +245,24 @@ class HostilePackageUnitTest {
         assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.png: is not a PNG, JPEG or PDF file with the right extension");
         shapes().file("assets/grid.png", "\u0089PNG\r\n\u001a\n<html>".getBytes(StandardCharsets.ISO_8859_1)).write(directory);
         assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.png: cannot be read as a picture");
+    }
+
+    @Test
+    @DisplayName("should refuse a picture that is cut off or damaged, or that hides something")
+    void shouldRefuse_forDamagedPicture() throws SpecException {
+        byte[] whole = png(4, 4);
+        shapes().file("assets/grid.png", whole).write(directory);
+        assertThat(compile().assets()).containsKey("assets/grid.png");
+        byte[] damaged = whole.clone();
+        // One bit in the data of the points: 8 signature, 25 header, 8 length and name.
+        damaged[45] ^= 1;
+        for (byte[] picture : List.of(Arrays.copyOf(whole, whole.length - 12), Arrays.copyOf(whole, whole.length - 20), damaged, Arrays.copyOf(whole, whole.length + 9))) {
+            shapes().file("assets/grid.png", picture).write(directory);
+            assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.png: is a damaged picture, or has something behind it");
+        }
+        byte[] photograph = Base64.getDecoder().decode(PRINT_COLOURS + "mv/Z");
+        shapes().file("assets/grid.jpg", Arrays.copyOf(photograph, photograph.length - 6)).write(directory);
+        assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.jpg: is a damaged picture, or has something behind it");
     }
 
     /** A picture above the limit could be installed but not printed when the two limits are different. */

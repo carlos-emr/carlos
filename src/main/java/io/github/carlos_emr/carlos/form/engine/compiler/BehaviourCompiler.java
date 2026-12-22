@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
@@ -283,6 +284,10 @@ final class BehaviourCompiler {
                 groups.add(question.group());
             }
             if (groups.size() > 1) throw entry.at("members").error(Code.REFERENCE, "must be in the same row");
+            if (!"mirror".equals(entry.text("relation", "exclusive")) && behaviour.at("prefill").entries().stream().filter(prefill -> prefill.at("value").node().equals(BooleanNode.TRUE)
+                    && !prefill.at("when").exists() && entry.texts("members").contains(prefill.text("item", null))).count() > 1) {
+                throw entry.at("members").error(Code.REFERENCE, "has two answers in every new record, and they exclude each other");
+            }
             result.add(new Choice(check.questions(entry.at("members")), "mirror".equals(entry.text("relation", "exclusive")), entry.flag("required", false),
                     check.message(entry.at("label"), scope)));
         }

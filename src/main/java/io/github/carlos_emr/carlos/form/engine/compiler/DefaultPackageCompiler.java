@@ -97,6 +97,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             requireDeclared("settings", settings);
             requireReadableHistory(primary, plan);
             for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
+            requireReachable(primary, plan);
             files.requireAllUsed();
             return plan;
         }
@@ -110,6 +111,17 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             });
             for (var key : source.registration.at("history").at("sources").entries()) {
                 if (!readable.contains(key.text())) throw key.error(Code.REFERENCE, "No presentation of the package stores its records in this source, so none could be opened");
+            }
+        }
+
+        /** The first entry that fits is used, so one behind an entry without a condition would show nobody its words. */
+        private static void requireReachable(Source source, FormPlan plan) throws SpecException {
+            var decided = new HashSet<String>();
+            for (var entry : source.registration.at("presentations").entries()) {
+                String records = plan.alternates().get(entry.text("alternate", null)).numbering();
+                var origins = entry.texts("origins").stream().map(origin -> origin + ' ' + records).toList();
+                if (decided.containsAll(origins)) throw entry.error(Code.REFERENCE, "is never used, because the entries before it take all its records");
+                if (!entry.at("when").exists()) decided.addAll(origins);
             }
         }
 
@@ -211,6 +223,11 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             Styles.declarations(layout.at("sheet").at("style"));
             Styles.rules(layout.at("styles"));
             for (var control : layout.at("controls").entries()) {
+                int limit = scope.names().questions().get(control.key()).maxLength();
+                for (var suggestion : control.at("suggestions").entries()) {
+                    var value = suggestion.at("value").exists() ? suggestion.at("value") : suggestion;
+                    if (limit > 0 && value.text().codePointCount(0, value.text().length()) > limit) throw value.error(Code.TYPE, "is longer than the answer can be");
+                }
                 check.message(control.at("placeholder"), scope);
                 check.message(control.at("label"), scope);
                 check.message(control.at("counter").at("message"), scope);

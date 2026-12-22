@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -48,7 +49,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 @DisplayName("Packages with several presentations, linked operations and copies")
 class ComposedPackageUnitTest {
-    private static final String PRESENTED = "[{'alternate': 'earlier', 'origins': ['2019']}]";
+    private static final String PRESENTED = "[{'alternate': 'earlier', 'origins': ['oscar19']}]";
 
     @TempDir
     private Path directory;
@@ -79,6 +80,16 @@ class ComposedPackageUnitTest {
         assertThat(plan.questions().get("patientName").maxLength()).isNotEqualTo(33);
         assertThat(List.of(earlier.id(), earlier.manifest(), earlier.release())).containsExactly(plan.id(), plan.manifest(), plan.release());
         assertThat(earlier.alternates()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse an alternate that no record reaches")
+    void shouldRefuse_forAlternateBehindAnother() throws SpecException {
+        var content = SamplePackage.of("shape-map").alternate("first", _ -> { }).alternate("second", _ -> { });
+        String entries = "[{'alternate': 'first', 'origins': ['unknown', 'oscar19']%s}, {'alternate': 'second', 'origins': ['unknown']}]";
+        assertThat(refusal(content.set("registration", "/presentations", entries.formatted("")))).startsWith("REFERENCE assets/registration.json#/presentations/1: is never used");
+        content.set("registration", "/presentations", entries.formatted(", 'when': {'answered': {'item': 'remark'}}"));
+        assertThat(compile(content).registration().presentations()).extracting(Registration.Presentation::alternate).containsExactly("first", "second");
     }
 
     /** The primary presentation writes one source, the alternate reads an older one. */
