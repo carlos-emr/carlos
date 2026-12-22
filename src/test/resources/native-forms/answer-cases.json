@@ -1,5 +1,5 @@
 {
-  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed.",
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed.",
   "cases": [
     {
       "name": "a length counts characters, also those outside the basic plane",
@@ -73,6 +73,124 @@
       "edits": [{"y": "FAKE"}],
       "sent": {"y": "FAKE"},
       "answers": {"y": "FAKE"}
+    },
+    {
+      "name": "a result that the clinician typed is kept when it equals the recorded one",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "r", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "r", "value": {"mul": [{"item": "a"}, 2]}, "override": "allowed"}]},
+      "stored": {"a": "80", "r": "75"},
+      "edits": [{"a": "90"}, {"r": "75"}],
+      "sent": {"a": "90", "r": "75"},
+      "answers": {"a": "90", "r": "75"}
+    },
+    {
+      "name": "a result that the clinician removes stays empty on a new record",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "r", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "r", "value": {"mul": [{"item": "a"}, 2]}, "override": "allowed"}]},
+      "edits": [{"a": "90"}, {"r": null}],
+      "sent": {"a": "90", "r": null},
+      "answers": {"a": "90"}
+    },
+    {
+      "name": "a result that the clinician removes stays empty on a saved record",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "r", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "r", "value": {"mul": [{"item": "a"}, 2]}, "override": "allowed"}]},
+      "stored": {"a": "80", "r": "75"},
+      "edits": [{"a": "90"}, {"r": null}],
+      "sent": {"a": "90", "r": null},
+      "answers": {"a": "90"}
+    },
+    {
+      "name": "a result that belongs to the recorded inputs again is not sent",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "r", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "r", "value": {"mul": [{"item": "a"}, 2]}, "override": "allowed"}]},
+      "stored": {"a": "80", "r": "75"},
+      "edits": [{"a": "90"}, {"a": "80"}],
+      "sent": {},
+      "answers": {"a": "80", "r": "75"}
+    },
+    {
+      "name": "no score is counted without a stored answer that cannot be read",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "two", "type": "boolean"}, {"id": "score", "type": "decimal"}, {"id": "twice", "type": "decimal"}],
+      "behaviour": {
+        "derived": {"points": {"type": "decimal", "value": {"add": [{"if": [{"item": "one"}, 50, 0]}, {"if": [{"item": "two"}, 9, 0]}]}}},
+        "calculations": [{"item": "score", "value": {"derived": "points"}}, {"item": "twice", "value": {"mul": [{"item": "score"}, 2]}}]
+      },
+      "stored": {"one": ["UNREPRESENTED", "7"], "two": "false", "score": "50", "twice": "100"},
+      "edits": [{"two": "true"}],
+      "sent": {"two": true},
+      "asks": ["calculation:score", "calculation:twice"],
+      "answers": {"one": "7", "two": "true", "score": "50", "twice": "100"},
+      "locked": ["score", "twice"]
+    },
+    {
+      "name": "a result is not removed because a stored answer cannot be read",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "b", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "total", "value": {"add": [{"item": "a"}, {"item": "b"}]}}]},
+      "stored": {"a": ["UNREPRESENTED", "FAKE 12"], "b": "2", "total": "14"},
+      "edits": [{"b": null}],
+      "sent": {"b": null},
+      "asks": ["calculation:total"],
+      "answers": {"a": "FAKE 12", "total": "14"},
+      "locked": ["total"]
+    },
+    {
+      "name": "an answer that cannot be read changes nothing while the other inputs are the opened ones",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "score", "type": "decimal"}, {"id": "note", "type": "string"}],
+      "behaviour": {"calculations": [{"item": "score", "value": {"if": [{"item": "one"}, 50, 0]}}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "score": "50"},
+      "edits": [{"note": "FAKE"}],
+      "sent": {"note": "FAKE"},
+      "answers": {"one": "7", "score": "50", "note": "FAKE"},
+      "locked": ["score"]
+    },
+    {
+      "name": "the result is calculated as soon as the answer is given again",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "two", "type": "boolean"}, {"id": "score", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "value": {"add": [{"if": [{"item": "one"}, 50, 0]}, {"if": [{"item": "two"}, 9, 0]}]}}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "two": "false", "score": "50"},
+      "edits": [{"two": "true"}, {"one": "true"}],
+      "sent": {"one": true, "two": true, "score": "59"},
+      "answers": {"one": "true", "two": "true", "score": "59"},
+      "locked": ["score"]
+    },
+    {
+      "name": "the result is calculated when the answer that cannot be read is removed",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "b", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "total", "value": {"sum": [{"item": "a"}, {"item": "b"}]}}]},
+      "stored": {"a": ["UNREPRESENTED", "FAKE 12"], "b": "2", "total": "14"},
+      "edits": [{"a": null}],
+      "sent": {"a": null, "total": "2"},
+      "answers": {"b": "2", "total": "2"},
+      "locked": ["total"]
+    },
+    {
+      "name": "the clinician can type the result that cannot be calculated",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "b", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "total", "value": {"add": [{"item": "a"}, {"item": "b"}]}, "override": "allowed"}]},
+      "stored": {"a": ["UNREPRESENTED", "FAKE 12"], "b": "2", "total": "14"},
+      "edits": [{"b": "3"}, {"total": "15"}],
+      "sent": {"b": "3", "total": "15"},
+      "answers": {"a": "FAKE 12", "b": "3", "total": "15"}
+    },
+    {
+      "name": "a check asks when it needs a stored answer that cannot be read",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "x", "type": "decimal"}],
+      "behaviour": {"checks": [{"id": "low", "items": ["x"], "valid": {"or": [{"not": {"item": "one"}}, {"le": [{"item": "x"}, 10]}]}, "on": ["save"], "message": "FAKE too high"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "x": "5"},
+      "edits": [{"x": "12"}],
+      "sent": {"x": "12"},
+      "asks": ["unchecked:low"],
+      "answers": {"one": "7", "x": "12"}
+    },
+    {
+      "name": "a condition reads an answer that cannot be read as an empty one",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "note", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a"},
+      "edits": [{"note": "FAKE"}],
+      "sent": {"note": "FAKE"},
+      "answers": {"one": "7", "a": "FAKE a", "note": "FAKE"}
     }
   ],
   "saves": [

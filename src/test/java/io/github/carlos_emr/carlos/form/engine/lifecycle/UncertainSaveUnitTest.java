@@ -43,12 +43,12 @@ class UncertainSaveUnitTest {
 
     @BeforeEach
     void install() {
-        site.install(PlanReader.of("""
+        site.writes("fake.tell@1", Map.of());
+        site.install("""
                 {"id": "fake-uncertain", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
                  "behaviour": {"operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
                    "effects": [{"id": "told", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]}}
-                """, "7".repeat(64)));
-        site.writes("fake.tell@1", Map.of());
+                """);
     }
 
     private FormRefusal lost(Edit edit, boolean committed) {
@@ -114,5 +114,24 @@ class UncertainSaveUnitTest {
         site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), receipt);
 
         assertThat(site.chart()).hasSize(1);
+    }
+
+    @Test
+    void shouldTellThatTheEntryIsInTheChart_whenTheEditorIsGone() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+        String receipt = "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b11";
+        site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), receipt);
+        var again = new MockHttpSession();
+
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, again, token, "tell", Map.of(), receipt));
+
+        assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+        assertThat(refusal.getMessage()).startsWith("An earlier attempt of this step was carried out.");
+        assertThat(site.chart()).hasSize(1);
+        // Somebody else learns nothing, and neither does a request that was never carried out.
+        var other = FakeClinic.user("202", 22);
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(other, again, token, "tell", Map.of(), receipt)).code()).isEqualTo(Code.INVALID);
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, again, token, "tell", Map.of(), "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b12")).code())
+                .isEqualTo(Code.INVALID);
     }
 }

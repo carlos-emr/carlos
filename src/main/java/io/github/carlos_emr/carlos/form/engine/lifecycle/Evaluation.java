@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -34,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * Two states of the answers in one request: as the clinician saw them when the editor was opened, and as they are now.
@@ -46,11 +46,11 @@ final class Evaluation {
     /** Answers that a rule of the package decided, with the engine text that explains it. */
     private final Map<Place, String> decided = new HashMap<>();
     private final Set<Place> calculated = new HashSet<>();
-    /** Results that cannot be calculated because an operation behind them was refused or failed, with its state. */
-    private final Map<Place, OperationResult.State> unresolved = new LinkedHashMap<>();
+    /** Results that cannot be calculated, with what is missing behind them. */
+    private final Map<Place, Missing> unresolved = new LinkedHashMap<>();
     private final Set<String> renewed;
     /** Results that did not belong to the answers beside them when the record was opened. */
-    private final Map<Place, OperationResult.State> outdated;
+    private final Map<Place, Missing> outdated;
     private final boolean fresh;
 
     /**
@@ -58,11 +58,11 @@ final class Evaluation {
      * @param renewed operations that were read again while the editor was open and gave another result
      * @param outdated results of the saved record that were not calculated from the answers beside them
      */
-    Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, OperationResult.State> outdated) {
+    Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated) {
         this(opened, current, submitted, renewed, outdated, false);
     }
 
-    private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, OperationResult.State> outdated,
+    private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated,
                        boolean fresh) {
         this.opened = opened;
         this.current = current;
@@ -124,18 +124,18 @@ final class Evaluation {
         return calculated;
     }
 
-    Map<Place, OperationResult.State> unresolved() {
+    Map<Place, Missing> unresolved() {
         return unresolved;
     }
 
     /** Why the result at this place does not belong to the answers beside it, null when it does or when it is no result. */
-    OperationResult.State outdated(Place place) {
-        OperationResult.State now = unresolved.get(place);
+    Missing outdated(Place place) {
+        Missing now = unresolved.get(place);
         return now != null ? now : isRenewed(place) ? null : outdated.get(place);
     }
 
     /** Every place for which {@link #outdated(Place)} has an answer. */
-    Map<Place, OperationResult.State> outdated() {
+    Map<Place, Missing> outdated() {
         var all = new LinkedHashMap<>(unresolved);
         outdated.forEach((place, state) -> {
             if (places(place.item()).contains(place) && !isRenewed(place)) all.putIfAbsent(place, state);
@@ -149,24 +149,44 @@ final class Evaluation {
     }
 
     /**
-     * Whether an expression can be evaluated at all. Otherwise the state of the operation that is missing, also when it is
-     * missing behind an answer that the form could not calculate.
+     * What an expression needs and does not have, null when it can be evaluated. It can be missing behind an answer that the
+     * form could not calculate.
      *
      * @param row key of the row for which it is evaluated, null for none
      */
-    OperationResult.State unavailable(FormContext context, Expression expression, String row) {
-        return context.unavailable(expression, reference -> {
-            Question question = plan().questions().get(reference.name());
-            return switch (reference.kind()) {
-                case ITEM -> question == null ? null : outdated(new Place(reference.name(), question.group() == null ? null : row));
-                case COLUMN -> places(reference.name()).stream().map(this::outdated).filter(Objects::nonNull).findFirst().orElse(null);
-                default -> {
-                    FormPlan.Group group = plan().groups().get(reference.name());
-                    yield group == null ? null : group.items().stream().flatMap(item -> places(item).stream()).map(this::outdated).filter(Objects::nonNull)
-                            .findFirst().orElse(null);
-                }
-            };
-        });
+    Missing unavailable(FormContext context, Expression expression, String row) {
+        return context.unavailable(expression, reference -> outdated(reference, row));
+    }
+
+    /**
+     * The same for a calculation or a check of the answers as they are now. Nothing is calculated or approved with a stored
+     * answer that nobody can read: without it a score would be too low. The conditions of questions and pages read such an
+     * answer as an empty one, so that everything stays visible as it was.
+     */
+    Missing unknown(Expression expression, String row) {
+        return current.unavailable(expression, reference -> isUnreadable(current, reference, row)
+                ? Missing.worst(Stream.of(Missing.UNREADABLE, outdated(reference, row))) : outdated(reference, row));
+    }
+
+    private Missing outdated(Expression.Reference reference, String row) {
+        FormPlan.Group group = plan().groups().get(reference.name());
+        return Missing.worst(group == null ? places(reference, row).map(this::outdated)
+                : group.items().stream().flatMap(item -> places(item).stream()).map(this::outdated));
+    }
+
+    /** Whether there is a stored answer behind a reference that its question cannot express. */
+    private boolean isUnreadable(FormContext context, Expression.Reference reference, String row) {
+        return places(reference, row).map(place -> answer(context, place)).anyMatch(AnswerValues::isUnreadable);
+    }
+
+    /** What an expression in this row reads of a question. */
+    private Stream<Place> places(Expression.Reference reference, String row) {
+        return switch (reference.kind()) {
+            case ITEM -> Stream.ofNullable(plan().questions().get(reference.name()))
+                    .map(question -> new Place(question.linkId(), question.group() == null ? null : row));
+            case COLUMN -> places(reference.name()).stream();
+            default -> Stream.empty();
+        };
     }
 
     boolean isNewRecord() {
@@ -175,7 +195,8 @@ final class Evaluation {
 
     /** Whether one of these sources has another value than at opening. Values are compared and not texts. */
     boolean isTouched(Set<Expression.Reference> sources, Place place) {
-        return fresh || isNewRow(place) || sources.stream().anyMatch(source -> switch (source.kind()) {
+        return fresh || isNewRow(place) || sources.stream().anyMatch(source -> isUnreadable(opened, source, place.row()) != isUnreadable(current, source, place.row())
+                || switch (source.kind()) {
             case ITEM -> !AnswerValues.same(scope(opened, place).item(source.name()), scope(current, place).item(source.name()));
             case COLUMN -> !AnswerValues.same(opened.column(source.name()), current.column(source.name()));
             case GROUP -> !AnswerValues.same(opened.rows(source.name()), current.rows(source.name()));
@@ -187,7 +208,7 @@ final class Evaluation {
     /** Whether there is any answer to calculate with. Without answers behind it, a result only depends on the chart. */
     boolean hasInput(Set<Expression.Reference> sources, Place place) {
         var inputs = sources.stream().filter(source -> source.kind() != Expression.Reference.Kind.RESULT).toList();
-        return inputs.isEmpty() || inputs.stream().anyMatch(source -> switch (source.kind()) {
+        return inputs.isEmpty() || inputs.stream().anyMatch(source -> isUnreadable(current, source, place.row()) || switch (source.kind()) {
             case ITEM -> scope(current, place).item(source.name()) != null;
             case COLUMN -> current.column(source.name()).stream().anyMatch(Objects::nonNull);
             default -> !current.rows(source.name()).isEmpty();

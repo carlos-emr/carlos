@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -36,7 +37,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -73,8 +73,9 @@ public class EditResolver {
         for (var edit : patch.values().entrySet()) {
             Question question = plan.questions().get(edit.getKey());
             if (question == null || question.group() != null) throw invalid(opening);
-            submit(Place.of(edit.getKey()), shown.values().get(edit.getKey()), edit.getValue(), opening, submitted)
-                    .ifPresent(answer -> state.set(edit.getKey(), answer));
+            if (submit(Place.of(edit.getKey()), shown.values().get(edit.getKey()), edit.getValue(), opening, submitted)) {
+                state.set(edit.getKey(), submitted.get(Place.of(edit.getKey())));
+            }
         }
         for (var change : patch.rows().entrySet()) rows(opening, change.getKey(), change.getValue(), state, submitted, issues);
         for (String item : refresh) {
@@ -101,13 +102,22 @@ public class EditResolver {
         return new Resolved(work, work.since(opening.window().opened()), issues, edited);
     }
 
-    /** An answer that was sent although nothing is different counts only where the clinician confirms a waiting one with it. */
-    private static Optional<Answer> submit(Place place, Answer before, Answer edit, Opening opening, Map<Place, Answer> submitted) {
+    /**
+     * Notes an answer that the clinician gave. One that was sent although it is not different counts only where that says
+     * something: it confirms a waiting answer, or it stands in place of a result that would be calculated otherwise.
+     *
+     * @return whether it differs from the answer before
+     */
+    private static boolean submit(Place place, Answer before, Answer edit, Opening opening, Map<Place, Answer> submitted) {
         Answer answer = edit.isRecorded() ? edit : Answer.NULL;
-        boolean unchanged = AnswerValues.unchanged(before, answer);
-        if (unchanged && !(place.row() == null && opening.waiting().containsKey(place.item()))) return Optional.empty();
-        submitted.put(place, unchanged && before != null ? before : answer);
-        return Optional.of(submitted.get(place));
+        if (!AnswerValues.unchanged(before, answer)) {
+            submitted.put(place, answer);
+            return true;
+        }
+        Behaviour.Calculation calculation = opening.plan().behaviour().calculations().get(place.item());
+        boolean typedOver = calculation != null && calculation.automatic() && !calculation.locked();
+        if (typedOver || place.row() == null && opening.waiting().containsKey(place.item())) submitted.put(place, before == null ? answer : before);
+        return false;
     }
 
     private void rows(Opening opening, String name, List<Answers.Row> sent, AnswerState state, Map<Place, Answer> submitted, List<Issue> issues)
@@ -121,8 +131,10 @@ public class EditResolver {
             Answers.Row old = state.row(name, row.key());
             if (!keys.add(row.key()) || old == null && !row.key().startsWith(NEW_ROW) || !group.items().containsAll(row.values().keySet())) throw invalid(opening);
             Map<String, Answer> values = new LinkedHashMap<>(old == null ? Map.of() : old.values());
-            row.values().forEach((item, edit) -> submit(new Place(item, row.key()), values.get(item), edit, opening, submitted)
-                    .ifPresent(answer -> values.put(item, answer)));
+            row.values().forEach((item, edit) -> {
+                var place = new Place(item, row.key());
+                if (submit(place, values.get(item), edit, opening, submitted)) values.put(item, submitted.get(place));
+            });
             next.add(new Answers.Row(row.key(), values));
         }
         if (group.maximum() > 0 && next.size() > group.maximum() && next.size() > before) {

@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import org.springframework.stereotype.Service;
 
 /**
@@ -104,17 +105,18 @@ public class FormLifecycleService implements FormLifecycle {
 
     @Override
     public SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal {
-        return readable(user, () -> {
-            try {
-                return editors.alone(session, user, request.token(), editor -> save(user, session, editor, request));
-            } catch (FormRefusal refusal) {
-                // Without its editor a repeated request cannot be answered as the first one was. But nobody may believe that it was lost.
-                if (refusal.code() == Code.INVALID && !editors.isOpen(session, user, request.token()) && saves.isKnown(user, request.receipt())) {
-                    throw new FormRefusal(Code.CONFLICT, messages.engine(RecordLoader.language(user), "refusal.alreadySaved"));
-                }
-                throw refusal;
-            }
-        });
+        return readable(user, () -> repeatable(user, session, request.token(), () -> saves.isKnown(user, request.receipt()), "refusal.alreadySaved",
+                () -> editors.alone(session, user, request.token(), editor -> save(user, session, editor, request))));
+    }
+
+    /** Without its editor a repeated request cannot be answered as the first one was. But nobody may believe that it was lost, and do it again. */
+    private <T> T repeatable(LoggedInInfo user, HttpSession session, String token, BooleanSupplier isKnown, String text, Work<T> work) throws FormRefusal {
+        try {
+            return work.run();
+        } catch (FormRefusal refusal) {
+            if (refusal.code() != Code.INVALID || editors.isOpen(session, user, token) || !isKnown.getAsBoolean()) throw refusal;
+            throw new FormRefusal(Code.CONFLICT, messages.engine(RecordLoader.language(user), text));
+        }
     }
 
     private SaveOutcome save(LoggedInInfo user, HttpSession session, Editor editor, SaveRequest request) throws FormRefusal {
@@ -175,7 +177,7 @@ public class FormLifecycleService implements FormLifecycle {
     @Override
     public OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt)
             throws FormRefusal {
-        return readable(user, () -> {
+        return readable(user, () -> repeatable(user, session, token, () -> invocations.isKnown(user, receipt), "refusal.alreadyDone", () -> {
             Opening opening = editors.find(session, user, token).opening();
             Behaviour.OperationUse use = invocations.find(opening, operation);
             Map<String, Object> sent = arguments == null ? Map.of() : arguments;
@@ -187,7 +189,7 @@ public class FormLifecycleService implements FormLifecycle {
             OperationRunner.Answered answered = invocations.read(user, opening, use, sent);
             if (PlanIndex.of(opening.plan()).results().contains(use.name())) editors.update(session, token, now -> learn(now, use.name(), answered));
             return answered.result();
-        });
+        }));
     }
 
     /**

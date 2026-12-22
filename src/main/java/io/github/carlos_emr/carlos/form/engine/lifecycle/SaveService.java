@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -154,8 +153,8 @@ public class SaveService {
         return saved;
     }
 
-    /** Whether a save of this account was committed under a receipt, for an editor that is no longer open. */
-    @Transactional(isolation = Isolation.READ_COMMITTED, readOnly = true)
+    /** Whether a save of this account was committed under a receipt, for an editor that is no longer open. The ledger locks what it reads. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean isKnown(LoggedInInfo user, String receipt) {
         UUID id = receipt(receipt);
         int account = Editors.account(user);
@@ -254,7 +253,7 @@ public class SaveService {
                 newer.sentence(messages, opening.language(), "rule.newer"), true)));
         if (base == null) {
             plan.storage().columns().forEach((name, column) -> {
-                OperationResult.State unknown = stored.unavailable(stored.current(), column.value(), null);
+                Missing unknown = stored.unavailable(stored.current(), column.value(), null);
                 if (unknown != null) questions.add(new Issue(null, COLUMN + name, messages.engine(opening.language(), "rule.column." + PlanEvaluator.name(unknown), name), true));
             });
         }
@@ -298,9 +297,9 @@ public class SaveService {
     }
 
     /** Results that do not belong to the answers beside them, with the rows as they were stored. */
-    private static Map<Place, OperationResult.State> outdated(Evaluation work, Answers sent, StoredRecord saved) {
+    private static Map<Place, Missing> outdated(Evaluation work, Answers sent, StoredRecord saved) {
         var keys = Window.keys(sent, saved.answers());
-        var found = new LinkedHashMap<Place, OperationResult.State>();
+        var found = new LinkedHashMap<Place, Missing>();
         work.outdated().forEach((place, state) -> found.put(place.row() == null ? place
                 : new Place(place.item(), keys.get(work.question(place).group()).get(place.row())), state));
         return found;
