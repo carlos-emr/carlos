@@ -60,7 +60,9 @@ export class Server {
             if (type.includes('json')) {
                 const data = await response.json();
                 if (response.ok) return {state: 'ok', data};
-                return data?.error?.code ? {state: 'refused', error: data.error} : {state: 'unknown'};
+                // Refusals are decided before anything is written. Any other error can also come after it.
+                const isRefused = data?.error?.code && (response.status < 500 || response.status === 503);
+                return isRefused ? {state: 'refused', error: data.error} : {state: 'unknown'};
             }
             // The sign-in page and the CSRF filter answer with a page.
             if (response.ok) return {state: 'signedOut'};

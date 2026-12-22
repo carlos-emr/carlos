@@ -526,7 +526,7 @@ describe('saving', () => {
         const problems = page.locator('.nf-problems');
         await problems.waitFor();
         assert.equal(await page.evaluate(() => document.activeElement.className.includes('nf-problems')), true, 'the list has the focus');
-        assert.deepEqual((await problems.locator('li').allTextContents()).map(text => text.split(':')[0]), ['Date of the walk', 'No boots']);
+        assert.deepEqual((await problems.locator('li').allTextContents()).map(text => text.split(':')[0]), ['Date of the walk', 'Boots']);
         await problems.getByRole('button', {name: 'Date of the walk'}).click();
         await eventually(async () => assert.equal(await focused(page), 'walkDate'));
         assert.match(await errorOf(page, 'walkDate'), /Answer this question/);
@@ -675,7 +675,8 @@ describe('saving', () => {
         ['saving is not allowed', () => [403, {error: {code: 'denied', message: ''}}], 'not allowed to save'],
         ['a receipt was used for something else', () => [409, {error: {code: 'conflict', message: ''}}], 'refused a repeated save'],
         ['the request is too large', () => [413, '<h1>Too large</h1>'], 'did not accept'],
-        ['the server fails without an answer of its own', () => [500, '<h1>Error</h1>'], 'did not confirm']]) {
+        ['the server fails without an answer of its own', () => [500, '<h1>Error</h1>'], 'did not confirm'],
+        ['the server does not know whether it has saved', () => [500, {error: {code: 'failed', message: ''}}], 'did not confirm']]) {
         it('keeps the answers and says so when ' + name, async () => {
             const page = await openWalk();
             await fill(page, {guide: 'FAKE guide'});
@@ -843,7 +844,7 @@ describe('chart information that is not available', () => {
         await fill(page, {wind: '11', gust: '12'});
         assert.equal(await field(page, 'lift').textContent(), '');
         assert.equal(await field(page, 'force').inputValue(), '');
-        assert.match(await remark(page, 'lift').textContent(), /Could not be calculated/);
+        assert.match(await remark(page, 'lift').textContent(), /Not calculated/);
         await button(page, 'Save').click();
         await dialog(page).getByText(/could not be calculated and has no value/).first().waitFor();
         await answer(page, 'Save anyway');
@@ -896,5 +897,278 @@ describe('chart information that is not available', () => {
         await remark(page, 'force').getByRole('button', {name: 'Calculate again'}).click();
         await eventualValue(page, 'force', '693');
         assert.equal(await page.locator('.nf-remark').count(), 0);
+    });
+});
+
+/** A form with many questions of all kinds on several pages, results over them and a rule for every tenth one. */
+function largeForm(size) {
+    const data = pageData(directory('river-walk'));
+    const types = ['string', 'boolean', 'decimal', 'date', 'choice', 'text'];
+    Object.assign(data, {questions: {}, groups: {}});
+    const behaviour = data.behaviour = {format: 1, calculations: [], dependencies: [], checks: [], choices: []};
+    const controls = {};
+    const pages = [];
+    for (let index = 0; index < size; index++) {
+        const id = 'q' + index;
+        const type = types[index % types.length];
+        const page = 'page' + Math.floor(index / 250);
+        const isResult = index % 60 === 56;
+        data.questions[id] = {type, text: 'Question ' + index, page, group: null, options: type === 'choice' ? [{code: 'a', display: 'One'}, {code: 'b', display: 'Two'}] : [], required: false, readOnly: isResult, maxLength: 200};
+        if (type === 'boolean') controls[id] = {control: index % 4 === 1 ? 'yesno' : 'checkbox'};
+        if (type === 'text') controls[id] = {control: 'textarea', rows: 2, autoGrow: true, counter: {characters: 150}};
+        if (isResult) {
+            const items = Array.from({length: 9}, (_, step) => 'q' + (index - 6 * (step + 1))).filter(item => data.questions[item]);
+            behaviour.calculations.push({item: id, value: {sumOf: {items}}});
+            controls[id] = {control: 'readout'};
+        }
+        if (index % 10 === 7) behaviour.dependencies.push({items: [id], when: {answered: {item: 'q' + (index - 1)}}, effect: 'enable'});
+        if (type === 'decimal') behaviour.checks.push({id: 'c' + index, valid: {ge: [{item: id}, 0]}, items: [id], severity: 'error', on: ['change', 'save'], message: 'Not below zero.'});
+        if (pages.at(-1)?.id !== page) pages.push({id: page, label: 'Page ' + (pages.length + 1), items: []});
+        pages.at(-1).items.push({kind: 'element', tag: 'div', classes: ['nf-question'], items: [{kind: 'element', tag: 'label', for: id, items: ['Question ' + index]}, {kind: 'field', item: id,
+            styleWhen: [{when: {answered: {item: id}}, classes: ['marker']}]}]});
+    }
+    data.layout = {navigation: {style: 'tabs', show: 'one', combined: 'All'}, controls, pages};
+    return data;
+}
+
+describe('large forms', () => {
+    it('opens 2,000 questions in less than a second and follows an edit in less than 50 ms', async context2 => {
+        const page = await openData(largeForm(2000));
+        assert.equal(await page.locator('.nf-question').count(), 2000);
+        const opening = await page.evaluate(() => {
+            const [mark] = performance.getEntriesByName('native-form');
+            return mark.duration;
+        });
+        const edits = await page.evaluate(async () => {
+            const input = document.querySelector('[data-item=q2]');
+            const measure = async text => {
+                const from = performance.now();
+                input.value = text;
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+                // What measures the page happens in the next frame; the wait for that frame is included.
+                await new Promise(resolve => { requestAnimationFrame(resolve); });
+                document.body.getBoundingClientRect();
+                return performance.now() - from;
+            };
+            const times = [];
+            for (let index = 0; index < 30; index++) times.push(await measure(String(index)));
+            [...document.querySelectorAll('[role=tab]')].at(-1).click();
+            await new Promise(resolve => { setTimeout(resolve, 300); });
+            for (let index = 0; index < 30; index++) times.push(await measure(String(index)));
+            return times.sort((one, other) => one - other);
+        });
+        const typical = edits[Math.floor(edits.length / 2)];
+        const worst = edits.at(-1);
+        context2.diagnostic(`first render ${opening.toFixed(0)} ms, edit median ${typical.toFixed(1)} ms, slowest ${worst.toFixed(1)} ms`);
+        assert.ok(opening < 1000, 'first render took ' + opening);
+        assert.ok(typical < 50, 'an edit took ' + typical);
+    });
+});
+
+describe('navigation', () => {
+    const walk = (navigation, more = {}) => {
+        const data = pageData(directory('river-walk'));
+        Object.assign(data.layout, {navigation}, more);
+        return data;
+    };
+    const visible = page => page.evaluate(() => [...document.querySelectorAll('.nf-page')].filter(section => section.offsetParent).map(section => section.dataset.page));
+
+    it('turns pages with a pager', async () => {
+        const page = await openData(walk({style: 'pager', placement: 'both', next: 'Onwards', previous: 'Back'}));
+        assert.equal(await page.locator('nav').count(), 2);
+        assert.match(await page.locator('.nf-page-position').first().textContent(), /Page 1 of 3: Walk/);
+        assert.equal(await button(page, 'Back').isDisabled(), true);
+        await button(page, 'Onwards').click();
+        await button(page, 'Onwards').click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['notes']));
+        assert.equal(await button(page, 'Onwards').isDisabled(), true);
+        assert.match(await page.locator('.nf-page-position').last().textContent(), /Page 3 of 3: Notes/);
+    });
+
+    it('goes through numbered steps', async () => {
+        const page = await openData(walk({style: 'steps'}));
+        await button(page, 'Next').click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['birds']));
+        assert.equal(await page.locator('ol [aria-current]').textContent(), 'Birds');
+        await page.locator('ol').getByRole('button', {name: 'Notes'}).click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['notes']));
+    });
+
+    it('shows all pages below each other or side by side, with links to them', async () => {
+        const all = await openData(walk({style: 'links', show: 'all'}));
+        assert.deepEqual(await visible(all), ['walk', 'birds', 'notes']);
+        await all.locator('nav').getByRole('button', {name: 'Notes'}).click();
+        await eventually(async () => assert.equal(await all.evaluate(() => { const {top} = document.querySelector('[data-page=notes]').getBoundingClientRect(); return top >= -1 && top < innerHeight; }), true));
+        const rows = ['walk', 'birds'].map((id, index) => ({id, label: id, items: [{kind: 'element', tag: 'table', items: [{kind: 'element', tag: 'tbody', items: [
+            {kind: 'element', tag: 'tr', alignRow: 'first', style: {height: 40 + 30 * index + 'px'}, items: [{kind: 'element', tag: 'td', items: ['cell ' + id]}]}]}]}]}));
+        const spread = await openData(walk({style: 'none', show: 'spread', alignRows: true}, {pages: rows}));
+        assert.deepEqual(await visible(spread), ['walk', 'birds']);
+        const boxes = await spread.locator('tr').evaluateAll(lines => lines.map(line => { const {top, height} = line.getBoundingClientRect(); return [top, height]; }));
+        assert.deepEqual(boxes[0], boxes[1], 'rows of the same name have the same place and height');
+    });
+
+    it('saves or asks before it leaves a page, where the form wants that', async () => {
+        const page = await openData(walk({style: 'tabs', saveOnLeave: 'changed'}));
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['birds']));
+        await page.getByRole('tab', {name: 'Walk'}).click();
+        await field(page, 'guide').fill('FAKE guide');
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await answer(page, 'Cancel');
+        assert.deepEqual(await visible(page), ['walk']);
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await answer(page, 'Save');
+        await eventually(async () => assert.deepEqual(await visible(page), ['birds']));
+        assert.equal(backend.bodies('nativeSave').length, 1);
+        const always = await openData(walk({style: 'tabs', saveOnLeave: 'always'}));
+        await always.locator('[data-item=guide]').fill('FAKE guide');
+        await always.getByRole('tab', {name: 'Birds'}).click();
+        await eventually(async () => assert.deepEqual(await visible(always), ['birds']));
+        assert.equal(backend.bodies('nativeSave').length, 2);
+    });
+
+    it('opens the page of the record, or the one that the form calculates', async () => {
+        assert.deepEqual(await visible(await openData({...walk({style: 'tabs'}), record: {...walk({}).record, page: 'notes'}})), ['notes']);
+        assert.deepEqual(await visible(await openData(walk({style: 'custom', initial: {if: [{record: 'isNew'}, 'birds', 'walk']}}))), ['birds']);
+    });
+});
+
+describe('printing and reports', () => {
+    it('prints the pages without the parts that belong to the screen, and long answers in full', async () => {
+        const page = await openWalk();
+        await page.getByRole('radio', {name: 'Yes'}).check();
+        await fill(page, {rain: 'one', guide: 'FAKE guide'});
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        await fill(page, {summary: Array.from({length: 12}, (_, index) => 'line ' + index).join('\n')});
+        await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; });
+        await button(page, 'Print').click();
+        await page.waitForSelector('body[data-printed]');
+        await page.emulateMedia({media: 'print'});
+        const shown = async selector => page.locator(selector).evaluateAll(elements => elements.filter(element => element.offsetParent).length);
+        assert.equal(await shown('.nf-page'), 3, 'all pages');
+        assert.equal(await shown('.nf-actions, .nf-navigation, .nf-header, .nf-calendar-button, .nf-counter'), 0);
+        assert.equal(await shown('.nf-print-note'), 1, 'paper says that answers are not saved');
+        assert.match(await page.locator('.nf-print-copy').last().textContent(), /line 11/);
+        assert.equal(await field(page, 'summary').isVisible(), false);
+        const pdf = await page.pdf({preferCSSPageSize: true});
+        assert.ok(pdf.subarray(0, 4).toString() === '%PDF');
+    });
+
+    it('sends the answers of the window for a report of the current answers', async () => {
+        const page = await openKite();
+        await fill(page, {wind: '3', gust: '4'});
+        await button(page, 'PDF').click();
+        await dialog(page).getByText('Which pages?').waitFor();
+        await answer(page, 'Calm days');
+        await dialog(page).locator('iframe').waitFor();
+        const [body] = backend.bodies('nativeReport');
+        assert.deepEqual([body.token, body.record, body.report, body.selection, body.set.wind], ['token-0', null, 'sheet', 'calm', '3']);
+        assert.equal(await dialog(page).getByRole('link', {name: 'Download'}).getAttribute('download'), 'form.pdf');
+        await answer(page, 'Close');
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        await fill(page, {wind: '30', gust: '31'});
+        await button(page, 'PDF').click();
+        assert.deepEqual(await dialog(page).getByRole('button').allTextContents(), ['Cancel', 'Front only', 'All pages'], 'a selection without its condition is not offered');
+    });
+
+    it('saves before a report of the record, and prints nothing that is not saved', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '3', gust: '2'});
+        await button(page, 'Kept').click();
+        await dialog(page).getByText('The gust is lower than the wind.').waitFor();
+        await answer(page, 'Save anyway');
+        await dialog(page).locator('iframe').waitFor();
+        const [body] = backend.bodies('nativeReport');
+        assert.deepEqual([body.token, body.record, body.report, body.set], [null, '501', 'kept', {}]);
+        await answer(page, 'Close');
+        backend.next('nativeReport', () => [422, {error: {code: 'report', message: 'It does not fit.', items: [{item: 'wind', message: 'Too long for the page.'}], confirm: []}}]);
+        await button(page, 'Kept').click();
+        await page.locator('.nf-notice', {hasText: 'Wind: Too long for the page.'}).waitFor();
+    });
+});
+
+describe('the chart around the form', () => {
+    it('lets the clinician choose which changed details to take over', async () => {
+        const chartRefresh = [{item: 'homeTown', label: 'Town', stored: 'FAKE Old', chart: 'FAKE New'}, {item: 'guide', label: null, stored: 'FAKE A', chart: null}, {item: 'walkTown', label: 'Same', stored: 'x', chart: 'x'}];
+        const page = await openWalk({chartRefresh, record: {id: '7', isNew: false}, answers: {values: {homeTown: ['VALUE', 'FAKE Old'], guide: ['VALUE', 'FAKE A'], walkTown: ['VALUE', 'x']}, rows: {}}});
+        await page.locator('.nf-notice', {hasText: 'differ from this record'}).getByRole('button', {name: 'Review'}).click();
+        assert.equal(await dialog(page).locator('tbody tr').count(), 2);
+        assert.match(await dialog(page).locator('tbody tr').first().textContent(), /TownFAKE OldFAKE New/);
+        await dialog(page).getByRole('checkbox', {name: /Town/}).check();
+        await answer(page, 'Use the selected details');
+        await eventualValue(page, 'homeTown', 'FAKE New');
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE A');
+        await button(page, 'Save').click();
+        await saved(page);
+        const [{set, refresh}] = backend.bodies('nativeSave');
+        assert.deepEqual([set, refresh], [{homeTown: 'FAKE New'}, ['homeTown']]);
+    });
+
+    it('lists recorded values that have no question, and the notices of the server', async () => {
+        const page = await openWalk({undisplayed: [{label: 'old_code', text: 'FAKE 17'}], notices: [{severity: 'warning', text: 'FAKE warning'}]});
+        await page.locator('.nf-notice', {hasText: 'old_code: FAKE 17'}).waitFor();
+        await page.locator('.nf-notice.alert-warning', {hasText: 'FAKE warning'}).waitFor();
+    });
+
+    it('offers the text for the note, and leaves it readable when the note cannot take it', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.encounterText = {text: 'noteText', with: {km: {item: 'distance'}}};
+        data.messages.noteText = 'FAKE walk of {km} km';
+        const page = await openData(data);
+        await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+        await completeWalk(page);
+        await button(page, 'Save and exit').click();
+        await answer(page, 'OK');
+        await eventually(async () => assert.equal(await page.locator('#encounterFormReference').inputValue(), 'FAKE walk of 10 km'));
+        assert.equal(await page.locator('#encounterFormRecovery').isVisible(), true);
+        assert.equal(await page.locator('body[data-closed]').count(), 0);
+    });
+});
+
+describe('access for everybody', () => {
+    it('can be left with the keyboard from every control, in the order of the page', async () => {
+        const page = await openWalk();
+        await field(page, 'walkDate').focus();
+        const seen = [];
+        for (let index = 0; index < 60 && seen.at(-1) !== 'Exit'; index++) {
+            await page.keyboard.press('Tab');
+            seen.push(await page.evaluate(() => document.activeElement.dataset.item ?? document.activeElement.textContent.trim()));
+        }
+        const wanted = ['guide', 'distance', 'hours', 'wet', 'bootsNone', 'path', 'startTime', 'marked', 'markedAgain', 'Save', 'Save and exit', 'Print', 'Exit'];
+        assert.deepEqual(seen.filter(name => wanted.includes(name)).filter((name, index, all) => all[index - 1] !== name), wanted);
+    });
+
+    it('stays usable at twice the size', async () => {
+        const page = await openData(pageData(directory('river-walk')), {viewport: {width: 600, height: 450}});
+        for (const tab of ['Walk', 'Birds', 'Notes']) {
+            await page.getByRole('tab', {name: tab}).click();
+            assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), tab + ' does not need sideways scrolling');
+        }
+    });
+
+    it('shows where the focus is, and gives a dialog the focus and back', async () => {
+        const page = await openKite();
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'solid');
+        await fill(page, {line1: 'x'});
+        const wipe = button(page, 'Wipe lines');
+        await wipe.focus();
+        await page.keyboard.press('Enter');
+        await dialog(page).waitFor();
+        for (let index = 0; index < 6; index++) {
+            await page.keyboard.press('Tab');
+            assert.equal(await page.evaluate(() => document.activeElement === document.body || document.activeElement.closest('dialog') !== null), true, 'the page behind cannot be reached');
+        }
+        await page.keyboard.press('Escape');
+        await eventually(async () => assert.equal(await focused(page), 'Wipe lines'));
+    });
+
+    it('uses no inline script or style', async () => {
+        const page = await openKite();
+        const html = await page.content();
+        assert.doesNotMatch(html.slice(0, html.indexOf('native-form-data')).replace(/style="[^"]*"/g, ''), /\son[a-z]+=|javascript:|<style/i);
     });
 });

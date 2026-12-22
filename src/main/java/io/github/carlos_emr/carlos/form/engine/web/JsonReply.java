@@ -89,8 +89,13 @@ final class JsonReply {
         ArrayNode items = error.putArray("items");
         ArrayNode confirm = error.putArray("confirm");
         for (FormRefusal.Issue issue : issues) {
-            if (issue.confirmable()) confirm.addObject().put("id", issue.check()).put("message", issue.message());
-            else items.addObject().put("item", issue.item()).put("message", issue.message());
+            if (issue.confirmable()) {
+                confirm.addObject().put("id", issue.check()).put("message", issue.message());
+                continue;
+            }
+            ObjectNode item = items.addObject().put("item", issue.item());
+            if (issue.row() != null) item.put("row", issue.row());
+            item.put("message", issue.message());
         }
         return body;
     }

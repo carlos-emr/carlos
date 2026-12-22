@@ -1,0 +1,142 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.WorkFlow;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@Tag("unit")
+@DisplayName("Episode operations")
+class EpisodeOperationsTest {
+    private static final String PATIENT = Integer.toString(OperationFixture.PATIENT);
+
+    private final OperationFixture fixture = new OperationFixture();
+    private final WorkFlowDao episodes = mock(WorkFlowDao.class);
+    private final FormOperation current = new EpisodeCurrentOperation(fixture.security, episodes);
+    private final FormOperation advance = new EpisodeAdvanceOperation(fixture.security, episodes);
+
+    private WorkFlow episode(int id, String type, String patient, String state) {
+        var episode = new WorkFlow();
+        ReflectionTestUtils.setField(episode, "id", id);
+        episode.setWorkflowType(type);
+        episode.setDemographicNo(patient);
+        episode.setCurrentState(state);
+        episode.setProviderNo("202");
+        episode.setCompletionDate(Row.stored(LocalDate.of(2026, 9, 1)));
+        episode.setCreateDateTime(Row.stored(LocalDate.of(2026, 1, 1)));
+        when(episodes.find(Integer.valueOf(id))).thenReturn(episode);
+        return episode;
+    }
+
+    @Test
+    void shouldReadOpenEpisode_ofItsType() throws Exception {
+        var open = episode(3, "RH", PATIENT, "2");
+        when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(List.of(open));
+
+        assertThat(current.execute(fixture.reading(), Map.of("type", "RH")).rows()).containsExactly(Map.of("id", "3", "state", "2", "closed", false,
+                "providerNumber", "202", "startDate", LocalDate.of(2026, 1, 1), "dueDate", LocalDate.of(2026, 9, 1)));
+        assertThat(current.execute(fixture.reading(), Map.of("type", "FAKE-rehab")).rows()).isEmpty();
+    }
+
+    @Test
+    void shouldReadEndedEpisode_onlyByIdentifier() throws Exception {
+        episode(4, "RH", PATIENT, "C");
+        episode(5, "RH", "1", "1");
+        assertThat(current.execute(fixture.reading(), Map.of("type", "RH", "id", "4")).rows()).extracting(row -> row.get("closed")).containsExactly(true);
+        for (var id : List.of("5", "6", "x")) {
+            assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "RH", "id", id))).isInstanceOf(OperationFailure.class);
+        }
+        assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "FAKE-rehab", "id", "4"))).isInstanceOf(OperationFailure.class);
+    }
+
+    @Test
+    void shouldNotChoose_betweenTwoOpenEpisodes() {
+        var both = List.of(episode(3, "RH", PATIENT, "2"), episode(4, "RH", PATIENT, "1"));
+        when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(both);
+        assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "RH"))).isInstanceOf(OperationFailure.class)
+                .hasMessageContaining("More than one");
+    }
+
+    @Test
+    void shouldOpenRehabilitation_whenThereIsNone() throws Exception {
+        doAnswer(OperationFixture.stores(12)).when(episodes).persist(any());
+
+        var result = fixture.write(advance, Map.of("type", "FAKE-rehab", "states", List.of("start", "C"), "state", "start", "dueDate", LocalDate.of(2026, 6, 1)));
+
+        assertThat(result.rows()).containsExactly(Map.of("id", "12"));
+        var opened = ArgumentCaptor.forClass(WorkFlow.class);
+        verify(episodes).persist(opened.capture());
+        assertThat(opened.getValue()).returns("FAKE-rehab", WorkFlow::getWorkflowType).returns(PATIENT, WorkFlow::getDemographicNo)
+                .returns(OperationFixture.USER, WorkFlow::getProviderNo).returns("start", WorkFlow::getCurrentState)
+                .returns(LocalDate.of(2026, 6, 1), found -> Row.day(found.getCompletionDate()));
+        assertThat(opened.getValue().getCreateDateTime()).isNotNull();
+    }
+
+    @Test
+    void shouldAdvancePregnancy_withoutTouchingItsDueDate() throws Exception {
+        var open = episode(3, "RH", PATIENT, "2");
+        var input = new HashMap<String, Object>(Map.of("type", "RH", "states", List.of("1", "2", "3", "C"), "state", "3", "id", "3", "dueDate", LocalDate.of(2026, 10, 1)));
+        fixture.write(advance, input);
+        assertThat(open.getCurrentState()).isEqualTo("3");
+        assertThat(Row.day(open.getCompletionDate())).isEqualTo(LocalDate.of(2026, 9, 1));
+
+        input.put("setsDueDate", true);
+        fixture.write(advance, input);
+        assertThat(Row.day(open.getCompletionDate())).isEqualTo(LocalDate.of(2026, 10, 1));
+
+        input.remove("dueDate");
+        input.put("state", "C");
+        fixture.write(advance, input);
+        assertThat(open.getCompletionDate()).isNull();
+        assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+    }
+
+    @Test
+    void shouldRefuseAdvance_whenStateOrEpisodeIsNotAllowed() {
+        var open = episode(3, "RH", PATIENT, "2");
+        when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(List.of(open));
+        var states = List.of("1", "2");
+        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "9", "id", "3"))).isInstanceOf(OperationFailure.class);
+        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "1"))).hasMessageContaining("Reload");
+        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "FAKE-rehab", "states", states, "state", "1", "id", "3"))).isInstanceOf(OperationFailure.class);
+        fixture.deny("_form", "w");
+        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "1", "id", "3"))).isInstanceOf(SecurityException.class);
+        verify(episodes, never()).merge(any());
+        verify(episodes, never()).persist(any());
+    }
+}
