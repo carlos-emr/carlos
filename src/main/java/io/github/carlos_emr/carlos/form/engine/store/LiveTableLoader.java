@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,9 +50,7 @@ class LiveTableLoader {
 
     Optional<LiveTable> find(String name) {
         LiveTable cached = known.get(name);
-        if (cached != null) return Optional.of(cached);
-        load(List.of(name));
-        return Optional.ofNullable(known.get(name));
+        return cached != null ? Optional.of(cached) : Optional.ofNullable(read(List.of(name)).get(name));
     }
 
     /** Reads these relations again. The caller's transaction already uses them, so that nobody can change them before its end. */
@@ -62,10 +61,16 @@ class LiveTableLoader {
 
     void load(Collection<String> names) {
         var missing = names.stream().filter(name -> !known.containsKey(name)).distinct().toList();
-        if (missing.isEmpty()) return;
-        jdbc.read(() -> {
-            for (String name : missing) describe(name).ifPresent(table -> known.put(name, table));
-            return null;
+        if (!missing.isEmpty()) read(missing);
+    }
+
+    /** @return what the database has. Another request can clear the kept lists at any moment, so nobody may look there for the answer. */
+    private Map<String, LiveTable> read(List<String> names) {
+        return jdbc.read(() -> {
+            var found = new HashMap<String, LiveTable>();
+            for (String name : names) describe(name).ifPresent(table -> found.put(name, table));
+            known.putAll(found);
+            return found;
         });
     }
 
