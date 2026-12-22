@@ -82,6 +82,10 @@
                   "properties": {"from": {"$ref": "common.schema.json#/$defs/expression"}, "x": {"$ref": "common.schema.json#/$defs/expression"}, "y": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/message"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}}]},
               "symbol": {"enum": ["dot", "cross", "plus", "circle", "square"]}, "size": {"type": "number", "minimum": 0.5, "maximum": 30},
               "join": {"type": "boolean"}, "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}}}},
+          "notices": {"$comment": "Free place for sentences about points that the chart does not have, measured as the axes are: x and y are the upper left corner in points. Several charts can name the same place.",
+            "type": "object", "additionalProperties": false, "required": ["x", "y", "width", "height"], "properties": {
+              "x": {"type": "number", "minimum": 0}, "y": {"type": "number", "minimum": 0}, "width": {"type": "number", "minimum": 60}, "height": {"type": "number", "minimum": 8},
+              "minSize": {"type": "number", "minimum": 5, "maximum": 8}}},
           "outside": {"$comment": "Parts of the axis range that the printed chart does not cover.", "type": "array", "maxItems": 32,
             "items": {"type": "object", "additionalProperties": false, "required": ["area"], "properties": {"area": {"type": "array", "minItems": 3, "maxItems": 32, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/coordinate"}}}}}}
         }

@@ -34,7 +34,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Collectors;
 
 /**
  * Context of a report: the answers and chart values of the request, or one row of an operation result as the variable
@@ -76,10 +75,9 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return asked.contains(name);
         }
 
-        /** What the operations behind these expressions say about entries that they do not give, or null. */
-        String unshown(Collection<Expression> drawn) {
-            var told = behind(drawn).stream().map(name -> reasons.get(ReportRequest.unshown(name))).filter(Objects::nonNull).distinct().collect(Collectors.joining(" "));
-            return told.isEmpty() ? null : told;
+        /** What the operations behind these expressions say about entries that they do not give. */
+        List<String> unshown(Collection<Expression> drawn) {
+            return behind(drawn).stream().map(name -> reasons.get(ReportRequest.unshown(name))).filter(Objects::nonNull).distinct().toList();
         }
 
         /** Whether one of them could not be read, and {@link #unshown} does not say so. */
@@ -87,7 +85,7 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return behind(drawn).stream().anyMatch(name -> reasons.containsKey(name) && !reasons.containsKey(ReportRequest.unshown(name)));
         }
 
-        /** In one order for every plot, so that a plot inside another one says the same words and they are printed once. */
+        /** In one order for every plot, however it names them. */
         private Set<String> behind(Collection<Expression> expressions) {
             var found = new TreeSet<String>();
             expressions.forEach(expression -> collect(expression, found));

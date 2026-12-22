@@ -184,11 +184,12 @@ class Conversions(Folder):
     def test_an_axis_file_becomes_a_plot(self):
         self.file('graph.txt', '__origX : 100\n__origY : 700\n__nMaxPixX : 200\n__nMaxPixY : 100\n__fStartX : 0\n__fEndX : 20\n__fStartY : 0\n__fEndY : 50\n__className : any\nage : height\n')
         plot = self.convert('', plots={'p': {'graph': 'graph.txt', 'x': {'max': 10}, 'series': [{'points': {'x': '$x', 'y': '$y', 'label': '$xName'}}],
-                                             'outside': [[[100, 700], [150, 700], [150, 650]]]}})['p']
+                                             'outside': [[[100, 700], [150, 700], [150, 650]]], 'notices': {'x': 72, 'y': 4, 'width': 500, 'height': 29}}})['p']
         self.assertEqual({'min': 0, 'max': 10, 'from': 100, 'to': 200}, plot['x'], 'half of the axis is half of its length')
         self.assertEqual({'min': 0, 'max': 50, 'from': 700, 'to': 600}, plot['y'])
         self.assertEqual([{'x': {'item': 'age'}, 'y': {'number': {'item': 'height'}}, 'label': 'age'}], plot['series'][0]['points'])
         self.assertEqual([{'area': [[0, 0], [5, 0], [5, 25]]}], plot['outside'])
+        self.assertEqual({'x': 72, 'y': 4, 'width': 500, 'height': 29}, plot['notices'])
 
     def test_the_result_is_checked_against_the_schema(self):
         self.file('form.json', self.QUESTIONS)

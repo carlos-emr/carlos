@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.text.Bidi;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -61,8 +60,7 @@ final class MarkSheet {
     private final float scaleX;
     private final float scaleY;
     private final boolean fromTop;
-    /** Places of the charts that lack points, such as those that the user may not see, each with the words about it. */
-    private final Map<FootLines.Area, String> lacking = new LinkedHashMap<>();
+    private final ChartNotices notices;
 
     /** Starts the page and draws its art. A plot brings its own art to a sheet that has none. */
     MarkSheet(ReportValues values, PrintedAnswers printed, Continuation continuation, Artwork artwork, Paper paper, Located report, Located sheet) {
@@ -89,6 +87,11 @@ final class MarkSheet {
         canvas = paper.sheet(sheet.text("id", ""), width, height, false, edge -> background == null ? PageInk.none() : artwork.ink(background, width, height, edge), sheet.has("foot")
                 ? new FootLines.Point(foot.number("x", 0) * scaleX, y(foot.number("y", 0)), align(foot, "center")) : null);
         if (background != null) artwork.draw(background, width, height);
+        notices = new ChartNotices(values, continuation, width, height, this::isFree, paper::isFree, notice -> place(notice.text(), notice.font(), Located.NONE, notice.x(), notice.y(), "top"));
+    }
+
+    private boolean isFree(FootLines.Area area) {
+        return paper.isFree(area) && (background == null || artwork.ink(background, width, height, PageInk.Edge.WHOLE).isFree(area.left(), area.bottom(), area.right(), area.top()));
     }
 
     private Located plotArt(Located sheet) {
@@ -98,12 +101,12 @@ final class MarkSheet {
 
     void draw(Located marks, ReportContext scope) {
         draw(marks, scope, null, 0);
-        sayWhatIsLacking();
+        notices.print();
     }
 
     void drawPlot(String id, ReportContext scope) {
         plot(id, scope);
-        sayWhatIsLacking();
+        notices.print();
     }
 
     private void draw(Located marks, ReportContext scope, Row row, float shift) {
@@ -287,31 +290,32 @@ final class MarkSheet {
 
     /** A curve without some of its points looks complete. So the plot itself says that they are missing, and why when an operation tells it. */
     private void lack(Located plot, boolean isUnread) {
-        String unshown = values.unshown(plot);
-        var area = area(plot);
-        if (unshown != null) lacking.put(area, unshown);
-        float inside = unshown == null ? 0 : REFERENCE_SIZE;
-        if (isUnread) unread(Located.NONE, area.left() + inside, area.top() - inside);
+        String title = values.message(plot.at("title"), values.context());
+        var words = new ArrayList<>(values.unshown(plot));
+        if (isUnread) words.add((title.isBlank() ? "" : title + ": ") + values.word("chartUnread"));
+        Located box = plot.at("notices");
+        float x = box.number("x", 0);
+        float y = box.number("y", 0);
+        float points = (float) plot.at("series").items().stream().mapToDouble(series -> series.number("size", 3)).max().orElse(0) * scaleY(plot) / 2;
+        notices.add(area(plot), points, plot.has("notices") ? area(plot, x, y, x + box.number("width", 0), y + box.number("height", 0)) : null, box.number("minSize", ChartNotices.SMALLEST),
+                !title.isBlank() ? title : report.has("title") ? values.message(report.at("title"), values.context()) : values.plan().title(), words);
     }
 
-    /** The words stand above a chart. Where one chart begins inside another, as weight does below length, they would hide its points, so the outer one speaks for both. */
-    private void sayWhatIsLacking() {
-        ReportFont font = ReportFont.plain(REFERENCE_SIZE);
-        lacking.forEach((area, words) -> {
-            boolean isInside = lacking.entrySet().stream().anyMatch(other -> other.getKey().top() > area.top() && other.getKey().bottom() < area.top()
-                    && other.getKey().left() <= area.left() && other.getKey().right() > area.left() && other.getValue().equals(words));
-            if (!isInside) place(FittedText.of(words, font, SMALLEST, font.size, area.right() - area.left(), UNLIMITED, true), font, Located.NONE, area.left(), area.top(), "bottom");
-        });
+    private float scaleY(Located plot) {
+        return height / art(plot)[1];
     }
 
     /** Where the axes of a chart are on the paper. */
     private FootLines.Area area(Located plot) {
+        return area(plot, plot.at("x").number("from", 0), plot.at("y").number("from", 0), plot.at("x").number("to", 0), plot.at("y").number("to", 0));
+    }
+
+    /** A part of the paper between two corners that are measured as the axes are: from the upper left corner of the art. */
+    private FootLines.Area area(Located plot, float x, float y, float toX, float toY) {
         float[] art = art(plot);
-        float x = plot.at("x").number("from", 0) * width / art[0];
-        float toX = plot.at("x").number("to", 0) * width / art[0];
-        float y = height - plot.at("y").number("from", 0) * height / art[1];
-        float toY = height - plot.at("y").number("to", 0) * height / art[1];
-        return new FootLines.Area(Math.min(x, toX), Math.min(y, toY), Math.max(x, toX), Math.max(y, toY));
+        float across = width / art[0];
+        float down = scaleY(plot);
+        return new FootLines.Area(Math.min(x, toX) * across, height - Math.max(y, toY) * down, Math.max(x, toX) * across, height - Math.min(y, toY) * down);
     }
 
     /**
@@ -456,7 +460,7 @@ final class MarkSheet {
         float[] art = art(source);
         var plot = new ChartPlot(values, source, scope);
         plot.draw(canvas, width / art[0], height / art[1], height);
-        lack(source, plot.isUnread() && (values.unshown(source) == null || values.isUntold(source)));
+        lack(source, plot.isUnread() && (values.unshown(source).isEmpty() || values.isUntold(source)));
         // Nobody can see on a chart that a point is missing, so the upper left corner has a sign for the list on the last page.
         if (!plot.notDrawn().isEmpty()) {
             var area = area(source);

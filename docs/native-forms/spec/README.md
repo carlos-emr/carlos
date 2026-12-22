@@ -165,6 +165,14 @@ The button Print and the built-in command `print` print the pages as the browser
 
 **Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
 
+**A chart that lacks points says so.** When records are withheld from the reader, a reading has another unit or a list could not be read, the paper prints one sentence for each reason, never over the drawing, its numbers or another text. Without more words from you a sentence stands directly above the chart, in at most 28 points. Where a chart fills its art up to the numbers of the axis, name a free place in the plot:
+
+```json
+"notices": {"x": 72, "y": 4, "width": 468, "height": 26, "minSize": 6}
+```
+
+`x` and `y` are the upper left corner in points and are measured as `from` and `to` of the axes: from the left and the upper edge of the art, or of the paper without one. They do not follow `origin` and `unit` of the report. The box must lie on the paper and not on the chart; `minSize` is 6 if it is missing. The sentences stand one below the other and go around whatever else is printed there, and a sentence of several charts with the same box is printed once. What has no room goes to the added page, and "See (a)" stands in its place or, if even that has none, at the nearest free place. Print the sheet once with every conditional line and every sentence.
+
 What the page asks before it prints answers that are not saved, and the marks on such a paper, are in [Paper](runtime.md#paper) of the runtime.
 
 ## Commands

@@ -54,6 +54,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -1205,7 +1206,10 @@ class PdfReportRendererUnitTest {
                     {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}},
                      plots: {p: {x: {min: 0, max: 10, from: 100, to: 300}, y: {min: 0, max: 50, from: 400, to: 200}, series: [{points: {from: {result: 'list'}, x: 1, y: 2}}]}}}""", Map.of(), folder);
             byte[] pdf = failed(form, Map.of());
-            assertThat(PrintedPdf.run(pdf, WORDS)).extracting(Run::x, Run::y).containsExactly(100f, 600f);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2);
+            assertThat(PrintedPdf.pages(pdf).getFirst().replace('\n', ' ')).contains("This chart is not complete: some values could not be read.");
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().startsWith("This chart")).singleElement()
+                    .satisfies(run -> assertThat(run.y()).as("above the chart, not over its points").isBetween(601f, 628f));
             assertThat(PrintedPdf.pages(pdf)).last().asString().contains(REASON);
         }
 
@@ -1254,10 +1258,111 @@ class PdfReportRendererUnitTest {
             var unread = new ReportContext.Unread(form.unavailable, form.plan);
             var expressions = List.copyOf(form.plan.reports().expressions().values());
 
-            assertThat(unread.unshown(expressions)).isEqualTo("FAKE Some measurements are not shown. WT: This reading is in lbs. This box is in kg.")
+            assertThat(unread.unshown(expressions)).containsExactly("FAKE Some measurements are not shown.", "WT: This reading is in lbs. This box is in kg.")
                     .isEqualTo(unread.unshown(expressions.reversed()));
             assertThat(PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ')).containsOnlyOnce("FAKE Some measurements are not shown.")
                     .containsOnlyOnce("WT: This reading is in lbs. This box is in kg.");
+        }
+
+        private static final String FIRST = "FAKE Some measurements are not shown.";
+        private static final String SECOND = "WT: This reading is in lbs. This box is in kg.";
+        private static final String CHART = "x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 700, to: 200}, series: [{points: {from: {result: 'list'}, x: 1, y: 2}}, {points: {from: {result: 'readings'}, x: 1, y: 2}}]";
+
+        /**
+         * A sheet whose charts lack points for two reasons.
+         * @param free places that the art leaves white; without one all of it is white
+         */
+        private ReportFixture lacking(String marks, String plots, int[]... free) throws IOException {
+            String names = plots.contains("q: {") ? "{kind: 'plot', plot: 'p'}, {kind: 'plot', plot: 'q'}" : "{kind: 'plot', plot: 'p'}";
+            var art = new BufferedImage(600, 800, BufferedImage.TYPE_INT_RGB);
+            var graphics = art.createGraphics();
+            graphics.setColor(free.length == 0 ? Color.WHITE : Color.GRAY);
+            graphics.fillRect(0, 0, 600, 800);
+            graphics.setColor(Color.WHITE);
+            for (int[] place : free) graphics.fillRect(place[0], place[1], place[2], place[3]);
+            graphics.dispose();
+            var bytes = new ByteArrayOutputStream();
+            ImageIO.write(art, "png", bytes);
+            var form = new ReportFixture(QUESTIONS, "{reports: {r: {title: 'FAKE report', origin: 'top', sheets: [{id: 'a', size: [600, 800], background: {asset: 'assets/a.png'}, marks: [" + marks + names + "]}]}}, plots: {"
+                    + plots + "}}", Map.of("assets/a.png", bytes.toByteArray()), folder);
+            form.results.put("list", List.of());
+            form.results.put("readings", List.of());
+            form.unavailable.put(ReportRequest.unshown("list"), FIRST);
+            form.unavailable.put(ReportRequest.unshown("readings"), SECOND);
+            return form;
+        }
+
+        private static List<Run> onSheet(byte[] pdf) {
+            return PrintedPdf.form(pdf).stream().filter(run -> run.page() == 1).toList();
+        }
+
+        /** Two charts name one box. A conditional line of the package is in it. */
+        @Test
+        void shouldStackSentencesOnce_inTheBoxOfTwoCharts() throws Exception {
+            String box = ", notices: {x: 72, y: 4, width: 460, height: 50}}";
+            byte[] pdf = print(lacking("{kind: 'caption', text: 'FAKE line of the form', x: 72, y: 24, size: 8}, ", "p: {title: 'FAKE length', " + CHART + box + ", q: {title: 'FAKE weight', " + CHART.replace("to: 200", "to: 400") + box), Map.of());
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1);
+            assertThat(onSheet(pdf)).extracting(Run::text).containsExactlyInAnyOrder("FAKE line of the form", FIRST, SECOND);
+            List<Run> down = onSheet(pdf).stream().sorted(Comparator.comparing(Run::y).reversed()).toList();
+            assertThat(down).allSatisfy(run -> assertThat(run.y()).isBetween(746f, 796f));
+            for (int i = 1; i < down.size(); i++) assertThat(down.get(i - 1).y() - down.get(i).y()).as("no line touches the next").isGreaterThanOrEqualTo(8f);
+        }
+
+        /** The place directly above a chart often has the numbers of its axis. */
+        @Test
+        void shouldLeadToTheAddedPage_whenTheArtLeavesNoPlaceAboveTheChart() throws Exception {
+            byte[] pdf = print(lacking("", "p: {title: 'FAKE length', " + CHART + "}", new int[] {100, 200, 400, 500}, new int[] {20, 150, 70, 30}), Map.of());
+            assertThat(onSheet(pdf)).extracting(Run::text).containsExactlyInAnyOrder("See (a)", "See (b)");
+            assertThat(onSheet(pdf)).allSatisfy(run -> {
+                assertThat(run.x()).as("in the free place beside the chart").isBetween(20f, 90f - run.width());
+                assertThat(run.y()).as("in the free place beside the chart").isBetween(620f, 650f);
+            });
+            assertThat(Math.abs(onSheet(pdf).getFirst().y() - onSheet(pdf).getLast().y())).isGreaterThanOrEqualTo(7f);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("(a)", FIRST, "(b)", SECOND, "FAKE length");
+        }
+
+        /** A sheet that is printed all over still says that its curve is not complete, beside the chart and with one sign beside the other. */
+        @Test
+        void shouldSayWhereItIs_whenNothingOnTheSheetIsFree() throws Exception {
+            byte[] pdf = print(lacking("", "p: {title: 'FAKE length', " + CHART + "}", new int[] {100, 200, 400, 500}), Map.of());
+            List<Run> signs = onSheet(pdf);
+            assertThat(signs).extracting(Run::text).containsExactlyInAnyOrder("See (a)", "See (b)");
+            assertThat(signs).allSatisfy(run -> assertThat(run.x() + run.width() < 100 || run.y() > 600).isTrue());
+            assertThat(Math.hypot(signs.getFirst().x() - signs.getLast().x(), signs.getFirst().y() - signs.getLast().y())).isGreaterThanOrEqualTo(7);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains(FIRST, SECOND);
+        }
+
+        /** Without a place beside the chart the paper is still printed, and its signs can be read one by one. */
+        @Test
+        void shouldPrintTheSigns_whenAChartCoversTheSheet() throws Exception {
+            String whole = CHART.replace("from: 100, to: 500", "from: 0, to: 600").replace("from: 700, to: 200", "from: 800, to: 0");
+            byte[] pdf = print(lacking("", "p: {title: 'FAKE length', " + whole + "}"), Map.of());
+            List<Run> signs = onSheet(pdf);
+            assertThat(signs).extracting(Run::text).containsExactlyInAnyOrder("See (a)", "See (b)");
+            assertThat(signs).allSatisfy(run -> {
+                assertThat(run.x()).isBetween(0f, 60f);
+                assertThat(run.y()).as("near the upper left corner").isBetween(740f, 795f);
+            });
+            assertThat(Math.hypot(signs.getFirst().x() - signs.getLast().x(), signs.getFirst().y() - signs.getLast().y())).isGreaterThanOrEqualTo(7);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains(FIRST, SECOND);
+        }
+
+        @Test
+        void shouldKeepWhatFits_andLeadToTheRest() throws Exception {
+            var form = lacking("", "p: {title: 'FAKE length', " + CHART + ", notices: {x: 72, y: 4, width: 460, height: 22}}");
+            form.unavailable.put(ReportRequest.unshown("readings"), (SECOND + " ").repeat(14) + "FAKE end.");
+            byte[] pdf = print(form, Map.of());
+            assertThat(onSheet(pdf)).extracting(Run::text).containsExactlyInAnyOrder(FIRST, "See (a) on the added page");
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("(a)", "FAKE end.");
+        }
+
+        @Test
+        void shouldPrintNothingMore_whenTheChartLacksNothing() throws Exception {
+            var form = lacking("", "p: {title: 'FAKE length', " + CHART + ", notices: {x: 72, y: 4, width: 460, height: 22}}");
+            form.unavailable.clear();
+            byte[] pdf = print(form, Map.of());
+            assertThat(onSheet(pdf)).isEmpty();
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1);
         }
 
         /** Hidden records and a reading in another unit are two reasons, and neither of them takes the place of the other or of a failed read. */

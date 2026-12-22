@@ -211,6 +211,21 @@ final class ReportCompiler {
     private static void inside(Cursor plot, Dimension paper) throws SpecException {
         inside(plot.at("x"), paper.width);
         inside(plot.at("y"), paper.height);
+        var notices = plot.at("notices");
+        if (!notices.exists()) return;
+        boolean isBeside = isBeside(notices, "x", "width", plot.at("x"), paper.width);
+        boolean isAboveOrBelow = isBeside(notices, "y", "height", plot.at("y"), paper.height);
+        if (!isBeside && !isAboveOrBelow) throw notices.error(Code.LIMIT, "lies on the chart, whose points it would hide");
+    }
+
+    /** Whether the box for sentences ends before an axis begins, or begins behind it. */
+    private static boolean isBeside(Cursor notices, String corner, String size, Cursor axis, int length) throws SpecException {
+        double from = notices.at(corner).node().asDouble();
+        double to = from + notices.at(size).node().asDouble();
+        if (to > length) throw notices.at(size).error(Code.LIMIT, "ends beside the paper, which goes from 0 to " + length + " here");
+        double first = axis.at("from").node().asDouble();
+        double last = axis.at("to").node().asDouble();
+        return to <= Math.min(first, last) || from >= Math.max(first, last);
     }
 
     private static void inside(Cursor axis, int length) throws SpecException {
