@@ -24,19 +24,15 @@ CARLOS EMR continues to evolve through community-driven development, providing a
 **Running CARLOS on a server** — install the Debian packages. Every
 [release](https://github.com/carlos-emr/carlos/releases) ships the
 `carlos-emr` (amd64) and `carlos-emr-drugref` `.deb` files (with checksums
-and provenance attestations), plus the pinned `carlos-ctl` package and, from
-2026.08.0-beta11, the `libmodsecurity3t64` and `libmodsecurity-dev` security
-backports. Together they set up the whole system on one Ubuntu 26.04
+and provenance attestations), plus the pinned `carlos-ctl` package, that set up the whole system on one Ubuntu 26.04
 x86-64 machine: the application, MariaDB, an nginx +
 ModSecurity web application firewall, HTTPS, scheduled encrypted backups,
 eForm PDF rendering, and the `carlos-ctl` administration tool — with every
 long-running component under an unprivileged account.
 
-Download **every** `.deb` file on the release page, and its checksum, into one
-empty directory. apt refuses a set without the two `libmodsecurity` files
-(`Depends: libmodsecurity3t64 (>= 3.0.17)`).
-If a newer fixed ModSecurity pair is already installed, move both backport
-`.deb` files and their checksums out of that directory before installing.
+Download the release's `.deb` files and checksums into one empty directory.
+The two `libmodsecurity` files are optional, except for 2026.08.0-beta11
+([details](docs/install-deb.md#install)).
 
 ```bash
 (

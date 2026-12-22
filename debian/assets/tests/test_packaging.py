@@ -495,47 +495,20 @@ Depends: libharfbuzz0b
         self.assertEqual(self.carlos_emr_depends(control), ["libfreetype6"])
 
 
-class TestOperatorDocsNameEveryReleasePackage(unittest.TestCase):
-    """The download steps list every .deb a release needs, by name.
+class TestNoModsecurityVersionFloor(unittest.TestCase):
+    """carlos-emr installs on the ModSecurity engine Ubuntu 26.04 ships.
 
-    2026.08.0-beta11 added the two ModSecurity backport packages. The download
-    commands still listed the three files beta10 needed, with the new ones in a
-    paragraph below, and apt refuses that set: Ubuntu 26.04 has no
-    libmodsecurity3t64 (>= 3.0.17) to fetch. The set comes from debian/control,
-    the pinned carlos-ctl release and debian/modsecurity.pin, so a package added
-    to a release fails here until the operator is told to download it.
+    2026.08.0-beta11 required libmodsecurity3t64 (>= 3.0.17) while Ubuntu had
+    3.0.14, so apt refused an upgrade given only the three CARLOS packages.
+    A floor would also refuse a fix Ubuntu backports to 3.0.14.
     """
 
-    README = ROOT / "debian" / "carlos-emr.README.Debian"
-    GUIDE = ROOT / "docs" / "install-deb.md"
-
-    def release_packages(self):
+    def test_carlos_emr_sets_no_floor_on_the_engine(self):
         control = (ROOT / "debian" / "control").read_text(encoding="utf-8")
-        names = re.findall(r"^Package: (\S+)$", control, re.M) + ["carlos-ctl"]
-        if (ROOT / "debian" / "modsecurity.pin").exists():
-            build = (ROOT / "debian" / "build-modsecurity.sh").read_text(encoding="utf-8")
-            names += re.search(r"^for name in (.+); do$", build, re.M).group(1).split()
-        return names
-
-    def test_the_package_set_is_the_one_a_release_publishes(self):
-        self.assertEqual(sorted(self.release_packages()),
-                         ["carlos-ctl", "carlos-emr", "carlos-emr-drugref",
-                          "libmodsecurity-dev", "libmodsecurity3t64"])
-
-    def test_the_readme_download_command_fetches_every_package_and_checksum(self):
-        text = self.README.read_text(encoding="utf-8")
-        command = re.search(r"^  wget (?:.*\\\n)*.*$", text, re.M).group(0)
-        for name in self.release_packages():
-            with self.subTest(package=name):
-                assets = re.findall(rf"\$R/{re.escape(name)}_\S+", command)
-                self.assertEqual(len(assets), 2, assets)
-                self.assertEqual(assets[1], assets[0] + ".sha256")
-
-    def test_the_install_guide_lists_every_package(self):
-        text = self.GUIDE.read_text(encoding="utf-8")
-        install = text.split("\n## Install\n", 1)[1].split("\n## ", 1)[0]
-        listed = re.findall(r"^- `([a-z0-9-]+)_<[a-z-]+>_(?:amd64|all)\.deb`$", install, re.M)
-        self.assertEqual(sorted(listed), sorted(self.release_packages()))
+        relations = "\n".join(line for line in control.splitlines()
+                              if not line.startswith("#"))
+        self.assertIn("libnginx-mod-http-modsecurity,", relations)
+        self.assertEqual(re.findall(r"libmodsecurity\S*\s*\([^)]*\)", relations), [])
 
 
 if __name__ == "__main__":

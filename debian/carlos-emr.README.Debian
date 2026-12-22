@@ -65,25 +65,19 @@ easier than copying files across): on the release page, right-click each
 asset and copy its link address, or build the URLs from the tag. <tag> is the
 release tag as GitHub shows it (2026.08.0-alpha14); <version> is that tag as
 it appears in the asset names, with every '-' written as '.' (2026.08.0.alpha14);
-<ctl-version> is the carlos-ctl release the CARLOS release re-attaches (for example 1.1.1);
-<modsecurity-version> is in the names of the two libmodsecurity assets (3.0.17-1.carlos26.04.1
-in 2026.08.0-beta11):
+<ctl-version> is the carlos-ctl release the CARLOS release re-attaches (for example 1.1.1):
 
   R=https://github.com/carlos-emr/carlos/releases/download/<tag>
   wget $R/carlos-emr_<version>_amd64.deb $R/carlos-emr_<version>_amd64.deb.sha256 \
        $R/carlos-emr-drugref_<version>_all.deb $R/carlos-emr-drugref_<version>_all.deb.sha256 \
-       $R/carlos-ctl_<ctl-version>_all.deb $R/carlos-ctl_<ctl-version>_all.deb.sha256 \
-       $R/libmodsecurity3t64_<modsecurity-version>_amd64.deb \
-       $R/libmodsecurity3t64_<modsecurity-version>_amd64.deb.sha256 \
-       $R/libmodsecurity-dev_<modsecurity-version>_amd64.deb \
-       $R/libmodsecurity-dev_<modsecurity-version>_amd64.deb.sha256
+       $R/carlos-ctl_<ctl-version>_all.deb $R/carlos-ctl_<ctl-version>_all.deb.sha256
 
-The two libmodsecurity packages are required from 2026.08.0-beta11 (earlier
-releases do not carry them). They upgrade Ubuntu 26.04's 3.0.14 engine to
-3.0.17, which fixes CVE-2026-52747 and CVE-2026-104269. Ubuntu does not have
-that version, so apt cannot fetch it and refuses carlos-emr without the files.
-If a newer fixed Ubuntu pair is already installed, move both backport .debs
-and their checksums out of the directory before running the command.
+A release may also carry libmodsecurity3t64 and libmodsecurity-dev. They are
+optional: a newer build (3.0.17) of the firewall engine than Ubuntu 26.04's
+3.0.14, with fixes for CVE-2026-52747 and CVE-2026-104269. The firewall is
+defence in depth, and CARLOS runs on either version. Take both files or
+neither, because the nginx connector needs the matching pair. Only
+2026.08.0-beta11 refuses to install without them.
 
 Verify and install the release's packages in one transaction.
 
@@ -999,11 +993,6 @@ hand, include Tomcat:
     sudo carlos-ctl restart
 The restart matters: the running JVM keeps the old jars until it restarts.
 
-Upgrading from 2026.08.0-beta10 or earlier: the release's libmodsecurity3t64
-and libmodsecurity-dev files must be in the same command (section 0). Without
-them apt refuses the upgrade, changes nothing and leaves the old version running:
-    carlos-emr : Depends: libmodsecurity3t64 (>= 3.0.17) but 3.0.14-1build2 is to be installed
-
 Upgrading from 2026.08.0-alpha13 or earlier: the eForm renderer, then its own
 package, is now part of carlos-emr, and no transitional package is shipped,
 so apt must remove the old renderer package. Run the upgrade WITHOUT
@@ -1187,22 +1176,6 @@ and in backup.env, to your own obligations.
                                        it does not log to the application log)
   sudo journalctl -u mariadb -n 100    the database
   sudo tail -f /var/log/carlos-emr/modsec/modsec_audit.log
-
-apt refuses: "Depends: libmodsecurity3t64 (>= 3.0.17)"
-  The libmodsecurity3t64 or libmodsecurity-dev file from the release page is
-  missing from the apt command. Nothing was changed. Add both files and run the
-  command again; see section 0. Ubuntu 26.04 has only 3.0.14, so `apt update`
-  and `apt --fix-broken install` cannot supply them.
-
-apt ends with "Errors were encountered while processing: carlos-emr-drugref"
-  DrugRef could not finish its database setup. The carlos-emr-drugref: and
-  carlos-ctl: lines above that message say why; /var/log/apt/term.log keeps
-  them. Correct the cause, then run
-
-    sudo dpkg --configure -a
-
-  (dpkg-reconfigure refuses a package in this state.) An upgrade to a newer
-  release also retries the setup.
 
 MariaDB reports "Table 'mysql.db' doesn't exist"
   See "Missing MariaDB system tables" in section 6 for first-initialization

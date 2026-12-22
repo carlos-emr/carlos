@@ -1,13 +1,11 @@
 # CARLOS 2026.08 release notes
 
-## Installing or upgrading to Beta 11
+## Installing after Beta 11
 
-Beta 11 has two more package files than Beta 10: `libmodsecurity3t64` and
-`libmodsecurity-dev`. They carry web application firewall security fixes that
-Ubuntu 26.04 does not have yet. Put all five `.deb` files from the release page
-in the same `apt install` command. With only the three files Beta 10 used, apt
-stops with `Depends: libmodsecurity3t64 (>= 3.0.17)` and changes nothing.
-[Upgrade command](install-deb.md#upgrades)
+CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files
+(`carlos-emr`, `carlos-emr-drugref`, `carlos-ctl`) install on Ubuntu 26.04 again.
+Beta 11 itself still needs the two `libmodsecurity` files from its release page.
+[Beta 11 upgrade command](install-deb.md#upgrades)
 
 ## Beta 11 for clinics moving from OSCAR 19
 
