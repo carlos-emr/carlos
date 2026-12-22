@@ -344,6 +344,17 @@
     white-space: nowrap;
 }
 
+/* In a page that the compiler wrote, a narrow cell breaks the words of an answer, but never between them and their circle. */
+#native-form :where(.nf-option) {
+    display: inline-flex;
+    gap: 0.3em;
+    align-items: baseline;
+}
+
+#native-form :where(.nf-rows .nf-option) {
+    margin-right: 0.75em;
+}
+
 #native-form :where(.nf-as-link, .nf-as-plain, .nf-page-links .nf-link) {
     padding: 0;
     border: 0;

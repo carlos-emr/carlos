@@ -57,6 +57,9 @@ function lackWords(tag = 'span', text = say('value.unavailable')) {
     return ['td', 'th', 'li', 'dt', 'dd'].includes(tag) ? el(tag === 'th' ? 'td' : tag, {}, words('span')) : words('span');
 }
 
+/** Whether there is a question in a node. */
+const hasField = ({kind, items}) => kind === 'field' || kind === 'mirror' || (items ?? []).some(hasField);
+
 /** Things that end when a part of the page is taken away. */
 export class Owner {
     #ends = [];
@@ -437,7 +440,7 @@ export class FormView {
             this.#growing.add(main);
             place.owner.add(() => this.#growing.delete(main));
         }
-        this.#shape(control.root, {when: node.when, styleWhen: node.styleWhen}, place, control.parts);
+        this.#shape(control.root, node, place, control.parts);
         this.#fresh.push(control);
         return control.parts;
     }
@@ -464,7 +467,7 @@ export class FormView {
         else if (!items && standard) words.textContent = standard;
         else if (standard && !button.textContent.trim()) button.setAttribute('aria-label', standard);
         if (words.data || label !== undefined) button.append(words);
-        this.#shape(button, {when: node.when}, place);
+        this.#shape(button, node, place);
         if (isText) return button;
         const offer = this.commands.offer(command, place);
         // A save can leave a record that is only read, and it gives other addresses.
@@ -660,10 +663,17 @@ export class FormView {
         });
     }
 
+    /**
+     * Whether a node is there. Around a question it has to be there as long as the question is, so also where a stored answer
+     * that nobody can read decides about it.
+     */
+    #isThere(node, place) { return this.model.holds(node.when, place) || hasField(node) && this.model.doubtOf(node.when, place) === 'unreadable'; }
+
     /** What a node does while its conditions hold: being there, and having other classes. */
-    #shape(element, {when, styleWhen}, place, parts = [element]) {
+    #shape(element, node, place, parts = [element]) {
+        const {when, styleWhen} = node;
         if (when !== undefined) this.#watchExpressions([when], () => {
-            const isHidden = !this.model.holds(when, place);
+            const isHidden = !this.#isThere(node, place);
             parts.forEach(part => this.hide(part, 'when', isHidden));
         }, place.owner);
         if (!styleWhen) return;
@@ -674,19 +684,20 @@ export class FormView {
         }, place.owner);
     }
 
-    /** Words that appear while nobody knows whether one of the conditions is true; null when they need nothing from the chart. */
-    #lackWords(conditions, place, make) {
+    /** Words that appear while nobody knows whether one of the conditions is true, unless it makes no difference; null when they need nothing from the chart. */
+    #lackWords(conditions, place, make, isSettled = () => false) {
         const known = conditions.filter(json => json !== undefined);
         // Most conditions only read answers.
         if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(key.indexOf(':') + 1))))) return null;
         const mark = make();
-        this.#watchExpressions(known, () => { mark.hidden = !known.some(json => this.model.lack(json, place)); }, place.owner);
+        this.#watchExpressions(known, () => { mark.hidden = isSettled() || !known.some(json => this.model.lack(json, place)); }, place.owner);
         return mark;
     }
 
     /** What stands at the place of a node whose condition cannot be known. */
-    #lackMark({kind, tag, when, styleWhen}, place) {
-        const mark = this.#lackWords([when], place, () => lackWords(tag));
+    #lackMark(node, place) {
+        const {kind, tag, when, styleWhen} = node;
+        const mark = this.#lackWords([when], place, () => lackWords(tag), () => this.#isThere(node, place));
         // An element has these words inside, where they do not disturb a table.
         const style = kind === 'field' || kind === 'mirror' ? this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', say('value.unmarked'))) : null;
         return [style, mark];
