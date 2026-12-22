@@ -336,6 +336,7 @@ class OriginalWritersMariaDbIntegrationTest {
             action.setW_duration("0");
             action.setW_servicedate("2026-11-01");
             action.setW_doi("2026-10-31");
+            action.setW_dob("1980-01-01");
             String result = action.execute();
             boolean saved = "newbill".equals(result);
             assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
