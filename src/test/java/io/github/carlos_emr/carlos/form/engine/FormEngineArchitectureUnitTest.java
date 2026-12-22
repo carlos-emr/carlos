@@ -140,7 +140,9 @@ class FormEngineArchitectureUnitTest {
         try (var samples = Files.list(SAMPLES)) {
             for (var sample : samples.toList()) {
                 add(result, json(sample.resolve("form.json")), "id", "title");
-                add(result, json(sample.resolve("storage.json")).path("record"), "table");
+                // Without this file the records are in the tables of CARLOS, which have no name of a form.
+                var storage = sample.resolve("storage.json");
+                if (Files.exists(storage)) add(result, json(storage).path("record"), "table");
                 var aliases = json(sample.resolve("registration.json")).path("aliases");
                 for (String kind : List.of("names", "classes")) aliases.path(kind).forEach(name -> result.add(name.textValue()));
             }

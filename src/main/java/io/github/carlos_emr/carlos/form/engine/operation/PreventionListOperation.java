@@ -47,7 +47,7 @@ import org.springframework.stereotype.Component;
 class PreventionListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "prevention.list@1").needs("_prevention", "r")
             .optional(ValueType.TEXTS, "types").option(ValueType.TEXT, "category", "status", "order", "withExtension").optional(ValueType.TEXT, "extensionValue")
-            .gives(ValueType.TEXT, "id", "type", "name", "category", "dateText", "status", "statusText", "provider").givesNumber(ValueType.TEXT, "providerNumber", "extension.*")
+            .gives(ValueType.TEXT, "id", "name", "category", "dateText", "status", "statusText", "provider").givesNumber(ValueType.TEXT, "type", "providerNumber", "extension.*")
             .gives(ValueType.DATE, "date", "nextDate").gives(ValueType.BOOLEAN, "never").rows();
     /** Provider number of somebody who is not in the clinic's directory; the name is then a detail of the prevention. */
     static final String OTHER_PROVIDER = "-1";

@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "language": "en",
+  "messages": {
+    "todayPage": "Today",
+    "walksPage": "Walks",
+    "visitDate": "Date of the visit",
+    "weight": "Weight",
+    "hasPain": "Pain when walking?",
+    "painWhere": "Where does it hurt?",
+    "remarks": "Remarks",
+    "walkDay": "Day",
+    "walkMinutes": "Minutes",
+    "totalMinutes": "Minutes in all",
+    "reviewedOn": "Reviewed on",
+    "oneWalk": "1 walk.",
+    "walkCount": "{count} walks.",
+    "printDiary": "Print the diary",
+    "diaryTitle": "Walking diary",
+    "weightNeeded": "Weight: enter it before you save.",
+    "walkInFuture": "Day: a walk cannot be in the future.",
+    "noWalks": "Walks: enter at least one before you complete the form."
+  }
+}

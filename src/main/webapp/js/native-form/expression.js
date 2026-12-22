@@ -355,21 +355,21 @@ function project(instant, zone) {
     return (epochDay(parts) * 86400 + parts.hour * 3600 + parts.minute * 60 + parts.second) * 1000;
 }
 
-/** Instant of a clinic-local time, or null when a clock change makes it impossible or ambiguous. */
+/** Instant of a clinic-local time. The first of the two when the clocks go back and the time occurs twice, null when they skip it. */
 function instant(date, time, zone) {
     const clock = minutes(time);
     if (clock === null) return null;
     const local = (epochDay(date) * 1440 + clock) * 60000;
     const offsets = new Set([local - 86400000, local, local + 86400000].map(ms => project(ms, zone) - ms));
     const matches = [...offsets].map(offset => local - offset).filter(ms => project(ms, zone) === local);
-    return matches.length === 1 ? matches[0] : null;
+    return matches.length ? Math.min(...matches) : null;
 }
 
 function elapsed(from, fromTime, to, toTime, zone) {
     const [start, end] = [instant(from, fromTime, zone), instant(to, toTime, zone)];
     if (start === null || end === null) return null;
-    const passed = (end - start) / 60000;
-    return Number.isInteger(passed) ? whole(passed) : null;
+    // Before the time zones, about 1890, the clocks of a place differ from today's by a fraction of a minute.
+    return whole(Math.trunc((end - start) / 60000));
 }
 
 // ---- values

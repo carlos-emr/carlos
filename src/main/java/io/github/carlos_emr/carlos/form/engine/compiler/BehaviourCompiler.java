@@ -169,7 +169,7 @@ final class BehaviourCompiler {
                 }
             }
             if (Set.of("cut", "ellipsis").contains(entry.text("overflow", "refuse")) && value.readsNumber()) {
-                throw overflow.error(Code.COVERAGE, "must be " + (question.isEditable() ? "\"blank\" or \"refuse\"" : "\"blank\"") + " here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
+                throw overflow.error(Code.COVERAGE, "must be " + (question.isEditable() ? "\"blank\" or \"refuse\"" : "\"blank\"") + " here, because a part of a number of somebody or of a code is another number or another code");
             }
             result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
@@ -344,10 +344,25 @@ final class BehaviourCompiler {
                     && !prefill.at("when").exists() && entry.texts("members").contains(prefill.text("item", null))).count() > 1) {
                 throw entry.at("members").error(Code.REFERENCE, "has two answers in every new record, and they exclude each other");
             }
+            if (!isMirror) requireOwnNames(entry.at("members"));
             result.add(new Choice(check.questions(entry.at("members")), isMirror, entry.flag("required", false),
                     check.message(entry.at("label"), scope)));
         });
         return List.copyOf(result);
+    }
+
+    /** The history, a message and the added page of a report say "name: yes". With one name for two options nobody can tell which one was chosen. */
+    private void requireOwnNames(Cursor options) throws SpecException {
+        for (var language : check.languages()) {
+            var said = new HashMap<String, String>();
+            for (var option : options.entries()) {
+                String name = check.name(check.question(option), language);
+                String other = said.putIfAbsent(name.toLowerCase(Locale.ROOT), option.text());
+                if (other != null) {
+                    throw option.error(Code.REFERENCE, "has the same name as \"" + other + "\", \"" + name + "\" in " + language + ", and only one of them can be chosen. Let each name say its option");
+                }
+            }
+        }
     }
 
     private List<Dependency> dependencies() throws SpecException {
@@ -645,12 +660,23 @@ final class BehaviourCompiler {
         });
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
+    /**
+     * What the page needs: no effects, of the prefill only the constants with which every new record begins, and of an operation when and on
+     * which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers.
+     */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
             switch (entry.key()) {
-                case "prefill", "effects" -> { }
+                case "effects" -> { }
+                case "prefill" -> {
+                    // Such an answer, for example "not discussed", is nobody's. A button that replaces it has nothing to ask.
+                    var constants = entry.entries().stream().filter(each -> each.at("value").node().isValueNode() && !each.at("value").node().isNull()
+                            && !each.at("when").exists() && "always".equals(each.text("record", "always"))).toList();
+                    if (constants.isEmpty()) continue;
+                    var prefill = result.putArray(entry.key());
+                    for (var each : constants) prefill.addObject().put("item", each.text("item", null)).set("value", each.at("value").node());
+                }
                 case "live" -> {
                     var live = result.putArray(entry.key());
                     entry.entries().forEach(item -> live.addObject().set("item", item.at("item").node()));
