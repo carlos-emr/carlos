@@ -49,6 +49,12 @@ public final class Values {
         };
     }
 
+    /** Language whose month names {@code format} writes for a language tag: English for a language without names. */
+    public static String monthLanguage(String tag) {
+        var language = Locale.forLanguageTag(tag).getLanguage();
+        return CivilDates.LANGUAGES.contains(language) ? language : CivilDates.LANGUAGES.getFirst();
+    }
+
     /** @param pattern built from {@code yyyy yy MM M MMM MMMM dd d} and separators */
     public static String format(LocalDate date, String pattern, Locale locale) {
         return date == null ? null : CivilDates.format(date, pattern, locale);

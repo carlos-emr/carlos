@@ -81,11 +81,11 @@ final class NodeCompiler {
         return shown;
     }
 
-    void nodes(Cursor list, Place place) throws SpecException {
-        for (var node : list.entries()) {
+    void nodes(Cursor list, Place place) {
+        check.each(list, node -> {
             if (++nodes > MAX_NODES) throw node.error(Code.LIMIT, "A form can have " + MAX_NODES + " layout nodes");
             if (!node.node().isTextual()) node(node, place);
-        }
+        });
     }
 
     private void node(Cursor node, Place place) throws SpecException {

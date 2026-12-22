@@ -458,7 +458,7 @@ class MappedStoreIntegrationTest {
             var later = saveOpenedOn(null, NOW.plusDays(3), plan, edited, Map.of("w_int", Answer.of("13")));
             var typed = saveOpenedOn(null, NOW.plusDays(4), plan, later, Map.of("w_changed", Answer.of(isDay ? "2025-01-02" : "2025-01-02 03:04")));
             var next = saveOpenedOn(null, NOW.plusDays(5), plan, typed, Map.of("w_int", Answer.of("14")));
-            assertThat(List.of(later, typed, next)).extracting(this::editedOf)
+            assertThat(List.of(later, typed, next)).extracting(this::savedAt)
                     .containsExactly("2026-03-07 10:20:30", isDay ? "2025-01-02 00:00:00" : "2025-01-02 03:04:00", "2026-03-09 10:20:30");
         }
     }

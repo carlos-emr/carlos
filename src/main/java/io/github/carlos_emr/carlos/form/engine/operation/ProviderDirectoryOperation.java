@@ -42,8 +42,8 @@ class ProviderDirectoryOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.provider@1").needsOpenForm("r")
             .optional(ValueType.TEXT, "number", "query").option(ValueType.TEXT, "type").option(ValueType.BOOLEAN, "active").option(ValueType.TEXTS, "withNumber").option(ValueType.DECIMAL, "limit")
             .agreeing(values -> numbers(new Input(values)))
-            .gives(ValueType.TEXT, "number", "lastName", "firstName", "formattedName", "title", "type", "specialty", "phone", "fax")
-            .gives(ValueType.TEXT, NUMBERS.keySet().toArray(String[]::new))
+            .gives(ValueType.TEXT, "lastName", "firstName", "formattedName", "title", "type", "specialty").givesNumber(ValueType.TEXT, "number", "phone", "fax")
+            .givesNumber(ValueType.TEXT, NUMBERS.keySet().toArray(String[]::new))
             .gives(ValueType.BOOLEAN, "active", "more").rows();
     private static final Comparator<String> ANY_CASE = Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER);
 

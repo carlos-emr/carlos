@@ -39,7 +39,7 @@ import org.springframework.stereotype.Component;
 class FormRecordedOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "form.recorded@1").needs("_form", "r")
             .fixed(ValueType.TEXT, "source").option(ValueType.TEXTS, "columns").option(ValueType.TEXT, "order")
-            .gives(ValueType.TEXT, "id", "value.*").gives(ValueType.DATE, "date").single();
+            .gives(ValueType.TEXT, "id").givesNumber(ValueType.TEXT, "value.*").gives(ValueType.DATE, "date").single();
 
     private final FormHistory history;
     private final FormCatalog catalog;

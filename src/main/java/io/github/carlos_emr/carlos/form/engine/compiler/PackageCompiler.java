@@ -22,8 +22,24 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.file.Path;
+import java.util.function.Consumer;
 
 /** Turns one immutable package directory into a plan. Reads every byte once and keeps no open file. */
 public interface PackageCompiler {
+    /**
+     * @throws SpecException for a package that cannot be used, with every problem that could be found in one run, see {@link SpecException#all()}
+     */
     FormPlan compile(Path directory) throws SpecException;
+
+    /** @param hints takes what the author of a usable package probably did not intend, such as a sentence without its translation */
+    default FormPlan compile(Path directory, Consumer<Hint> hints) throws SpecException {
+        return compile(directory);
+    }
+
+    /**
+     * Something that does not prevent the use of a package.
+     *
+     * @param pointer JSON pointer in the file, empty for the whole file
+     */
+    record Hint(String file, String pointer, String message) { }
 }
