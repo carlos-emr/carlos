@@ -187,8 +187,6 @@ final class PackageFiles {
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
             reader.setInput(input, true, true);
             if ((long) reader.getWidth(0) * reader.getHeight(0) > Asset.MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 34 million pixels");
-            // A JPEG in the four colours of a printing press has a readable header and no decoder.
-            if (!reader.getImageTypes(0).hasNext()) throw refused(path, "has colours that cannot be shown, use RGB or grey");
         } catch (IOException | RuntimeException _) {
             throw refused(path, "cannot be read as a picture");
         } finally {

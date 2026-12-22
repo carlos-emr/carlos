@@ -258,7 +258,7 @@ class HostilePackageUnitTest {
         java.nio.ByteBuffer.wrap(picture).putInt(29, (int) checksum.getValue());
         shapes().file("assets/grid.png", picture).write(directory);
         if (refused) assertThat(refusal().toString()).isEqualTo("LIMIT assets/grid.png: has more than 34 million pixels");
-        else assertThat(refusal()).isNull();
+        else assertThatCode(this::compile).doesNotThrowAnyException();
     }
 
     /** Eight by eight white points in CMYK, written by another program than the one that reads them here. */
