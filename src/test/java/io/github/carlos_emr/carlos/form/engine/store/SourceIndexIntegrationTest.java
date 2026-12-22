@@ -67,14 +67,15 @@ class SourceIndexIntegrationTest {
         database.close();
     }
 
-    /** Names of the indexes that start with the patient column, by source. */
+    /** Names of the indexes that start with the patient column, by source. The GROUP BY lets the server read information_schema once and not once for each source. */
     private Map<String, List<String>> indexes(String sources) {
         return database.rows("""
                 SELECT s.relation, GROUP_CONCAT(i.INDEX_NAME ORDER BY i.INDEX_NAME) AS names
                   FROM (SELECT DISTINCT JSON_VALUE(relations, '$.record.table') AS relation, JSON_VALUE(relations, '$.record.patient') AS patient FROM native_form_source WHERE """ + " " + sources + """
                 ) s
                   JOIN information_schema.TABLES t ON t.TABLE_SCHEMA = DATABASE() AND BINARY t.TABLE_NAME = BINARY s.relation AND t.TABLE_TYPE = 'BASE TABLE'
-                  LEFT JOIN information_schema.STATISTICS i ON i.TABLE_SCHEMA = DATABASE() AND BINARY i.TABLE_NAME = BINARY s.relation AND BINARY i.COLUMN_NAME = BINARY s.patient AND i.SEQ_IN_INDEX = 1
+                  LEFT JOIN (SELECT TABLE_NAME, COLUMN_NAME, INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND SEQ_IN_INDEX = 1 GROUP BY TABLE_NAME, COLUMN_NAME, INDEX_NAME) i
+                         ON BINARY i.TABLE_NAME = BINARY s.relation AND BINARY i.COLUMN_NAME = BINARY s.patient
                  GROUP BY s.relation""").stream().collect(Collectors.toMap(row -> row.get("relation"), row -> row.get("names") == null ? List.of() : List.of(row.get("names").split(","))));
     }
 
