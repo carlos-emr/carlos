@@ -268,6 +268,18 @@ test('a typed entry is right only with the exact stored value or a refusal that 
     assert.deepEqual(kinds({stored: {started: '2026-02-14'}}, {id: null, message: 'message: not a date'}), ['refused']);
     assert.deepEqual(kinds({whole: true}, {id: 7, shown: {hours: '2.5'}, row: {hours: '2.'}}), ['cut']);
     assert.deepEqual(kinds({whole: true}, {id: 7, shown: {hours: '2.'}, row: {hours: '2.'}}), [], 'the person saw what the box took');
+    const again = {id: 7, shown: {hours: '10.5'}, row: {hours: '10.5'}, reopened: {hours: '10.5'}, printed: {hours: '10.5'}};
+    assert.deepEqual(kinds({whole: true}, again), []);
+    assert.deepEqual(kinds({whole: true}, {...again, reopened: {hours: '10.'}}), ['cut-on-reopening']);
+    assert.deepEqual(kinds({whole: true}, {...again, printed: {hours: null}}), ['cut-in-print']);
+});
+
+test('a printed text counts only as whole words', () => {
+    const {printedPart} = require('./native-forms/acceptance/typed'), words = (...texts) => [texts.map(text => ({text}))];
+    assert.equal(printedPart('10.5', words('TSH', '10.5')), '10.5');
+    assert.equal(printedPart('10.5', words('TSH', '10.')), '10.');
+    assert.equal(printedPart('10.5', words('TSH', '110.5')), null);
+    assert.equal(printedPart('two words', words('two', 'words')), 'two words');
 });
 
 test('the worklist has 61 forms in six waves and every one is described', () => {

@@ -78,15 +78,38 @@ class View {
         await box.press('Tab');
     }
 
-    /** Presses Save as a person would. No id means that the program did not store anything; the dialogs then say why. */
-    async save() {
+    /** Presses the first button with this wording and leaves the answer, a new window or a document, time to arrive. */
+    async use(wording) {
+        const [button] = await this.agent('buttons', wording);
+        if (!button) throw new Error(`the page has no button ${wording}`);
+        const before = this.popups.length;
+        await this.agent('press', button.index).catch(() => {});
+        for (let waited = 0; this.popups.length === before && waited < 3000; waited += 100) await new Promise(done => setTimeout(done, 100));
+        await Promise.all(this.popups.slice(before).map(popup => settle(popup)));
+    }
+
+    /**
+     * Presses Save, or the button with the given wording, as a person would. No id means that the program did not store anything; the dialogs
+     * then say why, and `elsewhere` names the addresses to which the page went instead.
+     */
+    async save(wording = this.program.saveWording) {
         const {db, table} = await this.program.storage(this.workflow);
         const before = db.ids(table, this.patient).at(-1) || 0, from = this.dialogs.length;
-        const [button] = await this.agent('buttons', this.program.saveWording);
+        const [button] = await this.agent('buttons', wording);
         if (!button) {
-            const [waiting] = await this.agent('buttons', this.program.saveWording, true);
+            const [waiting] = await this.agent('buttons', wording, true);
             return {id: null, unchanged: Boolean(waiting), reason: waiting ? 'Save is disabled as long as nothing is changed' : 'the page has no visible Save button', dialogs: [], messages: await this.messages()};
         }
+        const posts = [], note = r => { if (r.isNavigationRequest() && r.method() === 'POST') posts.push(r); };
+        this.page.context().on('request', note);
+        try {
+            const {request, ...result} = await this.press(button, before, from), elsewhere = posts.filter(r => r !== request).map(r => new URL(r.url()).pathname);
+            return {...result, ...elsewhere.length && {elsewhere}};
+        } finally { this.page.context().off('request', note); }
+    }
+
+    async press(button, before, from) {
+        const {db, table} = await this.program.storage(this.workflow);
         const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000}).catch(() => null);
         let request = null;
         sent.then(r => { request = r; });
@@ -94,7 +117,7 @@ class View {
         // An alert without a request is a refusal; nothing more will come.
         const refused = () => this.dialogs.slice(from).some(text => text.startsWith('alert'));
         for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout); waited += 50) await new Promise(done => setTimeout(done, 50));
-        const result = {id: null, dialogs: this.dialogs.slice(from)};
+        const result = {id: null, request, dialogs: this.dialogs.slice(from)};
         if (!request) return {...result, messages: await this.messages(), reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
         const response = await request.response();
         result.status = response ? response.status() : null;

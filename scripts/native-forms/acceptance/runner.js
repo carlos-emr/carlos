@@ -79,7 +79,8 @@ class Runner {
         for (const entry of typed.entriesFor(workflow, this.program.region)) {
             const scenario = `typed-${entry.name}`, at = now();
             if (this.only && !this.only.includes(scenario)) continue;
-            try { results.push(this.write(scenario, {started: at, ...await typed.run(this.program, workflow, patient, entry), browser: this.program.noise()})); }
+            const files = [], print = async (view, name) => { const prints = await this.printed(view, entry.page || 'form', name, files); return {prints, documents: prints.filter(p => p.wordFile).map(p => JSON.parse(fs.readFileSync(path.join(this.folder, p.wordFile), 'utf8')))}; };
+            try { results.push(this.write(scenario, {started: at, ...await typed.run(this.program, workflow, patient, entry, print), browser: this.program.noise()}, files)); }
             catch (error) { results.push(this.write(scenario, {started: at, status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: [], browser: this.program.noise()})); }
         }
         return results;
@@ -221,18 +222,25 @@ class Runner {
         const result = [];
         for (const page of this.pages) {
             const name = page || 'form', view = await this.program.open(this.workflow, this.patient, {record, page});
-            for (const made of await view.print(this.folder, `${scenario}-${name}-print`)) {
-                const entry = {page: name, button: made.button, does: made.does, kind: made.kind, styles: made.styles, reason: made.reason, dialogs: made.dialogs};
-                if (made.path) {
-                    const document = outputs.readPdf(made.path), words = made.path.replace(/\.pdf$/, '.words.json');
-                    fs.writeFileSync(words, JSON.stringify(document.words) + '\n');
-                    const images = outputs.pictures(made.path);
-                    Object.assign(entry, {file: path.basename(made.path), pageCount: document.pages, words: document.words.length, wordFile: path.basename(words), images: images.map(f => path.basename(f))});
-                    files.push(made.path, words, ...images);
-                }
-                result.push(entry);
-            }
+            result.push(...await this.printed(view, name, `${scenario}-${name}`, files));
             await view.close();
+        }
+        return result;
+    }
+
+    /** Every document that the print buttons of one opened page give, with its words and pictures beside it. */
+    async printed(view, page, name, files) {
+        const result = [];
+        for (const made of await view.print(this.folder, `${name}-print`)) {
+            const entry = {page, button: made.button, does: made.does, kind: made.kind, styles: made.styles, reason: made.reason, dialogs: made.dialogs};
+            if (made.path) {
+                const document = outputs.readPdf(made.path), words = made.path.replace(/\.pdf$/, '.words.json');
+                fs.writeFileSync(words, JSON.stringify(document.words) + '\n');
+                const images = outputs.pictures(made.path);
+                Object.assign(entry, {file: path.basename(made.path), pageCount: document.pages, words: document.words.length, wordFile: path.basename(words), images: images.map(f => path.basename(f))});
+                files.push(made.path, words, ...images);
+            }
+            result.push(entry);
         }
         return result;
     }
