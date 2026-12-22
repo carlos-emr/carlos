@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Page data of a native form from an authoring directory (form.json, layout.json, behaviour.json, reports.json, locale),
+ * Page data of a native form from an authoring directory (form.json, and what there is of layout.json, behaviour.json, reports.json, locale),
  * for the browser harness. It does what the server does for the browser part, without its checks. The result is held
  * against what the assembler of the server has written about its own (PageDataFixtureUnitTest), so that no test can pass
  * with data that the server never sends. A test that needs such data changes them after pageData().
@@ -48,25 +48,31 @@ const element = (tag, style, items) => ({kind: 'element', tag, ...style ? {class
 const OPERATIONS = path.join(__dirname, '../../src/main/java/io/github/carlos_emr/carlos/form/engine/operation');
 const WRITES = new Set(fs.readdirSync(OPERATIONS).flatMap(file => [...fs.readFileSync(path.join(OPERATIONS, file), 'utf8').matchAll(/\(Kind\.WRITE, "([^"]+)"/g)].map(([, name]) => name)));
 
-/** The page that the server generates for a page without items. */
+/** The page that the server generates for a page without items (DefaultPages.java). */
 function defaultPage(items, controls) {
-    const buttons = question => question.type === 'boolean' ? [{kind: 'field', item: question.id}]
-        : question.options.map(({code, display}) => element('label', 'nf-option', [{kind: 'field', item: question.id, option: code}, ' ' + display]));
+    const text = words => ({kind: 'text', text: words});
+    const controlOf = ({id, type}) => controls[id]?.control ?? (type === 'boolean' ? 'yesno' : '');
+    // Without a text, the label of the control, which can have a translation.
+    const wording = question => question.text !== undefined || controls[question.id]?.label === undefined ? question.text ?? question.id : text(controls[question.id].label);
+    const buttons = question => question.type === 'boolean' ? [{kind: 'field', item: question.id}] : question.options.map(({code, display}) => {
+        const words = controls[question.id]?.choices?.[code];
+        return element('label', 'nf-option', [{kind: 'field', item: question.id, option: code}, ...words === undefined ? [' ' + display] : [' ', text(words)]]);
+    });
     const single = question => {
-        const control = controls[question.id]?.control ?? (question.type === 'boolean' ? 'yesno' : '');
+        const control = controlOf(question);
         if (control === 'yesno' || control === 'radio' && question.type === 'choice')
-            return element('fieldset', 'nf-question', [element('legend', 'nf-label', [question.text]), element('div', 'nf-options', buttons(question))]);
+            return element('fieldset', 'nf-question', [element('legend', 'nf-label', [wording(question)]), element('div', 'nf-options', buttons(question))]);
         const field = {kind: 'field', item: question.id};
-        if (control === 'checkbox' || control === 'radio') return element('div', 'nf-question', [element('label', 'nf-option', [field, ' ' + question.text])]);
-        return element('div', 'nf-question', [{...element('label', 'nf-label', [question.text]), for: question.id}, field]);
+        if (control === 'checkbox' || control === 'radio') return element('div', 'nf-question', [element('label', 'nf-option', [field, ' ', wording(question)])]);
+        return element('div', 'nf-question', [...control === 'hidden' ? [] : [{...element('label', 'nf-label', [wording(question)]), for: question.id}], field]);
     };
     const button = (name, group) => ({kind: 'button', command: {name, with: {group}}});
     const table = group => [
         element('table', 'nf-rows', [
             element('caption', null, [group.text]),
-            element('thead', null, [element('tr', null, [...group.items.map(question => element('th', null, [question.text])), element('td', null, [])])]),
+            element('thead', null, [element('tr', null, [...group.items.map(question => element('th', null, [wording(question)])), element('td', null, [])])]),
             element('tbody', null, [{kind: 'repeat', group: group.id, items: [element('tr', null, [
-                ...group.items.map(question => element('td', null, [{kind: 'field', item: question.id}])),
+                ...group.items.map(question => element('td', null, question.type === 'choice' && controlOf(question) === 'radio' ? buttons(question) : [{kind: 'field', item: question.id}])),
                 element('td', 'nf-row-actions', ['rowUp', 'rowDown', 'rowRemove'].map(name => button(name, group.id)))])]}])
         ]),
         element('p', 'nf-row-add', [button('rowAdd', group.id)])
@@ -76,7 +82,8 @@ function defaultPage(items, controls) {
 
 function pageData(directory, {facts = {}, results = {}, answers, record = {}, types = {}, editor = {}, clinic = {}, ...more} = {}) {
     const form = read(directory, 'form.json');
-    const layout = read(directory, 'layout.json');
+    // As pack.py does it: a form needs no design of its own.
+    const layout = read(directory, 'layout.json') ?? {pages: form.pages.map(({text}, index) => ({id: 'page-' + (index + 1), label: text}))};
     const {prefill, effects, ...behaviour} = read(directory, 'behaviour.json') ?? {format: 1};
     const {reports = {}, plots = {}} = read(directory, 'reports.json') ?? {};
     const questions = {};
