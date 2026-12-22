@@ -237,7 +237,9 @@ Run the isolated regression with
 
 `common/V1.0.59.104` adds the seven tables of the generic native form engine. It
 registers each relation of `encounterForm` that has an identifier and a patient
-column in `native_form_source`, as history only. It reads no form row and changes no
+column in `native_form_source`, as history only. The reception assessment, counsellor
+assessment and discharge summary, which CARLOS removed from its lists, are registered as
+`suppressed`; an inventory of the site can list them again. It reads no form row and changes no
 existing table. A table or view of the same name that is not from this migration
 stops it before anything is created. Back up and restore these tables together with
 `native_form_ledger`, `demographic` and the original form tables.

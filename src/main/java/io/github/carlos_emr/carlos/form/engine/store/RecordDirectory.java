@@ -25,12 +25,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Lists saved records of a patient without any package. A failure is an exception, never an empty list. */
 public interface RecordDirectory {
     List<HistorySource> sources();
 
     Optional<HistorySource> source(String key);
+
+    /** Keys of the sources that the site itself has described, in contrast to those that only CARLOS has registered. */
+    default Set<String> siteSources() {
+        return Set.of();
+    }
 
     /**
      * Whether the engine alone may add rows to this record relation: its source is frozen, or the engine has written a row. Rows of the

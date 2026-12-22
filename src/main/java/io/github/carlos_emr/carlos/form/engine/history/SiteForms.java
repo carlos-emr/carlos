@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form.engine.history;
 
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -88,7 +87,7 @@ public final class SiteForms {
     }
 
     public SiteForms(List<EncounterForm> registered) {
-        rows = registered.stream().filter(form -> form.getFormName() != null && !EctFormData.isRemovedCaisiForm(form.getFormName()))
+        rows = registered.stream().filter(form -> form.getFormName() != null)
                 .map(form -> new Row(form.getFormName().trim(), address(form.getFormValue()), blankToNull(form.getFormTable()), form.getDisplayOrder()))
                 .sorted(Comparator.comparing(Row::name).thenComparing(Row::address)).toList();
     }

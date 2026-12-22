@@ -97,6 +97,11 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     @Override
+    public Set<String> siteSources() {
+        return inventory.siteKeys();
+    }
+
+    @Override
     public List<RecordSummary> engineRecords(int demographicNo) {
         return jdbc.read(() -> revisions.list(demographicNo, List.of()).stream().map(RevisionDao.Listed::summary).toList());
     }

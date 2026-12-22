@@ -111,7 +111,7 @@
     // across all form types, so its bounds and the Next link need the whole list's size.
     List<EctFormData.PatientForm[]> patientFormsByType = new ArrayList<EctFormData.PatientForm[]>();
     int totalFormRows = 0;
-    for (var records : chartForms.byForm()) {
+    for (var records : chartForms.byForm(EctFormData.CHART_ORDER)) {
         EctFormData.PatientForm[] pforms = records.stream().map(EctFormData.PatientForm::new)
                 .sorted(EctFormData.PatientForm.CREATED_DATE_COMPARATOR).toArray(EctFormData.PatientForm[]::new);
         patientFormsByType.add(pforms);

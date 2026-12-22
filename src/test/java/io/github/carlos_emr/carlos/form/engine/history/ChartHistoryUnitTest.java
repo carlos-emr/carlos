@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.entry;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
@@ -271,6 +272,51 @@ class ChartHistoryUnitTest {
             }
         }
 
+        /** An import with a wrong clock, or the hour that the autumn repeats: the corrected record must not come back. */
+        @Test
+        void shouldFollowTheLedger_whenARevisionHasAnEarlierDate() {
+            site.describe("a");
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.row("a", 900, "2027-01-05");
+            site.row("a", 901, "2026-12-22");
+            site.row("a", 899, "2026-12-23");
+            site.latest.add(new RecordRef("a", 901));
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("a 901", "a 900", "a 899");
+            assertThat(chart.records()).extracting(HistoryEntry::latest).containsExactly(true, false, false);
+            assertThat(refs(new ChartForms(List.of(), chart.started(), List.of()))).containsExactly("a 901");
+        }
+
+        @Test
+        void shouldTakeTheLastOneByDate_amongRecordsThatNothingContinues() {
+            site.describe("a");
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.row("a", 1, "2027-01-01");
+            site.row("a", 2, "2026-01-01");
+            site.saved("map", "m-map", 3, "2026-02-01");
+            site.saved("map", "m-map", 4, "2026-02-02");
+            site.saved("map", "m-map", 5, "2026-02-03");
+            site.latest.addAll(List.of(new RecordRef("a", 2), new RecordRef("map", 3), new RecordRef("map", 4)));
+
+            assertThat(refs(site.chart())).containsExactly("map 4", "a 1", "map 5", "map 3", "a 2");
+            assertThat(site.chart().records()).extracting(HistoryEntry::latest).containsExactly(true, false, false, false, false);
+        }
+
+        @Test
+        void shouldMarkNoRecord_whenAnotherFormContinuesIt() {
+            site.describe("a");
+            site.install("note", null, FREE, entry("note", "FAKE note", true, 1));
+            site.row("a", 1, "2027-01-01");
+            site.row(CHART, "a", 2, "2026-01-01", "101", "m-gone");
+            site.latest.add(new RecordRef("a", 2));
+            site.releaseProblems.put("m-gone", HandlerProblem.of(HandlerState.REVOKED, "note", "FAKE note", "x"));
+
+            assertThat(site.chart().records()).extracting(entry -> entry.ref().id(), HistoryEntry::form, HistoryEntry::latest)
+                    .containsExactly(tuple(1, "a", false), tuple(2, "note", true));
+        }
+
         @Test
         void shouldAskForAllSourcesAtOnce_whenTheSiteHasMany() {
             for (int i = 0; i < 150; i++) site.describe("s" + i);
@@ -453,6 +499,27 @@ class ChartHistoryUnitTest {
         }
 
         @Test
+        void shouldSayNothing_whenASuppressedRelationDoesNotExist() {
+            site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE name", "../form/none.jsp?demographic_no=", "form_a", 1);
+            site.failures.put("a", new StorageMismatch(StorageMismatch.Reason.RELATION_MISSING, "form_a"));
+
+            assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+        }
+
+        /** CARLOS once left out every form with this name, also a new one. Only the setting of the source counts. */
+        @Test
+        void shouldListRecords_whateverTheirFormIsCalled() {
+            site.describe("a");
+            site.register("Discharge Summary", "../form/none.jsp?demographic_no=", "form_a", 0);
+            site.register("Reception Assessment", "../form/none.jsp?demographic_no=", "formUndescribed", 0);
+            site.row("a", 1, "2020-01-01");
+            site.row("formUndescribed", 1, "2020-01-02");
+
+            assertThat(refs(site.chart())).containsExactly("formUndescribed 1", "a 1");
+        }
+
+        @Test
         void shouldListDirectAndSuppressedSources_onlyWhenAskedForByName() {
             site.describe("direct", FakeForms.OPEN, HistorySource.Listing.DIRECT);
             site.describe("suppressed", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
@@ -463,6 +530,17 @@ class ChartHistoryUnitTest {
             assertThat(site.chart().records()).isEmpty();
             assertThat(refs(site.history().form(site.user, CHART, "direct"))).containsExactly("direct 2", "direct 1");
             assertThat(refs(site.history().form(site.user, CHART, "name-suppressed"))).containsExactly("suppressed 1");
+        }
+
+        @Test
+        void shouldListASuppressedSource_onceAnInstalledFormOpensIt() {
+            site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.row("a", 1, "2020-01-01");
+            assertThat(site.chart().records()).isEmpty();
+
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+
+            assertThat(refs(site.chart())).containsExactly("a 1");
         }
     }
 
@@ -527,6 +605,14 @@ class ChartHistoryUnitTest {
             assertThat(site.chart().offered()).extracting(ChartForms.Offer::url).containsExactly(
                     "/eform/fake?fid=1&demographic_no=7&formId=0", "/form/formalpha?demographic_no=7&formId=0");
         }
+
+        @Test
+        void shouldNotOfferAForm_whenItsRecordsAreSuppressed() {
+            site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE built in", "../form/formalpha.jsp?demographic_no=", "form_a", 2);
+
+            assertThat(site.chart().offered()).isEmpty();
+        }
     }
 
     @Nested
@@ -541,8 +627,8 @@ class ChartHistoryUnitTest {
             site.merged.put(CHART, List.of(8, 9));
 
             assertThat(site.chart().records()).extracting(entry -> entry.ref().id(), HistoryEntry::demographicNo, HistoryEntry::latest).containsExactly(
-                    org.assertj.core.groups.Tuple.tuple(3, 9, true), org.assertj.core.groups.Tuple.tuple(2, 8, false),
-                    org.assertj.core.groups.Tuple.tuple(1, CHART, false));
+                    tuple(3, 9, true), tuple(2, 8, true), tuple(1, CHART, true));
+            assertThat(refs(new ChartForms(List.of(), site.chart().started(), List.of()))).containsExactly("a 3");
             assertThat(site.chart().records().getFirst().url()).contains("demographic_no=9&formId=3");
         }
 
