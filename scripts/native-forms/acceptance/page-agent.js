@@ -29,6 +29,8 @@ function installAgent(saveWording) {
     const own = {prints: 0, onePage: false};
     window.nfAgent = own;
     window.print = () => { own.prints++; };
+    // The chart opens a form in a window of this name, and several forms send their answers to it.
+    if (window === window.top && !window.opener && !window.name) window.name = 'apptProviderSearch';
 
     const typeOf = el => el.tagName === 'INPUT' ? el.type : el.tagName === 'SELECT' ? 'select' : 'textarea';
     const NOT_ANSWERS = new Set(['button', 'submit', 'reset', 'image', 'file', 'password']);

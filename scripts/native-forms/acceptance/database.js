@@ -41,11 +41,15 @@ function identifier(name) {
 const literal = value => value === null ? 'NULL' : typeof value === 'number' ? String(value) : `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
 
 class Database {
-    constructor({container, name}) { this.container = container; this.name = name; this.shapes = new Map(); identifier(name); }
+    /** @param client command of a client that is already signed in, as a list; without it the one inside the container is used, which starts slowly */
+    constructor({container, name, client}) {
+        Object.assign(this, {name, client: client || ['docker', 'exec', '-i', container, 'mariadb', '-uroot'], shapes: new Map()});
+        identifier(name);
+    }
 
     run(sql, ...options) {
-        return execFileSync('docker', ['exec', '-i', this.container, 'mariadb', '-uroot', '--default-character-set=utf8mb4', ...options, this.name],
-            {input: sql, encoding: 'utf8', maxBuffer: 1 << 28});
+        const [command, ...first] = this.client;
+        return execFileSync(command, [...first, '--default-character-set=utf8mb4', ...options, this.name], {input: sql, encoding: 'utf8', maxBuffer: 1 << 28});
     }
 
     query(sql) { return parseRows(this.run(sql, '--xml')); }
