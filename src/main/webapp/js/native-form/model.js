@@ -640,8 +640,9 @@ export class FormModel {
             active.set(row, now);
             held.set(row, canHold);
             if (doubt) unknown.set(row, doubt);
-            // What the clinician answers ends a condition, chart information that has come back does not.
-            const hasEnded = !canHold && rule.held.get(row) === true && rule.unknown.get(row) !== 'unavailable';
+            // What the clinician answers ends a condition. Chart information that has come back does not: with the recorded answers
+            // the condition would not hold either.
+            const hasEnded = !canHold && rule.held.get(row) === true && (rule.unknown.get(row) !== 'unavailable' || this.isTrue(rule.when, {row, isUntouched: true}));
             const hasBegun = canHold && rule.held.get(row) !== true;
             if (rule.active.get(row) !== now || hasEnded || hasBegun) turned.push({row, hasBegun, hasEnded});
         }
@@ -815,12 +816,13 @@ export class FormModel {
 
     /**
      * Another answer of the same choice is the newer decision, so what was cleared here does not come back. One that a rule has
-     * locked since the opening stays: no save would take the change, and nobody could undo it.
+     * locked since the opening stays: no save would take the change, and nobody could undo it. A question that does not apply
+     * has no answer, so it gets none: a save would refuse a No there, and nobody could change it on the page.
      */
     #takeBack(cell, seen) {
         if (this.#isLockedSinceOpening(cell)) return;
         cell.cleared = null;
-        if (cell.value === true) this.#write(cell, this.unset(cell), seen);
+        if (cell.value === true) this.#write(cell, this.#applies(cell) ? this.unset(cell) : NULL, seen);
     }
 
     #isLockedSinceOpening(cell) {
@@ -897,22 +899,28 @@ export class FormModel {
         return found;
     }
 
-    /** Follows the changes once in dependency order; returns what the dependent answers changed in turn. */
+    /**
+     * Follows the changes once in dependency order; returns what the dependent answers changed in turn.
+     *
+     * @param seen keys of what changed. A row in it is a new one, for which everything is calculated and copied once, whatever it
+     *     is made of. A rule, a copy or a calculation in it is looked at again by itself
+     */
     #settle(seen) {
         const concerns = keys => { for (const key of keys) if (seen.has(key)) return true; return false; };
         // A result also follows an answer behind a derived value or another result that stays the same. A copy does not, but it
         // takes the text of its answer, which can change without its value.
-        const isConcerned = node => concerns(node.keys) || node.kind === 'calculation' && concerns(node.sources) || node.kind === 'copy' && seen.has('written:' + node.from);
+        const isConcerned = node => seen.has(node) || concerns(node.keys) || node.kind === 'calculation' && concerns(node.sources) || node.kind === 'copy' && seen.has('written:' + node.from);
         for (const node of this.order) {
-            if (!isConcerned(node)) continue;
+            const isAnywhere = isConcerned(node);
             if (node.kind === 'derived') {
+                if (!isAnywhere) continue;
                 const value = this.value(node.value);
                 const [lack, lackOfResult] = [this.#lackOf(node.keys), this.#lackOf(node.keys, null, true)];
                 if (sameValue(value, this.derived.get(node.name)) && lack === node.lack && lackOfResult === node.lackOfResult) continue;
                 this.derived.set(node.name, value);
                 Object.assign(node, {lack, lackOfResult});
                 this.#touch(node.output, seen);
-            } else for (const row of this.#places([node.group])) {
+            } else for (const row of this.#places([node.group])) if (isAnywhere || seen.has(row)) {
                 if (node.kind === 'copy') this.#copy(node, row, seen);
                 else if (node.automatic) this.#calculate(node, row, seen, false);
             }
@@ -920,7 +928,7 @@ export class FormModel {
         const next = new Set();
         const turnedOn = [];
         for (const rule of this.dependencies) {
-            if (!concerns(rule.keys) && ![...rule.groups].some(group => seen.has('group:' + group))) continue;
+            if (!seen.has(rule) && !concerns(rule.keys) && ![...rule.groups].some(group => seen.has('group:' + group))) continue;
             for (const {row, hasBegun, hasEnded} of this.#activate(rule)) {
                 rule.items.forEach(item => this.#turn.gates.add(item));
                 if (!isClearing(rule)) continue;
@@ -1141,11 +1149,12 @@ export class FormModel {
     /**
      * Calculates stored results now, whatever their mode. Without items: all that wait for a command.
      *
-     * @return places whose result could not be calculated because something that it needs is not available
+     * @return blocked: places whose result could not be calculated because something that it needs is not available.
+     *     locked: those that would have another result now, but that a rule has locked, so that they stay as they are
      */
     calculate(items) {
-        const blocked = [];
-        if (this.readOnly) return blocked;
+        const [blocked, locked] = [[], []];
+        if (this.readOnly) return {blocked, locked};
         const unknown = items?.find(item => !this.calculations.has(item));
         if (unknown) throw new Error('Unknown calculation ' + unknown);
         this.#during(seen => {
@@ -1153,6 +1162,10 @@ export class FormModel {
                 if (node.kind !== 'calculation' || (items ? !items.includes(node.id) : node.automatic)) continue;
                 for (const row of this.#places([node.group])) {
                     const cell = this.cell(node.id, row);
+                    if (this.isLockedByRule(cell)) {
+                        if (this.#applies(cell) && !sameResult(this.#resultOf(node, cell), cell.answer)) locked.push(cell);
+                        continue;
+                    }
                     if (this.#isBlocked(node, row)) blocked.push(cell);
                     // Who asks for this very result knows that it takes the place of the typed one.
                     if (items) cell.typed = cell.replaced = null;
@@ -1160,7 +1173,7 @@ export class FormModel {
                 }
             }
         });
-        return blocked;
+        return {blocked, locked};
     }
 
     /**
@@ -1270,7 +1283,10 @@ export class FormModel {
     }
 
     #setRows(group, rows, seen) {
+        const before = new Set(this.rows(group.id));
         this.occurrences.get(group.id).now = rows;
+        // As in the save: in a new row also what only reads answers above the table, chart information or nothing at all.
+        for (const row of rows) if (!before.has(row)) seen.add(row);
         this.#touch('group:' + group.id, seen);
         // Lists over the group have other entries now, although no single answer changed.
         for (const question of group.items) this.#touch('item:' + question.id, seen);
@@ -1426,8 +1442,7 @@ export class FormModel {
         const cells = [...this.everyCell()];
         return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale), suggested: new Set(this.#suggested),
             replaced: cells.filter(cell => cell.replaced !== null).map(cell => [cell, cell.replaced]),
-            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now])), conditions: this.dependencies.map(({held}) => held),
-            copies: this.#copiesNow(), renewed: new Map([...this.#renewed].map(operation => [operation, this.results.get(operation)]))};
+            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now])), renewed: new Map([...this.#renewed].map(operation => [operation, this.results.get(operation)]))};
     }
 
     /**
@@ -1435,11 +1450,12 @@ export class FormModel {
      *
      * @param reply rowKeys: the keys of all rows of every group after the save, in the order in which the rows were sent.
      *     waiting: the prefilled answers that this save left out, as in the page data. assigned: answers that this save has set.
-     *     stored: like the answers of the page data, those that the record holds in another form than they were sent, for
-     *     example a "No" that its column makes of no answer. Its rows have their new keys
+     *     stored: like the answers of the page data, those that the record holds and the page does not show, for example a "No"
+     *     that its column makes of no answer, or a result that only the server has calculated. Its rows have their new keys.
+     *     outdated: as in the page data, the results that do not belong to the answers beside them
      * @throws Error before anything is changed, when it is not known which row, question or suggestion the server means
      */
-    saved(snapshot, {rowKeys, waiting, assigned = {}, stored = {}}) {
+    saved(snapshot, {rowKeys, waiting, assigned = {}, stored = {}, outdated}) {
         const given = new Map(Object.entries(assigned).map(([id, pair]) => [this.single.get(this.question(id).id), received(pair, id)]));
         if (given.has(undefined)) throw new Error('An assigned answer is in a row');
         for (const [id, rows] of snapshot.rows) {
@@ -1467,7 +1483,6 @@ export class FormModel {
             if (same(now, sent)) cell.isFollowing = false;
             else later.push([cell, now]);
         }
-        for (const cell of snapshot.stale) cell.isAccepted = cell.isStale;
         for (const [id, rows] of snapshot.rows) {
             rows.forEach((row, index) => {
                 row.key = String(rowKeys[id][index]);
@@ -1477,11 +1492,18 @@ export class FormModel {
         }
         // What was read while the save was under way is not in it.
         for (const [operation, result] of snapshot.renewed) if (this.results.get(operation) === result) this.#renewed.delete(operation);
-        const {conditions, copies} = held.size ? this.#conditions() : snapshot;
+        // With what the record holds now and what the chart says now, because the next save compares with that.
+        const {conditions, copies} = this.#conditions(snapshot.rows);
         this.dependencies.forEach((rule, index) => { rule.based = conditions[index]; });
         this.copiedAtBase = copies;
         for (const [cell, now] of later) cell.set(now);
         this.#during(seen => {
+            // The clinician has accepted these, but not what has been entered behind them since. The server may have had what was missing here.
+            for (const cell of snapshot.stale.filter(({isStale}) => isStale)) {
+                cell.isAccepted = this.#hasOldAnswers(this.calculations.get(cell.id).sources, cell.row);
+                if (cell.isAccepted && outdated && !leftOut.has(cell) && !outdated.some(({item, row}) => item === cell.id && String(row ?? '') === (cell.row?.key ?? ''))) this.#mark(cell, false, seen);
+            }
+            this.#followLater(later.map(([cell]) => cell), seen);
             // The save has settled what took the place of a typed value before it, not what did so while it was under way.
             for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {
                 cell.replaced = null;
@@ -1500,7 +1522,27 @@ export class FormModel {
         });
     }
 
-    /** Answers that the record holds in another form than they were sent, by their place in this window. */
+    /**
+     * What was entered while a save was under way met the rules as they were before it. The next save starts from the new record,
+     * so what ends a condition of that one or changes something that is copied counts once more: otherwise that save would clear
+     * or replace an answer that the page goes on showing. A condition that has begun, and a result that can be typed over, have
+     * had their effect already, and nobody could tell here what the clinician has typed after it.
+     */
+    #followLater(cells, seen) {
+        const changed = new Set(cells.flatMap(({id}) => ['item:' + id, 'written:' + id, 'column:' + id]));
+        for (const [id, {items}] of this.groups) if (this.#rowsChanged(id)) ['group:' + id, ...items.flatMap(item => ['item:' + item.id, 'column:' + item.id])].forEach(key => changed.add(key));
+        if (!changed.size) return;
+        for (const rule of this.dependencies) {
+            const ended = [...rule.held].filter(([row, canHold]) => !canHold && rule.based.get(row) === true);
+            if (!ended.length) continue;
+            rule.held = new Map([...rule.held, ...ended.map(([row]) => [row, true])]);
+            seen.add(rule);
+        }
+        for (const node of this.order)
+            if ((node.kind === 'copy' || node.kind === 'calculation' && node.automatic && node.locked) && [...node.sources].some(source => changed.has(source))) seen.add(node);
+    }
+
+    /** Answers that the record holds in another form than they were sent, or that only the server has set, by their place in this window. */
     #heldAnswers(snapshot, rowKeys, {values = {}, rows = {}}) {
         const held = new Map();
         const take = (answers, cellOf) => {
@@ -1525,9 +1567,11 @@ export class FormModel {
         }
     }
 
-    /** What the conditions of dependencies and copies decide with the answers as they are now, before anything follows from these. */
-    #conditions() {
+    /** What the conditions of dependencies and copies decide with these rows and the answers as they are now, before anything follows from these. */
+    #conditions(rows) {
         const shown = this.derived;
+        const later = [...rows.keys()].map(id => [id, this.rows(id)]);
+        for (const [id, lines] of rows) this.occurrences.get(id).now = lines;
         const lacks = [...this.derivedNodes.values()].map(node => [node, {lack: node.lack, lackOfResult: node.lackOfResult}]);
         this.derived = new Map(shown);
         this.#derive();
@@ -1535,6 +1579,7 @@ export class FormModel {
         const copies = this.#copiesNow();
         this.derived = shown;
         for (const [node, lack] of lacks) Object.assign(node, lack);
+        for (const [id, lines] of later) this.occurrences.get(id).now = lines;
         return {conditions, copies};
     }
 

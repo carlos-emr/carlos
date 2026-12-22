@@ -738,9 +738,11 @@ const STEPS = {
     },
     async calculate({items}, scope) {
         const targets = items?.map(item => typeof item === 'string' ? item : scope.items[item.var].id);
-        const blocked = this.model.calculate(targets);
+        const {blocked, locked} = this.model.calculate(targets);
         blocked.forEach(cell => this.view.settled(cell));
-        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(this.model, cell).join('. ')));
+        const told = [...locked.map(cell => say('problem.locked', {question: this.view.nameOf(cell)})),
+            ...blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(this.model, cell).join('. '))];
+        if (told.length) await inform(told);
     },
     confirm({message}, scope) { return confirm(this.view.wording(message, scope)); },
     async alert({message, stop}, scope) {

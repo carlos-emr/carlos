@@ -100,7 +100,7 @@ A calculation has more rules:
 |---|---|
 | No input of the calculation changed | The stored answer stays, without a word. Opening a record never recalculates it |
 | An input changed | The stored answer stays visible, marked as not recalculated. The save is refused with 422 and an entry in `confirm` whose id is `calculation:<linkId>`. It succeeds when that id is in `accepted`, or when the calculation allows an override and the clinician entered a value or removed the stored one |
-| New record | The answer stays missing, never zero, with the same question |
+| New record, new row of a repeating group | The answer stays missing, never zero, with the same question |
 | An input of the calculation is missing | This is not a failure. The declared empty result applies |
 
 **A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input.
@@ -120,6 +120,12 @@ The opening of a saved record says so in a notice that names the questions and t
 An entry in the chart that is made of such an answer, or whose `when` reads it, is asked about with `effect:<id>`, and the question is named. Confirmed, the answers are saved without the entry. Only where the operation can do without that input, and the input would be empty, the entry is made, and `notices` says which answer is missing in it. A write that a command starts is refused instead, because nothing can be confirmed there.
 
 **A result that the clinician may type over** (`"override": "allowed"`) is stored as the page shows it. The page sends it whenever one of its inputs differs from the opened record, also when it equals the recorded answer and when the clinician removed it, except while it is marked as not recalculated. The server takes what is sent as the answer of the clinician and calculates only what is not sent.
+
+**A new row** gets the results and copies of its group at once, on the page as on the server, also those that are made of nothing in the row: of an answer above the table, of the chart or of constants. No result is stored that the clinician could not see.
+
+**While a save is under way** the clinician can go on. What was entered since counts against the record of that save, on the page as in the next save: an answer whose condition ended meanwhile is cleared, and a copy that began takes its answer, also when both are again as they were at the opening. A value that was typed over a result stays.
+
+**An answer that excludes another one.** When the clinician chooses one of several `choices`, the page takes back the Yes of the others. A recorded Yes becomes a No, any other is again what it was. In a question that does not apply nothing takes its place, because the server accepts no answer there.
 
 **An input that was typed again.** Once the clinician has changed an input of an automatic calculation in this window, the result follows the inputs, also when an input is back at its recorded answer. The page then sends the new result although none of its inputs is in `set`, and does so for a locked calculation as well. The server stores it: a locked one when it is what the calculation gives, one that can be typed over in any case.
 

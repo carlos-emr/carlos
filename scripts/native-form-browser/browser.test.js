@@ -640,6 +640,18 @@ describe('questions and controls', () => {
         assert.equal(await field(page, 'birdTotal').textContent(), '6');
     });
 
+    it('shows in a new row at once the results that nothing in it is read for', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {hours: ['VALUE', '3']}, rows: {}}});
+        for (const rule of data.behaviour.calculations) if (rule.item === 'birdPairs') rule.value = {mul: [{item: 'hours'}, 2]};
+        const page = await openData(data);
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await button(page, 'Add row').click();
+        await eventually(async () => assert.equal(await page.locator('tbody tr [data-item=birdPairs]').textContent(), '6'));
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].rows, {birds: [{key: 'new-1', set: {birdPairs: '6'}}]});
+    });
+
     it('saves each row under the key that the server gave it, after one was removed and another added', async () => {
         const row = (key, name) => ({key, values: {birdName: ['VALUE', name], birdCount: ['VALUE', '2'], birdPairs: ['VALUE', '1']}});
         for (const isRenumbering of [false, true]) {
@@ -1079,6 +1091,21 @@ describe('what a message calls a question and whose words it has', () => {
         for (const name of ['sign', 'colour', 'frame']) assert.ok(warning[name] !== error[name] && warning[name] === question[name], name);
         await fill(page, {guide: '11:00'});
         assert.deepEqual(await field(page, 'guide').evaluate(input => [input.classList.contains('nf-doubtful'), input.getAttribute('aria-describedby')]), [false, null]);
+    });
+
+    it('says of a result that a rule locks that a button did not change it', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {hours: ['VALUE', '3'], summary: ['VALUE', '3'], sealed: ['VALUE', 'true']}, rows: {}}});
+        data.behaviour.calculations.push({item: 'summary', value: {text: {item: 'hours'}}, mode: 'command', override: 'allowed'});
+        data.behaviour.commands = {again: {steps: [{do: 'calculate', items: ['summary']}]}};
+        data.layout.pages[0].items.push({kind: 'button', command: 'again', label: 'FAKE again'});
+        const page = await openData(data);
+        await button(page, 'FAKE again').click();
+        assert.equal(await dialog(page).count(), 0, 'the result is what it would be');
+        await fill(page, {hours: '4'});
+        await button(page, 'FAKE again').click();
+        await dialog(page).getByText('Summary is locked and was not changed.').waitFor();
+        await answer(page, 'OK');
+        assert.equal(await field(page, 'summary').inputValue(), '3');
     });
 
     describe('of a calculated question', () => {
