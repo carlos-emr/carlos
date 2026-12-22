@@ -45,7 +45,7 @@ public interface DeliveryStore {
      * @param record revision that caused it, null when nothing was saved with it
      * @param command lower-case SHA-256 of the request
      * @param payload JSON for the other system, null when the work is finished
-     * @param result JSON rows that a repeated request returns; identifiers only, no clinical content
+     * @param result JSON rows that a repeated request returns: identifiers, and the sentences that the clinician was told about the write
      */
     record Delivery(UUID receipt, String effect, String operation, int demographicNo, int securityNo, String providerNo, RecordRef record,
                     State state, String command, String payload, String result) {

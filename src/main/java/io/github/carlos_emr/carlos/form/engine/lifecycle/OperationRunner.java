@@ -139,6 +139,7 @@ public class OperationRunner {
     /**
      * A clinical write. The caller has an open transaction and rolls it back on every exception.
      *
+     * @return with a text for the user when the operation did something else than the form asked
      * @throws FormRefusal when the user has no right to write, or the operation refuses
      */
     OperationResult write(String id, Map<String, Object> bound, FormContext context, EvaluationContext scope,
@@ -157,7 +158,14 @@ public class OperationRunner {
             var input = input(operation, bound, scope, arguments);
             String missing = missing(operation, input);
             if (missing != null) throw new OperationFailure(messages.engine(language, "operation.incomplete", missing));
-            return operation.execute(call, input);
+            OperationResult result = operation.execute(call, input);
+            // Nothing may look as if it were in the chart when it is not.
+            if (result.state() != OperationResult.State.OK) {
+                throw new OperationFailure(result.message() == null ? messages.engine(language, "operation.failed") : result.message());
+            }
+            OperationResult.Remark remark = result.remark();
+            return remark == null ? result : new OperationResult(result.state(), result.rows(),
+                    messages.engine(language, "operation." + remark.key(), remark.arguments().toArray()), remark);
         } catch (SecurityException _) {
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {

@@ -118,8 +118,10 @@ public class InvocationService {
             throw refusal(opening, Code.INVALID, "refusal.invalid");
         }
         RecordRef record = opening.record() == null ? null : opening.record().ref();
-        deliveries.write(new Delivery(receipt, use.name(), use.operation(), opening.demographicNo(), editor.securityNo(), editor.providerNo(), record,
-                DeliveryStore.State.ACKNOWLEDGED, command, null, text(result.rows())));
+        var done = new Delivery(receipt, use.name(), use.operation(), opening.demographicNo(), editor.securityNo(), editor.providerNo(), record,
+                DeliveryStore.State.ACKNOWLEDGED, command, null, text(result.rows()));
+        deliveries.write(done);
+        if (result.message() != null) deliveries.write(Remarks.entry(done, List.of(result.message())));
         written.set(true);
         return result;
     }
@@ -138,7 +140,9 @@ public class InvocationService {
             if (first.securityNo() != editor.securityNo() || !first.providerNo().equals(editor.providerNo()) || first.demographicNo() != opening.demographicNo()) {
                 throw new SecurityException("missing required sec object (_form)");
             }
-            if (first.effect().equals(use.name()) && command.equals(first.command())) return OperationResult.ok(rows(first.result()));
+            if (first.effect().equals(use.name()) && command.equals(first.command())) {
+                return new OperationResult(OperationResult.State.OK, rows(first.result()), Remarks.of(known).stream().findFirst().orElse(null));
+            }
         }
         throw refusal(opening, Code.CONFLICT, "refusal.conflict");
     }
@@ -157,7 +161,7 @@ public class InvocationService {
         }
     }
 
-    private static List<Map<String, Object>> rows(String text) {
+    static List<Map<String, Object>> rows(String text) {
         if (text == null) return List.of();
         try {
             return JSON.readValue(text, new TypeReference<>() { });

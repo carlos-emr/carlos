@@ -171,7 +171,7 @@ public class SaveService {
         if (!receipt.command().equals(command)) throw refusal(opening, Code.CONFLICT, "refusal.conflict");
         StoredRecord record = records.backend(opening.plan()).read(opening.plan(), opening.demographicNo(), receipt.result())
                 .orElseThrow(() -> refusal(opening, Code.UNAVAILABLE, "refusal.storage"));
-        return result(opening, submission, request, record, decide(opening, submission, request), receipt.id(), List.of(), true);
+        return result(opening, submission, request, record, decide(opening, submission, request), receipt.id(), notices(Remarks.of(deliveries.find(receipt.id()))), true);
     }
 
     private Decision decide(Opening opening, Behaviour.Submission submission, SaveRequest request) throws FormRefusal {
@@ -270,19 +270,25 @@ public class SaveService {
             throw refused(opening, evaluator.notStorable(stored, refusal.items()), false);
         }
         verify(plan, revision, saved);
-        carryOut(decision.effects().run(), stored, opening.call(user, saved.ref(), receipt.toString()));
+        List<String> remarks = carryOut(decision.effects(), stored, opening.call(user, saved.ref(), receipt.toString()));
         ledger.write(new Receipt(receipt, editor.securityNo(), editor.providerNo(), opening.demographicNo(), saved.ref(), base == null ? 0 : base.ref().id(),
                 plan.id(), plan.edition(), plan.manifest(), command));
         var evidence = new Evidence(confirmed, outdated(work, answers, saved));
-        if (!evidence.isEmpty()) {
-            deliveries.write(new Delivery(receipt, Evidence.EFFECT, Evidence.EFFECT, opening.demographicNo(), editor.securityNo(), editor.providerNo(), saved.ref(),
-                    DeliveryStore.State.ACKNOWLEDGED, command, null, evidence.text()));
-        }
+        var kept = new Delivery(receipt, Evidence.EFFECT, Evidence.EFFECT, opening.demographicNo(), editor.securityNo(), editor.providerNo(), saved.ref(),
+                DeliveryStore.State.ACKNOWLEDGED, command, null, evidence.text());
+        if (!evidence.isEmpty()) deliveries.write(kept);
+        if (!remarks.isEmpty()) deliveries.write(Remarks.entry(kept, remarks));
         if (!request.keepDraft()) {
             drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), base == null ? null : base.ref());
             if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
         }
-        return result(opening, submission, request, saved, decision, receipt, findings.warnings().stream().map(text -> new Notice("warning", text)).toList(), false);
+        var warnings = new ArrayList<>(findings.warnings());
+        warnings.addAll(remarks);
+        return result(opening, submission, request, saved, decision, receipt, notices(warnings), false);
+    }
+
+    private static List<Notice> notices(List<String> warnings) {
+        return warnings.stream().map(text -> new Notice("warning", text)).toList();
     }
 
     /** Suggested answers that this save does not include. */
@@ -345,15 +351,22 @@ public class SaveService {
         return values;
     }
 
-    /** Writes to other parts of the chart, in the order of the package. Any refusal undoes the save as well. */
-    private void carryOut(List<Window.Step> steps, Evaluation work, OperationContext call) throws FormRefusal {
+    /**
+     * Writes to other parts of the chart, in the order of the package. Any refusal undoes the save as well.
+     *
+     * @return what the clinician has to know about them
+     */
+    private List<String> carryOut(PlannedEffects planned, Evaluation work, OperationContext call) throws FormRefusal {
+        var remarks = new ArrayList<String>();
         var effects = new HashMap<String, Behaviour.Effect>();
         work.plan().behaviour().effects().forEach(effect -> effects.put(effect.id(), effect));
-        for (Window.Step step : steps) {
+        for (Window.Step step : planned.run()) {
             Behaviour.Effect effect = effects.get(step.effect());
             EvaluationContext scope = step.row() == null ? work.current() : work.current().inRow(step.group(), step.row());
-            operations.write(effect.operation(), effect.input(), work.current(), scope, Map.of(), call);
+            String remark = operations.write(effect.operation(), effect.input(), work.current(), scope, Map.of(), call.entered(planned.entered().contains(step))).message();
+            if (remark != null) remarks.add(remark);
         }
+        return remarks;
     }
 
     /**
