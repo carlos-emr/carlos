@@ -114,7 +114,7 @@ A locale file cannot use a name below `form.engine.`: those messages belong to C
 |---|---|---|
 | Package | 64 MiB, 256 files besides the manifest | `LIMIT` |
 | File | 16 MiB, JSON 60 levels deep, a number with 400 decimals | `LIMIT` |
-| Image | 50 million pixels | `LIMIT` |
+| Image | 34 million pixels, a Letter page at 600 dpi | `LIMIT` |
 | Pages | 64 | `SCHEMA` |
 | Questions | 10,000 | `LIMIT` |
 | Rows of a repeating group | 50, or up to 1,000 as the group states | an edit by the server, `SCHEMA` above 1,000 |
