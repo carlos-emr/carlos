@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -39,6 +40,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -188,6 +190,49 @@ class ScheduleWorkspaceStatusActionUnitTest {
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any());
+    }
+
+    @Test
+    @DisplayName("a change the database ended for a colleague's save stored nothing, so it is stored again, once")
+    void shouldStoreAgain_whenDatabaseEndsTransaction() throws Exception {
+        grant(security, "_appointment", "w");
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenThrow(new CannotAcquireLockException("FAKE record has changed since last read"))
+                .thenReturn(new TransitionResult(SELF, "T"));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(json(response)).isEqualTo(Map.of("providerNo", SELF, "status", "T"));
+        verify(transitions, times(2)).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any());
+    }
+
+    @Test
+    @DisplayName("the second try answers what it finds: a status a colleague's save changed is stale")
+    void shouldAnswerStale_whenTheOtherSaveChangedTheStatus() throws Exception {
+        grant(security, "_appointment", "w");
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenThrow(new CannotAcquireLockException("FAKE record has changed since last read"))
+                .thenThrow(new AppointmentStatusTransitionException(
+                        AppointmentStatusTransitionException.Reason.STALE_STATUS, "FAKE stale"));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(json(response)).isEqualTo(Map.of("error", "stale"));
+    }
+
+    @ParameterizedTest(name = "{0} is tried {1} times")
+    @CsvSource({"conflict,2", "other,1"})
+    @DisplayName("a second conflict in a row, or any other failure, is left to the error page")
+    void shouldThrow_whenConflictRepeatsOrFailureIsAnother(String kind, int tries) {
+        RuntimeException failure = "conflict".equals(kind) ? new CannotAcquireLockException("FAKE deadlock")
+                : new IllegalStateException("FAKE failure");
+        refuseWith(failure);
+
+        assertThatThrownBy(() -> action.execute()).isSameAs(failure);
+        verify(transitions, times(tries)).transition(anyInt(), anyString(), anyString(), anyString(), anyString(),
+                any(), any());
     }
 
     @Test

@@ -5,8 +5,10 @@
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +21,9 @@ import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransiti
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.gate.ProviderAddStatusValidator;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -52,6 +56,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
 
     public static final String SPRING_BEAN_NAME = "scheduleWorkspaceStatusAction";
 
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Pattern APPOINTMENT_NO = Pattern.compile("[1-9]\\d{0,9}");
     private static final Pattern PROVIDER_NO = Pattern.compile("[A-Za-z0-9._-]{1,32}");
 
@@ -139,9 +144,9 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
 
         TransitionResult result;
         try {
-            result = transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus, nextStatus,
-                    loggedInInfo.getLoggedInProviderNo(), loggedInInfo,
-                    appointment -> ScheduleRangeComposer.drawsProgram(appointment) && sites.shows(appointment.getLocation()));
+            result = store(() -> transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus,
+                    nextStatus, loggedInInfo.getLoggedInProviderNo(), loggedInInfo,
+                    appointment -> ScheduleRangeComposer.drawsProgram(appointment) && sites.shows(appointment.getLocation())));
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
@@ -156,6 +161,25 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         ScheduleJson.write(response, HttpServletResponse.SC_OK, new StatusDto(result.providerNo(),
                 result.appointmentStatus()));
         return NONE;
+    }
+
+    /**
+     * Stores the change, once more when the database ended the first transaction to resolve a conflict
+     * with another one, as for a move ({@link ScheduleWorkspaceMoveAction}): a colleague's save of the
+     * same appointment between this transaction's first read and its lock. That transaction stored
+     * nothing, and the second one checks the stored status again, so an appointment that has another
+     * status by now is refused as stale, not overwritten.
+     */
+    private static TransitionResult store(Supplier<TransitionResult> transition) {
+        try {
+            return transition.get();
+        } catch (RuntimeException failure) {
+            if (!DatabaseWriteConflict.isConflict(failure)) {
+                throw failure;
+            }
+            LOGGER.info("Schedule status change ended by a database conflict; storing it again");
+            return transition.get();
+        }
     }
 
     /**
