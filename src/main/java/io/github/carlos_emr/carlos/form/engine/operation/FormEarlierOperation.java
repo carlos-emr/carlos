@@ -34,11 +34,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -111,13 +111,12 @@ class FormEarlierOperation extends ClinicalOperation {
      * Versions with the same day of creation are one record, because an original form copies that day into every version.
      */
     private List<Map<String, Object>> changes(List<HistoryEntry> entries, List<String> fields, int limit) throws OperationFailure {
-        record Kept(FormPlan plan, int chart) { }
-        var refs = new LinkedHashMap<Kept, List<RecordRef>>();
-        for (var entry : entries) refs.computeIfAbsent(new Kept(plan(entry, fields, null, null), entry.demographicNo()), _ -> new ArrayList<>()).add(entry.ref());
+        record Kept(String formId, int chart) { }
+        if (entries.stream().anyMatch(entry -> entry.problem() != null)) throw unreadable();
         var found = new HashMap<RecordRef, Excerpt>();
-        for (var kept : refs.entrySet()) {
-            var plan = kept.getKey().plan();
-            found.putAll(backend(plan).excerpts(plan, kept.getKey().chart(), kept.getValue(), Set.copyOf(fields)));
+        for (var kept : entries.stream().collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.demographicNo()))).values()) {
+            var plan = plan(kept.getFirst(), fields, null, null);
+            found.putAll(backend(plan).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
         }
         if (found.size() != entries.size()) throw unreadable();
 

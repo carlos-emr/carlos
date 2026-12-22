@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDaoImpl;
@@ -35,7 +36,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.dao.DataAccessException;
 
 /** Zero dates of old workflow rows, and changes by another screen while a form is saved. */
@@ -128,9 +129,15 @@ class EpisodeDatesIntegrationTest {
         return other.sql.queryForObject("SELECT current_state FROM workflow WHERE ID = ?", String.class, EPISODE);
     }
 
-    private void requireOpen() throws OperationFailure {
-        EpisodeCurrentOperation.requireOpen(episodes, fixture.reading(), new Input(Map.of("episodeType", "FAKE-rehab", "withExtension", "FAKE-programme")),
-                Map.of("FAKE-programme", EPISODE));
+    /** What each kind of write does with its episode: bring it to a state, add something to it, or correct something in it. */
+    private enum Change { ADVANCE, ADD, CORRECT }
+
+    private void carryOut(Change change) throws Exception {
+        switch (change) {
+            case ADVANCE -> advance();
+            case ADD -> EpisodeCurrentOperation.open(episodes, fixture.reading(), "FAKE-rehab", EPISODE);
+            case CORRECT -> EpisodeCurrentOperation.locked(episodes, fixture.reading(), "FAKE-rehab", EPISODE);
+        }
     }
 
     /** What the form read before does not count: the other screen committed after it. */
@@ -138,17 +145,16 @@ class EpisodeDatesIntegrationTest {
     void shouldRefuseChange_whenAnotherScreenClosedTheEpisodeMeanwhile() throws Exception {
         withAnotherScreen(other -> {
             change(other, "C");
-            assertThatThrownBy(this::advance).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
-            assertThatThrownBy(this::requireOpen).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+            for (var one : List.of(Change.ADVANCE, Change.ADD)) assertThatThrownBy(() -> carryOut(one)).as(one.name()).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+            assertThatCode(() -> carryOut(Change.CORRECT)).doesNotThrowAnyException();
         });
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepEpisodeOpen_betweenCheckAndCommit(boolean advances) throws Exception {
+    @EnumSource
+    void shouldKeepEpisodeOpen_betweenCheckAndCommit(Change change) throws Exception {
         withAnotherScreen(other -> {
-            if (advances) advance();
-            else requireOpen();
+            carryOut(change);
             assertThatThrownBy(() -> change(other, "C")).isInstanceOf(DataAccessException.class);
             other.undo();
 
