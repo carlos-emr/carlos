@@ -747,6 +747,8 @@
           info.revert();
           return;
         }
+        // Drawn where it is asked to go, not where it was let go, whatever the next read does.
+        event.setDates(begins, ends);
       }
       if (config.confirmRiskyDrag) {
         if (appointment.billed && !root.confirm(label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
@@ -1530,7 +1532,9 @@
       if (chosen) {
         setWeekName({title: chosen.name});
       }
-      // The first provider's week is on the screen under the other's name until the read arrives.
+      // The first provider's week is on the screen under the other's name until the read arrives, and
+      // a move of it still waiting for the server must not be put back into this one.
+      viewsShown++;
       range = null;
       rangeKey = null;
       calendar.removeAllEventSources();

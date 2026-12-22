@@ -455,18 +455,21 @@
     if (!banner) {
       return {show: function () {}};
     }
+    // For this page, when the browser does not let it use session storage.
+    var dismissed = Object.create(null);
     function update() {
       var visible = banner.querySelectorAll('.clinic-message-item:not([hidden])');
       banner.hidden = visible.length === 0;
     }
     function bind(item) {
       var key = item.getAttribute('data-dismiss-key');
-      if (readStorage('sessionStorage', key) === '1') {
+      if (dismissed[key] || readStorage('sessionStorage', key) === '1') {
         item.hidden = true;
       }
       var button = item.querySelector('.clinic-msg-dismiss-btn');
       if (button) {
         button.addEventListener('click', function () {
+          dismissed[key] = true;
           writeStorage('sessionStorage', key, '1');
           item.hidden = true;
           update();
@@ -606,6 +609,7 @@
     queryTail: queryTail,
     calendarPopupUrl: calendarPopupUrl,
     contextQueue: contextQueue,
+    installClinicMessages: installClinicMessages,
     install: install
   };
 });

@@ -660,7 +660,7 @@
                                     Linked Providers:
                                     <%
                                         // Filled by the schedule. Without it the list shows provider numbers.
-                                        Properties p = session.getAttribute("providerBean") instanceof Properties names ? names : new Properties();
+                                        Properties p = session.getAttribute("providerBean") instanceof Properties ? (Properties) session.getAttribute("providerBean") : new Properties();
                                         List<ProviderInboxItem> routeList = providerInboxRoutingDao.getProvidersWithRoutingForDocument("DOC", Integer.parseInt(docId));
                                     %>
                                     <ul>

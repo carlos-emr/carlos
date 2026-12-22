@@ -67,7 +67,10 @@ import jakarta.servlet.http.HttpServletRequest;
  * @see UserPropertyDAO
  * @since 2007-12-21 (original), enhanced 2026-02-14 for consolidated preferences
  */
-public class ProviderPropertyAction {
+public final class ProviderPropertyAction {
+
+    private ProviderPropertyAction() {
+    }
 
     /**
      * Request parameter that only the full Preferences form ({@code providerpreference.jsp}) posts.

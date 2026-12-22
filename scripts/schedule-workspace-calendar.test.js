@@ -19,8 +19,11 @@ const {startCalendar, rangeAnswer, appointment, all, element} = require('./lib/s
 function drop(page, dto, start = '2026-12-21T10:00:00') {
   const reverted = [];
   const begin = new Date(start);
+  const event = {start: begin, end: new Date(begin.getTime() + 15 * 60000), extendedProps: {kind: 'appointment', sw: dto},
+    setDates(from, to) { Object.assign(this, {start: from, end: to}); }};
+  page.dropped = event;
   page.calendar.options.eventDrop({
-    event: {start: begin, end: new Date(begin.getTime() + 15 * 60000), extendedProps: {kind: 'appointment', sw: dto}},
+    event,
     newResource: null,
     revert: () => reverted.push(dto.id)
   });
@@ -778,6 +781,19 @@ test('the week view offers its providers, and another one\'s week is drawn only 
   assert.equal(page.unanswered().length, 1, 'the one shown is not asked for again');
 });
 
+test('a move refused after another provider\'s week was chosen is not put back into that week', async () => {
+  const page = startCalendar({config: {mode: 'week', weekProvider: '999998'}});
+  await page.answer(rangeAnswer({mode: 'week', appointments: [appointment()]}));
+  const reverted = drop(page, appointment());
+  page.controller.setWeekProvider('101');
+  assert.equal(page.unanswered().length, 0, 'the other week waits for the move');
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'templateSameDay'});
+  await page.settle();
+  assert.deepEqual(reverted, []);
+  assert.equal(page.unanswered().length, 1, 'the other week is read');
+  assert.equal(new URL(page.unanswered()[0].url, 'https://clinic.invalid').searchParams.get('provider_no'), '101');
+});
+
 test('the printed heading names the day, the week with its provider, or the month', async () => {
   const page = await shown({config: {weekProvider: '999998'}});
   page.byId('sw-date-label').textContent = 'Mon, 2026-12-21';
@@ -843,14 +859,19 @@ test('a visit dropped or resized beside slots of another length goes to the near
   const sent = () => [page.posts.at(-1).fields.start.slice(11), page.posts.at(-1).fields.end.slice(11)];
   drop(page, dto, '2026-12-21T09:50:00');
   assert.deepEqual(sent(), ['09:45', '10:00']);
+  assert.deepEqual([page.dropped.start.getTime(), page.dropped.end.getTime()],
+    [new Date('2026-12-21T09:45:00').getTime(), new Date('2026-12-21T10:00:00').getTime()],
+    'and is drawn there at once: the read after the move may fail');
 
   const still = await tenAndFifteen([dto]);
   assert.deepEqual(drop(still, dto, '2026-12-21T09:05:00'), ['a-1'], 'the slot it was in: put back');
   assert.equal(still.posts.length, 0);
 
   const longer = await tenAndFifteen([dto]);
+  let drawn = null;
   longer.calendar.options.eventResize({event: {start: new Date('2026-12-21T09:00:00'), end: new Date('2026-12-21T09:35:00'),
-    extendedProps: {kind: 'appointment', sw: dto}}, endDelta: {}, newResource: null, revert() {}});
+    extendedProps: {kind: 'appointment', sw: dto}, setDates(from, to) { drawn = to; }}, endDelta: {}, newResource: null, revert() {}});
+  assert.equal(drawn.getTime(), new Date('2026-12-21T09:30:00').getTime());
   assert.deepEqual([longer.posts[0].fields.start.slice(11), longer.posts[0].fields.end.slice(11)], ['09:00', '09:30']);
 });
 

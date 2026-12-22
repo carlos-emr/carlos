@@ -324,3 +324,42 @@ test('contextQueue takes a refusal as an answer and goes on', async () => {
   await settle();
   assert.equal(outcomes[1], 'accepted');
 });
+
+/** Just enough of a page for the clinic message banner: elements found by a class, an attribute or neither hidden. */
+function bannerPage() {
+  const node = (tag) => ({
+    tag, className: '', hidden: false, attributes: {}, childNodes: [], textContent: '', listeners: {},
+    get firstChild() { return this.childNodes[0] || null; },
+    setAttribute(name, value) { this.attributes[name] = value; },
+    getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; },
+    appendChild(child) { this.childNodes.push(child); return child; },
+    removeChild(child) { this.childNodes.splice(this.childNodes.indexOf(child), 1); },
+    addEventListener(type, run) { this.listeners[type] = run; },
+    querySelectorAll(selector) {
+      const [, name, rest] = /^\.([\w-]+)(.*)$/.exec(selector);
+      return this.childNodes.flatMap((child) => [child, ...(child.querySelectorAll ? child.querySelectorAll(selector) : [])])
+        .filter((child) => child.className && child.className.split(' ').includes(name)
+          && (rest !== '[data-dismiss-key]' || child.getAttribute('data-dismiss-key') !== null)
+          && (rest !== ':not([hidden])' || !child.hidden));
+    },
+    querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
+  });
+  const banner = node('div');
+  return {banner, doc: {getElementById: () => banner, createElement: node, createTextNode: (text) => ({textContent: text})}};
+}
+
+test('a dismissed clinic message stays away when another arrives, in a browser without session storage', () => {
+  assert.equal(typeof globalThis.sessionStorage?.getItem, 'undefined', 'the case tested');
+  const {banner, doc} = bannerPage();
+  const messages = toolbar.installClinicMessages(doc, (key, fallback) => fallback);
+  const first = {dismissKey: 'one', text: 'FAKE flu clinic on Friday'};
+  const second = {dismissKey: 'two', text: 'FAKE network work tonight'};
+  const visible = () => banner.querySelectorAll('.clinic-message-item:not([hidden])').map((item) => item.getAttribute('data-dismiss-key'));
+
+  messages.show({messages: [first], failed: false});
+  assert.deepEqual([visible(), banner.hidden], [['one'], false]);
+  banner.querySelector('.clinic-msg-dismiss-btn').listeners.click();
+  assert.deepEqual([visible(), banner.hidden], [[], true]);
+  messages.show({messages: [first, second], failed: false});
+  assert.deepEqual([visible(), banner.hidden], [['two'], false]);
+});
