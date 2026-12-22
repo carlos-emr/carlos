@@ -8692,6 +8692,18 @@
             {
               "name": "shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
             }
           ]
         },
