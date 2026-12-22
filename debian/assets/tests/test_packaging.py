@@ -93,6 +93,40 @@ esac
 }
 
 
+class TestLicencesOfTheSources(unittest.TestCase):
+    """debian/copyright names every file whose own header says AGPL-3.0-only; "Files: *" gives it another licence."""
+
+    @staticmethod
+    def attributions():
+        """The paragraphs in their order: the patterns, where "*" also matches "/", and the licence."""
+        for paragraph in re.split(r"\n\s*\n", (ROOT / "debian/copyright").read_text(encoding="utf-8")):
+            files = re.search(r"^Files:((?:.*\n)(?:[ \t]+.*\n)*)", paragraph + "\n", re.M)
+            licence = re.search(r"^License: *(\S+)", paragraph, re.M)
+            if files and licence:
+                patterns = [re.escape(glob).replace(r"\*", ".*").replace(r"\?", ".") for glob in files[1].split()]
+                yield re.compile("(?:" + "|".join(patterns) + r")\Z"), licence[1]
+
+    def test_every_file_with_the_header_is_named(self):
+        attributions = list(self.attributions())
+        self.assertGreater(len(attributions), 3)
+        header, seen, wrong = re.compile(r"SPDX-License-Identifier: *AGPL-3\.0-only\b"), 0, []
+        for top in ("database", "debian", "docs", "scripts", "src"):
+            for directory, folders, names in os.walk(ROOT / top):
+                folders[:] = [name for name in folders if name not in ("node_modules", "__pycache__", "target")]
+                for path in (Path(directory, name) for name in names):
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                    with path.open("rb") as content:
+                        if not header.search(content.read(3000).decode("utf-8", "replace")):
+                            continue
+                    seen, name = seen + 1, path.relative_to(ROOT).as_posix()
+                    given = [licence for patterns, licence in attributions if patterns.match(name)][-1]
+                    if given != "AGPL-3.0-only":
+                        wrong.append(f"{name}: {given}")
+        self.assertGreater(seen, 500)
+        self.assertEqual([], sorted(wrong))
+
+
 class FakeSite(unittest.TestCase):
     """Runs the whole backup script in a directory of its own, with a repository and a database that are not real."""
 
