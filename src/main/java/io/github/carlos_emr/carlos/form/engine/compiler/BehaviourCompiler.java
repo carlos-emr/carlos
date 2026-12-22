@@ -591,9 +591,13 @@ final class BehaviourCompiler {
         }
     }
 
-    /** Also through derived values and other calculations. */
+    /**
+     * Also through derived values and other calculations. A way ends at a result that only a command calculates: it stays as it is when its
+     * own answers change, so nothing behind it gets old.
+     */
     private boolean isReadBy(String source, String result, Set<String> seen) {
-        return seen.add(result) && inputs.getOrDefault(result, Set.of()).stream().anyMatch(read -> read.equals(source) || isReadBy(source, read, seen));
+        return seen.add(result) && inputs.getOrDefault(result, Set.of()).stream()
+                .anyMatch(read -> read.equals(source) || !byCommand.contains(read) && isReadBy(source, read, seen));
     }
 
     static SpecException unknownOperation(Cursor use) {

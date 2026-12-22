@@ -237,6 +237,20 @@ class FormPageAssemblerUnitTest {
         assertThat(pages.data(opened(plan, null, "t", Map.of(), null, "en"), "", "edit").get("unreadable")).isEmpty();
     }
 
+    /** The page shows it beside the date, in the order of the names, so that the same record always makes the same page. */
+    @Test
+    void shouldGiveTheStoredText_ofEveryDateWithOneDigit() {
+        StoredRecord first = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
+        var record = new StoredRecord(first.ref(), first.demographicNo(), first.author(), first.created(), first.edited(), first.manifest(), "oscar19", first.answers(), List.of(), first.fingerprint(),
+                true, false, null, first.beginning(), null, Set.of(), "oscar19", Map.of("second", "2026/6/01", "first", "1/6/2026"));
+
+        ObjectNode data = pages.data(opened(plan, record, "t", Map.of(), null, "en"), "", "edit");
+
+        assertThat(data.get("storedTexts")).hasToString("{\"first\":\"1/6/2026\",\"second\":\"2026/6/01\"}");
+        assertThat(pages.data(opened(plan, first, "t", Map.of(), null, "en"), "", "edit").get("storedTexts")).isEqualTo(WebFixture.json("{}"));
+        assertThat(pages.data(opened(plan, null, "t", Map.of(), null, "en"), "", "edit").get("storedTexts")).isEqualTo(WebFixture.json("{}"));
+    }
+
     private static StoredRecord savedAt(LocalDateTime edited) {
         StoredRecord record = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
         return new StoredRecord(record.ref(), record.demographicNo(), record.author(), record.created(), edited, record.manifest(), record.origin(), record.answers(),

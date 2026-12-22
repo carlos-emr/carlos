@@ -17,7 +17,7 @@ const read = (directory, name) => {
 const FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/native-form/page-data.json'), 'utf8'));
 /** What the package or the record decides: the fixture says only that it is there. */
 const FREE = /^(layout|behaviour|plots|messages|facts|parameters|types|initial|waiting|answers\.values|answers\.rows\.\*\[\]\.values|draft\.(set|rows)|results\.\*\.rows|chartRefresh\[\]\.answer)$/;
-const NAMED = /^(questions|groups|reports|results|links|answers\.rows)$/;
+const NAMED = /^(questions|groups|reports|results|links|answers\.rows|storedTexts)$/;
 const kindOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
 
 /** Refuses a key that the server does not send, one that is missing, and a value of a kind that it never has there. */
@@ -138,7 +138,7 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
             [id, {title, shows, selections: Object.entries(selections).map(([key, {label, when}]) => ({id: key, label, ...when ? {when} : {}}))}])),
         answers: answers ?? {values: {}, rows: {}}, initial: {}, waiting: {}, facts: {today: '2026-06-15', ...facts}, results, parameters: {},
         types: {facts: {today: 'date'}, results: {}, parameters: {}, ...types}, links: {}, chartRefresh: [], undisplayed: [], notices: [], draft: null,
-        outdated: [], unavailable: [], unreadable: [], denied: [], messages: {...read(directory, 'locale/' + form.language + '.json')?.messages},
+        outdated: [], unavailable: [], unreadable: [], storedTexts: {}, denied: [], messages: {...read(directory, 'locale/' + form.language + '.json')?.messages},
         clinic: {today: '2026-06-15', now: '2026-06-15T16:00:00Z', timeZone: 'America/Toronto', ...clinic}, ...more
     });
 }

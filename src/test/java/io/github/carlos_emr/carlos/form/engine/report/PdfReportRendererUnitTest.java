@@ -572,12 +572,24 @@ class PdfReportRendererUnitTest {
         /** "*1" beside a printed "kg" was read as a weight of 1 kg. */
         @Test
         void shouldNameContinuation_withLettersOnly() throws Exception {
-            String marks = IntStream.range(0, 28).mapToObj(i -> "{kind: 'text', value: {item: 'name'}, x: 50, y: " + (50 + 25 * i) + ", width: 9}, {kind: 'caption', text: 'kg', x: 70, y: " + (50 + 25 * i) + "}")
-                    .collect(Collectors.joining(", "));
-            byte[] pdf = print(sheet(marks), Map.of("name", LONG));
+            byte[] pdf = print(sheet("{kind: 'rows', from: {rows: 'drugs'}, step: 25, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 50, width: 9}, {kind: 'caption', text: 'kg', x: 70, y: 50}]}"),
+                    Map.of("drugs", Collections.nCopies(28, Map.of("drug", LONG))));
             var signs = PrintedPdf.runs(pdf).stream().filter(run -> run.page() == 1 && run.x() < 60 && run.y() > 45).map(run -> run.text().replace(" kg", "").strip()).toList();
             assertThat(signs).hasSize(28).doesNotHaveDuplicates().contains("(a)", "(b)", "(z)", "(aa)", "(ab)").allSatisfy(sign -> assertThat(sign).matches("\\([a-z]{1,2}\\)"));
-            assertThat(String.join("\n", PrintedPdf.pages(pdf).subList(1, PrintedPdf.pages(pdf).size()))).contains("(a) Name " + LONG, "(z) Name " + LONG, "(aa) Name " + LONG, "(ab) Name " + LONG);
+            assertThat(String.join("\n", PrintedPdf.pages(pdf).subList(1, PrintedPdf.pages(pdf).size())))
+                    .contains("(a) Drug (row 1) " + LONG, "(z) Drug (row 26) " + LONG, "(aa) Drug (row 27) " + LONG, "(ab) Drug (row 28) " + LONG);
+        }
+
+        /** The mother's telephone number stands on every part of an antenatal record. */
+        @Test
+        void shouldListALongAnswerOnce_whenSeveralSheetsShowIt() throws Exception {
+            String name = "{kind: 'text', value: {item: 'name'}, x: 50, y: 700, width: 60}";
+            var form = report("sheets: [{id: 'a', marks: [" + name + "]}, {id: 'b', marks: [{kind: 'text', value: {item: 'note'}, x: 50, y: 600, width: 60}, " + name + "]}]");
+            var pages = PrintedPdf.pages(print(form, Map.of("name", LONG, "note", LONG)));
+            assertThat(pages).hasSize(3);
+            assertThat(pages.get(0)).contains("See (a)");
+            assertThat(pages.get(1)).contains("See (a)", "See (b)");
+            assertThat(pages.get(2)).contains("(a) Name " + LONG, "(b) Note " + LONG).doesNotContain("(c)");
         }
 
         /** Smaller letters are better than a broken word, and a break after a hyphen is better than one inside a syllable. */
@@ -1553,7 +1565,7 @@ class PdfReportRendererUnitTest {
             }
         }
 
-        /** The label was finished with the size of the page behind it, so half of its watermark and its number were cut off. */
+        /** The label was finished with the size of the page behind it, so half of its warning and its number were cut off. */
         @Test
         void shouldFinishEveryPage_withItsOwnSize() throws Exception {
             var form = report("shows: 'current', sheets: [{id: 'a', size: [288, 432], marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 300}]}]");
@@ -1564,7 +1576,7 @@ class PdfReportRendererUnitTest {
                 assertThat(run.y()).isBetween(0f, 432f);
             });
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().contains("Page 1 of 2")).singleElement().satisfies(run -> assertThat(run.x() + run.width()).isLessThan(288f));
-            // The watermark begins left of the middle and below it, because it rises.
+            // The words for unsaved answers begin left of the middle at both edges.
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().startsWith("U")).isNotEmpty().first().satisfies(run -> {
                 assertThat(run.x()).isLessThan(144f);
                 assertThat(run.y()).isLessThan(216f);
@@ -1639,6 +1651,32 @@ class PdfReportRendererUnitTest {
             byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {item: 'name'}, x: 200, y: 740, width: 390, height: 60, anchor: 'bottom'}]}]", Map.of());
             assertThat(warnings(pdf, 1)).hasSize(2);
             assertThat(PrintedPdf.boldWords(pdf)).filteredOn(word -> word.y() < 48).hasSize(2).allSatisfy(word -> assertThat(word.x() + word.width()).isLessThan(199));
+        }
+
+        /** A form without room at its foot can have the line with the number at the top. Both stood over each other there. */
+        @ParameterizedTest
+        @CsvSource({"0, 2", "260, 1"})
+        void shouldSayItBesideTheNumber_whereThePackageHasThatAtTheTop(int box, int times) throws Exception {
+            String mark = box == 0 ? "" : "{kind: 'text', value: {item: 'name'}, x: 0, y: 740, width: " + box + ", height: 60, anchor: 'bottom'}";
+            byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], foot: {x: 590, y: 790, align: 'right'}, marks: [" + mark + "]}]", Map.of());
+            assertThat(warnings(pdf, 1)).hasSize(times).allSatisfy(top -> assertThat(top).isLessThan(48));
+            var words = PrintedPdf.boldWords(pdf);
+            for (Run one : words) {
+                assertThat(words).filteredOn(other -> other != one).noneSatisfy(other -> {
+                    assertThat(other.x()).isLessThan(one.x() + one.width());
+                    assertThat(one.x()).isLessThan(other.x() + other.width());
+                    assertThat(Math.abs(other.y() - one.y())).isLessThan(5);
+                });
+            }
+        }
+
+        /** Many printers leave the edge of the paper white. */
+        @ParameterizedTest
+        @CsvSource({"14, 5", "17, 8", "25, 12"})
+        void shouldSayItInSmallerLetters_beforeItComesNearerToTheEdge(int free, int distance) throws Exception {
+            byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'box', x: 0, y: 700, width: 600, height: " + (100 - free) + ", fill: '#cccccc'}]}]", Map.of());
+            var words = PrintedPdf.boldWords(pdf).stream().filter(word -> word.y() < 48).toList();
+            assertThat(words).hasSize(2).allSatisfy(word -> assertThat(word.y() - .76f * word.size()).isBetween(distance - 1f, (float) free));
         }
 
         /** A paper without these words would be taken for the record. */

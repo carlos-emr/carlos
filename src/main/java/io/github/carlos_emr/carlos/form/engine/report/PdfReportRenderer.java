@@ -102,11 +102,11 @@ public class PdfReportRenderer implements ReportRenderer {
         boolean unsaved = isUnsaved(values, source, chosen, elsewhere, request.unsaved(), report.showsUnsaved() ? request.suggested() : Set.of());
         if (unsaved && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
         var printed = new PrintedAnswers(plan, request.answers(), Contradictions.remarks(values, request));
-        var watermarks = new ArrayList<String>();
-        if (unsaved) watermarks.add(values.word("unsaved"));
-        if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
+        var warnings = new ArrayList<String>();
+        if (unsaved) warnings.add(values.word("unsaved"));
+        if (source.flag("sampleMark", false)) warnings.add(values.word("sample"));
         String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
-        try (var paper = new Paper(values, values.message(report.title()), watermarks, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
+        try (var paper = new Paper(values, values.message(report.title()), warnings, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen, request);
             finish(values, printed, paper, continuation, source, elsewhere, request);
