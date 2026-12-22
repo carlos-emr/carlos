@@ -96,12 +96,16 @@ class Block {
  */
 export class FormView {
     #watchers = new Map();
+    /** For each button of a command, whether this user can use it now. */
+    #offers = new Set();
     #controls = new Map();
     #controlOf = new WeakMap();
     #labels = new Map();
     #reasons = new WeakMap();
     #regions = new Map();
     #rowNumbers = new WeakMap();
+    /** Radio buttons of mirrors that are on the page. */
+    #mirrored = new Set();
     #issues = new Map();
     #errors = new Map();
     #counters = new Map();
@@ -122,16 +126,25 @@ export class FormView {
     #paperless = [];
     #stale = new Set();
     #replaced = new Map();
+    /** Calendar buttons of each question. */
+    #calendars = new Map();
+    /** Questions whose calendar button the package places itself. */
+    #placed = new Set();
 
     constructor(data, model, main) {
         this.data = data;
         this.model = model;
         this.main = main;
-        this.today = data.clinic?.today;
         this.layout = known(data.layout, LAYOUT, 'layout');
         this.sheetOptions = known(this.layout.sheet, ['style', 'print', 'look'], 'sheet');
         this.look = this.sheetOptions.look ?? 'carlos';
         if (!['carlos', 'plain'].includes(this.look)) throw new Error('Unknown look');
+        const find = node => {
+            if (!node || typeof node !== 'object') return;
+            if (node.kind === 'icon' && node.calendar && node.when === undefined) this.#placed.add(node.calendar);
+            Object.values(node).forEach(find);
+        };
+        find(this.layout.pages);
     }
 
     // ---- page
@@ -188,6 +201,9 @@ export class FormView {
             owner.add(() => updates.delete(update));
         }
     }
+
+    /** After an error the model tells nobody of a change any more. */
+    updateOffers() { for (const update of this.#offers) update(); }
 
     #watchExpressions(sources, update, owner) {
         this.watch(new Set(sources.filter(source => source !== undefined).flatMap(source => [...expression(source).keys])), update, owner);
@@ -345,9 +361,16 @@ export class FormView {
         return target;
     }
 
-    drawField(node, place) {
+    /** A field has an owner of its own, so that it can be drawn again without the rest. */
+    drawField(node, {owner: outer, ...rest}) {
+        const place = {...rest, owner: new Owner()};
+        outer.add(() => place.owner.end());
+        return this.#drawControl(node, place);
+    }
+
+    #drawControl(node, place) {
         const cell = this.#cell(node.item, place);
-        const control = new Control(this, cell, node);
+        const control = new Control(this, cell, node, place.owner);
         const {date, counter, suggestions, autoGrow} = cell.question.control;
         this.#remember(this.#controls, cell, control, place.owner);
         for (const input of control.inputs.length ? control.inputs : [control.root]) this.#controlOf.set(input, control);
@@ -358,8 +381,9 @@ export class FormView {
             hidden: []}[control.kind] ?? ['form-control', 'form-control-sm']);
         dressControl(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
         main.dataset.kind = control.kind;
-        if (control.kind === 'date' && control.editable && (date?.picker ?? (this.look === 'carlos' || date?.typed === false)))
-            control.parts.push(calendarButton(() => control, this.nameOf(cell)));
+        // Two buttons for the same calendar would look like two different things.
+        if (control.kind === 'date' && control.editable && (date?.picker ?? (!this.#placed.has(cell.id) && (this.look === 'carlos' || date?.typed === false))))
+            control.parts.push(this.#calendar(cell, calendarButton(() => control, this.nameOf(cell)), place));
         if (counter && control.isEntry) control.parts.push(this.#counter(control, counter));
         if (suggestions && control.isEntry && control.editable) {
             const list = new Suggestions(control, suggestions);
@@ -398,9 +422,14 @@ export class FormView {
         this.#shape(button, {when: node.when}, place);
         if (isText) return button;
         const offer = this.commands.offer(command, place);
-        this.hide(button, 'offer', !offer.isOffered);
-        this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
-            () => { button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place); }, place.owner);
+        // A save can leave a record that is only read.
+        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command));
+        this.#offers.add(show);
+        place.owner.add(() => this.#offers.delete(show));
+        this.watch(new Set(['record', ...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]), () => {
+            show();
+            button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place);
+        }, place.owner);
         this.#expander(button, command);
         button.addEventListener('click', () => this.commands.press(command, place, button));
         return button;
@@ -412,7 +441,7 @@ export class FormView {
         let target = dress(picture, {classes: node.classes, attributes: node.attributes, style: node.style});
         if (node.calendar) {
             const cell = this.#cell(node.calendar, place);
-            target = calendarButton(() => this.controlsOf(cell).find(control => control.isEntry && control.editable), this.nameOf(cell), name, node.icon);
+            target = this.#calendar(cell, calendarButton(() => this.controlsOf(cell).find(control => control.isEntry && control.editable), this.nameOf(cell), name, node.icon), place);
             target.replaceChildren(picture);
         } else if (name) {
             picture.removeAttribute('aria-hidden');
@@ -421,6 +450,19 @@ export class FormView {
         }
         this.#shape(target, {when: node.when}, place);
         return target;
+    }
+
+    #calendar(cell, button, place) {
+        this.#remember(this.#calendars, cell, button, place.owner);
+        this.#allow(cell, button);
+        return button;
+    }
+
+    /** Where the answer cannot be changed, a calendar has nothing to offer. */
+    #allow(cell, button) {
+        const {locked, enabled} = this.model.gate(cell);
+        this.hide(button, 'locked', locked);
+        button.disabled = !enabled;
     }
 
     drawImage(node, place) {
@@ -453,9 +495,11 @@ export class FormView {
                 if (block.last.nextSibling !== next) next.before(...block.nodes);
                 next = block.first;
             }
-            if (empty && !rows.length && !vacant) {
+            // A list that nobody can read is not an empty one.
+            const isKnown = this.model.isGroupAvailable(group);
+            if ((empty || !isKnown) && !rows.length && !vacant) {
                 vacant = new Block();
-                vacant.last.before(...this.render(empty, {...place, owner: vacant.owner}));
+                vacant.last.before(...isKnown ? this.render(empty, {...place, owner: vacant.owner}) : [lackWords((items ?? []).concat(empty ?? []).find(node => node.tag)?.tag)]);
                 end.before(...vacant.nodes);
             } else if (rows.length && vacant) {
                 vacant.remove();
@@ -626,13 +670,24 @@ export class FormView {
         return this.data.urls.asset + encodeURIComponent(path);
     }
 
-    /** Radio buttons of answers that exclude each other are one group for the keyboard. */
-    radioName(cell, isMirror) {
+    /**
+     * Radio buttons of answers that exclude each other are one group for the keyboard. The browser keeps one button of a group
+     * chosen, so every mirror has a group of its own. Its buttons can stand in several nodes: a group has each of them once.
+     */
+    radioName({cell, isMirror, owner}, value) {
         const {question} = cell;
         const isMember = question.type === 'boolean' && (question.control.control ?? 'yesno') === 'radio';
         const group = isMember ? this.model.choices.get(cell.id)?.find(choice => choice.relation !== 'mirror') : null;
         if (cell.row && !this.#rowNumbers.has(cell.row)) this.#rowNumbers.set(cell.row, ++this.#rowCount);
-        return ['r', group ? group.members[0] + '-group' : cell.id, cell.row ? this.#rowNumbers.get(cell.row) : '', isMirror ? 'm' : ''].join('-');
+        const name = ['r', group ? group.members[0] + '-group' : cell.id, cell.row ? this.#rowNumbers.get(cell.row) : ''].join('-');
+        if (!isMirror) return name;
+        const place = number => [name, number, cell.id, value].join('|');
+        let number = 1;
+        while (this.#mirrored.has(place(number))) number++;
+        const own = place(number);
+        this.#mirrored.add(own);
+        owner.add(() => this.#mirrored.delete(own));
+        return name + '-m' + number;
     }
 
     // ---- controls
@@ -701,7 +756,23 @@ export class FormView {
         control.labels = [...labels, around].filter(Boolean);
     }
 
+    /** Draws a control again whose kind of box does not fit its answer any more. */
+    #redraw({node, place, parts, root, main, remark, error}) {
+        const hasFocus = document.activeElement === main;
+        place.owner.end();
+        this.#depth++;
+        const drawn = this.#drawControl(node, place);
+        // Labels name the control by its id, so the new one takes it over.
+        [drawn[0].id, root.id] = [root.id, ''];
+        root.before(...drawn);
+        // The focus moves on before its old place is taken away.
+        if (hasFocus) drawn[0].focus({preventScroll: true});
+        for (const part of [...parts, remark, error]) part?.remove();
+        if (--this.#depth === 0) this.#complete();
+    }
+
     #refresh(cell) {
+        for (const control of this.controlsOf(cell)) if (control.isOutgrown) this.#redraw(control);
         const controls = this.controlsOf(cell);
         for (const control of controls) {
             control.update();
@@ -712,6 +783,7 @@ export class FormView {
             for (const label of control.labels ?? []) if (this.look === 'carlos' && control.option === undefined) label.classList.toggle('nf-required', control.gate.required);
             question?.querySelector('legend')?.classList.toggle('nf-required', control.gate.required);
         }
+        for (const button of this.#calendars.get(cell) ?? []) this.#allow(cell, button);
         for (const update of this.#counters.get(cell) ?? []) update();
         this.#showError(cell);
         if (this.model.gate(cell).shown) this.#hiddenAtOpening.delete(cell);
@@ -720,13 +792,14 @@ export class FormView {
     /** An edit of the clinician at one question. */
     edit(cell, answer) {
         this.#issues.delete(cell);
-        this.model.edit([[cell, answer]]);
+        this.model.type(cell, answer);
         if (!this.model.problem(cell)) this.#errors.delete(cell);
         this.#showError(cell);
     }
 
     /** The clinician has finished with a question for now: what is wrong with it is told. */
     settled(cell) {
+        this.model.leave(cell);
         const problem = this.model.problem(cell);
         if (problem) {
             const text = this.textOf({...problem, cells: [cell]});
@@ -739,9 +812,9 @@ export class FormView {
     }
 
     /** Text of a finding of the model for people. */
-    textOf({kind, message, text, params, row, cells, submission, reason}) {
+    textOf({kind, message, text, params, row, cells, submission, moment, reason}) {
         if (kind === 'invalid') return text;
-        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
+        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission, moment});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
         if (kind === 'unknown' || kind === 'unchecked') {
@@ -768,7 +841,8 @@ export class FormView {
     }
 
     #showError(cell) {
-        const text = this.#errors.get(cell) ?? this.#issues.get(cell);
+        // A condition can take away what was wrong, and give it back.
+        const text = (this.#errors.has(cell) && this.model.problem(cell) ? this.#errors.get(cell) : undefined) ?? this.#issues.get(cell);
         const controls = this.controlsOf(cell);
         const first = controls.find(control => !control.isMirror) ?? controls[0];
         if (!first) return;

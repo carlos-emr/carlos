@@ -136,7 +136,7 @@ final class AnswerTables {
         List<Row> rows = printed.rows(id);
         if (rows.isEmpty()) {
             PdfPTable none = list();
-            entry(none, values.word("noRows"), "");
+            entry(none, values.word(values.isUnread(id) ? "unread" : "noRows"), "");
             close(none);
         } else if (members.size() > MAX_COLUMNS) {
             for (Row row : rows) {

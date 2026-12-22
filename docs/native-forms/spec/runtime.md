@@ -106,7 +106,7 @@ The server does not run operations again at save. It uses the results of the ope
 
 A result is remembered with the answers that were sent for it. When a lookup is repeated with the same answers and fails, the earlier rows stay valid. When it is repeated with other answers and fails, the earlier rows are dropped, because they belong to another question. An operation that needs an answer which is not there does not run: its state is failed, and the page says that nothing was looked up.
 
-A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well. The questions of a list whose stored text cannot be read are treated alike; the text itself stands with the values that the form does not show, and the record cannot be edited.
+A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well. The questions of a list whose stored text cannot be read are treated alike. They are in `unreadable` too, so that the page says that the text is damaged and points to it; the text itself stands with the values that the form does not show (`undisplayed`), and the record cannot be edited.
 
 A result that the clinician accepted stays marked (`outdated` in the page data) at every later opening, and a report prints the reason beside the value, as it marks a suggestion that nobody has confirmed. When its chart data can be read again at an opening, the right result is offered as a suggestion that has to be confirmed; only the clinician replaces what was recorded.
 
@@ -149,6 +149,10 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 A user has one draft for a new record of a form, and one for each record. A window names the moment of the draft that it kept or took over, and only this draft is replaced or discarded by it. A second window on the same record is therefore told that another draft exists.
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
+
+**Every row of the record counts.** The site inventory says which relations belong to a source. A relation that the package has no child for is still read: its rows are listed with the record as they are, belong to its fingerprint, and go along with every copy. The form is not available when its child covers only some of the rows of such a relation, because nobody could say what is missing.
+
+**Records of the first structured forms.** Earlier CARLOS releases wrote a complete row in the relation of the original form, and a ledger row that names their own package. This engine registers its release in `native_form_release` in the transaction of each save, so a ledger row whose manifest is not there was written by an earlier engine or by an import. It pins no release: the record opens with the installed form that reads the source, like every other row, also when no policy names that manifest under `opens`. It counts with its source and never as a missing release. The order of its revisions still comes from the ledger.
 
 **The day of creation.** A new row gets the day on which its window was opened in the column of `record.created`, because the original pages show that day and it is the day of the visit, also when the save comes after midnight. A column that holds the time as well gets the moment of the save. When a question shows the same column (`item`), its answer decides: a chosen date is stored, and a date that was removed stays removed. If the column cannot be empty, such a save is refused with `CANNOT_BE_EMPTY` for this question. A later revision never changes the day.
 
@@ -210,9 +214,9 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "answers": {"values": {"linkId": ["VALUE", "text"]}, "rows": {"group": [{"key": "1", "values": {}}]}},
  "initial": {"linkId": ["VALUE", "prefilled, not yet saved"]},
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
- "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
+ "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"], "unreadable": ["linkId whose stored text is damaged"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "denied": ["name of an operation"],
+ "links": {"name": {"url": "", "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
@@ -221,7 +225,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 
 `behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Its `unavailable` is there too: the page shows these words of the package before the reason that the server gives for a refused write. `denied` lists the writes for which this user lacks a privilege; the page does not offer a button whose command carries one out. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
 
-A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
+A command that needs a saved record for its link says `saved`: the page then asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 
 ### Save
 
@@ -232,14 +236,18 @@ A link with `"record": true` names the open record in the parameter `formId`. A 
  "accepted": ["check id"], "refresh": ["linkId whose chart value was accepted"], "timed": false, "keepDraft": false}
 ```
 
-`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `refresh` names what was accepted of the chart values that this window was offered. The server stores the value that it offered, also when the chart has changed since; the next opening offers the newer one. An offer can be accepted again after another answer was saved in the same window. This is the only way to change a read-only answer, and `set` holds only what was typed after it. A value in `set` wins, also when it is the recorded one: the clinician typed it over the accepted value. The body of `form/nativeReport` for unsaved answers has the same field. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
+`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `refresh` names what was accepted of the chart values that this window was offered. The server stores the value that it offered, also when the chart has changed since; the next opening offers the newer one. An offer can be accepted again after another answer was saved in the same window. This is the only way to change a read-only answer, and `set` holds only what was typed after it. A value in `set` wins, also when it is the recorded one: the clinician typed it over the accepted value. The body of `form/nativeReport` for unsaved answers has the same field; a request for a saved record is refused when it has one. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
 
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "state": "done"}, {"id": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "notices": []}
+ "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": []}
 ```
 
 `assigned` holds the answers that effects of this save have assigned, as they are stored now; the page takes them as saved answers. `links` replaces the links of the page: it is what the page would have after opening the saved record, for this user and at this moment. What they need from the chart is what the window has read last; nothing is read again for them. So a step `open` after `submit` can name the record that was just saved.
 
 `rowKeys` holds the complete ordered keys of every repeating group after the save. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 500 `uncertain`, 503 `unavailable`. The browser repeats a request that got no answer or a status of 500 and above, except 503, with the same receipt. Requests carry the `CSRF-TOKEN` header.
+
+### The window that opened a form
+
+After a confirmed save the page sends the window that opened it the event `carlos:form-saved` with `detail: {"form": "", "record": "", "demographicNo": ""}`: the id of the form, the number of the saved record and the patient. A timed save sends it only when it made the first record. A page that shows a list of records, such as a bill, can listen and read its list again; the page of the form does not know who listens. The event goes only to an opener of the same origin; a closed one, or one that shows another site by now, gets nothing and nothing is said about it. It says that a save was confirmed, not that the listener may trust the numbers for access: a page that reads something again asks the server with its own rights.

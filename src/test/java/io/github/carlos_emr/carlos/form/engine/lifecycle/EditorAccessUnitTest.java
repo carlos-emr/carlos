@@ -353,6 +353,19 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "new").token()).isNotNull();
     }
 
+    /** Otherwise nobody could tell later who saved the record. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none,11", "'',11", "' ',11", "101,0"})
+    void shouldRefuseEditor_whenTheUserHasNoProviderOrNoAccount(String provider, int account) throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.user = FakeClinic.user(provider, account);
+
+        assertThat(catchThrowableOfType(SecurityException.class, () -> site.open(FORM, "new"))).hasMessage("missing required sec object (_form)");
+        assertThat(catchThrowableOfType(SecurityException.class, () -> site.save(edit(token).set("note", "FAKE")))).isNotNull();
+        assertThat(site.receipts()).isEmpty();
+    }
+
     @Test
     void shouldPresentAnAlternate_onlyForItsOrigin() throws FormRefusal {
         FormPlan plan = install("{}");

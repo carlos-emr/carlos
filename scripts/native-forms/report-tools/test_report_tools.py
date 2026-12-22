@@ -216,13 +216,21 @@ class Columns(Folder):
                     {'kind': 'box', 'x': 140, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff', 'when': {'item': 'some'}}])
         self.assertEqual([61, 149], [round(at) for at in paper.column(70, 30, 8)])
 
+    def test_a_cell_holds_the_lines_around_its_middle(self):
+        folder = self.convert('name = left, 60, 30, 0, BaseFont.HELVETICA, 8', rules=[{'match': 'name', 'cell': {'left': 51, 'top': 20, 'right': 89, 'bottom': 38, 'leading': 8, 'align': 'center'}}])
+        self.assertEqual({'x': 70, 'y': 29, 'width': 38, 'height': 18, 'leading': 8, 'wrap': True, 'align': 'center', 'anchor': 'middle'},
+                         {key: value for key, value in folder[0].items() if key not in ('kind', 'value', 'font')})
+
     def width(self, layout, **settings):
+        return [(mark['x'], round(mark['width'])) for mark in self.convert(layout, **settings)]
+
+    def convert(self, layout, **settings):
         ruled(self.root / 'page.png')
         self.file('form.json', Conversions.QUESTIONS)
         self.file('page.txt', layout)
         sheet = {'id': 'one', 'size': [200, 100], 'background': {'asset': 'assets/page.png', 'from': 'page.png'}, 'layout': {'format': 'placement', 'file': 'page.txt', 'height': 100}}
         profile = self.file('profile.json', {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'settings': {'columns': True, 'line': {'within': 5, 'gap': 1}, 'edge': 190}, 'sheets': [sheet], **settings}}})
-        return [(mark['x'], round(mark['width'])) for mark in convert_reports.Conversion(profile).result()['reports']['print']['sheets'][0]['marks']]
+        return convert_reports.Conversion(profile).result()['reports']['print']['sheets'][0]['marks']
 
     def test_a_box_is_as_wide_as_its_column(self):
         self.assertEqual([(52, 37)], self.width('name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n'))

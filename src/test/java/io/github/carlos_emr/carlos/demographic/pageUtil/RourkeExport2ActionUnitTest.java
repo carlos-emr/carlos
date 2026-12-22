@@ -43,6 +43,12 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.DataExport;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -60,6 +66,7 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     private ClinicDAO clinic;
     private DemographicDao demographicDao;
     private Rourke2009DAO rourke2009Dao;
+    private RecordDirectory records;
     private LoggedInInfo loggedInInfo;
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> login;
@@ -73,6 +80,8 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         demographicDao = createAndRegisterMock(DemographicDao.class);
         rourke2009Dao = createAndRegisterMock(Rourke2009DAO.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class);
+        records = mock(RecordDirectory.class);
+        registerMock(OriginalFormTable.class, new OriginalFormTable(records, mock(FormCatalog.class)));
         request = new MockHttpServletRequest("GET", "/demographic/eRourkeExport");
         request.setParameter("method", "getFile");
         request.setParameter("zipFile", FILE);
@@ -411,6 +420,39 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
     private static boolean isExportArchive(Path path) {
         String name = path.getFileName().toString();
         return name.startsWith("rourke2009_export-") && name.endsWith(".zip");
+    }
+
+    /** Two patients with a visit in the original table. The installed form has continued the visit of the second one. */
+    @Test
+    void shouldWriteNoArchive_whenAVisitWasContinuedOutsideTheOriginalTable(@TempDir Path tmpDir) throws Exception {
+        stubOneExportablePatient();
+        var second = new io.github.carlos_emr.carlos.commn.model.Demographic();
+        second.setDemographicNo(102);
+        when(demographicDao.getDemographic("102")).thenReturn(second);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 102)).thenReturn(true);
+        when(security.hasPrivilegeReadOnly(loggedInInfo, "_demographic", SecurityInfoManager.READ, "102")).thenReturn(true);
+        var source = new HistorySource("visits", "FAKE", java.util.Set.of(), "carlos", java.util.Map.of("record",
+                new HistorySource.Relation("formRourke2009", "ID", "demographic_no", null, null, null, null, java.util.Map.of())), false,
+                new HistorySource.Access(List.of(), java.util.Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.FROZEN, 1000);
+        when(records.sources()).thenReturn(List.of(source));
+        when(records.chartRecords(List.of(source), 101)).thenReturn(java.util.Map.of("visits", new RecordDirectory.SourceRecords(List.of(visit(7)), null)));
+        when(records.chartRecords(List.of(source), 102)).thenReturn(java.util.Map.of("visits", new RecordDirectory.SourceRecords(List.of(visit(8), visit(1000)), null)));
+
+        assertThat(new RourkeExport2Action().make(loggedInInfo, List.of("101"), tmpDir.toString())).endsWith(".zip");
+        long before = archives();
+        assertThatThrownBy(() -> new RourkeExport2Action().make(loggedInInfo, List.of("101", "102"), tmpDir.toString()))
+                .isInstanceOfSatisfying(RourkeExport2Action.VisitsMissing.class, refused -> assertThat(refused.patients).isEqualTo(1));
+        assertThat(archives()).isEqualTo(before);
+    }
+
+    private static RecordSummary visit(int id) {
+        return new RecordSummary(new RecordRef("visits", id), null, null, null, null, null, "unknown", null, false);
+    }
+
+    private long archives() throws java.io.IOException {
+        try (var files = Files.list(directory)) {
+            return files.count();
+        }
     }
 
     private void stubOneExportablePatient() {

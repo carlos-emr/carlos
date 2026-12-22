@@ -46,7 +46,7 @@ class MedicationListOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) {
         boolean inEffect = input.flag("inEffect", false);
         var found = medications.read(context, input.choice("scope", "current", "longTerm", "all")).stream()
-                .filter(drug -> !inEffect || drug.isCurrent())
+                .filter(drug -> !inEffect || Boolean.TRUE.equals(MedicationReader.inEffect(drug)))
                 .sorted(MedicationReader.order(input.word("order", "position", "position", "positionDescending", "newest"))).toList();
         var rows = medications.describe(found, input.flag("capitals", false));
         if (!input.flag("review", false)) return rows.stream().map(Row::map).toList();

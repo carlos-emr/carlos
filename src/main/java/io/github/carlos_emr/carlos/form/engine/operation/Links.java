@@ -22,8 +22,10 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Port;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Privilege;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiFunction;
@@ -36,10 +38,10 @@ final class Links {
     static final String ASSET = "asset";
 
     /**
-     * @param object security object that the user must be able to read, or null
+     * @param needs what the user must be allowed to do for this patient, as on the page itself
      * @param address null for a target that the caller resolves
      */
-    record Target(Map<String, Port> parameters, String object, BiFunction<OperationContext, Input, String> address) { }
+    record Target(Map<String, Port> parameters, List<Privilege> needs, BiFunction<OperationContext, Input, String> address) { }
 
     private static final Port TEXT = new Port(ValueType.TEXT, false, false);
     private static final Port NAME = new Port(ValueType.TEXT, true, true);
@@ -47,9 +49,9 @@ final class Links {
     static final Map<String, Target> TARGETS = Map.ofEntries(
             Map.entry("encounter", chart("_eChart", (context, _) -> address("/encounter/IncomingEncounter",
                     "demographicNo", context.demographicNo(), "appointmentNo", context.appointmentNo()))),
-            Map.entry("consultation.new", chart("_eChart", (context, _) -> address("/encounter/oscarConsultationRequest/ViewConsultationFormRequest",
-                    "de", context.demographicNo(), "teamVar", "", "appNo", context.appointmentNo()))),
-            Map.entry("measurement.history", new Target(Map.of("type", TEXT), "_measurement", (context, input) -> input.text("type") == null
+            Map.entry("consultation.new", new Target(Map.of(), List.of(new Privilege("_eChart", "r"), new Privilege("_con", "w")),
+                    (context, _) -> address("/encounter/oscarConsultationRequest/ViewConsultationFormRequest", "de", context.demographicNo(), "teamVar", "", "appNo", context.appointmentNo()))),
+            Map.entry("measurement.history", new Target(Map.of("type", TEXT), read("_measurement"), (context, input) -> input.text("type") == null
                     ? address("/encounter/oscarMeasurements/SetupHistoryIndex", "demographicNo", context.demographicNo())
                     : address("/encounter/oscarMeasurements/SetupDisplayHistory", "demographicNo", context.demographicNo(), "type", input.text("type")))),
             Map.entry("medication.list", chart("_rx", (context, _) -> address("/rx/choosePatient",
@@ -62,25 +64,29 @@ final class Links {
             Map.entry("prevention.planner", chart("_form", (context, _) -> address("/decision/annualreview/annualreviewplanner",
                     "demographic_no", context.demographicNo(), "formId", context.record() == null ? 0 : context.record().id(),
                     "provNo", context.user().getLoggedInProviderNo()))),
-            Map.entry("form", new Target(Map.of("name", NAME, "record", TEXT), "_form", (context, input) -> address("/form/forwardname",
+            Map.entry("form", new Target(Map.of("name", NAME, "record", TEXT), read("_form"), (context, input) -> address("/form/forwardname",
                     "form_link", input.text("name"), "demographic_no", context.demographicNo(), "formId", input.text("record"),
                     "appointmentNo", context.appointmentNo()))),
             Map.entry("form.history", chart("_form", (context, _) -> address("/form/nativeHistory",
                     "form", context.formId(), "demographic_no", context.demographicNo()))),
-            Map.entry("form.view", new Target(Map.of("page", TEXT), "_form", Links::view)),
-            Map.entry("billing.new", new Target(Map.of("date", new Port(ValueType.DATE, false, false), "claimReport", TEXT), "_billing", Links::newBill)),
-            Map.entry(ASSET, new Target(Map.of("path", NAME), null, null)),
-            Map.entry(REFERENCE, new Target(Map.of("name", NAME, "topic", new Port(ValueType.TEXT, false, true)), null, null)));
+            Map.entry("form.view", new Target(Map.of("page", TEXT), read("_form"), Links::view)),
+            Map.entry("billing.new", new Target(Map.of("date", new Port(ValueType.DATE, false, false), "claimReport", TEXT), read("_billing"), Links::newBill)),
+            Map.entry(ASSET, new Target(Map.of("path", NAME), List.of(), null)),
+            Map.entry(REFERENCE, new Target(Map.of("name", NAME, "topic", new Port(ValueType.TEXT, false, true)), List.of(), null)));
 
     private Links() { }
 
     private static Target chart(String object, BiFunction<OperationContext, Input, String> address) {
-        return new Target(Map.of(), object, address);
+        return new Target(Map.of(), read(object), address);
+    }
+
+    private static List<Privilege> read(String object) {
+        return List.of(new Privilege(object, "r"));
     }
 
     /**
-     * The saved record only to read, in a window beside the one in which it is edited. Before the first save there is no number yet. The page
-     * adds it, and without it this address is refused, so it never shows another record or an empty form.
+     * The saved record only to read, in a window beside the one in which it is edited. Before the first save there is no number yet, and
+     * without it this address is refused, so it never shows another record or an empty form.
      */
     private static String view(OperationContext context, Input input) {
         var record = context.record();

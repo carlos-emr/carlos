@@ -261,7 +261,7 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
 
     static Stream<Arguments> pregnanciesThatAreNotOpen() {
         return Stream.of("closed", "no state", "another workflow", "another patient", "unknown", "none", "bad")
-                .flatMap(fault -> Stream.of("add", "delete", "edit").map(request -> Arguments.of(request, fault)));
+                .flatMap(fault -> Stream.of("add", "edit").map(request -> Arguments.of(request, fault)));
     }
 
     @ParameterizedTest
@@ -279,13 +279,25 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
             default -> named = "5 or 1";
         }
         if (!"add".equals(request)) storedInjection();
-        if ("delete".equals(request)) mockRequest.setParameter("delete", "delete");
         mockRequest.setParameter("workflowId", named);
         Map<String, String> stored = Map.of("workflowId", named);
         data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(stored);
         assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
         assertThat(mockResponse.getStatus()).isEqualTo(409);
         assertNothingWritten();
+    }
+
+    /** Nothing opens a closed pregnancy again, and no other page lists these injections. */
+    @ParameterizedTest
+    @ValueSource(strings = {"closed", "unknown", "none"})
+    void shouldDeleteAnInjectionRecordedByMistake_whenItsPregnancyIsNotOpen(String state) throws Exception {
+        rhRequest().setCurrentState("C");
+        storedInjection();
+        mockRequest.setParameter("delete", "delete");
+        Map<String, String> stored = "none".equals(state) ? Map.of() : Map.of("workflowId", "closed".equals(state) ? "5" : "6");
+        data.when(() -> PreventionData.getPreventionKeyValues("100")).thenReturn(stored);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("success");
+        data.verify(() -> PreventionData.deletePreventionData("100", "42"));
     }
 
     @Test void shouldRefuseAnEditedInjection_thatNamesAnotherPregnancy() throws Exception {

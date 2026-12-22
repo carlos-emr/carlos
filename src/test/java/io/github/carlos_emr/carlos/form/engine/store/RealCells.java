@@ -27,28 +27,21 @@ import java.util.List;
 
 /**
  * The real relations of a form in which the earlier programs stored every answer as a row, with FAKE records of one patient.
- * The site's own description of the source is replaced for the time of a test.
  */
 final class RealCells implements AutoCloseable {
     static final String KEY = "formBCAR2020";
     static final String SHORT = "formBCAR2020Data";
     static final String LONG = "formBCAR2020Text";
     private final StoreDatabase database;
+    private final RealSource source;
 
     RealCells(StoreDatabase database) {
         this.database = database;
-        database.sql("CREATE TEMPORARY TABLE kept_source AS SELECT * FROM native_form_source WHERE source_key = ?", KEY);
-        try {
-            database.sql("DELETE FROM native_form_source WHERE source_key = ?", KEY);
-            remove();
-            database.grant(SamplePackage.parse("""
-                    {'format':1,'sources':[{'key':'formBCAR2020','label':'BC-AR 2020','names':['BC-AR 2020'],'write':'append','relations':{
-                     'record':{'table':'formBCAR2020','id':'id','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
-                     'short':{'table':'formBCAR2020Data','owner':'form_id'},'long':{'table':'formBCAR2020Text','owner':'form_id'}}}]}"""));
-        } catch (RuntimeException failure) {
-            close();
-            throw failure;
-        }
+        remove();
+        source = new RealSource(database, KEY, SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'formBCAR2020','label':'BC-AR 2020','names':['BC-AR 2020'],'write':'append','relations':{
+                 'record':{'table':'formBCAR2020','id':'id','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'short':{'table':'formBCAR2020Data','owner':'form_id'},'long':{'table':'formBCAR2020Text','owner':'form_id'}}}]}"""));
     }
 
     private void remove() {
@@ -69,7 +62,6 @@ final class RealCells implements AutoCloseable {
     @Override
     public void close() {
         remove();
-        database.sql("DELETE FROM native_form_source WHERE source_key = ?", KEY);
-        database.sql("INSERT INTO native_form_source SELECT * FROM kept_source");
+        source.close();
     }
 }

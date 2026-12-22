@@ -170,6 +170,14 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("prevention.list", Map.of(), fixture.reading())).isPresent();
     }
 
+    /** The page of a new consultation asks for both itself. */
+    @ParameterizedTest
+    @CsvSource({"_con, w, false", "_eChart, r, false", "_con, r, true"})
+    void shouldOfferConsultation_onlyToThoseWhoMayWriteOne(String object, String right, boolean offered) {
+        fixture.deny(object, right);
+        assertThat(catalogue.url("consultation.new", Map.of(), fixture.reading()).isPresent()).isEqualTo(offered);
+    }
+
     @Test
     void shouldRefuseUnknownTargets_andUndeclaredParameters() {
         assertThat(catalogue.link("https://example.org")).isNull();

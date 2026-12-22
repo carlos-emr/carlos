@@ -168,15 +168,17 @@ class ImportedCellsIntegrationTest {
         assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactly(longer);
 
         for (Answer empty : List.of(Answer.NULL, Answer.BLANK)) {
-            var cleared = edit(base, NOW, Map.of("t_patientAddress", empty));
-            var afterClearing = replaced(source, source.getFirst(), line(SHORT, 0, "t_patientAddress", "", PROVIDER, "2026-12-23 09:08:07"));
+            // Two records of a patient never have the same second.
+            boolean first = empty.equals(Answer.NULL);
+            var cleared = edit(base, first ? NOW : NOW.plusDays(2), Map.of("t_patientAddress", empty));
+            var afterClearing = replaced(source, source.getFirst(), line(SHORT, 0, "t_patientAddress", "", PROVIDER, first ? "2026-12-23 09:08:07" : "2026-12-25 09:08:07"));
             assertThat(cells.of(cleared.ref().id())).isEqualTo(afterClearing);
             assertThat(cleared.answers().values()).containsEntry("t_patientAddress", Answer.BLANK).containsEntry("t_allergies", Answer.BLANK);
             assertThat(cleared.undisplayed()).isEqualTo(base.undisplayed());
             // The day of creation is not known, and an edit does not invent it.
             assertThat(database.one("SELECT formCreated FROM formBCAR2020 WHERE id = ?", cleared.ref().id())).isNull();
 
-            var removed = edit(cleared, NOW.plusDays(1), Map.of("t_occupation", empty));
+            var removed = edit(cleared, NOW.plusDays(first ? 1 : 3), Map.of("t_occupation", empty));
             assertThat(cells.of(removed.ref().id())).isEqualTo(replaced(afterClearing, source.get(2), ""));
             assertThat(removed.answers().values()).doesNotContainKey("t_occupation");
         }
@@ -213,9 +215,9 @@ class ImportedCellsIntegrationTest {
             var sent = StoreDatabase.revision(base, saved.answers(), Map.of(), NOW);
             assertThat(database.mapped.unexplained(plan, sent, List.of(new FormBackend.Difference(taken.linkId(), away, null, false)))).isEmpty();
         }
-        var ticked = edit(base, NOW, Map.of(added.linkId(), Answer.YES));
+        var ticked = edit(base, NOW.plusDays(1), Map.of(added.linkId(), Answer.YES));
         assertThat(cells.of(ticked.ref().id())).hasSize(3).containsAll(cells.of(id))
-                .contains(line(SHORT, Integer.parseInt(added.key().getFirst()), added.key().getLast(), "X", PROVIDER, "2026-12-23 09:08:07"));
+                .contains(line(SHORT, Integer.parseInt(added.key().getFirst()), added.key().getLast(), "X", PROVIDER, "2026-12-24 09:08:07"));
     }
 
     /** An import has put one answer into both relations. Nobody but the clinician can say which text is right. */

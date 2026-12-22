@@ -163,7 +163,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             return true;
         }
         if (this.captureRevision && request.status === 503) {
-            const notice = NativeManualSave.failure(request);
+            const notice = SavedFormRevision.failure(request);
             if (notice) {
                 this.stopWrites(notice);
                 return true;
@@ -199,7 +199,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
     // requires form_link. Use the same read route as the native form renderer.
     updateLocation(formId, timedQuery) {
         if (this.captureRevision) {
-            return NativeTools.updateSavedLocation(this.formElement, {endpoint: this.saveEndpointUrl, formId});
+            return SavedFormRevision.updateLocation(this.formElement, this.saveEndpointUrl, formId);
         }
         window.history.replaceState({formId}, '', timedQuery);
         return '';
@@ -229,7 +229,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
     // Manual requests use the existing form action and the CSRF-aware CARLOS transport.
     // Build the choice baseline from the same filtered fields the server will receive.
     manualSnapshot(action) {
-        const endpoint = NativeTools.local(this.saveEndpointUrl);
+        const endpoint = SavedFormRevision.local(this.saveEndpointUrl);
         if (!endpoint.endsWith('/form/formname') || !['save', 'exit'].includes(action)) {
             throw new Error('Invalid form action');
         }
@@ -257,7 +257,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             throw new Error('Missing save receipt');
         }
         const result = JSON.parse(request.responseText);
-        NativeManualSave.verify(result, snapshot.expected, snapshot.endpoint);
+        SavedFormRevision.verify(result, snapshot.expected, snapshot.endpoint);
         if (result.formId <= Number(snapshot.expected.get('formId'))) throw new Error('Superseded revision');
         // Legacy Save omits the appointment on its verified redirect. Keep subsequent
         // measurements linked to the original encounter, as FormForwardNamed2Action does.
@@ -284,7 +284,7 @@ class RevisionedFormAutosave extends FormsTimedAutosave {
             }
             snapshot = this.manualSnapshot(action);
             form.inert = true;
-            const request = await NativeTools.request(snapshot.url, snapshot.params, {manual: true});
+            const request = await SavedFormRevision.request(snapshot.url, snapshot.params);
             if (this.refused(request, form.dataset.staleSave)) return;
             result = RevisionedFormAutosave.manualReceipt(request, snapshot);
         } catch {

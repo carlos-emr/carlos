@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -181,6 +182,9 @@ class ListColumnIntegrationTest {
         assertThat(record.undisplayed()).containsExactly(new Undisplayed("drugs", "Medicines", shown));
         assertThat(record.readOnly()).isTrue();
         assertThat(record.answers().values()).containsEntry("comments", Answer.of("FAKE comment"));
+        // Nobody may take it for a record without medicines.
+        assertThat(database.continued.excerpts(plan, PATIENT, List.of(record.ref()), Set.of("comments", "medicineDose"))).isEmpty();
+        assertThat(database.continued.excerpts(plan, PATIENT, List.of(record.ref()), Set.of("comments"))).containsOnlyKeys(record.ref());
         assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(record, "FAKE new", List.of(), NOW)).code()).isEqualTo(Code.READ_ONLY);
         assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
 

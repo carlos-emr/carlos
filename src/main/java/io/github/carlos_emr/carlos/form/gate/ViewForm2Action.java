@@ -77,6 +77,9 @@ public class ViewForm2Action extends ActionSupport {
         String view = actionName.substring(actionName.lastIndexOf('/') + 1);
         versions.requireReadable(view, loggedInInfo, demographicNo, request.getParameter("formId"));
 
+        String formId = request.getParameter("formId");
+        if ((formId == null || formId.isBlank() || "0".equals(formId.trim())) && uninstalled(request, response, actionName)) return NONE;
+
         try {
             var result = RhForm.open(request, response, loggedInInfo, view, demographicNo);
             if (result == RhForm.Response.JSON) return NONE;
@@ -89,12 +92,17 @@ public class ViewForm2Action extends ActionSupport {
         } catch (SecurityException denied) {
             throw denied;
         } catch (IOException | RuntimeException failure) {
-            NativeFormController.reject(request, response, failure);
+            if (!(failure instanceof IOException) || !uninstalled(request, response, actionName)) NativeFormController.reject(request, response, failure);
             return NONE;
         }
 
         dispatch(request, response, internalView);
         return NONE;
+    }
+
+    /** A form that was removed after it had saved records is no fault of the server, and says so. */
+    private static boolean uninstalled(HttpServletRequest request, HttpServletResponse response, String action) throws ServletException, IOException {
+        return SpringUtils.getBean(RemovedForms.class).explainUninstalled(request, response, "/" + action);
     }
 
     private static void dispatch(HttpServletRequest request, HttpServletResponse response, String internalView)

@@ -156,6 +156,10 @@ final class DocumentSheet {
                         + SafeEncode.forHtmlAttribute(values.message(node.at("alt"), scope)) + "\"");
             }
             case "repeat" -> {
+                if (values.isUnread(node.text("group", ""))) {
+                    unread();
+                    return;
+                }
                 List<Map<String, Object>> rows = scope.rows(node.text("group", ""));
                 List<Row> keys = printed.rows(node.text("group", ""));
                 if (rows.isEmpty()) nodes(node.at("empty"), scope, row);

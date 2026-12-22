@@ -24,7 +24,9 @@ import java.time.LocalDateTime;
 /**
  * One saved revision without its answers.
  *
- * @param formKey null for a historical source that no engine release has written
+ * @param formKey null for a row of a historical source that no release of this engine has written
+ * @param manifest release of this engine that wrote it, null otherwise. The ledger can name a package of an earlier engine: its row is
+ *                 complete, so it is opened like every other row of the source and not by that package
  * @param origin the same as {@link StoredRecord#origin()}. {@code unknown} also when the ledger cannot tell
  */
 public record RecordSummary(RecordRef ref, String formKey, LocalDateTime created, LocalDateTime edited, String author, String manifest,

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRourke2017Record;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -57,6 +58,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
 /** Exercise the uninstalled editors through transactional DAO proxies and independent H2 connections. */
@@ -109,6 +111,8 @@ class LegacyRourkeRevisionIntegrationTest {
         jdbc.execute("ALTER TABLE formRourke2020 ADD archived TINYINT DEFAULT 0");
         manager = new JpaTransactionManager(factory);
         spring = mockStatic(SpringUtils.class);
+        var originals = mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         register(Rourke2017Dao.class, new Rourke2017Dao());
         register(Rourke2020Dao.class, new Rourke2020Dao());
         register(FormBooleanValueDao.class, new FormBooleanValueDao());

@@ -169,7 +169,7 @@ public class ReportService {
     private Reports.Report report(Opening opening, ReportCommand command) throws FormRefusal {
         Reports reports = opening.plan().reports();
         Reports.Report report = reports == null || command.report() == null ? null : reports.reports().get(command.report());
-        if (report == null || command.selection() != null && !report.selections().containsKey(command.selection())) {
+        if (report == null || command.selection() != null && report.chosen(command.selection()).isEmpty()) {
             throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         }
         return report;

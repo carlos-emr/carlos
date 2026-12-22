@@ -88,6 +88,9 @@ describe('typed answers', () => {
         assert.equal(controls.typedAnswer({question: {type: 'decimal', control: {number: {fractionDigits: 1}}}, base}, '1.250'), base);
         const lines = {state: 'VALUE', text: 'one\r\ntwo'};
         assert.equal(controls.typedAnswer({question: {type: 'text', control: {}}, base: lines}, 'one\ntwo'), lines);
+        const mixed = {state: 'VALUE', text: 'A\rB\nC\r\nD'};
+        assert.equal(controls.typedAnswer({question: {type: 'text', control: {}}, base: mixed}, 'A\nB\nC\nD'), mixed);
+        assert.equal(controls.typedAnswer({question: {type: 'string', control: {}}, base: mixed}, 'A\nB\nC\nD'), mixed);
     });
 });
 

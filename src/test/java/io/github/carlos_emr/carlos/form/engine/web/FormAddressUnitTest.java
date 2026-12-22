@@ -53,7 +53,8 @@ class FormAddressUnitTest {
 
     @ParameterizedTest
     @CsvSource({"form,../x", "form,a/b", "form,a b", "form,-a", "form,a%2fb", "source,x'y", "demographic_no,0", "demographic_no,-1", "demographic_no,1x", "demographic_no,''",
-            "demographic_no,99999999999", "formId,-1", "formId,2147483648", "formId,99999999999", "formId,1.0", "formId,Latest", "formId,٣"})
+            "demographic_no,99999999999", "formId,-1", "formId,2147483648", "formId,99999999999", "formId,1.0", "formId,Latest", "formId,٣",
+            "formId,+1", "formId,001", "formId,-0", "formId,'1 '", "formId,' 1'", "formId,１", "formId,1٣", "demographic_no,+1", "demographic_no,001", "demographic_no,'1 '"})
     void shouldRefuseAPart_thatCannotBeOne(String name, String value) {
         assertThatThrownBy(() -> address(name, value)).isInstanceOf(RequestRefused.class);
     }

@@ -106,18 +106,27 @@ class CareTeamOperation extends ClinicalOperation {
     private List<Map<String, Object>> fromNote(OperationContext context, Input input) {
         var note = notes.findAllByDemographicNumber(context.demographicNo()).stream().map(one -> Objects.toString(one.getNotes(), "")).findFirst().orElse("");
         var row = new Row();
-        Map.of("name", "noteName", "phone", "notePhone", "fax", "noteFax").forEach((output, label) -> row.text(output, labelled(note, input.text(label))));
-        return row.map().isEmpty() ? List.of() : List.of(row.text("source", "note").map());
+        for (var line : note.replaceAll("</?unotes>", "").split("\\R")) {
+            // The numbers of a line belong to the person named before them. After any other label they are somebody else's.
+            boolean belongs = false;
+            for (var part : line.split(",")) {
+                var pair = part.split(":", 2);
+                if (pair.length < 2) continue;
+                if (isLabel(pair[0], input.text("noteName"))) {
+                    row = new Row().text("name", pair[1]);
+                    belongs = true;
+                } else if (isLabel(pair[0], input.text("notePhone"))) {
+                    if (belongs) row.text("phone", pair[1]);
+                } else if (isLabel(pair[0], input.text("noteFax"))) {
+                    if (belongs) row.text("fax", pair[1]);
+                } else belongs = false;
+            }
+        }
+        return row.map().containsKey("name") ? List.of(row.text("source", "note").map()) : List.of();
     }
 
-    /** Value after a label in "Label: value, Label: value". Only the letters and digits of the label count. */
-    private static String labelled(String note, String label) {
-        if (label == null) return null;
-        String value = null;
-        for (var part : note.replaceAll("</?unotes>", "").split("[,\\r\\n]")) {
-            var pair = part.split(":", 2);
-            if (pair.length == 2 && pair[0].replaceAll("\\W", "").equalsIgnoreCase(label.replaceAll("\\W", ""))) value = Row.blankToNull(pair[1]);
-        }
-        return value;
+    /** Only letters and digits count. */
+    private static boolean isLabel(String written, String label) {
+        return label != null && written.replaceAll("\\W", "").equalsIgnoreCase(label.replaceAll("\\W", ""));
     }
 }
