@@ -122,6 +122,27 @@ function place(dialog, anchor) {
     dialog.style.setProperty('top', Math.max(4, below ? target.bottom + 2 : target.top - height - 2) + 'px');
 }
 
+/** A list with more ticks than this has buttons for all of them. */
+const FEW_TICKS = 3;
+
+/**
+ * Two buttons that tick and clear the boxes of a list. A box that a filter has taken off the screen is not ticked, because nobody
+ * would see it, but it is cleared: after "None" nothing is chosen. One that cannot be chosen stays as it is.
+ *
+ * @return null for a short list
+ */
+export function tickButtons(boxes) {
+    const usable = boxes.filter(box => !box.disabled);
+    if (usable.length <= FEW_TICKS) return null;
+    const set = (some, checked) => {
+        for (const box of some) box.checked = checked;
+        usable[0].dispatchEvent(new Event('change', {bubbles: true}));
+    };
+    const classes = 'btn btn-sm btn-outline-secondary';
+    return el('div', {class: 'nf-tick-buttons'}, button(say('dialog.all'), () => set(usable.filter(box => !box.closest('[hidden]')), true), classes),
+        button(say('dialog.none'), () => set(usable, false), classes));
+}
+
 export const inform = (message, title = say('problem.warnings')) =>
     showDialog({title, body: [].concat(message), buttons: [{label: say('dialog.ok'), value: true, primary: true, focus: true}]});
 

@@ -80,6 +80,12 @@ function defaultPage(items, controls) {
     return items.flatMap(item => item.type === 'group' ? table(item) : [single(item)]);
 }
 
+/**
+ * A check as the compiler gives it to the page: without questions of its own it is about the whole form, and one that only the
+ * completion makes looks at every answer (BehaviourCompiler.usualScope).
+ */
+const withScope = check => ({...check, scope: check.scope ?? (!check.items?.length || check.on?.includes('complete') && !check.on.includes('save') ? 'always' : 'edited')});
+
 function pageData(directory, {facts = {}, results = {}, answers, record = {}, types = {}, editor = {}, clinic = {}, ...more} = {}) {
     const form = read(directory, 'form.json');
     // As pack.py does it: a form needs no design of its own.
@@ -112,7 +118,8 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     behaviour.operations = Object.fromEntries(Object.entries(behaviour.operations ?? {}).map(([name, {operation, load = 'open', when, unavailable, input = {}}]) => [name, {load,
         ...load === 'open' && when !== undefined ? {when} : {}, ...WRITES.has(operation) ? {writes: true, unavailable} : {},
         input: Object.fromEntries(Object.entries(input).filter(([, value]) => isOfAnswers(value)))}]));
-    // The compiled package says it always, also where the author has said nothing.
+    // The compiled package says these always, also where the author has said nothing.
+    if (behaviour.checks) behaviour.checks = behaviour.checks.map(withScope);
     behaviour.lifecycle = {...behaviour.lifecycle, autosave: {mode: 'draft', ...behaviour.lifecycle?.autosave}};
     const isSaved = Boolean(record.id);
     const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', 'window', 'asset', 'history', 'form', 'latest', 'export']
@@ -132,4 +139,4 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     });
 }
 
-module.exports = {pageData};
+module.exports = {pageData, withScope};

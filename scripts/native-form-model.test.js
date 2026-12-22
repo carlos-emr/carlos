@@ -5,6 +5,8 @@ const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {afterEach, before, describe, it} = require('node:test');
 
+const {withScope} = require('./native-form-browser/page-data.js');
+
 const MODULES = path.join(__dirname, '../src/main/webapp/js/native-form/');
 let model;
 let plot;
@@ -21,7 +23,7 @@ function open({questions = {}, groups = {}, values = {}, rows = {}, initial, con
         return [id, {text: id, page: 'p', items: Object.keys(items), min: 0, max: 3, ...more}];
     }));
     return new model.FormModel({view: 'edit', form: {language: 'en'}, record: {id: '9', isNew: false, isReadOnly: false, ...record}, editor: {token}, questions: all, groups: made,
-        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto', ...clinic}});
+        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour: {...behaviour, checks: behaviour.checks?.map(withScope)}, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto', ...clinic}});
 }
 
 const VALUE = text => ['VALUE', text];
@@ -144,9 +146,20 @@ describe('answers in the browser and on the server', () => {
         }
     });
 
+    it('tells what an answer would replace, and counts an answer that stands in two mirrored choices once', () => {
+        const YES = VALUE('true');
+        const form = open({questions: {a1: 'boolean', a2: 'boolean', a3: 'boolean', b1: 'boolean', b2: 'boolean', b3: 'boolean', note: 'string'}, values: {a2: YES, b2: YES, note: VALUE('x')},
+            behaviour: {choices: [{members: ['a1', 'a2', 'a3']}, {members: ['b1', 'b2', 'b3']}, ...['1', '2', '3'].map(number => ({members: ['a' + number, 'b' + number], relation: 'mirror'}))]}});
+        const replacedBy = (id, text) => form.effectOf(form.cell(id), model.answer(text)).replaced.map(cell => cell.id);
+        assert.deepEqual([replacedBy('a1', 'true'), replacedBy('b3', 'true'), replacedBy('a2', 'true'), replacedBy('a1', 'false'), replacedBy('a2', 'false'), replacedBy('note', 'x'), replacedBy('note', 'y')],
+            [['a2'], ['b2'], [], [], ['a2'], [], ['note']]);
+        const mixed = open({questions: {a1: 'boolean', a2: 'boolean', a3: 'boolean'}, values: {a1: YES, a2: YES, a3: YES}, behaviour: {choices: [{members: ['a1', 'a2', 'a3']}]}});
+        assert.deepEqual(mixed.effectOf(mixed.cell('a1'), model.answer('true')).replaced.map(({id}) => id), ['a2', 'a3'], 'to choose one of several stored answers takes the others away');
+    });
+
     it('still checks a row that was added in this window after a save gave it another key', () => {
-        const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], message: 'm'},
-            {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], message: 'm'}];
+        const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], scope: 'edited', message: 'm'},
+            {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], scope: 'edited', message: 'm'}];
         const form = open({questions: {other: 'string'}, groups: {visits: {items: {weight: 'decimal'}}, boxes: {items: {size: 'decimal'}}}, rows: {visits: [{key: '1', values: {weight: VALUE('30')}}, {key: '2', values: {weight: VALUE('5')}}]}, behaviour: {checks}});
         enter(form, 'other', 'x');
         assert.deepEqual(kinds(form, ['complete']), [], 'an old row prevents nothing');
@@ -778,7 +791,7 @@ describe('answers that a save has set', () => {
         const NO = {flag: VALUE('false')};
         const make = more => open({questions: {flag: 'boolean', note: 'string', said: 'string', other: 'string'}, groups: {visits: {items: {done: 'boolean', name: 'string'}}}, record: {isNew: true},
             behaviour: {calculations: [{item: 'said', value: {if: [{missing: {item: 'flag'}}, 'not asked', {text: {concat: ['asked ', {item: 'note'}]}}]}}],
-                checks: [{id: 'asked', items: ['flag'], valid: {answered: {item: 'flag'}}, on: ['save'], message: 'm'}, {id: 'touched', items: ['flag'], valid: {eq: [{item: 'flag'}, true]}, on: ['complete'], message: 'm'}],
+                checks: [{id: 'asked', items: ['flag'], valid: {answered: {item: 'flag'}}, on: ['save'], message: 'm'}, {id: 'touched', items: ['flag'], valid: {eq: [{item: 'flag'}, true]}, on: ['complete'], scope: 'edited', message: 'm'}],
                 dependencies: [{items: ['other'], when: {missing: {item: 'flag'}}, effect: 'show', otherwise: 'clear'}]}, ...more});
         const form = make();
         enter(form, 'note', 'a');

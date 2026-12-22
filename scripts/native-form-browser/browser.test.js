@@ -261,6 +261,31 @@ describe('questions and controls', () => {
         assert.deepEqual([await told.count(), await page.locator('.nf-returned').count()], [0, 0]);
     });
 
+    it('shows beside a date the text that is stored for it, until the question has another answer in the record', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {walkDate: ['VALUE', '2026-06-01']}, rows: {}}});
+        data.storedTexts = {walkDate: '1/6/2026'};
+        const page = await openData(data);
+        const remarks = () => page.locator('.nf-remark').allTextContents();
+        const type = async text => { await fill(page, {walkDate: text}); await field(page, 'walkDate').blur(); };
+        assert.deepEqual(await remarks(), ['Stored: 1/6/2026']);
+        assert.match(await description(page, 'walkDate'), /Stored: 1\/6\/2026/);
+        const shown = await field(page, 'walkDate').inputValue();
+        await type(shown.replace('01', '02'));
+        assert.deepEqual(await remarks(), []);
+        await type(shown);
+        assert.deepEqual(await remarks(), ['Stored: 1/6/2026'], 'the same day is no other answer');
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual([backend.bodies('nativeSave')[0].set, await remarks()], [{guide: 'FAKE guide'}, ['Stored: 1/6/2026']]);
+        await type(shown.replace('01', '02'));
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+        await saved(page);
+        await type(shown);
+        assert.deepEqual(await remarks(), [], 'the record has the other form no more');
+    });
+
     it('keeps the line breaks of a stored answer to a question of one line', async () => {
         const stored = 'FAKE A\rB\nC\r\nD';
         const page = await openWalk({answers: {values: {guide: ['VALUE', stored]}, rows: {}}});
@@ -271,6 +296,34 @@ describe('questions and controls', () => {
         assert.equal(await state(page).textContent(), 'Unsaved changes');
         await box.press('Backspace');
         await eventually(async () => assert.equal(await state(page).textContent(), ''));
+    });
+
+    it('counts at an editable mirror on another page as at the question itself, and neither cuts nor sends a stored text over the limit that nobody touched', async () => {
+        const stored = 'FAKE ' + 'x'.repeat(40);
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {wet: ['VALUE', 'true'], rain: ['VALUE', stored]}, rows: {}}});
+        data.layout.pages[1].items.push({kind: 'mirror', item: 'rain', editable: true});
+        const page = await openData(data);
+        const boxes = page.locator('#native-form [data-item="rain"]');
+        const counters = () => page.locator('.nf-counter').evaluateAll(all => all.map(({textContent, classList}) => [textContent, classList.contains('nf-over')]));
+        const both = (text, isOver) => eventually(async () => assert.deepEqual(await counters(), [[text, isOver], [text, isOver]]));
+        await both('45 of 30 · 2 of 2', true);
+        assert.deepEqual([await boxes.evaluateAll(all => all.map(({value}) => value)), await state(page).textContent()], [[stored, stored], '']);
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE guide'});
+
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        const mirror = boxes.nth(1);
+        await mirror.fill('FAKE short');
+        await both('10 of 30 · 1 of 2', false);
+        const long = 'FAKE ' + 'y'.repeat(60);
+        await mirror.fill(long);
+        await both('65 of 30 · 2 of 2', true);
+        assert.equal(await boxes.first().inputValue(), long);
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+        assert.deepEqual(backend.bodies('nativeSave')[1].set, {rain: long});
     });
 
     it('follows conditions, choices, mirrored answers and copies', async () => {
@@ -671,6 +724,17 @@ describe('what a message calls a question and whose words it has', () => {
         assert.equal(await page.getByLabel('FAKE label of the distance', {exact: true}).count(), 1, 'the control keeps the name that can be seen');
     });
 
+    it('says of one option of a group whether it is ticked, because yes or no would be a second answer beside its name', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {bootsLow: ['VALUE', 'true'], bootsHigh: ['VALUE', 'false'], wet: ['VALUE', 'true']}, rows: {}}});
+        data.questions.bootsLow.text = 'FAKE boots: no';
+        data.behaviour.dependencies = [{items: ['bootsLow', 'bootsHigh', 'wet'], when: {missing: {item: 'guide'}}, effect: 'show', otherwise: 'keep'}];
+        const page = await openData(data);
+        await fill(page, {guide: 'FAKE guide'});
+        const list = page.locator('.nf-notice', {hasText: 'Recorded answers that are not shown now'}).getByRole('listitem');
+        await list.first().waitFor();
+        assert.deepEqual((await list.allTextContents()).map(text => text.replace('Show', '').trim()).sort(), [data.questions.wet.text + ': Yes', 'FAKE boots: no: ticked']);
+    });
+
     it('shows the sentence of a package as it stands, with the number of its row, and leads to the question', async () => {
         const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {}, rows: {birds: [
             {key: '1', values: {birdName: ['VALUE', 'FAKE wren'], birdCount: ['VALUE', '1']}}, {key: '2', values: {birdName: ['VALUE', 'FAKE owl'], birdCount: ['VALUE', '1']}}]}}});
@@ -723,7 +787,7 @@ describe('what a message calls a question and whose words it has', () => {
     it('tells a warning from an error by its colour, its sign and its frame', async () => {
         const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
         data.behaviour.checks = ['warning', 'confirm', 'error'].map((severity, index) =>
-            ({id: severity, items: [['guide', 'startTime', 'homeTown'][index]], valid: {ne: [{item: ['guide', 'startTime', 'homeTown'][index]}, '10:00']}, on: ['change'], severity, message: 'FAKE ' + severity}));
+            ({id: severity, items: [['guide', 'startTime', 'homeTown'][index]], valid: {ne: [{item: ['guide', 'startTime', 'homeTown'][index]}, '10:00']}, on: ['change'], scope: 'edited', severity, message: 'FAKE ' + severity}));
         const page = await openData(data);
         const look = item => field(page, item).evaluate(input => {
             const mark = document.getElementById(input.getAttribute('aria-describedby'));
@@ -739,7 +803,7 @@ describe('what a message calls a question and whose words it has', () => {
     });
 
     describe('of a calculated question', () => {
-        const FAST = {id: 'fast', items: ['speed'], valid: {le: [{item: 'speed'}, 7]}, on: ['change', 'save'], severity: 'warning', message: 'FAKE That is running.'};
+        const FAST = {id: 'fast', items: ['speed'], valid: {le: [{item: 'speed'}, 7]}, on: ['change', 'save'], scope: 'edited', severity: 'warning', message: 'FAKE That is running.'};
         const opened = async change => {
             const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '1'], speed: ['VALUE', '10.0']}, rows: {}}});
             data.behaviour.checks = [FAST];
@@ -817,6 +881,76 @@ describe('commands of a package', () => {
         await answer(page, 'Cancel');
         await eventually(async () => assert.equal(await dialog(page).count(), 0));
         assert.equal(await field(page, 'pull').inputValue(), '5');
+    });
+
+    describe('that answers a whole column', () => {
+        const ASK = 'FAKE Answer the whole column?';
+        const opened = async (assign, values, {change = () => {}, confirmReplace = ASK} = {}) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: Object.fromEntries(Object.entries(values).map(([item, text]) => [item, ['VALUE', text]])), rows: {}}});
+            data.behaviour.commands = {column: {steps: [{do: 'assign', assign: Object.entries(assign).map(([item, value]) => ({item, value})), ...confirmReplace && {confirmReplace}}, {do: 'assign', assign: [{item: 'startTime', value: '10:00'}]}]}};
+            data.layout.pages[0].items.push({kind: 'button', command: 'column', label: 'FAKE column'});
+            change(data);
+            return openData(data);
+        };
+        const listed = page => dialog(page).getByRole('listitem').allTextContents();
+        const ticked = page => page.evaluate(() => [...document.querySelectorAll('#native-form input:checked')].map(({dataset}) => dataset.item));
+        const values = async (page, ...items) => Promise.all(items.map(item => field(page, item).inputValue()));
+
+        it('asks once before it replaces answers, whichever box of a choice has them and whatever page they are on, and with no it changes nothing', async () => {
+            const page = await opened({bootsLow: true, guide: 'FAKE Ash', hours: '4', homeTown: 'FAKE town', marked: true}, {bootsHigh: 'true', homeTown: 'FAKE other', marked: 'false'});
+            await fill(page, {hours: '7x'});
+            assert.equal(await field(page, 'homeTown').isVisible(), false);
+            await button(page, 'FAKE column').click();
+            assert.deepEqual([await dialog(page).locator('p').allTextContents(), await listed(page)],
+                [[ASK, 'Answers that would be replaced: 3'], ['High boots: ticked', 'Hours: 7x', 'Town at home: FAKE other']]);
+            await answer(page, 'No');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'hours', 'homeTown', 'startTime')], [['bootsHigh'], ['', '7x', 'FAKE other', '']]);
+            await button(page, 'FAKE column').click();
+            await answer(page, 'Yes');
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'hours', 'homeTown')], [['bootsLow', 'marked', 'markedAgain'], ['FAKE Ash', '4', 'FAKE town']]);
+            assert.equal(await dialog(page).count(), 0);
+        });
+
+        it('asks nothing when it only fills what has no answer yet, or enters what is there', async () => {
+            const page = await opened({bootsLow: true, guide: 'FAKE Ash', homeTown: 'FAKE town', marked: true}, {bootsNone: 'false', bootsLow: 'false', bootsHigh: 'false', homeTown: 'FAKE town', marked: 'false'});
+            await button(page, 'FAKE column').click();
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'homeTown'), await dialog(page).count()], [['bootsLow', 'marked', 'markedAgain'], ['FAKE Ash', 'FAKE town'], 0]);
+        });
+
+        it('changes nothing when one of its questions is locked, and names it', async () => {
+            const page = await opened({guide: 'FAKE Ash', summary: 'FAKE sum', homeTown: 'FAKE town'}, {sealed: 'true', summary: 'FAKE old', homeTown: 'FAKE other'});
+            await button(page, 'FAKE column').click();
+            assert.deepEqual([await dialog(page).locator('p').allTextContents(), await listed(page)], [['Nothing was changed, because these questions cannot be changed now:'], ['Summary']]);
+            await answer(page, 'OK');
+            assert.deepEqual([await values(page, 'guide', 'summary', 'homeTown', 'startTime'), await dialog(page).count(), await state(page).textContent()], [['', 'FAKE old', 'FAKE other', ''], 0, '']);
+        });
+
+        it('changes nothing either when the answer that would have to go is locked', async () => {
+            const lock = data => data.behaviour.dependencies.push({items: ['bootsHigh'], when: {item: 'sealed'}, effect: 'lock'});
+            const page = await opened({guide: 'FAKE Ash', bootsLow: true}, {sealed: 'true', bootsHigh: 'true'}, {change: lock});
+            await button(page, 'FAKE column').click();
+            assert.deepEqual(await listed(page), ['High boots']);
+            await answer(page, 'OK');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'startTime')], [['bootsHigh', 'sealed'], ['', '']]);
+        });
+
+        it('is not stopped by a locked question that has the answer already', async () => {
+            const page = await opened({guide: 'FAKE Ash', summary: 'FAKE old'}, {sealed: 'true', summary: 'FAKE old'});
+            await button(page, 'FAKE column').click();
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await values(page, 'guide'), await dialog(page).count()], [['FAKE Ash'], 0]);
+        });
+
+        it('enters the rest beside a locked question, without a question before it, when the package does not ask', async () => {
+            const page = await opened({guide: 'FAKE Ash', summary: 'FAKE sum', homeTown: 'FAKE town'}, {sealed: 'true', summary: 'FAKE old', homeTown: 'FAKE other'}, {confirmReplace: null});
+            await button(page, 'FAKE column').click();
+            await dialog(page).getByText('Summary is locked and was not changed.').waitFor();
+            await answer(page, 'OK');
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual(await values(page, 'guide', 'summary', 'homeTown'), ['FAKE Ash', 'FAKE old', 'FAKE town']);
+        });
     });
 
     it('applies several assignments together, clears after a question, and can be stopped', async () => {
@@ -1180,6 +1314,26 @@ describe('commands of a package', () => {
         await saved(page);
         assert.equal(faults.length, 1);
         faults = [];
+    });
+
+    it('ticks and clears a long list with one click, but ticks nothing that a filter has taken off the screen', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const names = [...Array(13).keys()].map(number => (number < 5 ? 'FAKE red ' : 'FAKE blue ') + number);
+        data.behaviour.commands.pickMany = {steps: [{do: 'choose', options: names, multiple: true, as: 'many'}, {do: 'assign', assign: [{item: 'remark', value: {join: ['/', {var: 'many'}]}}]}]};
+        data.layout.pages[0].items.push({kind: 'button', command: 'pickMany', label: 'FAKE many'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const pick = async (...steps) => {
+            await button(page, 'FAKE many').click();
+            assert.equal(await dialog(page).getByRole('searchbox').evaluate(input => input === document.activeElement), true);
+            for (const step of steps) await (step.startsWith('FAKE') ? dialog(page).getByRole('searchbox').fill(step) : dialog(page).getByRole('button', {name: step, exact: true}).click());
+            await answer(page, 'OK');
+        };
+        await pick('FAKE red', 'Select all');
+        await eventualValue(page, 'remark', names.slice(0, 5).join('/'));
+        await pick('Select all', 'FAKE red', 'None', 'Select all');
+        await eventualValue(page, 'remark', names.slice(0, 5).join('/'));
+        await pick('Select all');
+        await eventualValue(page, 'remark', names.join('/'));
     });
 
     it('stops saving after an error in the middle of an edit, and shows what was not saved', async () => {
@@ -2828,7 +2982,7 @@ describe('what a later save of the same window still knows', () => {
         data.layout.pages.forEach(page => { delete page.when; });
         data.behaviour.events = [];
         data.layout.actions = {items: ['nextPage', 'previousPage'].map(command => ({kind: 'button', command}))};
-        const range = item => ({id: item + '-range', items: [item], valid: {or: [{missing: {item}}, {le: [{item}, 10]}]}, on: ['nextPage', 'save'], severity: 'error', message: 'FAKE between 0 and 10'});
+        const range = item => ({id: item + '-range', items: [item], valid: {or: [{missing: {item}}, {le: [{item}, 10]}]}, on: ['nextPage', 'save'], scope: 'edited', severity: 'error', message: 'FAKE between 0 and 10'});
         data.behaviour.checks = [range('wind')];
         const page = await openData(data, {assets: directory('kite-club')});
         const isAt = id => eventually(async () => assert.deepEqual(await visible(page), [id]));
@@ -3474,7 +3628,7 @@ describe('the day of the clinic in a window that stays open past midnight', () =
         const today = {fact: 'today'};
         behaviour.commands.stamp = {arguments: {target: 'item'}, steps: [{do: 'assign', assign: [{item: {var: 'target'}, value: today}]}]};
         behaviour.events.push({on: 'doubleClick', items: ['flownOn'], command: {name: 'stamp', with: {target: 'flownOn'}}});
-        behaviour.checks = [{id: 'notLater', on: ['save'], severity: 'error', valid: {le: [{item: 'flownOn'}, today]}, items: ['flownOn'],
+        behaviour.checks = [{id: 'notLater', on: ['save'], scope: 'edited', severity: 'error', valid: {le: [{item: 'flownOn'}, today]}, items: ['flownOn'],
             message: {value: {concat: ['FAKE Not after ', {format: [today, 'yyyy-MM-dd']}]}}}];
         layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'opened', items: ['Opened on ', {kind: 'value', value: {format: [today, 'yyyy-MM-dd']}}]});
         const page = await openData(data, {assets: directory('kite-club')});
@@ -3556,7 +3710,7 @@ describe('chart information that is not available', () => {
     it('asks when a check cannot be made, and keeps a question open whose condition is unknown', async () => {
         const data = pageData(directory('kite-club'), {answers: {values: {remark: ['VALUE', 'FAKE old']}, rows: {}}, record, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
         const none = {eq: [{countRows: [{result: 'drag'}]}, 0]};
-        data.behaviour.checks = [{id: 'noDrag', items: ['wind'], valid: none, on: ['save'], severity: 'error', message: 'FAKE there is a drag'}];
+        data.behaviour.checks = [{id: 'noDrag', items: ['wind'], valid: none, on: ['save'], scope: 'edited', severity: 'error', message: 'FAKE there is a drag'}];
         data.behaviour.dependencies = [{items: ['remark'], when: {not: none}, effect: 'show', otherwise: 'clear'}];
         const page = await openData(data, {assets: directory('kite-club')});
         await fill(page, {wind: '8'});
@@ -3917,7 +4071,7 @@ function largeForm(size) {
             controls[id] = {control: 'readout'};
         }
         if (index % 10 === 7) behaviour.dependencies.push({items: [id], when: {answered: {item: 'q' + (index - 1)}}, effect: 'enable'});
-        if (type === 'decimal') behaviour.checks.push({id: 'c' + index, valid: {ge: [{item: id}, 0]}, items: [id], severity: 'error', on: ['change', 'save'], message: 'Not below zero.'});
+        if (type === 'decimal') behaviour.checks.push({id: 'c' + index, valid: {ge: [{item: id}, 0]}, items: [id], severity: 'error', on: ['change', 'save'], scope: 'edited', message: 'Not below zero.'});
         if (pages.at(-1)?.id !== page) pages.push({id: page, label: 'Page ' + (pages.length + 1), items: []});
         pages.at(-1).items.push({kind: 'element', tag: 'div', classes: ['nf-question'], items: [{kind: 'element', tag: 'label', for: id, items: ['Question ' + index]}, {kind: 'field', item: id,
             styleWhen: [{when: {answered: {item: id}}, classes: ['marker']}]}]});
@@ -4719,6 +4873,23 @@ describe('printing and reports', () => {
             await print.click();
             await dialog(page).locator('iframe').waitFor();
             assert.deepEqual(backend.bodies('nativeReport').map(({selection, record}) => [selection, record]), [[ids[0] + ',extra', '501']]);
+            await answer(page, 'Close');
+        });
+
+        it('has one button for all parts and one for none when there are more than three', async () => {
+            const choices = count => async () => openParts((data, ids) => { data.reports.walk.selections = [ids[0], ...'bcde'.slice(0, count - 1)].map(id => ({id, label: 'FAKE part ' + id})); });
+            const all = page => dialog(page).getByRole('button', {name: 'Select all', exact: true});
+            assert.equal(await all(await choices(3)()).count(), 0);
+            const page = await choices(5)();
+            const print = dialog(page).getByRole('button', {name: 'Print', exact: true});
+            assert.equal((await ticked(page)).length, 1);
+            await dialog(page).getByRole('button', {name: 'None', exact: true}).click();
+            assert.deepEqual([await ticked(page), await print.isDisabled()], [[], true]);
+            await all(page).click();
+            assert.deepEqual([(await ticked(page)).length, await print.isDisabled()], [5, false]);
+            await print.click();
+            await dialog(page).locator('iframe').waitFor();
+            assert.match(backend.bodies('nativeReport').at(-1).selection, /^[^,]+,b,c,d,e$/);
             await answer(page, 'Close');
         });
 
