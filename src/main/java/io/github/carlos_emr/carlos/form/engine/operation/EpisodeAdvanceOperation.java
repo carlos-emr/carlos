@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,12 +34,16 @@ import org.springframework.stereotype.Component;
  * date of an open episode is only replaced when {@code setsDueDate} says so, because other screens change it too. With
  * {@code setsDueDate} and no {@code dueDate} it is removed. A due date whose year cannot be meant changes nothing, and the
  * clinician is told; it does not stop the save of the other answers.
+ *
+ * <p>Other screens change the state as well. With {@code readState}, the state that the page has read, a newer state is
+ * never overwritten: it stays when the page still has the state that it read, and otherwise the save is refused.
  */
 @Component
 class EpisodeAdvanceOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "episode.advance@1").needs("_form", "w")
             .fixed(ValueType.TEXT, "type").fixed(ValueType.TEXTS, "states").required(ValueType.TEXT, "state")
-            .optional(ValueType.TEXT, "id").detail(ValueType.DATE, "dueDate").option(ValueType.BOOLEAN, "setsDueDate").gives(ValueType.TEXT, "id").single();
+            .optional(ValueType.TEXT, "id").detail(ValueType.TEXT, "readState").detail(ValueType.DATE, "dueDate").option(ValueType.BOOLEAN, "setsDueDate")
+            .gives(ValueType.TEXT, "id", "state").single();
 
     private final WorkFlowDao episodes;
 
@@ -58,13 +63,18 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         var id = input.text("id");
         if (id != null) {
             var episode = EpisodeCurrentOperation.open(episodes, context, type, id);
-            episode.setCurrentState(state);
+            var found = episode.getCurrentState();
+            var read = input.text("readState");
+            // Without this input nobody has read a state. Its blank value means that none was stored.
+            boolean newer = input.values().containsKey("readState") && !Objects.equals(read, Row.blankToNull(found)) && !state.equals(found);
+            if (newer && !state.equals(read)) throw new OperationFailure("Somebody else changed the state of this episode after the form was opened. Reload the form.");
+            if (!newer) episode.setCurrentState(state);
             var stored = Row.day(episode.getCompletionDate());
             if (sets) episode.setCompletionDate(due);
             // The database driver reads a zero date as a day of the year 1. The update would write that day into the chart.
             else if (stored != null && stored.getYear() <= 1) episode.setCompletionDate(null);
             episodes.merge(episode);
-            return List.of(new Row().text("id", id).map());
+            return List.of(new Row().text("id", id).text("state", episode.getCurrentState()).map());
         }
         var patient = Integer.toString(context.demographicNo());
         if (!episodes.findActiveByWorkflowTypeAndDemographicNo(type, patient).isEmpty()) {
@@ -78,7 +88,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         episode.setCompletionDate(due);
         episode.setCreateDateTime(new Date());
         episodes.persist(episode);
-        return List.of(new Row().text("id", episode.getId().toString()).map());
+        return List.of(new Row().text("id", episode.getId().toString()).text("state", state).map());
     }
 
     private static boolean hasUnusableDate(Input input) {
@@ -88,6 +98,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
     @Override
     OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
         boolean stores = input.text("id") == null || input.flag("setsDueDate", false);
-        return stores && hasUnusableDate(input) ? new OperationResult.Remark("dueDateUnusable", input.date("dueDate")) : null;
+        if (stores && hasUnusableDate(input)) return new OperationResult.Remark("dueDateUnusable", input.date("dueDate"));
+        return input.text("state").equals(rows.getFirst().get("state")) ? null : new OperationResult.Remark("episodeStateKept");
     }
 }

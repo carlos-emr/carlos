@@ -33,16 +33,28 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFlowDao {
 
     public WorkFlowDaoImpl() {
         super(WorkFlow.class);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public WorkFlow findFreshForUpdate(Integer id) {
+        WorkFlow workflow = entityManager.find(WorkFlow.class, id, LockModeType.PESSIMISTIC_WRITE);
+        // An object that this transaction read before keeps its old values when it is only locked.
+        if (workflow != null) entityManager.refresh(workflow, LockModeType.PESSIMISTIC_WRITE);
+        return workflow;
     }
 
     @Override

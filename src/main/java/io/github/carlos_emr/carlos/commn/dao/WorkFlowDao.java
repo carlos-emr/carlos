@@ -38,6 +38,15 @@ import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 
 public interface WorkFlowDao extends AbstractDao<WorkFlow> {
     /**
+     * Reads one workflow as it is in the database now and locks it until the transaction of the caller ends, so that what
+     * the caller finds out about it is still true when its own entries are committed.
+     *
+     * @param id Integer workflow identifier
+     * @return WorkFlow the locked workflow, or null when there is none
+     */
+    WorkFlow findFreshForUpdate(Integer id);
+
+    /**
      * Finds the latest RH form bound to this patient and pregnancy, ordered by edit date then ID.
      * @param demographicNo int patient identifier
      * @param workflowId int pregnancy workflow identifier
