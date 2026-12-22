@@ -347,10 +347,14 @@ A command that needs a saved record for its link says `saved`: the page then ask
  "effects": [{"id": "", "message": "", "state": "done"}, {"id": "", "message": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
  "assigned": {"linkId": ["VALUE", "17"]}, "outdated": [{"item": "linkId", "row": null}], "results": {"operation": {"state": "ok", "rows": [], "message": null}},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
- "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}}
+ "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}, "untouched": [{"item": "linkId", "row": null}]}
 ```
 
-`stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+`stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says.
+
+`untouched` names the places of `stored` whose answer nobody has changed since the opening: only its column has another form of it. The page takes these as the answers of the opening too. Every other one, such as a result that only the server could calculate, is a change since the opening for a check with `"scope": "edited"`, on the server and on the page.
+
+An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
 
 `outdated` lists every result of the saved record that does not belong to the answers beside it, in the form of the page data and with the stored key of its row. The page marks exactly these as not recalculated: the server can have calculated one that the page could not.
 

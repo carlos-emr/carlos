@@ -115,10 +115,11 @@ public class SaveService {
      * @param waiting suggested answers that this save left out
      * @param assigned answers that a write of this save has given, as they are stored
      * @param stored as in {@link SaveOutcome#stored}
+     * @param untouched as in {@link SaveOutcome#untouched}
      * @param results as in {@link SaveOutcome#results}
      */
     record Saved(StoredRecord record, Opening next, String then, List<EffectState> effects, List<Notice> notices, Map<String, String> waiting,
-                 Map<String, Answer> assigned, Answers stored, Map<String, OperationResult> results, boolean replayed) { }
+                 Map<String, Answer> assigned, Answers stored, List<SaveOutcome.Untouched> untouched, Map<String, OperationResult> results, boolean replayed) { }
 
     /**
      * What a request means for the answers that the editor was opened with. A repeated request gives the same again.
@@ -273,8 +274,9 @@ public class SaveService {
         var results = new HashMap<>(next.results());
         results.keySet().retainAll(next.renewed());
         Map<String, Answer> given = given(opening.plan(), decision, saved);
-        return new Saved(saved, next, submission.then(), List.copyOf(effects.values()), notices,
-                decision.waiting(), given, stored(opening, request, decision, saved, given.keySet()), results, replayed);
+        Answers stored = stored(opening, request, decision, saved, given.keySet());
+        return new Saved(saved, next, submission.then(), List.copyOf(effects.values()), notices, decision.waiting(), given, stored, next.window().untouched(stored),
+                results, replayed);
     }
 
     /**

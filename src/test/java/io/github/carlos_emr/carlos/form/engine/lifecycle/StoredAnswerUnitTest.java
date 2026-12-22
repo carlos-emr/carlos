@@ -27,7 +27,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.Untouched;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,12 +70,15 @@ class StoredAnswerUnitTest {
 
         var expected = new Answers(values("smokes", "false"), Map.of("visits", List.of(row("2", "done", "false"))));
         assertThat(saved.stored()).isEqualTo(expected);
+        // Nobody has said No. The page must not take these for changes since the opening, as the server does not.
+        assertThat(saved.untouched()).containsExactly(new Untouched("smokes", null), new Untouched("done", "2"));
         assertThat(saved.assigned()).isEmpty();
         // The suggestion of the other page is not saved yet, and the window still shows it.
         assertThat(saved.waiting()).containsOnlyKeys("agreed");
         SaveOutcome again = site.save(edit);
         assertThat(again.replayed()).isTrue();
         assertThat(again.stored()).isEqualTo(expected);
+        assertThat(again.untouched()).isEqualTo(saved.untouched());
 
         // From now on the page sends and shows the same as the record.
         SaveOutcome second = site.save(edit(again.token()).page("page-1").set("note", "FAKE more"));
@@ -98,6 +104,17 @@ class StoredAnswerUnitTest {
         assertThat(site.chart()).hasSize(1);
     }
 
+    /** What was entered in an earlier save of the window is a change, whatever the column makes of it afterwards. */
+    @Test
+    void shouldNotCallAnAnswerUntouched_thatWasEmptied() throws FormRefusal {
+        SaveOutcome yes = site.save(edit(site.open(FORM, "new").token()).set("smokes", "true").rows("visits", row("new-1", "word", "FAKE one", "done", "true")));
+        SaveOutcome again = site.save(edit(site.open(FORM, Integer.toString(yes.record().ref().id())).token()).set("smokes", null)
+                .rows("visits", new Answers.Row("1", Collections.singletonMap("done", Answer.NULL)), row("new-1", "word", "FAKE two")));
+
+        assertThat(again.stored()).isEqualTo(new Answers(values("smokes", "false"), Map.of("visits", List.of(row("1", "done", "false"), row("2", "done", "false")))));
+        assertThat(again.untouched()).containsExactly(new Untouched("done", "2"));
+    }
+
     /** No answer may be stored that the clinician cannot see: the page can lack what the server calculates with. */
     @Test
     void shouldTellThePage_whatOnlyTheServerHasCalculated() throws FormRefusal {
@@ -113,10 +130,12 @@ class StoredAnswerUnitTest {
 
         // Nothing in the new row is of its own: an answer above the table, a constant and a copy.
         SaveOutcome first = site.save(edit(site.open("fake-results", "new").token()).set("kilo", "70").set("by", "FAKE w").rows("drugs", row("new-1", "drug", "FAKE one")));
+        assertThat(first.untouched()).as("results are changes since the opening").isEmpty();
         assertThat(first.stored()).isEqualTo(new Answers(values("total", "210"), Map.of("drugs", List.of(row("1", "dose", "140", "fixed", "2", "who", "FAKE w")))));
 
         SaveOutcome second = site.save(edit(first.token()).set("kilo", "80").set("total", "240"));
         assertThat(second.stored()).isEqualTo(new Answers(Map.of(), Map.of("drugs", List.of(row("1", "dose", "160")))));
+        assertThat(second.untouched()).isEmpty();
 
         // What the page has sent, it shows already.
         SaveOutcome third = site.save(edit(second.token()).set("kilo", "90").set("total", "270").rows("drugs", row("1", "dose", "180")));

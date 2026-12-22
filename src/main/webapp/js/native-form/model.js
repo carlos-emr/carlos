@@ -1468,10 +1468,11 @@ export class FormModel {
      *     waiting: the prefilled answers that this save left out, as in the page data. assigned: answers that this save has set.
      *     stored: like the answers of the page data, those that the record holds and the page does not show, for example a "No"
      *     that its column makes of no answer, or a result that only the server has calculated. Its rows have their new keys.
+     *     untouched: the places of these whose answer nobody has changed since the opening, as the "No" of such a column.
      *     outdated: as in the page data, the results that do not belong to the answers beside them
      * @throws Error before anything is changed, when it is not known which row, question or suggestion the server means
      */
-    saved(snapshot, {rowKeys, waiting, assigned = {}, stored = {}, outdated}) {
+    saved(snapshot, {rowKeys, waiting, assigned = {}, stored = {}, untouched = [], outdated}) {
         const given = new Map(Object.entries(assigned).map(([id, pair]) => [this.single.get(this.question(id).id), received(pair, id)]));
         if (given.has(undefined)) throw new Error('An assigned answer is in a row');
         for (const [id, rows] of snapshot.rows) {
@@ -1483,14 +1484,17 @@ export class FormModel {
             : this.#madeOf(cell.id).some(id => Object.hasOwn(waiting, id)));
         const leftOut = new Set([...snapshot.answers.keys()].filter(isLeftOut));
         const held = this.#heldAnswers(snapshot, rowKeys, stored);
+        const cellsAt = (places, what) => new Set(places.map(place => this.#cellAt(place, what, snapshot, rowKeys)));
+        const kept = cellsAt(untouched, 'untouched answer');
+        const old = outdated && cellsAt(outdated, 'outdated result');
         const later = [];
         for (const [cell, sent] of snapshot.answers) {
             if (leftOut.has(cell)) continue;
             const now = cell.answer;
             if (sent.state !== 'INVALID' || given.has(cell)) {
                 if (!same(given.get(cell) ?? sent, cell.base)) this.#storedTexts.delete(cell);
-                // Nobody has changed a question by leaving it as it was, whatever its column makes of that.
-                if (held.has(cell) && sameResult(sent, cell.atOpening)) cell.atOpening = held.get(cell);
+                // Nobody has changed a question by leaving it as it was, whatever its column makes of that. A result of the server is a change.
+                if (kept.has(cell) && held.has(cell)) cell.atOpening = held.get(cell);
                 cell.reset(given.get(cell) ?? held.get(cell) ?? sent);
                 cell.opened = cell.base;
                 cell.waiting = null;
@@ -1515,9 +1519,15 @@ export class FormModel {
         for (const [cell, now] of later) cell.set(now);
         this.#during(seen => {
             // The clinician has accepted these, but not what has been entered behind them since. The server may have had what was missing here.
+            const isAsSaved = cell => this.#hasOldAnswers(this.calculations.get(cell.id).sources, cell.row);
             for (const cell of snapshot.stale.filter(({isStale}) => isStale)) {
-                cell.isAccepted = this.#hasOldAnswers(this.calculations.get(cell.id).sources, cell.row);
-                if (cell.isAccepted && outdated && !leftOut.has(cell) && !outdated.some(({item, row}) => item === cell.id && String(row ?? '') === (cell.row?.key ?? ''))) this.#mark(cell, false, seen);
+                cell.isAccepted = isAsSaved(cell);
+                if (cell.isAccepted && old && !leftOut.has(cell) && !old.has(cell)) this.#mark(cell, false, seen);
+            }
+            // Behind these stood a suggestion that the save has made an answer. Nobody has changed anything here, so only the server knows it.
+            for (const cell of old ?? []) if (!cell.isStale && !cell.isChanged && !leftOut.has(cell) && isAsSaved(cell)) {
+                this.#mark(cell, true, seen);
+                cell.isAccepted = true;
             }
             this.#followLater(later.map(([cell]) => cell), seen);
             // The save has settled what took the place of a typed value before it, not what did so while it was under way.
@@ -1574,6 +1584,14 @@ export class FormModel {
             take(answers, id => row?.cells.get(id));
         }
         return held;
+    }
+
+    /** The question at a place that a save response names, with the new key of its row. */
+    #cellAt({item, row}, what, snapshot, rowKeys) {
+        const {id, group} = this.question(item);
+        const cell = group ? snapshot.rows.get(group)[rowKeys[group].findIndex(key => String(key) === row)]?.cells.get(id) : row === null && this.single.get(id);
+        if (!cell) throw new Error(`No place for the ${what} of ${item}`);
+        return cell;
     }
 
     #derive() {

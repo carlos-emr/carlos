@@ -40,6 +40,8 @@ import java.util.Set;
  * @param stored what the record holds and the window does not show: an answer that has another form there than it was sent, because
  *        a column cannot tell the two apart, and one that the server has calculated, copied or cleared although the request did not
  *        contain it. A row has its stored key, and only the rows and answers that differ are there
+ * @param untouched places of {@code stored} whose answer nobody has changed since the window was opened: the column only holds it in
+ *        another form. An answer that the server has calculated, copied or cleared is another one than at the opening
  * @param outdated all results of the saved record that do not belong to the answers beside them, as in {@link OpenedForm#outdated}
  * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
  *        of the earlier ones, and everything that is made of them is calculated again
@@ -48,7 +50,10 @@ import java.util.Set;
  */
 public record SaveOutcome(FormPlan plan, StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
                           Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored,
-                          List<OpenedForm.Outdated> outdated, Map<String, OperationResult> results, Map<String, String> links, boolean replayed) {
+                          List<Untouched> untouched, List<OpenedForm.Outdated> outdated, Map<String, OperationResult> results, Map<String, String> links, boolean replayed) {
+    /** @param row stored key of the row, null outside of repeating groups */
+    public record Untouched(String item, String row) { }
+
     /**
      * @param text what the entry is called, in the language of the form
      * @param state {@code done}; {@code pending} for work that another system has to finish; {@code skipped} after the

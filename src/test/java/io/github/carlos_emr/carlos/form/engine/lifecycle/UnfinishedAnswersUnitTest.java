@@ -190,6 +190,7 @@ class UnfinishedAnswersUnitTest {
         SaveOutcome kept = site.save(edit(token(site.open(FORM, "latest").record())).page("page-2").accept("calculation:dose", "calculation:twice"));
         assertThat(kept.record().answers().values()).containsEntry("perKilo", Answer.of("2")).doesNotContainKey("dose");
         String id = Integer.toString(kept.record().ref().id());
+        assertThat(kept.outdated()).as("the page of this window has no other way to know it").containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         assertThat(site.open(FORM, id).outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         weight.behaviour = (_, _) -> one("kilo", new BigDecimal("50"));
         assertThat(site.open(FORM, id).initial()).isEqualTo(values("dose", "100", "twice", "200"));
