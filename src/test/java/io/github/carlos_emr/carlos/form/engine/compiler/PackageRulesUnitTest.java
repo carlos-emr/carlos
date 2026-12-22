@@ -22,11 +22,15 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -43,6 +47,10 @@ class PackageRulesUnitTest {
 
     private void refuse(String sample, String file, String place, String json, Code code, String pointer, String message) {
         SamplePackage.of(sample).set(file, place, json).write(directory);
+        refused(file, place, json, code, pointer, message);
+    }
+
+    private void refused(String file, String place, String json, Code code, String pointer, String message) {
         var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
         assertThat(refusal).as(json).isNotNull();
         assertThat(refusal.toString()).startsWith(code + " assets/" + (file.equals("layout") ? "questionnaire.json!native-layout" : file + ".json")).contains(message);
@@ -279,6 +287,70 @@ class PackageRulesUnitTest {
     @DisplayName("should refuse storage without exactly one place for each answer")
     void shouldRefuse_forStorage(String place, String json, Code code, String pointer, String message) {
         refuse("shape-map", "storage", place, json, code, pointer, message);
+    }
+
+    /** The visit check as a form whose old records hold their medicines as a list in one column. */
+    private static SamplePackage withList() {
+        var sample = SamplePackage.of("visit-check");
+        var fields = new StringBuilder();
+        for (var page : sample.json(SamplePackage.QUESTIONNAIRE).get("item")) {
+            for (var item : page.get("item")) {
+                if (item.path("item").isEmpty()) fields.append("'%1$s': {'column': '%1$s'},".formatted(item.get("linkId").textValue()));
+            }
+        }
+        // The questions of a list are texts.
+        for (int question : new int[] {2, 3}) sample.set("questionnaire", "/item/1/item/0/item/" + question + "/type", "'string'");
+        return sample.edit("assets/storage.json", storage -> storage.put("backend", "continued").put("source", "fakeVisits"))
+                .set("storage", "/record", "{'id': 'ID', 'patient': 'demographic_no'}")
+                .set("storage", "/children", "{'list': {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'at': 'entries'}}")
+                .set("storage", "/fields", "{" + fields + """
+                        'medicineName': {'child': 'list', 'key': ['what']}, 'medicineDose': {'child': 'list', 'key': ['how much'], 'codec': 'text'},
+                        'medicineStart': {'child': 'list', 'key': ['since']}, 'medicineDaily': {'child': 'list', 'key': ['daily']}}""");
+    }
+
+    @Test
+    @DisplayName("should read a repeating group from a list in one column of the record")
+    void shouldTakeGroup_fromListInColumn() throws SpecException {
+        withList().write(directory);
+        var storage = SamplePackage.compiler().compile(directory).storage();
+        assertThat(storage.children()).containsExactly(Map.entry("list", new Storage.Child("list", Storage.Child.Kind.LIST, null, null, Map.of(), List.of(),
+                null, null, null, "medicines", null, null, 0, 0, null, false, "drugs", "entries")));
+        assertThat(storage.fields().get("medicineDose").key()).containsExactly("how much");
+        assertThat(storage.fields().get("medicineDose").child()).isEqualTo("list");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /backend                       | 'mapped'                          | UNSUPPORTED | /children/list/kind | needs the backend "continued"
+            /children/list/group           | 'gone'                            | REFERENCE   | /children/list | needs the repeating group
+            /children/list/column          | 'ID'                              | REFERENCE   | | has another purpose already
+            /children/list/column          | 'comments'                        | REFERENCE   | /fields/comments | has another purpose already
+            /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
+            /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
+            /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
+            /columns                       | {'drugs': {'set': 'create', 'value': 'x'}} | REFERENCE | /columns/drugs | has another purpose already
+            /retained                      | [{'column': 'drugs'}]             | REFERENCE   | /retained/0/column | has another purpose already
+            /fields/medicineDose/key       | ['what']                          | COVERAGE    | /fields/medicineDose | same place as "medicineName"
+            /fields/medicineDose/key       | ['what', 'how']                   | SCHEMA      | | does not have the parts
+            /fields/medicineDose/key       | [7]                               | SCHEMA      | /fields/medicineDose/key/0 | not the name of a property
+            /fields/medicineDose/key       | ['']                              | SCHEMA      | /fields/medicineDose/key/0 | not the name of a property
+            /fields/medicineDose/codec     | 'code'                            | SCHEMA      | | no meaning for a list
+            /fields/medicineDose/cleared   | 'blank'                           | SCHEMA      | | no meaning for a list
+            /fields/medicineDose/sources   | ['a']                             | SCHEMA      | | no meaning for a list
+            /fields/medicineDose           | {'column': 'dose'}                | REFERENCE   | | belongs in the rows
+            /fields/comments               | {'child': 'list', 'key': ['x']}   | REFERENCE   | | is not repeated
+            """)
+    @DisplayName("should refuse a list whose text could be lost, written or read by two")
+    void shouldRefuse_forListInColumn(String place, String json, Code code, String pointer, String message) {
+        withList().set("storage", place, json).write(directory);
+        refused("storage", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should refuse a question of a list that cannot take every text")
+    void shouldRefuse_forTypedQuestionOfList() {
+        withList().set("questionnaire", "/item/1/item/0/item/2/type", "'date'").write(directory);
+        refused("storage", "/fields/medicineStart", "date", Code.TYPE, null, "needs a question for text");
     }
 
     @ParameterizedTest
