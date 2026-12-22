@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a187359102128e1d5677d419ddaaeda6c753689b",
+  "comparisonSha256": "07fecc58de59380b60e7f07d6774cd8ead36a71a0a4a9dc5a465aabfb2d0473e",
+  "baselineCommit": "b28cc26bf0fa8fda82d3c54f24f899a2275d6cf7",
+  "baselineSourceTree": "a187359102128e1d5677d419ddaaeda6c753689b",
+  "baselineReportSha256": "d72a42cc16c3f6ba9152ef52cd14646cc45be05ba746a5815d94d1076183ac23",
+  "baselineLane": "Focused appointment status, day-sheet, billing and chart-note tests (H2)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptStatusData.java": {
+      "executableLines": 120,
+      "lines": 85.0,
+      "instructions": 91.39,
+      "branches": 78.72,
+      "sourceBlob": "3851987bb36e41fe5ff48905bf3a851bc1449e5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2Action.java": {
+      "executableLines": 65,
+      "lines": 89.23,
+      "instructions": 90.21,
+      "branches": 81.48,
+      "sourceBlob": "712eeb407a8a702ef22cf3566a523cfe8c4e8415"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "23b99d5d94f6ddcedeaee4c4851949fbd515e228"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 557,
+      "lines": 92.82,
+      "instructions": 90.47,
+      "branches": 81.65,
+      "sourceBlob": "2034afa55d634a2410bc865071d0601d3097e774"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithoutNo2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 64,
+    "executableLines": 65,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e54528fff3497aedb7b126d94dfd95b0010c5116"
+    "sourceBlob": "712eeb407a8a702ef22cf3566a523cfe8c4e8415"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "a2e1fa8ae463597ba252a4ce3de1630262f6a2538205ed345f23e4dcd0109ebf"
 }
