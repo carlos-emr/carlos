@@ -50,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
@@ -65,13 +66,22 @@ class MappedRowLoader {
         this.ledger = ledger;
     }
 
-    /** Every column of the record row and of its child rows, by child role. */
-    record Rows(int id, Map<String, String> record, Map<String, List<Map<String, String>>> children) { }
+    /**
+     * Every column of the record row and of its child rows, by child role.
+     *
+     * @param cells the rows of a child with one value each, by their key. A record can have thousands of them, so nothing looks through all rows for one key
+     */
+    record Rows(int id, Map<String, String> record, Map<String, List<Map<String, String>>> children, Map<String, Map<List<String>, List<Map<String, String>>>> cells) {
+        List<Map<String, String>> cell(String role, List<String> key) {
+            return cells.get(role).getOrDefault(key, List.of());
+        }
+    }
 
     Optional<Rows> load(MappedLayout layout, int demographicNo, int id, boolean lock) {
         var record = select(layout.record(), id, demographicNo, List.of(), lock);
         if (record.isEmpty()) return Optional.empty();
         var children = new LinkedHashMap<String, List<Map<String, String>>>();
+        var cells = new HashMap<String, Map<List<String>, List<Map<String, String>>>>();
         layout.children().forEach((role, child) -> {
             var order = new ArrayList<Column>();
             if (child.order() != null) order.add(child.order());
@@ -79,8 +89,9 @@ class MappedRowLoader {
             var rows = select(child.scope(), id, demographicNo, order, lock);
             if (child.identity() == null && child.order() == null) rows = rows.stream().sorted(Comparator.comparing(row -> row.values().toString())).toList();
             children.put(role, rows);
+            if (child.child().kind() != Child.Kind.ROWS) cells.put(role, rows.stream().collect(Collectors.groupingBy(child::keyOf)));
         });
-        return Optional.of(new Rows(id, record.getFirst(), children));
+        return Optional.of(new Rows(id, record.getFirst(), children, cells));
     }
 
     private List<Map<String, String>> select(Scope scope, int owner, int demographicNo, List<Column> order, boolean lock) {
@@ -193,9 +204,7 @@ class MappedRowLoader {
         var found = new ArrayList<Answer>();
         for (String place : cell.places()) {
             ChildTable child = layout.children().get(place);
-            for (var row : rows.children().get(place)) {
-                if (child.keyOf(row).equals(cell.key())) found.add(cell.columns().get(place).read(row.get(child.value().name())));
-            }
+            for (var row : rows.cell(place, cell.key())) found.add(cell.columns().get(place).read(row.get(child.value().name())));
         }
         if (found.isEmpty()) return null;
         if (found.stream().distinct().count() == 1) return found.getFirst();
@@ -265,14 +274,14 @@ class MappedRowLoader {
                     known == null ? KeptGroup.ANSWERS : known.group(), null, null));
         }
         layout.children().forEach((role, child) -> {
-            var children = rows.children().get(role);
-            if (child.child().kind() == Child.Kind.ROWS) keptRows(layout, role, child, children, rows.id(), kept);
-            else keptCells(layout, role, child, children, kept);
+            if (child.child().kind() == Child.Kind.ROWS) keptRows(layout, role, child, rows.children().get(role), rows.id(), kept);
+            else keptCells(layout, role, child, rows, kept);
         });
         return kept;
     }
 
-    private static void keptCells(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, List<KeptValue> kept) {
+    private static void keptCells(MappedLayout layout, String role, ChildTable child, Rows all, List<KeptValue> kept) {
+        var rows = all.children().get(role);
         var silent = Arrays.asList(child.order(), child.author(), child.edited());
         var claimed = new HashSet<List<String>>();
         for (CellAnswer cell : layout.cells().values()) if (cell.places().contains(role)) claimed.add(cell.key());
@@ -286,7 +295,7 @@ class MappedRowLoader {
                 boolean isValue = column.equals(child.value());
                 if (isStructure(child, column) || child.key().contains(column)) continue;
                 // An answer that is stored twice shows both texts as one. Each of them is kept as well.
-                if (isValue && isAnswer && rows.stream().filter(other -> child.keyOf(other).equals(key)).count() == 1) continue;
+                if (isValue && isAnswer && all.cell(role, key).size() == 1) continue;
                 kept.add(new KeptValue(place + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
                         !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), KeptGroup.ANSWERS, null, null));
             }

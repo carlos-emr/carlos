@@ -269,8 +269,7 @@ class MappedRowPersister {
         }
 
         private List<Map<String, String>> existing(String place, CellAnswer cell) {
-            if (base == null) return List.of();
-            return base.children().get(place).stream().filter(row -> layout.children().get(place).keyOf(row).equals(cell.key())).toList();
+            return base == null ? List.of() : base.cell(place, cell.key());
         }
 
         private void decideRows() {

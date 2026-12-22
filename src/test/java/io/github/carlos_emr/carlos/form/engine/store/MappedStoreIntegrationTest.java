@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -39,6 +40,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -446,7 +448,7 @@ class MappedStoreIntegrationTest {
             var sent = new Revision(PATIENT, base, changed(base, Map.of("w_int", Answer.of("12"))), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en");
             var edited = database.save(database.mapped, plan, sent);
             var now = Answer.of(isDay ? "2026-03-04" : "2026-03-04 10:20:30");
-            assertThat(editedOf(edited)).isEqualTo("2026-03-04 10:20:30");
+            assertThat(savedAt(edited)).isEqualTo("2026-03-04 10:20:30");
             assertThat(edited.answers().values()).containsEntry("w_changed", now);
             // The check of the whole save accepts this one difference and no other.
             assertThat(unexplained(plan, sent, old, now)).isEmpty();
@@ -461,7 +463,7 @@ class MappedStoreIntegrationTest {
         }
     }
 
-    private String editedOf(StoredRecord record) {
+    private String savedAt(StoredRecord record) {
         return database.one("SELECT CAST(formEdited AS CHAR) FROM formFakeWide WHERE ID = ?", record.ref().id());
     }
 
@@ -856,6 +858,31 @@ class MappedStoreIntegrationTest {
             copy.remove("shape_id");
             return (Map<String, String>) copy;
         }).toList();
+    }
+
+    /** Some forms have a row for every tick. Time that grows with the square of the rows makes such a record look like a hanging program. */
+    @Test
+    void shouldReadAndSaveInTime_whenRecordHasThousandsOfCells() {
+        FormPlan sample = shapes();
+        var fields = new LinkedHashMap<String, Storage.Field>();
+        for (int cell = 0; cell < 8000; cell++) {
+            fields.put("cell" + cell, new Storage.Field("cell" + cell, null, "cells", List.of("" + cell / 400, "" + cell / 20 % 20, "" + cell % 20), Codec.TEXT, null, null, null, null, null, false, Set.of(), false));
+        }
+        var old = sample.storage();
+        FormPlan plan = FakePlans.with(sample, "ce".repeat(32), fields.keySet().stream().map(linkId -> FakePlans.question(linkId, Type.STRING)).toList(),
+                new Storage(old.backend(), old.source(), old.record(), old.children(), fields, Map.of(), List.of(), false));
+        int id = legacyShape(PATIENT);
+        database.sql("DELETE FROM formFakeShapeCells WHERE shape_id = ?", id);
+        database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) SELECT ?, seq DIV 400, seq DIV 20 MOD 20, seq MOD 20, CONCAT('c', seq) FROM seq_0_to_7999", id);
+        // Once before, so that only the work on the rows is measured.
+        read(plan, id);
+
+        var base = assertTimeout(Duration.ofSeconds(5), () -> read(plan, id));
+        var saved = assertTimeout(Duration.ofSeconds(20), () -> save(plan, base, Map.of("cell7000", Answer.of("other")), Map.of()));
+
+        assertThat(base.answers().values()).hasSize(8000).containsEntry("cell7999", Answer.of("c7999"));
+        assertThat(saved.answers().values()).hasSize(8000).containsEntry("cell7000", Answer.of("other")).containsEntry("cell7001", Answer.of("c7001"));
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapeCells WHERE shape_id = ?", saved.ref().id())).isEqualTo("8000");
     }
 
     @Test
