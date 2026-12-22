@@ -27,13 +27,19 @@
  * A page that puts another text in place of the typed one before Save, so that no check ever sees it, is reported as changed-on-leaving.
  * With stored or whole, an entry counts only when it was saved, except that `whole` allows a refusal with a message.
  * `first` names a button to press before saving and `save` another button than Save. With `again` the record is also reopened and printed,
- * and both must show the text.
+ * and both must show the text; a record that gives no paper is reported as not-printed. `again` belongs to `whole`: a stored value, such as
+ * a date, can stand in another writing on the page and on paper, so that nothing says which text is right there.
  */
 const ENTRIES = require('./typed.json');
 
-const entriesFor = (workflow, region, all = ENTRIES) => all.filter(e => e.workflow === workflow.id && (!e.region || e.region === region));
+/** The entries of one form. An entry that asks for more than judge() compares is refused, because it would pass unseen. */
+function entriesFor(workflow, region, all = ENTRIES) {
+    const unseen = all.find(e => e.cases.some(expected => expected.again && !expected.whole));
+    if (unseen) throw new Error(`typed.json, ${unseen.workflow} ${unseen.name}: "again" is compared only together with "whole"`);
+    return all.filter(e => e.workflow === workflow.id && (!e.region || e.region === region));
+}
 
-/** What is wrong with one observed entry, as findings. seen = {id, message, shown: control -> text at Save, row: column -> value, reopened, printed} */
+/** What is wrong with one observed entry, as findings. seen = {id, message, shown: control -> text at Save, row: column -> value, reopened, prints, printed} */
 function judge(expected, seen) {
     const typed = JSON.stringify(expected.type), finding = (kind, control, want, got) => ({check: 'typed', control, kind, typed, expected: want, actual: got ?? null});
     const all = Object.keys(expected.type).join(' ');
@@ -45,8 +51,13 @@ function judge(expected, seen) {
         return seen.message ? [] : [finding('refused-without-a-message', all, 'a message', null)];
     }
     if (expected.refused) return [finding('stored-anyway', all, 'a message and no new record', JSON.stringify(Object.fromEntries(Object.keys(expected.type).map(c => [c, seen.row[c] ?? null]))))];
-    if (expected.whole) return [['cut', seen.row], ['cut-on-reopening', seen.reopened], ['cut-in-print', seen.printed]].filter(([, place]) => place)
-        .flatMap(([kind, place]) => Object.entries(seen.shown).filter(([c, text]) => text !== (place[c] ?? '')).map(([c, text]) => finding(kind, c, text, place[c])));
+    if (expected.whole) {
+        const cut = [['cut', seen.row], ['cut-on-reopening', seen.reopened], ['cut-in-print', seen.printed]].filter(([, place]) => place)
+            .flatMap(([kind, place]) => Object.entries(seen.shown).filter(([c, text]) => text !== (place[c] ?? '')).map(([c, text]) => finding(kind, c, text, place[c])));
+        if (!expected.again || seen.printed) return cut;
+        const reasons = (seen.prints || []).map(p => [p.button, p.reason || p.kind].filter(Boolean).join(': ')).join('; ');
+        return [...cut, finding('not-printed', all, 'a printed document', reasons || 'no print button')];
+    }
     return Object.entries(expected.stored).filter(([c, value]) => value !== (seen.row[c] ?? null)).map(([c, value]) => finding(replaced(c) ? 'changed-on-leaving' : 'another-value', c, value, seen.row[c]));
 }
 
