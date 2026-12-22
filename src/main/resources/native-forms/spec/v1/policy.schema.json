@@ -18,6 +18,8 @@
         "state": {"$comment": "active: new records and its own history. history: only records that were saved with it. revoked: never opened.", "enum": ["active", "history", "revoked"]},
         "required": {"type": "boolean"},
         "sources": {"type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
+        "names": {"$comment": "Original names and form classes that lead to this package.", "type": "array", "uniqueItems": true, "maxItems": 272, "items": {"type": "string", "minLength": 1, "maxLength": 255}},
+        "addresses": {"$comment": "Original addresses that this package answers. CARLOS never gives an address to a package by itself, because it could be one of its own pages. Names and addresses stay with the package while it has a fault, so that the original page never answers in its place.", "type": "array", "uniqueItems": true, "maxItems": 256, "items": {"$ref": "common.schema.json#/$defs/address"}},
         "operations": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
         "opens": {"$comment": "Reviewed list of earlier manifests whose records this release presents unchanged.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/sha256"}}
       }}}

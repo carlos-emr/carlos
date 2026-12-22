@@ -195,6 +195,17 @@ final class Generation {
             var sources = claimedSources(plan);
             sources.removeAll(texts("sources"));
             if (!sources.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the sources " + String.join(", ", sources)));
+            // A release that is only kept for its records answers no address and no name.
+            if (!isActive()) return new Result(plan, null);
+            var registration = plan.registration();
+            var addresses = new TreeSet<String>();
+            registration.aliasPaths().forEach(alias -> addresses.add(alias.path()));
+            addresses.removeAll(texts("addresses"));
+            if (!addresses.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the addresses " + String.join(", ", addresses)));
+            var names = new TreeSet<>(registration.aliasNames());
+            names.addAll(registration.aliasClasses());
+            names.removeAll(texts("names"));
+            if (!names.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the names " + String.join(", ", names)));
             return new Result(plan, null);
         }
 

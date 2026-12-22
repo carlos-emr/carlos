@@ -22,18 +22,24 @@ No class, resource, test fixture name in production code, or setting may contain
 ```text
 <carlos.forms.root>/
   CURRENT                         one line: generation name
-  generations/<name>/policy.json  approved digests, grants, required packages (policy.schema.json)
+  generations/<name>/policy.json  approved digests, grants of operations, sources, addresses and names, required packages (policy.schema.json)
   generations/<name>/inventory.json  historical sources of this site (inventory.schema.json)
   generations/<name>/packages/<id>/<release>-<first 12 of digest>/   immutable package directory
 ```
 
-Releases that saved records refer to stay in every later generation with state `history`. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest.
+The root is `/var/lib/carlos-emr/native-forms` unless the CARLOS property `carlos.forms.root` names another directory.
+
+Releases that saved records refer to stay in every later generation with state `history`. Such a release needs the same grants of operations and sources as an active one, but none for addresses and names, because it answers none. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest. The content of the packages in use is compared with the policy again every hour.
+
+**Two active packages that claim the same form, name, address or source** are both refused for new records, and what they contest leads nowhere. The installer refuses such a generation, and `VerifyFormsMain verify` names both packages. If one is in use anyway, saved records stay readable: the exact release of a record is still known and opens it for reading, together with the problem that administrators see. What only one package claims goes on working.
+
+**A fault does not give anything back.** The addresses and names that the policy grants to an active package stay with it while it is damaged, missing, not approved or contested. `FormCatalog.routeProblem` and `nameProblem` say why, and the web layer answers with that explanation instead of passing the request to the original page. The site's own files are enough to know them, so nothing in the package has to be readable: the grants of the policy, and the names and the record table that the inventory gives to the granted sources.
 
 An empty or missing root is a valid installation with no forms. History stays listed from the site inventory and the release table.
 
 ### Handler states
 
-`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or source not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
+`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
 
 ## Answers
 
@@ -97,7 +103,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 
 Opening, saving, printing, exporting, a refused access and a missing handler are audited with form id, record and outcome, never with answers. Requests with duplicate parameters or an unknown record are refused. All pages use one content security policy: scripts and styles from this server only, no inline script or handler.
 
-Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters.
+Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters. Only an address that the policy grants to the package is matched, because it could belong to a page that CARLOS still serves.
 
 ### Page data
 
