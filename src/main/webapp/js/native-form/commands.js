@@ -63,6 +63,8 @@ export class Commands {
     #entries = null;
     /** Results that have changed since the clinician has last finished with a question. */
     #calculated = new Set();
+    /** The control whose entry a key has ended while the clinician stayed in it. */
+    #finished = null;
 
     constructor(data, model, view, session) {
         this.data = data;
@@ -194,6 +196,10 @@ export class Commands {
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {
         const {cell, node} = control;
+        // What belongs to leaving this box was started by the key. A message that takes the focus for a while and the real end
+        // of the visit must not start it again, unless something else was entered or another question was visited.
+        if (this.#finished !== control || type === 'change') this.#finished = null;
+        else if (type === 'focus' || type === 'leave') return;
         if (type === 'change') {
             this.#check([cell, ...this.#calculated]);
             this.#calculated.clear();
@@ -202,11 +208,26 @@ export class Commands {
         this.#runAll(wanted, {...control.place, items: {item: cell}}, event);
     }
 
-    #runAll(commands, place, event) {
+    #runAll(commands, place, event, control) {
         const usable = commands.filter(command => command !== undefined && this.isUsable(command));
-        if (usable.length && event?.type === 'keydown') event.preventDefault();
+        if (usable.length && event?.type === 'keydown') {
+            event.preventDefault();
+            if (control && isTextEntry(event.target) && usable.some(command => !this.#isLocal(command))) this.#finishEntry(control, event.target);
+        }
         for (const command of usable) this.press(command, place, null);
         return usable.length > 0;
+    }
+
+    /**
+     * Ends the entry in a text box as leaving it does, so that a save by a key holds everything that this entry sets, as a
+     * save by a button does. The clinician stays in the box.
+     */
+    #finishEntry(control, box) {
+        const {selectionStart: from, selectionEnd: to} = box;
+        box.blur();
+        this.#finished = control;
+        box.focus({preventScroll: true});
+        if (typeof from === 'number') box.setSelectionRange(from, to);
     }
 
     key(control, event) {
@@ -214,9 +235,9 @@ export class Commands {
         const place = control ? {...control.place, items: {item: cell}} : {};
         const own = Object.entries(control?.node.commands?.key ?? {}).filter(([wanted]) => isKey(event, wanted)).map(([, command]) => command);
         const events = [...cell ? this.#events.get('key ' + cell.id) ?? [] : [], ...this.#events.get('key ') ?? []];
-        if (this.#runAll([...own, ...events.filter(({key}) => isKey(event, key)).map(({command}) => command)], place, event)) return;
+        if (this.#runAll([...own, ...events.filter(({key}) => isKey(event, key)).map(({command}) => command)], place, event, control)) return;
         if (this.lifecycle.enterSaves && isKey(event, 'Enter') && !event.isComposing && isTextEntry(event.target) && event.target.localName === 'input')
-            this.#runAll(['save'], {}, event);
+            this.#runAll(['save'], {}, event, control);
     }
 
     opened() { this.#runAll(this.#ofOpening, {isOpening: true}); }
