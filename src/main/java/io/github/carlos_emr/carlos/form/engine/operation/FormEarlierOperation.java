@@ -113,7 +113,7 @@ class FormEarlierOperation extends ClinicalOperation {
         var rows = new ArrayList<Row>();
         for (var entry : wanted) {
             var plan = plan(entry, fields, group, distinctBy);
-            var record = backend(plan).read(plan, entry.demographicNo(), entry.ref())
+            var record = backend(plan, fields).read(plan, entry.demographicNo(), entry.ref())
                     .filter(found -> Collections.disjoint(found.unreadable(), fields)).orElseThrow(FormEarlierOperation::unreadable);
             if (group == null) {
                 rows.add(row(Excerpt.of(record), null, record.answers().values(), fields, isMore));
@@ -187,7 +187,7 @@ class FormEarlierOperation extends ClinicalOperation {
             for (var kept : wanted.stream().filter(entry -> entry.problem() == null && entry.formId() != null)
                     .collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.demographicNo()))).values()) {
                 var plan = plan(kept.getFirst(), fields, null, null);
-                found.putAll(backend(plan).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
+                found.putAll(backend(plan, fields).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
             }
             return found;
         }
@@ -218,8 +218,11 @@ class FormEarlierOperation extends ClinicalOperation {
         return plan;
     }
 
-    private FormBackend backend(FormPlan plan) throws OperationFailure {
-        return backends.stream().filter(one -> one.supports(plan)).findFirst().orElseThrow(FormEarlierOperation::unreadable);
+    /** An answer can be in a relation that this site has lost or does not grant. The record does not have it then, and that does not mean "not answered". */
+    private FormBackend backend(FormPlan plan, List<String> questions) throws OperationFailure {
+        var backend = backends.stream().filter(one -> one.supports(plan)).findFirst().orElseThrow(FormEarlierOperation::unreadable);
+        if (!Collections.disjoint(backend.unavailable(plan), questions)) throw unreadable();
+        return backend;
     }
 
     private static OperationFailure unreadable() {

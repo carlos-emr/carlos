@@ -278,6 +278,8 @@ Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boo
 
 Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `limit` is 1 to 50 records, by default 1. When older records are left at that point, every row says `more`.
 
+When one of the questions has no readable place at this site, for example because its table is missing or not granted, the operation fails as soon as there is a record to read. Such a question is never given as unanswered.
+
 `distinctBy` keeps the newest record of each value of this answer. It reads back through all records until `limit` values are found. Records without this answer are left out. When a record on the way cannot be read, the operation fails, because its value could be one that the rows lack.
 
 `changes` tells how these answers came about. It gives the open version first, or the newest one when none is open; then every earlier version in which one of `fields` differs from the version before it; and the first version of each record. An empty answer and none are the same. Versions with the same day of creation are one record, also when two records were really begun on that day. `limit` counts these rows, and all versions are looked at until it is reached. When there are earlier rows, every row says `more` and the result has a message, which the page shows beside the rows. On paper only a plot shows such a message: a report that prints the rows in a table prints its own words when they say `more`. `changes` does not go together with `group` or `distinctBy`.
@@ -312,7 +314,7 @@ Every open episode of a type, the one that began first at the top. One without a
 In: `=kind: text`, `=linkedOnly?: boolean`, `=limit?: decimal`.
 Rows: text `id` `name` `status`; date `date`; boolean `linked`.
 
-Laboratory reports of the patient (`kind` is `labReport`), newest first, and which of them are linked to the open record. `limit` is 1 to 200, by default 50.
+Laboratory reports of the patient (`kind` is `labReport`), newest first, and which of them are linked to the open record. `limit` is 1 to 200, by default 50, and there is no word about more. `linkedOnly` gives only the linked ones. A [mark in the chart](runtime.md#lists-of-saved-forms) needs it.
 
 ### `careTeam.member@1` (read, `_demographic` r)
 

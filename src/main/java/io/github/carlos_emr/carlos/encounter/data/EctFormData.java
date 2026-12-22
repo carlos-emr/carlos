@@ -287,7 +287,7 @@ public class EctFormData {
 
     /** Answer for a page that only says whether a patient has a form. Its readers often have no access to forms. */
     public enum Completion {
-        YES("msgFormCompleted"), NO("msgFormNotCompleted"), NO_ACCESS("msgFormNoAccess"), UNREADABLE("msgFormUnreadable");
+        YES("msgFormCompleted"), NO("msgFormNotCompleted"), NO_ACCESS("msgFormNoAccess"), WITHHELD("msgFormWithheld"), UNREADABLE("msgFormUnreadable");
 
         private final String message;
 
@@ -300,10 +300,16 @@ public class EctFormData {
         }
     }
 
-    /** Whether the patient has a record of this form. What is not known is never answered with no. */
+    /**
+     * Whether the patient has a record of this form, under this number or an earlier one of a merged patient. What is not known is
+     * never answered with no. That is also so when records exist and this user may see none of them.
+     */
     public static Completion completion(LoggedInInfo loggedInInfo, String demoNo, String table) {
+        Integer demographicNo = parseDemographicNo(demoNo);
+        if (demographicNo == null || StringUtils.isBlank(table)) return Completion.NO;
         try {
-            return getPatientFormsFromLocalAndRemote(loggedInInfo, demoNo, table).length > 0 ? Completion.YES : Completion.NO;
+            if (!history().records(loggedInInfo, demographicNo, table.trim()).isEmpty()) return Completion.YES;
+            return history().withheld(loggedInInfo, demographicNo, table.trim()).isEmpty() ? Completion.NO : Completion.WITHHELD;
         } catch (SecurityException _) {
             return Completion.NO_ACCESS;
         } catch (HistoryUnavailable _) {

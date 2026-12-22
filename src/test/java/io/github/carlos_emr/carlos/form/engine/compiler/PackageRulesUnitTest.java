@@ -682,4 +682,20 @@ class PackageRulesUnitTest {
     void shouldRefuse_forRegistration(String place, String json, Code code, String pointer, String message) {
         refuse("shape-map", "registration", place, json, code, pointer, message);
     }
+
+    /** Without {@code linkedOnly} the list ends at its limit, and a linked report can be behind it. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            medication.list@1 | {}                                          | has no output "linked"
+            document.linked@1 | {'kind': 'labReport'}                       | needs "linkedOnly": true
+            document.linked@1 | {'kind': 'labReport', 'linkedOnly': false}  | needs "linkedOnly": true
+            document.linked@1 | {'kind': 'labReport', 'linkedOnly': true}   |
+            """)
+    void shouldRefuseABadge_thatCouldMissALinkedReport(String operation, String input, String message) throws SpecException {
+        SamplePackage.of("shape-map").set("registration", "/history/badge", "{'operation': 'reports'}")
+                .set("behaviour", "/operations/reports", "{'operation': '" + operation + "', 'load': 'open', 'input': " + input + '}')
+                .set("manifest.json", "/requires/operations/-", "'" + operation + "'").write(directory);
+        if (message == null) assertThat(SamplePackage.compiler().compile(directory).registration().badgeOperation()).isEqualTo("reports");
+        else refused("registration", "/history/badge", operation + input, Code.TYPE, "/history/badge/operation", message);
+    }
 }

@@ -247,6 +247,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             nodes.requireAllPlaced(source.layout.at("pages"));
             commands.finish(nodes, rules.operations());
             registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
+            registrations.requireWholeBadge(rules.operations());
             behaviour.requireExplained(rules.operations());
             findings.stop();
             hintNames(definition, layoutCheck);

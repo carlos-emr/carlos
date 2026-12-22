@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -168,6 +169,36 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     void shouldDenyCompletedForms_whenFormsOfPatientAreClosed() {
         try (Response response = request().path("/forms/3/completedEncounterForms").get()) {
             assertThat(response.getStatus()).isEqualTo(403);
+        }
+    }
+
+    /** Each number of a merged patient has its own latest record, and a record can only be opened with its own number. */
+    @Test
+    void shouldListFormsOfEarlierNumbers_whenThePatientWasMerged() {
+        jdbc.update("INSERT INTO formGrowth0_36 VALUES (?, ?, CURRENT_DATE, CURRENT_TIMESTAMP)", 44, 4);
+        jdbc.update("INSERT INTO formGrowth0_36 VALUES (?, ?, CURRENT_DATE, DATEADD('DAY', -1, CURRENT_TIMESTAMP))", 43, 4);
+        site.merged.put(2, List.of(4));
+        site.merged.put(5, List.of(4));
+
+        try (Response both = request().path("/forms/2/completedEncounterForms").get();
+             Response earlier = request().path("/forms/5/completedEncounterForms").get()) {
+            FormListTo1 forms = both.readEntity(FormListTo1.class);
+            assertThat(forms.getList()).extracting(FormTo1::getDemographicNo, FormTo1::getFormId).containsExactlyInAnyOrder(tuple(2, 22), tuple(4, 44));
+            assertThat(forms.getProblems()).isEmpty();
+            assertThat(earlier.readEntity(FormListTo1.class).getList()).extracting(FormTo1::getFormId).containsExactly(44);
+        }
+    }
+
+    /** Number 1 is closed by the right of this service and 3 by the right of the forms. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void shouldSayThatFormsAreMissing_whenAnEarlierNumberIsClosed(int closed) {
+        site.merged.put(2, List.of(closed));
+
+        try (Response response = request().path("/forms/2/completedEncounterForms").get()) {
+            FormListTo1 forms = response.readEntity(FormListTo1.class);
+            assertThat(forms.getList()).extracting(FormTo1::getFormId).containsExactly(22);
+            assertThat(forms.getProblems()).singleElement().asString().startsWith("Some saved forms of this patient are not shown here").doesNotContain("Synthetic");
         }
     }
 

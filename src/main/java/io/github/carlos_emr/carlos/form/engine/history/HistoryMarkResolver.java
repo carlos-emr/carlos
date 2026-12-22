@@ -42,7 +42,8 @@ import org.springframework.stereotype.Service;
 
 /**
  * Whether a saved record still waits for its answer, for example a requisition without a report. The form names the
- * operation that knows it as {@code history.badge}: a declared operation with fixed input and the output {@code linked}.
+ * operation that knows it as {@code history.badge}: a declared operation with fixed input and the output {@code linked}. The
+ * compiler makes sure that it lists only linked entries when it can, so no limit hides one.
  */
 @Service
 public class HistoryMarkResolver {
