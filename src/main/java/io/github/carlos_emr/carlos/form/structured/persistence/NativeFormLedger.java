@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.structured.persistence;
 
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
@@ -56,10 +58,12 @@ public class NativeFormLedger {
 
     private final SecurityInfoManager security;
     private final NativeFormLedgerDao ledger;
+    private final RecordDirectory records;
 
-    public NativeFormLedger(SecurityInfoManager security, NativeFormLedgerDao ledger) {
+    public NativeFormLedger(SecurityInfoManager security, NativeFormLedgerDao ledger, RecordDirectory records) {
         this.security = security;
         this.ledger = ledger;
+        this.records = records;
     }
 
     /** Identifies the verified package by the SHA-256 of its exact manifest bytes. */
@@ -136,6 +140,7 @@ public class NativeFormLedger {
             var origin = ledger.pin(command.table(), command.patient(), command.source(), true);
             if (origin.isPresent() && !origin.get().release().equals(command.release())) throw new Conflict();
         }
+        OriginalFormTable.requireWritable(records, command.table());
         requireTransactional(command.table(), additionalTables);
         int result = append.getAsInt();
         if (result <= 0 || result == command.source()) {

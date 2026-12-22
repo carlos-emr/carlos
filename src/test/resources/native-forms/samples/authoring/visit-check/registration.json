@@ -3,6 +3,5 @@
   "names": {"en": "FAKE visit check", "fr": "Bilan de visite FICTIF"},
   "entries": [{"id": "visit-check", "label": "FAKE visit check", "menu": {"offerNew": true, "order": 100}}],
   "capture": "snapshot",
-  "attachable": "summary",
-  "chartPrint": "summary"
+  "attachable": "summary"
 }

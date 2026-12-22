@@ -28,7 +28,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -36,7 +35,6 @@ import org.springframework.dao.DataAccessException;
 
 /** Statements that a permissive server would carry out with another value than the one that was given. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class StoreJdbcIntegrationTest {
@@ -58,6 +56,7 @@ class StoreJdbcIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 

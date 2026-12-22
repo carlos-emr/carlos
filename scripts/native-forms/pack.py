@@ -187,9 +187,9 @@ class Build:
         return {'path': target, 'sha256': digest(data)}
 
     def presentation(self, prefix, name, form, shared):
-        layout = {'pages': [{'id': f'page-{number}', 'label': page['text']} for number, page in enumerate(form['pages'], 1)]}
-        if prefix + 'layout.json' in self.source:
-            layout = self.read(prefix + 'layout.json')
+        path = next((path for path in (prefix + 'layout.json', 'layout.json') if path in self.source), None)
+        layout = self.read(path) if path else {
+            'pages': [{'id': f'page-{number}', 'label': page['text']} for number, page in enumerate(form['pages'], 1)]}
         links = self.companions(prefix, f'assets/{name}/' if name else 'assets/', dict(shared))
         suffix = '-' + name if name else ''
         attachment = {'format': 1, 'layout': layout, 'companions': links}
@@ -317,9 +317,10 @@ def unbuild(package):
         if name:
             form = {key: value for key, value in form.items() if key == 'pages' or primary[key] != value}
         else:
-            primary = form
+            primary, layout = form, attachment['layout']
         source[prefix + 'form.json'] = encode(form)
-        source[prefix + 'layout.json'] = encode(attachment['layout'])
+        if not name or attachment['layout'] != layout:
+            source[prefix + 'layout.json'] = encode(attachment['layout'])
         for role, link in companion_links(attachment):
             if shared.get(role) != link:
                 source[f'{prefix}{role}.json'] = package[link['path']]

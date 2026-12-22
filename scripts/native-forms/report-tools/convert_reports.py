@@ -284,7 +284,9 @@ class Conversion:
                     if text:
                         entry['label'] = re.sub(r'\$(\d)', lambda group: found[int(group[1])], text)
             listed[question] = entry
-        for question in placed & set(listed):
+        always = {mark['value']['item'] for sheet in report['sheets'] for mark in sheet['marks']
+                  if isinstance(mark.get('value'), dict) and isinstance(mark['value'].get('item'), str) and 'when' not in mark}
+        for question in always & set(listed):
             self.finding(f'{name}: {question} has a place and is listed as unplaced')
         if listed:
             report['unplaced'] = list(listed.values())
@@ -301,7 +303,7 @@ class Conversion:
             for end, position in (('min', 'from'), ('max', 'to')):
                 if end in own:
                     axis[position] = round(at(axis, own[end]), 4)
-            source[name] = {**axis, **own}
+            source[name] = axes[name] = {**axis, **own}
         areas = source.pop('outside', [])
         if areas:
             unit = lambda axis, point: round(axis['min'] + (point - axis['from']) * (axis['max'] - axis['min']) / (axis['to'] - axis['from']), 4)  # noqa: E731
@@ -362,6 +364,7 @@ def main(profile, output):
     conversion = Conversion(Path(profile).resolve())
     result = conversion.result()
     output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
     for asset, source in conversion.copies.items():
         (output / asset).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, output / asset)

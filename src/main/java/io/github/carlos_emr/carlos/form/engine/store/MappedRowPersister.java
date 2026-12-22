@@ -65,6 +65,7 @@ import org.w3c.dom.Document;
  */
 @Component
 class MappedRowPersister {
+    static final int CLOCK_TOLERANCE_SECONDS = 60;
     private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
     private final StoreJdbc jdbc;
     private final MappedRowLoader loader;
@@ -184,6 +185,9 @@ class MappedRowPersister {
                         occupied.stream().<Date>map(Timestamp::valueOf).toList());
                 edited = archive.timestamp().toLocalDateTime();
             } else {
+                // The rule of the XML copies: a revision comes after its base also when the clock was set back a little, but does not follow a wrong date.
+                LocalDateTime limit = edited.plusSeconds(CLOCK_TOLERANCE_SECONDS);
+                edited = occupied.stream().filter(taken -> !taken.isAfter(limit)).max(Comparator.naturalOrder()).map(taken -> taken.plusSeconds(1)).orElse(edited);
                 while (occupied.contains(edited)) edited = edited.plusSeconds(1);
             }
         }
@@ -214,7 +218,7 @@ class MappedRowPersister {
 
         private Optional<Cell> decide(AnswerColumn column, Answer answer, String linkId, String rowKey) {
             try {
-                return Optional.of(base == null && (answer == null || answer.state() == State.NULL) ? column.unset() : column.write(answer));
+                return Optional.of(column.cell(answer, base == null));
             } catch (Unfit unfit) {
                 faults.add(new Item(linkId, rowKey, unfit.reason));
                 return Optional.empty();
@@ -271,7 +275,7 @@ class MappedRowPersister {
                 if (stored != null && answer == null) throw lost(linkId);
                 if (stored != null && !isEdited(old, answer)) return;
                 try {
-                    put(values, column.column(), stored == null && (answer == null || answer.state() == State.NULL) ? column.unset() : column.write(answer));
+                    put(values, column.column(), column.cell(answer, stored == null));
                 } catch (Unfit unfit) {
                     faults.add(new Item(linkId, row.key(), unfit.reason));
                 }

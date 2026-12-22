@@ -22,18 +22,24 @@ No class, resource, test fixture name in production code, or setting may contain
 ```text
 <carlos.forms.root>/
   CURRENT                         one line: generation name
-  generations/<name>/policy.json  approved digests, grants, required packages (policy.schema.json)
+  generations/<name>/policy.json  approved digests, grants of operations, settings, sources, addresses and names, required packages (policy.schema.json)
   generations/<name>/inventory.json  historical sources of this site (inventory.schema.json)
   generations/<name>/packages/<id>/<release>-<first 12 of digest>/   immutable package directory
 ```
 
-Releases that saved records refer to stay in every later generation with state `history`. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest.
+The root is `/var/lib/carlos-emr/native-forms` unless the CARLOS property `carlos.forms.root` names another directory.
+
+Releases that saved records refer to stay in every later generation with state `history`. Such a release needs the same grants of operations, settings and sources as an active one, but none for addresses and names, because it answers none. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest. The content of the packages in use is compared with the policy again every hour.
+
+**Two active packages that claim the same form, name, address or source, or that both have `attachable` records**, are both refused for new records, and what they contest leads nowhere. The installer refuses such a generation, and `VerifyFormsMain verify` names both packages. If one is in use anyway, saved records stay readable: the exact release of a record is still known and opens it for reading, together with the problem that administrators see. What only one package claims goes on working.
+
+**A fault does not give anything back.** The addresses and names that the policy grants to an active package stay with it while it is damaged, missing, not approved or contested. `FormCatalog.routeProblem` and `nameProblem` say why, and the web layer answers with that explanation instead of passing the request to the original page. The site's own files are enough to know them, so nothing in the package has to be readable: the grants of the policy, and the names and the record table that the inventory gives to the granted sources.
 
 An empty or missing root is a valid installation with no forms. History stays listed from the site inventory and the release table.
 
 ### Handler states
 
-`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or source not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
+`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
 
 ## Answers
 
@@ -45,10 +51,68 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
 1. The editor token resolves to patient, user, plan digest, base record, baseline fingerprint, appointment and the opening day. The browser sends none of these.
 2. `REQUIRED`, `READ_COMMITTED`: lock the `demographic` row, look for the receipt, lock and re-read the base record, compare the fingerprint. A different fingerprint is `409 stale`.
-3. Apply the patch to the stored answers. Recalculate what the changed answers feed. Check lengths, types, locked calculations, required answers and the `error` checks of the submission. A `confirm` check passes if the browser reports its id as accepted.
-4. Append a revision through the backend, run the `effects` of the submission, write the receipt and release pin (`native_form_ledger`), read the new revision back and compare it exactly. Any failure rolls everything back.
+3. Apply the patch to the stored answers. Recalculate what the changed answers feed. Check lengths, types, locked calculations, required answers and the `error` checks of the submission. A `confirm` check passes if the browser reports its id as accepted. The server decides which questions are open; an accepted check that does not fail now means that the browser is out of date and is refused (422).
+4. Append a revision through the backend, run the `effects` of the submission, write the receipt and release pin (`native_form_ledger`), read the new revision back and compare it exactly. Any failure rolls everything back. The only differences that are accepted are those that the package declares itself: a question that was never answered whose column says `"unset": "zero"` is stored as 0, and one that the clinician emptied follows `cleared`. A column that is left out of a new row must hold its own default, and a stamped date must be the day of this save.
 
-The same receipt with the same content returns the first result; with other content it is `409 conflict`. Drafts use the same patch, are private to the user and never appear in the chart.
+A connection that breaks while the database commits leaves the outcome unknown. The answer is then 500 `uncertain`, never "nothing was saved", and the browser repeats the request with the same receipt.
+
+The same receipt with the same content returns the first result; with other content it is `409 conflict`. A user whose editor is gone, for example after signing in again, is told that the save of that receipt was carried out. Drafts use the same patch, are private to the user and never appear in the chart.
+
+What the clinician was asked and has confirmed is kept with the revision: one row in `native_form_delivery` under the receipt of the save, effect `form:confirmed`. Its result lists the ids of the checks and every stored result that does not belong to the answers beside it, with the reason (`{"outdated": "dose", "state": "FAILED"}`). A later opening, save and print of that record reads it.
+
+**Checks of what was edited.** A check with `"scope": "edited"` concerns the answers that changed since the window was opened, not only since the last save. An error that an earlier save allowed therefore still prevents the completion, and an old answer of the opened record never does. A timed save that makes a revision runs the error checks of `save`; when one fails there is no revision, and the browser keeps the answers as a private draft.
+
+**Effects** run once for each edit. What was edited before a save that does not run an effect waits for the submission that does: `save`, then `saveExit` writes the chart entry of both. A timed save never writes into the chart. The answer of a save names every waiting effect, the submissions that write it and the questions that it is about.
+
+**Which record is changed.** With the generic and the continued backend a record is a chain of revisions; an older one opens for reading, with a link to the newest. A mapped source cannot say whether a row corrects another one or belongs to another day. An older row can be edited, but the page names the newer one, and the first save asks (`newer:<id>`). Opening and saving use the same rule, for the chart that was asked for; a newer record in a merged chart is a notice with a link.
+
+A release that `releaseProblem` names can be read and printed. Saving, drafts and operations are refused with 503, also for an editor that was opened before; a repeated receipt of an earlier save is still answered.
+
+### Results without their chart data
+
+A denied or failed operation is not an empty chart. A calculation, a prefill, a comparison with the chart, a check, a dependency or a condition can use its result, directly, through a derived value or through a calculation. The operation can be denied (the user may not see the data) or have failed (trying again can help). Everything that is made of it is then unavailable too: also `missing(…)` of it, and a value for which another branch would have given an answer.
+
+| Where it is used | What happens |
+|---|---|
+| Prefill, comparison with the chart | The question gets no value and the page says why |
+| Check that prevents a save | It counts as a question to the clinician with the id `unchecked:<check id>` |
+| Rule that a question has to be answered | The same with the id `required:<linkId>` |
+| Dependency that shows, enables or clears | The question stays open and keeps its answer |
+| Command, effect | It does not run; an effect asks with `effect:<id>` |
+| Report | A saved record prints with its stored answers and names what could not be read. Unsaved answers are not printed when a check or a result is open |
+
+A calculation has more rules:
+
+| Case | Rule |
+|---|---|
+| No input of the calculation changed | The stored answer stays, without a word. Opening a record never recalculates it |
+| An input changed | The stored answer stays visible, marked as not recalculated. The save is refused with 422 and an entry in `confirm` whose id is `calculation:<linkId>`. It succeeds when that id is in `accepted`, or when the calculation allows an override and the clinician entered a value |
+| New record | The answer stays missing, never zero, with the same question |
+| An input of the calculation is missing | This is not a failure. The declared empty result applies |
+
+The server finds these cases itself. An accepted `calculation:` id that was not needed is ignored, because the server can have data that the browser lacks, and the calculated result is stored. A timed save is refused instead of asked about; the browser keeps a private draft. A denied operation says that the information is not available to the user and nothing else about it.
+
+The server does not run operations again at save. It uses the results of the opening and of every later successful `invoke` of the same editor, so calculation and screen agree. The first success after a failure fills a new record; on a saved record it takes effect when an input changes.
+
+A result is remembered with the answers that were sent for it. When a lookup is repeated with the same answers and fails, the earlier rows stay valid. When it is repeated with other answers and fails, the earlier rows are dropped, because they belong to another question. An operation that needs an answer which is not there does not run: its state is failed, and the page says that nothing was looked up.
+
+A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well.
+
+A result that the clinician accepted stays marked (`outdated` in the page data) at every later opening, and a report prints the reason beside the value, as it marks a suggestion that nobody has confirmed. When its chart data can be read again at an opening, the right result is offered as a suggestion that has to be confirmed; only the clinician replaces what was recorded.
+
+### Prefilled answers that are not saved yet
+
+A `page` or `offered` prefill is shown but is not part of a save until its page is saved or the clinician changes it. A result that comes from it waits with it, so a record never holds a new result without the answer behind it. `waiting` in the page data and in the answer of every save names them. The page marks them on the screen and on paper and offers to confirm them; confirming one is sending it unchanged. A suggestion does not answer a question that has to be answered, and a save is refused when a new result was made with one.
+
+A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
+
+### Open editors
+
+The token names an editor in the session of one user account. A session keeps the 64 forms that were used last, and a page that is still open counts as used while it renews its editor. A page that is closed gives its editor back (`form/nativeWindow`), so it goes first; the token of an older one is refused with a message that says why, and the browser keeps the answers. After a save the previous token only repeats that save. A record that is opened for reading has a `readingToken` for its reads and lookups; no save, draft or write accepts it.
+
+An editor goes on with the release it was opened with when a normal update installs a newer one. When that release is revoked or no longer approved, it can only be read.
+
+An operation always receives the reference of the opened record, also for reading, printing and drafts. An operation that is meant for a new record, such as the clinician of an order, refuses when there is one.
 
 ### Tables
 
@@ -68,7 +132,20 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
-A package names a source key. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
+**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for it. A package gives a column without a question its label and default under `storage.retained`, and a hidden question its default under `layout.controls.<id>`, for example `false` for a tick box that every old record holds as 0. It chooses the list:
+
+| `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Listed |
+|---|---|
+| `answers`, also when the key is missing | On the page, in history, in the export and on paper |
+| `details` | Folded on the page, in history and in the export, but not on paper |
+
+`details` is only for a value that the original never printed and that nobody could type: a copy of patient, clinic, clinician or technical details. A letter that leaves the clinic does not carry them. A value that somebody could have typed is one of the `answers`. A report prints a value of either group in its own place when it names it.
+
+A column that the package does not name at all is in `answers` under its own name.
+
+**The page of the last save.** `storage.record.page` names the column that keeps it and the code of each page: `{"column": "last_page", "codes": {"page-1": "pg1", "page-2": "pg2"}}`. Every revision writes the code of the page it was saved on. The record then opens on the page of the address, of the entry or address alias, of the stored code, or on the first page, in this order. A code that names no page is not changed until the next save. The page is no answer: turning it does not change the record, and it is not listed.
+
+A package names a source key. The key of a relation that already exists is its table name, because the migration registers every form table of the site under that name; the inventory refuses a second key for rows that a source already has, and says which key to use. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
 
 ## HTTP
 
@@ -76,10 +153,11 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 
 | Route | Method | Purpose |
 |---|---|---|
-| `form/native` | GET | `form`, `demographic_no`, `formId` (absent or `0`: new or latest by capture mode; `new`; `latest`; a number), `entry`, `page`, `view` (`edit`, `print`, `history`), `appointmentNo`, declared parameters |
+| `form/native` | GET | `form`, `demographic_no`, `formId` (absent or `0`: new or latest by capture mode; `new`; `latest`; `latestOrNew`; a number), `entry`, `page`, `view` (`edit`, `print`, `history`), `appointmentNo`, declared parameters |
 | `form/nativeSave` | POST JSON | Save. Also timed saves |
 | `form/nativeDraft` | POST JSON | Keep or discard a draft |
 | `form/nativeInvoke` | POST JSON | Read, lookup or confirmed write operation |
+| `form/nativeWindow` | POST | `token`, `open`: the page is still open, or was closed |
 | `form/nativeReport` | POST | PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf` |
 | `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with `_form` r |
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version |
@@ -88,7 +166,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 
 Opening, saving, printing, exporting, a refused access and a missing handler are audited with form id, record and outcome, never with answers. Requests with duplicate parameters or an unknown record are refused. All pages use one content security policy: scripts and styles from this server only, no inline script or handler.
 
-Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters.
+Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters. Only an address that the policy grants to the package is matched, because it could belong to a page that CARLOS still serves.
 
 ### Page data
 
@@ -97,23 +175,25 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```json
 {"contract": 1,
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
- "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null},
- "editor": {"token": ""},
+ "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null, "firstRelease": "1.0.0"},
+ "editor": {"token": null, "readingToken": null},
  "urls": {"save": "", "draft": "", "invoke": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
  "groups": {"linkId": {"text": "", "page": "page-1", "items": [], "min": 0, "max": 50}},
  "layout": {}, "behaviour": {}, "plots": {}, "reports": {"id": {"title": "", "shows": "saved", "selections": [{"id": "", "label": ""}]}},
  "answers": {"values": {"linkId": ["VALUE", "text"]}, "rows": {"group": [{"key": "1", "values": {}}]}},
  "initial": {"linkId": ["VALUE", "prefilled, not yet saved"]},
+ "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
+ "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
  "links": {"name": {"url": "", "width": 800, "height": 600}},
- "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": ""}],
- "undisplayed": [{"label": "", "text": ""}],
- "notices": [{"severity": "info", "text": ""}],
- "draft": null, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
+ "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
+ "undisplayed": [{"label": "", "text": "", "group": "answers"}],
+ "notices": [{"severity": "info", "text": "", "url": null}],
+ "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
 ```
 
-`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows.
+`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
 
 ### Save
 
@@ -121,7 +201,14 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 {"token": "", "receipt": "uuid of this attempt, repeated on retry", "submission": "save", "page": "page-1",
  "set": {"linkId": "text", "flag": true, "cleared": null},
  "rows": {"group": [{"key": "1", "set": {}}, {"key": "new-1", "set": {"linkId": "text"}}]},
- "accepted": ["check id"], "refresh": ["linkId whose chart value was accepted"], "timed": false}
+ "accepted": ["check id"], "refresh": ["linkId whose chart value was accepted"], "timed": false, "keepDraft": false}
 ```
 
-`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. Response: `{"record": {…}, "token": "next token or null", "then": "stay", "effects": [{"id": "", "state": "done"}], "notices": []}`. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 503 `unavailable`. Requests carry the `CSRF-TOKEN` header.
+`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
+
+```json
+{"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
+ "effects": [{"id": "", "state": "done"}, {"id": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}], "notices": []}
+```
+
+`rowKeys` holds the complete ordered keys of every repeating group after the save. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 500 `uncertain`, 503 `unavailable`. The browser repeats a request that got no answer or a status of 500 and above, except 503, with the same receipt. Requests carry the `CSRF-TOKEN` header.

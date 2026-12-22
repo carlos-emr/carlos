@@ -21,7 +21,12 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"var": "name"}` | Command argument or step result. `{"var": "found", "field": "date"}` reads one field |
 | `{"var": "row", "field": "date"}` | Inside `where`, `each` and `countRows`: one field of the current row |
 | `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin`, `page` (text) |
+| `{"record": "savedBefore", "release": "1.2.0"}` | Whether the record began before this release of the package (boolean), see below |
 | `{"submission": true}` | Name of the submission that is being checked, otherwise missing |
+
+**A record that began before a release.** A wording that changed must not appear over answers that were given to the old one. `savedBefore` is true when the first revision of a saved record was saved by the earlier program or by an earlier release of the package. The first revision of the whole chain decides, also after later edits and for a record that continues an original one. For a new record it is false, and it stays false when that record is saved for the first time.
+
+Releases are compared number by number: 1.10.0 follows 1.9.12. The release is three numbers and not higher than the package's own; anything else is refused at installation. When the first revision cannot be read the value is unavailable, like a failed read of the chart: what depends on it is shown as unavailable, never as if it were false.
 
 ## Operators
 
@@ -53,7 +58,7 @@ Exact arithmetic can differ from binary arithmetic by one unit of the last digit
 
 **Dates and today.** `today` is the clinic's calendar day at the server when the editor was opened, and stays the same until it is saved or reopened. `days`, `age` and `addDays` use calendar days without a time zone.
 
-**Limits.** 200 operators deep, 5,000 parts and 1,000 arguments per operator in one expression, 200,000 evaluated operators and references per request, 1,000,000 characters in one text. Exceeding one of the last two refuses the request.
+**Limits.** The size of an expression, of all expressions of a file and of one evaluation are in the [table of limits](README.md#limits). Exceeding the work of one request refuses the request.
 
 ## Tests
 

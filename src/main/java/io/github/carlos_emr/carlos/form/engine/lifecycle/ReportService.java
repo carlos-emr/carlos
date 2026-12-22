@@ -20,17 +20,25 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRefused;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,7 +69,8 @@ public class ReportService {
                 Map.of(), true)).opening();
         if (opening.record() == null) throw records.notFound(user);
         Reports.Report report = report(opening, command);
-        return render(opening, report, command.selection(), new FormContext(opening.known(null, null, new WorkLimit()), new AnswerState(opening.stored())), false);
+        var context = new FormContext(opening.known(null, new WorkLimit()), new AnswerState(opening.stored()));
+        return render(opening, report, command.selection(), context, remarks(opening, opening.outdated().keySet(), Set.of(), Set.of(), opening.stored()), false);
     }
 
     byte[] unsaved(LoggedInInfo user, Editor editor, ReportCommand command) throws FormRefusal {
@@ -69,32 +78,77 @@ public class ReportService {
         // The address and the editor must be the same form and patient.
         if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
         records.requireAccess(user, opening.demographicNo(), "r");
+        if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
         Reports.Report report = report(opening, command);
-        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null, null);
+        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null);
         var answers = resolved.work().current().answers().answers();
         boolean unsaved = opening.record() == null || !answers.equals(opening.stored());
         if (unsaved && !report.showsUnsaved()) throw refusal(opening, "refusal.reportUnsaved", List.of());
+        // A withdrawn release still prints what was saved with it, but no new paper is made with it.
+        if (unsaved) records.requireUsable(opening.plan(), user, opening.language());
         var issues = new ArrayList<>(resolved.issues());
         issues.addAll(evaluator.verifyValues(resolved.work(), opening.stored(), answers));
-        issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT));
-        issues.addAll(evaluator.check(resolved.work(), PRINT).errors());
-        // Paper cannot show that a result does not belong to the answers beside it.
-        evaluator.unresolved(resolved.work()).forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
+        // Nobody can confirm anything on paper. So nothing is printed as long as it is not known whether it is right.
+        var open = new ArrayList<Issue>();
+        issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT, opening.unavailable(), open));
+        PlanEvaluator.Findings findings = evaluator.check(resolved.work(), resolved.window(), PRINT);
+        issues.addAll(findings.errors());
+        findings.questions().stream().filter(question -> question.check().startsWith(PlanEvaluator.UNCHECKED)).forEach(open::add);
+        open.addAll(evaluator.unresolved(resolved.work()));
+        open.forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
         if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
-        return render(opening, report, command.selection(), resolved.work().current(), unsaved);
+        Set<String> suggested = SaveService.stillWaiting(opening, resolved.work(), null).keySet();
+        var remarks = remarks(opening, resolved.work().outdated().keySet(), suggested, evaluator.waitingResults(resolved.work(), suggested), answers);
+        return render(opening, report, command.selection(), resolved.work().current(), remarks, unsaved);
     }
 
-    private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, boolean unsaved) throws FormRefusal {
+    /** What the page says beside an answer that is not an ordinary one. The paper has to say it as well. */
+    private Map<Cell, String> remarks(Opening opening, Set<Place> outdated, Set<String> suggested, Set<String> madeOfSuggested, Answers answers) {
+        var remarks = new HashMap<Cell, String>();
+        var state = new AnswerState(answers);
+        madeOfSuggested.forEach(item -> remark(remarks, opening, state, Place.of(item), "answer.suggestedResult", null));
+        suggested.forEach(item -> remark(remarks, opening, state, Place.of(item), "answer.suggested", null));
+        outdated.forEach(place -> remark(remarks, opening, state, place, "answer.notRecalculated", "answer.notCalculated"));
+        opening.unavailable().forEach(item -> remark(remarks, opening, state, Place.of(item), "value.unavailable", "value.unavailable"));
+        return remarks;
+    }
+
+    /** @param empty key for a place without an answer, null when it needs no remark */
+    private void remark(Map<Cell, String> remarks, Opening opening, AnswerState state, Place place, String recorded, String empty) {
+        Answer answer = place.row() == null ? state.get(place.item()) : state.get(opening.plan().questions().get(place.item()).group(), place.row(), place.item());
+        String key = AnswerValues.isRecorded(answer) ? recorded : empty;
+        if (key != null) remarks.put(new Cell(place.item(), place.row()), messages.engine(opening.language(), key));
+    }
+
+    private ReportRequest.Kept kept(StoredRecord.Undisplayed value, String language) {
+        return new ReportRequest.Kept(value.label() == null ? value.column() : value.label(),
+                value.noDate() ? messages.engine(language, "value.noDate", value.text()) : value.text(), value.group() == KeptGroup.DETAILS);
+    }
+
+    private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, Map<Cell, String> remarks, boolean unsaved)
+            throws FormRefusal {
         StoredRecord record = opening.record();
-        List<String> undisplayed = record == null ? List.of()
-                : record.undisplayed().stream().map(each -> (each.label() == null ? each.column() : each.label()) + ": " + each.text()).toList();
+        List<ReportRequest.Kept> undisplayed = record == null ? List.of() : record.undisplayed().stream().map(each -> kept(each, opening.language())).toList();
         FormPlan plan = opening.plan();
         try {
-            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unsaved, opening.language()));
+            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unavailable(plan, context), remarks,
+                    unsaved, opening.language()));
         } catch (ReportRefused refused) {
             throw new FormRefusal(Code.REPORT, refused.getMessage(), refused.items().stream()
                     .map(item -> new Issue(item, null, messages.question(plan, opening.language(), item, 0), false)).toList());
         }
+    }
+
+    /** Paper has no place for "press to read": an operation that waits for a command and was not run is unavailable as well. */
+    private Map<String, String> unavailable(FormPlan plan, FormContext context) {
+        var reasons = new HashMap<String, String>();
+        for (Behaviour.OperationUse use : plan.behaviour().operations().values()) {
+            OperationResult result = context.known().results().get(use.name());
+            if (result == null ? use.onOpen() : result.state() == OperationResult.State.OK) continue;
+            String reason = result == null || result.message() == null ? messages.engine(context.known().language(), "operation.failed") : result.message();
+            reasons.put(use.name(), reason);
+        }
+        return reasons;
     }
 
     private Reports.Report report(Opening opening, ReportCommand command) throws FormRefusal {

@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
@@ -67,6 +68,7 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
             if (value.binary()) node.put("binary", true);
             if (value.noDate()) node.put("noDate", true);
             if (!value.disclosed()) node.put("hidden", true);
+            if (value.list() == KeptGroup.DETAILS) node.put("details", true);
             if (value.group() != null) node.put("group", value.group()).put("row", value.row());
         }
         return json.toString();
@@ -82,7 +84,8 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
         });
         var retained = new ArrayList<KeptValue>();
         json.get("retained").forEach(value -> retained.add(new KeptValue(value.get("column").textValue(), value.get("label").textValue(), value.get("text").textValue(),
-                value.has("binary"), value.has("noDate"), !value.has("hidden"), value.path("group").textValue(), value.path("row").textValue())));
+                value.has("binary"), value.has("noDate"), !value.has("hidden"),
+                value.has("details") ? KeptGroup.DETAILS : KeptGroup.ANSWERS, value.path("group").textValue(), value.path("row").textValue())));
         return new Snapshot(AnswerJson.read(json.get("answers")), rows, next, retained);
     }
 

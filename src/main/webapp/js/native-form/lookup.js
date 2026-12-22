@@ -38,6 +38,9 @@ export function openWindow({url, width = 1000, height = 800}) {
     return open(url, '_blank', `width=${width},height=${height},resizable=yes,scrollbars=yes`);
 }
 
+/** Window for something of this page that stays open beside it; null when the browser blocks it. */
+export const openEmptyWindow = ({width, height}) => open('', '_blank', `width=${width},height=${height},resizable=yes,scrollbars=yes`);
+
 const texts = fields => fields && typeof fields === 'object' && !Array.isArray(fields)
     ? Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === 'string').map(([name, value]) => [name, value === '' ? null : value])) : null;
 

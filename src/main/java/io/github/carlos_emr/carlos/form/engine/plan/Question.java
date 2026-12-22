@@ -25,6 +25,7 @@ import java.util.List;
 /**
  * One question of the Questionnaire.
  *
+ * @param text wording, null when the Questionnaire has none and the label of the control has to be resolved in the language of the reader
  * @param group link id of its repeating group, null for a single answer
  * @param maxLength greatest number of characters, 0 when the Questionnaire has none
  */
@@ -44,6 +45,26 @@ public record Question(String linkId, Type type, String text, String page, Strin
             case STRING, TEXT -> control.source().has("number") ? ValueType.DECIMAL
                     : control.source().has("date") ? ValueType.DATE : ValueType.TEXT;
         };
+    }
+
+    /** Whether the answer is stored but has no visible control. A recorded one is listed in {@link #keptGroup}. */
+    public boolean isHidden() {
+        return control.control().equals("hidden");
+    }
+
+    /** List for a recorded answer of a hidden question. */
+    public KeptGroup keptGroup() {
+        return KeptGroup.of(control.source());
+    }
+
+    /**
+     * Whether a hidden question holds the answer that means nothing was recorded, so that it is not listed.
+     *
+     * @param answer text of the answer as it is stored in the plan's notation, such as {@code false}
+     */
+    public boolean isUnrecorded(String answer) {
+        var value = control.source().path("default");
+        return isHidden() && value.isValueNode() && value.asText().equals(answer);
     }
 
     /** Questionnaire item type. */

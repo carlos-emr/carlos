@@ -66,12 +66,19 @@ final class DefaultPages {
         return parent.addObject().put("kind", "field").put("item", question.linkId());
     }
 
+    /** The text of the question. Without one, the label of its control, which can have a translation, or its link id. */
+    private static void wording(ArrayNode parent, Question question) {
+        var label = question.control().source().get("label");
+        if (question.text() != null || label == null) parent.add(question.text() == null ? question.linkId() : question.text());
+        else parent.addObject().put("kind", "text").set("text", label);
+    }
+
     private static void question(ArrayNode page, Question question) {
         String control = question.control().control();
         boolean several = control.equals("yesno") || control.equals("radio") && question.type() == Type.CHOICE;
         if (several) {
             var set = element(page, "fieldset", "nf-question");
-            element(set, "legend", "nf-label").add(question.text());
+            wording(element(set, "legend", "nf-label"), question);
             buttons(element(set, "div", "nf-options"), question);
             return;
         }
@@ -79,13 +86,14 @@ final class DefaultPages {
         if (control.equals("checkbox") || control.equals("radio")) {
             var label = element(line, "label", "nf-option");
             field(label, question);
-            label.add(" " + question.text());
+            label.add(" ");
+            wording(label, question);
             return;
         }
         if (!control.equals("hidden")) {
             var label = line.addObject().put("kind", "element").put("tag", "label").put("for", question.linkId());
             label.putArray("classes").add("nf-label");
-            label.putArray("items").add(question.text());
+            wording(label.putArray("items"), question);
         }
         field(line, question);
     }
@@ -102,13 +110,13 @@ final class DefaultPages {
 
     private static void table(ArrayNode page, Group group, Map<String, Question> questions) {
         var table = element(page, "table", "nf-rows");
-        element(table, "caption", null).add(group.text());
+        if (group.text() != null) element(table, "caption", null).add(group.text());
         var head = element(element(table, "thead", null), "tr", null);
         var repeat = element(table, "tbody", null).addObject().put("kind", "repeat").put("group", group.linkId());
         var row = element(repeat.putArray("items"), "tr", null);
         for (var item : group.items()) {
             var question = questions.get(item);
-            element(head, "th", null).add(question.text());
+            wording(element(head, "th", null), question);
             var cell = element(row, "td", null);
             if (question.type() == Type.CHOICE && question.control().control().equals("radio")) buttons(cell, question);
             else field(cell, question);

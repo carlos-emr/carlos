@@ -120,6 +120,20 @@ class FormRulesUnitTest {
         assertThat(save(edit(opened.token()).set("reason", "FAKE"))).containsEntry("packs", Answer.of("2"));
     }
 
+    /** An old table holds 0 for every box that nobody ticked. Only a ticked one is worth a notice. */
+    @ParameterizedTest
+    @CsvSource({"false,0", "true,1"})
+    void shouldNameAHiddenAnswer_unlessItSaysNothing(String stored, int notices) throws FormRefusal {
+        FormPlan old = site.install(PlanReader.of("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "first", "type": "string", "text": "FAKE first"}, {"id": "old", "type": "boolean", "text": "FAKE old"}]}],
+                 "controls": {"old": {"control": "hidden", "default": false}},
+                 "behaviour": {"dependencies": [{"items": ["old"], "when": {"notMissing": {"item": "first"}}, "effect": "show"}]}}
+                """, "b".repeat(64)));
+        var ref = site.existing(old, values("old", stored), Map.of());
+
+        assertThat(site.open(FORM, Integer.toString(ref.id())).notices()).hasSize(notices);
+    }
+
     @Test
     void shouldRefuseAnAnswer_thatDoesNotApply() throws FormRefusal {
         assertThat(site.refused(saved(values("smoker", "false")).set("packs", "2")).issues()).extracting(Issue::item).containsExactly("packs");

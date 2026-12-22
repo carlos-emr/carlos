@@ -28,6 +28,11 @@ public interface FactSource {
     /** Type of a fact, or null when it does not exist. */
     ValueType type(String name);
 
+    /** Whether the fact is a setting of the site or the user. A package needs the approval of the site for each of them. */
+    static boolean isSetting(String name) {
+        return name.startsWith("site.setting.") || name.startsWith("site.settingList.") || name.startsWith("user.setting.");
+    }
+
     /** Values of the requested facts. A missing value has no entry. */
     Map<String, Object> read(OperationContext context, Set<String> names);
 }

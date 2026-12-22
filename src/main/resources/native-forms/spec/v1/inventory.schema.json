@@ -24,7 +24,7 @@
         "counts": {"$comment": "revisions: each row is a saved revision. records: each row is a separate record.", "enum": ["revisions", "records"]},
         "access": {"type": "object", "additionalProperties": false, "properties": {
           "require": {"type": "array", "items": {"type": "string", "pattern": "^_[A-Za-z0-9_.]{1,60}$"}}, "denyWhenExcluded": {"type": "array", "items": {"type": "string", "pattern": "^_[A-Za-z0-9_.]{1,60}$"}}, "authorOnly": {"type": "boolean"}}},
-        "listed": {"$comment": "listed: in the chart. direct: opened from another screen only. suppressed: kept out of the chart by the clinic.", "enum": ["listed", "direct", "suppressed"]},
+        "listed": {"$comment": "listed: in the chart. direct: opened from another screen only. suppressed: kept out of the chart until an installed form opens the records.", "enum": ["listed", "direct", "suppressed"]},
         "write": {"$comment": "none: history only. append: new revisions are added to these relations. frozen: later revisions go to the generic store.", "enum": ["none", "append", "frozen"]}
       }}}
   }

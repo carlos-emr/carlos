@@ -24,6 +24,8 @@
 export const TAGS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'caption', 'div', 'span', 'p', 'br', 'hr',
     'b', 'strong', 'i', 'em', 'small', 'big', 'sup', 'sub', 'u', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'label', 'legend', 'fieldset', 'pre', 'center',
     'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+/** On paper a copy can stand for a field with a long text. What the package says of the field is then true of the copy, with the same weight. */
+const PAPER_COPY = {input: ':is(input,:where(.nf-copy-input))', textarea: ':is(textarea,:where(.nf-copy-textarea))'};
 const CONTROL_TAGS = new Set(['input', 'select', 'option', 'textarea', 'button', 'img', 'nav', 'section', 'svg']);
 const ATTRIBUTES = new Set(['width', 'height', 'colspan', 'rowspan', 'cellpadding', 'cellspacing', 'border', 'align', 'valign', 'nowrap', 'start',
     'scope', 'size', 'rows', 'cols', 'title', 'placeholder', 'tabindex', 'span', 'type', 'color', 'face', 'bgcolor', 'lang', 'dir', 'noshade', 'clear',
@@ -69,7 +71,7 @@ export function scopedSelector(select) {
             if (!(opens ? FUNCTIONS : PSEUDO).has(pseudo)) refuse();
             result += ':' + pseudo + (opens ?? '');
             if (opens) depth++;
-        } else if (tag) result += TAGS.has(tag) || CONTROL_TAGS.has(tag) ? tag : refuse();
+        } else if (tag) result += PAPER_COPY[tag] ?? (TAGS.has(tag) || CONTROL_TAGS.has(tag) ? tag : refuse());
         else if (closes) {
             if (depth-- === 0) refuse();
             result += ')';
@@ -78,18 +80,25 @@ export function scopedSelector(select) {
     return depth === 0 && !result.split(', ').includes(SHEET) ? result : refuse();
 }
 
+const ZERO = '(0+([.]0*)?|[.]0+)';
+const INVISIBLE = {opacity: new RegExp('^' + ZERO + '%?$'), transform: new RegExp('scale[a-z0-9]*[(]([^)]*,)? *' + ZERO + ' *[,)]', 'i')};
+const NO_SIZE = new RegExp('^' + ZERO + '[a-z%]*$', 'i');
+/** Why a question cannot have this style: only a condition or a region may hide an answer, because the engine announces those. */
+const hidesAnswer = (name, value) => ['width', 'height', 'max-width', 'max-height', 'font-size'].includes(name) && NO_SIZE.test(value) ||
+    name === 'display' && value.startsWith('none') || name === 'visibility' && value !== 'visible';
+
 /** Writes checked declarations to an element or a rule. */
 export function setStyle(target, declarations, important) {
     for (const [name, value] of Object.entries(declarations ?? {})) {
         // A fixed box would leave the sheet and could cover the rest of the page.
         if (!PROPERTY.test(name) || typeof value !== 'string' || !VALUE.test(value) || FORBIDDEN.test(value) ||
-                name === 'position' && ['fixed', 'sticky'].includes(value.trim())) throw new Error('Unknown style ' + name);
+                name === 'position' && ['fixed', 'sticky'].includes(value.trim()) || INVISIBLE[name]?.test(value.trim())) throw new Error('Unknown style ' + name);
         target.style.setProperty(name, value, important ? 'important' : '');
     }
 }
 
-/** Constructed style sheet with the rules of a package, in their order. */
-export function packageStyles(rules) {
+/** Constructed style sheet with the rules of a package, in their order, for the document of the given window. */
+export function packageStyles(rules, {CSSStyleSheet, CSSMediaRule} = globalThis) {
     const sheet = new CSSStyleSheet();
     const media = {screen: null, print: null};
     for (const rule of rules ?? []) {
@@ -116,6 +125,12 @@ export function paperStyles(print) {
     return sheet;
 }
 
+/** Width of the text on that paper. Without a size it is the narrower one of A4 and letter: a copy too many does no harm. */
+export function paperWidth({size = 'a4', orientation = 'portrait', margin = '10mm'} = {}) {
+    const [short, long] = {letter: [216, 279], legal: [216, 356], a4: [210, 297]}[size];
+    return 'calc(' + (orientation === 'landscape' ? long : short) + 'mm - 2 * ' + margin + ')';
+}
+
 /** Applies classes, attributes and style of a node to its element. */
 export function dress(element, node) {
     for (const name of node.classes ?? []) element.classList.add(className(name));
@@ -125,4 +140,11 @@ export function dress(element, node) {
     }
     setStyle(element, node.style);
     return element;
+}
+
+/** The same for a question. Its kind belongs to the engine, and its answer has to stay visible. */
+export function dressControl(element, node) {
+    if (Object.hasOwn(node.attributes ?? {}, 'type')) throw new Error('Unknown attribute type of a question');
+    for (const [name, value] of Object.entries(node.style ?? {})) if (hidesAnswer(name, String(value).trim().toLowerCase())) throw new Error('Unknown style ' + name + ' of a question');
+    return dress(element, node);
 }
