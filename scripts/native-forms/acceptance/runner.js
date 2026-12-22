@@ -41,9 +41,11 @@ class Runner {
 
     /** Column types of a control name in every configured program, so that one input fits all of them. */
     typesOf(workflow) {
-        const shapes = this.tables(workflow);
+        // The database takes a column whatever its letter case.
+        const lower = columns => Object.fromEntries(Object.entries(columns).map(([name, type]) => [name.toLowerCase(), type]));
+        const shapes = this.tables(workflow).map(({columns, child}) => ({columns: lower(columns), child}));
         // A child relation for ticks says nothing about a text that has no column.
-        return name => shapes.map(s => s.columns[(workflow.columns || {})[name] || name] || (/^tinyint/.test(s.child) ? null : s.child)).filter(Boolean);
+        return name => shapes.map(s => s.columns[((workflow.columns || {})[name] || name).toLowerCase()] || (/^tinyint/.test(s.child) ? null : s.child)).filter(Boolean);
     }
 
     begin(workflow, variant, patient) {

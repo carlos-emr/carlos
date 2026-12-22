@@ -38,7 +38,7 @@ function installAgent(saveWording) {
     /** The form that Save sends. Choices of a print dialog or a search box beside it are no answers. */
     const saved = () => { const button = buttons().find(el => save.test(wording(el)) && el.form); return button ? button.form : null; };
     const elements = () => { const form = saved(); return [...document.querySelectorAll('input,select,textarea')]
-        .filter(el => (!form || el.form === form) && !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page[hidden]'))); };
+        .filter(el => (!form || el.form === form) && !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page.nf-away,.nf-page[hidden]'))); };
     const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     const tidy = text => (text || '').replace(/\s+/g, ' ').trim();
 

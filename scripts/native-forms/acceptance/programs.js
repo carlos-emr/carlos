@@ -80,30 +80,37 @@ class StockCarlos extends Oscar {
     }
 }
 
-/** Original names of the engine's questions, from the package's own storage map. A question without storage keeps its identifier. */
-function originalNames(storage) {
-    return Object.fromEntries(Object.entries(storage.fields).map(([item, field]) => [item, field.column || field.key.join('.')]));
-}
 const DATE_FORMATS = {'year-first': '%Y/%m/%d', 'month-first': '%m/%d/%Y', 'day-first': '%d/%m/%Y'};
 const isYesNo = control => control.type === 'radio' && control.options.every(o => o.value === 'true' || o.value === 'false');
 
-/** Shows a form of the engine under the names and answer kinds of the original page, so that one plan of inputs serves both. */
+/**
+ * Questions have the names of the original controls. Only where several pages of an original use one name for different answers, or where a name has
+ * characters that a question cannot have, are they called otherwise: the storage of the package still has the first, the second is a pattern.
+ */
+function originalNames({fields}) {
+    const nameOf = (item, {key = []}) => key.filter(part => typeof part === 'string').at(-1) || item.replace(/^value_(\w+)_$/, 'value($1)');
+    return Object.fromEntries(Object.entries(fields).map(([item, field]) => [item, nameOf(item, field)]));
+}
+
+/** Shows a form of the engine with the names and answer kinds of the original page, so that one plan of inputs serves both. */
 class NativeView extends View {
     constructor(program, page, workflow, patient) { super(program, page, workflow, patient); this.names = program.names(workflow); }
 
     rename(key) { const [, item, number = ''] = /^(.*?)(#\d+)?$/.exec(key); return (this.names[item] || item) + number; }
 
-    /** The controls as the original would have them, and the way back to the engine's own. The page data say how a date is written. */
+    /** The controls as the original would have them, and the engine's own beside them. The page data say how a date is written. */
     async controls() {
         await this.agent('setOnePage', Boolean(this.opened && this.opened.page));
-        const orders = await this.page.evaluate(() => Object.fromEntries(Object.entries(JSON.parse(document.getElementById('native-form-data').textContent).questions)
-            .filter(([, q]) => q.type === 'date' || q.control && q.control.date).map(([id, q]) => [id, q.control && q.control.date && q.control.date.order || 'year-first'])));
+        const orders = await this.page.evaluate(() => {
+            const {questions, layout: {controls = {}}} = JSON.parse(document.getElementById('native-form-data').textContent);
+            return Object.fromEntries(Object.entries(questions).filter(([id, q]) => q.type === 'date' || controls[id]?.date).map(([id]) => [id, controls[id]?.date?.order || 'year-first']));
+        });
         this.own = new Map();
         return this.dated((await this.agent('controls')).map(control => {
-            const key = this.rename(control.key), {options, ...rest} = control;
+            const key = this.rename(control.key), name = this.rename(control.name), {options, ...rest} = control;
             this.own.set(key, control);
-            if (isYesNo(control)) return {...rest, key, name: this.rename(control.name), type: 'checkbox', value: 'true'};
-            return {...control, key, name: this.rename(control.name), ...control.name in orders && {dateFormat: DATE_FORMATS[orders[control.name]]}};
+            if (isYesNo(control)) return {...rest, key, name, type: 'checkbox', value: 'true'};
+            return {...control, key, name, ...control.name in orders && {dateFormat: DATE_FORMATS[orders[control.name]]}};
         }));
     }
     async look(measured) {
@@ -117,20 +124,18 @@ class NativeView extends View {
     }
     async type(key, text) {
         if (!this.own) await this.controls();
-        if (!this.own.has(key)) throw new Error(`the page has no control ${key}`);
-        return super.type(this.own.get(key).key, text);
+        return super.type(this.own.get(key)?.key || key, text);
     }
     async fill(values) {
         if (!this.own) await this.controls();
-        const wanted = {}, back = new Map();
+        const wanted = {}, back = {};
         for (const [key, value] of Object.entries(values)) {
             const control = this.own.get(key);
             if (!control) continue;
-            back.set(control.key, key);
+            back[control.key] = key;
             wanted[control.key] = isYesNo(control) ? value ? 'true' : null : value;
         }
-        const refused = await super.fill(wanted);
-        return Object.fromEntries(Object.entries(refused).map(([key, reason]) => [back.get(key), reason]));
+        return Object.fromEntries(Object.entries(await super.fill(wanted)).map(([key, reason]) => [back[key], reason]));
     }
 }
 
@@ -159,8 +164,8 @@ class NativeEngine extends StockCarlos {
     isReport(request) { return /\/form\/nativeReport$/.test(new URL(request.url()).pathname); }
     /** Only what the clinician changed is sent, so every other column has to be carried from the earlier revision. */
     postedNames(request, workflow) {
-        const {set = {}, rows = {}} = JSON.parse(request.postData()), names = this.names(workflow);
-        return [...Object.keys(set), ...Object.keys(rows)].map(item => names[item] || item);
+        const {set = {}, rows = {}, refresh = []} = JSON.parse(request.postData()), names = this.names(workflow);
+        return [...Object.keys(set), ...Object.keys(rows), ...refresh].map(item => names[item] || item);
     }
 }
 
