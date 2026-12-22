@@ -33,7 +33,8 @@ import java.util.TreeMap;
 public final class DeclaredOperations {
     static final List<Contract> CONTRACTS = List.of(
             MeasurementLatestOperation.CONTRACT, MeasurementHistoryOperation.CONTRACT, MeasurementTypeOperation.CONTRACT,
-            MeasurementAppendOperation.CONTRACT, OrderingPractitionerOperation.CONTRACT);
+            MeasurementAppendOperation.CONTRACT, MedicationListOperation.CONTRACT, MedicationReviewOperation.CONTRACT, AllergyListOperation.CONTRACT,
+            OrderingPractitionerOperation.CONTRACT);
 
     private DeclaredOperations() { }
 
