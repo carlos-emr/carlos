@@ -71,6 +71,8 @@ export class Session {
     #late = new Set();
     /** The window was to be closed and stays only because something has to be read first. */
     #isHeld = false;
+    /** Entries in the chart that are on their way. */
+    #entering = 0;
     /** Requests to write in the chart whose answer nobody has, by operation and values, as text. */
     #unconfirmed = new Map();
 
@@ -129,7 +131,11 @@ export class Session {
         this.#changed();
     }
 
-    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0 || this.#unconfirmed.size > 0 || this.commands.hasEntries); }
+    /** Whether something is lost, or nobody knows whether it was done, when the window goes away now. */
+    get #wouldLose() {
+        return !this.#isLeaving && (this.model.isDirty || this.#isSending || this.#attempt !== null || this.#waiting.length > 0 ||
+            this.#entering > 0 || this.#unconfirmed.size > 0 || this.commands.hasEntries);
+    }
 
     /** A tick that was set again by mistake must not bring earlier answers unnoticed, also not on another page. */
     #tellReturned() {
@@ -879,7 +885,9 @@ export class Session {
         const {data, model, view} = this;
         const key = JSON.stringify([operation, input]);
         const body = this.#unconfirmed.get(key) ?? {token: this.token, receipt: uuid(), operation, input};
+        this.#entering++;
         const result = await this.server.sendSafely(data.urls.invoke, body, reply => this.#isReadable(operation, reply));
+        this.#entering--;
         const {code, message} = result.error ?? {};
         // An attempt before a server that is too busy, or before the end of the session, may have been carried out.
         if (result.state === 'unknown' || result.state === 'signedOut' || code === 'unavailable') {

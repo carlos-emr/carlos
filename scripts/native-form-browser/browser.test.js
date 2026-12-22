@@ -1023,6 +1023,108 @@ describe('a record that is made together with something else in the chart', () =
     });
 });
 
+describe('leaving the form with the browser', () => {
+    /** The form after another page of CARLOS, so that there is a way back. */
+    const openAfter = async mode => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave = {mode, seconds: 60};
+        data.questions.summary.maxLength = 100000;
+        const page = await openData(data);
+        const address = page.url();
+        await page.goto(server.origin + '/carlos/lookup');
+        await page.goto(address);
+        await page.waitForSelector('#native-form[data-state="open"]');
+        return page;
+    };
+    const isAway = page => page.url().endsWith('/carlos/lookup');
+    const WAYS = {back: page => page.evaluate(() => { setTimeout(() => history.back()); }), close: page => page.close({runBeforeUnload: true}),
+        reload: page => page.evaluate(() => { setTimeout(() => location.reload()); })};
+    /** Leaves in one way. @return whether the browser asked */
+    const leave = async (page, way, isSure) => {
+        let guard;
+        const come = page.waitForEvent('dialog', {timeout: 3000}).then(dialog => { guard = dialog; });
+        await WAYS[way](page);
+        await come.catch(() => {});
+        assert.equal(guard?.type() ?? 'beforeunload', 'beforeunload');
+        await (isSure ? guard?.accept() : guard?.dismiss());
+        // Chromium ignores another way out while it still deals with the answer to this one.
+        if (guard && !isSure) await page.waitForTimeout(200);
+        return guard !== undefined;
+    };
+    const asksAlways = async page => { for (const way of Object.keys(WAYS)) assert.equal(await leave(page, way, false), true, way); };
+
+    for (const mode of ['draft', 'off']) {
+        it(`asks while an answer is not saved, also after another page of the form was opened, drafts ${mode}`, async () => {
+            const page = await openAfter(mode);
+            await fill(page, {guide: 'FAKE guide'});
+            await asksAlways(page);
+            await page.getByRole('tab', {name: 'Notes'}).click();
+            await asksAlways(page);
+            await page.getByRole('tab', {name: 'Walk', exact: true}).click();
+            assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        });
+
+        it(`asks while a text is no answer yet, drafts ${mode}`, async () => {
+            const page = await openAfter(mode);
+            await field(page, 'walkDate').pressSequentially('14/0');
+            await asksAlways(page);
+            assert.equal(await field(page, 'walkDate').inputValue(), '14/0');
+        });
+
+        for (const [what, text] of [['', 'FAKE guide'], [' that would only make the record', null]]) it(`asks while a save${what} is running, and no longer after it, drafts ${mode}`, async () => {
+            const page = await openAfter(mode);
+            if (text) await fill(page, {guide: text});
+            let release;
+            const held = new Promise(resolve => { release = resolve; });
+            backend.next('nativeSave', async carryOut => { await held; return carryOut(); });
+            await button(page, 'Save').click();
+            await waitForState(page, 'Saving');
+            await asksAlways(page);
+            release();
+            await saved(page);
+            assert.equal(backend.bodies('nativeSave').length, 1);
+            assert.equal(await leave(page, 'back', true), false);
+            await eventually(() => assert.equal(isAway(page), true));
+        });
+    }
+
+    it('asks nothing when nothing is lost', async () => {
+        const page = await openAfter('off');
+        await fill(page, {guide: 'FAKE guide'});
+        await fill(page, {guide: ''});
+        assert.equal(await leave(page, 'back', false), false);
+        await eventually(() => assert.equal(isAway(page), true));
+    });
+
+    it('offers the answers again to somebody who left all the same, with the last ones that were typed', async () => {
+        const page = await openAfter('draft');
+        const address = page.url();
+        await fill(page, {guide: 'FAKE guide'});
+        await field(page, 'guide').press('End');
+        await field(page, 'guide').pressSequentially(' two');
+        assert.equal(await leave(page, 'back', true), true);
+        await eventually(() => assert.equal(isAway(page), true));
+        await eventually(() => assert.equal(backend.bodies('nativeDraft').at(-1)?.set.guide, 'FAKE guide two'));
+        await page.goto(address);
+        await page.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
+        await eventualValue(page, 'guide', 'FAKE guide two');
+    });
+
+    it('keeps also a long text when the clinician looks at another window', async () => {
+        const page = await openAfter('draft');
+        // More than a browser sends for a page that is being closed.
+        const text = 'FAKE word '.repeat(7000).trim();
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        await fill(page, {summary: text});
+        await page.evaluate(() => {
+            Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await waitForState(page, 'kept privately');
+        assert.equal(backend.bodies('nativeDraft')[0].set.summary, text);
+    });
+});
+
 describe('words in the language of the reader', () => {
     const openFrench = change => {
         const data = pageData(VISIT);
@@ -1255,7 +1357,7 @@ describe('a window for entries', () => {
         assert.equal(backend.chart.size, 1);
     });
 
-    it('makes one entry of a double click, and cannot be left while it is being made', async () => {
+    it('makes one entry of a double click, and asks when the page is left while it is being made', async () => {
         const page = await opened();
         let release;
         const held = new Promise(resolve => { release = resolve; });
@@ -1264,6 +1366,9 @@ describe('a window for entries', () => {
         await page.keyboard.press('Escape');
         await eventually(async () => assert.equal(await status(page).textContent(), 'Saving…'));
         assert.equal(await dialog(page).count(), 1);
+        const asked = page.waitForEvent('dialog');
+        await page.close({runBeforeUnload: true});
+        await (await asked).dismiss();
         release();
         await gone(page);
         assert.equal(writes().length, 1);

@@ -28,6 +28,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2
 
 const escape = text => text.replace(/[&<>"]/g, character => '&#' + character.charCodeAt(0) + ';');
 
+/** The page of form.jsp. There csrf-token.jspf fills the hidden token as soon as the page is loaded. */
 function page(data) {
     // "</script>" and comments inside the block would end it.
     const json = JSON.stringify(data).replace(/</g, '\\u003c');
@@ -40,7 +41,7 @@ function page(data) {
 <link rel="stylesheet" href="${CONTEXT}/css/native-form/form.css">
 <script defer src="${CONTEXT}/form/form-completion.js"></script>
 <script type="module" src="${CONTEXT}/js/native-form/runtime.js"></script></head>
-<body class="native-form-page"><header class="native-form-patient" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
+<body class="native-form-page"><input type="hidden" name="CSRF-TOKEN" value="${CSRF}"><header class="native-form-patient" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
 }
 
 /**
@@ -234,7 +235,7 @@ class Backend {
             const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
             // A new form of the same patient is opened as this one was. The record has what was saved in it.
             const saved = record === form.record ? {answers: form.answers, initial: {}, waiting: form.waiting, chartRefresh: form.data.chartRefresh.filter(({item}) => form.offered.has(item))} : {};
-            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
+            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft: form.draft ? {saved: '2026-06-15T10:20:30', page: form.draft.page, set: form.draft.set, rows: form.draft.rows} : form.data.draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));
