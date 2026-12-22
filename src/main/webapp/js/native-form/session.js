@@ -24,7 +24,8 @@ import {clock, dateTime, say} from './messages.js';
 import {isRecorded, NULL, received} from './model.js';
 import {Server, showFile} from './server.js';
 
-const SUBMISSIONS = {save: {then: 'stay'}, saveExit: {then: 'exit'}};
+/** What follows the submissions that every form has. */
+const SUBMISSIONS = {save: 'stay', saveExit: 'exit'};
 /** States of an entry in the chart about which the clinician has to know something. */
 const EFFECTS = {pending: 'info', failed: 'error', skipped: 'warning'};
 /** Time between two messages that a window is still open. */
@@ -66,20 +67,21 @@ export class Session {
         this.server = new Server(data.urls);
         this.token = data.editor?.token;
         this.lifecycle = data.behaviour?.lifecycle ?? {};
-        this.submissions = {...SUBMISSIONS, ...this.lifecycle.submissions};
         this.encounter = window.encounterTarget?.(window);
-        for (const {then} of Object.values(this.submissions)) if (![undefined, 'stay', 'exit', 'continue'].includes(then)) throw new Error('Unknown value ' + then);
+        for (const {then} of Object.values(this.lifecycle.submissions ?? {})) if (![undefined, 'stay', 'exit', 'continue'].includes(then)) throw new Error('Unknown value ' + then);
     }
 
     get record() { return this.data.record; }
 
-    #definition(submission) {
-        if (!Object.hasOwn(this.submissions, submission)) throw new Error('Unknown submission ' + submission);
-        return this.submissions[submission];
+    #after(submission) {
+        const own = this.lifecycle.submissions ?? {};
+        if (Object.hasOwn(own, submission)) return own[submission].then ?? 'stay';
+        if (Object.hasOwn(SUBMISSIONS, submission)) return SUBMISSIONS[submission];
+        throw new Error('Unknown submission ' + submission);
     }
 
     isComplete(submission) {
-        return this.#definition(submission).complete ?? (this.lifecycle.completeOn ?? ['saveExit']).includes(submission);
+        return this.lifecycle.submissions?.[submission]?.complete ?? (this.lifecycle.completeOn ?? ['saveExit']).includes(submission);
     }
 
     // ---- opening
@@ -215,12 +217,11 @@ export class Session {
      */
     async save(submission, {isStep, already} = {}) {
         const {model, view} = this;
-        const definition = this.#definition(submission);
+        const isExit = this.#after(submission) === 'exit' && !isStep;
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
         // An earlier attempt without an answer comes first: only then is it known what is still to be saved.
         const isRepeated = this.#attempt !== null;
         if (isRepeated && !await this.#send(this.#attempt)) return false;
-        const isExit = definition.then === 'exit' && !isStep;
         const isComplete = this.isComplete(submission);
         const accepted = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, already, title: say('save.check')});
         if (!accepted) return false;
@@ -520,7 +521,7 @@ export class Session {
         const url = this.data.urls.window;
         if (!url || !this.token) return;
         let last = Date.now();
-        const tell = async () => {
+        const ask = async () => {
             if (document.visibilityState !== 'visible' || !this.token || this.#isStopped || this.#isSending || this.#attempt) return;
             last = Date.now();
             const {token} = this;
@@ -528,10 +529,11 @@ export class Session {
             // A save that was sent meanwhile replaces the token, and says itself how it ended.
             if (state === 'refused' && error.code === 'invalid' && token === this.token && !this.#isSending && !this.#isStopped && !this.#attempt) this.#lose();
         };
+        const tell = () => { ask().catch(error => this.fail(error)); };
         setInterval(tell, STILL_OPEN);
         document.addEventListener('visibilitychange', () => { if (Date.now() - last >= STILL_OPEN) tell(); });
         addEventListener('pageshow', event => { if (event.persisted) tell(); });
-        addEventListener('pagehide', () => { if (this.token) this.server.send(url, {token: this.token, open: false}, {isLast: true}); });
+        addEventListener('pagehide', () => { if (this.token) void this.server.send(url, {token: this.token, open: false}, {isLast: true}); });
     }
 
     #lose() {
@@ -551,7 +553,14 @@ export class Session {
         if (mode === 'off') return;
         setInterval(() => { if (!isDialogOpen()) this.commands.start('timed', () => this.#saveTimed(mode)); }, seconds * 1000);
         // The last moment at which a page that is being closed or signed out can still send something.
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !this.#isLeaving) this.#keepDraft(true); });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'hidden' || this.#isLeaving) return;
+            // Nobody looks at the page now. When the clinician comes back, both are there to read.
+            this.#keepDraft(true).catch(error => {
+                this.view.setState(say('state.draftFailed'), true);
+                this.fail(error);
+            });
+        });
     }
 
     async #saveTimed(mode) {

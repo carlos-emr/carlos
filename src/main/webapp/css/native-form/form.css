@@ -242,7 +242,7 @@
 }
 
 #native-form .nf-plain i.nf-own {
-    font-family: "Font Awesome 6 Free";
+    font-family: "Font Awesome 6 Free", sans-serif;
 }
 
 /* Defaults inside the sheet have the weight of one id, so that every rule of a package, which also has a class, wins. */

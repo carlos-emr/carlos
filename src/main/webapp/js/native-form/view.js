@@ -852,11 +852,16 @@ export class FormView {
         const old = this.notices.querySelector('[data-notice="' + CSS.escape(id) + '"]');
         if (text === undefined) return old?.remove();
         const buttons = [...actions, ...canClose ? [{label: say('dialog.close')}] : []].map(({label, run}) =>
-            el('button', {type: 'button', class: 'btn btn-sm btn-outline-dark', text: label, on: {click: async event => {
-                event.currentTarget.disabled = true;
-                const {currentTarget} = event;
-                if (await run?.() === false) currentTarget.disabled = false;
-                else notice.remove();
+            el('button', {type: 'button', class: 'btn btn-sm btn-outline-dark', text: label, on: {click: async ({currentTarget}) => {
+                currentTarget.disabled = true;
+                let isDone = false;
+                try {
+                    isDone = await run?.() !== false;
+                } catch (error) {
+                    this.commands.session.fail(error);
+                }
+                if (isDone) notice.remove();
+                else currentTarget.disabled = false;
             }}}));
         const colour = {info: 'info', success: 'success', warning: 'warning', error: 'danger'}[severity];
         const notice = el('div', {class: 'nf-notice alert alert-' + colour, 'data-notice': id, role: severity === 'error' ? 'alert' : 'status'},

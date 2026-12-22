@@ -1078,6 +1078,79 @@ describe('the question before a save', () => {
     });
 });
 
+describe('work that nobody waits for', () => {
+    const FAILED = 'This step did not work. Your answers are still in this window.';
+    /** The page reports the error in the console as well. Here it is expected. */
+    const told = async (page, detail) => {
+        await notice(page, FAILED).getByText(detail).waitFor();
+        assert.equal(faults.length, 1);
+        faults = [];
+        await notice(page, FAILED).getByRole('button', {name: 'Close'}).click();
+        await eventually(async () => assert.equal(await notice(page, FAILED).count(), 0));
+    };
+
+    it('says that a calendar could not be opened, for the keyboard, the mouse and the button beside the date', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.controls.looseDate.date.typed = false;
+        const page = await openData(data, {assets: directory('kite-club')});
+        await page.evaluate(() => { Intl.DateTimeFormat = function () { throw new Error('FAKE no calendar'); }; });
+        await field(page, 'looseDate').focus();
+        await page.keyboard.press('Enter');
+        await told(page, 'FAKE no calendar');
+        await field(page, 'looseDate').click();
+        await told(page, 'FAKE no calendar');
+        await page.getByRole('button', {name: 'Choose a date: Built on'}).first().click();
+        await told(page, 'FAKE no calendar');
+        assert.equal(await dialog(page).count(), 0);
+    });
+
+    it('closes a dialog whose button fails and says so, for the button and for Enter', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.commands.ask = {steps: [{do: 'choose', options: ['FAKE one'], other: 'Other', as: 'one'}, {do: 'assign', assign: [{item: 'line2', value: {var: 'one'}}]}]};
+        data.layout.pages[0].items.unshift({kind: 'button', command: 'ask', label: 'Ask'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await page.evaluate(() => {
+            const {get, set} = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+            Object.defineProperty(HTMLInputElement.prototype, 'value', {configurable: true, set, get() {
+                if (this.closest('dialog')) throw new Error('FAKE no answer');
+                return get.call(this);
+            }});
+        });
+        for (const press of [async () => dialog(page).getByRole('button', {name: 'OK'}).click(), async () => dialog(page).getByRole('textbox').press('Enter')]) {
+            await button(page, 'Ask').click();
+            await dialog(page).waitFor();
+            await press();
+            await eventually(async () => assert.equal(await dialog(page).count(), 0));
+            await told(page, 'FAKE no answer');
+            assert.equal(await field(page, 'line2').inputValue(), '');
+        }
+    });
+
+    it('says after the return to the page that a draft was not kept, and gives a button back whose work failed', async () => {
+        const page = await openKite();
+        await fill(page, {line1: 'FAKE one'});
+        await page.evaluate(() => {
+            const {stringify} = JSON;
+            JSON.stringify = () => { JSON.stringify = stringify; throw new Error('FAKE no draft'); };
+            Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await waitForState(page, 'could not be kept on the server');
+        await told(page, 'FAKE no draft');
+        assert.equal(await field(page, 'line1').inputValue(), 'FAKE one');
+        const data = pageData(directory('river-walk'), {draft: {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, set: {guide: 'FAKE kept'}, rows: {}}});
+        const offered = await openData(data, {assets: directory('river-walk')});
+        const use = notice(offered, 'unsaved answers from').getByRole('button', {name: 'Use them'});
+        await offered.evaluate(() => {
+            const {entries} = Object;
+            Object.entries = () => { Object.entries = entries; throw new Error('FAKE no restoring'); };
+        });
+        await use.click();
+        await told(offered, 'FAKE no restoring');
+        assert.equal(await use.isEnabled(), true);
+    });
+});
+
 describe('a save that ends the work', () => {
     const replies = more => async carryOut => {
         const [status, reply] = await carryOut();

@@ -74,7 +74,8 @@ function numberAnswer(question, text) {
     const number = parseDecimal(given);
     if (accept === 'text') return answer(text);
     if (number === null) return invalid(text, say('problem.number'));
-    const [, whole, fraction = ''] = /^[+-]?0*(\d*)(?:\.(\d*))?$/.exec(given) ?? [null, '', ''];
+    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*))?$/.exec(given) ?? [];
+    const whole = digits.replace(/^0+/, '');
     const against = limit => compareDecimals(number, parseDecimal(String(limit)));
     const problem = signed === false && against(0) < 0 ? say('problem.negative')
         : whole.length > integerDigits ? say('problem.whole', {whole: integerDigits})
@@ -281,7 +282,10 @@ export class Control {
     }
 
     /** Opens the date picker for this question. */
-    async openPicker(at = this.main) {
+    /** Opens the calendar. Nobody waits for it, so what goes wrong in it is said here. */
+    openPicker(at) { this.#pick(at).catch(error => this.view.commands.session.fail(error)); }
+
+    async #pick(at = this.main) {
         const {cell, view} = this;
         if (this.main.disabled || this.isLocked) return;
         const {minYear, maxYear} = cell.question.control.date ?? {};
