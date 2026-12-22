@@ -47,7 +47,7 @@ final class ExpressionFixtures {
 
         @Override
         public ValueType column(String question) {
-            var group = groupOf(types, question);
+            var group = ExpressionFixtures.groupOf(types, question);
             return group == null ? null : type(group.getValue().path(question)).list();
         }
 
