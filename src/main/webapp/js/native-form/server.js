@@ -1,0 +1,93 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+import {showDialog} from './dialogs.js';
+import {el} from './dom.js';
+import {say} from './messages.js';
+
+/** A reply that takes longer is treated as lost. The same request can be repeated without a second effect. */
+const PATIENCE = 60000;
+const PAUSE = 1000;
+
+/** Requests to CARLOS, and what their answers mean. */
+export class Server {
+    constructor(urls) {
+        this.context = new URL(urls.save, location.href).pathname.replace(/\/form\/[^/]*$/, '');
+    }
+
+    /** CSRFGuard adds its header to XMLHttpRequest only, so it is set here. */
+    async #csrf(isNew) {
+        const field = document.querySelector('input[name="CSRF-TOKEN"]');
+        if (!isNew && (this.token || field?.value)) return this.token || field.value;
+        const response = await fetch(this.context + '/csrfguard', {credentials: 'same-origin', redirect: 'manual'});
+        this.token = response.ok ? /masterTokenValue\s*=\s*["']([^"']+)["']/.exec(await response.text())?.[1] ?? '' : '';
+        return this.token;
+    }
+
+    /**
+     * Sends JSON once.
+     *
+     * @return {state, data, file, error}: ok with data or file; refused with an error, when it is certain that nothing was done;
+     *     signedOut; unknown, when the request may or may not have been carried out
+     */
+    async send(url, body, {isLast, isRepeated} = {}) {
+        try {
+            const headers = {'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'CSRF-TOKEN': await this.#csrf(isRepeated)};
+            const response = await fetch(url, {method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin', redirect: 'manual',
+                keepalive: isLast === true, signal: isLast ? undefined : AbortSignal.timeout(PATIENCE)});
+            const type = response.headers.get('Content-Type') ?? '';
+            if (response.type === 'opaqueredirect' || response.status === 401) return {state: 'signedOut'};
+            if (type.startsWith('application/pdf') && response.ok) {
+                const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'form.pdf';
+                return {state: 'ok', file: new File([await response.blob()], name, {type: 'application/pdf'})};
+            }
+            if (type.includes('json')) {
+                const data = await response.json();
+                if (response.ok) return {state: 'ok', data};
+                return data?.error?.code ? {state: 'refused', error: data.error} : {state: 'unknown'};
+            }
+            // The sign-in page and the CSRF filter answer with a page.
+            if (response.ok) return {state: 'signedOut'};
+            if (response.status === 403) return isRepeated ? {state: 'signedOut'} : this.send(url, body, {isLast, isRepeated: true});
+            return response.status < 500 ? {state: 'refused', error: {code: 'invalid'}} : {state: 'unknown'};
+        } catch {
+            return {state: 'unknown'};
+        }
+    }
+
+    /** Sends a request with a receipt, a second time if the answer to the first was lost. */
+    async sendSafely(url, body) {
+        const first = await this.send(url, body);
+        if (first.state !== 'unknown') return first;
+        await new Promise(resolve => { setTimeout(resolve, PAUSE); });
+        return this.send(url, body);
+    }
+}
+
+/** Shows a printed report inside the form's window: a new window could be blocked after the time the report took. */
+export async function showFile(file, title) {
+    const address = URL.createObjectURL(file);
+    const link = el('a', {href: address, download: file.name, class: 'btn btn-sm btn-outline-secondary', text: say('print.download')});
+    const other = el('a', {href: address, target: '_blank', rel: 'opener', class: 'btn btn-sm btn-outline-secondary', text: say('print.newWindow')});
+    await showDialog({title, wide: true, body: [el('iframe', {class: 'nf-document', src: address, title}), el('p', {class: 'nf-document-links'}, link, ' ', other)],
+        buttons: [{label: say('dialog.close'), value: true, primary: true, focus: true}]});
+    // A window or a download that was just started still reads the address.
+    setTimeout(() => URL.revokeObjectURL(address), 60000);
+}
+

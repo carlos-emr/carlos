@@ -39,10 +39,20 @@ export function icon(name) {
 export const button = (label, listener, classes = 'btn btn-sm btn-secondary', attributes) =>
     el('button', {type: 'button', class: classes, text: label, on: {click: listener}, ...attributes});
 
-let count = 0;
-/** Id that is not used on this page yet. */
+const ids = new Map();
+/** Id that this page has not used yet: the wanted one, or the same with a number. */
 export function freeId(wanted) {
-    return document.getElementById(wanted) ? wanted + '-' + ++count : wanted;
+    const count = (ids.get(wanted) ?? 0) + 1;
+    ids.set(wanted, count);
+    return count === 1 ? wanted : wanted + '--' + count;
+}
+
+/** Random identifier of one attempt. crypto.randomUUID() is missing where CARLOS runs without TLS inside a clinic. */
+export function uuid() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = bytes[6] & 0x0f | 0x40;
+    bytes[8] = bytes[8] & 0x3f | 0x80;
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('').replace(/^(.{8})(.{4})(.{4})(.{4})/, '$1-$2-$3-$4-');
 }
 
 /** Whether a key press is the one that a package names, such as Alt+T, F4 or Enter. */

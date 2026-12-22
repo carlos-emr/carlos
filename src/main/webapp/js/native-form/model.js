@@ -35,6 +35,7 @@ const TYPES = {boolean: 'boolean', string: 'text', text: 'text', date: 'date', d
 const PARTS = {'year-first': ['yyyy', 'MM', 'dd'], 'day-first': ['dd', 'MM', 'yyyy'], 'month-first': ['MM', 'dd', 'yyyy']};
 const BEHAVIOUR = new Set(['format', 'live', 'chartRefresh', 'derived', 'calculations', 'choices', 'dependencies', 'copies', 'checks', 'commands',
     'events', 'operations', 'lifecycle', 'links', 'prefill', 'effects']);
+const UNAVAILABLE = new Set(['denied', 'failed']);
 const ROUNDS = 100;
 
 export const isRecorded = answer => answer.state === 'VALUE' || answer.state === 'UNREPRESENTED';
@@ -85,6 +86,12 @@ class Cell {
         this.question = question;
         this.row = row;
         this.opened = opened;
+        /** A result, or its absence, that is not what the answers give now, because chart information that it needs is not available. */
+        this.isStale = false;
+        /** The clinician accepted at a save that this result is not the current one. */
+        this.isAccepted = false;
+        /** Typed instead of a result that could not be calculated. Only an explicit recalculation replaces it. */
+        this.isManual = false;
         this.reset(initial ?? opened);
     }
 
@@ -216,6 +223,7 @@ export class FormModel {
     #listeners = new Set();
     #newRows = 0;
     #turn = null;
+    // Operations whose result is another one than at opening, as far as stored results are concerned.
     #renewed = new Set();
 
     constructor(data) {
@@ -242,8 +250,16 @@ export class FormModel {
         }));
         this.derived = new Map();
         this.#readRules(behaviour ?? {});
-        for (const node of this.order) if (node.kind === 'derived') this.derived.set(node.name, this.value(node.value));
+        for (const node of this.order) if (node.kind === 'derived') {
+            this.derived.set(node.name, this.value(node.value));
+            node.isBlocked = this.#isBlocked(node);
+        }
         for (const rule of this.dependencies) this.#activate(rule);
+        // A new record starts with its results. One that needs missing chart information is empty, and that has to be seen.
+        if (record.isNew) for (const node of this.order) {
+            if (node.kind !== 'calculation' || !node.automatic || node.group || !this.#isBlocked(node) || this.#isUnanswered(node)) continue;
+            this.single.get(node.id).isStale = true;
+        }
     }
 
     // ---- reading
@@ -320,7 +336,7 @@ export class FormModel {
             this.calculations.set(item, node);
         }
         for (const [name, {value}] of Object.entries(behaviour.derived ?? {}))
-            nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys: expression(value).keys});
+            nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys: expression(value).keys, isBlocked: false});
         this.copies = new Map();
         for (const {from, to, when = true} of list(behaviour.copies)) {
             const node = {kind: 'copy', output: 'item:' + to, id: to, from: this.question(from).id, when,
@@ -393,6 +409,11 @@ export class FormModel {
         return gate;
     }
 
+    /** Whether a rule of the form locks a question now. A command cannot change it either. */
+    isLockedByRule(cell) {
+        return list(this.rulesOf.get(cell.id)).some(rule => rule.effect === 'lock' && rule.active.get(cell.row ?? undefined) === true);
+    }
+
     // ---- editing
 
     /** Calls the listener after each edit with the keys of what changed, the changed cells and the questions with another gate. */
@@ -409,13 +430,26 @@ export class FormModel {
     edit(changes) {
         if (this.readOnly) return;
         this.#during(seen => {
-            for (const [cell, value] of changes) this.#write(cell, value, seen);
+            for (const [cell, value] of changes) {
+                this.#write(cell, value, seen);
+                const node = this.calculations.get(cell.id);
+                // Typing the old result again does not make it a current one.
+                if (node) cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
+                if (cell.isManual) this.#mark(cell, false, seen);
+            }
         });
     }
 
     /** Answer of a yes/no question that is no longer yes: what it was before, or no if that was something else. */
     unset(cell) {
         return isRecorded(cell.base) && cell.baseValue !== false ? answer('false') : cell.base;
+    }
+
+    /** Whether a yes/no answer can be taken back altogether. One of several answers that exclude each other needs the package's permission. */
+    isClearable(cell) {
+        const {question} = cell;
+        if (question.type !== 'boolean' || (question.control.control ?? 'yesno') !== 'radio') return true;
+        return list(this.choices.get(cell.id)).some(choice => choice.clearable);
     }
 
     #during(action) {
@@ -464,8 +498,10 @@ export class FormModel {
             if (!concerns(node.keys)) continue;
             if (node.kind === 'derived') {
                 const value = this.value(node.value);
-                if (sameValue(value, this.derived.get(node.name))) continue;
+                const isBlocked = this.#isBlocked(node);
+                if (sameValue(value, this.derived.get(node.name)) && isBlocked === node.isBlocked) continue;
                 this.derived.set(node.name, value);
+                node.isBlocked = isBlocked;
                 this.#touch(node.output, seen);
             } else for (const row of this.#places([node.group])) {
                 if (node.kind === 'copy') this.#copy(node, row, seen);
@@ -496,14 +532,70 @@ export class FormModel {
 
     #calculate(node, row, seen, always) {
         const cell = this.cell(node.id, row);
-        // A stored result stays as it was recorded while everything it is made of has the opened value.
-        if (!always && !row?.isNew && this.#isUntouched(node, row)) {
-            this.#write(cell, cell.base, seen);
+        if (always) cell.isManual = false;
+        else if (cell.isManual) {
+            this.#turn.cells.add(cell);
             return;
         }
-        const value = this.value(node.value, {row});
+        // A stored result stays as it was recorded while everything it is made of has the opened value.
+        const untouched = !row?.isNew && this.#isUntouched(node, row);
+        const isBlocked = this.#isBlocked(node, row) && !this.#isUnanswered(node, row);
+        if (untouched && !always) {
+            this.#write(cell, cell.base, seen);
+            this.#mark(cell, isBlocked && this.data.record.isNew || cell.isStale && cell.isAccepted, seen);
+            return;
+        }
+        if (isBlocked) {
+            cell.isAccepted = false;
+            this.#mark(cell, !untouched || this.data.record.isNew, seen);
+            return;
+        }
+        this.#mark(cell, false, seen);
+        const value = this.#isBlocked(node, row) ? null : this.value(node.value, {row});
         if (value !== null) this.#write(cell, answer(textOf(cell.question, value)), seen);
         else if (node.missing !== 'keep') this.#write(cell, node.missing === 'blank' ? BLANK : NULL, seen);
+    }
+
+    /** Results that are made of this one follow it, although its value did not change. */
+    #mark(cell, isStale, seen) {
+        if (!isStale) cell.isAccepted = false;
+        if (cell.isStale === isStale) return;
+        cell.isStale = isStale;
+        this.#turn.cells.add(cell);
+        this.#touch('item:' + cell.id, seen);
+    }
+
+    /** Whether something that a result is made of is not available: a refused or failed operation, or a result that waits for one. */
+    #isBlocked(node, row) {
+        for (const key of node.keys) {
+            const at = key.indexOf(':');
+            const id = key.slice(at + 1);
+            const kind = key.slice(0, at);
+            if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state)) return true;
+            if (kind === 'derived' && this.order.some(other => other.name === id && other.isBlocked)) return true;
+            if (kind === 'item' && this.calculations.has(id)) {
+                const own = row && this.question(id).group === row.group;
+                if ((own ? [row.cells.get(id)] : this.cells(id)).some(cell => cell.isStale)) return true;
+            }
+        }
+        return false;
+    }
+
+    /** Without any answer to calculate from, a result is simply empty: nothing was lost with the chart information. */
+    #isUnanswered(node, row) {
+        const cells = [...node.sources].filter(source => /^(item|group):/.test(source)).flatMap(source => {
+            const id = source.slice(source.indexOf(':') + 1);
+            if (source.startsWith('group:')) return this.rows(id).flatMap(line => [...line.cells.values()]);
+            return row && this.question(id).group === row.group ? [row.cells.get(id)] : this.cells(id);
+        });
+        const hasAnswers = [...node.sources].some(source => /^(item|group):/.test(source));
+        return hasAnswers && cells.every(cell => cell.value === null);
+    }
+
+    /** 'stale': the shown result is an earlier one, or there is none although one is expected. 'manual': a typed value stands where a result could be calculated again. */
+    resultState(cell) {
+        if (cell.isStale) return 'stale';
+        return cell.isManual && !this.#isBlocked(this.calculations.get(cell.id), cell.row) ? 'manual' : null;
     }
 
     #isUntouched(node, row) {
@@ -526,22 +618,33 @@ export class FormModel {
         return true;
     }
 
-    /** Calculates stored results now, whatever their mode. Without items: all that wait for a command. */
+    /**
+     * Calculates stored results now, whatever their mode. Without items: all that wait for a command.
+     *
+     * @return places whose result could not be calculated because chart information is not available
+     */
     calculate(items) {
-        if (this.readOnly) return;
+        const blocked = [];
+        if (this.readOnly) return blocked;
         const unknown = items?.find(item => !this.calculations.has(item));
         if (unknown) throw new Error('Unknown calculation ' + unknown);
         this.#during(seen => {
             for (const node of this.order) {
                 if (node.kind !== 'calculation' || (items ? !items.includes(node.id) : node.automatic)) continue;
-                for (const row of this.#places([node.group])) this.#calculate(node, row, seen, true);
+                for (const row of this.#places([node.group])) {
+                    if (this.#isBlocked(node, row)) blocked.push(this.cell(node.id, row));
+                    this.#calculate(node, row, seen, true);
+                }
             }
         });
+        return blocked;
     }
 
+    /** New rows of an operation. A failed attempt is not a result: the earlier state stays. */
     setResult(operation, result) {
+        // Reading at the second attempt what should have been there at opening is no reason to replace a recorded result.
+        if (this.data.record.isNew || !UNAVAILABLE.has(this.results.get(operation)?.state)) this.#renewed.add(operation);
         this.results.set(operation, result);
-        this.#renewed.add(operation);
         this.#during(seen => this.#touch('result:' + operation, seen));
     }
 
@@ -626,6 +729,8 @@ export class FormModel {
         for (const cell of this.everyCell()) {
             const problem = this.problem(cell);
             if (problem) add({...problem, cells: [cell]});
+            else if (cell.isStale && !cell.isAccepted && events.includes('save'))
+                add({kind: 'stale', id: 'calculation:' + cell.id, severity: 'confirm', cells: [cell]});
         }
         if (events.includes('complete')) {
             for (const cell of this.everyCell()) if (cell.question.required) require(cell);
@@ -670,7 +775,9 @@ export class FormModel {
 
     /** Remembers the answers of this moment for {@link saved}. */
     snapshot() {
-        return {answers: new Map([...this.everyCell()].map(cell => [cell, cell.answer])), rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now]))};
+        const cells = [...this.everyCell()];
+        return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale),
+            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now]))};
     }
 
     /**
@@ -690,6 +797,7 @@ export class FormModel {
             }
             if (!same(now, sent)) cell.set(now);
         }
+        for (const cell of snapshot.stale) cell.isAccepted = cell.isStale;
         for (const [id, rows] of snapshot.rows) {
             for (const row of rows) if (row.isNew) {
                 row.key = keys[id][row.key];
