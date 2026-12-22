@@ -47,6 +47,12 @@ export const ENGLISH = Object.freeze({
     'answer.notCalculated': 'Not calculated',
     'answer.notCalculatedHint': 'Chart information that this result needs is not available.',
     'answer.manual': 'Entered by hand',
+    'answer.suggested': 'Suggested, not saved',
+    'answer.suggestedResult': 'Made of suggested answers, not saved',
+    'answer.confirm': 'Use this answer',
+    'value.unavailable': 'Not available',
+    'value.stale': '{value} (not recalculated)',
+    'value.unmarked': 'Highlighting not available',
     'answer.recalculate': 'Calculate again',
     'answer.option': '{question}: {option}',
     'answer.row': '{question}, row {row}',
@@ -80,6 +86,10 @@ export const ENGLISH = Object.freeze({
     'problem.rows': 'Add at least {min} rows.',
     'problem.locked': '{question} is locked and was not changed.',
     'problem.stale': '{question}: {value} is an earlier result. It could not be calculated again.',
+    'problem.unknown': '{question} is not answered. Nobody can tell whether an answer is needed, because chart information is not available.',
+    'problem.unchecked': '{question}: not checked, because chart information that the check needs is not available. Please check it yourself.',
+    'problem.uncheckedForm': 'A check of this form could not be made, because chart information that it needs is not available. Please check it yourself.',
+    'problem.suggested': 'This answer is only suggested. Use it or enter another one.',
     'problem.uncalculated': '{question} could not be calculated and has no value.',
     'problem.print': 'The form was not printed. Check these answers:',
     'problem.page': 'Check these answers before you leave this page:',
@@ -90,15 +100,20 @@ export const ENGLISH = Object.freeze({
     'page.leave': 'Continue without saving',
     'hidden.title': 'Recorded answers that are not shown now: {count}',
     'hidden.show': 'Show',
+    'undisplayed.details': 'Details that are kept with the record: {count}',
     'undisplayed.title': 'Recorded values without a question on this form: {count}',
     'state.unsaved': 'Unsaved changes',
     'state.saving': 'Saving…',
     'state.saved': 'Saved at {time}.',
+    'state.savedWithout': 'Saved at {time}, without {count} suggested answers.',
     'state.unchanged': 'There are no changes to save.',
     'state.draft': 'Unsaved answers kept privately at {time}.',
+    'state.draftUnchecked': 'Not saved in the record, because some answers have to be checked. Kept privately at {time}.',
+    'state.draftWithout': 'Not kept, because it is not finished: {list}.',
     'state.draftFailed': 'Your unsaved answers could not be kept on the server. Save the form.',
     'state.timedFailed': 'The timed save did not work. Save the form.',
     'state.closed': 'Saved. This record can no longer be changed.',
+    'state.printedNew': 'Not saved. This form is not in the chart.',
     'state.printedUnsaved': 'Contains answers that are not saved.',
     'save.unknown': 'CARLOS did not confirm the save. Your answers are still in this window. Try again: the form is never saved twice.',
     'save.later': 'You changed other answers while the form was being saved. They are not saved yet.',
@@ -111,14 +126,20 @@ export const ENGLISH = Object.freeze({
     'save.session': 'Your CARLOS session has ended. Your answers are still in this window. Sign in again in another window, then try again here.',
     'save.signIn': 'Sign in',
     'save.retry': 'Try again',
+    'save.reopen': 'Your answers are saved. Do not save them again. This window no longer matches the saved form and cannot be used any further.',
+    'save.reopenAction': 'Open the saved form',
     'save.openLatest': 'Open the current record',
     'save.changes': 'Your unsaved answers',
     'save.confirmAccept': 'Save anyway',
     'save.effect.pending': 'The form is saved. Work for another system is still pending: {name}.',
     'save.effect.failed': 'The form is saved, but this was not done: {name}.',
+    'save.effect.skipped': 'The form is saved, but this was not entered in the chart: {name}.',
+    'save.effect.waiting': 'Saved in the form, but not entered in the chart yet: {list}.',
+    'save.effect.by': 'This is done with “{action}”.',
     'exit.title': 'Leave this form?',
     'exit.message': 'There are changes that are not saved.',
     'exit.discard': 'Leave without saving',
+    'exit.anyway': 'Leave anyway',
     'exit.stay': 'Stay',
     'exit.close': 'You can close this window now.',
     'encounter.copy': 'The form is saved. The note could not take this text. Copy it into the encounter note:',
@@ -126,6 +147,9 @@ export const ENGLISH = Object.freeze({
     'draft.found': 'You have unsaved answers from {time}.',
     'draft.restore': 'Use them',
     'draft.discard': 'Discard them',
+    'draft.undecided': 'Until you decide, new answers in this window are saved only when you press save.',
+    'draft.replaces': 'The unsaved answers would replace these answers:',
+    'draft.replace': '{question}: {now} becomes {then}',
     'draft.restored': 'Your unsaved answers are in the form again. They are not saved yet.',
     'draft.partly': 'These unsaved answers no longer fit the form and were left out: {list}',
     'chart.title': 'Chart details have changed',
@@ -138,6 +162,7 @@ export const ENGLISH = Object.freeze({
     'chart.apply': 'Use the selected details',
     'chart.same': 'The details in this record are the same as in the chart.',
     'chart.applied': 'The selected details were copied. Save the form to keep them.',
+    'print.unshown': 'Recorded answers that are not shown above: {count}',
     'print.pages': 'Which pages?',
     'print.current': 'This page',
     'print.all': 'All pages',
@@ -157,6 +182,7 @@ export const ENGLISH = Object.freeze({
     'dialog.confirm': 'Please confirm',
     'dialog.choose': 'Choose',
     'dialog.nothing': 'Nothing was found.',
+    'dialog.unavailable': 'Chart information that this step needs is not available.',
     'dialog.search': 'Filter the list',
     'help.about': '{title}. Edition {edition}, release {release}.',
     'open.unavailable': 'This is not available for this record.',
@@ -177,6 +203,7 @@ export const ENGLISH = Object.freeze({
     'rows.moved': 'The row is now number {row}.',
     'plot.outside': 'Not on the chart: {list}',
     'plot.empty': 'There are no values to show on the chart.',
+    'plot.unavailable': 'Some values of this chart are not available.',
     'fatal.title': 'This form cannot be opened',
     'fatal.message': 'The form uses something that this version of CARLOS does not know. Nothing was changed. Tell your administrator: {detail}',
     'fatal.command': 'This step did not work. Your answers are still in this window. Tell your administrator: {detail}',
@@ -204,14 +231,14 @@ export function fill(text, values) {
         Object.hasOwn(values, name) ? String(values[name]) : place) : text;
 }
 
-/** Text of a message of the package. {@code evaluateExpression} calculates an expression of it. */
-export function wording(message, evaluateExpression) {
+/** Text of a message of the package. {@code textOf} gives the text of an expression in it. */
+export function wording(message, textOf) {
     if (message === undefined || message === null) return '';
     if (typeof message === 'string') return message;
-    if (Object.hasOwn(message, 'value')) return show(evaluateExpression(message.value));
+    if (Object.hasOwn(message, 'value')) return textOf(message.value);
     if (!Object.hasOwn(table, message.text)) throw new Error('Missing text ' + message.text);
     const values = {};
-    for (const [name, value] of Object.entries(message.with ?? {})) values[name] = show(evaluateExpression(value));
+    for (const [name, value] of Object.entries(message.with ?? {})) values[name] = textOf(value);
     return message.with ? fill(table[message.text], values) : table[message.text];
 }
 

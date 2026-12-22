@@ -313,23 +313,32 @@ export class Control {
         const {cell, view} = this;
         const state = view.model.resultState(cell);
         const isKept = !isForeign && cell.base.state === 'UNREPRESENTED';
+        const isSuggested = view.model.isSuggested(cell);
         const isFirst = !this.isMirror && view.controlsOf(cell).find(control => !control.isMirror) === this;
-        if (!isFirst || !(isForeign || isKept || state)) {
+        if (!isFirst || !(isForeign || isKept || state || isSuggested)) {
             this.#note?.remove();
             this.#note = null;
             return;
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [isForeign && text, isKept, state, isRecorded(cell.answer), canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
-        const act = (label, action) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, on: {click: action}})] : [];
-        this.#note.classList.toggle('nf-warning', state === 'stale');
-        this.#note.replaceChildren(...isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
+        const act = (label, action, name) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, 'aria-label': name, on: {click: action}})] : [];
+        this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
+        // Where the answer itself has no visible place, the words need one.
+        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
+        this.#note.replaceChildren(...what, ...isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
             : isKept ? act(say('answer.keepStored'), () => { view.edit(cell, cell.base); view.settled(cell); })
             : state === 'stale' ? this.#staleWords()
+            : isSuggested && cell.waiting === null ? [say('answer.suggestedResult')]
+            : isSuggested ? [say('answer.suggested'), ...act(say('answer.confirm'), () => {
+                view.model.confirm(cell);
+                view.settled(cell);
+                this.main.focus();
+            }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
     }

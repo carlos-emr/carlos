@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {before, describe, it} = require('node:test');
@@ -79,6 +80,17 @@ describe('appearance of a package', () => {
             assert.throws(() => appearance.setStyle(target, {[name]: value}), /Unknown style/, name + ' ' + value);
     });
 
+    it('refuses what would hide an answer without announcing it', () => {
+        const element = {style: {setProperty() { }}, classList: {add() { }}, setAttribute() { }};
+        const style = {'opacity': '0.65', 'width': '0.5em', 'height': '10px', 'transform': 'scale(0.9)', 'font-size': '10px'};
+        appearance.dressControl(element, {style, attributes: {tabindex: '3', size: '4'}, classes: ['wide']});
+        assert.throws(() => appearance.dressControl(element, {attributes: {type: 'hidden'}}), /Unknown attribute type/);
+        for (const [name, value] of [['opacity', '0'], ['opacity', '.0'], ['opacity', '0%'], ['transform', 'scale(0)'], ['transform', 'rotate(1deg) scaleX( 0.0 )'], ['transform', 'scale(1, 0)']])
+            assert.throws(() => appearance.setStyle(element, {[name]: value}), /Unknown style/, name + ' ' + value);
+        for (const [name, value] of [['width', '0'], ['height', '0px'], ['max-height', '.0em'], ['font-size', '0'], ['display', 'none'], ['visibility', 'hidden']])
+            assert.throws(() => appearance.dressControl(element, {style: {[name]: value}}), /Unknown style/, name + ' ' + value);
+    });
+
     it('accepts and refuses the same style values as the schema', () => {
         const {pattern, not} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style.additionalProperties;
         const [allowed, refused] = [new RegExp(pattern), new RegExp(not.pattern.replace('(?i:', '(?:'), 'i')];
@@ -92,6 +104,16 @@ describe('appearance of a package', () => {
                 assert.equal(isAccepted, !/url|src|image|cross|element|paint|var|env|attr|expression|xcalc|calc-x/.test(value), value);
             }
         }
+    });
+});
+
+describe('the page of native forms', () => {
+    it('names the digest of every file of the runtime, because the browser refuses one that has changed', () => {
+        const webapp = path.join(__dirname, '../src/main/webapp/');
+        const page = fs.readFileSync(webapp + 'WEB-INF/jsp/form/engine/form.jsp', 'utf8');
+        const pinned = Object.fromEntries([...page.matchAll(/(?:src|href)="[^"]*?\}\/((?:js|css)\/native-form\/[\w.-]+)" integrity="([^"]*)"/g)].map(([, file, digest]) => [file, digest]));
+        const files = ['js', 'css'].flatMap(type => fs.readdirSync(webapp + type + '/native-form').map(name => type + '/native-form/' + name)).filter(name => /\.(?:js|css)$/.test(name));
+        assert.deepEqual(pinned, Object.fromEntries(files.map(file => [file, 'sha384-' + createHash('sha384').update(fs.readFileSync(webapp + file)).digest('base64')])));
     });
 });
 

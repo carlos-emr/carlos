@@ -17,11 +17,11 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {className, dress, packageStyles, paperStyles, TAGS} from './appearance.js';
+import {className, dress, dressControl, packageStyles, paperStyles, paperWidth, scopedSelector, TAGS} from './appearance.js';
 import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
-import {el, freeId, icon} from './dom.js';
+import {el, freeId, icon, listOf} from './dom.js';
 import {fill, say, show, wording} from './messages.js';
-import {expression, isRecorded} from './model.js';
+import {expression, isRecorded, lengthOf} from './model.js';
 import {Pages} from './pages.js';
 import {drawPlot} from './plot.js';
 
@@ -46,6 +46,14 @@ const ACTIONS = ['save', 'saveExit', 'print', 'exit'].map(command => ({kind: 'bu
 export function known(value, names, what) {
     for (const name of Object.keys(value ?? {})) if (!names.includes(name)) throw new Error('Unknown ' + what + ' ' + name);
     return value ?? {};
+}
+
+/** "Not available" in an element that may stand where the given one would. */
+function lackWords(tag = 'span', key = 'value.unavailable') {
+    const words = text => el(text, {class: 'nf-own nf-lack', text: say(key)});
+    if (/^t(head|body|foot)$/.test(tag)) return el(tag, {}, lackWords('tr', key));
+    if (tag === 'tr') return el('tr', {}, el('td', {colspan: 100}, words('span')));
+    return ['td', 'th', 'li', 'dt', 'dd'].includes(tag) ? el(tag === 'th' ? 'td' : tag, {}, words('span')) : words('span');
 }
 
 /** Things that end when a part of the page is taken away. */
@@ -110,6 +118,8 @@ export class FormView {
     #hiddenNow = new Set();
     #isPressing = false;
     #waiting = new Set();
+    /** Selectors of what the package leaves out on paper. */
+    #paperless = [];
     #stale = new Set();
 
     constructor(data, model, main) {
@@ -153,10 +163,12 @@ export class FormView {
         this.#complete();
         this.header = el('div', {class: 'nf-header'}, el('h1', {class: 'nf-title', text: this.data.form.title}), this.state);
         const styles = [paperStyles(sheetOptions.print), packageStyles(layout.styles)];
+        this.#paperless = (layout.styles ?? []).filter(({media, set}) => media === 'print' && (/^\s*none/i.test(set.display ?? '') || /^\s*(hidden|collapse)/i.test(set.visibility ?? '')))
+            .map(({select}) => scopedSelector(select));
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, ...styles];
         this.sheet.classList.add('nf-print-' + (sheetOptions.print?.pages ?? 'all'));
         main.replaceChildren(this.header, this.notices, this.problems,
-            el('p', {class: 'nf-print-note', text: say('state.printedUnsaved')}), this.sheet, this.live);
+            this.paperNote = el('p', {class: 'nf-print-note'}), this.sheet, this.live);
         for (const cell of this.model.everyCell()) if (!this.model.gate(cell).shown) this.#hiddenAtOpening.add(cell);
         this.model.subscribe(turn => this.#follow(turn));
         this.pages.start();
@@ -179,7 +191,15 @@ export class FormView {
         this.watch(new Set(sources.filter(source => source !== undefined).flatMap(source => [...expression(source).keys])), update, owner);
     }
 
-    wording(message, place) { return wording(message, json => this.model.value(json, place)); }
+    wording(message, place) { return wording(message, json => this.textAt(json, place)); }
+
+    /** A value of the package as people read it. What a failed or refused read would have given is said, never left empty or zero. */
+    textAt(json, place) {
+        const lack = this.model.lack(json, place);
+        if (lack === 'unavailable') return say('value.unavailable');
+        const text = show(this.model.value(json, place));
+        return lack === null ? text : text ? say('value.stale', {value: text}) : say('answer.notCalculated');
+    }
 
     #watchWording(message, place, update) {
         const sources = typeof message !== 'object' || message === null ? [] : Object.hasOwn(message, 'value') ? [message.value] : Object.values(message.with ?? {});
@@ -259,7 +279,8 @@ export class FormView {
             const names = Object.hasOwn(NODES, node.kind) ? NODES[node.kind] : null;
             if (!names) throw new Error('Unknown node ' + node.kind);
             for (const name in node) if (name !== 'kind' && !names.includes(name)) throw new Error('Unknown property ' + name + ' of ' + node.kind);
-            return this['draw' + node.kind[0].toUpperCase() + node.kind.slice(1)](node, place);
+            const parts = this['draw' + node.kind[0].toUpperCase() + node.kind.slice(1)](node, place);
+            return [parts, this.#lackMark(node, place)].flat().filter(part => part !== null);
         });
         if (--this.#depth === 0) this.#complete();
         return drawn;
@@ -270,6 +291,7 @@ export class FormView {
         const element = dress(document.createElement(node.tag), node);
         this.#shape(element, node, place);
         element.append(...this.render(node.items, place));
+        this.#styleMark(element, node, place);
         if (node.command) this.#makeButton(element, node.command, place);
         if (node.for) this.#remember(this.#labels, this.#cell(node.for, place), element, place.owner);
         if (node.alignRow) this.#remember(this.#aligned, node.alignRow, element, place.owner);
@@ -284,7 +306,7 @@ export class FormView {
         const target = document.createTextNode('');
         const sources = when === undefined ? [] : [when];
         let words = '';
-        const update = () => { target.data = this.model.isTrue(when, place) ? words : ''; };
+        const update = () => { target.data = this.model.holds(when, place) ? words : ''; };
         this.#watchWording(text, place, value => { words = value; update(); });
         if (sources.length) this.#watchExpressions(sources, update, place.owner);
         return target;
@@ -296,8 +318,8 @@ export class FormView {
         const target = isPlain ? document.createTextNode('') : dress(el('span', {class: lines ? 'nf-lines' : ''}), node);
         const sources = [value, when, ...typeof empty === 'object' ? Object.values(empty.with ?? {value: empty.value}) : []];
         this.#watchExpressions(sources, () => {
-            const isShown = this.model.isTrue(when, place);
-            target.textContent = isShown ? show(this.model.value(value, place)) || this.wording(empty, place) : '';
+            const isShown = this.model.holds(when, place);
+            target.textContent = isShown ? this.textAt(value, place) || this.wording(empty, place) : '';
             if (!isPlain) this.hide(target, 'when', !isShown);
         }, place.owner);
         return target;
@@ -314,7 +336,7 @@ export class FormView {
         const {main} = control;
         if (this.look === 'carlos') main.classList.add(...{select: ['form-select', 'form-select-sm'], checkbox: ['form-check-input'], radio: [], yesno: [], readout: [],
             hidden: []}[control.kind] ?? ['form-control', 'form-control-sm']);
-        dress(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
+        dressControl(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
         main.dataset.kind = control.kind;
         if (control.kind === 'date' && control.editable && (date?.picker ?? (this.look === 'carlos' || date?.typed === false)))
             control.parts.push(calendarButton(() => control, this.nameOf(cell)));
@@ -355,7 +377,7 @@ export class FormView {
         const offer = this.commands.offer(command, place);
         this.hide(button, 'offer', !offer.isOffered);
         this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
-            () => { button.disabled = !offer.isEnabled() || !this.model.isTrue(enabledWhen, place); }, place.owner);
+            () => { button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place); }, place.owner);
         this.#expander(button, command);
         button.addEventListener('click', () => this.commands.press(command, place, button));
         return button;
@@ -432,7 +454,8 @@ export class FormView {
             block.owner.end();
             block.nodes.slice(1, -1).forEach(node => node.remove());
             const inside = {...place, owner: block.owner};
-            block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
+            if (this.model.lack(from, place)) block.last.before(lackWords((items ?? []).concat(empty ?? []).find(({tag}) => tag)?.tag));
+            else block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
                 : this.render(empty, inside));
         }, place.owner);
         place.owner.add(() => block.owner.end());
@@ -468,15 +491,40 @@ export class FormView {
     /** What a node does while its conditions hold: being there, and having other classes. */
     #shape(element, {when, styleWhen}, place, parts = [element]) {
         if (when !== undefined) this.#watchExpressions([when], () => {
-            const isHidden = !this.model.isTrue(when, place);
+            const isHidden = !this.model.holds(when, place);
             parts.forEach(part => this.hide(part, 'when', isHidden));
         }, place.owner);
         if (!styleWhen) return;
         // Two conditions can name the same class: it stays while one of them holds.
         this.#watchExpressions(styleWhen.map(rule => rule.when), () => {
-            const now = new Set(styleWhen.filter(rule => this.model.isTrue(rule.when, place)).flatMap(rule => rule.classes));
+            const now = new Set(styleWhen.filter(rule => this.model.holds(rule.when, place)).flatMap(rule => rule.classes));
             for (const name of new Set(styleWhen.flatMap(rule => rule.classes))) element.classList.toggle(className(name), now.has(name));
         }, place.owner);
+    }
+
+    /** Words that appear while nobody knows whether one of the conditions is true; null when they need nothing from the chart. */
+    #lackWords(conditions, place, make) {
+        const known = conditions.filter(json => json !== undefined);
+        // Most conditions only read answers.
+        if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(5))))) return null;
+        const mark = make();
+        this.#watchExpressions(known, () => { mark.hidden = !known.some(json => this.model.lack(json, place)); }, place.owner);
+        return mark;
+    }
+
+    /** What stands at the place of a node whose condition cannot be known. */
+    #lackMark({kind, tag, when, styleWhen}, place) {
+        const mark = this.#lackWords([when], place, () => lackWords(tag));
+        // An element has these words inside, where they do not disturb a table.
+        const style = kind === 'field' || kind === 'mirror' ? this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', 'value.unmarked')) : null;
+        return [style, mark];
+    }
+
+    #styleMark(element, {styleWhen}, place) {
+        let inside = element;
+        while (/^(table|thead|tbody|tfoot|tr|ul|ol|dl)$/.test(inside.localName) && inside.lastElementChild) inside = inside.lastElementChild;
+        const mark = this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', 'value.unmarked'));
+        if (mark) inside.append(' ', mark);
     }
 
     /** An element is hidden while there is any reason for it. */
@@ -530,8 +578,8 @@ export class FormView {
         const update = () => {
             const text = control.cell.answer.text ?? '';
             const width = control.cell.question.control.cols;
-            const used = {characters: text.length, lines: text === '' ? 0 : text.split(/\r\n?|\n/)
-                .reduce((sum, line) => sum + Math.max(1, width ? Math.ceil(line.length / width) : 1), 0)};
+            const used = {characters: lengthOf(text), lines: text === '' ? 0 : text.split(/\r\n?|\n/)
+                .reduce((sum, line) => sum + Math.max(1, width ? Math.ceil(lengthOf(line) / width) : 1), 0)};
             const parts = Object.entries({characters, lines}).filter(([, limit]) => limit);
             counter.textContent = parts.map(([name, limit]) => message ? fill(this.wording(message, control.place), {used: used[name], limit, left: limit - used[name]})
                 : say('answer.counter', {used: used[name], limit})).join(' · ');
@@ -566,6 +614,12 @@ export class FormView {
         const {text, control} = cell.question;
         const name = control.label === undefined ? text || cell.id : this.wording(control.label, {row: cell.row});
         return cell.row ? say('answer.row', {question: name, row: this.model.rows(cell.row.group).indexOf(cell.row) + 1}) : name;
+    }
+
+    /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
+    sentenceOf(cell) {
+        const state = this.model.resultState(cell) === 'stale' ? staleText(cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
+        return this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + (state && ' (' + state + ')');
     }
 
     /** Names, first values and first states of new controls, when all their neighbours are drawn. */
@@ -660,6 +714,10 @@ export class FormView {
         if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
+        if (kind === 'unknown' || kind === 'unchecked') {
+            const names = [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
+            return names ? say('problem.' + kind, {question: names}) : say('problem.uncheckedForm');
+        }
         return say('problem.' + kind, params);
     }
 
@@ -754,7 +812,8 @@ export class FormView {
     }
 
     setState(text, isUrgent) {
-        this.state.textContent = text;
+        // The same words again would be read aloud again.
+        if (this.state.textContent !== text) this.state.textContent = text;
         this.state.classList.toggle('nf-urgent', isUrgent === true);
     }
 
@@ -776,7 +835,7 @@ export class FormView {
             }}}));
         const colour = {info: 'info', success: 'success', warning: 'warning', error: 'danger'}[severity];
         const notice = el('div', {class: 'nf-notice alert alert-' + colour, 'data-notice': id, role: severity === 'error' ? 'alert' : 'status'},
-            el('div', {class: 'nf-notice-text'}, el('p', {}, icon({info: 'circle-info', success: 'circle-check'}[severity] ?? 'triangle-exclamation'), ' ' + text), ...more),
+            el('div', {class: 'nf-notice-text'}, text && el('p', {}, icon({info: 'circle-info', success: 'circle-check'}[severity] ?? 'triangle-exclamation'), ' ' + text) || null, ...more),
             buttons.length ? el('div', {class: 'nf-notice-buttons'}, ...buttons) : null);
         if (old) old.replaceWith(notice);
         else this.notices.append(notice);
@@ -800,17 +859,24 @@ export class FormView {
         this.problems.scrollIntoView({block: 'nearest'});
     }
 
+    /** The controls that show the answer. Of single option buttons only the button of the answer does. */
+    #placesOf(cell) {
+        const visible = this.controlsOf(cell).filter(({kind}) => kind !== 'hidden');
+        const chosen = visible.filter(({option, main}) => option !== undefined && main.checked);
+        return chosen.length ? [...chosen, ...visible.filter(({option}) => option === undefined)] : visible;
+    }
+
     /** Recorded answers that no longer have a visible place are listed: nothing that is recorded disappears silently. */
     #listHidden() {
         this.#isMoved = false;
         const hidden = [];
         for (const [cell, controls] of this.#controls) {
             if (!isRecorded(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
-            if (cell.value === false && controls.every(({kind}) => kind === 'checkbox' || kind === 'radio')) continue;
-            const visible = controls.filter(({kind}) => kind !== 'hidden');
-            if (visible.length && visible.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
+            if (isUnticked(cell, controls)) continue;
+            const places = this.#placesOf(cell);
+            if (places.length && places.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
         }
-        const text = hidden.map(cell => cell.id + '\n' + cell.answer.text).join('\n');
+        const text = hidden.map(cell => [cell.id, cell.answer.text, this.model.isSuggested(cell)].join('\n')).join('\n');
         if (text === this.hiddenText) return;
         this.hiddenText = text;
         this.#hiddenNow = new Set(hidden);
@@ -824,9 +890,22 @@ export class FormView {
         });
         this.notice('hidden', {
             text: say('hidden.title', {count: hidden.length}), canClose: false,
-            more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.nameOf(cell) + ': ' + answerText(cell, cell.answer) + ' ',
+            more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.sentenceOf(cell) + ' ',
                 canShow(cell) ? el('button', {type: 'button', class: 'nf-link', text: say('hidden.show'), on: {click: () => this.focus(cell)}}) : null)))]
         });
+    }
+
+    /**
+     * In words, what is recorded and has no control that could show it. The package puts into {@code details} what only
+     * repeats patient, clinic, clinician or technical details; everything else belongs beside the answers.
+     */
+    withoutControl(counts = () => true) {
+        const lists = {answers: [], details: []};
+        const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
+        for (const cell of this.model.everyCell())
+            if (isRecorded(cell.answer) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden')) add(cell.question.control.group, this.sentenceOf(cell));
+        for (const {label, text, group} of this.data.undisplayed ?? []) add(group, label + ': ' + text);
+        return lists;
     }
 
     // ---- measuring and printing
@@ -873,7 +952,7 @@ export class FormView {
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.remeasure());
         addEventListener('beforeprint', () => this.#preparePrint());
-        addEventListener('afterprint', () => { sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove()); });
+        addEventListener('afterprint', () => this.#endPrint());
     }
 
     print(pages) {
@@ -884,18 +963,55 @@ export class FormView {
         classList.replace('nf-print-' + pages, usual);
     }
 
-    /** Paper cannot scroll: a text that is longer than its field is printed in full. */
+    /** What a printed page says about itself above the form; empty for a form as it is recorded. */
+    tellPaper(text) { this.paperNote.textContent = text; }
+
+    /** Makes the page ready for paper, which can neither scroll nor open what is folded. */
     #preparePrint() {
+        this.#endPrint();
         const {sheet} = this;
-        sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove());
-        for (const control of [...this.#controls.values()].flat()) {
-            const [input] = control.inputs;
-            if (!control.isEntry || !input.value) continue;
-            const isLong = input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2 ||
-                !input.offsetParent && input.value.length > (input.cols || input.size || 20) * (input.rows || 1);
-            input.classList.toggle('nf-print-long', isLong);
-            if (isLong) input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
+        const {style} = sheet;
+        // Everything is measured where it will be printed: with all printed pages open, and not wider than the paper.
+        const own = style.getPropertyValue('max-width');
+        const isWide = !style.getPropertyValue('width') && !own;
+        sheet.classList.add('nf-measuring');
+        if (isWide) style.setProperty('max-width', paperWidth(this.sheetOptions.print));
+        const long = [...this.#controls.values()].flat().filter(control => control.isEntry && control.main.value && isCut(control.main)).map(({main}) => main);
+        const lines = this.#unprinted();
+        if (isWide) style.removeProperty('max-width');
+        sheet.classList.remove('nf-measuring');
+        for (const input of long) {
+            input.classList.add('nf-print-long');
+            input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
         }
+        const lists = Object.entries({'print.unshown': lines.answers, 'undisplayed.details': lines.details}).filter(([, texts]) => texts.length);
+        sheet.after(...lists.map(([title, texts]) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, {count: texts.length})}), listOf(texts))));
+    }
+
+    #endPrint() {
+        this.main.querySelectorAll('.nf-print-copy, .nf-print-list').forEach(part => part.remove());
+        this.sheet.querySelectorAll('.nf-print-long').forEach(input => input.classList.remove('nf-print-long'));
+    }
+
+    /** In words, every recorded answer that belongs to the printed pages and has no visible place on them. */
+    #unprinted() {
+        const {sheet} = this;
+        const isPart = sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one';
+        const isPrinted = cell => !isPart || cell.question.page === this.pages.current;
+        const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#paperless.some(selector => root.closest(selector));
+        const lists = this.withoutControl(isPrinted);
+        const hidden = [];
+        for (const [cell, controls] of this.#controls) {
+            const places = this.#placesOf(cell);
+            if (isRecorded(cell.answer) && isPrinted(cell) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) hidden.push(this.sentenceOf(cell));
+        }
+        return {answers: [...hidden, ...lists.answers], details: lists.details};
     }
 }
 
+/** An empty box is how "no" looks on such a form, so a hidden one is not reported. */
+const isUnticked = (cell, controls) => cell.value === false && 
+    controls.every(({kind, option}) => kind === 'checkbox' || kind === 'radio' && option !== 'no');
+
+/** Whether a field shows only a part of its text. */
+const isCut = input => input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2;

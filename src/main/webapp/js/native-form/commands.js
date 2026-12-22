@@ -184,9 +184,9 @@ export class Commands {
     #check(cell) {
         const {model, view} = this;
         const checks = model.checks.filter(check => check.on.includes('change') && check.items.includes(cell.id));
-        for (const item of new Set(checks.flatMap(check => check.items))) view.setIssue(model.cell(item, cell.row));
+        for (const item of new Set(checks.flatMap(check => check.items))) for (const other of model.question(item).group === cell.question.group ? [model.cell(item, cell.row)] : model.cells(item)) view.setIssue(other);
         for (const finding of model.findings(['change'], {counts: other => other === cell})) {
-            if (finding.kind !== 'check') continue;
+            if (finding.kind !== 'check' && finding.kind !== 'unchecked') continue;
             const text = view.textOf(finding);
             view.setIssue(cell, text);
             view.announce(text);
@@ -207,8 +207,14 @@ export class Commands {
             if (type !== 'item') scope.variables[argument] = value === undefined ? null : this.model.value(value, place);
             else if (value !== undefined) scope.items[argument] = this.#target(value, place);
         }
+        let isTold = false;
         for (const step of definition.steps) {
-            if (this.model.isTrue(step.when, scope) && await STEPS[step.do].call(this, step, scope) === false) return false;
+            // A step under a condition that nobody knows is left out like one whose condition is false, but not silently.
+            if (this.model.lack(step.when, scope) && !isTold) {
+                isTold = true;
+                await inform(say('dialog.unavailable'));
+            }
+            if (this.model.holds(step.when, scope) && await STEPS[step.do].call(this, step, scope) === false) return false;
         }
         return true;
     }
@@ -236,12 +242,17 @@ export class Commands {
 
     // ---- answers
 
+    /** A calculated value for a question. A value that needs what is not in the chart information of this window is none. */
+    #valueFor(cell, json, scope) {
+        return {cell, value: this.model.value(json, scope), isLacking: this.model.lack(json, scope) !== null};
+    }
+
     /** Applies values that a command calculated as one edit of the clinician. */
     #assign(changes) {
         const {model, view} = this;
         const edits = [];
         const locked = [];
-        for (const {cell, value} of changes) {
+        for (const {cell, value} of changes.filter(({isLacking}) => !isLacking)) {
             const text = textOf(cell.question, value);
             const next = text === null ? NULL : canonicalAnswer(cell, text);
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
@@ -249,15 +260,17 @@ export class Commands {
         }
         model.edit(edits);
         edits.forEach(([cell]) => view.settled(cell));
-        return locked.length ? inform(locked.map(cell => say('problem.locked', {question: view.nameOf(cell)}))) : undefined;
+        const told = [...locked.map(cell => say('problem.locked', {question: view.nameOf(cell)})),
+            ...changes.filter(({isLacking}) => isLacking).map(({cell}) => view.nameOf(cell) + ': ' + say('answer.notCalculatedHint'))];
+        return told.length ? inform(told) : undefined;
     }
 
     async assign({assign, confirmReplace}, scope) {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
-        const changes = assign.filter(entry => this.model.isTrue(entry.when, scope))
-            .map(({item, value, ifEmpty}) => ({cell: this.#target(item, scope), value: this.model.value(value, scope), ifEmpty}))
+        const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
+            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {isLacking: true} : {}}))
             .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
-        const replaces = ({cell, value}) => isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
+        const replaces = ({cell, value, isLacking}) => !isLacking && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
         await this.#assign(changes);
         return true;
@@ -274,7 +287,7 @@ export class Commands {
                 await inform(say('rows.full', {max: model.group(group).max}));
                 return false;
             }
-            await this.#assign(values.map(([item, value]) => ({cell: model.cell(item, row), value: model.value(value, scope)})));
+            await this.#assign(values.map(([item, value]) => this.#valueFor(model.cell(item, row), value, scope)));
             view.announce(say('rows.added', {row: model.rows(group).length}));
             const first = [...row.cells.values()].find(cell => view.controlsOf(cell).length);
             if (first) view.focus(first);
@@ -300,6 +313,7 @@ export class Commands {
 
     async #fill({group, from, assign = {}}, scope) {
         const {model} = this;
+        if (await this.#isLacking(from, scope)) return false;
         const entries = model.value(from, scope) ?? [];
         const empty = model.rows(group).filter(row => row.isEmpty);
         let missed = 0;
@@ -311,7 +325,7 @@ export class Commands {
                 continue;
             }
             const inside = {...scope, variables: {...scope.variables, row: entry}};
-            for (const [item, value] of Object.entries(assign)) changes.push({cell: model.cell(item, row), value: model.value(value, inside)});
+            for (const [item, value] of Object.entries(assign)) changes.push(this.#valueFor(model.cell(item, row), value, inside));
         }
         await this.#assign(changes);
         if (missed) await inform(say('rows.notAdded', {count: missed, max: model.group(group).max}));
@@ -324,12 +338,20 @@ export class Commands {
 
     // ---- asking
 
+    /** Says that a list cannot be shown, because "nothing was found" would be a different answer. */
+    async #isLacking(from, scope) {
+        if (this.model.lack(from, scope) === null) return false;
+        await inform(say('dialog.unavailable'));
+        return true;
+    }
+
     async choose({title, options, from, label, multiple, other, selected, as}, scope) {
         const {model, view} = this;
+        if (await this.#isLacking(from, scope)) return false;
         const labelOf = row => label === undefined ? Object.values(row).filter(value => value !== null).map(show).join(', ')
             : show(model.value(label, {...scope, variables: {...scope.variables, row}}));
         const choices = options ? options.map(option => typeof option === 'string' ? {label: option, value: option}
-            : {label: view.wording(option.label, scope), value: model.value(option.value, scope)})
+            : {label: view.wording(option.label, scope), value: model.value(option.value, scope), isLacking: model.lack(option.value, scope) !== null})
             : (model.value(from, scope) ?? []).map(row => ({label: labelOf(row), value: row}));
         const heading = title === undefined ? say('dialog.choose') : view.wording(title, scope);
         if (!choices.length && other === undefined) {
@@ -340,9 +362,9 @@ export class Commands {
         const isNow = ({value}) => now.some(entry => equal(entry, value));
         let close;
         const list = el('ul', {class: 'nf-choice-list'}, ...choices.map((choice, index) => el('li', {}, multiple
-            ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice)}), ' ' + choice.label)
+            ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), ' ' + choice.label)
             : button(choice.label, () => close({value: choice.value}), 'btn btn-sm btn-outline-secondary nf-choice-button' + (isNow(choice) ? ' active' : ''),
-                {'aria-current': isNow(choice) ? 'true' : null}))));
+                {'aria-current': isNow(choice) ? 'true' : null, disabled: choice.isLacking}))));
         const body = [list];
         if (choices.length > LONG_LIST) {
             const filter = el('input', {type: 'search', class: 'form-control form-control-sm', 'aria-label': say('dialog.search'), placeholder: say('dialog.search')});
