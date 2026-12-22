@@ -49,7 +49,7 @@
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dialogs.js" integrity="sha384-0Us90wiDiO0JONRXfplxcD5J3QMKwlaDiGcniLRCHdn+sKVKleu8yRUZXiEz6epf">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dom.js" integrity="sha384-FlokiXKBSxkjFhWQ5IWbh1Q/hHjAylW+5UKkyhiiYPthnVCoBymppWZsHV6KEFQP">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/entries.js" integrity="sha384-DRCebuTeCVprgS7R+xOGXNn0MXPoClantwRZKv7lJVxe6pwiHID+v8KSeU6OReEc">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/expression.js" integrity="sha384-9c8q4Lb8XSdMzbPo5XFYj+KES7qnh+Jtww/58JNTtEF82DulWlajtbAehSbeg2vJ">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/expression.js" integrity="sha384-MS16hwuXGQUk1YC7AOPP5G5OF5IJwno+Qq7TAC9gaMa73Z4n9yqMjauBEyU+p9vV">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/lookup.js" integrity="sha384-PqPoavrJ77wVJbEGaRkr5KHLTkHxUmHg5Yu3x84/roTyUrqELlvua56kF+aXimBa">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/messages.js" integrity="sha384-gyNbzBzbU/UPg1SFlbNomPYpFtpXDwIj+K7Xnht9GJ4Bb3fE1fJasZniwXhBl8av">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/model.js" integrity="sha384-UnwIiOCq4K4VLCdQrEXBWNset0PP5gVhy66cJznFMRgapl5e+gsq4NIPaLLemvD/">
@@ -62,7 +62,7 @@
 </head>
 <body class="native-form-page">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-<header class="native-form-patient" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
+<header class="native-form-patient${requestScope.nativeForm.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
 <main id="native-form"></main>
 <%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 <noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.nativeForm.noScript()}"/></p></noscript>

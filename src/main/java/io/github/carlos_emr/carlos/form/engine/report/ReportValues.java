@@ -61,7 +61,7 @@ final class ReportValues {
         words = ResourceBundle.getBundle(WORDS, locale, ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
         var reasons = new HashMap<>(request.unavailable());
         reasons.put(ReportContext.ORIGIN, word("unreadOrigin"));
-        context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan.behaviour() == null ? Map.of() : plan.behaviour().derived()));
+        context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan));
     }
 
     FormPlan plan() {
@@ -103,6 +103,13 @@ final class ReportValues {
         return scope.unread().met() && !isDecided(source, scope) ? UNREAD : value;
     }
 
+    /** Whether the rows of a repeating group are stored in a form that nobody can read. No rows would mean "none". */
+    boolean isUnread(String group) {
+        context.unread().met();
+        context.rows(group);
+        return context.unread().met();
+    }
+
     /** The recorded answer in front of a value from the chart is all that is needed. */
     private static boolean isDecided(JsonNode source, ReportContext scope) {
         for (JsonNode entry : source.path("first")) {
@@ -132,7 +139,23 @@ final class ReportValues {
 
     String text(Located node, Object value) {
         Question question = node.node().size() == 1 ? plan.questions().get(node.node().path("item").asText()) : null;
-        return value instanceof LocalDate date && question != null ? dateFormat(question).format(date) : text(value);
+        return value instanceof LocalDate date && question != null ? dateFormat(question).format(date) : question != null ? trimmed(text(value)) : text(value);
+    }
+
+    /**
+     * Without the white space at both ends, which takes room and shows nothing. The original pages stored the tabs and line breaks of
+     * their own source with every text, also with an empty one.
+     */
+    static String trimmed(String text) {
+        int from = 0;
+        int to = text.length();
+        while (from < to && isWhite(text.charAt(from))) from++;
+        while (from < to && isWhite(text.charAt(to - 1))) to--;
+        return text.substring(from, to);
+    }
+
+    private static boolean isWhite(char point) {
+        return Character.isWhitespace(point) || Character.isSpaceChar(point);
     }
 
     String text(Object value) {
@@ -141,7 +164,7 @@ final class ReportValues {
             case Object unread when unread == UNREAD -> word("unread");
             case BigDecimal number -> number.toPlainString();
             case Boolean flag -> word(flag ? "yes" : "no");
-            case List<?> list -> list.stream().filter(Objects::nonNull).map(this::text).collect(Collectors.joining(", "));
+            case List<?> list -> list.stream().filter(Objects::nonNull).map(this::text).filter(text -> !trimmed(text).isEmpty()).collect(Collectors.joining(", "));
             default -> value.toString();
         };
     }

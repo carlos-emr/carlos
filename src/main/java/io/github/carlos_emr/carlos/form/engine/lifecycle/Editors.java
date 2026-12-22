@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpSession;
+import java.io.Serializable;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.HashMap;
@@ -65,6 +66,15 @@ public class Editors {
 
     interface Use<T> {
         T with(Editor editor) throws FormRefusal;
+    }
+
+    /**
+     * What the session itself holds. A server can write its sessions to disk when it stops: nothing of the editors is written,
+     * and what it reads again has none.
+     */
+    private static final class Holder implements Serializable {
+        private static final long serialVersionUID = 1L;
+        private final transient Opened opened = new Opened();
     }
 
     /** Of one session. Every access is synchronized on it. */
@@ -212,10 +222,10 @@ public class Editors {
     private static Opened opened(HttpSession session) {
         // Two first requests of a session must not make two registries.
         synchronized (CREATION) {
-            if (session.getAttribute(ATTRIBUTE) instanceof Opened known) return known;
-            var created = new Opened();
+            if (session.getAttribute(ATTRIBUTE) instanceof Holder known && known.opened != null) return known.opened;
+            var created = new Holder();
             session.setAttribute(ATTRIBUTE, created);
-            return created;
+            return created.opened;
         }
     }
 

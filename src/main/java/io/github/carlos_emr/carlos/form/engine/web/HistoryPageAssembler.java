@@ -132,10 +132,15 @@ public class HistoryPageAssembler {
         return name == null || name.isBlank() ? number : name.trim();
     }
 
+    /** Right that opens the form of this address. */
+    String right(FormAddress address) {
+        return address.right(catalog);
+    }
+
     /** A form that the user may not see is not named, not even when somebody guesses its id. */
     private String name(LoggedInInfo user, int patient, String form, List<HistoryEntry> records) {
         if (!records.isEmpty()) return records.getFirst().label();
-        return catalog.current(form).filter(plan -> access.chart(user, patient).mayList(plan.registration().access()))
+        return catalog.current(form).filter(plan -> access.chart(user, patient).mayList(plan))
                 .map(plan -> FormPageAssembler.title(plan, user.getLocale() == null ? "en" : user.getLocale().getLanguage())).orElse(null);
     }
 }

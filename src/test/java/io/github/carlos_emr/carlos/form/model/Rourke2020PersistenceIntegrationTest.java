@@ -14,6 +14,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -36,6 +37,8 @@ class Rourke2020PersistenceIntegrationTest {
         FormBooleanValueDao booleans = new FormBooleanValueDao();
         ReflectionTestUtils.setField(dao, "entityManager", session);
         ReflectionTestUtils.setField(booleans, "entityManager", session);
+        var originals = Mockito.mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(FormBooleanValueDao.class)).thenReturn(booleans);
         spring.when(() -> SpringUtils.getBean(Rourke2020Dao.class)).thenReturn(dao);
         return dao;

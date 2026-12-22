@@ -37,11 +37,13 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Prints a saved record, or the answers of an open editor when the report allows that. Printing never saves. */
@@ -54,14 +56,21 @@ public class ReportService {
     private final PlanEvaluator evaluator;
     private final ReportRenderer renderer;
     private final MessageComposer messages;
+    private final Clock clock;
 
+    @Autowired
     public ReportService(RecordOpener opener, RecordLoader records, EditResolver edits, PlanEvaluator evaluator, ReportRenderer renderer, MessageComposer messages) {
+        this(opener, records, edits, evaluator, renderer, messages, Clock.systemDefaultZone());
+    }
+
+    ReportService(RecordOpener opener, RecordLoader records, EditResolver edits, PlanEvaluator evaluator, ReportRenderer renderer, MessageComposer messages, Clock clock) {
         this.opener = opener;
         this.records = records;
         this.edits = edits;
         this.evaluator = evaluator;
         this.renderer = renderer;
         this.messages = messages;
+        this.clock = clock;
     }
 
     byte[] saved(LoggedInInfo user, ReportCommand command) throws FormRefusal {
@@ -77,11 +86,13 @@ public class ReportService {
         Opening opening = editor.opening();
         // The address and the editor must be the same form and patient.
         if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
-        records.requireAccess(user, opening.demographicNo(), "r");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
         Reports.Report report = report(opening, command);
-        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null);
+        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), command.refresh(), null);
         var answers = resolved.work().current().answers().answers();
+        // The checks and the paper have the day of printing.
+        Evaluation now = resolved.work().on(opening.today(clock));
         boolean unsaved = opening.record() == null || !answers.equals(opening.stored());
         if (unsaved && !report.showsUnsaved()) throw refusal(opening, "refusal.reportUnsaved", List.of());
         // A withdrawn release still prints what was saved with it, but no new paper is made with it.
@@ -91,15 +102,17 @@ public class ReportService {
         // Nobody can confirm anything on paper. So nothing is printed as long as it is not known whether it is right.
         var open = new ArrayList<Issue>();
         issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT, opening.unavailable(), open));
-        PlanEvaluator.Findings findings = evaluator.check(resolved.work(), resolved.window(), PRINT);
+        PlanEvaluator.Findings findings = evaluator.check(now, resolved.window(), PRINT);
         issues.addAll(findings.errors());
         findings.questions().stream().filter(question -> question.check().startsWith(PlanEvaluator.UNCHECKED)).forEach(open::add);
         open.addAll(evaluator.unresolved(resolved.work()));
         open.forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
         if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
-        Set<String> suggested = SaveService.stillWaiting(opening, resolved.work(), null).keySet();
+        Set<String> suggested = SaveService.suggested(opening, resolved.work()).keySet();
         var remarks = remarks(opening, resolved.work().outdated().keySet(), suggested, evaluator.waitingResults(resolved.work(), suggested), answers);
-        return render(opening, report, command.selection(), resolved.work().current(), remarks, unsaved);
+        // An empty new form is paper to write on. It holds nothing that anybody could take for a saved answer.
+        boolean untouched = opening.record() == null && (command.patch() == null || command.patch().isEmpty()) && command.refresh().isEmpty();
+        return render(opening, report, command.selection(), now.current(), remarks, unsaved && !untouched);
     }
 
     /** What the page says beside an answer that is not an ordinary one. The paper has to say it as well. */
@@ -109,7 +122,11 @@ public class ReportService {
         madeOfSuggested.forEach(item -> remark(remarks, opening, state, Place.of(item), "answer.suggestedResult", null));
         suggested.forEach(item -> remark(remarks, opening, state, Place.of(item), "answer.suggested", null));
         outdated.forEach(place -> remark(remarks, opening, state, place, "answer.notRecalculated", "answer.notCalculated"));
-        opening.unavailable().forEach(item -> remark(remarks, opening, state, Place.of(item), "value.unavailable", "value.unavailable"));
+        Set<String> damaged = opening.record() == null ? Set.of() : opening.record().unreadable();
+        opening.unavailable().forEach(item -> {
+            String key = damaged.contains(item) ? "value.damaged" : "value.unavailable";
+            remark(remarks, opening, state, Place.of(item), key, key);
+        });
         return remarks;
     }
 
@@ -154,7 +171,7 @@ public class ReportService {
     private Reports.Report report(Opening opening, ReportCommand command) throws FormRefusal {
         Reports reports = opening.plan().reports();
         Reports.Report report = reports == null || command.report() == null ? null : reports.reports().get(command.report());
-        if (report == null || command.selection() != null && !report.selections().containsKey(command.selection())) {
+        if (report == null || command.selection() != null && report.chosen(command.selection()).isEmpty()) {
             throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         }
         return report;

@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -38,15 +39,9 @@ import java.util.TreeSet;
  * length, so no two different requests give the same bytes. The digest never leaves the server.
  */
 final class CommandDigest {
-    private final MessageDigest digest;
+    private final ByteArrayOutputStream request = new ByteArrayOutputStream();
 
-    private CommandDigest() {
-        try {
-            digest = MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
-    }
+    private CommandDigest() { }
 
     static String of(Opening opening, SaveRequest request) {
         var digest = new CommandDigest().editor("save", opening);
@@ -91,11 +86,15 @@ final class CommandDigest {
 
     private void text(String kind, String text) {
         byte[] bytes = (kind + ':' + text).getBytes(StandardCharsets.UTF_8);
-        digest.update((bytes.length + ";").getBytes(StandardCharsets.US_ASCII));
-        digest.update(bytes);
+        request.writeBytes((bytes.length + ";").getBytes(StandardCharsets.US_ASCII));
+        request.writeBytes(bytes);
     }
 
     private String hex() {
-        return HexFormat.of().formatHex(digest.digest());
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(request.toByteArray()));
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 }

@@ -321,15 +321,23 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** Smaller letters are not enough for sixty lines: the box names a sign, and the whole text stands behind the guide. */
     @Test
-    void shouldRefuseEntries_tooLongToReadAtTheSmallestSize() {
+    void shouldContinueEntries_tooLongToReadAtTheSmallestSize() throws Exception {
         Properties values = recordProperties("FAKE-TOO-LONG");
-        values.setProperty("p4_problems18m", "FAKE plan line\n".repeat(60));
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> Rourke2020PdfReport.write(output, values, List.of(4)))
-                .isInstanceOf(Rourke2020PdfReport.RenderingException.class)
-                .hasMessageContaining("does not fit").hasMessageNotContaining("FAKE");
-        assertThat(output.size()).isZero();
+        values.setProperty("p4_problems18m", "FAKE plan line\n".repeat(60).strip());
+        values.setProperty("p4_signature18m", "FAKE-SIGNATURE " + "WORD ".repeat(60).strip());
+        try (PDDocument pdf = Loader.loadPDF(print(values, List.of(4)))) {
+            PDFTextStripper text = new PDFTextStripper();
+            text.setEndPage(1);
+            assertThat(text.getText(pdf)).contains("See (a) on the added page", "See (b) on the added page").doesNotContain("FAKE plan line", "FAKE-SIGNATURE");
+            text.setStartPage(2);
+            text.setEndPage(pdf.getNumberOfPages());
+            String added = text.getText(pdf);
+            assertThat(added).contains("Rourke Baby Record 2020 — text that continues", "FAKE-TOO-LONG", "(a) Page 4", "(b) Page 4", "FAKE-SIGNATURE");
+            assertThat(added.split("FAKE plan line", -1)).hasSize(61);
+            assertThat(added.split("WORD", -1)).hasSize(61);
+        }
     }
 
     @Test
@@ -352,13 +360,11 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldRefuseClippedText_withoutWritingAnyPdfBytes() {
-        Properties values = recordProperties("FAKE-" + "LONG-NAME-".repeat(200));
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        assertThatThrownBy(() -> Rourke2020PdfReport.write(output, values, List.of(1)))
-                .isInstanceOf(Rourke2020PdfReport.RenderingException.class)
-                .hasMessageContaining("does not fit").hasMessageNotContaining("FAKE");
-        assertThat(output.size()).isZero();
+    void shouldPrintAnOverlongName_onTheAddedSheet() throws Exception {
+        String name = "FAKE-" + "LONG-NAME-".repeat(60);
+        try (PDDocument pdf = Loader.loadPDF(print(recordProperties(name), List.of(1)))) {
+            assertThat(new PDFTextStripper().getText(pdf).replaceAll("\\s+", "")).contains("See(a)ontheaddedpage", "(a)Page1" + name);
+        }
     }
 
     @Test
@@ -579,7 +585,7 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
             assertThat(pdf.getNumberOfPages()).isEqualTo(2);
             PDFTextStripper text = new PDFTextStripper();
             text.setStartPage(2);
-            assertThat(text.getText(pdf)).contains(name, "FAKE note");
+            assertThat(text.getText(pdf).replaceAll("\\s+", " ")).contains(name, "FAKE note");
         }
     }
 

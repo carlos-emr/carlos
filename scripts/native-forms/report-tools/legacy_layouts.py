@@ -97,6 +97,12 @@ def face(name):
     return font
 
 
+def placed_face(name):
+    """The font of a placement file. The old program knew three names and printed every other one in Courier, also Times and a misspelled name."""
+    base, _, style = name.partition(';')
+    return face(name if base in ('BaseFont.HELVETICA', 'BaseFont.HELVETICA_OBLIQUE', 'BaseFont.ZAPFDINGBATS') else 'COURIER;' + style)
+
+
 def placement(path, height):
     """name = align, x, y, rotation, font, size [, literal | fit, right | _, right, bottom, leading]; y from the top.
     __$line = x1, y1, x2, y2, weight and __$rectangle = left, bottom, right, top, _; y from the bottom."""
@@ -117,7 +123,7 @@ def placement(path, height):
                 stamps.append({'key': key, 'setting': value})
                 continue
             raise Unreadable(f'{key}: {value}')
-        stamp = {'key': key, 'x': number(part[1]), 'y': number(part[2]), 'font': {**face(part[4]), 'size': number(part[5])}}
+        stamp = {'key': key, 'x': number(part[1]), 'y': number(part[2]), 'font': {**placed_face(part[4]), 'size': number(part[5])}}
         if part[0] not in ('left', 'center', 'right'):
             raise Unreadable(f'{key}: {value}')
         if part[0] != 'left':

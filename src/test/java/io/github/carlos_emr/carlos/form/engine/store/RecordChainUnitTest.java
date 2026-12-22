@@ -40,7 +40,7 @@ class RecordChainUnitTest {
     }
 
     private static Link link(int record, int base) {
-        return new Link(record, base, true, release(record));
+        return new Link(record, base, RecordChain.OWN, release(record));
     }
 
     private static Code refusal(Runnable question) {
@@ -73,12 +73,20 @@ class RecordChainUnitTest {
     @Test
     void shouldNameEarlierProgram_onlyWithoutRowOfThisEngine() {
         // 5 has no ledger row, 7 is an import.
-        var chain = new RecordChain("formFake", List.of(link(6, 5), new Link(7, 0, false, release(7)), link(8, 7)));
+        var chain = new RecordChain("formFake", List.of(link(6, 5), new Link(7, 0, "oscar19", release(7)), link(8, 7)));
 
         assertThat(List.of(chain.beginning(5), chain.beginning(6), chain.beginning(7), chain.beginning(8))).containsOnly(Beginning.EARLIER_PROGRAM);
         assertThat(chain.newest(5)).isEqualTo(6);
         assertThat(chain.newest(7)).isEqualTo(8);
         chain.requireOrder();
+    }
+
+    @Test
+    void shouldNameOriginOfFirstRevision_afterEveryEdit() {
+        var chain = new RecordChain("formFake", List.of(link(6, 5), new Link(7, 0, "oscar19", release(7)), link(8, 7), link(9, 8), link(10, 0), link(11, 10)));
+
+        assertThat(IntStream.rangeClosed(5, 11).mapToObj(chain::origin)).containsExactly("unknown", "unknown", "oscar19", "oscar19", "oscar19", "carlos", "carlos");
+        assertThat(IntStream.rangeClosed(5, 11).mapToObj(chain::revisionOrigin)).containsExactly("unknown", "carlos", "oscar19", "carlos", "carlos", "carlos", "carlos");
     }
 
     @Test
@@ -88,6 +96,7 @@ class RecordChainUnitTest {
         for (int record : new int[] {2, 3, 4, 9}) {
             assertThat(refusal(() -> chain.newest(record))).as("newest of %d", record).isEqualTo(Code.UNAVAILABLE);
             assertThat(refusal(() -> chain.beginning(record))).as("beginning of %d", record).isEqualTo(Code.UNAVAILABLE);
+            assertThat(refusal(() -> chain.origin(record))).as("origin of %d", record).isEqualTo(Code.UNAVAILABLE);
         }
         assertThat(refusal(chain::requireOrder)).isEqualTo(Code.UNAVAILABLE);
         assertThat(chain.newest(1)).isEqualTo(1);

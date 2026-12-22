@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "52939e9b8b9b7b71474f2b63f54486a94be5d0dd1e4cba7bc18655e4137ece2c",
+ "migration_sha256": "e6ffcdeea846502640691e98f7c256faa37cf3beceeee985a4f67a9f9e03e06c",
  "province": "bc",
  "schema": {
   "checks": [
@@ -194778,6 +194778,28 @@
     0,
     3,
     "record_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    1,
+    "manifest_sha256",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    2,
+    "native_table",
     "A",
     null,
     "BTREE",

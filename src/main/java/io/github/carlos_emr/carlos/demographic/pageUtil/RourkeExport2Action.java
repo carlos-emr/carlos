@@ -51,6 +51,7 @@ import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.FormRourke2009;
 import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.util.StringUtils;
@@ -88,6 +89,8 @@ public class RourkeExport2Action extends ActionSupport {
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
+
+    private static final String TABLE = FormRourke2009.class.getAnnotation(jakarta.persistence.Table.class).name();
 
     private transient ClinicDAO clinicDAO = SpringUtils.getBean(ClinicDAO.class);
     private transient DataExportDao dataExportDAO = SpringUtils.getBean(DataExportDao.class);
@@ -297,7 +300,16 @@ public class RourkeExport2Action extends ActionSupport {
         log.info("Exporting Rourke 2009 " + patientList.size() + " patients");
 
         //make all xml files, zip them and save to document directory
-        String filename = this.make(loggedInInfo, patientList, tmpDir);
+        String filename;
+        try {
+            filename = this.make(loggedInInfo, patientList, tmpDir);
+        } catch (VisitsMissing refused) {
+            log.warn("Rourke 2009 export refused: visits of {} patient(s) have been continued outside the original table", refused.patients);
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            request.setAttribute("visitsMissing", refused.patients);
+            request.setAttribute("dataExportList", dataExportList);
+            return "display";
+        }
 
         //we got this far so save entry to db
         DataExport dataExport = new DataExport();
@@ -372,11 +384,27 @@ public class RourkeExport2Action extends ActionSupport {
                         String.valueOf(demographicNo));
     }
 
+    /** The archive would leave out visits, or send an older version of them as the latest. */
+    static final class VisitsMissing extends Exception {
+        private static final long serialVersionUID = 1L;
+        final int patients;
+
+        VisitsMissing(int patients) {
+            super("The original table does not have every visit");
+            this.patients = patients;
+        }
+    }
+
+    /**
+     * @throws VisitsMissing before any file is written, when the installed form has continued visits of a patient of the set. This export
+     *         reads the original table only.
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
     String make(LoggedInInfo loggedInInfo, List patientList, String tmpDir) throws Exception {
         String demoNo;
         Demographic demo;
         int skippedRestricted = 0;
+        int incomplete = 0;
         Set<Integer> includedPatients = new LinkedHashSet<>();
 
         PatientDocument patientDocument = LegacyXmlBeans.newInstance(PatientDocument.class, PatientDocument.type);
@@ -401,6 +429,11 @@ public class RourkeExport2Action extends ActionSupport {
                 continue;
             }
 
+            if (!SpringUtils.getBean(OriginalFormTable.class).hasEveryRevision(TABLE, demo.getDemographicNo())) {
+                incomplete++;
+                continue;
+            }
+
             List<FormRourke2009> listRourkes = frmRourke2009DAO.findAllDistinctForms(demo.getDemographicNo());
             Iterator<FormRourke2009> iterator = listRourkes.iterator();
             FormRourke2009 frmRourke2009;
@@ -412,6 +445,9 @@ public class RourkeExport2Action extends ActionSupport {
                 this.buildRourkeForm(patient, frmRourke2009);
                 includedPatients.add(demo.getDemographicNo());
             }
+        }
+        if (incomplete > 0) {
+            throw new VisitsMissing(incomplete);
         }
         if (skippedRestricted > 0) {
             log.info("Skipped {} privacy-restricted patient record(s) during Rourke 2009 export", skippedRestricted);

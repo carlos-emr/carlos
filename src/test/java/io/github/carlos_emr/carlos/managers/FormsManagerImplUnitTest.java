@@ -24,11 +24,14 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.util.FormTransportContainer;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -120,6 +123,33 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
                 .extracting(EctFormData.PatientForm::getFormId).containsExactly("12", "11");
         assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, false, true))
                 .extracting(EctFormData.PatientForm::getFormId).containsExactly("12");
+    }
+
+    /** An attachment is stored as a number and printed under the registered name, so only that name can lead to the right storage. */
+    @Test
+    void shouldNotOfferTheNumberOfAnotherStorage_whenTheNameDoesNotLeadToItsForm() {
+        savedForms();
+        site.attachable("note", "print");
+        site.readers.put("formAnnual", site.active.get("note"));
+        site.saved(new RecordRef("note", 5), "note", "m-note", "2026-10-07", "101");
+        assertThat(site.history().records(site.user, 7, "Annual")).extracting(record -> record.ref().source()).contains("note");
+
+        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("7"))).thenReturn(true);
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 7, true, true)).isEmpty();
+        assertThat(manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
+                .extracting(EctFormData.PatientForm::getFormId).containsExactly("12", "11");
+    }
+
+    @Test
+    void shouldNotPrintTheOriginalForm_whenItsInstalledFormCannotBeUsed() {
+        MockHttpServletRequest request = installedForm("print");
+        site.nameProblems.put("Annual", HandlerProblem.of(HandlerState.INVALID, "annual", null, "FAKE damaged file"));
+
+        try (var original = mockConstruction(FormTransportContainer.class)) {
+            assertThatThrownBy(() -> manager.renderForm(request, new MockHttpServletResponse(), new EctFormData.PatientForm("", "Annual", 5, 7)))
+                    .isInstanceOf(PDFGenerationException.class).hasMessageContaining("[Annual] cannot be printed");
+            assertThat(original.constructed()).isEmpty();
+        }
     }
 
     @Test

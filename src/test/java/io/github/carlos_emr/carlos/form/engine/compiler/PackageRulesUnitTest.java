@@ -22,12 +22,15 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -186,7 +189,10 @@ class PackageRulesUnitTest {
             /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
             /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
+            /prefill/0/value               | {'fact': 'patient.hin'}          | COVERAGE    | /prefill/0/overflow | must be "blank" or "refuse" here
+            /prefill/0                     | {'item': 'patientName', 'value': {'join': [' ', 'x', {'fact': 'clinic.phone'}]}, 'overflow': 'cut'} | COVERAGE | /prefill/0/overflow | must be "blank"
             /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
+            /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
@@ -302,6 +308,48 @@ class PackageRulesUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            prevention.retire@1  | {'types': ['FAKE'], 'withExtension': 'FAKE', 'episodeType': 'FAKE'} |
+            prevention.retire@1  | {'types': ['FAKE'], 'episodeType': 'FAKE'} | episodeType needs withExtension
+            measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': 0}]} |
+            measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': '0'}]} | least of another type
+            """)
+    @DisplayName("should refuse options that do not fit together when the package is installed")
+    void shouldRefuse_forOptionsOfAnOperation(String operation, String input, String message) throws SpecException {
+        var uses = "['" + String.join("', '", new TreeSet<>(List.of("measurement.append@1", "measurement.history@1", operation))) + "']";
+        SamplePackage.of("shape-map").set("manifest.json", "/requires/operations", uses)
+                .set("behaviour", "/operations/extra", "{'operation': '" + operation + "', 'load': 'demand', 'input': " + input + "}").write(directory);
+        if (message == null) {
+            assertThat(realOperations().compile(directory).behaviour().operations()).containsKey("extra");
+            return;
+        }
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
+    }
+
+    /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */
+    @Test
+    void shouldRefuseASuggestionForASavedRecord_thatRowsCalculateWith() {
+        SamplePackage.of("visit-check").set("behaviour", "/calculations/-", "{'item': 'medicineDose', 'value': {'text': {'item': 'comfortScore'}}}")
+                .set("behaviour", "/prefill/-", "{'item': 'comfortScore', 'value': 1, 'record': 'page'}").write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
+        assertThat(refusal).hasMessageContaining("is read by the calculation or copy of \"medicineDose\", which is not made again in the rows of a saved record");
+        assertThat(refusal.pointer()).isEqualTo("/prefill/3/item");
+    }
+
+    @Test
+    @DisplayName("should refuse a list of medications that does not say which ones")
+    void shouldRefuse_forListWithoutScope() {
+        SamplePackage.of("shape-map").set("behaviour", "/operations/extra", "{'operation': 'medication.list@1', 'input': {'order': 'newest'}}").write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("needs the input \"scope\"").returns("/operations/extra", SpecException::pointer);
+    }
+
+    private static PackageCompiler realOperations() {
+        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
             /record/page                   | {'column': 'last_page', 'codes': {'gone': 'pg1'}} | REFERENCE | /record/page/codes/gone | Unknown page "gone"
             /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'gone'} | REFERENCE | /record/page/item | Unknown question
@@ -327,6 +375,9 @@ class PackageRulesUnitTest {
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
+            /columns/layout_version2       | {'set': 'create', 'value': {'join': [', ', {'fact': 'patient.lastName'}, 'x']}} | COVERAGE | /columns/layout_version2/value | needs "slice" with the length of the column
+            /columns/layout_version2       | {'set': 'revision', 'codec': 'text', 'value': {'slice': [{'fact': 'patient.lastName'}, 3]}} | COVERAGE | /columns/layout_version2/value | needs "slice"
+            /columns/layout_version2       | {'set': 'create', 'value': {'if': [{'record': 'isNew'}, 'x', {'item': 'remark'}]}} | COVERAGE | /columns/layout_version2/value | needs "slice"
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
             /children/marks/group          | 'gone'                           | SCHEMA    | /children/marks | has no group

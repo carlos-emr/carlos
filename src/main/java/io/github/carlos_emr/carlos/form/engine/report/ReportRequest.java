@@ -28,16 +28,21 @@ import java.util.Map;
 /**
  * One report to render.
  *
- * @param selection null for every sheet
+ * @param selection ids of selections with a comma between them, null for what the report prints when nobody chooses
  * @param undisplayed recorded values without a visible question, all of them; a package cannot hide one
- * @param unavailable operations of the package that were not read, with the reason in the language of the form. The paper says so
- *        where it would show their result
+ * @param unavailable operations of the package that were not read, with the reason in the language of the form, and under
+ *        {@link #stored} what the record holds in a form that nobody can read. The paper says so where it would show the result
  * @param remarks words in the language of the form that belong beside an answer, recorded or not: that a result is an earlier one, that a
  *        suggestion is not confirmed, that this site cannot store the answer
  * @param unsaved mark the paper as printed from unsaved answers
  */
 public record ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
                             List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks, boolean unsaved, String language) {
+    /** Key in {@code unavailable} of a question or repeating group whose stored text is damaged. No operation can have this name. */
+    public static String stored(String linkId) {
+        return "stored." + linkId;
+    }
+
     /**
      * A stored value without a visible question.
      *

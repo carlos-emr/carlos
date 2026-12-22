@@ -70,6 +70,8 @@ public class NativeFormSave2Action extends FormRouteAction {
         reply.set("notices", notices(saved.notices()));
         ObjectNode keys = reply.putObject("rowKeys");
         saved.rowKeys().forEach((group, list) -> list.forEach(keys.putArray(group)::add));
+        reply.set("assigned", AnswerCodec.values(saved.assigned()));
+        reply.set("links", FormPageAssembler.links(saved.plan(), saved.links(), call.request().getContextPath()));
         JsonReply.send(response, reply);
     }
 

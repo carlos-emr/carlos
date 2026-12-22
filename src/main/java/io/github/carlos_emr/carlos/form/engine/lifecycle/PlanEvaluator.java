@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency.Effects;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -43,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
@@ -169,12 +169,13 @@ public class PlanEvaluator {
     private static void calculate(Evaluation work, Behaviour.Calculation calculation, Place place) {
         if (NOT_APPLICABLE.equals(work.decided().get(place))) return;
         boolean submitted = work.submitted().containsKey(place);
-        OperationResult.State unavailable = submitted || calculation.automatic() ? work.unavailable(work.current(), calculation.value(), place.row()) : null;
-        // The clinician may type another value than the calculated one. An empty answer does not replace a result that is unavailable.
-        if (submitted && !calculation.locked() && (unavailable == null || AnswerValues.isRecorded(work.submitted().get(place)))) return;
+        Missing unavailable = submitted || calculation.automatic() ? work.unknown(calculation.value(), place.row()) : null;
+        Answer before = work.before(place);
+        // The clinician may type another value than the calculated one, or remove it. An empty answer where nothing was recorded
+        // says nothing about a result that is unavailable.
+        if (submitted && !calculation.locked() && (unavailable == null || AnswerValues.isRecorded(before) || AnswerValues.isRecorded(work.submitted().get(place)))) return;
         Question question = work.question(place);
         Set<Expression.Reference> sources = PlanIndex.of(work.plan()).sources().get(calculation.item());
-        Answer before = work.before(place);
         boolean touched = work.isTouched(sources, place);
         boolean waiting = unavailable != null && (touched || work.isNewRecord());
         if (!submitted && !waiting && !(touched && calculation.automatic())) {
@@ -252,19 +253,36 @@ public class PlanEvaluator {
     /** At most one yes among exclusive answers. A conflict in an old record is refused only when one of them is edited. */
     List<Issue> verifyChoices(Evaluation work) {
         var issues = new ArrayList<Issue>();
+        for (Conflict conflict : conflicts(work)) {
+            if (conflict.members().stream().noneMatch(work::isChanged)) continue;
+            for (Place member : conflict.chosen()) {
+                issues.add(new Issue(member.item(), member.row(), null, messages.engine(work.language(), "rule.exclusive", conflict.names()), false));
+            }
+        }
+        return issues;
+    }
+
+    /** Names of exclusive answers that a record holds together. Nobody can tell which of them is right, so both stay until the clinician decides. */
+    Set<String> contradictions(Evaluation work) {
+        return conflicts(work).stream().map(Conflict::names).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** @param members the exclusive answers, {@code chosen} those that are yes */
+    private record Conflict(List<Place> members, List<Place> chosen, String names) { }
+
+    private List<Conflict> conflicts(Evaluation work) {
+        var conflicts = new ArrayList<Conflict>();
         for (Behaviour.Choice choice : work.plan().behaviour().choices()) {
             if (choice.mirror()) continue;
             for (Place first : work.places(choice.members().getFirst())) {
                 List<Place> members = choice.members().stream().map(member -> work.beside(first, member)).toList();
                 List<Place> chosen = members.stream().filter(member -> Answer.YES.equals(work.now(member))).toList();
-                if (chosen.size() < 2 || members.stream().noneMatch(work::isChanged)) continue;
-                String names = messages.questions(work.plan(), work.language(), chosen.stream().map(Place::item).toList());
-                for (Place member : chosen) {
-                    issues.add(new Issue(member.item(), member.row(), null, messages.engine(work.language(), "rule.exclusive", names), false));
+                if (chosen.size() > 1) {
+                    conflicts.add(new Conflict(members, chosen, messages.questions(work.plan(), work.language(), chosen.stream().map(Place::item).toList())));
                 }
             }
         }
-        return issues;
+        return conflicts;
     }
 
     /** Format rules for every answer that differs from the saved revision, whoever changed it. */
@@ -297,7 +315,7 @@ public class PlanEvaluator {
     private void verifyValue(Evaluation work, Place place, Answer answer, List<Issue> issues) {
         AnswerValues.Broken broken = AnswerValues.broken(work.question(place), answer);
         if (broken != null) {
-            issues.add(new Issue(place.item(), place.row(), null, sentence(work, place, "value." + broken.key(), broken.arguments()), false));
+            issues.add(new Issue(place.item(), place.row(), null, sentence(work, place, "value." + broken.key(), broken.arguments().toArray()), false));
         }
     }
 
@@ -320,9 +338,9 @@ public class PlanEvaluator {
                 if (unavailable.contains(item)) continue;
                 boolean group = work.plan().groups().containsKey(item);
                 for (Place place : group ? List.of(Place.of(item)) : work.places(item)) {
-                    boolean answered = group ? !work.current().answers().rows(item).isEmpty() : AnswerValues.isRecorded(work.now(place));
+                    boolean answered = group ? !work.current().answers().rows(item).isEmpty() : AnswerValues.isAnswer(work.now(place));
                     if (answered || outside.contains(place)) continue;
-                    OperationResult.State reason = condition.unknown(place);
+                    Missing reason = condition.unknown(place);
                     if (reason != null) {
                         unknown.putIfAbsent(place, new Issue(item, place.row(), REQUIRED + item, sentence(work, place, "rule.requiredUnknown." + name(reason)), true));
                     }
@@ -340,7 +358,7 @@ public class PlanEvaluator {
         for (Question question : work.plan().questions().values()) {
             if (!question.required() || unavailable.contains(question.linkId())) continue;
             for (Place place : work.places(question.linkId())) {
-                if (!AnswerValues.isRecorded(work.now(place)) && !outside.contains(place)) issues.putIfAbsent(place, issue(work, place, "rule.required"));
+                if (!AnswerValues.isAnswer(work.now(place)) && !outside.contains(place)) issues.putIfAbsent(place, issue(work, place, "rule.required"));
             }
         }
         for (Behaviour.Choice choice : work.plan().behaviour().choices()) {
@@ -360,7 +378,7 @@ public class PlanEvaluator {
 
     /**
      * Runs the checks of these moments. A check without a value passes: missing answers are the business of requirements. A
-     * check that needs chart information which could not be read has not passed. It is a question of its own.
+     * check that needs something which could not be read has not passed. It is a question of its own.
      *
      * @param window the same answers compared with those that this window was opened with. A save in between does not end an
      *        edit, because the check of a later submission has not seen it yet
@@ -375,7 +393,7 @@ public class PlanEvaluator {
             for (String row : rows) {
                 if (check.editedOnly() && !check.items().isEmpty() && check.items().stream().noneMatch(item -> isChanged(window, item, group, row))) continue;
                 EvaluationContext scope = row == null ? work.current() : work.current().inRow(group, row);
-                OperationResult.State unknown = work.unavailable(work.current(), check.valid(), row);
+                Missing unknown = work.unknown(check.valid(), row);
                 if (unknown != null) {
                     String names = messages.questions(work.plan(), work.language(), named(work.plan(), check.items(), check.valid()));
                     String text = messages.engine(work.language(), (names.isEmpty() ? "rule.uncheckedForm." : "rule.unchecked.") + name(unknown),
@@ -415,13 +433,13 @@ public class PlanEvaluator {
         if (expression == null) return;
         for (Expression.Reference reference : expression.references()) {
             if (reference.kind() == Kind.DERIVED) addQuestions(plan, plan.behaviour().derived().get(reference.name()), found);
-            else if (Set.of(Kind.ITEM, Kind.COLUMN, Kind.GROUP).contains(reference.kind())) found.add(reference.name());
+            else if (Set.of(Kind.ITEM, Kind.WRITTEN, Kind.COLUMN, Kind.GROUP).contains(reference.kind())) found.add(reference.name());
         }
     }
 
     /** Part of a text key. */
-    static String name(OperationResult.State state) {
-        return state.name().toLowerCase(Locale.ROOT);
+    static String name(Missing reason) {
+        return reason.name().toLowerCase(Locale.ROOT);
     }
 
     static boolean isChanged(Evaluation work, String item, String group, String row) {
@@ -485,6 +503,30 @@ public class PlanEvaluator {
         return found;
     }
 
+    /**
+     * Results that cannot be calculated from suggestions which this save stores. The page has shown the suggestions since the
+     * opening, so nothing has changed behind these results, but nobody was asked about them yet.
+     *
+     * @param confirmed suggestions that become answers with this save
+     * @param held what this save leaves out
+     */
+    void missingResults(Evaluation work, Set<String> confirmed, Set<String> held) {
+        if (confirmed.isEmpty()) return;
+        var behind = new HashSet<>(confirmed);
+        var sources = sourcesOfResults(work.plan());
+        for (String item : work.plan().behaviour().order()) {
+            if (held.contains(item) || Collections.disjoint(sources.getOrDefault(item, Set.of()), behind)) continue;
+            behind.add(item);
+            Behaviour.Calculation calculation = work.plan().behaviour().calculations().get(item);
+            if (calculation == null || !calculation.automatic()) continue;
+            for (Place place : work.places(item)) {
+                boolean settled = work.submitted().containsKey(place) || work.calculated().contains(place) || !work.hasInput(PlanIndex.of(work.plan()).sources().get(item), place);
+                Missing missing = settled ? null : work.unknown(calculation.value(), place.row());
+                if (missing != null) work.unresolved().putIfAbsent(place, missing);
+            }
+        }
+    }
+
     /** Results of this save that were made with a suggestion which is not part of it. The clinician has to decide about it first. */
     List<Issue> basedOnSuggestions(Evaluation work, Set<String> held) {
         var issues = new LinkedHashMap<String, Issue>();
@@ -502,9 +544,9 @@ public class PlanEvaluator {
     }
 
     /** Single questions behind every calculated or copied one. */
-    private static Map<String, Set<String>> sourcesOfResults(FormPlan plan) {
+    static Map<String, Set<String>> sourcesOfResults(FormPlan plan) {
         var all = new LinkedHashMap<String, Set<String>>();
-        PlanIndex.of(plan).sources().forEach((item, sources) -> sources.stream().filter(source -> source.kind() == Kind.ITEM)
+        PlanIndex.of(plan).sources().forEach((item, sources) -> sources.stream().filter(source -> source.kind() == Kind.ITEM || source.kind() == Kind.WRITTEN)
                 .forEach(source -> all.computeIfAbsent(item, _ -> new LinkedHashSet<>()).add(source.name())));
         plan.behaviour().copies().forEach(copy -> all.computeIfAbsent(copy.to(), _ -> new LinkedHashSet<>()).add(copy.from()));
         return all;
@@ -548,7 +590,7 @@ public class PlanEvaluator {
             this.otherwise = otherwise;
         }
 
-        private OperationResult.State unknown(Place place) {
+        private Missing unknown(Place place) {
             return work.unavailable(context, when, place.row());
         }
 

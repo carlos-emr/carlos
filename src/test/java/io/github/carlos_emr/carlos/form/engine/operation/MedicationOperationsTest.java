@@ -43,11 +43,15 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 @DisplayName("Medication and allergy operations")
@@ -122,6 +126,75 @@ class MedicationOperationsTest {
         assertThat(read(Map.of("scope", "current", "inEffect", true))).isEmpty();
     }
 
+    /** Read as "take none", a missing dose would be dangerous. */
+    @Test
+    void shouldLeaveOutDose_whenNoneIsStored() throws Exception {
+        var without = drug(1, 1, "FAKE-one", "");
+        without.setFreqCode("BID");
+        var none = drug(2, 2, "FAKE-two", "");
+        none.setFreqCode("BID");
+        none.setTakeMin(0);
+        none.setTakeMax(0);
+        var half = drug(3, 3, "FAKE-three", "");
+        half.setTakeMin(1);
+        // The database gives NULL for a dose that nobody stored.
+        for (var field : List.of("takeMin", "takeMax")) ReflectionTestUtils.setField(without, field, null);
+        ReflectionTestUtils.setField(half, "takeMax", null);
+        chart(without, none, half);
+
+        var rows = read(Map.of("scope", "current"));
+
+        assertThat(column(rows, "dose")).containsExactly(null, "0", null);
+        assertThat(column(rows, "schedule")).containsExactly("BID", "0 BID", null);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"false, none, none, true", "true, FAKE-reason, none, false", "true, doseChange, none, false", "true, none, CURRENT, false",
+            "false, none, CURRENT, true", "false, none, HISTORICAL, false", "false, none, UNKNOWN, none"})
+    void shouldNotCallMedicationCurrent_whenItWasStoppedOrNobodyKnows(boolean stopped, String reason, String imported, Boolean inEffect) throws Exception {
+        var drug = drug(1, 1, "FAKE-one", "");
+        drug.setArchived(stopped);
+        drug.setArchivedReason(reason);
+        drug.setCdsCurrentness(imported);
+        when(prescriptions.getUniqueDrugsByPatient(any(), anyInt())).thenReturn(List.of(drug));
+
+        assertThat(column(read(Map.of("scope", "all")), "inEffect")).containsExactly(inEffect);
+        assertThat(read(Map.of("scope", "all", "inEffect", true))).hasSize(Boolean.TRUE.equals(inEffect) ? 1 : 0);
+    }
+
+    @Test
+    void shouldLeaveOutLongTerm_whenNobodyHasSaid() throws Exception {
+        var said = drug(2, 2, "FAKE-two", "");
+        said.setLongTerm(false);
+        var open = drug(1, 1, "FAKE-one", "");
+        open.setLongTerm(null);
+        chart(open, said);
+        assertThat(column(read(Map.of("scope", "current")), "longTerm")).containsExactly(null, false);
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void shouldJoinLines_withOneSpace(String text, String expected) {
+        assertThat(Row.oneLine(text, false)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> shouldJoinLines_withOneSpace() {
+        var gap = " ".repeat(200_000);
+        return Stream.of(Arguments.of("a\n\n \r\n\tb", "a b"), Arguments.of("\n a  b \u2028c\n", "a  b c"), Arguments.of(" \n ", null), Arguments.of("", null), Arguments.of(null, null),
+                Arguments.of("a" + gap + "b", "a" + gap + "b"), Arguments.of("a" + gap + "\nb", "a b"));
+    }
+
+    /** The compiler refuses such a package as well. */
+    @Test
+    void shouldRefuseList_withoutItsScope() throws Exception {
+        var blank = new HashMap<String, Object>(Map.of("scope", " "));
+        for (var input : List.of(Map.<String, Object>of(), blank)) {
+            assertThatThrownBy(() -> list.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class);
+        }
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "gone")).state()).isEqualTo(OperationResult.State.FAILED);
+        verifyNoInteractions(prescriptions);
+    }
+
     @Test
     void shouldShowKnownPartOfStartDate_whenDayIsUnknown() throws Exception {
         var imported = drug(1, 1, "FAKE-one", "");
@@ -193,6 +266,15 @@ class MedicationOperationsTest {
         assertThat(column(rows, "listVersion")).doesNotContainNull();
     }
 
+    @Test
+    void shouldGiveStoredCodes_ofAllergiesThatHaveNoName() throws Exception {
+        var odd = allergy(1, "FAKE dust", null, "9");
+        odd.setTypeCode(99);
+        when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of(odd));
+        assertThat(allergyList.execute(fixture.reading(), Map.of()).rows().getFirst()).doesNotContainKey("type")
+                .containsAllEntriesOf(Map.of("typeCode", "99", "severity", "Unknown", "severityCode", "9"));
+    }
+
     /** What a review form keeps: the rows of the chart and one that the patient reported. */
     private Map<String, Object> reviewed(List<Map<String, Object>> rows) {
         var input = new HashMap<String, Object>();
@@ -253,13 +335,32 @@ class MedicationOperationsTest {
                 .hasMessageNotContaining("FAKE");
     }
 
+    /** The page read the chart again: what is unchanged kept its older rows, so no row has the version of the new list. */
+    @ParameterizedTest
+    @CsvSource({"true, false", "true, true", "false, false"})
+    void shouldProveReviewByItsRows_withoutVersionOfTheList(boolean isComplete, boolean isListStale) throws Exception {
+        chart(structured(1, "OD"), structured(2, "BID"));
+        var input = reviewed(read(Map.of("scope", "current", "review", true)));
+        input.remove("listVersion");
+        if (!isComplete) chart(structured(1, "OD"), structured(2, "BID"), structured(3, "OD"));
+        if (isListStale) input.put("listVersion", "0".repeat(64));
+
+        if (isComplete && !isListStale) {
+            assertThat(fixture.write(review, input).rows().getFirst()).containsEntry("medications", BigDecimal.TWO);
+        } else {
+            assertThatThrownBy(() -> fixture.write(review, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("medications");
+        }
+    }
+
     @Test
     void shouldReviewEmptyList_withoutVersion() throws Exception {
         chart();
         assertThat(fixture.write(review, Map.of()).rows()).containsExactly(Map.of("id", "none", "medications", BigDecimal.ZERO));
 
         chart(structured(1, "OD"));
-        assertThatThrownBy(() -> fixture.write(review, Map.of())).isInstanceOf(OperationFailure.class);
+        for (var nothing : List.of(Map.<String, Object>of(), Map.<String, Object>of("versions", List.of(), "products", List.of()))) {
+            assertThatThrownBy(() -> fixture.write(review, nothing)).isInstanceOf(OperationFailure.class);
+        }
     }
 
     @Test

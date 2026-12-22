@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -40,7 +41,8 @@ import java.util.Optional;
 import org.springframework.stereotype.Component;
 
 /**
- * Explains an original address or name of a form whose page was removed from CARLOS and that no installed form takes over.
+ * Explains an original address or name of a form whose page was removed from CARLOS, or whose installed form was removed after
+ * it had saved records, when no installed form takes it over.
  * Links in old notes and lists still lead there, and a bare "not found" reads like a lost record. The old form actions ask
  * here before they answer that; an address or name that never was a form keeps that answer.
  */
@@ -90,14 +92,65 @@ public class RemovedForms {
         return true;
     }
 
+    /**
+     * The same for an original page that CARLOS still has, after an installed form that had taken it over was removed. The
+     * records of the engine stay in its table, so its writer is refused, see {@code OriginalFormTable}. An empty original page
+     * would only let somebody enter answers that cannot be saved.
+     *
+     * @param path path of the original page from the application root
+     * @return false when the original page may go on, and nothing was sent
+     */
+    public boolean explainUninstalled(HttpServletRequest request, HttpServletResponse response, String path) throws ServletException, IOException {
+        String address = SiteForms.withoutExtension(path);
+        Optional<SiteForms.Row> registered = new SiteForms(registry.findAll()).rows().stream()
+                .filter(row -> row.path().equals(address) && belongsToTheEngine(row.table())).findFirst();
+        if (registered.isEmpty()) return false;
+        show(request, response, registered.get().name(), source(registered.get().table(), null));
+        return true;
+    }
+
+    /**
+     * The same for the save of a page that was open before the form was removed. The answers are still in that window.
+     *
+     * @param formClass name of the record class in the request, which is the name of the table without its prefix
+     * @return false when the table does not belong to the engine, and nothing was sent
+     */
+    public boolean explainUnsaved(HttpServletRequest request, HttpServletResponse response, String formClass) throws ServletException, IOException {
+        Optional<SiteForms.Row> registered = new SiteForms(registry.findAll()).ofTable("form" + formClass).filter(row -> belongsToTheEngine(row.table()));
+        if (registered.isEmpty()) return false;
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        audit(request, user, source(registered.get().table(), null));
+        FormExplanation.notSaved(PageTexts.locale(user, request), missing(registered.get().name())).show(request, response);
+        return true;
+    }
+
+    /** Without an answer of the database the caller goes on. The writer asks again, and saves nothing on a guess. */
+    private boolean belongsToTheEngine(String table) {
+        if (table == null) return false;
+        try {
+            return directory.isWrittenByEngine(table);
+        } catch (RuntimeException unavailable) {
+            MiscUtils.getLogger().error("It is not known whether the engine writes a form ({})", LogSafe.exceptionTrace(unavailable));
+            return false;
+        }
+    }
+
+    private void audit(HttpServletRequest request, LoggedInInfo user, String source) {
+        if (user != null) audit.write(user, FormAudit.Event.UNAVAILABLE, null, source, null, patient(request), "removed");
+    }
+
+    private static HandlerProblem missing(String label) {
+        return HandlerProblem.of(HandlerState.MISSING, null, label, "original address");
+    }
+
     private void show(HttpServletRequest request, HttpServletResponse response, String label, String source) throws ServletException, IOException {
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         Locale locale = PageTexts.locale(user, request);
         int patient = patient(request);
-        if (user != null) audit.write(user, FormAudit.Event.UNAVAILABLE, null, source, null, patient, "removed");
-        HandlerProblem problem = HandlerProblem.of(HandlerState.MISSING, null, label, "original address").in(locale, label);
+        audit(request, user, source);
+        HandlerProblem problem = missing(label).in(locale, label);
         FormExplanation.of(FormExplanation.Reason.UNAVAILABLE, locale, label, problem.clinical(), source,
-                patient > 0 && access.chart(user, patient).readable() ? patient : 0).show(request, response);
+                patient > 0 && access.chart(user, patient).readable(Registration.FORM) ? patient : 0).show(request, response);
     }
 
     private static int patient(HttpServletRequest request) {

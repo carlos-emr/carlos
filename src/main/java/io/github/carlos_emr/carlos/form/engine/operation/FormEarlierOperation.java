@@ -26,12 +26,20 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
-import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.form.engine.store.FormBackend.Excerpt;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -43,10 +51,17 @@ import org.springframework.stereotype.Component;
 class FormEarlierOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "form.earlier@1").needs("_form", "r")
             .fixed(ValueType.TEXT, "form").fixed(ValueType.TEXTS, "fields")
-            .option(ValueType.TEXT, "group", "distinctBy").option(ValueType.DECIMAL, "limit")
-            .gives(ValueType.TEXT, "id", "row", "author", "answer.*").gives(ValueType.DATE, "created", "edited").rows();
+            .option(ValueType.TEXT, "group", "distinctBy").option(ValueType.BOOLEAN, "changes").option(ValueType.DECIMAL, "limit")
+            .agreeing(fixed -> {
+                if (Boolean.TRUE.equals(fixed.get("changes")) && (fixed.containsKey("group") || fixed.containsKey("distinctBy"))) {
+                    throw new IllegalArgumentException("changes looks at single answers of every record, not at a group or at distinctBy");
+                }
+            })
+            .gives(ValueType.TEXT, "id", "row", "author", "origin", "answer.*").gives(ValueType.DATE, "created", "edited").rows();
     /** Every record is a query of its own. */
     private static final int MOST_RECORDS = 50;
+    /** For changes, which are read in one query. */
+    private static final int MOST_VERSIONS = 1000;
 
     private final FormHistory history;
     private final FormCatalog catalog;
@@ -66,37 +81,71 @@ class FormEarlierOperation extends ClinicalOperation {
         var fields = input.texts("fields");
         var group = input.text("group");
         var distinctBy = input.text("distinctBy");
-        var entries = before(context, history.records(context.user(), context.demographicNo(), input.text("form")));
+        var all = history.records(context.user(), context.demographicNo(), input.text("form"));
+        int open = context.record() == null ? -1 : all.stream().map(HistoryEntry::ref).toList().indexOf(context.record());
+        if (input.flag("changes", false)) return changes(all.subList(Math.max(open, 0), Math.min(Math.max(open, 0) + MOST_VERSIONS, all.size())), fields, limit);
+        // When a saved record is open, those that were saved before it.
+        var entries = all.subList(open + 1, all.size());
 
         var seen = new HashSet<String>();
         var rows = new ArrayList<Map<String, Object>>();
         int kept = 0;
         for (var entry : entries.subList(0, Math.min(distinctBy == null ? limit : MOST_RECORDS, entries.size()))) {
-            var record = read(entry, fields, group, distinctBy);
+            var plan = plan(entry, fields, group, distinctBy);
+            var record = backend(plan).read(plan, entry.demographicNo(), entry.ref())
+                    .filter(found -> Collections.disjoint(found.unreadable(), fields)).orElseThrow(FormEarlierOperation::unreadable);
             if (distinctBy != null) {
                 var value = record.answers().values().get(distinctBy);
                 if (value == null || !value.isRecorded() || !seen.add(value.text().strip())) continue;
             }
             if (group == null) {
-                rows.add(row(record, null, record.answers().values(), fields));
+                rows.add(row(Excerpt.of(record), null, record.answers().values(), fields));
             } else {
-                record.answers().rows().getOrDefault(group, List.of()).forEach(one -> rows.add(row(record, one.key(), one.values(), fields)));
+                record.answers().rows().getOrDefault(group, List.of()).forEach(one -> rows.add(row(Excerpt.of(record), one.key(), one.values(), fields)));
             }
             if (++kept == limit) break;
         }
         return rows;
     }
 
-    /** When a saved record is open, those that were saved before it. */
-    private static List<HistoryEntry> before(OperationContext context, List<HistoryEntry> entries) {
-        if (context.record() == null) return entries;
-        for (int i = 0; i < entries.size(); i++) {
-            if (entries.get(i).ref().equals(context.record())) return entries.subList(i + 1, entries.size());
+    /**
+     * The newest version, those in which one of the answers differs from the version before, and the first one of each record.
+     * Versions with the same day of creation are one record, because an original form copies that day into every version.
+     */
+    private List<Map<String, Object>> changes(List<HistoryEntry> entries, List<String> fields, int limit) throws OperationFailure {
+        record Kept(String formId, int chart) { }
+        if (entries.stream().anyMatch(entry -> entry.problem() != null)) throw unreadable();
+        var found = new HashMap<RecordRef, Excerpt>();
+        for (var kept : entries.stream().collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.demographicNo()))).values()) {
+            var plan = plan(kept.getFirst(), fields, null, null);
+            found.putAll(backend(plan).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
         }
-        return entries;
+        if (found.size() != entries.size()) throw unreadable();
+
+        var rows = new ArrayList<Map<String, Object>>();
+        for (int i = 0; i < entries.size() && rows.size() < limit; i++) {
+            var version = found.get(entries.get(i).ref());
+            var before = i + 1 == entries.size() ? null : found.get(entries.get(i + 1).ref());
+            boolean isFirst = before == null || entries.get(i).demographicNo() != entries.get(i + 1).demographicNo() || !Objects.equals(day(version.created()), day(before.created()));
+            if (i == 0 || isFirst || !recorded(version, fields).equals(recorded(before, fields))) rows.add(row(version, null, version.answers(), fields));
+        }
+        return rows;
     }
 
-    private StoredRecord read(HistoryEntry entry, List<String> fields, String group, String distinctBy) throws OperationFailure {
+    private static Map<String, String> recorded(Excerpt version, List<String> fields) {
+        var recorded = new HashMap<String, String>();
+        for (var field : fields) {
+            var answer = version.answers().get(field);
+            if (answer != null && answer.isRecorded()) recorded.put(field, answer.text());
+        }
+        return recorded;
+    }
+
+    private static LocalDate day(LocalDateTime time) {
+        return time == null ? null : time.toLocalDate();
+    }
+
+    private FormPlan plan(HistoryEntry entry, List<String> fields, String group, String distinctBy) throws OperationFailure {
         var plan = entry.problem() != null || entry.formId() == null ? null : catalog.active(entry.formId()).orElse(null);
         if (plan == null) throw unreadable();
         for (var field : fields) {
@@ -105,7 +154,7 @@ class FormEarlierOperation extends ClinicalOperation {
                 throw new IllegalStateException("Form " + plan.id() + " has no such question");
             }
         }
-        return backend(plan).read(plan, entry.demographicNo(), entry.ref()).orElseThrow(FormEarlierOperation::unreadable);
+        return plan;
     }
 
     private FormBackend backend(FormPlan plan) throws OperationFailure {
@@ -116,10 +165,9 @@ class FormEarlierOperation extends ClinicalOperation {
         return new OperationFailure("An earlier form of this patient cannot be read.");
     }
 
-    private static Map<String, Object> row(StoredRecord record, String key, Map<String, Answer> answers, List<String> fields) {
-        var row = new Row().text("id", record.ref().source() + "/" + record.ref().id()).text("row", key).text("author", record.author())
-                .put("created", record.created() == null ? null : record.created().toLocalDate())
-                .put("edited", record.edited() == null ? null : record.edited().toLocalDate());
+    private static Map<String, Object> row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields) {
+        var row = new Row().text("id", record.ref().source() + "/" + record.ref().id()).text("row", key).text("author", record.author()).text("origin", record.origin())
+                .put("created", day(record.created())).put("edited", day(record.edited()));
         for (var field : fields) {
             var answer = answers.get(field);
             if (answer != null && answer.isRecorded()) row.text("answer." + field, answer.text());

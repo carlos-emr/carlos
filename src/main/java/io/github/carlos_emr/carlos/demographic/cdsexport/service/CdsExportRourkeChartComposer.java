@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.Column;
 import jakarta.persistence.Transient;
 import java.io.ByteArrayOutputStream;
@@ -52,13 +53,15 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import net.sf.jasperreports.engine.JRException;
 import org.springframework.stereotype.Service;
 
 /**
  * Prints the current revision of a Rourke Baby Record 2017 or 2020 (the latest saved row of the
- * form for the patient) through its pinned report or the form's fixed Jasper pages
+ * form for the patient) through the form engine when an installed package saved it ({@link
+ * CdsExportEngineFormComposer}), otherwise through its pinned report or the form's fixed Jasper pages
  * ({@link Rourke2017PdfReport}, {@link Rourke2020PdfReport}: bundled DejaVu fonts only), beside
  * the revision's data summary. Earlier revisions stay data summaries only.
  *
@@ -84,9 +87,11 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
     static final String MAPPING_MISMATCH = "FORM_MAPPING_MISMATCH";
 
     private final CdsExportPrintedFormReadDao references;
+    private final CdsExportEngineFormComposer engine;
 
-    public CdsExportRourkeChartComposer(CdsExportPrintedFormReadDao references) {
+    public CdsExportRourkeChartComposer(CdsExportPrintedFormReadDao references, CdsExportEngineFormComposer engine) {
         this.references = Objects.requireNonNull(references);
+        this.engine = Objects.requireNonNull(engine);
     }
 
     @Override
@@ -107,6 +112,15 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
     public CdsExportDataSummaryOccurrenceService.Printed print(
             CdsExportDataSummaryPlanner.Group group, CdsExportDataSummaryOccurrenceService.Plan plan)
             throws IOException {
+        return print(group, plan, () -> {
+            throw new SecurityException("CDS_EXPORT_RENDER_AUTHORIZATION_REQUIRED");
+        });
+    }
+
+    @Override
+    public CdsExportDataSummaryOccurrenceService.Printed print(
+            CdsExportDataSummaryPlanner.Group group, CdsExportDataSummaryOccurrenceService.Plan plan, Supplier<LoggedInInfo> reader)
+            throws IOException {
         // A printed chart reads the provider directory live, outside the capture: a chart that
         // prints one is never adopted by a resumed export (CdsExportChartInputs).
         CdsExportChartInputs.uncaptured();
@@ -120,8 +134,12 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                     || !group.id().equals(root.text("ID"))) {
                 throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             }
-            var selected = release(group, revision, NativeFormRegistry::captured);
-            if (selected.isPresent()) {
+            requireRevision(group, revision);
+            boolean installed = engine.saved(revision);
+            var selected = installed ? Optional.<NativeFormRegistry.Definition>empty() : release(group, revision, this::captured);
+            if (installed) {
+                output.writeBytes(engine.print(reader.get(), revision));
+            } else if (selected.isPresent()) {
                 var definition = selected.get();
                 RourkeReport.write(output, definition, properties(group, plan.demographic(), definition.bindings()), PAGES);
             } else if (edition2017) {
@@ -153,9 +171,18 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         NativeFormRegistry.Definition load(String view, Release release) throws IOException;
     }
 
-    /** Resolve only the revision seen by the export reader, without a live chart or deployment lookup for legacy rows. */
-    static Optional<NativeFormRegistry.Definition> release(
-            CdsExportDataSummaryPlanner.Group group, ReportRevision revision, ReportLookup lookup) throws IOException {
+    /** A release that neither the engine nor the earlier forms know is refused by name. Its visit never prints on another edition. */
+    private NativeFormRegistry.Definition captured(String view, Release release) throws IOException {
+        try {
+            return NativeFormRegistry.captured(view, release);
+        } catch (IOException _) {
+            throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(
+                    engine.isRunning() ? CdsExportEngineFormComposer.RELEASE_MISSING : CdsExportEngineFormComposer.ENGINE_NOT_RUNNING);
+        }
+    }
+
+    private static void requireRevision(CdsExportDataSummaryPlanner.Group group, ReportRevision revision)
+            throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         var root = group.rows().getFirst();
         if (revision == null || !revision.table().equals(group.table())
                 || !group.id().equals(Integer.toString(revision.record()))
@@ -163,6 +190,12 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
                 || !Integer.toString(revision.patient()).equals(root.text(DEMOGRAPHIC_COLUMN))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
+    }
+
+    /** Resolve only the revision seen by the export reader, without a live chart or deployment lookup for legacy rows. */
+    static Optional<NativeFormRegistry.Definition> release(
+            CdsExportDataSummaryPlanner.Group group, ReportRevision revision, ReportLookup lookup) throws IOException {
+        requireRevision(group, revision);
         // A null digest from the left join is explicit evidence of an unpinned row.
         // An absent revision above is ambiguous and does not authorize a Jasper fallback.
         if (revision.digest() == null) return Optional.empty();

@@ -59,14 +59,22 @@ class PlacementFiles(Folder):
         self.assertEqual('a', list(legacy_layouts.properties(path))[3], 'the last declaration also decides the order')
 
     def test_every_length_of_a_line_has_its_meaning(self):
-        path = self.file('a.txt', 'name : right, 10, 20, 90, BaseFont.HELVETICA_BOLD, 8\nbox : left, 1, 2, 0, BaseFont.ZAPFDINGBATS, 7, X\n'
+        path = self.file('a.txt', 'name : right, 10, 20, 90, BaseFont.HELVETICA;bold, 8\nbox : left, 1, 2, 0, BaseFont.ZAPFDINGBATS, 7, X\n'
                                   'fit : left, 1, 2, 0, BaseFont.COURIER, 7, _, 50\narea : center, 10, 90, 0, BaseFont.TIMES_ITALIC, 9, _, 110, 130, 10\n')
         _, stamps = legacy_layouts.placement(path, 792)
         self.assertEqual([
             {'key': 'name', 'x': 10, 'y': 20, 'align': 'right', 'rotate': 90, 'font': {'family': 'sans', 'bold': True, 'size': 8}},
             {'key': 'box', 'x': 1, 'y': 2, 'literal': 'X', 'font': {'family': 'symbol', 'size': 7}},
             {'key': 'fit', 'x': 1, 'y': 2, 'right': 50, 'font': {'family': 'mono', 'size': 7}},
-            {'key': 'area', 'x': 10, 'y': 90, 'align': 'center', 'right': 110, 'bottom': 130, 'leading': 10, 'font': {'family': 'serif', 'italic': True, 'size': 9}}], stamps)
+            {'key': 'area', 'x': 10, 'y': 90, 'align': 'center', 'right': 110, 'bottom': 130, 'leading': 10, 'font': {'family': 'mono', 'size': 9}}], stamps)
+
+    def test_a_font_that_the_old_program_did_not_know_is_its_fixed_font(self):
+        names = ('HELVETICA', 'HELVETICA_OBLIQUE', 'HELVETICA_BOLD', 'TIMES_ROMAN', 'TIMES_ROMAN;bold', 'COURIER_BOLD')
+        names = [f'BaseFont.{name}' for name in names] + ['BaseFone.HELVETICA']
+        path = self.file('a.txt', ''.join(f'a{at} : left, 1, 2, 0, {name}, 8\n' for at, name in enumerate(names)))
+        _, stamps = legacy_layouts.placement(path, 792)
+        self.assertEqual([{'family': 'sans', 'size': 8}, {'family': 'sans', 'italic': True, 'size': 8}, {'family': 'mono', 'size': 8}, {'family': 'mono', 'size': 8},
+                          {'family': 'mono', 'bold': True, 'size': 8}, {'family': 'mono', 'size': 8}, {'family': 'mono', 'size': 8}], [stamp['font'] for stamp in stamps])
 
     def test_lines_and_rectangles_are_measured_from_the_bottom(self):
         drawn, _ = legacy_layouts.placement(self.file('a.txt', '__$line1 : 10, 700, 60, 700, 0.5\n__$rectangle1 : 20, 100, 70, 130, 0\n'), 792)
@@ -74,7 +82,7 @@ class PlacementFiles(Folder):
                           {'kind': 'line', 'x': 10, 'y': 92, 'x2': 60, 'y2': 92, 'weight': 0.5}], drawn)
 
     def test_unknown_directives_are_refused(self):
-        for line in ('a : left, 1, 2, 0, BaseFont.HELVETICA, 8, _, 1, 2', 'a : middle, 1, 2, 0, BaseFont.HELVETICA, 8', 'a : left, 1, 2, 0, Wingdings, 8', '__$line : 1, 2, 3'):
+        for line in ('a : left, 1, 2, 0, BaseFont.HELVETICA, 8, _, 1, 2', 'a : middle, 1, 2, 0, BaseFont.HELVETICA, 8', '__$line : 1, 2, 3'):
             with self.subTest(line), self.assertRaises(Unreadable):
                 legacy_layouts.placement(self.file('a.txt', line + '\n'), 792)
 
@@ -216,13 +224,21 @@ class Columns(Folder):
                     {'kind': 'box', 'x': 140, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff', 'when': {'item': 'some'}}])
         self.assertEqual([61, 149], [round(at) for at in paper.column(70, 30, 8)])
 
+    def test_a_cell_holds_the_lines_around_its_middle(self):
+        folder = self.convert('name = left, 60, 30, 0, BaseFont.HELVETICA, 8', rules=[{'match': 'name', 'cell': {'left': 51, 'top': 20, 'right': 89, 'bottom': 38, 'leading': 8, 'align': 'center'}}])
+        self.assertEqual({'x': 70, 'y': 29, 'width': 38, 'height': 18, 'leading': 8, 'wrap': True, 'align': 'center', 'anchor': 'middle'},
+                         {key: value for key, value in folder[0].items() if key not in ('kind', 'value', 'font')})
+
     def width(self, layout, **settings):
+        return [(mark['x'], round(mark['width'])) for mark in self.convert(layout, **settings)]
+
+    def convert(self, layout, **settings):
         ruled(self.root / 'page.png')
         self.file('form.json', Conversions.QUESTIONS)
         self.file('page.txt', layout)
         sheet = {'id': 'one', 'size': [200, 100], 'background': {'asset': 'assets/page.png', 'from': 'page.png'}, 'layout': {'format': 'placement', 'file': 'page.txt', 'height': 100}}
         profile = self.file('profile.json', {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'settings': {'columns': True, 'line': {'within': 5, 'gap': 1}, 'edge': 190}, 'sheets': [sheet], **settings}}})
-        return [(mark['x'], round(mark['width'])) for mark in convert_reports.Conversion(profile).result()['reports']['print']['sheets'][0]['marks']]
+        return convert_reports.Conversion(profile).result()['reports']['print']['sheets'][0]['marks']
 
     def test_a_box_is_as_wide_as_its_column(self):
         self.assertEqual([(52, 37)], self.width('name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n'))

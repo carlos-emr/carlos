@@ -199,8 +199,8 @@ public class FormsManagerImpl implements FormsManager {
         // An attachment is stored as a number alone. It is only unique because one form can be attached, so this list
         // must not grow before attachments also store the source of the number.
         List<HistoryEntry> records = getOnlyPDFReadyForms
-                ? getPDFReadyFormNames().stream().flatMap(name -> formHistory.records(loggedInInfo, demographicId, name).stream())
-                        .filter(this::isAttachable).toList()
+                ? getPDFReadyFormNames().stream().flatMap(name -> formHistory.records(loggedInInfo, demographicId, name).stream()
+                        .filter(record -> isAttachable(record, name))).toList()
                 : formHistory.chart(loggedInInfo, demographicId).records();
         Set<String> forms = new HashSet<>();
         return records.stream().filter(record -> demographicId.equals(record.demographicNo()))
@@ -211,9 +211,13 @@ public class FormsManagerImpl implements FormsManager {
     }
 
     /** A record that cannot be opened stays in the list, so that an earlier attachment fails visibly instead of disappearing. */
-    private boolean isAttachable(HistoryEntry record) {
-        return record.formId() == null || formCatalog.active(record.formId())
-                .filter(plan -> plan.registration().attachableReport() != null).isPresent();
+    private boolean isAttachable(HistoryEntry record, String name) {
+        if (record.formId() == null) return true;
+        // The attachment is printed by this name and its number alone. Unless the name leads to the form, the number of a
+        // record that the form keeps itself would be taken for a row of the original relation.
+        if (record.ref().source().equals(record.formId())
+                && formCatalog.byName(name).filter(plan -> plan.id().equals(record.formId())).isEmpty()) return false;
+        return formCatalog.active(record.formId()).filter(plan -> plan.registration().attachableReport() != null).isPresent();
     }
 
     private List<String> getPDFReadyFormNames() {
@@ -281,6 +285,11 @@ public class FormsManagerImpl implements FormsManager {
         if (installed.isPresent()) {
             return renderInstalledForm(request, loggedInInfo, installed.get(), form == null ? request.getParameter("formId") : form.getFormId(),
                     form == null ? request.getParameter("demographicNo") : form.getDemoNo());
+        }
+        // The number may belong to the storage of a form that is installed but cannot be used now. The original print would
+        // take it for a row of its own table.
+        if (name != null && formCatalog.nameProblem(name).isPresent()) {
+            throw new PDFGenerationException("Error Details: Form [" + name + "] cannot be printed, because its installed form cannot be used at the moment");
         }
 
         FormTransportContainer formTransportContainer = getFormTransportContainer(request, response, form);

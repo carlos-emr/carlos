@@ -15,6 +15,8 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.util.JDBCUtil.XmlImportException;
 import org.springframework.stereotype.Service;
@@ -25,14 +27,45 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(rollbackFor = Exception.class)
 public class FormXmlImportService {
     private final EncounterFormDao forms;
+    private final OriginalFormTable originals;
 
-    public FormXmlImportService(EncounterFormDao forms) {
+    public FormXmlImportService(EncounterFormDao forms, OriginalFormTable originals) {
         this.forms = forms;
+        this.originals = originals;
+    }
+
+    /** The records of a form belong to an installed form, or are closed. A row from outside would be a visit that nobody saved. */
+    public static final class NotImportable extends XmlImportException {
+        private static final long serialVersionUID = 1L;
+        private final String table;
+
+        NotImportable(String table) {
+            super("Records of an installed form cannot be imported from an archive");
+            this.table = table;
+        }
+
+        /** Name of the table, which is the name of the form in the archive. */
+        public String table() {
+            return table;
+        }
+    }
+
+    private void requireImportable(String table) throws NotImportable {
+        try {
+            originals.requireWritable(table);
+        } catch (RehabSubmission.Stale _) {
+            throw new NotImportable(table);
+        }
     }
 
     /** @return generated row ID, or null on an exact duplicate */
     public Long importEntry(InputStream input, String name) throws XmlImportException {
         var request = JDBCUtil.readImportRequest(input, name);
+        requireImportable(request.target().formName());
+        return append(request);
+    }
+
+    private Long append(JDBCUtil.FormImportRequest request) throws XmlImportException {
         if (existing(request)) return null;
         var target = request.target();
         long id = forms.insertImportedRow(target.formName(), target.demographicNo(), target.timeStamp(), request.values());
@@ -77,6 +110,7 @@ public class FormXmlImportService {
      */
     public int importArchive(ZipFile archive) throws IOException, XmlImportException {
         var identities = new HashSet<JDBCUtil.FormImportTarget>();
+        var importable = new HashSet<String>();
         var entries = archive.entries();
         while (entries.hasMoreElements()) {
             var entry = entries.nextElement();
@@ -88,6 +122,7 @@ public class FormXmlImportService {
                 var identity = new JDBCUtil.FormImportTarget(target.formName(),
                         new java.math.BigInteger(target.demographicNo()).toString(), time.format(LEGACY_TIME));
                 if (!identities.add(identity)) throw new XmlImportException("Duplicate form XML identity");
+                if (importable.add(target.formName())) requireImportable(target.formName());
                 existing(request);
             }
         }
@@ -96,7 +131,7 @@ public class FormXmlImportService {
             var entry = entries.nextElement();
             if (entry.isDirectory()) continue;
             try (InputStream input = archive.getInputStream(entry)) {
-                importEntry(input, entry.getName());
+                append(JDBCUtil.readImportRequest(input, entry.getName()));
             }
         }
         return identities.size();

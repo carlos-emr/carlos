@@ -25,7 +25,11 @@
 --
 -- It only reads. It works with the database of the old program, and the new forms are not needed. The tables are in British
 -- Columbia databases only. To run it, with a database account that can only read:
---    mysql --table NAME_OF_THE_DATABASE < edinburgh-scale-zeros.sql
+--    mysql --force --table NAME_OF_THE_DATABASE < edinburgh-scale-zeros.sql
+--
+-- Each of the three lists comes twice, for the edition 2012 and for the edition 2007. A new installation of OSCAR 19 deletes the
+-- table of the edition 2012 while it is empty. Then the program says that the table does not exist, and --force makes it go on
+-- with the other edition.
 --
 -- Each save adds a row, so the versions of one record have the same patient and the same formCreated. Two records of one
 -- patient that were started on the same day count as one.
@@ -59,7 +63,7 @@ SELECT '2012' AS edition, n.demographic_no AS demographic_no, n.formCreated, r.v
   JOIN formBCAR2012 n ON n.ID = r.newest
   JOIN formBCAR2012 z ON z.ID = r.first_zeros
  WHERE n.ar2_EPDS1 = 0 AND n.ar2_EPDS2 = 0 AND n.ar2_EPDS3 = 0 AND n.ar2_EPDS4 = 0 AND n.ar2_EPDS5 = 0 AND n.ar2_EPDS6 = 0 AND n.ar2_EPDS7 = 0 AND n.ar2_EPDS8 = 0 AND n.ar2_EPDS9 = 0 AND n.ar2_EPDS10 = 0
-UNION ALL
+ ORDER BY hint, demographic_no, newest_version;
 SELECT '2007' AS edition, n.demographic_no AS demographic_no, n.formCreated, r.versions, n.ID AS newest_version, n.formEdited AS newest_saved, n.provider_no AS newest_saved_by,
        z.ID AS first_with_ten_0, z.c_lastVisited AS first_saved_on_page, z.formEdited AS first_saved, z.provider_no AS first_saved_by, r.last_without_answers,
        n.ar2_labEdinScore AS typed_score, n.ar2_labEdinDate AS typed_date, n.ar2_labEdinN AS follow_up_no, n.ar2_labEdinY AS follow_up_yes,
@@ -120,7 +124,7 @@ SELECT '2012' AS edition, n.demographic_no AS demographic_no, n.formCreated,
     OR (r.open8 = 1 AND r.top8 = 0 AND n.ar2_EPDS8 = 0)
     OR (r.open9 = 1 AND r.top9 = 0 AND n.ar2_EPDS9 = 0)
     OR (r.open10 = 1 AND r.top10 = 0 AND n.ar2_EPDS10 = 0))
-UNION ALL
+ ORDER BY question_10, demographic_no, newest_version;
 SELECT '2007' AS edition, n.demographic_no AS demographic_no, n.formCreated,
        CASE WHEN (r.open10 = 1 AND r.top10 = 0 AND n.ar2_EPDS10 = 0) AND r.elsewhere10 = r.first10 THEN '1: the program stored the 0'
             WHEN (r.open10 = 1 AND r.top10 = 0 AND n.ar2_EPDS10 = 0) THEN '2: was open, then 0'
@@ -204,7 +208,7 @@ SELECT '2012' AS edition, n.demographic_no AS demographic_no, n.formCreated,
     OR (r.empty10 = 1 AND r.top10 = 0 AND n.ar2_EPDS10 = 0))
    AND (n.ar2_EPDS1 > 0 OR n.ar2_EPDS2 > 0 OR n.ar2_EPDS3 > 0 OR n.ar2_EPDS4 > 0 OR n.ar2_EPDS5 > 0 OR n.ar2_EPDS6 > 0 OR n.ar2_EPDS7 > 0 OR n.ar2_EPDS8 > 0 OR n.ar2_EPDS9 > 0 OR n.ar2_EPDS10 > 0)
    AND r.open1 = 0 AND r.open2 = 0 AND r.open3 = 0 AND r.open4 = 0 AND r.open5 = 0 AND r.open6 = 0 AND r.open7 = 0 AND r.open8 = 0 AND r.open9 = 0 AND r.open10 = 0
-UNION ALL
+ ORDER BY question_10, demographic_no, newest_version;
 SELECT '2007' AS edition, n.demographic_no AS demographic_no, n.formCreated,
        CASE WHEN (r.empty10 = 1 AND r.top10 = 0 AND n.ar2_EPDS10 = 0) AND r.elsewhere10 = r.first10 THEN '1: the program stored the 0'
             WHEN (r.empty10 = 1 AND r.top10 = 0 AND n.ar2_EPDS10 = 0) THEN '2: was open, then 0'

@@ -15,7 +15,7 @@
         "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "record": {"$comment": "always: saved with the first revision even if untouched. page: saved when its page is saved for the first time. offered: shown, and saved only if the clinician changes it.", "enum": ["always", "page", "offered"]},
-          "overflow": {"$comment": "A value longer than its column. refuse: shown in full with a warning, and not saved until it is shortened, so not for a text that the clinician cannot edit.", "enum": ["refuse", "ellipsis", "cut", "blank"]},
+          "overflow": {"$comment": "A value longer than its column. refuse: shown in full with a warning, and not saved until it is shortened, so not for a text that the clinician cannot edit. A health, practitioner, chart or telephone number can only be refuse or blank.", "enum": ["refuse", "ellipsis", "cut", "blank"]},
           "missing": {"$comment": "What to tell the clinician when the chart has no value.", "$ref": "common.schema.json#/$defs/message"}}}
     },
     "live": {

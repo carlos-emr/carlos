@@ -1,10 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans xmlns="http://www.springframework.org/schema/beans"
        xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-       xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
+       xmlns:context="http://www.springframework.org/schema/context"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd
+                           http://www.springframework.org/schema/context https://www.springframework.org/schema/context/spring-context.xsd">
     <import resource="test-context-full.xml"/>
     <!-- The restricted test scan discovers repositories only. WCB must check the real release
          ledger before permitting an uninstalled editor to save a legacy report. -->
+    <!-- What asks whether the forms engine keeps the reports, with its real tables and without an installed package. -->
+    <context:component-scan base-package="io.github.carlos_emr.carlos.form.engine.store"/>
+    <bean id="formCatalog" class="io.github.carlos_emr.carlos.test.mocks.MockBeanFactory">
+        <property name="mockType" value="io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog"/>
+    </bean>
+    <bean class="io.github.carlos_emr.carlos.form.OriginalFormTable" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator" autowire="constructor"/>
     <bean class="io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher" autowire="constructor"/>

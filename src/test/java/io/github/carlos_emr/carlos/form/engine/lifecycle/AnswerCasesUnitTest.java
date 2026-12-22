@@ -53,14 +53,43 @@ class AnswerCasesUnitTest {
         return read("cases");
     }
 
+    /** Which suggestions a save leaves out. */
+    static Stream<Arguments> pages() throws IOException {
+        JsonNode file = file("page-cases.json");
+        return StreamSupport.stream(file.path("cases").spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each, file.path("form")));
+    }
+
     static Stream<Arguments> saves() throws IOException {
         return read("saves");
     }
 
     private static Stream<Arguments> read(String name) throws IOException {
-        try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/answer-cases.json")) {
-            return StreamSupport.stream(AuthoredForm.JSON.readTree(file).path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
+        return StreamSupport.stream(file("answer-cases.json").path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
+    }
+
+    private static JsonNode file(String name) throws IOException {
+        try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/" + name)) {
+            return AuthoredForm.JSON.readTree(file);
         }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("pages")
+    void shouldLeaveOutTheSuggestions_ofPagesThatNobodyHasFilledIn(String name, JsonNode each, JsonNode form) throws FormRefusal {
+        FormPlan plan = site.install(form.toString());
+        var entries = new LinkedHashMap<String, JsonNode>();
+        each.path("edits").forEach(edit -> edit.properties().forEach(entry -> entries.put(entry.getKey(), entry.getValue())));
+        Edit edit = filled(plan, each, entries).page(each.path("open").textValue());
+        if (each.has("newRow")) edit.rows("list", FakeClinic.row("new-1", "entry", each.path("newRow").asText()));
+
+        SaveOutcome saved = site.save(edit);
+
+        assertThat(saved.waiting().keySet()).containsExactlyInAnyOrderElementsOf(texts(each.path("left")));
+        var found = new LinkedHashMap<String, String>();
+        saved.record().answers().values().forEach((item, answer) -> {
+            if (AnswerValues.isRecorded(answer)) found.put(item, answer.text());
+        });
+        assertThat(found).isEqualTo(expected(each));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -80,7 +109,14 @@ class AnswerCasesUnitTest {
         }
         var sent = new LinkedHashMap<String, JsonNode>();
         each.path("sent").properties().forEach(entry -> sent.put(entry.getKey(), entry.getValue()));
-        for (var patch : List.of(sent, entries)) assertThat(recorded(filled(plan, each, patch))).isEqualTo(expected(each));
+        List<String> asks = texts(each.path("asks"));
+        for (var patch : List.of(sent, entries)) {
+            Edit edit = filled(plan, each, patch);
+            if (!asks.isEmpty()) {
+                assertThat(site.refused(edit).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
+            }
+            assertThat(recorded(edit.accept(asks.toArray(String[]::new)))).isEqualTo(expected(each));
+        }
     }
 
     @ParameterizedTest(name = "{0}")
@@ -136,8 +172,13 @@ class AnswerCasesUnitTest {
     private String opened(FormPlan plan, JsonNode each) throws FormRefusal {
         if (!each.has("stored")) return site.open(FORM, "new").token();
         var values = new LinkedHashMap<String, Answer>();
-        each.path("stored").properties().forEach(entry -> values.put(entry.getKey(), Answer.of(entry.getValue().asText())));
+        each.path("stored").properties().forEach(entry -> values.put(entry.getKey(), stored(entry.getValue())));
         return site.open(FORM, Integer.toString(site.existing(plan, values, Map.of()).id())).token();
+    }
+
+    /** A text, or a state with its text as in the page data. */
+    private static Answer stored(JsonNode answer) {
+        return answer.isArray() ? new Answer(Answer.State.valueOf(answer.path(0).asText()), answer.path(1).asText()) : Answer.of(answer.asText());
     }
 
     private Map<String, String> recorded(Edit edit) throws FormRefusal {

@@ -23,7 +23,6 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -36,9 +35,9 @@ import java.util.Set;
  * not calculated from the answers beside them. It holds identifiers only.
  *
  * @param accepted ids of the questions that were confirmed
- * @param outdated results with the state of the operation that was missing
+ * @param outdated results with what was missing behind them
  */
-record Evidence(Set<String> accepted, Map<Place, OperationResult.State> outdated) {
+record Evidence(Set<String> accepted, Map<Place, Missing> outdated) {
     /** Entry of the delivery table that holds it. No effect id contains a colon. */
     static final String EFFECT = "form:confirmed";
     static final Evidence NONE = new Evidence(Set.of(), Map.of());
@@ -63,11 +62,11 @@ record Evidence(Set<String> accepted, Map<Place, OperationResult.State> outdated
 
     static Evidence read(String text) {
         var accepted = new LinkedHashSet<String>();
-        var outdated = new LinkedHashMap<Place, OperationResult.State>();
+        var outdated = new LinkedHashMap<Place, Missing>();
         try {
             for (Map<String, String> row : JSON.readValue(text, new TypeReference<List<Map<String, String>>>() { })) {
                 if (row.containsKey("check")) accepted.add(row.get("check"));
-                if (row.containsKey("outdated")) outdated.put(new Place(row.get("outdated"), row.get("row")), OperationResult.State.valueOf(row.get("state")));
+                if (row.containsKey("outdated")) outdated.put(new Place(row.get("outdated"), row.get("row")), Missing.valueOf(row.get("state")));
             }
         } catch (JsonProcessingException failure) {
             throw new IllegalStateException("The evidence of a save cannot be read: " + failure.getClass().getName());

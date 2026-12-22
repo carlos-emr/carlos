@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import java.util.List;
 import org.springframework.stereotype.Service;
 
 /**
@@ -61,5 +62,23 @@ public class OriginalFormTable {
     private boolean isTakenOver(String table) {
         return records.sources().stream().filter(source -> table.equalsIgnoreCase(source.relations().get("record").table())).map(HistorySource::key)
                 .anyMatch(source -> catalog.reader(source).isPresent() || catalog.sourceProblem(source).isPresent());
+    }
+
+    /**
+     * For the readers that know nothing but the original table. The engine continues the records of a frozen table in its
+     * own tables, so the newest revision of a visit can be there.
+     *
+     * @param table table of the record, in any case
+     * @return false when the engine has a revision of this patient elsewhere, and also when that cannot be found out
+     */
+    public boolean hasEveryRevision(String table, int demographicNo) {
+        List<HistorySource> frozen = records.sources().stream()
+                .filter(source -> source.write() == HistorySource.Write.FROZEN && source.relations().get("record").table().equalsIgnoreCase(table)).toList();
+        if (frozen.isEmpty()) return true;
+        var found = records.chartRecords(frozen, demographicNo);
+        return frozen.stream().allMatch(source -> {
+            var list = found.get(source.key());
+            return list != null && list.failure() == null && list.records().stream().noneMatch(record -> record.ref().id() >= source.firstNewId());
+        });
     }
 }

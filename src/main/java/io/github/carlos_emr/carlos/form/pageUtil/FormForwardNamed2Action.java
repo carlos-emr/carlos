@@ -126,7 +126,10 @@ public class FormForwardNamed2Action extends ActionSupport {
             } catch (SecurityException denied) {
                 throw denied;
             } catch (IOException | RuntimeException failure) {
-                NativeFormController.reject(request, response, failure);
+                if (!(failure instanceof IOException)
+                        || !SpringUtils.getBean(RemovedForms.class).explainUninstalled(request, response, "/form/" + view)) {
+                    NativeFormController.reject(request, response, failure);
+                }
                 return NONE;
             }
             if (nativeView) {

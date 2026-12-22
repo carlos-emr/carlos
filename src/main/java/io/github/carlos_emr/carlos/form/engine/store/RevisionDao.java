@@ -63,8 +63,8 @@ class RevisionDao {
         }
 
         String fingerprint() {
-            return new Fingerprint().add(Integer.toString(id)).add(Integer.toString(instance)).add(Integer.toString(number)).add(source).add(Integer.toString(record)).add(provider)
-                    .add(created).add(recorded).add(submission).add(Boolean.toString(complete)).add(language).add(manifest).add(snapshot).hex();
+            return Fingerprint.of(Arrays.asList(Integer.toString(id), Integer.toString(instance), Integer.toString(number), source, Integer.toString(record), provider,
+                    created, recorded, submission, Boolean.toString(complete), language, manifest, snapshot));
         }
     }
 

@@ -763,6 +763,14 @@
             oscarLog("replaceWCB out == " + ur);
         }
 
+        // A report that was saved in its own window. This one can show another patient by now, or a bill without a list of reports.
+        window.addEventListener('carlos:form-saved', event => {
+            const {form, record, demographicNo} = event.detail ?? {};
+            if (form === 'bc-wcb' && /^[1-9]\d*$/.test(record)
+                && String(demographicNo) === "<carlos:encode value='<%= bean.getPatientNo() %>' context="javaScript"/>"
+                && document.getElementById('wcbForms').childElementCount) replaceWCB(record);
+        });
+
         function gotoPrivate() {
 
             if (document.BillingCreateBillingForm.xml_billtype.value === "Pri") {

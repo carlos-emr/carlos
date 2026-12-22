@@ -26,15 +26,19 @@ import java.util.List;
 public interface FormHistory {
     /**
      * Forms that can be started and saved records, newest edit first. The first record of a form with a chart number is its
-     * {@link HistoryEntry#latest latest} one, also when a clock was wrong.
+     * {@link HistoryEntry#latest latest} one, also when a clock was wrong. Each form has a right that opens it. What the
+     * user has no right for is in none of the three lists.
      *
-     * @throws SecurityException when the user may not see forms of this patient
+     * @throws SecurityException when the user may not see any form of this patient
      */
     ChartForms chart(LoggedInInfo user, int demographicNo);
 
     /**
      * Records and problems of one form, by form id, source key or registered name. Records that the chart does not list
-     * (direct and suppressed sources) are included. Nothing is offered.
+     * (direct and suppressed sources) are included. Nothing is offered. For a source these are its own records and those
+     * that the form which opens it keeps itself: a number belongs to the source of its {@link HistoryEntry#ref reference}.
+     *
+     * @throws SecurityException when the user has the right of none of the forms behind this name
      */
     ChartForms form(LoggedInInfo user, int demographicNo, String formOrSource);
 

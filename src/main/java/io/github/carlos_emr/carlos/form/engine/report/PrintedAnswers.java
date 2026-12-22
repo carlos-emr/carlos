@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 /**
  * Proof that a report is complete. An answer counts as printed only when this very answer reached the paper as itself and
@@ -48,8 +49,23 @@ final class PrintedAnswers {
     /** Sign where a mark sheet has no room for a remark. The words stand on the last page. */
     static final String REMARK = "\u2020";
 
-    /** An occurrence of a repeating group, or null for the single answers of the record. */
-    record Row(String group, String key, int number) { }
+    /**
+     * An occurrence of a repeating group, or null for the single answers of the record.
+     *
+     * @param outer the row that this one stands in, null when there is none
+     */
+    record Row(String group, String key, int number, Row outer) {
+        Row inside(Row around) {
+            return new Row(group, key, number, around);
+        }
+
+        /** The occurrence of a group that a place inside {@code row} belongs to, null when it belongs to none. */
+        static Row of(String group, Row row) {
+            Row own = row;
+            while (own != null && !own.group.equals(group)) own = own.outer;
+            return own;
+        }
+    }
 
     /** One stored answer. */
     record Place(Question question, Row row, Answer answer) { }
@@ -84,7 +100,7 @@ final class PrintedAnswers {
 
     List<Row> rows(String group) {
         var rows = new ArrayList<Row>();
-        for (Answers.Row row : answers.rows().getOrDefault(group, List.of())) rows.add(new Row(group, row.key(), rows.size() + 1));
+        for (Answers.Row row : answers.rows().getOrDefault(group, List.of())) rows.add(new Row(group, row.key(), rows.size() + 1, null));
         return rows;
     }
 
@@ -104,11 +120,19 @@ final class PrintedAnswers {
     List<Place> places(Question question, Row row) {
         if (question.group() == null) {
             Answer answer = answers.values().get(question.linkId());
-            return answer == null ? List.of() : List.of(new Place(question, null, answer));
+            return answer == null ? List.of() : List.of(new Place(question, null, visible(answer)));
         }
-        return rows(question.group()).stream().filter(own -> row == null || !own.group().equals(row.group()) || own.key().equals(row.key()))
-                .map(own -> new Place(question, own, answers.rows().get(own.group()).get(own.number() - 1).values().get(question.linkId())))
-                .filter(place -> place.answer() != null).toList();
+        Row wanted = Row.of(question.group(), row);
+        return rows(question.group()).stream().filter(own -> wanted == null || own.key().equals(wanted.key()))
+                .filter(own -> answers.rows().get(own.group()).get(own.number() - 1).values().get(question.linkId()) != null)
+                .map(own -> new Place(question, own, visible(answers.rows().get(own.group()).get(own.number() - 1).values().get(question.linkId())))).toList();
+    }
+
+    /** A text of white space only is no answer on paper. The stored text stays as it is; history and export show it. */
+    private static Answer visible(Answer answer) {
+        if (!answer.isRecorded()) return answer;
+        String text = ReportValues.trimmed(answer.text());
+        return text.isEmpty() ? Answer.BLANK : text.equals(answer.text()) ? answer : new Answer(answer.state(), text);
     }
 
     /** Answers that a mark is about: those that it names and those that its expression reads. Only for headings and messages. */
@@ -155,10 +179,18 @@ final class PrintedAnswers {
         return open;
     }
 
+    /** A remark can be about one row, or about the question in every row. */
     private Stream<Cell> cells(Question question, Row row) {
-        if (question.group() == null) return Stream.of(new Cell(question.linkId(), null));
-        return row != null && row.group().equals(question.group()) ? Stream.of(new Cell(question.linkId(), row.key()))
-                : rows(question.group()).stream().map(own -> new Cell(question.linkId(), own.key()));
+        var whole = Stream.of(new Cell(question.linkId(), null));
+        if (question.group() == null) return whole;
+        Row wanted = Row.of(question.group(), row);
+        return Stream.concat(whole, wanted != null ? Stream.of(new Cell(question.linkId(), wanted.key()))
+                : rows(question.group()).stream().map(own -> new Cell(question.linkId(), own.key())));
+    }
+
+    /** Questions of a group with a remark that is not about one row, such as those that this site has no place for. An empty list does not mean "none" then. */
+    List<Question> remarked(String group) {
+        return remarks.isEmpty() ? List.of() : plan.questions().values().stream().filter(question -> group.equals(question.group()) && remarks.containsKey(new Cell(question.linkId(), null))).toList();
     }
 
     void add(Place place) {
@@ -184,10 +216,16 @@ final class PrintedAnswers {
 
     /** A tick was drawn. It proves an answer only when nothing else could have caused it. */
     void tick(JsonNode condition, Expression compiled, Row row) {
-        if (reads(compiled).size() != 1) return;
+        if (reads(compiled).size() != 1 && !isForAll(condition)) return;
         for (String linkId : RepeatedAnswers.ofCondition(condition)) {
             places(plan.questions().get(linkId), row).stream().filter(place -> place.answer().state() == Answer.State.VALUE).forEach(this::add);
         }
+    }
+
+    /** One tick for several plain answers stands for each of them. Anything beside them, such as a code, would have to be read from the tick. */
+    private static boolean isForAll(JsonNode condition) {
+        JsonNode parts = condition.path("and");
+        return !parts.isEmpty() && StreamSupport.stream(parts.spliterator(), false).allMatch(part -> part.size() == 1 && part.path("item").isTextual());
     }
 
     /** Recorded answers that no page shows. An empty check box is the printed form of an unticked one, and a hidden question can declare what stands for "nothing". */

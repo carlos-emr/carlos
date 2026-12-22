@@ -26,10 +26,13 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.apache.commons.text.WordUtils;
 
 /** One result row. A missing or blank value gets no entry, so it can never be taken for an answer. */
 final class Row {
+    private static final Pattern BREAK = Pattern.compile("\\R");
     private final Map<String, Object> values = new LinkedHashMap<>();
 
     Row put(String name, Object value) {
@@ -62,7 +65,7 @@ final class Row {
 
     /** Text without line breaks, or null. {@code capitals} writes every word with a capital letter, as the consultation letter imports it. */
     static String oneLine(String text, boolean capitals) {
-        var line = blankToNull(text == null ? null : text.replaceAll("\\s*\\R\\s*", " "));
+        var line = text == null ? null : blankToNull(BREAK.splitAsStream(text).map(String::strip).filter(part -> !part.isEmpty()).collect(Collectors.joining(" ")));
         return line == null || !capitals ? line : WordUtils.capitalizeFully(line);
     }
 

@@ -109,9 +109,9 @@
     </script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js?v=3" integrity="sha384-WT76bzglYGNTrCgJGpQTjoRMw2hUInGY5JQX3RI67YC/uDyCzlqUWBZGqtxUk+XL"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-saved-revision.js?v=1" integrity="sha384-QNOMHT3S6zouilpE7XmViJFfyMin2KvDaSeDFGxGy7bq4Eiwz2uZeS6E3tE+XJsm"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=5" integrity="sha384-u6181s9cq6K41iZuhVsD61L3Bf3AW+Q3Yk2kt+X0PGMpo0Liv2xbXLl8Nx1uJacH"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=6" integrity="sha384-OiPt3/0PjWKXApMZciAh1cpNJhpuyxDHoxNjvcYknO9TcABN3QFYbihMLOMPqT9O"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
     <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="true"/>
     <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>

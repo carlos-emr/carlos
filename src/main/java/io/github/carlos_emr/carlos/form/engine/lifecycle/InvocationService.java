@@ -37,10 +37,13 @@ import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore.Delivery;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,18 +58,26 @@ public class InvocationService {
     private final FormLedger ledger;
     private final DeliveryStore deliveries;
     private final MessageComposer messages;
+    private final Clock clock;
 
+    @Autowired
     public InvocationService(RecordLoader records, OperationRunner operations, FormLedger ledger, DeliveryStore deliveries, MessageComposer messages) {
+        this(records, operations, ledger, deliveries, messages, Clock.systemDefaultZone());
+    }
+
+    InvocationService(RecordLoader records, OperationRunner operations, FormLedger ledger, DeliveryStore deliveries, MessageComposer messages, Clock clock) {
         this.records = records;
         this.operations = operations;
         this.ledger = ledger;
         this.deliveries = deliveries;
         this.messages = messages;
+        this.clock = clock;
     }
 
-    Behaviour.OperationUse find(Opening opening, String name) throws FormRefusal {
+    /** @param arguments values of the page. The package names the inputs that they can be for, and decides all others itself */
+    Behaviour.OperationUse find(Opening opening, String name, Map<String, Object> arguments) throws FormRefusal {
         Behaviour.OperationUse use = name == null ? null : opening.plan().behaviour().operations().get(name);
-        if (use == null) throw refusal(opening, Code.INVALID, "refusal.invalid");
+        if (use == null || !use.arguments().containsAll(arguments.keySet())) throw refusal(opening, Code.INVALID, "refusal.invalid");
         return use;
     }
 
@@ -79,11 +90,12 @@ public class InvocationService {
     }
 
     OperationRunner.Answered read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
-        records.requireAccess(user, opening.demographicNo(), "r");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         records.requireUsable(opening.plan(), user, opening.language());
+        LocalDate today = opening.today(clock);
         try {
-            return operations.read(use, context(opening), arguments, opening.call(user, null, null));
+            return operations.read(use, context(opening, today), arguments, opening.call(user, null, null, today));
         } catch (IllegalArgumentException _) {
             throw refusal(opening, Code.INVALID, "refusal.invalid");
         }
@@ -100,7 +112,7 @@ public class InvocationService {
         Opening opening = editor.opening();
         String command = CommandDigest.of(opening, use.name(), arguments);
         ledger.lockPatient(opening.demographicNo());
-        records.requireAccess(user, opening.demographicNo(), "w");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
         if (!records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         if (opening.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
         List<Delivery> known = deliveries.find(receipt);
@@ -110,34 +122,47 @@ public class InvocationService {
         if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
         records.requireUsable(opening.plan(), user, opening.language());
 
-        FormContext context = context(opening);
+        LocalDate today = opening.today(clock);
+        FormContext context = context(opening, today);
         OperationResult result;
         try {
-            result = operations.write(use.operation(), use.input(), context, context, arguments, opening.call(user, null, receipt.toString()));
+            result = operations.write(use.operation(), use.input(), context, context, arguments, opening.call(user, null, receipt.toString(), today));
         } catch (IllegalArgumentException _) {
             throw refusal(opening, Code.INVALID, "refusal.invalid");
         }
         RecordRef record = opening.record() == null ? null : opening.record().ref();
-        deliveries.write(new Delivery(receipt, use.name(), use.operation(), opening.demographicNo(), editor.securityNo(), editor.providerNo(), record,
-                DeliveryStore.State.ACKNOWLEDGED, command, null, text(result.rows())));
+        var done = new Delivery(receipt, use.name(), use.operation(), opening.demographicNo(), editor.securityNo(), editor.providerNo(), record,
+                DeliveryStore.State.ACKNOWLEDGED, command, null, text(result.rows()));
+        deliveries.write(done);
+        if (result.message() != null) deliveries.write(Remarks.entry(done, List.of(result.message())));
         written.set(true);
         return result;
+    }
+
+    /** Whether this account has already done something under this receipt. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean isKnown(LoggedInInfo user, String receipt) {
+        UUID id = SaveService.receipt(receipt);
+        int account = Editors.account(user);
+        return id != null && deliveries.find(id).stream().anyMatch(done -> done.securityNo() == account && done.providerNo().equals(user.getLoggedInProviderNo()));
     }
 
     private OperationResult replay(Editor editor, Behaviour.OperationUse use, String command, List<Delivery> known) throws FormRefusal {
         Opening opening = editor.opening();
         for (Delivery first : known) {
             if (first.securityNo() != editor.securityNo() || !first.providerNo().equals(editor.providerNo()) || first.demographicNo() != opening.demographicNo()) {
-                throw new SecurityException("missing required sec object (_form)");
+                throw new SecurityException("missing required sec object (" + opening.plan().right() + ")");
             }
-            if (first.effect().equals(use.name()) && command.equals(first.command())) return OperationResult.ok(rows(first.result()));
+            if (first.effect().equals(use.name()) && command.equals(first.command())) {
+                return new OperationResult(OperationResult.State.OK, rows(first.result()), Remarks.of(known).stream().findFirst().orElse(null));
+            }
         }
         throw refusal(opening, Code.CONFLICT, "refusal.conflict");
     }
 
     /** The package binds inputs to answers, and those that the browser sends with a command replace them. */
-    private static FormContext context(Opening opening) {
-        return new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+    private static FormContext context(Opening opening, LocalDate today) {
+        return new FormContext(opening.known(opening.page(), new WorkLimit()).on(today), new AnswerState(opening.shown()));
     }
 
     static String text(List<Map<String, Object>> rows) {
@@ -149,7 +174,7 @@ public class InvocationService {
         }
     }
 
-    private static List<Map<String, Object>> rows(String text) {
+    static List<Map<String, Object>> rows(String text) {
         if (text == null) return List.of();
         try {
             return JSON.readValue(text, new TypeReference<>() { });

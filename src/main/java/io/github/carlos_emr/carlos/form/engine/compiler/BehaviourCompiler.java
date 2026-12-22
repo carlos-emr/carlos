@@ -73,6 +73,8 @@ final class BehaviourCompiler {
     private final OperationCatalogue catalogue;
     /** What each calculated answer and derived value reads, in the order in which the browser lists them too. */
     private final Map<String, Set<String>> inputs = new LinkedHashMap<>();
+    /** Questions that are only calculated when a command asks for it. */
+    private final Set<String> byCommand = new HashSet<>();
 
     BehaviourCompiler(Checker check, Cursor behaviour, OperationCatalogue catalogue) {
         this.check = check;
@@ -117,13 +119,13 @@ final class BehaviourCompiler {
         var copies = copies(calculations);
         var order = EvaluationOrder.of(inputs);
         for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
-        return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
+        return new Behaviour(prefill(derived), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
                 operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
     }
 
     // ---- values from the chart
 
-    private List<Prefill> prefill() throws SpecException {
+    private List<Prefill> prefill(Map<String, Expression> derived) throws SpecException {
         var result = new ArrayList<Prefill>();
         for (var entry : behaviour.at("prefill").entries()) {
             var question = single(entry.at("item"));
@@ -134,7 +136,18 @@ final class BehaviourCompiler {
                 // The clinician could neither save the form nor shorten the text, so a long name in the chart would block the form for that patient.
                 throw entry.error(Code.COVERAGE, "needs \"overflow\" with \"cut\", \"ellipsis\" or \"blank\", because nobody can shorten the text of \"" + question.linkId() + '"');
             }
-            result.add(new Prefill(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
+            if ("page".equals(entry.text("record", "always"))) {
+                for (var reader : inputs.keySet()) {
+                    if (scope.names().questions().containsKey(reader) && scope.names().questions().get(reader).group() != null) {
+                        requireUnread(entry.at("item"), question, reader, "is not made again in the rows of a saved record");
+                    }
+                }
+            }
+            var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
+            if (Set.of("cut", "ellipsis").contains(entry.text("overflow", "refuse")) && Behaviour.readsNumber(value, derived)) {
+                throw overflow.error(Code.COVERAGE, "must be \"blank\" or \"refuse\" here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
+            }
+            result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
         }
@@ -158,6 +171,10 @@ final class BehaviourCompiler {
             var question = single(entry.at("item"));
             var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
             if (result.put(question.linkId(), value) != null) throw entry.at("item").error(Code.REFERENCE, "is listed twice");
+            // A command calculates with what the page shows, when the clinician asks for it.
+            for (var reader : inputs.keySet()) {
+                if (!byCommand.contains(reader)) requireUnread(entry.at("item"), question, reader, "is not made again when the chart value replaces this answer");
+            }
         }
         return Collections.unmodifiableMap(result);
     }
@@ -211,6 +228,7 @@ final class BehaviourCompiler {
             var value = check.answer(entry.at("value"), check.place(List.of(question.linkId())), question);
             var calculation = new Calculation(question.linkId(), value, !"command".equals(entry.text("mode", "automatic")), isLocked(entry), entry.text("missing", "clear"));
             if (result.put(question.linkId(), calculation) != null) throw entry.at("item").error(Code.REFERENCE, "\"" + question.linkId() + "\" is calculated twice");
+            if (!calculation.automatic()) byCommand.add(question.linkId());
             reads(question.linkId(), value);
         }
         return Collections.unmodifiableMap(result);
@@ -329,6 +347,7 @@ final class BehaviourCompiler {
             if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
             var input = check.inputs(entry.at("input"), operation.input(), scope);
             if (onOpen) Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.put(entry.key(), new OperationUse(entry.key(), operation.id(), Collections.unmodifiableMap(input), onOpen,
                     check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope), arguments(entry)));
         }
@@ -384,6 +403,7 @@ final class BehaviourCompiler {
             var place = check.place(edited);
             var input = check.inputs(entry.at("input"), operation.input(), place);
             Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
                     Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned)));
         }
@@ -406,13 +426,18 @@ final class BehaviourCompiler {
             if (question.isEditable()) throw value.error(Code.REFERENCE, "can be entered by the clinician, so a write must not replace it");
             if (!assigned.add(value.key())) throw value.error(Code.REFERENCE, "is assigned by another effect already");
             for (var reader : inputs.keySet()) {
-                if (!reader.startsWith(DERIVED) && !reader.equals(value.key()) && isReadBy(value.key(), reader, new HashSet<>())) {
-                    throw value.error(Code.REFERENCE, "is read by the calculation or copy of \"" + reader + "\", which has run before this write");
-                }
+                requireUnread(value, question, reader, "has run before this write");
             }
             result.put(value.key(), check.answer(value, gives, question));
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    /** @param result calculated or copied question, or a derived value. The calculation of the question itself is no reader of it */
+    private void requireUnread(Cursor at, Question question, String result, String why) throws SpecException {
+        if (!result.startsWith(DERIVED) && !result.equals(question.linkId()) && isReadBy(question.linkId(), result, new HashSet<>())) {
+            throw at.error(Code.REFERENCE, "is read by the calculation or copy of \"" + result + "\", which " + why);
+        }
     }
 
     /** Also through derived values and other calculations. */

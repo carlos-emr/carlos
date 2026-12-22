@@ -95,9 +95,14 @@ class MedicationReader {
                     .text("dose", Objects.requireNonNullElse(drug.getCdsDoseText(), amount)).text("schedule", schedule(drug, amount))
                     .text("frequency", drug.getFreqCode()).text("route", drug.getRoute())
                     .put("startDate", start.day()).text("startText", start.text()).date("endDate", drug.getEndDate())
-                    .put("longTerm", drug.isLongTerm()).put("prn", drug.isPrn()).put("inEffect", drug.isCurrent())
+                    .put("longTerm", drug.getLongTerm()).put("prn", drug.isPrn()).put("inEffect", inEffect(drug))
                     .text("atc", drug.getAtc()).text("provider", drug.getProviderNo());
         }).toList();
+    }
+
+    /** Null when an imported medication says that nobody knows it. A stopped one counts as stopped, whatever reason was stored. */
+    static Boolean inEffect(Drug drug) {
+        return drug.isArchived() ? Boolean.FALSE : "UNKNOWN".equals(drug.getCdsCurrentness()) ? null : Boolean.valueOf(drug.isCurrent());
     }
 
     private static String name(Drug drug) {

@@ -16,21 +16,23 @@ for it. It is about finding the records. It is not a clinical guideline.
 * The next save can come from any page of the form. On pages 1 and 3 the scale is not shown, so nobody can notice it there.
 * The number of drinks in the TWEAK becomes 0 in the same way.
 
-In the record, a 0 that the program stored looks the same as a 0 that the patient gave.
+In the record, a 0 that the program stored looks the same as a 0 that the patient gave. Each save keeps the version before,
+and that version still shows the question open. In CARLOS we opened both versions from the list of saved versions: the older
+one had no answer at question 10, the newer one said “Never”.
 
-| Program | One open question, question 10, page 2 saved twice | Nobody touched the scale, page 2 saved twice | Nobody touched the scale, page 1 or 3 saved twice |
+| Program | Question 10 left open, page 2 saved twice | Question 10 left open on page 2, then page 1 or 3 saved | Nobody touched the scale, page 1, 2 or 3 saved twice |
 | --- | --- | --- | --- |
-| OSCAR 19 (Stable 2026 build 5040) | Run in both editions: it became 0, “Never” | Run in both editions: ten times 0 | Run in both editions: ten times 0 |
-| CARLOS, original forms | Not run yet | Run in both editions: ten times 0 | Not run yet |
+| OSCAR 19 (Stable 2026 build 5040) | Run in both editions: it became 0, “Never” | Not run, the same code | Run in both editions: ten times 0 |
+| CARLOS, original forms | Run in both editions: it became 0, “Never” | Run in both editions: it became 0, “Never” | Run in both editions: ten times 0 |
 | OSCAR Pro | Read only, the same code | Read only, the same code | Read only, the same code |
 
-The runs were made with a made-up patient. The database was not set to strict checking. One open question with the next save on
-page 1 or 3 was not run. By the code it is the same.
+The runs were made with a made-up patient. The database was not set to strict checking.
 
 ## How to find the records
 
 Ask the person who looks after your server to run [edinburgh-scale-zeros.sql](edinburgh-scale-zeros.sql). It only reads. How
-to run it stands at its head. **The result lists patients: handle it like a chart.** It has three lists:
+to run it stands at its head. **The result lists patients: handle it like a chart.** It has three lists, each for the edition
+2012 and then for 2007:
 
 1. **All ten answers are 0.** Hint A: the program stored them, and nothing else speaks for a scale that was done. Hint B: the
    ten 0 came after a version without answers. Hint C: there is a sign that somebody did the scale. Hint D: somebody chose
@@ -55,5 +57,5 @@ likely that nobody asked.
 As long as you use the old forms, an open question cannot stay open. If a scale was not done or not finished, write that into
 the notes of the record.
 
-In the new forms, an open question will stay open, and an old 0 that the program may have stored will get a mark beside the
-question. This is decided, but not built yet (COR-134).
+In the new forms, an open question stays open. An old 0 that the program may have stored will get a mark beside the question.
+The mark is decided, but not built yet (COR-134).
