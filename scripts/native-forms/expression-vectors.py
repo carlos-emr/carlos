@@ -121,7 +121,7 @@ def entered(answers):
 # ---- operator vectors: expression, expected value
 
 TYPES = {
-    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date", "v": "date", "w": "date"},
+    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "h": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date", "v": "date", "w": "date"},
     "fact": {"patient.birthDate": "date", "patient.names": "text[]"},
     "derived": {"score": "decimal"},
     "parameter": {"mode": "text"},
@@ -134,10 +134,10 @@ TYPES = {
 CONTEXT = {
     "zone": ZONE,
     "locale": "en",
-    "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": ""},
+    "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": "", "h": "\t\t\r\n \t"},
     # The text of the same answers. That of "e" is no date, so the answer itself is missing.
-    "written": {"n": "7.50", "s": "Abc", "t": "", "e": "2020-00-15", "v": "0000-00-00", "w": "0000-00-00 00:00:00.0"},
-    "stored": {"n": "7", "s": ""},
+    "written": {"n": "7.50", "s": "Abc", "t": "", "h": "\t\t\r\n \t", "e": "2020-00-15", "v": "0000-00-00", "w": "0000-00-00 00:00:00.0"},
+    "stored": {"n": "7", "s": "", "h": "  "},
     "fact": {"patient.birthDate": "1980-02-29", "patient.names": ["Ann", "", "Bo"]},
     "derived": {"score": "12"},
     "parameter": {"mode": "review"},
@@ -188,6 +188,12 @@ VECTORS = [
     (op.anyAnswered(items(["m", "n"])), "true"), (op.anyAnswered(item("m"), item("t")), "false"),
     (op.anyAnswered(item("c")), "true"), (op.allAnswered(items(["m", "n"])), "false"),
     (op.allAnswered(item("n"), item("s"), item("d")), "true"),
+    # An empty text box of the original pages: the indentation of its source, stored. It stays a text, but is no answer.
+    (op.answered(item("h")), "false"), (op.missing(item("h")), "true"), (op.anyAnswered(item("h"), item("m")), "false"),
+    (op.anyAnswered(item("h"), item("s")), "true"), (op.allAnswered(item("s"), item("h")), "false"), (op.count(item("h"), item("s")), "1"),
+    (op.answered({"written": "h"}), "false"), (op.answered({"stored": "h"}), "false"), (op.answered("\u00a0"), "false"), (op.answered(" x\n"), "true"),
+    (op.answered(""), "false"), (op.anyAnswered({"column": "place"}), "true"),
+    (item("h"), "\t\t\r\n \t"), (op.length(item("h")), "6"), (op.first(item("h"), "x"), "\t\t\r\n \t"), (op.trim(item("h")), MISSING), (op.eq(item("h"), item("h")), "true"),
     # comparison
     (op.eq(item("n"), 7.5), "true"), (op.eq(item("n"), 7), "false"), (op.eq(item("m"), 7), "false"), (op.ne(item("m"), 7), "false"),
     (op.ne(item("n"), 7), "true"), (op.eq("a", "A"), "false"), (op.eq(item("d"), day("2026-01-31")), "true"),

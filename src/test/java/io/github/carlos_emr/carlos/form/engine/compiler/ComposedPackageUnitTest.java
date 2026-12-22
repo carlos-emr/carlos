@@ -163,6 +163,18 @@ class ComposedPackageUnitTest {
                 .isEqualTo("SCHEMA assets/questionnaire-earlier.json#/url: must be \"https://carlos-emr.github.io/native-forms/Questionnaire/visit-check-earlier\"");
     }
 
+    /** A part of such a number is the number of somebody else, so a box that is too short stays empty. */
+    @Test
+    @DisplayName("should never shorten a number of a person, also when a derived value stands between")
+    void shouldLeaveNumberOut_whenItDoesNotFit() throws SpecException {
+        var content = SamplePackage.of("visit-check").set("behaviour", "/derived/card", "{'value': {'if': [{'answered': {'fact': 'patient.hin'}}, {'fact': 'patient.hin'}, {'fact': 'patient.chartNo'}]}}")
+                .set("behaviour", "/prefill/0", "{'item': 'patientName', 'value': {'derived': 'card'}, 'overflow': 'blank'}");
+        assertThat(compile(content).behaviour().prefill().getFirst().overflow()).isEqualTo("blank");
+        for (String part : List.of("cut", "ellipsis")) {
+            assertThat(refusal(content.set("behaviour", "/prefill/0/overflow", "'" + part + "'"))).startsWith("COVERAGE assets/behaviour.json#/prefill/0/overflow: must be \"blank\"");
+        }
+    }
+
     /** The store compares this length with the column of the site when the package is installed, not when a patient with a long name comes. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
