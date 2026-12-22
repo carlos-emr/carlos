@@ -94,49 +94,22 @@ function originalNames({fields}) {
 
 /** Shows a form of the engine with the names and answer kinds of the original page, so that one plan of inputs serves both. */
 class NativeView extends View {
-    constructor(program, page, workflow, patient) { super(program, page, workflow, patient); this.names = program.names(workflow); }
-
-    rename(key) { const [, item, number = ''] = /^(.*?)(#\d+)?$/.exec(key); return (this.names[item] || item) + number; }
-
-    /** The controls as the original would have them, and the engine's own beside them. The page data say how a date is written. */
+    /** The page data say how a date is written. */
     async controls() {
         await this.agent('setOnePage', Boolean(this.opened && this.opened.page));
-        const orders = await this.page.evaluate(() => {
+        this.orders = await this.page.evaluate(() => {
             const {questions, layout: {controls = {}}} = JSON.parse(document.getElementById('native-form-data').textContent);
             return Object.fromEntries(Object.entries(questions).filter(([id, q]) => q.type === 'date' || controls[id]?.date).map(([id]) => [id, controls[id]?.date?.order || 'year-first']));
         });
-        this.own = new Map();
-        return this.dated((await this.agent('controls')).map(control => {
-            const key = this.rename(control.key), name = this.rename(control.name), {options, ...rest} = control;
-            this.own.set(key, control);
-            if (isYesNo(control)) return {...rest, key, name, type: 'checkbox', value: 'true'};
-            return {...control, key, name, ...control.name in orders && {dateFormat: DATE_FORMATS[orders[control.name]]}};
-        }));
+        return super.controls();
     }
-    async look(measured) {
-        const look = await super.look(measured), named = list => list.map(entry => ({...entry, name: this.rename(entry.name)}));
-        return {...look, questions: [...new Set(look.questions.map(name => this.rename(name)))], ...measured && {controls: named(look.controls)}};
+    asOriginal(control) {
+        const {options, ...rest} = control, order = this.orders[this.own.get(control.key).name];
+        if (isYesNo(control)) return {...rest, type: 'checkbox', value: 'true'};
+        return {...control, ...order && {dateFormat: DATE_FORMATS[order]}};
     }
-    async state() {
-        if (!this.own) await this.controls();
-        const state = await super.state();
-        return Object.fromEntries([...this.own].filter(([, c]) => c.key in state).map(([key, c]) => [key, isYesNo(c) ? state[c.key] === 'true' : state[c.key]]));
-    }
-    async type(key, text) {
-        if (!this.own) await this.controls();
-        return super.type(this.own.get(key)?.key || key, text);
-    }
-    async fill(values) {
-        if (!this.own) await this.controls();
-        const wanted = {}, back = {};
-        for (const [key, value] of Object.entries(values)) {
-            const control = this.own.get(key);
-            if (!control) continue;
-            back[control.key] = key;
-            wanted[control.key] = isYesNo(control) ? value ? 'true' : null : value;
-        }
-        return Object.fromEntries(Object.entries(await super.fill(wanted)).map(([key, reason]) => [back[key], reason]));
-    }
+    shownAs(control, value) { return isYesNo(control) ? value === 'true' : value; }
+    enteredAs(control, value) { return isYesNo(control) ? value ? 'true' : null : value; }
 }
 
 /**
@@ -153,7 +126,10 @@ class NativeEngine extends StockCarlos {
         return entry ? path.join(root, entry.path) : null;
     }
     absent(workflow) { return super.absent(workflow) || (this.installed(workflow) ? null : `the installed generation has no active package ${workflow.package}`); }
-    names(workflow) { return originalNames(JSON.parse(fs.readFileSync(path.join(this.installed(workflow), 'assets/storage.json'), 'utf8'))); }
+    names(workflow) {
+        const spelled = super.names(workflow), names = originalNames(JSON.parse(fs.readFileSync(path.join(this.installed(workflow), 'assets/storage.json'), 'utf8')));
+        return item => { const name = names[item] || item; return spelled(name) || name; };
+    }
     view(tab, workflow, patient) { return new NativeView(this, tab, workflow, patient); }
 
     address(workflow, patient, {record, page, query}) {
@@ -163,9 +139,9 @@ class NativeEngine extends StockCarlos {
     isSave(request) { return request.method() === 'POST' && /\/form\/nativeSave$/.test(new URL(request.url()).pathname); }
     isReport(request) { return /\/form\/nativeReport$/.test(new URL(request.url()).pathname); }
     /** Only what the clinician changed is sent, so every other column has to be carried from the earlier revision. */
-    postedNames(request, workflow) {
-        const {set = {}, rows = {}, refresh = []} = JSON.parse(request.postData()), names = this.names(workflow);
-        return [...Object.keys(set), ...Object.keys(rows), ...refresh].map(item => names[item] || item);
+    postedNames(request) {
+        const {set = {}, rows = {}, refresh = []} = JSON.parse(request.postData());
+        return [...Object.keys(set), ...Object.keys(rows), ...refresh];
     }
 }
 

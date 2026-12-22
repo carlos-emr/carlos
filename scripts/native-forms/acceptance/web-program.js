@@ -47,29 +47,50 @@ const file = name => name.replace(/[^A-Za-z0-9.-]+/g, '-');
 
 class View {
     constructor(program, page, workflow, patient) {
-        Object.assign(this, {program, page, workflow, patient, dialogs: [], popups: []});
+        Object.assign(this, {program, page, workflow, patient, dialogs: [], popups: [], names: program.names(workflow)});
         page.on('dialog', dialog => { this.dialogs.push(`${dialog.type()}: ${dialog.message()}`); return dialog.accept().catch(() => {}); });
         page.on('popup', popup => this.popups.push(popup));
     }
     agent(method, ...args) { return this.page.evaluate(([name, values]) => window.nfAgent[name](...values), [method, args]); }
-    async controls() { return this.dated(await this.agent('controls')); }
+
+    /** The common name of a control of this page. The programs spell a few names with other capital letters. */
+    rename(key) { const [, name, number = ''] = /^(.*?)(#\d+)?$/.exec(key); return (this.names(name) || name) + number; }
+    /** The controls under their common names, and in `own` the way back to those of the page. */
+    async controls() {
+        this.own = new Map();
+        return this.dated((await this.agent('controls')).map(control => {
+            const common = this.rename(control.key), key = this.own.has(common) ? control.key : common;
+            this.own.set(key, control);
+            return this.asOriginal({...control, key, name: this.rename(control.name)});
+        }));
+    }
+    asOriginal(control) { return control; }
     /** Dates that the page only checks in its script get their format from the worklist, by the original name. */
     dated(controls) {
         const {dates, dateFormat} = this.workflow.rules || {}, isDate = dates && new RegExp(`^(?:${dates})$`);
         return controls.map(c => isDate && !c.dateFormat && c.type === 'text' && isDate.test(c.name) ? {...c, dateFormat} : c);
     }
-    state() { return this.agent('state'); }
-    async fill(values) {
-        const refused = await this.agent('fill', values);
-        await Promise.all(this.popups.splice(0).map(popup => popup.close().catch(() => {})));
-        return refused;
+    async state() {
+        if (!this.own) await this.controls();
+        const state = await this.agent('state');
+        return Object.fromEntries([...this.own].filter(([, c]) => c.key in state).map(([key, c]) => [key, this.shownAs(c, state[c.key])]));
     }
+    async fill(values) {
+        if (!this.own) await this.controls();
+        const wanted = Object.entries(values).filter(([key]) => this.own.has(key)).map(([key, value]) => [key, this.own.get(key), value]);
+        const refused = await this.agent('fill', Object.fromEntries(wanted.map(([, control, value]) => [control.key, this.enteredAs(control, value)])));
+        await Promise.all(this.popups.splice(0).map(popup => popup.close().catch(() => {})));
+        return Object.fromEntries(wanted.filter(([, control]) => control.key in refused).map(([key, control]) => [key, refused[control.key]]));
+    }
+    shownAs(control, value) { return value; }
+    enteredAs(control, value) { return value; }
 
     async messages() { return (await this.agent('messages').catch(() => [])).map(text => `message: ${text}`); }
 
     /** Types a text with the keyboard. What a box does not take, it does not take. */
     async type(key, text) {
-        if (!await this.agent('mark', key)) throw new Error(`the page has no control ${key}`);
+        if (!this.own) await this.controls();
+        if (!await this.agent('mark', this.own.get(key)?.key || key)) throw new Error(`the page has no control ${key}`);
         const box = this.page.locator('[data-nf-typed]');
         if (!await box.isEditable()) throw new Error(`${key} cannot be typed into`);
         await box.click();
@@ -119,10 +140,10 @@ class View {
         const refused = () => this.dialogs.slice(from).some(text => text.startsWith('alert'));
         for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout * PATIENCE); waited += 50) await new Promise(done => setTimeout(done, 50));
         const result = {id: null, request, dialogs: this.dialogs.slice(from)};
-        if (!request) return {...result, messages: await this.messages(), reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
+        if (!request) return {...result, messages: await this.messages(), reason: 'nothing was sent', focused: await this.agent('focused').then(name => name && this.rename(name)).catch(() => null)};
         const response = await request.response();
         result.status = response ? response.status() : null;
-        result.posted = this.program.postedNames(request, this.workflow);
+        result.posted = this.program.postedNames(request).map(name => this.rename(name));
         await this.page.waitForLoadState('load').catch(() => {});
         const added = db.ids(table, this.patient).filter(id => id > before);
         result.id = added.at(-1) || null;
@@ -134,7 +155,9 @@ class View {
     /** Heading, questions and words of the page and, if wanted, the size, font and colours of every control and cell. */
     async look(measured) {
         const root = this.page.locator(this.program.sheet).first();
-        return {url: this.page.url().replace(this.program.site.url, ''), ...await root.evaluate(identity), ...measured && await root.evaluate(measure, STYLES)};
+        const same = await root.evaluate(identity), sizes = measured && await root.evaluate(measure, STYLES);
+        return {url: this.page.url().replace(this.program.site.url, ''), ...same, questions: [...new Set(same.questions.map(name => this.rename(name)))],
+            ...sizes, ...sizes && {controls: sizes.controls.map(entry => ({...entry, name: this.rename(entry.name)}))}};
     }
 
     /** Pictures of the whole page; a page that shows its questions step by step is captured once per step. What the page is goes beside the picture. */
@@ -271,6 +294,11 @@ class WebProgram {
         const table = workflow.table || this.registered(workflow)?.t;
         if (!table) return `encounterForm has no row named "${workflow.label}"`;
         return Object.keys(this.db.columns(table)).length ? null : `the database has no table ${table}`;
+    }
+    /** Common name of a control: that of its column, which every program has, when only capital letters differ. */
+    names(workflow) {
+        const table = workflow.table || this.registered(workflow)?.t, columns = new Map(Object.keys(table ? this.db.columns(table) : {}).map(name => [name.toLowerCase(), name]));
+        return name => columns.get(name.toLowerCase());
     }
     async storage(workflow) { return {db: this.db, table: workflow.table || this.registered(workflow).t}; }
 

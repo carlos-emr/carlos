@@ -457,3 +457,12 @@ test('the expected cases come from the worklist, not from the evidence', () => {
     const absent = new Map([['F06/BC/female/a/inventory', {status: 'absent'}]]);
     assert.equal(expectedCases(select('F06'), ['a', 'b'], 'BC', absent).length, 1 + each);
 });
+
+test('a control has the same name in every program', () => {
+    const {originalNames} = require('./native-forms/acceptance/programs'), {WebProgram} = require('./native-forms/acceptance/web-program');
+    const fields = {seen_2: {child: 'short', key: [5, 'seen']}, tick: {child: 'flags', key: ['tick']}, value_DMValue_: {column: 'DMValue'}, Section8Date: {column: 'Section8DATE'}};
+    assert.deepEqual(originalNames({fields}), {seen_2: 'seen', tick: 'tick', value_DMValue_: 'value(DMValue)', Section8Date: 'Section8Date'});
+    const spelled = WebProgram.prototype.names.call({db: {columns: () => ({ID: 'int(10)', Section8DATE: 'varchar(70)'})}}, {table: 'formFake'});
+    assert.equal(spelled('Section8Date'), 'Section8DATE');
+    assert.equal(spelled('submit'), undefined);
+});
