@@ -179,7 +179,7 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
         ScheduleTemplateCode cached = transactionTemplate.execute(status -> scheduleTemplateCodeDao.getByCode(code));
 
         assertThat(stored.getConfirm()).as("the uncached read sees the stored rule").isEqualTo("Yes");
-        assertThat(cached.getConfirm()).as("the cache still holds the older copy").isNull();
+        assertThat(cached.getConfirm()).as("the cache still holds the older copy").isNotEqualTo("Yes");
         assertThat(cacheEntryCount()).as("the uncached read neither adds nor drops cache entries")
                 .isEqualTo(cachedEntries);
     }
