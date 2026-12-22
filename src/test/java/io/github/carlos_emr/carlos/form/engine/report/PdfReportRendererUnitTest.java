@@ -224,13 +224,14 @@ class PdfReportRendererUnitTest {
 
         @Test
         void shouldNotStand_whereAnAnswerIsPrinted() throws Exception {
-            statement = "FAKE Clinic: CONFIDENTIAL";
+            // Too long for the paper on either side of the answer.
+            statement = "FAKE Clinic: CONFIDENTIAL and only for the person to whom it is addressed, also when it is found in another chart";
             byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 300, y: 14, align: 'center', font: {size: 9}}, {kind: 'line', x: 0, y: 30, x2: 600, y2: 30}"), Map.of("name", "FAKE-Doe"));
             Run answer = PrintedPdf.run(pdf, "FAKE-Doe");
             assertThat(foot(pdf, 1)).hasSize(2).filteredOn(run -> !run.equals(answer)).singleElement().satisfies(run -> {
-                assertThat(run.text()).isEqualTo("FAKE Clinic: CONFIDENTIAL \u00b7 " + FOOT);
-                assertThat(run.x() + run.width() < answer.x() || run.x() > answer.x() + answer.width() || run.y() + 0.7f * run.size() < answer.y() - 2).isTrue();
-                assertThat(run.y()).isLessThan(28);
+                assertThat(run.text()).isEqualTo(statement + " \u00b7 " + FOOT);
+                assertThat(run.y() + 0.7f * run.size()).isLessThan(answer.y() - 2);
+                assertThat(run.y()).isGreaterThan(2);
             });
         }
 

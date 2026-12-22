@@ -171,7 +171,7 @@ public class ChartHistory implements FormHistory {
                 }
             }
             // The form that opens a source may keep newer records in a storage of its own, where the form is the source. Who asks
-            // for the old relation must not take the older ones for all.
+            // for the old relation must not take the older ones for all. Rows of its other sources stay out.
             for (String key : List.copyOf(keys)) {
                 String opener = formOf(handler(sources.get(key)));
                 if (opener != null) keys.add(opener);
