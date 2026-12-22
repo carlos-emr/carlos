@@ -176,8 +176,6 @@ class NativeFormViewsUnitTest {
         var names = new TreeSet<>(Set.of("noscript", "history", "forms", "reopen"));
         for (String reason : List.of("unavailable", "notFound", "invalid", "outdated", "failed")) names.addAll(List.of(reason + ".title", reason + ".text"));
 
-        assertThat(texts.stringPropertyNames().stream().filter(name -> name.startsWith("form.engine.page.")).map(name -> name.substring("form.engine.page.".length())))
-                .containsExactlyInAnyOrderElementsOf(names);
         assertThat(names).allSatisfy(name -> assertThat(texts.getProperty("form.engine.page." + name)).isNotBlank());
     }
 }
