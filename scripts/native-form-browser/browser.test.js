@@ -2456,6 +2456,82 @@ describe('a save that ends the work', () => {
     });
 });
 
+describe('a save after which the record can only be read', () => {
+    /** What happened in the window, in order: also what a page did that has been replaced since. */
+    const openLast = async (name, more, change) => {
+        const data = pageData(directory(name), more);
+        data.behaviour.lifecycle = {...data.behaviour.lifecycle, submissions: {...data.behaviour.lifecycle?.submissions, save: {then: 'stay', readOnlyAfter: true}}};
+        change?.(data);
+        const page = await openData(data, {assets: directory(name)});
+        const events = [];
+        await page.exposeFunction('note', event => { events.push(event); });
+        page.on('request', request => {
+            if (request.isNavigationRequest() && request.frame() === page.mainFrame()) events.push('opened again ' + new URL(request.url()).searchParams.get('formId'));
+        });
+        return {page, events};
+    };
+    /** Presses a button of a dialog that may be gone with its page before the browser has closed it. */
+    const press = (page, name) => dialog(page).getByRole('button', {name, exact: true}).click();
+    const command = (...steps) => data => {
+        data.behaviour.commands.last = {steps};
+        data.layout.actions = {items: [{kind: 'button', command: 'last', label: 'FAKE last'}]};
+    };
+
+    for (const [when, wait] of [['in a browser that waits for the print', ''], ['in a browser that does not wait for it', 'later']]) it('prints what was saved before the window opens it again, ' + when, async () => {
+        const {page, events} = await openLast('river-walk');
+        await page.evaluate(isLater => {
+            window.print = () => {
+                dispatchEvent(new Event('beforeprint'));
+                window.note('printed ' + document.querySelector('[data-item=guide]').value);
+                const end = () => {
+                    window.note('paper is there');
+                    dispatchEvent(new Event('afterprint'));
+                };
+                if (isLater) setTimeout(end, 300);
+                else end();
+            };
+        }, wait);
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Print').click();
+        await press(page, 'Save and print');
+        await eventually(() => assert.deepEqual(events, ['printed FAKE guide', 'paper is there', 'opened again 501']));
+        assert.equal(backend.bodies('nativeSave').length, 1);
+    });
+
+    it('shows a report of what was saved, and opens the record again when the report is closed', async () => {
+        for (const save of ['always', 'never']) {
+            const {page, events} = await openLast('kite-club', KITE, command({do: 'print', report: 'sheet', save, selection: ''}));
+            await fill(page, {wind: '5', gust: '6'});
+            await button(page, 'FAKE last').click();
+            if (save === 'never') await answer(page, 'Save and print');
+            await dialog(page).locator('iframe').waitFor();
+            const id = await page.evaluate(() => new URL(location.href).searchParams.get('formId'));
+            const {token, record, set} = backend.bodies('nativeReport').at(-1);
+            assert.deepEqual([token, record, set, events], [null, id, {}, []], 'the saved record, which has no editor any more');
+            await press(page, 'Close');
+            await eventually(() => assert.deepEqual(events, ['opened again ' + id]));
+        }
+    });
+
+    it('opens the bill of the saved record before the window goes', async () => {
+        const url = '/carlos/lookup?formId=';
+        const {page, events} = await openLast('kite-club', KITE, data => {
+            command({do: 'submit', submission: 'save'}, {do: 'open', link: 'bill', saved: true})(data);
+            data.behaviour.links = {...data.behaviour.links, bill: {to: 'billing.new'}};
+        });
+        await fill(page, {wind: '5', gust: '6'});
+        backend.next('nativeSave', async carryOut => {
+            const [status, reply] = await carryOut();
+            return [status, {...reply, links: {bill: {url: url + reply.record.id}}}];
+        });
+        const popup = page.waitForEvent('popup');
+        await button(page, 'FAKE last').click();
+        const bill = await popup;
+        await bill.waitForURL('**/lookup?formId=*');
+        await eventually(() => assert.deepEqual(events, ['opened again ' + new URL(bill.url()).searchParams.get('formId')]));
+    });
+});
+
 describe('what a later save of the same window still knows', () => {
     const effects = page => page.locator('.nf-notice', {hasText: 'not entered in the chart yet'});
     const waiting = (...states) => async carryOut => {

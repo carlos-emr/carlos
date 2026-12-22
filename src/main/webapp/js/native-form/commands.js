@@ -54,6 +54,8 @@ export class Commands {
     #queue = Promise.resolve();
     #local = Promise.resolve();
     #running = new Set();
+    /** Actions that have been started and have not ended, whether or not they have begun. */
+    #count = 0;
     /** Help that stays open in a window of its own, by its step. */
     #beside = new Map();
     #events = new Map();
@@ -163,7 +165,12 @@ export class Commands {
     start(source, action, isLocal = false) {
         if (source && this.#running.has(source)) return this.#queue;
         if (source) this.#running.add(source);
-        const run = earlier => earlier.then(action).catch(error => this.session.fail(error)).finally(() => this.#running.delete(source));
+        this.#count++;
+        const run = earlier => earlier.then(action).catch(error => this.session.fail(error)).finally(() => {
+            this.#running.delete(source);
+            this.#count--;
+            if (!this.#count) this.session.allDone();
+        });
         return isLocal ? this.#local = run(this.#local) : this.#queue = run(Promise.all([this.#queue, this.#local]));
     }
 

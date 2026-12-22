@@ -43,6 +43,8 @@ export class Session {
     #attempt = null;
     #isSending = false;
     #isLeaving = false;
+    /** A save has made the record one that is only read. The window shows it so as soon as nothing is running any more. */
+    #isClosing = false;
     #isStopped = false;
     /** The answers of the last draft that the server has confirmed, and when. */
     #kept = null;
@@ -214,7 +216,7 @@ export class Session {
      */
     async #readLate() {
         const {commands, view} = this;
-        if (this.#isLeaving || this.#isHeld || this.#isStopped || !(this.token ?? this.data.editor?.readingToken)) return;
+        if (this.#isLeaving || this.#isClosing || this.#isHeld || this.#isStopped || !(this.token ?? this.data.editor?.readingToken)) return;
         if (this.#isFirst) commands.notRead().forEach(name => this.#late.add(name));
         this.#isFirst = false;
         view.notice('late');
@@ -511,7 +513,7 @@ export class Session {
         this.#changed();
         view.setState(model.isDirty ? say('state.unsaved') : this.#savedText());
         if (model.isDirty && !attempt.body.timed) view.announce(say('save.later'));
-        if (!this.token) this.#close();
+        this.#isClosing = !this.token;
         return true;
     }
 
@@ -599,9 +601,15 @@ export class Session {
         return false;
     }
 
+    /** Every command has ended. What follows a save in the same command, such as printing or opening a bill, comes before the window goes. */
+    allDone() { if (this.#isClosing) this.#close(); }
+
     /** The record can no longer be changed from this window. What is entered later stays visible, with a word about it. */
     #close() {
         const {model, view} = this;
+        // Not every browser waits in print() until the paper is made.
+        if (view.isPrinting) return addEventListener('afterprint', () => this.allDone(), {once: true});
+        this.#isClosing = false;
         view.setState(say('state.closed'));
         if (model.isDirty) return view.notice('save', {severity: 'warning', text: say('state.closed') + ' ' + say('save.later'), more: [this.#changes()], canClose: false});
         if (this.#waiting.length || this.#unread.size) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
@@ -1040,14 +1048,14 @@ export class Session {
         const definition = data.reports?.[report];
         if (!definition) throw new Error('Unknown report ' + report);
         const title = view.wording(definition.title, {});
-        const canSave = !model.readOnly && this.token;
-        const wrong = canSave ? model.problems() : [];
-        const isDeclared = canSave && !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+        const canSave = () => Boolean(!model.readOnly && this.token);
+        const wrong = canSave() ? model.problems() : [];
+        const isDeclared = canSave() && !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
         const isAsking = !isDeclared && !wrong.length && definition.shows === 'current';
         const answer = isAsking ? await this.askToSave(title) : null;
         if (answer === undefined) return false;
         const isSaving = isDeclared || answer === 'save';
-        const already = canSave ? await this.examine(['print'], {title: say('problem.print'), isSaving}) : NOTHING;
+        const already = canSave() ? await this.examine(['print'], {title: say('problem.print'), isSaving}) : NOTHING;
         if (!already) return false;
         const instead = wrong.length ? await this.askToPrint(wrong, title, true) : undefined;
         if (instead === null) return false;
@@ -1060,11 +1068,12 @@ export class Session {
         const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, title) : this.#chooseSelection(definition, title));
         if (wanted === null) return false;
         if (isSaving && !await this.save('save', {isStep: true, isAsking, already})) return false;
-        const isCurrent = definition.shows === 'current' && canSave && !instead && (!this.record.id || model.isDirty || model.suggested.length > 0);
+        // The save can have made the record one that is only read.
+        const isCurrent = definition.shows === 'current' && canSave() && !instead && (!this.record.id || model.isDirty || model.suggested.length > 0);
         if (model.isDirty && !isCurrent && !instead) {
             const wish = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
-                ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
-            if (!wish || wish === 'save' && !await this.save('save', {isStep: true})) return false;
+                ...canSave() ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
+            if (!wish || wish === 'save' && !await this.save('save', {isStep: true, isAsking: true})) return false;
         }
         view.setState(say('print.preparing'));
         const taken = this.#taken();

@@ -123,6 +123,8 @@ export class FormView {
     #isPlanned = false;
     #hiddenAtOpening = new Set();
     #hiddenNow = new Set();
+    /** The browser makes a print of this page at the moment. */
+    isPrinting = false;
     #isPressing = false;
     #waiting = new Set();
     /** Selectors of what the package leaves out on paper. */
@@ -1102,8 +1104,14 @@ export class FormView {
         });
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.remeasure());
-        addEventListener('beforeprint', () => this.#preparePrint());
-        addEventListener('afterprint', () => this.#endPrint());
+        addEventListener('beforeprint', () => {
+            this.isPrinting = true;
+            this.#preparePrint();
+        });
+        addEventListener('afterprint', () => {
+            this.isPrinting = false;
+            this.#endPrint();
+        });
     }
 
     /** Shows nodes in an empty window of their own, dressed as in the sheet. They keep following the answers. */
