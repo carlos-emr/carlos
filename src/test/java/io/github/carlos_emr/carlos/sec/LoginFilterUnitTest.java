@@ -516,7 +516,9 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
                 "/css/bootstrap",
                 "/library/future-library/future-asset.min.js",
                 // Reached without a session only by the PDF renderer, through its per-render grant.
-                "/share/javascript/prototype-compat.js"
+                "/share/javascript/prototype-compat.js",
+                // Struts leaves the notes of the Rourke editions to the default servlet, which asks nobody for a login.
+                "/form/Rourke2006_Notes.pdf"
         })
         @DisplayName("should redirect non-exempt asset routes when unauthenticated")
         void shouldRedirectNonExemptAssetRoutes_whenUnauthenticated(String assetPath)
