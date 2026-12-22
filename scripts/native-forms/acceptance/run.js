@@ -33,7 +33,8 @@
  *   node run.js summary
  *
  * NF_ACCEPTANCE_CONFIG names a JSON file outside the repository with the addresses, databases and commands of the
- * programs and the evidence folder. The evidence holds licensed wording and stays outside the repository too.
+ * programs and the evidence folder. The evidence holds licensed wording and stays outside the repository too. Its entry
+ * "register" may name {"documents": [...], "rules": "..."} of forms whose corrections are kept elsewhere, like the Rourke records.
  * Exit status: 0 nothing unexplained, 1 a failed or missing case, 2 wrong use.
  */
 const fs = require('node:fs');
@@ -44,13 +45,14 @@ const evidence = require('./evidence');
 const {SCENARIOS} = require('./inputs');
 const ALWAYS = [...SCENARIOS, 'untouched', 'history'];
 const {entriesFor} = require('./typed');
-const {workflows, differenceIds, applyIntended} = require('./worklist');
+const {workflows, addRegister, differenceIds, applyIntended} = require('./worklist');
 
 function configuration() {
     const file = process.env.NF_ACCEPTANCE_CONFIG;
     if (!file) throw new Error('NF_ACCEPTANCE_CONFIG does not name a configuration file');
     const config = JSON.parse(fs.readFileSync(file, 'utf8')), repository = path.resolve(__dirname, '../../..');
     if (path.resolve(config.evidence).startsWith(repository + path.sep)) throw new Error('The evidence folder must be outside the repository');
+    addRegister(config.register);
     return config;
 }
 
@@ -176,7 +178,7 @@ async function main() {
     if (verb === 'classify') { console.log(`${evidence.classify(config.evidence, applyIntended)} files changed`); return 0; }
     if (verb === 'summary') return summary(config);
     if (verb === 'server') { if (what === 'prepare') prepare(config, options.program, options.region); else serve(config, options.program, options.region, what); return 0; }
-    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 40).join('\n'));
+    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 41).join('\n'));
     process.exitCode = 2;
     return 0;
 }

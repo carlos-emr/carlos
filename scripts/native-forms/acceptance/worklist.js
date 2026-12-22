@@ -41,10 +41,17 @@ function workflows(markdown = read('engine-workflows.md'), details = require('./
     return rows;
 }
 
-/** IDs of registered differences and corrections. An open question (Q) is no permission to differ. */
+const kept = {documents: [], rules: []};   // what belongs to forms whose wording is licensed and may not stand in this repository
+/** Adds the register of such forms: documents with their ids and one file of rules like intended.json. */
+function addRegister({documents = [], rules = null} = {}) {
+    kept.documents.push(...documents.map(file => fs.readFileSync(file, 'utf8')));
+    if (rules) kept.rules.push(...JSON.parse(fs.readFileSync(rules, 'utf8')));
+}
+
+/** IDs of registered differences and corrections. An open question (Q, RQ) is no permission to differ. */
 function differenceIds(...texts) {
-    const all = texts.length ? texts : [read('stable-2026-differences.md'), read('corrections-for-review.md')];
-    return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:COR-\d{2,3}))\b/gm)].map(m => m[1])));
+    const all = texts.length ? texts : [read('stable-2026-differences.md'), read('corrections-for-review.md'), ...kept.documents];
+    return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:R?COR-\d{2,3}))\b/gm)].map(m => m[1])));
 }
 
 const fingerprint = ({expected, actual}) => createHash('sha256').update(JSON.stringify([expected, actual])).digest('hex').slice(0, 16);
@@ -55,7 +62,7 @@ const fingerprint = ({expected, actual}) => createHash('sha256').update(JSON.str
  * `pins` accepts only differences that a reviewer has read in full, by their fingerprint: another word or another count is a new difference.
  * In a comparison, `becomes: "typed"` asks that the second program holds exactly the answer that was given; other expected values stand in `actual`.
  */
-function applyIntended(findings, {workflow, programs, kind}, rules = require('./intended.json')) {
+function applyIntended(findings, {workflow, programs, kind}, rules = [...require('./intended.json'), ...kept.rules]) {
     const matches = (pattern, value) => !pattern || new RegExp(`^(?:${pattern})$`).test(value && typeof value === 'object' ? JSON.stringify(value) : String(value));
     return findings.map(finding => {
         const rule = rules.find(r => (!r.workflows || r.workflows.includes(workflow)) && programs.some(p => r.programs.includes(p)) && (!r.evidence || r.evidence === kind) &&
@@ -66,4 +73,4 @@ function applyIntended(findings, {workflow, programs, kind}, rules = require('./
     });
 }
 
-module.exports = {workflows, differenceIds, applyIntended, fingerprint};
+module.exports = {workflows, addRegister, differenceIds, applyIntended, fingerprint};

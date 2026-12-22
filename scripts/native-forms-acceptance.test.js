@@ -33,7 +33,7 @@ const {compare, settingsUnderTest} = require('./native-forms/acceptance/compare'
 const {comparePages} = require('./native-forms/acceptance/measure');
 const {expectedCases, select} = require('./native-forms/acceptance/run');
 const {Runner} = require('./native-forms/acceptance/runner');
-const {workflows, differenceIds, applyIntended, fingerprint} = require('./native-forms/acceptance/worklist');
+const {workflows, addRegister, differenceIds, applyIntended, fingerprint} = require('./native-forms/acceptance/worklist');
 
 const controls = [
     {key: 'chestYes', name: 'chestYes', type: 'checkbox', value: 'on', order: 0},
@@ -472,4 +472,14 @@ test('a tick that could not be taken away is excused only in the original', () =
     assert.equal(idOf({...tick, asTyped: true}, ['oscar19-5040', 'native-engine'], 'comparison'), 'COR-125');
     assert.equal(idOf({...tick, asTyped: false}, ['oscar19-5040', 'native-engine'], 'comparison'), undefined);
     assert.equal(idOf({check: 'stored', control: 'ar2_Autopsy', kind: 'appeared', expected: false, actual: '1'}, ['native-engine'], 'run'), undefined);
+});
+
+test('a register outside the repository adds its ids and rules', t => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-register-')), [text, rules] = ['ids.md', 'rules.json'].map(name => path.join(folder, name));
+    t.after(() => fs.rmSync(folder, {recursive: true}));
+    fs.writeFileSync(text, '| RCOR-99 | FAKE |\n| RQ-98 | FAKE |\n');
+    fs.writeFileSync(rules, JSON.stringify([{id: 'RCOR-99', workflows: ['F98'], programs: ['old']}]));
+    addRegister({documents: [text], rules});
+    assert.deepEqual(['RCOR-99', 'RQ-98', 'COR-01'].map(id => differenceIds().has(id)), [true, false, true]);
+    assert.equal(applyIntended([{check: 'row', control: 'x'}], {workflow: 'F98', programs: ['old'], kind: 'run'})[0].differenceId, 'RCOR-99');
 });
