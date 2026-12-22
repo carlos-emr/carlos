@@ -52,7 +52,7 @@ import java.util.function.Consumer;
  * @param drawn those that a plot shows, also through derived values
  * @param commandTargets questions that a command of the package can change
  * @param sources for each calculated question, everything that can give it another value: the answers, groups and
- *        operation results behind it, through derived values, copies and other calculations
+ *        operation results behind it, through derived values, copies and the calculations that follow by themselves
  * @param loaded operations that are loaded with the record, in the order of the package, each with the operations whose results its
  *        condition and its input read
  * @param deciding those of them behind the condition or the contents of an entry in the chart
@@ -170,7 +170,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
                 if (!copy.to().equals(item)) continue;
                 direct.add(copy.when());
                 sources.add(new Reference(Kind.ITEM, copy.from(), null));
-                sources.addAll(sources(plan, "item:" + copy.from(), known));
+                sources.addAll(behind(plan, copy.from(), known));
             }
         }
         for (Expression expression : direct) {
@@ -179,11 +179,11 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
                 switch (reference.kind()) {
                     case ITEM, WRITTEN -> {
                         sources.add(reference);
-                        sources.addAll(sources(plan, "item:" + reference.name(), known));
+                        sources.addAll(behind(plan, reference.name(), known));
                     }
                     case COLUMN -> {
                         sources.add(reference);
-                        sources(plan, "item:" + reference.name(), known).forEach(behind -> sources.add(ofEveryRow(plan, behind)));
+                        behind(plan, reference.name(), known).forEach(behind -> sources.add(ofEveryRow(plan, behind)));
                     }
                     case GROUP, RESULT -> sources.add(reference);
                     case DERIVED -> sources.addAll(sources(plan, "derived:" + reference.name(), known));
@@ -193,6 +193,20 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
             }
         }
         return sources;
+    }
+
+    /** What can change an answer that a result reads. */
+    private static Set<Reference> behind(FormPlan plan, String item, Map<String, Set<Reference>> known) {
+        return isFollowing(plan, item) ? sources(plan, "item:" + item, known) : Set.of();
+    }
+
+    /**
+     * Whether an answer changes by itself with those that it is made of. One that only a command calculates stays as it is.
+     * What reads it, such as who has saved a page, does not follow the answers behind it either.
+     */
+    static boolean isFollowing(FormPlan plan, String item) {
+        var calculation = plan.behaviour().calculations().get(item);
+        return calculation == null || calculation.automatic();
     }
 
     /** What is behind a result in each row counts in every row too. Read as an answer of one row it would have no place. */

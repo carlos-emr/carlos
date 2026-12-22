@@ -60,14 +60,24 @@ final class AnswerValues {
         };
     }
 
-    /** The answer that records a calculated or prefilled value. */
-    static Answer answer(Question question, Object value) {
-        return switch (value) {
+    /** The answer that records a calculated or prefilled value, beside the one that the record has. */
+    static Answer answer(Question question, Object value, Answer recorded) {
+        return written(question, recorded, switch (value) {
             case null -> Answer.NULL;
             case Boolean flag -> flag ? Answer.YES : Answer.NO;
             case LocalDate date when question.type() != Question.Type.DATE -> Answer.of(Values.format(date, pattern(question), Locale.ENGLISH));
             default -> Answer.of(Values.text(value));
-        };
+        });
+    }
+
+    /**
+     * What a new answer becomes before anything reads, measures or stores it. A question of one line has a blank for each line
+     * break. The answer that the record has is no new one, so its line breaks stay until somebody changes it.
+     */
+    static Answer written(Question question, Answer recorded, Answer given) {
+        boolean isOneLine = "blank".equals(question.control().source().path("newline").asText());
+        if (!isOneLine || given.state() != Answer.State.VALUE) return given;
+        return unchanged(recorded, given) ? recorded : Answer.of(lineFeeds(given.text()).replace('\n', ' '));
     }
 
     /** Whether two answers mean the same in a calculation. */

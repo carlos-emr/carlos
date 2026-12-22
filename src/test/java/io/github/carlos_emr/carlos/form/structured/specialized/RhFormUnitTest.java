@@ -29,7 +29,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.sql.Date;
@@ -96,9 +96,22 @@ class RhFormUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    /** Imported and older records can lack the status. The form opens, the entry can be corrected or removed, and it is never listed as given. */
     @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "4", "yes"})
+    @NullAndEmptySource
+    void shouldListTheEventAsUnknown_whenNoStatusIsRecorded(String status) {
+        try (var data = mockStatic(PreventionData.class)) {
+            var rows = new ArrayList<Map<String, Object>>();
+            rows.add(entry(10, status));
+            data.when(() -> PreventionData.getPreventionDataFromExt("workflowId", "91")).thenReturn(rows);
+            data.when(() -> PreventionData.getPreventionKeyValues("10")).thenReturn(Map.of("workflowId", "91", "lot", "L10"));
+            assertThat(RhForm.events(42, ACTIVE)).singleElement()
+                    .satisfies(event -> assertThat(event).containsEntry("id", "10").containsEntry("status", "unknown").containsEntry("lot", "L10"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"4", "yes"})
     void shouldRejectUnknownStatusesInsteadOfReportingAdministration(String status) {
         try (var data = mockStatic(PreventionData.class)) {
             var rows = new ArrayList<Map<String, Object>>();

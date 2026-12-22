@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -94,7 +95,11 @@ class LabResultsOperationTest {
     private List<Map<String, Object>> read(Map<String, Object> input) throws Exception {
         var result = results.execute(fixture.reading(), input);
         assertThat(result.state()).isEqualTo(OperationResult.State.OK);
-        return result.rows();
+        return result.rows().stream().map(row -> {
+            Map<String, Object> words = new HashMap<>(row);
+            words.replaceAll((_, value) -> said(value));
+            return words;
+        }).toList();
     }
 
     private static List<String> column(List<Map<String, Object>> rows, String name) {

@@ -86,7 +86,7 @@ class ClaimReportOperation extends ClinicalOperation {
         var chart = patients.getDemographic(context.user(), context.demographicNo());
         var provider = providers.getProvider(input.needed("provider"));
         if (chart == null) throw new SecurityException("missing required sec object (_demographic)");
-        if (provider == null) throw new OperationFailure("The practitioner of the claim report was not found.");
+        if (provider == null) throw new OperationFailure("claimPractitioner");
 
         var report = new WCB();
         var fields = PropertyAccessorFactory.forBeanPropertyAccess(report);
@@ -115,7 +115,7 @@ class ClaimReportOperation extends ClinicalOperation {
         for (var one : given.entrySet()) {
             var name = one.getKey();
             if (known.containsKey(name)) {
-                if (!known.get(name).strip().equals(one.getValue())) throw new OperationFailure("The chart or the practitioner was changed after this form was opened. Reload the form.");
+                if (!known.get(name).strip().equals(one.getValue())) throw new OperationFailure("claimChanged");
             } else if (!CODES.containsKey(name) && !LIMITS.containsKey(name)) {
                 throw new IllegalArgumentException("The claim report has no field " + name);
             }
@@ -124,18 +124,18 @@ class ClaimReportOperation extends ClinicalOperation {
         values.put("w_dob", Row.stored(birthDate(chart)));
         for (var code : CODES.entrySet()) {
             var value = given.get(code.getKey());
-            if (value == null ? !OPTIONAL_CODES.contains(code.getKey()) : value.length() != 1 || !code.getValue().contains(value)) throw invalid(code.getKey());
+            if (value == null ? !OPTIONAL_CODES.contains(code.getKey()) : value.length() != 1 || !code.getValue().contains(value)) throw invalid("field." + code.getKey());
             values.put(code.getKey(), value);
         }
         for (var limit : LIMITS.entrySet()) {
             var name = limit.getKey();
             var value = given.getOrDefault(name, "").replaceAll("\\R", "\n");
             boolean sendable = !ASCII.contains(name) || value.chars().allMatch(letter -> letter == '\n' || letter >= 32 && letter <= 126);
-            if (value.length() > limit.getValue() || !sendable) throw invalid(name);
+            if (value.length() > limit.getValue() || !sendable) throw invalid("field." + name);
             values.put(name, value);
         }
-        if (!values.get("w_wcbno").toString().matches("\\d*")) throw invalid("w_wcbno");
-        if (codes.findInjuryLocations().stream().noneMatch(side -> String.valueOf(side[0]).equals(values.get("w_side")))) throw invalid("w_side");
+        if (!values.get("w_wcbno").toString().matches("\\d*")) throw invalid("field.w_wcbno");
+        if (codes.findInjuryLocations().stream().noneMatch(side -> String.valueOf(side[0]).equals(values.get("w_side")))) throw invalid("field.w_side");
         return values;
     }
 
@@ -146,7 +146,7 @@ class ClaimReportOperation extends ClinicalOperation {
         } catch (NumberFormatException | DateTimeException _) {
             // Reported below like any other unusable date.
         }
-        throw new OperationFailure("The claim report needs a complete date of birth in the chart.");
+        throw new OperationFailure("claimBirthDate");
     }
 
     private static Date day(Input input, String name) throws OperationFailure {
@@ -155,7 +155,7 @@ class ClaimReportOperation extends ClinicalOperation {
         return Row.stored(day);
     }
 
-    private static OperationFailure invalid(String field) {
-        return new OperationFailure("The claim report cannot be saved. This field is missing or not valid: " + field + ".");
+    private static OperationFailure invalid(String input) {
+        return OperationFailure.about(input, "claimAnswer");
     }
 }

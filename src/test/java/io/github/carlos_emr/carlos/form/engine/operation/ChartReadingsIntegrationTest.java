@@ -19,8 +19,10 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -210,8 +212,8 @@ class ChartReadingsIntegrationTest {
                 assertThat(reading.getDateObserved().getTime()).isEqualTo(Row.stored(VISIT).getTime());
                 assertThat(reading.getCreateDate().getTime()).isBetween(before.toEpochMilli(), System.currentTimeMillis());
             });
-            assertThatThrownBy(() -> clinic.save(OperationFixture.TODAY.plusDays(1))).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE weight has a date in the future.");
-            assertThatThrownBy(() -> clinic.save(LocalDate.of(2025, 5, 31))).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE weight has a date before the birth");
+            assertRefused(() -> clinic.save(OperationFixture.TODAY.plusDays(1)), "measurementFuture", "FAKE weight");
+            assertRefused(() -> clinic.save(LocalDate.of(2025, 5, 31)), "measurementBeforeBirth", "FAKE weight");
             assertThat(clinic.stored(WEIGHT)).as("nothing else was added").hasSize(1);
             assertThat(clinic.save(OperationFixture.TODAY).rows()).hasSize(1);
             assertThat(clinic.save(LocalDate.of(2025, 6, 1)).rows()).hasSize(1);
@@ -281,10 +283,10 @@ class ChartReadingsIntegrationTest {
             clinic.result("4.1", time, "W", clinic.report("20260118090000-0500"));
             assertThat(clinic.latest()).satisfies(newest -> {
                 assertThat(newest.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
-                assertThat(newest.message()).isEqualTo("FAKELDL 3.0 mmol/L of 2026-01-06: Not offered: a result of 2026-01-15 (the laboratory marked it as \"wrong\"),"
+                assertThat(told(newest)).isEqualTo("FAKELDL 3.0 mmol/L of 2026-01-06: Not offered: a result of 2026-01-15 (the laboratory marked it as \"wrong\"),"
                         + " 4.1 mmol/L of 2026-01-15 (the laboratory later marked it as \"wrong\").");
             });
-            assertThat(clinic.read(RESULT)).extracting(row -> row.get("value"), row -> row.get("reading"), row -> row.get("status"), row -> row.get("remark")).containsExactly(
+            assertThat(clinic.read(RESULT)).extracting(row -> row.get("value"), row -> row.get("reading"), row -> row.get("status"), row -> said(row.get("remark"))).containsExactly(
                     tuple("3.0", "3.0 mmol/L", "final", null),
                     tuple(null, "4.1 mmol/L", "final", "This result is not offered, because the laboratory later marked it as \"wrong\"."),
                     tuple(null, "4.1 mmol/L", "withdrawn", "This result is not offered, because the laboratory marked it as \"wrong\"."));

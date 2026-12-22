@@ -195,7 +195,7 @@ class AnswerCasesUnitTest {
             use.getValue().path("input").fieldNames().forEachRemaining(port -> ports.put(port, FakeClinic.port(ValueType.TEXT, false)));
             FakeOperation operation = site.reads(use.getValue().path("operation").asText(), (_, _) -> {
                 JsonNode answer = answers.get(use.getKey());
-                if (answer == null ? texts(each.path("unavailable")).contains(use.getKey()) : !answer.has("gives")) throw new OperationFailure("FAKE failure");
+                if (answer == null ? texts(each.path("unavailable")).contains(use.getKey()) : !answer.has("gives")) throw new OperationFailure("failed");
                 return OperationResult.ok(answer == null ? List.of() : List.of(Map.of("dose", new BigDecimal(answer.get("gives").asText()))));
             }, ports);
             if (ports.isEmpty()) operation.lists(Map.of("name", ValueType.TEXT));

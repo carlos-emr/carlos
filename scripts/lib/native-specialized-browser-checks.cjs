@@ -468,7 +468,7 @@ function cases(workflow) {
         }
         case 'rh-immune-globulin': {
             const shared = {...stamp, component: 'pregnancy-prevention', root: '', program: workflow, submissionToken: 'fixture', baseline: 'a'.repeat(64),
-                defaultProvider: '999998', eventLabels: {external: 'Completed externally', ineligible: 'Ineligible', provider: 'Provider:'},
+                defaultProvider: '999998', eventLabels: {external: 'Completed externally', ineligible: 'Ineligible', unknown: 'Status not known', provider: 'Provider:'},
                 providers: [ ['999998', 'Smith, Pat'], ['-1', 'Other']], injections: []};
             const pregnancy = {id: '51', state: '1', edd: '2026-08-02', weeks: '10'};
             const event = {id: '13', date: '2026-01-15', weeks: 10, status: 'given', provider: 'Smith, Pat',
@@ -491,20 +491,21 @@ async function checkRhHistory(browser, path, open) {
         id: String(index + 1), date: '2026-01-15', weeks: 10, status, provider: 'Smith <Pat>',
         location: 'Site A', lot: 'LOT-17', product: 'PRODUCT-12', dosage: '0', reason: 'Saved reason'
     }));
-    injections.push({id: '5', date: '2026-01-16', status: 'ineligible'});
+    injections.push({id: '5', date: '2026-01-16', status: 'ineligible'}, {id: '6', date: '2026-01-17', status: 'unknown', provider: 'Smith <Pat>', lot: 'LOT-18'});
     const context = {...open.context, injections};
     const labels = context.program.historyLabels;
     const record = {...open.record, motherSurname: 'W'.repeat(22) + 'TAIL'};
     const {page, close} = await mountSpecialized(browser, 'RhImmuneGlobulin', path, {...open, context, record, readOnly: true});
     try {
         const entries = page.locator('.event-history fieldset');
-        assert.equal(await entries.count(), 5);
+        assert.equal(await entries.count(), 6);
         const text = await entries.allInnerTexts();
         assert(text[0].includes(labels.given + ' Smith <Pat>'));
         assert(text[1].includes(labels.refused) && !text[1].includes(labels.given));
         assert(text[2].includes('Ineligible \u00b7 Provider:') && !text[2].includes(labels.given));
         assert(text[3].includes('Completed externally') && text[3].includes(labels.given));
         assert(text[4].includes('Ineligible') && !text[4].includes('\u00b7') && !text[4].includes(labels.lot));
+        assert(text[5].includes('Status not known \u00b7 Provider: Smith <Pat>') && text[5].includes('LOT-18') && !text[5].includes(labels.given));
         for (const marker of ['Provider: Smith <Pat>', 'Site A', 'LOT-17', 'PRODUCT-12', labels.dosage + ' 0', 'Saved reason']) {
             assert(text[2].includes(marker), 'Missing saved event detail ' + marker);
         }

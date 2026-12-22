@@ -79,7 +79,7 @@ class FormEarlierOperation extends ClinicalOperation {
 
     @Override
     OperationResult.Remark withheld() {
-        return new OperationResult.Remark("measurementsWithheld");
+        return OperationResult.Remark.of("measurementsWithheld");
     }
 
     @Override
@@ -173,7 +173,7 @@ class FormEarlierOperation extends ClinicalOperation {
     }
 
     private static OperationFailure unreadable() {
-        return new OperationFailure("An earlier form of this patient cannot be read.");
+        return new OperationFailure("earlierForm");
     }
 
     private static Row row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields) {

@@ -156,7 +156,7 @@ public class DraftService {
 
     private static boolean fits(FormPlan plan, String item, String group, Answer answer) {
         Question question = plan.questions().get(item);
-        if (question == null || !Objects.equals(question.group(), group) || AnswerValues.broken(question, answer) != null) return false;
+        if (question == null || !Objects.equals(question.group(), group) || AnswerValues.broken(question, AnswerValues.written(question, null, answer)) != null) return false;
         // A command can have changed a read-only answer together with one that was typed, such as the day of a new weight.
         return !question.readOnly() || PlanIndex.of(plan).commandTargets().contains(item);
     }

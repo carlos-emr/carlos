@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Collection;
@@ -70,11 +71,12 @@ final class ResultVersions {
      */
     record Objection(ResultStatus status, String reading, boolean isClear) {
         /** Part of a sentence. */
-        String reason() {
-            if (status.isWithdrawn()) return isClear ? "the laboratory later marked it as " + status.quoted() : "another report marks it as " + status.quoted() + ", and it is not clear which one counts";
-            var other = reading == null ? "another result" : '"' + reading + '"';
-            if (!isClear) return "a report has " + other + " for the same time" + (status.isCorrected() ? ", marked as \"corrected\"" : "") + ", and it is not clear which one counts";
-            return status.isCorrected() ? "the laboratory has corrected it" + (reading == null ? "" : " to " + other) : "a later report has " + other + " for the same time";
+        Remark reason() {
+            if (status.isWithdrawn()) return isClear ? Remark.of("result.laterMarked", status.quoted()) : Remark.of("result.alsoMarked", status.quoted());
+            var other = reading == null ? Remark.of("result.another") : Remark.quoted(reading);
+            if (!isClear) return status.isCorrected() ? Remark.of("result.unclearCorrected", other) : Remark.of("result.unclear", other);
+            if (!status.isCorrected()) return Remark.of("result.later", other);
+            return reading == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other);
         }
 
         @Override

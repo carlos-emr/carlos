@@ -74,16 +74,15 @@ class MeasurementRules {
      */
     List<MeasurementType> types(MeasurementRead.Wanted wanted) throws OperationFailure {
         var found = ofType(wanted);
-        if (found.isEmpty()) throw new OperationFailure("The clinic has no measurement " + wanted.type() + ". Nothing was saved.");
+        if (found.isEmpty()) throw new OperationFailure("measurementUnknown", wanted.type());
         for (var instruction : wanted.instructions()) {
             var matching = found.stream().filter(each -> MeasurementRead.isSame(instruction, each.getMeasuringInstruction())).sorted(Comparator.comparing(MeasurementType::getId)).toList();
             if (!matching.isEmpty()) return matching;
         }
         var type = found.getFirst().getType();
         var name = Row.blankToNull(found.getFirst().getTypeDisplayName());
-        throw new OperationFailure("The clinic measures " + (name == null || name.equalsIgnoreCase(type) ? type : name + " (" + type + ")") + ' '
-                + MeasurementRead.quoted(found.stream().map(MeasurementType::getMeasuringInstruction)) + ", but this form gives it "
-                + MeasurementRead.quoted(wanted.instructions().getFirst()) + ". Nothing was saved, because the value could be read in the wrong unit.");
+        throw new OperationFailure("measurementUnit", name == null || name.equalsIgnoreCase(type) ? type : name + " (" + type + ")",
+                MeasurementRead.quoted(found.stream().map(MeasurementType::getMeasuringInstruction)), MeasurementRead.quoted(wanted.instructions().getFirst()));
     }
 
     private List<MeasurementType> ofType(MeasurementRead.Wanted wanted) {
@@ -127,7 +126,7 @@ class MeasurementRules {
         var type = configured.getFirst();
         var used = configured.stream().map(MeasurementType::getValidation).distinct().toList();
         if (used.size() > 1 && used.stream().map(this::content).distinct().count() > 1) {
-            throw new OperationFailure("The clinic has more than one measurement " + type.getType() + ". Nothing was saved.");
+            throw new OperationFailure("measurementTwice", type.getType());
         }
         return rule(type);
     }
@@ -137,7 +136,7 @@ class MeasurementRules {
         var id = Row.blankToNull(type.getValidation());
         if (id == null) return null;
         var rule = id.matches(ID) ? rules.find(Integer.valueOf(id)) : null;
-        if (rule == null) throw new OperationFailure("The rule of the measurement " + type.getType() + " is missing. Nothing was saved.");
+        if (rule == null) throw new OperationFailure("measurementRule", type.getType());
         return rule;
     }
 
@@ -145,21 +144,22 @@ class MeasurementRules {
     void check(MeasurementType type, Validations rule, String value) throws OperationFailure {
         var name = Objects.requireNonNullElse(Row.blankToNull(type.getTypeDisplayName()), type.getType());
         int length = value.codePointCount(0, value.length());
-        if (length > LONGEST) throw new OperationFailure(name + " is longer than " + LONGEST + " characters.");
+        if (length > LONGEST) throw new OperationFailure("measurementLong", name, LONGEST);
         if (isPressure(type, rule) && !validPressure(value)) {
-            throw new OperationFailure(name + " must be systolic/diastolic, for example 120/80, and not above 300.");
+            throw new OperationFailure("measurementPressure", name);
         }
         if (rule == null) return;
         if (rule.getMaxLength() != null && rule.getMaxLength() != 0 && length > rule.getMaxLength()) {
-            throw new OperationFailure(name + " is longer than " + rule.getMaxLength() + " characters.");
+            throw new OperationFailure("measurementLong", name, rule.getMaxLength());
         }
         if (rule.getMinLength() != null && length < rule.getMinLength()) {
-            throw new OperationFailure(name + " is shorter than " + rule.getMinLength() + " characters.");
+            throw new OperationFailure("measurementShort", name, rule.getMinLength());
         }
         if (Row.blankToNull(rule.getRegularExp()) != null && !value.matches(rule.getRegularExp())) {
-            throw new OperationFailure(name + " does not have the form that the clinic requires" + (Row.blankToNull(rule.getName()) == null ? "." : ": " + rule.getName() + "."));
+            if (Row.blankToNull(rule.getName()) == null) throw new OperationFailure("measurementPattern", name);
+            throw new OperationFailure("measurementNamedPattern", name, rule.getName());
         }
-        if (Boolean.TRUE.equals(rule.isDate()) && !validDate(value)) throw new OperationFailure(name + " must be a date, year-month-day.");
+        if (Boolean.TRUE.equals(rule.isDate()) && !validDate(value)) throw new OperationFailure("measurementDay", name);
         checkNumber(name, rule, value);
     }
 
@@ -167,13 +167,13 @@ class MeasurementRules {
         var least = least(rule);
         var most = most(rule);
         if (!Boolean.TRUE.equals(rule.isNumeric()) && least == null && most == null) return;
-        if (!DECIMAL.matcher(value).matches()) throw new OperationFailure(name + " must be a number.");
+        if (!DECIMAL.matcher(value).matches()) throw new OperationFailure("measurementNumber", name);
         var number = new BigDecimal(value);
-        if (least != null && number.compareTo(least) < 0 || most != null && number.compareTo(most) > 0) {
-            throw new OperationFailure(least == null ? name + " must not be above " + most.toPlainString() + "."
-                    : most == null ? name + " must not be below " + least.toPlainString() + "."
-                    : name + " must be from " + least.toPlainString() + " to " + most.toPlainString() + ".");
-        }
+        boolean isBelow = least != null && number.compareTo(least) < 0;
+        if (!isBelow && (most == null || number.compareTo(most) <= 0)) return;
+        if (least == null) throw new OperationFailure("measurementMost", name, most.toPlainString());
+        if (most == null) throw new OperationFailure("measurementLeast", name, least.toPlainString());
+        throw new OperationFailure("measurementRange", name, least.toPlainString(), most.toPlainString());
     }
 
     /** Limits of a rule. The stored pair 0 and 0 means that it has none, except that a numeric rule then refuses negative numbers. */

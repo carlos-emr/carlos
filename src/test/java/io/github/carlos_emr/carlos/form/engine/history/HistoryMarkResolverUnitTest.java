@@ -101,9 +101,9 @@ class HistoryMarkResolverUnitTest {
 
     @Test
     void shouldNotMark_whenAnswerIsUnknown() throws Exception {
-        answer(new OperationResult(OperationResult.State.FAILED, List.of(), "FAKE failure"));
+        answer(new OperationResult(OperationResult.State.FAILED, List.of(), null));
         assertThat(marks.waiting(site.user, ORDER)).isFalse();
-        when(reports.execute(any(), any())).thenThrow(new OperationFailure("FAKE failure"));
+        when(reports.execute(any(), any())).thenThrow(new OperationFailure("failed"));
         assertThat(marks.waiting(site.user, ORDER)).isFalse();
     }
 

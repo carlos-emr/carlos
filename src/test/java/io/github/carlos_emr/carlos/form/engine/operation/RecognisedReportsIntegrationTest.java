@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
@@ -148,7 +149,7 @@ class RecognisedReportsIntegrationTest extends CarlosTestBase {
         file("20260205093000", "FAKE-ACC-1", "W");
 
         assertThat(read(true).rows()).singleElement().satisfies(row -> assertThat(row).doesNotContainKey("value").containsEntry("status", "withdrawn"));
-        assertThat(read(false).message()).isEqualTo("FAKELDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"wrong\".");
+        assertThat(told(read(false))).isEqualTo("FAKELDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"wrong\".");
     }
 
     @ParameterizedTest
@@ -160,7 +161,7 @@ class RecognisedReportsIntegrationTest extends CarlosTestBase {
         assertThat(read(true).rows()).hasSize(2).noneMatch(row -> row.containsKey("value"));
         assertThat(read(false)).satisfies(newest -> {
             assertThat(newest.rows()).singleElement().satisfies(row -> assertThat(row).doesNotContainKey("value").containsEntry("status", "final"));
-            assertThat(newest.message()).isEqualTo("FAKELDL 4.1 of 2026-02-03: This result is not offered, because " + told);
+            assertThat(told(newest)).isEqualTo("FAKELDL 4.1 of 2026-02-03: This result is not offered, because " + told);
         });
     }
 }

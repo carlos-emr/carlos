@@ -56,7 +56,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var type = input.needed("type");
         var state = input.needed("state");
-        if (!input.texts("states").contains(state)) throw new OperationFailure("The episode cannot be brought to this state.");
+        if (!input.texts("states").contains(state)) throw new OperationFailure("entry.state");
         var due = Row.stored(EpisodeCurrentOperation.usable(input.date("dueDate")));
         boolean sets = input.flag("setsDueDate", false) && !hasUnusableDate(input);
 
@@ -67,7 +67,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
             var read = input.text("readState");
             // Without this input nobody has read a state. Its blank value means that none was stored.
             boolean newer = input.values().containsKey("readState") && !Objects.equals(read, Row.blankToNull(found)) && !state.equals(found);
-            if (newer && !state.equals(read)) throw new OperationFailure("Somebody else changed the state of this episode after the form was opened. Reload the form.");
+            if (newer && !state.equals(read)) throw new OperationFailure("entry.changed");
             if (!newer) episode.setCurrentState(state);
             var stored = Row.day(episode.getCompletionDate());
             if (sets) episode.setCompletionDate(due);
@@ -78,7 +78,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         }
         var patient = Integer.toString(context.demographicNo());
         if (!episodes.findActiveByWorkflowTypeAndDemographicNo(type, patient).isEmpty()) {
-            throw new OperationFailure("An episode of this kind was opened after this form. Reload the form.");
+            throw new OperationFailure("entry.exists");
         }
         var episode = new WorkFlow();
         episode.setWorkflowType(type);
@@ -98,7 +98,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
     @Override
     OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
         boolean stores = input.text("id") == null || input.flag("setsDueDate", false);
-        if (stores && hasUnusableDate(input)) return new OperationResult.Remark("dueDateUnusable", input.date("dueDate"));
-        return Objects.equals(input.text("state"), rows.getFirst().get("state")) ? null : new OperationResult.Remark("episodeStateKept");
+        if (stores && hasUnusableDate(input)) return OperationResult.Remark.of("dueDateUnusable", input.date("dueDate"));
+        return Objects.equals(input.text("state"), rows.getFirst().get("state")) ? null : OperationResult.Remark.of("entry.stateKept");
     }
 }

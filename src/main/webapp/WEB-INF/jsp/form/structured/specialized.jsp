@@ -65,7 +65,7 @@
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/medication-review.css" integrity="sha384-/XowkU2y3GggdmWTH4gI1hS41gRkloWiZm8AR+//wOUYp5YY3ga/AmCcycZIk3Nz">
     </c:if>
     <c:if test="${frame.formClass() eq 'RhImmuneGlobulin'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-g185KX1a69BHxTSyNMlGnU64hKyrr43TC5e1S8WqCTNprnKCZDqNcwBFWixAyQRP"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/pregnancy.js" integrity="sha384-9HdIUqJrz90xzkw2F9+qWIuASh0ubeEvwoOtK/soczns7yD3Z/S8y/aMe0KdgcZk"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/pregnancy.css" integrity="sha384-xLiWDZ4Yrd92iuhWraFGHjFetWL2rSpAUWP6ETVZGaZgcOIsgcoKWkl96U6VxR61">
     </c:if>
     <c:if test="${frame.formClass() eq 'WCB'}">

@@ -201,7 +201,7 @@ class ConcurrentEffectsIntegrationTest {
                 if (pair == Pair.EQUAL || pair == Pair.OTHER_NAME) {
                     assertThat(save(chart).rows()).hasSize(1);
                 } else {
-                    assertThatThrownBy(() -> save(chart)).isInstanceOf(OperationFailure.class).hasMessageContaining("more than one measurement");
+                    assertThatThrownBy(() -> save(chart)).isInstanceOf(OperationFailure.class).hasMessage("measurementTwice");
                 }
                 assertThat(stored(chart)).hasSameSizeAs(both);
             }

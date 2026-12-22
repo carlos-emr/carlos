@@ -121,14 +121,14 @@ class ChartWritesUnitTest {
     @Test
     void shouldSaveNothing_whenOneEntryIsRefused() throws FormRefusal {
         task.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE The reminder cannot be made.");
+            throw new OperationFailure("entry.exists");
         };
         FormRefusal refusal = site.refused(start().set("pulse", "72").set("remind", "FAKE call").complete());
         assertThat(refusal.code()).isEqualTo(Code.CHECK);
-        assertThat(refusal.getMessage()).isEqualTo("FAKE The reminder cannot be made.");
+        assertThat(refusal.getMessage()).isEqualTo("This entry in the chart was added after this form was opened. Reload the form.");
         // The answers that the entry is made of are named, because only they can be corrected.
         assertThat(refusal.issues()).containsExactly(new Issue("remind", null, "effect:reminder",
-                "This answer belongs to an entry in the chart that cannot be made. FAKE The reminder cannot be made.", false));
+                "This answer belongs to an entry in the chart that cannot be made. This entry in the chart was added after this form was opened. Reload the form.", false));
 
         Edit rows = start().rows("tests", row("new-1", "test", "FAKE A"), row("new-2", "test", "FAKE B", "order", "true")).complete();
         assertThat(site.refused(rows).issues()).extracting(Issue::item, Issue::row).containsExactly(tuple("test", "new-2"));

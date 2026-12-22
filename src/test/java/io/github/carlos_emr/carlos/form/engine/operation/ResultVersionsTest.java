@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Objection;
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Version;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -82,12 +82,12 @@ class ResultVersionsTest {
 
         assertThat(results.stream().filter(one -> !one.status().isWithdrawn() && !objections.containsKey(one.id())).map(Version::id).collect(Collectors.joining(" ")))
                 .as(name).isEqualTo(Objects.toString(counting, ""));
-        assertThat(objections.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).map(Objection::reason).findFirst().orElse(null)).as(name).isEqualTo(reason);
+        assertThat(objections.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).map(one -> said(one.reason())).findFirst().orElse(null)).as(name).isEqualTo(reason);
     }
 
     @Test
     void shouldTellBothApart_whenNobodyKnowsWhichOneCounts() {
-        assertThat(ResultVersions.objections(results("F 2.4 500 3, C 3.1 501 -"), _ -> sent)).extractingByKeys("1", "2").extracting(Objection::reason).containsExactly(
+        assertThat(ResultVersions.objections(results("F 2.4 500 3, C 3.1 501 -"), _ -> sent)).extractingByKeys("1", "2").extracting(one -> said(one.reason())).containsExactly(
                 "a report has \"3.1\" for the same time, marked as \"corrected\", and it is not clear which one counts",
                 "a report has \"2.4\" for the same time, and it is not clear which one counts");
     }
@@ -110,7 +110,7 @@ class ResultVersionsTest {
         assertThat(ResultVersions.objections(more, reports -> {
             asked.addAll(reports);
             return Map.of("500", LocalDateTime.MIN, "505", LocalDateTime.MAX);
-        })).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", Objection::reason);
+        })).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", one -> said(one.reason()));
         assertThat(asked).containsExactlyInAnyOrder("500", "505");
     }
 
@@ -120,6 +120,6 @@ class ResultVersionsTest {
     void shouldCompareTheUnit_whereBothReportsNameIt(String unit, String reason) {
         var results = List.of(new Version("1", "LDL", 1, "2.4", "mmol/L", ResultStatus.of("F"), "500"), new Version("2", "LDL", 1, "2.4", unit, ResultStatus.of("C"), "501"));
         var objections = ResultVersions.objections(results, _ -> Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
-        assertThat(objections.values()).extracting(Objection::reason).isEqualTo(reason == null ? List.of() : List.of(reason));
+        assertThat(objections.values()).extracting(one -> said(one.reason())).isEqualTo(reason == null ? List.of() : List.of(reason));
     }
 }

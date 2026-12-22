@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -141,9 +143,12 @@ class RecordOperationsTest {
         void shouldReadNothing_withoutTheGrantOfTheSite() throws Exception {
             var input = Map.<String, Object>of("source", "fakeEnrolment", "columns", List.of("arm"));
             granted("fakeEnrolment", "another-form", "active", entry(12, OperationFixture.PATIENT, null));
-            assertThatThrownBy(() -> recorded.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessageContaining("not granted");
+            assertRefused(() -> recorded.execute(fixture.reading(), input), "sourceRefused", "fakeEnrolment");
             granted("fakeEnrolment", "example", "revoked", entry(12, OperationFixture.PATIENT, null));
-            assertThatThrownBy(() -> recorded.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> recorded.execute(fixture.reading(), input), "sourceRefused", "fakeEnrolment");
+            granted("fakeEnrolment", "example", "active");
+            when(records.source("fakeEnrolment")).thenReturn(Optional.empty());
+            assertRefused(() -> recorded.execute(fixture.reading(), input), "sourceUnknown", "fakeEnrolment");
             fixture.deny("_form", "r");
             assertThat(recorded.execute(fixture.reading(), input).state()).isEqualTo(OperationResult.State.DENIED);
             verify(records, never()).columns(any(), anyInt(), anyInt(), any());
@@ -232,14 +237,14 @@ class RecordOperationsTest {
             var time = LocalDateTime.of(2026, 1, 2, 9, 0);
             when(backend.read(plan, OperationFixture.PATIENT, new RecordRef("fakeGrowth", 7))).thenReturn(Optional.of(new StoredRecord(new RecordRef("fakeGrowth", 7),
                     OperationFixture.PATIENT, "102", time, time, null, "carlos", values("weight", "8.4"), List.of(), "f", false, false, null)));
-            assertThat(restricted.execute(fixture.reading(), input)).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null, new OperationResult.Remark("measurementsWithheld")));
+            assertThat(restricted.execute(fixture.reading(), input)).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null, OperationResult.Remark.of("measurementsWithheld")));
             verify(backend, never()).read(any(), anyInt(), any());
 
             site.grants.add("_fakeExtra:r");
             var readable = restricted.execute(fixture.reading(), input);
             assertThat(readable.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("answer.weight", "8.4").doesNotContainKey("withheld"));
-            assertThat(readable.remark()).isNull();
-            assertThat(readable.message()).isNull();
+            assertThat(readable.incomplete()).isNull();
+            assertThat(readable.remarks()).isEmpty();
         }
 
         @Test
@@ -251,8 +256,8 @@ class RecordOperationsTest {
 
             assertThat(some.state()).isEqualTo(OperationResult.State.OK);
             assertThat(some.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("answer.weight", "8.4").containsEntry("withheld", true));
-            assertThat(some.message()).isNotBlank();
-            assertThat(some.remark()).isEqualTo(new OperationResult.Remark("measurementsWithheld"));
+            assertThat(some.remarks()).containsExactly(OperationResult.Remark.of("withheld"));
+            assertThat(some.incomplete()).isEqualTo(OperationResult.Remark.of("measurementsWithheld"));
         }
 
         @Test
@@ -309,7 +314,7 @@ class RecordOperationsTest {
         void shouldFail_whenAVersionIsMissing() {
             when(backend.excerpts(any(), anyInt(), any(), any())).thenReturn(Map.of());
             saved(8, OperationFixture.PATIENT, values("weight", "0"));
-            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", true))).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", true)), "earlierForm");
         }
 
         @Test
@@ -349,7 +354,7 @@ class RecordOperationsTest {
         void shouldFail_whenARecordCannotBeRead() {
             entries.add(new HistoryEntry(new RecordRef("fakeGrowth", 7), OperationFixture.PATIENT, null, "FAKE", null, null, null, false, null,
                     HandlerProblem.of(HandlerState.MISSING, null, null, "FAKE"), "/"));
-            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight")))).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"))), "earlierForm");
         }
 
         /** Without its list such a record looks like one in which nothing was recorded. */
@@ -362,8 +367,8 @@ class RecordOperationsTest {
             when(backend.read(plan, OperationFixture.PATIENT, ref)).thenReturn(Optional.of(new StoredRecord(ref, OperationFixture.PATIENT, "102", time, time, null, "unknown",
                     values("height", "50"), List.of(), "f", true, true, null, null, null, Set.of("weight"))));
 
-            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "group", "visits"))).isInstanceOf(OperationFailure.class);
-            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("height", "weight"), "changes", true))).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "group", "visits")), "earlierForm");
+            assertRefused(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("height", "weight"), "changes", true)), "earlierForm");
             for (boolean changes : new boolean[] {true, false}) {
                 assertThat(earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("height"), "changes", changes)).rows()).extracting(row -> row.get("answer.height")).containsExactly("50");
             }
@@ -451,7 +456,7 @@ class RecordOperationsTest {
                 assertThat(fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY)).rows()).containsExactly(Map.of("id", "20"));
 
                 when(links.findByReportTableAndReportId("hl7TextMessage", 20)).thenReturn(List.of(link("eform_data", 3, "hl7TextMessage", 20)));
-                assertThatThrownBy(() -> fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY))).isInstanceOf(OperationFailure.class);
+                assertRefused(() -> fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY)), "reportLinked");
 
                 store.verify(() -> LabRequestReportLink.save(anyString(), anyLong(), anyString(), anyString(), anyLong()), times(1));
                 store.verify(() -> LabRequestReportLink.update(anyLong(), anyString(), anyLong(), anyString()), never());
@@ -461,8 +466,7 @@ class RecordOperationsTest {
 
         @Test
         void shouldLinkNothing_whenNoReportIsNamed() {
-            assertThatThrownBy(() -> fixture.write(link, Map.of("report", " ", "requested", OperationFixture.TODAY)))
-                    .isInstanceOf(OperationFailure.class).hasMessageContaining("report has no value");
+            assertUnanswered(() -> fixture.write(link, Map.of("report", " ", "requested", OperationFixture.TODAY)), "report");
             verifyNoInteractions(routing, links);
         }
 
@@ -480,7 +484,7 @@ class RecordOperationsTest {
         @Test
         void shouldRefuseReport_ofAnotherChart() {
             for (var report : List.of("20", "0", "x1", "99999999999")) {
-                assertThatThrownBy(() -> fixture.write(link, Map.of("report", report, "requested", OperationFixture.TODAY))).isInstanceOf(OperationFailure.class);
+                assertRefused(() -> fixture.write(link, Map.of("report", report, "requested", OperationFixture.TODAY)), "reportMissing");
             }
             fixture.deny("_lab", "w");
             assertThatThrownBy(() -> fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY))).isInstanceOf(SecurityException.class).hasMessageContaining("_lab");

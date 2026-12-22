@@ -112,7 +112,7 @@ public class EditResolver {
      * @return whether it differs from the answer before
      */
     private static boolean submit(Place place, Answer before, Answer edit, Opening opening, Map<Place, Answer> submitted) {
-        Answer answer = edit.isRecorded() ? edit : Answer.NULL;
+        Answer answer = edit.isRecorded() ? AnswerValues.written(opening.plan().questions().get(place.item()), before, edit) : Answer.NULL;
         if (!AnswerValues.unchanged(before, answer)) {
             submitted.put(place, answer);
             return true;

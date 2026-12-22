@@ -72,7 +72,7 @@ class LabResultsOperation extends ClinicalOperation {
     }
 
     private record Result(String id, String code, LocalDateTime time, String value, String unit, String range, String abnormal, ResultStatus status,
-                          String labId, String origin, String issue, String reason) {
+                          String labId, String origin, String issue, OperationResult.Remark reason) {
         LocalDate day() {
             return time == null ? null : time.toLocalDate();
         }
@@ -85,7 +85,7 @@ class LabResultsOperation extends ClinicalOperation {
             return doubtful(issue, null);
         }
 
-        private Result doubtful(String issue, String reason) {
+        private Result doubtful(String issue, OperationResult.Remark reason) {
             return new Result(id, code, time, value, unit, range, abnormal, status, labId, origin, issue, reason);
         }
 
@@ -100,9 +100,9 @@ class LabResultsOperation extends ClinicalOperation {
         Map<String, Object> row(boolean more) {
             var row = new Row().text("id", id).text("code", code).text("labId", labId).text("origin", origin).text("issue", issue).put("more", more ? true : null);
             // Somebody else's report says nothing about this patient.
-            if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).text("statusText", status.words());
+            if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).put("statusText", status.words());
             // The number of a withdrawn result can be the one of another patient.
-            if (reason != null) row.text("reason", reason).text("reported", status.isWithdrawn() ? null : value);
+            if (reason != null) row.put("reason", reason).text("reported", status.isWithdrawn() ? null : value);
             return issue != null ? row.map() : row.text("value", value).text("unit", unit).text("range", range).text("abnormal", abnormal).map();
         }
 

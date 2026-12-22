@@ -34,7 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-/** A table that holds 0 for a flag that nobody has answered: the page has to know it, and nobody may take it for an entry of the clinician. */
+/** What the record holds and the page does not show, such as 0 for a flag that nobody has answered: the page has to know it, and nobody may take it for an entry of the clinician. */
 @Tag("unit")
 class StoredAnswerUnitTest {
     private static final String FORM = "fake-flags";
@@ -96,5 +96,30 @@ class StoredAnswerUnitTest {
         // The chart says the same already.
         site.save(edit(emptied.token()).set("smokes", "true").complete());
         assertThat(site.chart()).hasSize(1);
+    }
+
+    /** No answer may be stored that the clinician cannot see: the page can lack what the server calculates with. */
+    @Test
+    void shouldTellThePage_whatOnlyTheServerHasCalculated() throws FormRefusal {
+        site.install("""
+                {"id": "fake-results", "pages": [{"items": [{"id": "kilo", "type": "decimal", "text": "FAKE kilo"}, {"id": "by", "type": "string", "text": "FAKE by"},
+                     {"id": "total", "type": "decimal", "text": "FAKE total"},
+                     {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
+                        {"id": "fixed", "type": "decimal", "text": "FAKE fixed"}, {"id": "who", "type": "string", "text": "FAKE who"}]}]}],
+                 "behaviour": {
+                   "calculations": [{"item": "dose", "value": {"mul": [{"item": "kilo"}, 2]}}, {"item": "fixed", "value": {"add": [1, 1]}}, {"item": "total", "value": {"mul": [{"item": "kilo"}, 3]}}],
+                   "copies": [{"from": "by", "to": "who"}]}}
+                """);
+
+        // Nothing in the new row is of its own: an answer above the table, a constant and a copy.
+        SaveOutcome first = site.save(edit(site.open("fake-results", "new").token()).set("kilo", "70").set("by", "FAKE w").rows("drugs", row("new-1", "drug", "FAKE one")));
+        assertThat(first.stored()).isEqualTo(new Answers(values("total", "210"), Map.of("drugs", List.of(row("1", "dose", "140", "fixed", "2", "who", "FAKE w")))));
+
+        SaveOutcome second = site.save(edit(first.token()).set("kilo", "80").set("total", "240"));
+        assertThat(second.stored()).isEqualTo(new Answers(Map.of(), Map.of("drugs", List.of(row("1", "dose", "160")))));
+
+        // What the page has sent, it shows already.
+        SaveOutcome third = site.save(edit(second.token()).set("kilo", "90").set("total", "270").rows("drugs", row("1", "dose", "180")));
+        assertThat(third.stored()).isEqualTo(Answers.EMPTY);
     }
 }

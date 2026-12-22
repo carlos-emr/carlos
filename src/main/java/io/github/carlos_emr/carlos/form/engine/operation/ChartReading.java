@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.Objects;
@@ -34,18 +35,18 @@ import java.util.stream.Stream;
  * @param objection why the value must not be used, as part of a sentence, or null when nothing speaks against it
  * @param remark what the clinician has to know beside the reading, in whole sentences, or null
  */
-record ChartReading(Measurement measurement, String unit, ResultStatus status, String objection, String remark) {
+record ChartReading(Measurement measurement, String unit, ResultStatus status, Remark objection, Remark remark) {
     static ChartReading of(Measurement measurement, String unit, ResultStatus status, ResultVersions.Objection other) {
         var reason = other == null ? null : other.reason();
         var objection = status != null && status.isWithdrawn() ? status.withdrawal() : reason;
-        return new ChartReading(measurement, unit, status, objection, objection == null ? own(status) : "This result is not offered, because " + objection + '.');
+        return new ChartReading(measurement, unit, status, objection, objection == null ? own(status) : Remark.of("result.notOffered", objection));
     }
 
-    private static String own(ResultStatus status) {
+    private static Remark own(ResultStatus status) {
         if (status == null) return null;
-        if (status.isCorrected()) return "This is a corrected result.";
+        if (status.isCorrected()) return Remark.of("result.isCorrected");
         if (status.words() == null) return null;
-        return status.isUnfinished() ? "This laboratory result is not final (" + status.quoted() + ")." : "The laboratory gave this result the status " + status.quoted() + '.';
+        return status.isUnfinished() ? Remark.of("result.notFinal", status.quoted()) : Remark.of("result.hasStatus", status.quoted());
     }
 
     /** When the measurement was taken, or null when that is not recorded. The database driver reads a zero date as a day of the year 1. */
@@ -69,13 +70,14 @@ record ChartReading(Measurement measurement, String unit, ResultStatus status, S
         return status != null && status.isWithdrawn();
     }
 
-    ChartReading remarking(String more) {
-        return new ChartReading(measurement, unit, status, objection, remark == null ? more : remark + ' ' + more);
+    ChartReading remarking(Remark more) {
+        return new ChartReading(measurement, unit, status, objection, remark == null ? more : Remark.of("result.both", remark, more));
     }
 
     /** For a list of what is not offered. The number of a withdrawn result is not repeated: it can be the one of another patient. */
-    String leftOut() {
-        return (isWithdrawn() ? "a result" : reading()) + (day() == null ? "" : " of " + day()) + " (" + objection + ')';
+    Remark leftOut() {
+        Object left = isWithdrawn() || reading() == null ? Remark.of("result.unnamed") : reading();
+        return Remark.of("result.leftOut", day() == null ? left : Remark.of("readingDay", left, day()), objection);
     }
 
     @Override

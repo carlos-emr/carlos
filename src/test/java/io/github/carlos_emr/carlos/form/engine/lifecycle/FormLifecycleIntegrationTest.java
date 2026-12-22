@@ -132,7 +132,7 @@ class FormLifecycleIntegrationTest {
         };
         // The rule of the host's operation: it names a clinician for a new order only.
         orderer = site.reads("directory.orderingPractitioner@1", (context, _) -> {
-            if (context.record() != null) throw new OperationFailure("FAKE A saved order keeps its clinician.");
+            if (context.record() != null) throw new OperationFailure("orderClinician");
             return one("name", "FAKE Dr " + context.user().getLoggedInProviderNo());
         }, Map.of()).gives(Map.of("name", ValueType.TEXT));
         rate = site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of(), new FormOperation.Privilege("_fakeRate", "r"))
@@ -679,7 +679,7 @@ class FormLifecycleIntegrationTest {
         int id = order().record().ref().id();
         if (denied) site.forms.grants.remove("_fakeRate:r");
         else rate.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
 
         OpenedForm opened = open(id);
@@ -748,7 +748,7 @@ class FormLifecycleIntegrationTest {
             writes.run(context, input);
             assertThat(JdbcClient.create(database.dataSource()).sql("SELECT COUNT(*) FROM " + CHART).query(Integer.class).single()).isEqualTo(1);
             return switch (how) {
-                case "refused" -> throw new OperationFailure("FAKE The chart refuses this entry.");
+                case "refused" -> throw new OperationFailure("entry.closed");
                 case "denied" -> throw new SecurityException("missing required sec object (_measurement)");
                 case "broken" -> throw new IllegalStateException("FAKE");
                 default -> {
@@ -770,7 +770,7 @@ class FormLifecycleIntegrationTest {
             assertThat(refusal.code()).isEqualTo(Code.CHECK);
             assertThat(refusal.issues()).extracting(Issue::item, Issue::check, Issue::confirmable)
                     .containsExactly(tuple("edgeTop", "effect:recordLength", false), tuple("measuredOn", "effect:recordLength", false));
-            assertThat(refusal.getMessage()).contains(how.equals("refused") ? "FAKE The chart refuses this entry." : "You are not allowed to make an entry in the chart");
+            assertThat(refusal.getMessage()).contains(how.equals("refused") ? "This entry in the chart was closed in the meantime." : "You are not allowed to make an entry in the chart");
         } else assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
         assertThat(everything()).isEqualTo(before);
         assertThat(count("native_form_draft")).isEqualTo(1);
@@ -802,7 +802,7 @@ class FormLifecycleIntegrationTest {
         Object before = everything();
         switch (how) {
             case "refused" -> history.behaviour = (_, _) -> {
-                throw new OperationFailure("FAKE failure");
+                throw new OperationFailure("failed");
             };
             case "denied" -> site.forms.grants.remove("_fakeHistory:r");
             case "database", "caught" -> history.behaviour = (_, _) -> {
@@ -811,7 +811,7 @@ class FormLifecycleIntegrationTest {
                     return transaction.execute(_ -> OperationResult.ok(List.of(Map.of("value", JdbcClient.create(database.dataSource()).sql("SELECT x FROM formFakeNowhere").query(String.class).single()))));
                 } catch (DataAccessException failure) {
                     if (how.equals("database")) throw failure;
-                    throw new OperationFailure("FAKE failure");
+                    throw new OperationFailure("failed");
                 }
             };
             default -> { }

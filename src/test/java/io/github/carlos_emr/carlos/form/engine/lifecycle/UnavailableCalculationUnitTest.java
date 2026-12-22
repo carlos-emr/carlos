@@ -71,7 +71,7 @@ class UnavailableCalculationUnitTest {
 
     private void fails() {
         weight.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
     }
 

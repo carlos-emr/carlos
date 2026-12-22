@@ -59,11 +59,11 @@ class PreventionRetireOperation extends ClinicalOperation {
         if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getDemographicId(), context.demographicNo())
                 || input.texts("types").stream().map(PreventionTypeAliases::current).noneMatch(PreventionTypeAliases.current(prevention.getPreventionType())::equals)
                 || !PreventionListOperation.carrying(input).test(prevention)) {
-            throw new OperationFailure("This entry is no longer in the chart. Reload the form to see the current list.");
+            throw new OperationFailure("entry.gone");
         }
         var episode = input.text("episodeType");
         // What was recorded by mistake must not stay in the chart because the episode has ended meanwhile.
-        if (episode != null) EpisodeCurrentOperation.locked(episodes, context, episode, PreventionListOperation.extensions(prevention).get(input.text("withExtension")));
+        if (episode != null) EpisodeCurrentOperation.owner(episodes, context, episode, PreventionListOperation.extensions(prevention).get(input.text("withExtension")));
         prevention.setDeleted(true);
         preventions.merge(prevention);
         audit(context, LogConst.DELETE, LogConst.CON_PREVENTION, prevention.getId());
