@@ -446,6 +446,52 @@ describe('commands of a package', () => {
         await dialog(page).getByText('The board shows the wind.').waitFor();
     });
 
+    it('keeps help open beside the form in a window of its own, which follows the answers', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false, isReadOnly: false}});
+        Object.assign(data.behaviour.commands.about.steps[0], {window: {width: 400, height: 300}});
+        data.behaviour.commands.about.steps[0].items.push({kind: 'element', tag: 'p', classes: ['shown'], items: ['Wind now: ', {kind: 'value', value: {item: 'wind'}, empty: 'none'}]});
+        data.layout.styles.push({select: 'p.shown', set: {'color': 'rgb(1, 2, 3)'}});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const board = page.getByRole('button', {name: 'Board'});
+        const opened = page.waitForEvent('popup');
+        await board.click();
+        const help = await opened;
+        const line = help.locator('p', {hasText: 'Wind now'});
+        assert.match(await line.textContent(), /none/);
+        assert.deepEqual([await help.title(), await help.locator('h1').textContent()], ['About the board', 'About the board']);
+        assert.equal(await line.evaluate(element => element.ownerDocument.defaultView.getComputedStyle(element).color), 'rgb(1, 2, 3)');
+        assert.doesNotMatch(await help.locator('body').textContent(), /FAKE-Moss/, 'a patient may look at it');
+        await fill(page, {wind: '12', gust: '20'});
+        await eventually(async () => assert.match(await line.textContent(), /12/));
+        assert.equal(await dialog(page).count(), 0);
+        await page.getByRole('button', {name: 'Next'}).first().click();
+        await page.getByRole('button', {name: 'Previous'}).first().click();
+        await board.click();
+        assert.equal(context.pages().length, 2, 'the same window again');
+        assert.equal(await help.locator('main').count(), 1);
+        await fill(page, {wind: '13'});
+        await eventually(async () => assert.match(await line.textContent(), /13/));
+        await help.close();
+        await board.click();
+        await eventually(async () => assert.equal(context.pages().length, 2));
+        await button(page, 'Save').click();
+        await saved(page);
+        await page.goto('about:blank');
+        await eventually(async () => assert.equal(context.pages().length, 1));
+    });
+
+    it('shows that help in a dialog when the browser opens no window, also in a record that is only read', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+        Object.assign(data.behaviour.commands.about.steps[0], {window: {width: 400, height: 300}});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const opened = page.waitForEvent('popup');
+        await page.getByRole('button', {name: 'Board'}).click();
+        await (await opened).close();
+        await page.evaluate(() => { window.open = () => null; });
+        await page.getByRole('button', {name: 'Board'}).click();
+        await dialog(page).getByText('The board shows the wind.').waitFor();
+    });
+
     it('reads from CARLOS, offers what was found and fills the form', async () => {
         const page = await openKite();
         backend.invoked.judges = {state: 'ok', rows: [{name: 'Heron', formattedName: 'FAKE Heron, H', phone: '555-0101'}, {name: 'Swift', formattedName: 'FAKE Swift, S', phone: '555-0102'}], message: null};
@@ -1072,7 +1118,7 @@ describe('row keys and suggested answers after a save', () => {
         assert.equal(await remark(page, 'wet').count(), 0);
         await button(page, 'Save').click();
         await saved(page);
-        assert.equal(backend.bodies('nativeSave').at(-1).set.wet, 'false');
+        assert.equal(backend.bodies('nativeSave').at(-1).set.wet, false);
         await no.click();
         assert.equal(await no.isChecked(), false, 'an answer can be taken back');
     });
@@ -1367,7 +1413,7 @@ describe('chart information that is not available', () => {
 
     it('does not use the rows of an earlier question when the read for a new one fails', async () => {
         const data = pageData(directory('kite-club'), {answers, record, results: {earlier: EARLIER, drag: DRAG}, types: KITE.types});
-        Object.assign(data.behaviour.operations.drag, {input: {types: ['FAKEDRAG'], onOrBefore: {item: 'looseDate'}}});
+        Object.assign(data.behaviour.operations.drag, {input: {onOrBefore: {item: 'looseDate'}}});
         data.behaviour.commands.readDrag = {steps: [{do: 'invoke', operation: 'drag'}]};
         data.behaviour.events.push({on: 'change', items: ['looseDate'], command: 'readDrag'}, {on: 'change', items: ['line2'], command: 'readDrag'});
         const page = await openData(data, {assets: directory('kite-club')});
@@ -1398,7 +1444,7 @@ describe('chart information that is not available', () => {
         const page = await openData(data, {assets: directory('kite-club')});
         const notice = page.locator('.nf-notice', {hasText: 'FAKE some entries are not shown.'});
         assert.match(await notice.getAttribute('class'), /alert-info/);
-        assert.equal(await page.locator('li.nf-lack, li:has(> .nf-lack)', {hasText: 'FAKE some entries are not shown.'}).count(), 1);
+        assert.equal(await page.locator('li.nf-lack, li:has(> .nf-lack)', {hasText: 'FAKE some entries are not shown.'}).count(), 2, 'both lists');
         await button(page, 'List').click();
         await dialog(page).getByText('FAKE some entries are not shown.').waitFor();
         await answer(page, 'Cancel');
@@ -1422,7 +1468,7 @@ describe('chart information that is not available', () => {
         const data = pageData(directory('kite-club'), {...KITE, record, unavailable: ['judge', 'crewName', 'crewRole', 'wind']});
         data.layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'about', items: ['Wind: ', {kind: 'value', value: {item: 'wind'}, empty: 'calm'}]});
         const page = await openData(data, {assets: directory('kite-club')});
-        await page.locator('.nf-notice', {hasText: /not available at this clinic.*Wind in knots.*Judge|not available at this clinic.*Judge.*Wind in knots/}).waitFor();
+        await page.locator('.nf-notice', {hasText: /not available at this clinic.*: Judge; Name; Role; Wind/}).waitFor();
         assert.equal(await field(page, 'wind').isDisabled(), true);
         assert.match(await remark(page, 'wind').textContent(), /^Not available$/);
         assert.match(await description(page, 'wind'), /Not available/);
@@ -1641,6 +1687,41 @@ describe('navigation', () => {
         await always.getByRole('tab', {name: 'Birds'}).click();
         await eventually(async () => assert.deepEqual(await visible(always), ['birds']));
         assert.equal(backend.bodies('nativeSave').length, 2);
+    });
+
+    it('holds the clinician on a page for what is needed to go on, but not on the way back', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const [first, second] = ['line1', 'remark'];
+        data.layout.navigation = {style: 'tabs', saveOnLeave: 'never'};
+        data.layout.pages.forEach(page => { delete page.when; });
+        data.behaviour.events = [];
+        data.behaviour.checks = [{id: 'forward', items: [first], valid: {answered: {item: first}}, on: ['nextPage'], scope: 'always', severity: 'error', message: 'FAKE needed to go on'},
+            {id: 'always', items: [second], valid: {ne: [{item: second}, 'FAKE stop']}, on: ['leavePage'], severity: 'error', message: 'FAKE not a place to leave'}];
+        data.behaviour.dependencies = [{items: [second], when: true, effect: 'require', on: ['nextPage'], message: 'FAKE required to go on'}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        const tab = name => page.getByRole('tab', {name});
+        const problem = text => page.locator('.nf-problems', {hasText: text}).waitFor();
+        await tab('About').click();
+        await problem('FAKE needed to go on');
+        assert.deepEqual(await visible(page), ['flight']);
+        await fill(page, {[first]: 'FAKE'});
+        await tab('Crew').click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['crew']));
+        await tab('About').click();
+        await problem('FAKE required to go on');
+        assert.deepEqual(await visible(page), ['crew']);
+        await tab('Flight').click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['flight']));
+        await tab('Crew').click();
+        await fill(page, {[second]: 'FAKE stop'});
+        for (const name of ['Flight', 'About']) {
+            await tab(name).click();
+            await problem('FAKE not a place to leave');
+            assert.deepEqual(await visible(page), ['crew']);
+        }
+        await fill(page, {[second]: 'FAKE'});
+        await tab('About').click();
+        await eventually(async () => assert.deepEqual(await visible(page), ['about']));
     });
 
     it('opens the page of the record, or the one that the form calculates', async () => {

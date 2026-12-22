@@ -956,6 +956,21 @@ export class FormView {
         addEventListener('afterprint', () => this.#endPrint());
     }
 
+    /** Shows nodes in an empty window of their own, dressed as in the sheet. They keep following the answers. */
+    fillWindow(target, title, nodes) {
+        const {document: page, scrollY} = target;
+        if (!page.head.querySelector('link')) {
+            for (const {href, integrity} of document.querySelectorAll('link[rel=stylesheet]')) page.head.append(el('link', {rel: 'stylesheet', href, integrity: integrity || null}));
+            // A constructed style sheet belongs to one document.
+            page.adoptedStyleSheets = [packageStyles(this.layout.styles, target)];
+            page.documentElement.lang = this.data.form.language;
+            page.body.className = document.body.className;
+        }
+        page.title = title;
+        page.body.replaceChildren(el('main', {id: this.main.id}, el('h1', {class: 'nf-title', text: title}), el('div', {class: 'nf-sheet nf-' + this.look}, ...nodes)));
+        target.scrollTo(0, scrollY);
+    }
+
     print(pages) {
         const {classList} = this.sheet;
         const usual = [...classList].find(name => name.startsWith('nf-print-'));

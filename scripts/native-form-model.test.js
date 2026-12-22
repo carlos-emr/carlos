@@ -213,6 +213,11 @@ describe('answers', () => {
         assert.throws(() => open({questions: {a: 'boolean'}, behaviour: {choices: [{members: ['a'], relation: 'odd'}]}}), /Unknown relation odd/);
     });
 
+    it('tells a record of the earlier program from one whose first release nobody could read', () => {
+        const first = record => open({record}).record.get('firstRelease');
+        assert.deepEqual([first({firstRelease: null}), first({firstRelease: '1.2.0'}), first({})], ['', '1.2.0', null]);
+    });
+
     it('changes nothing in a record that is read only', () => {
         const form = open({questions: {a: 'string'}, record: {isReadOnly: true}});
         enter(form, 'a', 'x');

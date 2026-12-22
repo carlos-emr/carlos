@@ -20,7 +20,7 @@
 import {confirm, inform, showDialog} from './dialogs.js';
 import {button, el, freeId, isKey, isTextEntry} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
-import {lookUp, openWindow} from './lookup.js';
+import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
 import {expression, isRecorded, NULL, textOf} from './model.js';
 import {canonicalAnswer, staleText} from './controls.js';
@@ -53,6 +53,8 @@ export class Commands {
     #queue = Promise.resolve();
     #local = Promise.resolve();
     #running = new Set();
+    /** Help that stays open in a window of its own, by its step. */
+    #beside = new Map();
     #events = new Map();
 
     constructor(data, model, view, session) {
@@ -467,7 +469,9 @@ export class Commands {
         const {current} = pages;
         if (!model.readOnly) {
             const here = cell => view.pageOf(cell) === current;
-            const already = await session.examine(['leavePage'], {counts: here, title: say('problem.page')});
+            const place = wanted => view.layout.pages.findIndex(page => page.id === wanted);
+            // Whoever goes back to look something up is not held by what is only needed to go on.
+            const already = await session.examine(place(id) > place(current) ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page')});
             if (!already) return false;
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
@@ -495,15 +499,33 @@ export class Commands {
         return true;
     }
 
-    async help({title, items, asset}, scope) {
+    async help(step, scope) {
         const {view} = this;
+        const {title, items, asset, window: size} = step;
+        const heading = view.wording(title, scope);
         const owner = new Owner();
         const body = view.render(items ?? [], {...scope, owner});
         if (asset) {
             const address = view.asset(asset);
-            body.push(/\.pdf$/i.test(asset) ? el('iframe', {class: 'nf-document', src: address, title: view.wording(title, scope)}) : el('img', {class: 'nf-help-image', src: address, alt: view.wording(title, scope)}));
+            body.push(/\.pdf$/i.test(asset) ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading}));
         }
-        await showDialog({title: view.wording(title, scope), body, wide: true, buttons: [{label: say('dialog.close'), value: true, primary: true, focus: true}]});
+        const earlier = this.#beside.get(step);
+        const isOpen = earlier !== undefined && !earlier.window.closed;
+        const beside = isOpen ? earlier.window : size ? openEmptyWindow(size) : null;
+        if (beside) {
+            // The same button can stand in another row or follow another choice, so the content is always the one of now.
+            if (isOpen) earlier.owner.end();
+            this.#beside.set(step, {window: beside, owner});
+            view.fillWindow(beside, heading, body);
+            if (isOpen) beside.focus();
+            else {
+                beside.addEventListener('pagehide', () => this.#beside.get(step).owner.end());
+                // It follows the answers of this window, so it does not outlive it.
+                addEventListener('pagehide', () => beside.close(), {once: true});
+            }
+            return true;
+        }
+        await showDialog({title: heading, body, wide: true, buttons: [{label: say('dialog.close'), value: true, primary: true, focus: true}]});
         owner.end();
         return true;
     }
