@@ -55,6 +55,13 @@ def picture(file, page=1):
     return image, [(word, float(left) / width, float(top) / height, float(right) / width, float(bottom) / height) for left, top, right, bottom, word in found]
 
 
+def seen(word):
+    """Whether letters are visible here. Art can hide a word under a white table, of which only the ruled lines cross its place."""
+    pixels = word.tobytes()
+    rows = (pixels[at:at + word.width] for at in range(0, len(pixels), word.width))
+    return any(min(row) < PALE <= max(row) for row in rows)
+
+
 class Paper:
     """One page. Places are in the unit of the sheet, from its upper left corner."""
 
@@ -69,7 +76,7 @@ class Paper:
         self.point = width / paper if paper else 1
         # Lines to write on and lone signs are no neighbours: the answer stands on them.
         self.words = [(left * width, top * height, right * width, bottom * height) for word, left, top, right, bottom in words if re.search(r'\w', word) and '__' not in word
-                      and grey.crop((round(left * image.width), round(top * image.height), round(right * image.width) + 1, round((top + INK * (bottom - top)) * image.height) + 1)).getextrema()[0] < PALE]
+                      and seen(grey.crop((round(left * image.width), round(top * image.height), round(right * image.width) + 1, round((top + INK * (bottom - top)) * image.height) + 1)))]
         self.kept = {}
 
     def draw(self, marks):
