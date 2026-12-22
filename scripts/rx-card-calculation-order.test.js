@@ -727,3 +727,66 @@ test('a written count conflict keeps the typed quantity visible and blocks savin
   assert.equal(status.textContent, '');
   assert.equal(card.attributes.has('data-calculation-blocked'), false);
 });
+
+test('directions that cannot be counted empty a suggested quantity and say why without blocking Save (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const quantity = f.field('quantity');
+  const status = f.elements.get('rxCalculationStatus_11');
+  card.querySelector = () => quantity;
+  quantity.value = f.field('quantityStr').textContent = '30';
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(new URLSearchParams(f.requests[0].options.parameters).get('quantityTyped'), 'false');
+  f.reply(f.requests[0], {frequency: '', calQuantity: '', priceQuantity: null, clearCalculatedQuantity: true,
+    quantityNotice: 'Quantity not calculated: no clear dose.'});
+
+  assert.equal(quantity.value, '');
+  assert.equal(f.field('quantityStr').textContent, '');
+  assert.equal(status.textContent, 'Quantity not calculated: no clear dose.');
+  assert.equal(card.attributes.has('data-calculation-blocked'), false);
+
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(status.textContent, 'Calculating');
+  f.reply(f.requests[1], {calQuantity: '14', priceQuantity: '14'});
+  assert.equal(quantity.value, '14');
+  assert.equal(status.textContent, '');
+});
+
+test('a typed quantity is reported as typed until a calculated one replaces it (#7327)', () => {
+  const f = fixture();
+  const quantity = f.field('quantity');
+  const typed = index => new URLSearchParams(f.requests[index].options.parameters).get('quantityTyped');
+  f.field('set').querySelector = () => quantity;
+  quantity.value = '30';
+  f.context.markRxQuantityInput(quantity);
+  f.context.updateQty(quantity);
+  assert.equal(typed(0), 'true');
+  f.reply(f.requests[0], {calQuantity: '30'});
+
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(typed(1), 'true');
+  f.reply(f.requests[1], {calQuantity: '0', quantityNotice: 'Check the quantity, not calculated: no clear dose.'});
+  assert.equal(quantity.value, '30');
+  assert.equal(f.elements.get('rxCalculationStatus_11').textContent, 'Check the quantity, not calculated: no clear dose.');
+
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[2], {calQuantity: '14'});
+  assert.equal(quantity.value, '14');
+  f.context.parseIntr(f.field('instructions'));
+  assert.equal(typed(3), 'false');
+});
+
+test('a redrawn card keeps the quantity notice, and a question that blocks Save is shown before it (#7327)', () => {
+  const f = fixture();
+  const card = f.field('set');
+  const status = f.elements.get('rxCalculationStatus_11');
+  status.dataset.quantityNotice = 'Quantity not calculated: no clear dose.';
+  f.context.showRxCalculationState(card, '11');
+  assert.equal(status.textContent, 'Quantity not calculated: no clear dose.');
+
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], {calQuantity: '0', policyViolations: ['Clarify the dose frequency.'],
+    quantityNotice: 'Quantity not calculated: no clear frequency.'});
+  assert.equal(status.textContent, 'Clarify the dose frequency.');
+  assert.equal(card.attributes.get('data-calculation-blocked'), 'true');
+});

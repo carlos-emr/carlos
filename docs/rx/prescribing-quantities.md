@@ -9,7 +9,7 @@ The examples show how CARLOS counts doses. They are fictional and give no treatm
 1. Put the administration instructions first. Include the amount per dose, route or eye, frequency and duration. Put monitoring and follow-up in a separate sentence.
 2. Leave the instructions field to let CARLOS update the card. Check the frequency, duration and quantity against what you wrote.
 3. Check the **dispensing unit** separately. For example, 16 drops describes the amount used over the course. To dispense a bottle, enter the intended number of bottles and the unit. CARLOS cannot infer the size of a bottle from a drop count.
-4. If the schedule has no calculated quantity, enter or verify the intended quantity yourself. A previous manual amount can remain visible when you edit the instructions. Review it again after each change.
+4. If CARLOS cannot calculate a quantity, the card says why, for example “Quantity not calculated: no clear dose.” A quantity that CARLOS had filled in is removed, so enter the intended quantity. A quantity you typed stays; check it against the changed instructions. If only the length of treatment is missing, your default quantity is used and the card says so. You can save without a quantity, and the prescription is then printed without one.
 
 For example, in “Take 1 tablet by mouth every Monday for 4 weeks. Monitor blood pressure twice weekly,” the monitoring schedule applies to blood pressure. CARLOS leaves the weekday schedule for manual entry. If you entered 4 tablets, the card keeps 4. In “Take 1 tablet by mouth daily for 7 days. Check blood pressure 2–3 times daily,” the medication count is 7.
 

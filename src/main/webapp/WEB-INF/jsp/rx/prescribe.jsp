@@ -69,6 +69,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.DrugPriceEstimate" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxCardQuantityResolver" %>
 <%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -199,6 +200,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String quantityText = rx.getDispenseQuantityText();
          String unitName=rx.getUnitName();
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
+         String quantityNotice = RxCardQuantityResolver.notice(rx, request);
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();
@@ -298,7 +300,8 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <span id="rxCalculationStatus_<%=rand%>" data-calculation-status role="status"
               data-pending="${carlos:forHtmlAttribute(calculationPending)}"
               data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
-              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"></span>
+              data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
+              data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></span>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
                 hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>
         <button type="button" class="btn btn-sm btn-primary" id="rxCalculationReopen_<%=rand%>"
@@ -387,7 +390,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
         <label id="labelQuantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" style="float:left;width:80px;">${i18nQtyMitte}:</label><input
             size="8" <%if (rx.isCustomNote()) {%> disabled <%}%> type="text" id="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>"
             name="quantity_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" value="<carlos:encode value='<%= quantityText %>' context="htmlAttribute"/>"
-            oninput="clearDrugPrice('cost_<carlos:encode value='<%= rand %>' context="javaScriptAttribute"/>')"
+            oninput="markRxQuantityInput(this)"
             onblur="updateQty(this, event.relatedTarget)">
         <span id="cost_<carlos:encode value='<%= rand %>' context="htmlAttribute"/>" role="status" style="margin-left:4px;"
               data-din="<carlos:encode value='<%= rx.getRegionalIdentifier() %>' context="htmlAttribute"/>"

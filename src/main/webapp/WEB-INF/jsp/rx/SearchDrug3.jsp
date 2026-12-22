@@ -3103,6 +3103,14 @@ function markRxDoseInput(field) {
     RxInputValidation.showDoseNotation(field, 'rxDoseNotation_' + field.id.split('_')[1]);
 }
 
+// A typed quantity is the prescriber's own, so directions that cannot be counted leave it in place.
+function markRxQuantityInput(field) {
+    const rand = field.id.split('_')[1];
+    const card = document.getElementById('set_' + rand);
+    if (card) card._rxQuantityTyped = true;
+    clearDrugPrice('cost_' + rand);
+}
+
 function markRxTextInput(field) {
     const rand = field.id.split('_')[1];
     const card = document.getElementById('set_' + rand);
@@ -3158,7 +3166,8 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
     const data = 'parameterValue=updateDrug&randomId=' + rand + '&action=' + action
         + '&' + (instructions ? 'instruction' : 'quantity') + '=' + encodeURIComponent(submittedValue)
         + '&draftRevision=' + encodeURIComponent(revision.value) + '&calculationSequence=' + sequence
-        + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId;
+        + '&calculationAck=' + acknowledged + '&calculationWindow=' + requestRxCalculation.windowId
+        + '&quantityTyped=' + Boolean(card._rxQuantityTyped);
 
     CarlosAjax.request(ctx + (instructions ? '/rx/UpdateScript' : '/rx/WriteScript'), {
         method: 'POST', parameters: data, synchronous: instructions || finishBeforeSave,
@@ -3179,6 +3188,7 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
             const acknowledgement = document.getElementById('calculationAck_' + rand);
             if (acknowledgement) acknowledgement.value = sequence;
             card._rxPolicy = result.policyViolations;
+            card._rxQuantityNotice = result.quantityNotice || '';
             const field = name => document.getElementById(name + '_' + rand);
             const hasPendingEdit = name => Boolean(card._rxPendingPropertyEdits
                 && (Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name + '_' + rand)
@@ -3234,6 +3244,7 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
             }
             if (instructions && updateQuantity) {
                 delete card._rxCalculationErrors.updateQty;
+                card._rxQuantityTyped = false;
                 field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
             }
             showRxCalculationState(card, rand);
@@ -3298,9 +3309,11 @@ function showRxCalculationState(card, rand) {
     if (blocked) card.setAttribute('data-calculation-blocked', 'true');
     else card.removeAttribute('data-calculation-blocked');
     const status = document.getElementById('rxCalculationStatus_' + rand);
+    // The quantity notice only informs: it must not join _rxPolicy, which blocks saving.
     status.textContent = conflict ? (status.dataset.conflict || status.dataset.failure)
         : (errors.length ? status.dataset.failure
-            : (pending ? status.dataset.pending : (card._rxPolicy || []).join(' ')));
+            : (pending ? status.dataset.pending
+                : ((card._rxPolicy || []).join(' ') || (card._rxQuantityNotice ?? status.dataset.quantityNotice ?? ''))));
     document.getElementById('rxCalculationRetry_' + rand).hidden = conflict || !errors.length || Boolean(card._rxCalculationPending);
     if (conflict || card._rxCalculationReopenShown) {
         const reopen = document.getElementById('rxCalculationReopen_' + rand);

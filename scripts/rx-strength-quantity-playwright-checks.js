@@ -7,10 +7,13 @@
  * by, so a strength defaults to one unit per dose and a strength range keeps
  * its proportions; an explicit count, volume or gram per-dose amount keeps
  * its value, a vehicle volume is not a dose, and a concentration alone
- * calculates nothing and leaves the card's quantity as it was. An amount typed
+ * calculates nothing. A card whose directions calculate nothing empties a
+ * quantity that CARLOS filled in and says why, brings the default quantity
+ * back when only the length of treatment is missing, and never touches a
+ * quantity the prescriber typed (PR #7327). An amount typed
  * in units or IU is a dose only directly after Take, Apply or Rub well in, as
  * in OSCAR 19; without one, alone or as a step of a sequence, it calculates
- * nothing and the card keeps its quantity (PR #7327). The quantity
+ * nothing. The quantity
  * update after a 1000-unit dose derives the duration, a spaced range, written
  * daily counts, the n/7 shorthand, a trailing ", take with food", a second
  * day word before the duration and a "then" taper are read; "grams" is the
@@ -93,8 +96,25 @@ async function workflow(s) {
       { key, text: '30' });
   });
 
+  await s.step('a typed quantity stays, with a note to check it, when the directions cannot be counted', async () => {
+    const quantity = rx.locator(`#quantity_${key}`);
+    await quantity.fill('45');
+    await Promise.all([
+      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')),
+      quantity.blur(),
+    ]);
+    const parsed = await enterInstructions(rx, key, 'Use as discussed');
+    h.assert(parsed.calQuantity === '0' && parsed.clearCalculatedQuantity === false,
+      `Uncountable directions replaced a typed quantity: ${JSON.stringify(parsed)}`);
+    await rx.locator(`#rxCalculationStatus_${key}`).filter({ hasText: /^Check the quantity, not calculated: / }).waitFor();
+    h.assert(await quantity.inputValue() === '45', 'The typed quantity changed');
+    h.assert(await rx.locator(`#set_${key}`).getAttribute('data-calculation-blocked') === null,
+      'The note about the quantity blocks Save');
+  });
+
   // [instruction, takeMin, takeMax, calQuantity, frequency = 'TID', duration = '7', durationUnit = 'D']
-  // A '0' calQuantity means the page must keep the quantity the card already shows.
+  // The first case replaces the typed quantity by a calculated one. After it, a '' calQuantity means that nothing
+  // was calculated and the page must empty the field, and '30' the default quantity.
   const cases = [
     ['1000 mg po tid x 7 days', 1, 1, '21'],
     ['Take 5mg po tid x 7 days', 1, 1, '21'],
@@ -102,48 +122,48 @@ async function workflow(s) {
     ['Take 5mL po tid x 7 days', 5, 5, '105'],
     ['Take 5-10mL po tid x 7 days', 5, 10, '210'],
     // An amount typed in units or IU is a dose only directly after Take, Apply or Rub well in, as in
-    // OSCAR 19; without one the card keeps its quantity for the prescriber to set (PR #7327).
+    // OSCAR 19; without one the prescriber sets the quantity (PR #7327).
     ['Take 20 units po tid x 7 days', 20, 20, '420'],
-    ['20 units po tid x 7 days', 0, 0, '0'],
+    ['20 units po tid x 7 days', 0, 0, ''],
     ['Apply 2g BID x 7 days', 2, 2, '28', 'BID'],
     ['Rub well in 2 g BID x 7 days', 2, 2, '28', 'BID'],
     ['Apply 1/2g BID x 7 days', 0.5, 0.5, '7', 'BID'],
     ['2g TOP. BID x 7 days', 2, 2, '28', 'BID'],
     ['Take 20 IU SC BID x 7 days', 20, 20, '280', 'BID'],
-    ['20 IU SC BID x 7 days', 0, 0, '0', 'BID'],
-    ['10-20IU IM BID x 7 days', 0, 0, '0', 'BID'],
-    ['10 units SC QHS x 7 days then 12 units SC QHS x 7 days', 0, 0, '0', 'QHS', '14'],
+    ['20 IU SC BID x 7 days', 0, 0, '', 'BID'],
+    ['10-20IU IM BID x 7 days', 0, 0, '', 'BID'],
+    ['10 units SC QHS x 7 days then 12 units SC QHS x 7 days', 0, 0, '', 'QHS', '14'],
     ['20 mEq IV daily x 3 days', 20, 20, '60', 'OD', '3'],
-    ['20 IU per dose PO BID x 7 days', 0, 0, '0', 'BID'],
-    ['20IU/dose SL BID x 7 days', 0, 0, '0', 'BID'],
-    ['20 IU qhs x 7 days', 0, 0, '0', 'QHS'],
-    ['20IU IV qhs x 7 days', 0, 0, '0', 'QHS'],
+    ['20 IU per dose PO BID x 7 days', 0, 0, '', 'BID'],
+    ['20IU/dose SL BID x 7 days', 0, 0, '', 'BID'],
+    ['20 IU qhs x 7 days', 0, 0, '', 'QHS'],
+    ['20IU IV qhs x 7 days', 0, 0, '', 'QHS'],
     ['Take 17 g per dose PO daily x 7 days', 17, 17, '119', 'OD'],
     ['Take 17g/dose PO daily x 7 days', 17, 17, '119', 'OD'],
     ['500 mg per dose PO BID x 7 days', 1, 1, '14', 'BID'],
-    ['100IU/mL SC BID x 7 days', 0, 0, '0', 'BID'],
-    ['100IU/5mL IM BID x 7 days', 0, 0, '0', 'BID'],
-    ['100IU per mL SC BID x 7 days', 0, 0, '0', 'BID'],
-    ['100units/mL SC BID x 7 days', 0, 0, '0', 'BID'],
-    ['250mg/5mL PO TID x 7 days', 0, 0, '0'],
-    ['Take 250 mg per 5 mL TID x 7 days', 0, 0, '0'],
-    ['Mix medication in 100 mL BID x 7 days', 0, 0, '0', 'BID'],
+    ['100IU/mL SC BID x 7 days', 0, 0, '', 'BID'],
+    ['100IU/5mL IM BID x 7 days', 0, 0, '', 'BID'],
+    ['100IU per mL SC BID x 7 days', 0, 0, '', 'BID'],
+    ['100units/mL SC BID x 7 days', 0, 0, '', 'BID'],
+    ['250mg/5mL PO TID x 7 days', 0, 0, ''],
+    ['Take 250 mg per 5 mL TID x 7 days', 0, 0, ''],
+    ['Mix medication in 100 mL BID x 7 days', 0, 0, '', 'BID'],
     ['100 mg/5mL PO 10mL TID x 7 days', 10, 10, '210'],
     ['1000 mg PO 2 tablets TID x 7 days', 2, 2, '42'],
     ['250mg/5mL PO 5-10 mL TID x 7 days', 5, 10, '210'],
     ['100units/mL SC 0.5mL BID x 7 days', 0.5, 0.5, '7', 'BID'],
-    ['20units SC BID x 7 days', 0, 0, '0', 'BID'],
+    ['20units SC BID x 7 days', 0, 0, '', 'BID'],
     ['Take 0.5mL po OD x 7 days', 0.5, 0.5, '4', 'OD'],
     ['Take 1 tablet PO OD once daily x 7 days', 1, 1, '7', 'OD'],
-    // A supply followed by another dose must clear both dose fields and leave the card quantity alone.
-    ['7 tablets (1 daily) x 7 days', 0, 0, '0', ''],
-    ['7 tablets (daily dose: 1 tablet) x 7 days', 0, 0, '0', ''],
-    ['Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day.', 1, 1, '0', 'Q6H'],
-    ['7 tablets (1 PO OD) x 7 days', 0, 0, '0', ''],
+    // A supply followed by another dose must clear both dose fields and calculate nothing.
+    ['7 tablets (1 daily) x 7 days', 0, 0, '', ''],
+    ['7 tablets (daily dose: 1 tablet) x 7 days', 0, 0, '', ''],
+    ['Take 1 tablet every 6 hours as needed for 7 days. Do not take more than 2 tablets per day.', 1, 1, '', 'Q6H'],
+    ['7 tablets (1 PO OD) x 7 days', 0, 0, '', ''],
     ['Take 1 tablet PO (twice daily) x 7 days', 1, 1, '14', 'BID'],
     ['Take 1 tablet PO (2 times daily) x 7 days', 1, 1, '14', 'BID'],
-    ['Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours.', 1, 1, '0', 'Q6H'],
-    ['0.5IU SC OD x 7 days', 0, 0, '0', 'OD'],
+    ['Take 1 tablet every 6 hours as needed for 7 days. Maximum 2 tablets per 24 hours.', 1, 1, '', 'Q6H'],
+    ['0.5IU SC OD x 7 days', 0, 0, '', 'OD'],
     ['5/6 tab PO daily x 6 days', 5 / 6, 5 / 6, '5', 'OD', '6'],
     ['5/3 tab PO TID x 1 days', 5 / 3, 5 / 3, '5', 'TID', '1'],
     ['500-1000 mg po tid x 7 days', 1, 2, '42'],
@@ -158,9 +178,9 @@ async function workflow(s) {
     ['Take 1 tab PO BID x 5/7', 1, 1, '10', 'BID', '5'],
     ['1 tab po bid x 7 days, take with food', 1, 1, '14', 'BID'],
     ['Take 1 tablet PO BID x 6 days', 1, 1, '12', 'BID', '6'],
-    ['Take 1 tablet PO 2 or 3 times a week for 4 weeks', 1, 1, '0', '', '4', 'W'],
+    ['Take 1 tablet PO 2 or 3 times a week for 4 weeks', 1, 1, '', '', '4', 'W'],
     ['Take 1 tablet PO 3 times a week for 4 weeks', 1, 1, '12', '3 TIMES WEEKLY', '4', 'W'],
-    ['Take 1 tab po on alternate days x 10 days with food', 1, 1, '0', '', '10'],
+    ['Take 1 tab po on alternate days x 10 days with food', 1, 1, '', '', '10'],
     ['Take 2 tabs BID x 5 days then 1 tab BID x 5 days', 2, 2, '30', 'BID', '10'],
     ['Take 2 tabs po bid x 3 days then 1 tab po bid x 3 days then stop', 2, 2, '18', 'BID', '6'],
     ['Take 2 grams po tid x 7 days', 1, 1, '21'],
@@ -175,16 +195,16 @@ async function workflow(s) {
     ['1000 mg = 2 tabs po bid x 7 days', 2, 2, '28', 'BID'],
     ['Take 1 tab po if SBP >= 140 BID x 30 days', 1, 1, '60', 'BID', '30'],
     ['Take 1 tab po if SBP greater than 140 bid x 30 days', 1, 1, '60', 'BID', '30'],
-    // The date contributes no duration. The retained 60 tablets cover 60 once-daily doses (#6400).
-    [datedDirections, 1, 1, '0', 'OD', '60'],
+    // The date contributes no duration. The default quantity of 30 covers 30 once-daily doses (#6400).
+    [datedDirections, 1, 1, '30', 'OD', '30'],
     ['Monitor glucose twice weekly; take 1 tablet BID for 7 days', 1, 1, '14', 'BID'],
     ['500 mg, dispense 21 tablets, take 1 tablet PO TID x 7 days', 1, 1, '21'],
     ['Take 1 tablet BID, dispense twice weekly for 4 weeks', 1, 1, '56', 'BID', '4', 'W'],
     ['1 tablet BID x 7 days. Monitor blood pressure twice weekly. Take with food.', 1, 1, '14', 'BID', '7'],
     ['Monitor glucose twice weekly. 1 BID x 7 days', 1, 1, '14', 'BID', '7'],
     ['Take 1 tablet daily for 7 days (check BP, then take 2 tablets daily for 7 days)', 1, 1, '21', 'OD', '14'],
-    ['Take 1 tablet daily for 7 days if BP 140-160, twice daily if BP above 160', 1, 1, '0', ''],
-    ['Take 1 tablet BID (dispense 7 tablets for 7 days)', 1, 1, '0', 'BID'],
+    ['Take 1 tablet daily for 7 days if BP 140-160, twice daily if BP above 160', 1, 1, '', ''],
+    ['Take 1 tablet BID (dispense 7 tablets for 7 days)', 1, 1, '', 'BID'],
     ['Take 1 tablet BID (dispense 14 tablets for 7 days)', 1, 1, '14', 'BID'],
     ['Take 1 tablet BID x 7 days (check pressure twice weekly)', 1, 1, '14', 'BID', '7'],
     ['Take 1 tablet BID (check BP before each dose) x 7 days', 1, 1, '14', 'BID', '7'],
@@ -196,9 +216,9 @@ async function workflow(s) {
     ['Take 1 tablet BID for 7 days to be dispensed twice weekly', 1, 1, '14', 'BID', '7'],
     ['1 test strip, check glucose BID x 7 days', 1, 1, '14', 'BID', '7'],
     ['Take 1 tab 3x day x 4 days', 1, 1, '12', 'TID', '4'],
-    // Keep those 12 tablets. Only their estimated duration changes with frequency.
-    ['Take 1 tab 3x day', 1, 1, '0', 'TID', '4'],
-    ['Take 1 tab 4x day', 1, 1, '0', 'QID', '3'],
+    // Without a length the default quantity returns. Only its estimated duration changes with frequency.
+    ['Take 1 tab 3x day', 1, 1, '30', 'TID', '10'],
+    ['Take 1 tab 4x day', 1, 1, '30', 'QID', '7'],
     ['Take 1 tab BID x 1.5 days', 1, 1, '3', 'BID', '1.5'],
     ['Take 1 tab 2x weekly x 14 days', 1, 1, '4', 'TWICE WEEKLY', '14'],
     ['Take 1 tab five times a day x 2 days', 1, 1, '10', '5 TIMES DAILY', '2'],
@@ -207,12 +227,10 @@ async function workflow(s) {
     ['Apply 2 g bid x 2 weeks then 2 g daily x 2 weeks', 2, 2, '84', 'BID', '28'],
     ['1000 mg po tid x 7 days', 1, 1, '21'],
   ];
-  let displayed = null;
   for (const [instruction, minimum, maximum, quantity, frequency = 'TID', duration = '7', durationUnit = 'D'] of cases) {
-    const expected = quantity === '0' ? displayed : quantity;
-    const label = quantity === '0'
-      ? `parsing ${instruction} calculates nothing and keeps quantity ${displayed}`
-      : `parsing ${instruction} calculates ${quantity} units`;
+    const label = quantity === ''
+      ? `parsing ${instruction} calculates nothing, empties the quantity and says why`
+      : `parsing ${instruction} fills in ${quantity} units`;
     await s.step(label, async () => {
       await rx.locator(`#instructions_${key}`).fill(instruction);
       const [response] = await Promise.all([
@@ -225,18 +243,19 @@ async function workflow(s) {
         && String(parsed.frequency).toUpperCase() === frequency && String(parsed.duration) === duration
         && parsed.durationUnit === durationUnit && String(parsed.calQuantity) === quantity,
       `Incorrect parsed dose/quantity for ${instruction}: ${JSON.stringify(parsed)}`);
-      h.assert(expected !== null, 'The first case must calculate a quantity so later cases can check preservation');
       // The page's handler always rewrites the card's minimum dose; once it has, the quantity
-      // field holds the calculated value for a nonzero result and is untouched for zero.
+      // field holds the calculated or default value, or nothing.
       await rx.waitForFunction(({ key, minimum, duration }) => document.getElementById(`minimum_${key}`).value === minimum
         && document.getElementById(`duration_${key}`).value === duration,
       { key, minimum: String(parsed.takeMin), duration });
-      h.assert(await rx.locator(`#quantity_${key}`).inputValue() === expected,
-        `Displayed quantity is not ${expected}`);
+      h.assert(await rx.locator(`#quantity_${key}`).inputValue() === quantity,
+        `Displayed quantity is not "${quantity}"`);
+      const status = (await rx.locator(`#rxCalculationStatus_${key}`).innerText()).trim();
+      h.assert(status === parsed.quantityNotice && status.startsWith('Quantity not calculated: ') === (quantity === ''),
+        `The card shows "${status}" beside the quantity "${quantity}"`);
       h.assert(s.sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient}`) === '0',
         'Editing instructions saved a prescription before Save');
     });
-    displayed = expected;
   }
 
   await s.step('Save stores one unit per dose and quantity 21 for the strength instruction', async () => {

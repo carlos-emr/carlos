@@ -319,8 +319,8 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 1 drop twice daily in the right and left eyes for 7 days",
             "Instill 3 drops split evenly (1 drop in each eye) BID x 7 days",
             "1 drop in each eye BID x 7 days then 1 drop daily x 3 days (3 drops total)"})
-    void shouldWithholdAnEarlierQuantity_whenEyeDirectionsNeedClarification(String directions) throws Exception {
-        card.setQuantity("28");
+    void shouldWithholdAnEarlierSuggestion_whenEyeDirectionsNeedClarification(String directions) throws Exception {
+        card.suggestQuantity("28");
         request.setParameter("action", "parseInstructions");
         request.setParameter("randomId", "1");
         request.setParameter("instruction", directions);
@@ -331,9 +331,102 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         var json = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(json.path("calQuantity").asText()).isEmpty();
         assertThat(json.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(json.path("policyViolations")).isNotEmpty();
         assertThat(card.getFrequencyCode()).isEmpty();
-        assertThat(card.getQuantity()).isEqualTo("0");
+        assertThat(card.getDispenseQuantityText()).isEmpty();
         assertThat(card.getSpecial()).isEqualTo(directions);
+    }
+
+    /** Sends one calculation of the staged card, as the page does. */
+    private com.fasterxml.jackson.databind.JsonNode calculate(String operation, String field, String text) throws Exception {
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("action", operation);
+        request.setParameter("randomId", "1");
+        request.setParameter(field, text);
+        request.setParameter("calculationSequence", Integer.toString(card.getCalculationSequence() + 1));
+        request.setParameter("calculationAck", Integer.toString(card.getCalculationSequence()));
+
+        new RxWriteScript2Action(mockSignatureStampService).updateDrug();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        return new ObjectMapper().readTree(response.getContentAsString());
+    }
+
+    @Test
+    void shouldSaveNoQuantityLine_whenDirectionsCannotBeCountedOnANewCard() throws Exception {
+        card.suggestDefaultQuantity("30");
+        String directions = "Take 1 tablet BID x 7 days. Do not take more than 1 tablet per day.";
+
+        var parsed = calculate("parseInstructions", "instruction", directions);
+        assertThat(parsed.path("calQuantity").asText("absent")).isEmpty();
+        assertThat(parsed.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(parsed.path("quantityNotice").asText())
+                .isEqualTo("Quantity not calculated: instructions not fully understood.");
+        assertThat(parsed.path("policyViolations")).isEmpty();
+        // The page then posts the field it has just emptied.
+        var acknowledged = calculate("updateQty", "quantity", "");
+        assertThat(acknowledged.path("calQuantity").asText("absent")).isEmpty();
+        assertThat(acknowledged.path("quantityNotice").asText()).isEqualTo(parsed.path("quantityNotice").asText());
+        assertThat(card.getDuration()).isEqualTo("7");
+
+        request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+        request.setParameter("instructions_1", directions);
+        saveStagedQuantity("");
+
+        assertThat(card.getRecordedQuantity()).isNull();
+        assertThat(card.getSpecial()).contains(directions, "Repeats:2").doesNotContain("Qty");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"30,true", "45,true", "45,false"})
+    void shouldKeepTheTypedQuantity_whenLaterDirectionsCannotBeCounted(String quantity, String typed) throws Exception {
+        card.suggestDefaultQuantity("30");
+        request.setParameter("quantityTyped", typed);
+
+        assertThat(calculate("updateQty", "quantity", quantity).path("quantityNotice").asText()).isEmpty();
+        var parsed = calculate("parseInstructions", "instruction", "Use as discussed");
+
+        assertThat(parsed.path("calQuantity").asText()).isEqualTo("0");
+        assertThat(parsed.path("clearCalculatedQuantity").asBoolean()).isFalse();
+        assertThat(parsed.path("quantityNotice").asText()).isEqualTo("Check the quantity, not calculated: no clear dose.");
+        assertThat(card.getQuantity()).isEqualTo(quantity);
+    }
+
+    @Test
+    void shouldKeepAQuantityTypedOverASuggestion_whenItsOwnRequestIsStillOnTheWay() throws Exception {
+        card.suggestDefaultQuantity("30");
+        request.setParameter("quantityTyped", "true");
+
+        var parsed = calculate("parseInstructions", "instruction", "Use as discussed");
+
+        assertThat(parsed.path("calQuantity").asText()).isEqualTo("0");
+        assertThat(parsed.path("clearCalculatedQuantity").asBoolean()).isFalse();
+    }
+
+    @Test
+    void shouldFillInTheDefaultQuantityAgain_whenOnlyTheLengthIsMissing() throws Exception {
+        card.suggestDefaultQuantity("30");
+        assertThat(calculate("parseInstructions", "instruction", "Take 1 tablet BID x 7 days").path("calQuantity").asText())
+                .isEqualTo("14");
+
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tablet BID");
+
+        assertThat(parsed.path("calQuantity").asText()).isEqualTo("30");
+        assertThat(parsed.path("duration").asText()).isEqualTo("15");
+        assertThat(parsed.path("quantityNotice").asText()).isEqualTo("Default quantity: no length of treatment.");
+    }
+
+    @Test
+    void shouldReturnToBlankWithItsReason_whenTheTypedQuantityIsRemoved() throws Exception {
+        card.suggestDefaultQuantity("30");
+        calculate("parseInstructions", "instruction", "Use as discussed");
+        calculate("updateQty", "quantity", "45");
+
+        var emptied = calculate("updateQty", "quantity", "");
+
+        assertThat(emptied.path("quantityNotice").asText()).isEqualTo("Quantity not calculated: no clear dose.");
+        assertThat(card.getRecordedQuantity()).isNull();
     }
 
     @ParameterizedTest

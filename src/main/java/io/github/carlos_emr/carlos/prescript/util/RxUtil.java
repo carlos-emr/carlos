@@ -515,6 +515,7 @@ public class RxUtil {
     public static String findDuration(RxPrescriptionData.Prescription rx) {
         String typedQuantity = rx.getQuantity();
         String typedUnit = rx.getUnitName();
+        boolean suggested = rx.isQuantitySuggested();
         DispenseQuantity quantity = parseDispenseQuantity(typedQuantity);
         instrucParser(rx);
         boolean hasTypedUnit = hasUnitName(typedUnit);
@@ -525,6 +526,9 @@ public class RxUtil {
                 rx.setUnitName(typedUnit);
             } else {
                 applyQuantityText(rx, typedQuantity);
+            }
+            if (suggested) {
+                rx.suggestQuantity(rx.getQuantity());
             }
         }
         if (rx.isDurationSpecifiedByUser()) {
@@ -824,8 +828,9 @@ public class RxUtil {
      *
      * <p>Every structured field is reset first, so a field the directions do not state is left
      * empty rather than stale. A quantity is written only when the parser could calculate one and
-     * the prescription has no recorded quantity unit; clarifications are added to the
-     * prescription's policy violations.
+     * the prescription has no recorded quantity unit; otherwise the prescription holds the reason
+     * ({@code getNoQuantityReason()}). Clarifications are added to the prescription's policy
+     * violations.
      *
      * @param rx RxPrescriptionData.Prescription prescription to update in place; {@code null} is ignored
      */
@@ -841,6 +846,7 @@ public class RxUtil {
 
         setEmptyValues(rx);
         rx.setSpecial(written);
+        rx.setNoQuantityReason(parsed.noQuantityReason());
         List<String> policyViolations = new ArrayList<>(RxInstructionPolicy.checkInstructions(written.trim()));
         for (SigClarification clarification : parsed.clarifications()) {
             policyViolations.add(clarification.message());
@@ -865,7 +871,7 @@ public class RxUtil {
         rx.setDurationSpecifiedByUser(parsed.durationSpecifiedByUser());
         rx.setPrn(parsed.prn());
         if (!ctx.hasQuantityUnit() && parsed.suggestedQuantity() != null && parsed.suggestedQuantity() > 0) {
-            rx.setQuantity(Integer.toString(parsed.suggestedQuantity()));
+            rx.suggestQuantity(Integer.toString(parsed.suggestedQuantity()));
         }
         if (rx.isCustomNote()) {
             rx.setQuantity(null);
@@ -1432,7 +1438,11 @@ public class RxUtil {
             rx.setSpecial("");
         }
         // A free-text note has no dispensable quantity, regardless of the drug default (#5353).
-        rx.setQuantity(rx.isCustomNote() ? "0" : getDefaultQuantity());
+        if (rx.isCustomNote()) {
+            rx.setQuantity("0");
+        } else {
+            rx.suggestDefaultQuantity(getDefaultQuantity());
+        }
         rx.setRepeat(0);
 
     }

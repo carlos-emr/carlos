@@ -1348,27 +1348,25 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
 
         try {
-            var calculated = current.copyForCalculation();
+            var staged = current.copyForCalculation();
+            // The page knows that the quantity was typed even when the number is the same or has not been sent yet.
+            if (Boolean.parseBoolean(request.getParameter("quantityTyped"))) staged.claimQuantity();
+            var calculated = staged.copyForCalculation();
             String reportedQuantity;
             boolean clearCalculatedQuantity = false;
             if (parseInstructions) {
-                String previousQuantity = calculated.getQuantity();
-                String previousUnit = calculated.getUnitName();
                 calculateStagedInstructions(calculated, input);
-                reportedQuantity = calculated.getQuantity();
-                clearCalculatedQuantity = !calculated.isCustomNote() && !hasDispensingUnit(previousUnit)
-                        && RxUtil.eyeDirectionClarification(input, calculated.getDrugForm()) != null;
-                if (clearCalculatedQuantity) {
-                    reportedQuantity = "";
-                } else if (!calculated.isCustomNote() && "0".equals(reportedQuantity) && !previousQuantity.isEmpty()) {
-                    calculated.copyDispenseFieldsFrom(current);
-                    if (!calculated.isDurationSpecifiedByUser()) {
-                        deriveDurationFromQuantity(calculated, previousQuantity, previousUnit);
-                    }
+                boolean counted = calculated.isQuantitySuggested();
+                RxCardQuantityResolver.settle(staged, calculated);
+                if (!counted && !calculated.isCustomNote() && !calculated.isDurationSpecifiedByUser()) {
+                    deriveDurationFromQuantity(calculated);
                 }
+                // Zero tells the page to keep the quantity it shows.
+                reportedQuantity = calculated.isQuantitySuggested() ? cardQuantity(calculated) : "0";
+                clearCalculatedQuantity = reportedQuantity.isEmpty();
             } else {
                 calculateStagedQuantity(calculated, input);
-                reportedQuantity = calculated.getQuantity();
+                reportedQuantity = cardQuantity(calculated);
             }
             if (!Float.isFinite(calculated.getTakeMin()) || !Float.isFinite(calculated.getTakeMax())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -1401,6 +1399,11 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
     }
 
+    /** The amount the card's quantity field shows, which is empty while no quantity has been entered or calculated. */
+    private static String cardQuantity(RxPrescriptionData.Prescription rx) {
+        return rx.getDispenseQuantityText().isEmpty() ? "" : rx.getQuantity();
+    }
+
     void calculateStagedQuantity(RxPrescriptionData.Prescription rx, String submittedQuantity) {
         String normalizedQuantity = org.apache.commons.lang3.Strings.CI.equals("null", submittedQuantity) ? "" : submittedQuantity;
         if (rx.isDurationFromMitte()) rx.setDurationSpecifiedByUser(false);
@@ -1408,8 +1411,13 @@ public final class RxWriteScript2Action extends ActionSupport {
         boolean carriedDispensing = rx.hasRecordedDispenseFields();
         boolean normalizeNewCount = !carriedDispensing && org.apache.commons.lang3.StringUtils.isBlank(rx.getUnitName())
                 && RxUtil.isBareQuantity(normalizedQuantity);
-        if (normalizeNewCount || !carriedDispensing && displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
+        boolean suggested = rx.isQuantitySuggested() && displayedQuantity.equals(normalizedQuantity);
+        if (rx.getNoQuantityReason() != null && !displayedQuantity.isEmpty() && normalizedQuantity.isBlank()) {
+            // The directions gave no quantity either, so an emptied field prints none instead of Qty:0.
+            rx.leaveQuantityBlank();
+        } else if (normalizeNewCount || !carriedDispensing && displayedQuantity.isEmpty() || !displayedQuantity.equals(normalizedQuantity)) {
             RxUtil.applyQuantityText(rx, normalizedQuantity);
+            if (suggested) rx.suggestQuantity(rx.getQuantity());
         }
         if (!rx.isDurationSpecifiedByUser()) deriveDurationKeepingRecordedCourse(rx, carriedDispensing);
     }
@@ -1418,10 +1426,10 @@ public final class RxWriteScript2Action extends ActionSupport {
         String originalDuration = rx.getDuration();
         String originalUnit = rx.getDurationUnit();
         boolean wasEstimated = rx.isDurationEstimatedFromQuantity();
-        deriveDurationFromQuantity(rx, rx.getQuantity(), rx.getUnitName());
+        deriveDurationFromQuantity(rx);
         // A container or volume cannot establish a course from a tablet count. Keep a course
         // carried from the chart across subsequent edits, including an edit that changes its dispensing unit.
-        boolean bareCount = !hasDispensingUnit(rx.getUnitName()) && RxUtil.isBareQuantity(rx.getQuantity());
+        boolean bareCount = !RxUtil.hasUnitName(rx.getUnitName()) && RxUtil.isBareQuantity(rx.getQuantity());
         if (!wasEstimated && (carriedDispensing || bareCount) && !rx.isMitte() && rx.getDuration() == null
                 && org.apache.commons.lang3.StringUtils.isNotBlank(originalDuration)
                 && !"0".equals(originalDuration.trim())) {
@@ -1431,12 +1439,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         }
     }
 
-    private static boolean hasDispensingUnit(String unitName) {
-        return unitName != null && !unitName.isBlank() && !org.apache.commons.lang3.Strings.CI.equals("null", unitName.strip());
-    }
-
-    private static void deriveDurationFromQuantity(RxPrescriptionData.Prescription rx, String quantityAmount, String unitName) {
-        boolean hasUnit = hasDispensingUnit(unitName);
+    private static void deriveDurationFromQuantity(RxPrescriptionData.Prescription rx) {
         if (RxUtil.applyMitteDuration(rx)) {
             if (rx.getDuration() != null) {
                 rx.setDurationSpecifiedByUser(true);
@@ -1448,8 +1451,9 @@ public final class RxWriteScript2Action extends ActionSupport {
         if (resolvedDurationUnit == null || resolvedDurationUnit.isBlank()) {
             resolvedDurationUnit = "D";
         }
-        String derivedDuration = rx.getPrn() || hasUnit || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin()) ? null
-                : RxUtil.wholeDurationUnits(quantityAmount, rx, resolvedDurationUnit);
+        boolean counts = !RxUtil.hasUnitName(rx.getUnitName()) && !rx.getDispenseQuantityText().isEmpty();
+        String derivedDuration = rx.getPrn() || !counts || !(rx.getTakeMin() > 0 && rx.getTakeMax() >= rx.getTakeMin()) ? null
+                : RxUtil.wholeDurationUnits(rx.getQuantity(), rx, resolvedDurationUnit);
         rx.applyEstimatedDuration(derivedDuration);
         rx.setDurationUnit(derivedDuration == null ? null : resolvedDurationUnit);
     }
@@ -1469,6 +1473,7 @@ public final class RxWriteScript2Action extends ActionSupport {
         result.put("unitName", rx.getUnitName());
         result.put("priceQuantity", DrugPriceEstimate.dispenseQuantity(rx.getQuantity(), rx.getUnitName(), rx.getDrugForm()));
         result.put("policyViolations", rx.getPolicyViolations() == null ? List.of() : rx.getPolicyViolations());
+        result.put("quantityNotice", RxCardQuantityResolver.notice(rx, request));
         return result;
     }
 

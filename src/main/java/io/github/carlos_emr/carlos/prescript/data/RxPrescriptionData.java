@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.dao.FavoriteDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
+import io.github.carlos_emr.carlos.prescript.sig.NoQuantityReason;
 import io.github.carlos_emr.carlos.prescript.util.PrescriptionDispensingFooter;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.providers.data.ProSignatureData;
@@ -942,6 +943,7 @@ public class RxPrescriptionData {
             copy.datesReprinted = datesReprinted;
             copy.dispenseInternal = dispenseInternal;
             copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
+            copy.noQuantityReason = noQuantityReason;
             copy.drugReferenceId = drugReferenceId;
             copy.drugReasonCode = drugReasonCode;
             copy.drugReasonCodeSystem = drugReasonCodeSystem;
@@ -975,6 +977,7 @@ public class RxPrescriptionData {
             prn = calculated.prn;
             copyDispenseFieldsFrom(calculated);
             policyViolations = calculated.policyViolations;
+            noQuantityReason = calculated.noQuantityReason;
             calculationSequence = sequence;
             calculationWindow = null;
         }
@@ -988,7 +991,67 @@ public class RxPrescriptionData {
             carriedPackageUnit = source.carriedPackageUnit;
             unconfirmedDispenseUnit = source.unconfirmedDispenseUnit;
             preserveStoredDispenseFields = source.preserveStoredDispenseFields;
+            quantitySuggested = source.quantitySuggested;
+            defaultQuantity = source.defaultQuantity;
         }
+
+        // Only a quantity CARLOS filled in may be taken away again when the directions cannot be counted, so every
+        // other way of setting one (typed, recorded, carried from a favourite) leaves this false.
+        private boolean quantitySuggested;
+        private String defaultQuantity;
+        private NoQuantityReason noQuantityReason;
+
+        /**
+         * Whether CARLOS, not the prescriber, chose what the quantity field holds now: the prescriber's default, a
+         * calculated count, or a blank left by directions that could not be counted.
+         *
+         * @return boolean {@code false} for a typed or recorded quantity
+         */
+        public boolean isQuantitySuggested() { return quantitySuggested; }
+
+        /**
+         * Fills in a quantity that CARLOS chose. {@link #setQuantity} is for every other source.
+         *
+         * @param suggestion String calculated or default quantity
+         */
+        public void suggestQuantity(String suggestion) {
+            setQuantity(suggestion);
+            quantitySuggested = true;
+        }
+
+        /**
+         * Fills in the prescriber's default quantity and remembers it for directions that give no length.
+         *
+         * @param quantityText String the default quantity setting
+         */
+        public void suggestDefaultQuantity(String quantityText) {
+            defaultQuantity = StringUtils.trimToNull(quantityText);
+            suggestQuantity(quantityText);
+        }
+
+        /** Marks the quantity as the prescriber's own: it was typed, even when that left the number unchanged. */
+        public void claimQuantity() { quantitySuggested = false; }
+
+        /**
+         * The default quantity this card started with, or {@code null} when it started with a recorded quantity
+         * or the prescriber's setting is empty.
+         */
+        public String getDefaultQuantity() { return defaultQuantity; }
+
+        /**
+         * Leaves the quantity blank: none is displayed, stored or printed until one is entered. Zero would be
+         * printed on the prescription as {@code Qty:0}.
+         */
+        public void leaveQuantityBlank() {
+            suggestQuantity("0");
+            unitName = null;
+            recordStoredQuantity(null, null);
+        }
+
+        /** Why the directions last read suggest no quantity, or {@code null} when there is nothing to explain. */
+        public NoQuantityReason getNoQuantityReason() { return noQuantityReason; }
+
+        public void setNoQuantityReason(NoQuantityReason reason) { noQuantityReason = reason; }
 
         // Verified package wording from the issued prescription, kept only on the staged card.
         private String carriedPackageUnit;
@@ -1016,14 +1079,21 @@ public class RxPrescriptionData {
 
         void recordStoredMedicationText(String quantityText, String dispenseUnit, String dosageText) {
             this.carriedDirections = true;
-            this.storedQuantity = quantityText;
-            this.storedUnitName = dispenseUnit;
-            this.preserveStoredDispenseFields = true;
+            recordStoredQuantity(quantityText, dispenseUnit);
             this.storedDosage = dosageText;
             this.preserveStoredDosage = true;
         }
 
-        /** Whether the staged dispensing fields still represent an unchanged historical prescription. */
+        private void recordStoredQuantity(String quantityText, String dispenseUnit) {
+            this.storedQuantity = quantityText;
+            this.storedUnitName = dispenseUnit;
+            this.preserveStoredDispenseFields = true;
+        }
+
+        /**
+         * Whether the staged dispensing fields still represent an unchanged historical prescription, or a
+         * quantity left blank ({@link #leaveQuantityBlank}).
+         */
         public boolean hasRecordedDispenseFields() {
             return preserveStoredDispenseFields;
         }
@@ -1865,6 +1935,7 @@ public class RxPrescriptionData {
         }
 
         public void setQuantity(String RHS) {
+            quantitySuggested = false;
             if (!Objects.equals(this.quantity, RHS)
                     || preserveStoredDispenseFields && storedQuantity == null && "0".equals(RHS)) {
                 preserveStoredDispenseFields = false;

@@ -118,6 +118,29 @@ public record ParsedSig(
     }
 
     /**
+     * Why these directions suggest no quantity: the first of dose, frequency and length that is missing, or
+     * {@link NoQuantityReason#UNCLEAR} when all three were read.
+     *
+     * @return NoQuantityReason the reason, or {@code null} when a quantity was suggested or there is nothing
+     *         to explain: blank directions, or a custom note
+     */
+    public NoQuantityReason noQuantityReason() {
+        if (customNote || rawText.isBlank() || suggestedQuantity != null && suggestedQuantity > 0) {
+            return null;
+        }
+        if (SigText.of(rawText).tooLong()) {
+            return NoQuantityReason.TOO_LONG;
+        }
+        if (maxDose.isZero()) {
+            return NoQuantityReason.NO_DOSE;
+        }
+        if (frequencyCode.isEmpty()) {
+            return NoQuantityReason.NO_FREQUENCY;
+        }
+        return "0".equals(duration) ? NoQuantityReason.NO_LENGTH : NoQuantityReason.UNCLEAR;
+    }
+
+    /**
      * Eligibility of a parsed SIG for automated dispense-quantity calculation.
      *
      * @since 2026-12-15
