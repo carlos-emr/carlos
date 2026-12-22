@@ -67,6 +67,7 @@ class MappedStore implements FormBackend {
             if (!table.transactional()) throw new StorageMismatch(Reason.ENGINE, "Relation " + table.name() + " cannot take part in a transaction");
         }
         verifyComplete(layout);
+        verifyReadOnly(plan);
         if (!layout.unstored().isEmpty()) throw new StorageMismatch(Reason.COLUMN_MISSING, "No column for question " + layout.unstored().iterator().next());
         for (var child : layout.children().values()) {
             if (!layout.groups().isEmpty() && child.child().group() != null && child.identity() == null && child.order() == null) {
@@ -74,6 +75,14 @@ class MappedStore implements FormBackend {
             }
         }
         MappedRowPersister.verifyDefaults(layout);
+    }
+
+    /** An original relation does not tell how a row was saved, so without a column for it a finished record could be edited again. */
+    private static void verifyReadOnly(FormPlan plan) throws StorageMismatch {
+        if (plan.behaviour().lifecycle().readOnlyAfterSave() || plan.storage().record().readOnlyColumn() != null) return;
+        for (var submission : plan.behaviour().submissions().values()) {
+            if (submission.readOnlyAfter()) throw new StorageMismatch(Reason.COLUMN_MISSING, "No column tells that a record is read-only after " + submission.name());
+        }
     }
 
     /** A new revision would look complete although the answers in the missing relation are not in it. */
@@ -184,7 +193,14 @@ class MappedStore implements FormBackend {
                 throw StoreRefusal.unavailable(mismatch);
             }
             releases.register(plan, revision.providerNo());
-            return persister.append(plan, layout, revision, revision.base() == null ? null : base(plan, layout, revision));
+            var stored = persister.append(plan, layout, revision, revision.base() == null ? null : base(plan, layout, revision));
+            var submission = plan.behaviour().submissions().get(revision.submission());
+            if (submission != null && submission.readOnlyAfter() && !stored.readOnly()) {
+                throw new StoreRefusal(Code.UNAVAILABLE, "The stored record is not read-only after " + submission.name());
+            }
+            // The caller writes the ledger row in this transaction. The record is the one that a later read gives.
+            return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete());
         });
     }
 

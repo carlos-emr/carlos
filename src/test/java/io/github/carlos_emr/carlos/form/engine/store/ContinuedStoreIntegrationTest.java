@@ -143,7 +143,7 @@ class ContinuedStoreIntegrationTest {
         database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
         database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 9, 9, 9, 'FAKE far'), (?, 1, 1, 1, 'one'), (?, 1, 1, 1, 'two')", old, old, old);
         plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'")
-                .set("storage", "/retained/1", "{'column':'x_hidden','label':'Hidden','disclose':false}"), directory.resolve("hidden"));
+                .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','disclose':false}"), directory.resolve("hidden"));
 
         var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
@@ -175,6 +175,15 @@ class ContinuedStoreIntegrationTest {
         } finally {
             database.sql("RENAME TABLE formFakeShapeCellsAway TO formFakeShapeCells");
         }
+    }
+
+    @Test
+    void shouldKeepOriginalWriterAway_fromFrozenSource() {
+        // Nothing has been continued yet: one more original row would already close the form for everybody.
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+        assertThat(database.directory.isWrittenByEngine("formFakeShapes")).isTrue();
+        assertThat(database.directory.isWrittenByEngine("FORMFAKESHAPES")).isTrue();
+        assertThat(database.directory.isWrittenByEngine("formFakeShapeMarks")).isFalse();
     }
 
     @Test
