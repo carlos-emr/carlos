@@ -56,7 +56,7 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
     /**
      * Answers that nobody can type and that one step of a command takes together from one row, for example the letterhead that is chosen
      * from a list. The rows are loaded with the page, so the server knows every combination that is possible. A step is only here when
-     * nothing else changes these answers after the opening, except a chart refresh.
+     * nothing else changes these answers after the opening, except a chart refresh or another step for exactly the same answers.
      *
      * @param operation name of the operation use whose rows can be chosen
      * @param variable name of the row in the expressions, which read nothing else

@@ -646,9 +646,11 @@ class ComposedPackageUnitTest {
     void shouldLeaveLookupOut_afterAnotherOne() throws SpecException {
         String step = "{'steps': [{'do': 'choose', 'as': 'one', 'title': 'FAKE', 'from': {'result': 'colleagues'}, 'label': {'var': 'row', 'field': 'formattedName'}},"
                 + " {'do': 'assign', 'assign': [%s]}]}";
-        var content = withChosenColleague().set("behaviour", "/commands/name", step.formatted("{'item': 'changeNote', 'value': {'var': 'one', 'field': 'formattedName'}}"))
+        String name = "{'item': 'changeNote', 'value': {'var': 'one', 'field': 'formattedName'}}";
+        var content = withChosenColleague().set("behaviour", "/commands/name", step.formatted(name + ", {'item': 'comments', 'value': {'var': 'one', 'field': 'number'}}"))
                 .set("behaviour", "/events/-", "{'on': 'change', 'items': ['nextVisitWeeks'], 'command': 'name'}");
         assertThat(compile(content).behaviour().lookups()).hasSize(2);
+        assertThat(compile(content.set("behaviour", "/commands/name", step.formatted(name))).behaviour().lookups()).as("the name of one colleague beside the number of another").isEmpty();
         assertThat(compile(content.set("behaviour", "/commands/pick/steps/-", "{'do': 'clear', 'items': ['comments']}")).behaviour().lookups()).isEmpty();
     }
 
