@@ -1239,6 +1239,8 @@ class MappedStoreIntegrationTest {
             var first = id == null ? save(plan, null, Map.of("remark", Answer.of("one")), VERSION) : read(plan, id);
             var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
             var third = save(plan, second, Map.of("remark", Answer.of("three")), VERSION);
+            assertThat(first.revisionOrigin()).isEqualTo(origin);
+            assertThat(List.of(second, third, read(plan, second.ref().id()), read(plan, third.ref().id()))).extracting(StoredRecord::revisionOrigin).containsOnly("carlos");
             for (StoredRecord record : List.of(first, second, third, read(plan, second.ref().id()), read(plan, third.ref().id()))) {
                 assertThat(record.origin()).isEqualTo(origin);
                 origins.put(record.ref().id(), origin);

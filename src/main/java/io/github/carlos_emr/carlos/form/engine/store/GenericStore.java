@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /** Records of new forms, entirely in the engine tables. */
@@ -173,7 +174,7 @@ class GenericStore implements FormBackend {
         var chain = row.continued() == 0 ? null : chain(demographicNo, row);
         return new StoredRecord(row.ref(plan.id()), demographicNo, row.provider(), AnswerText.moment(row.created()), AnswerText.moment(row.recorded()), row.manifest(),
                 chain == null ? RecordChain.OWN : chain.origin(row.continued()), view.answers(), view.undisplayed(), row.fingerprint(), latest, readOnly, row.complete(),
-                chain == null ? row.first() : chain.beginning(row.continued()));
+                chain == null ? row.first() : chain.beginning(row.continued()), null, Set.of(), RecordChain.OWN);
     }
 
     /** A record that continues a source row began where that row began. */

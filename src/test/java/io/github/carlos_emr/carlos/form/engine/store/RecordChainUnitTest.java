@@ -86,6 +86,7 @@ class RecordChainUnitTest {
         var chain = new RecordChain("formFake", List.of(link(6, 5), new Link(7, 0, "oscar19", release(7)), link(8, 7), link(9, 8), link(10, 0), link(11, 10)));
 
         assertThat(IntStream.rangeClosed(5, 11).mapToObj(chain::origin)).containsExactly("unknown", "unknown", "oscar19", "oscar19", "oscar19", "carlos", "carlos");
+        assertThat(IntStream.rangeClosed(5, 11).mapToObj(chain::revisionOrigin)).containsExactly("unknown", "carlos", "oscar19", "carlos", "carlos", "carlos", "carlos");
     }
 
     @Test

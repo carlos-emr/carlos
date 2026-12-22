@@ -101,6 +101,12 @@ final class RecordChain {
         return first == null ? UNKNOWN : first.origin();
     }
 
+    /** Where the row itself comes from. */
+    String revisionOrigin(int record) {
+        Link link = links.get(record);
+        return link == null ? UNKNOWN : link.origin();
+    }
+
     /** The first revision, null when it has no ledger row. */
     private Link first(int record) {
         Link link = links.get(record);

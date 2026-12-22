@@ -197,9 +197,11 @@ class ContinuedStoreIntegrationTest {
 
         // The words and the marks of a record follow the program that began it, also after an edit.
         assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::origin).containsOnly("unknown");
+        assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::revisionOrigin).containsExactly("unknown", "carlos", "carlos", "carlos");
         database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, lastUpdateUser) "
                 + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), 'OSCAR19', 128, '7', '7')", PATIENT, old, plan.manifest());
         assertThat(List.of(read(old), read(first.ref().id()), read(second.ref().id()))).extracting(StoredRecord::origin).containsOnly("oscar19");
+        assertThat(List.of(read(old), read(first.ref().id()))).extracting(StoredRecord::revisionOrigin).containsExactly("oscar19", "carlos");
         var listed = database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT);
         assertThat(listed).filteredOn(record -> record.ref().id() != last).hasSize(3).extracting(RecordSummary::origin).containsOnly("oscar19");
 
