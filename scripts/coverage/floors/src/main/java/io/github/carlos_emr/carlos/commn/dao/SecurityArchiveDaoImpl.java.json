@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecurityArchiveDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
+    "executableLines": 11,
     "lines": 62.5,
     "instructions": 60.38,
     "branches": 100.0,
-    "sourceBlob": "da6eb41f78b6c30d8d7a99af995ac1e50919e5dd"
+    "sourceBlob": "6ccf4ddedeaa5ed55d1a3e27c7390ca1dcaf1754"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

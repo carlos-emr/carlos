@@ -195,22 +195,22 @@
                 <td width="50%" align="left" valign="top">
                     <table width="100%">
                         <tr>
-                            <td width="100" class="FormLabel"><label for="w_area">Area code:</label></td>
+                            <td style="width: 100px;" class="FormLabel"><label for="w_area">Area code:</label></td>
                             <td><input type="text" name="w_area" id="w_area" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getW_area()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">Phone:</td>
+                            <td style="width: 100px;" class="FormLabel">Phone:</td>
                             <td><input type="text" name="w_phone"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_phone()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel">Address:</td>
+                            <td style="width: 100px;" class="FormLabel">Address:</td>
                             <td><input type="text" name="address"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getAddress()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel"><label for="city">City:</label></td>
+                            <td style="width: 100px;" class="FormLabel"><label for="city">City:</label></td>
                             <td><input type="text" name="city" id="city" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getCity()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
@@ -220,7 +220,7 @@
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getProvince()) %>' context="htmlAttribute"/>"/></td>
                         </tr>
                         <tr>
-                            <td width="100" class="FormLabel"><label for="postal">Postal:</label></td>
+                            <td style="width: 100px;" class="FormLabel"><label for="postal">Postal:</label></td>
                             <td><input type="text" name="postal" id="postal" readonly value="<carlos:encode value='<%= StringUtils.noNull(form.getPostal()) %>' context="htmlAttribute"/>" />
                             </td>
                         </tr>
@@ -716,17 +716,3 @@
     </form>
     </body>
 </html>
-<%!
-    String checked(String val, String str, boolean dfault) {
-        String retval = "";
-        if (str == null || str.equals("null")) {
-            str = "";
-        }
-        if (str.equals("") && dfault) {
-            retval = "CHECKED";
-        } else if (str != null && str.equalsIgnoreCase(val)) {
-            retval = "CHECKED";
-        }
-        return retval;
-    }
-%>

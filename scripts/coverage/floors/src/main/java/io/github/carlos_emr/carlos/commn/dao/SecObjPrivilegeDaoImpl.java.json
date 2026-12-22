@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/SecObjPrivilegeDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
+    "executableLines": 53,
     "lines": 90.47619047619048,
     "instructions": 79.82456140350877,
     "branches": 58.333333333333336,
-    "sourceBlob": "24309d7b2f0133afaba89e1d32f17cfedb9c732e"
+    "sourceBlob": "eff863158197523e535663642f61fc3eae43be6b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

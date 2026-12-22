@@ -57,8 +57,6 @@ public interface OscarJobManager {
 
     public OscarJob getJob(LoggedInInfo loggedInInfo, Integer id);
 
-    public OscarJobType addIfNotLoaded(LoggedInInfo loggedInInfo, OscarJobType jobType);
-
     public OscarJobType getJobType(LoggedInInfo loggedInInfo, Integer id);
 
     public void saveJobType(LoggedInInfo loggedInInfo, OscarJobType oscarJob);

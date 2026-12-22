@@ -82,7 +82,6 @@ public class DxresearchReport2Action extends ActionSupport {
     /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
     public static final String EXPORT_TOKEN_ATTRIBUTE = "dxExportToken";
     private final static String SUCCESS = "success";
-    private final static String EDIT_DESC = "editdesc";
     /** The {@code method} value that writes a code description; POST only. */
     static final String EDIT_DESC_METHOD = "editDesc";
     private DxresearchDAO dxresearchdao = SpringUtils.getBean(DxresearchDAO.class);
@@ -487,14 +486,14 @@ public class DxresearchReport2Action extends ActionSupport {
 
     public String clearSearchCode() {
 
-        List existcodeSearch = null;
-
-        if (request.getSession().getAttribute("codeSearch") != null && ((List) (request.getSession().getAttribute("codeSearch"))).size() > 0) {
-            existcodeSearch = (List) (request.getSession().getAttribute("codeSearch"));
-            existcodeSearch.clear();
+        List<?> codes = (List<?>) request.getSession().getAttribute("codeSearch");
+        if (codes != null && !codes.isEmpty()) {
+            codes.clear();
+        } else {
+            codes = null;
         }
 
-        request.getSession().setAttribute("codeSearch", existcodeSearch); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
+        request.getSession().setAttribute("codeSearch", codes); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
 
         return SUCCESS;
     }

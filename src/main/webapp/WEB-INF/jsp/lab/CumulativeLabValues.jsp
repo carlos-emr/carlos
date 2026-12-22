@@ -282,27 +282,3 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/boxover.js"></script>
     </body>
 </html>
-<%!
-    String refused(Object re) {
-        String ret = "Given";
-        if (re instanceof java.lang.String) {
-
-            if (re != null && re.equals("1")) {
-                ret = "Refused";
-            }
-        }
-        return ret;
-    }
-
-    String r(Object re) {
-        String ret = "";
-        if (re instanceof java.lang.String) {
-            if (re != null && re.equals("1")) {
-                ret = "style=\"background: #FFDDDD;\"";
-            } else if (re != null && re.equals("2")) {
-                ret = "style=\"background: #FFCC24;\"";
-            }
-        }
-        return ret;
-    }
-%>
