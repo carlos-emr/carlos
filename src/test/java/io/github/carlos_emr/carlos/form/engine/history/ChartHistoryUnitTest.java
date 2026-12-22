@@ -560,6 +560,37 @@ class ChartHistoryUnitTest {
             assertThat(site.history().records(site.user, CHART, name)).extracting(HistoryEntry::ref).containsExactly(new RecordRef("a", 1));
         }
 
+        /** The older pages ask for a relation. Its newest row is not the newest record once a form keeps its own. */
+        @ParameterizedTest
+        @ValueSource(strings = {"a", "form_a", "name-a", "FAKE own name"})
+        void shouldIncludeWhatItsFormKeepsElsewhere_whenTheOldRelationIsAskedFor(String name) {
+            site.describe("a");
+            site.describe("b");
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "form_a", 1);
+            openedByOther();
+
+            assertThat(refs(site.history().form(site.user, CHART, name))).containsExactly("other 1", "a 1");
+        }
+
+        @Test
+        void shouldIncludeWhatItsFormKeepsElsewhere_whenOnlyTheSiteKnowsTheRelation() {
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "a", 1);
+            site.describe("b");
+            openedByOther();
+
+            assertThat(refs(site.history().form(site.user, CHART, "a"))).containsExactly("other 1", "a 1");
+        }
+
+        private void openedByOther() {
+            var plan = site.install("other");
+            site.readers.put("a", plan);
+            site.readers.put("b", plan);
+            site.row("a", 1, "2020-01-01");
+            site.row("b", 1, "2020-01-02");
+            site.saved("other", "m-other", 1, "2020-01-03");
+            site.saved(new RecordRef("b", 2), "other", "m-other", "2020-01-04", "101");
+        }
+
         @Test
         void shouldBeEmpty_forAnUnknownName() {
             site.describe("a");

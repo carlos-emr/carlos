@@ -89,6 +89,9 @@ public class WorkFlowDaoIntegrationTest extends CarlosTestBase {
             entity.setCurrentState("1");
             dao.persist(entity);
             entityManager.flush();
+            entityManager.clear();
+            // The write of a new row already holds a higher lock, so the lock is asked for on a row that was only read.
+            assertThat(dao.find(entity.getId()).getCurrentState()).isEqualTo("1");
             entityManager.createNativeQuery("UPDATE workflow SET current_state = 'C' WHERE ID = ?1").setParameter(1, entity.getId()).executeUpdate();
 
             WorkFlow locked = dao.findForUpdate(entity.getId());

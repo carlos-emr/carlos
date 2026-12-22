@@ -42,9 +42,11 @@ WORK_DIR="${STATE_DIR}/work"
 DOCS_DIR=/var/lib/carlos-emr/CarlosDocument
 O19_DIR=/var/lib/carlos-emr/o19-import
 
-# The last value of a setting in carlos.properties, or nothing.
+# The last value of a setting in carlos.properties, or nothing. As for CARLOS, which reads the file
+# with java.util.Properties, '=', ':' or white space ends the name.
 property() {
-    sed -n "s/^[[:space:]]*${1//./\\.}[[:space:]]*=[[:space:]]*//p" "${CONF_DIR}/carlos.properties" 2>/dev/null | tail -n 1 || true
+    sed -nE "s/^[[:space:]]*${1//./\\.}([[:space:]]*[=:]|[[:space:]]|\$)[[:space:]]*//p" \
+        "${CONF_DIR}/carlos.properties" 2>/dev/null | tail -n 1 || true
 }
 # The same for a Java option of CARLOS. For the forms CARLOS takes it before the property.
 java_option() {
@@ -53,13 +55,15 @@ java_option() {
 # Installed form packages. The same setting tells CARLOS and carlos-ctl where they are.
 FORMS_DIR="$(java_option carlos.forms.root)"
 FORMS_DIR="${FORMS_DIR:-$(property carlos.forms.root)}"
-FORMS_DIR="${FORMS_DIR:-/var/lib/carlos-emr/native-forms}"
+DEFAULT_FORMS_DIR=/var/lib/carlos-emr/native-forms
+FORMS_DIR="${FORMS_DIR:-${DEFAULT_FORMS_DIR}}"
 FORMS_DIR="${FORMS_DIR%/}"
 # The forms that CARLOS had before those packages: nothing, unless the site set them up. The releases
 # in use are in this directory, older ones that saved forms need are beside it in <directory>.archive.
 EARLIER_FORMS="$(java_option carlos.forms.root)"
 EARLIER_FORMS="${EARLIER_FORMS:-$(property structured_forms_root)}"
 EARLIER_FORMS="${EARLIER_FORMS%/}"
+EARLIER_ARCHIVE="${EARLIER_FORMS:+${EARLIER_FORMS}.archive}"
 EARLIER_CATALOG="$(java_option carlos.forms.catalog)"
 EARLIER_CATALOG="${EARLIER_CATALOG:-$(property structured_forms_catalog)}"
 LOG_TAG=carlos-emr-backup
@@ -79,6 +83,8 @@ set +a
 
 : "${RESTIC_REPOSITORY:?RESTIC_REPOSITORY is not set in ${ENV_FILE}}"
 : "${RESTIC_PASSWORD:?RESTIC_PASSWORD is not set in ${ENV_FILE} — the repository cannot be opened}"
+# The address for everything that this script writes: rest:https://user:password@host/ without the password.
+REPOSITORY_NAME="${RESTIC_REPOSITORY/\/\/*@/\/\/}"
 
 DB_USER="${CARLOS_BACKUP_DB_USER:-backup}"
 DB_PASS="${CARLOS_BACKUP_DB_PASSWORD:-}"
@@ -135,7 +141,7 @@ MYSQL_ARGS=(--user="${DB_USER}" --protocol=socket)
 alert() {
     local subject="$1" body="$2"
     ALERTED=1
-    warn "${subject}"
+    warn "${subject}: ${body}"
     if [ -n "${CARLOS_BACKUP_ALERT_WEBHOOK:-}" ]; then
         # The payload is built by a real JSON encoder (python3 is a package
         # dependency): subject and detail carry mariadb-dump/restic output,
@@ -211,10 +217,10 @@ ensure_repo() {
     # happens for a repository path this host has never recorded.
     if _repo_was_known; then
         alert "backup repository is unreachable or damaged — NOT re-initialising" \
-              "restic cannot open the repository at ${RESTIC_REPOSITORY} that this host has used before (unmounted disk? wiped store? credentials?). Refusing to start a fresh empty history over it. Fix the repository, or change RESTIC_REPOSITORY and remove ${STATE_DIR}/.repo-known AND ${ROOT_MARKER} to genuinely start over."
+              "restic cannot open the repository at ${REPOSITORY_NAME} that this host has used before (unmounted disk? wiped store? credentials?). Refusing to start a fresh empty history over it. Fix the repository, or change RESTIC_REPOSITORY and remove ${STATE_DIR}/.repo-known AND ${ROOT_MARKER} to genuinely start over."
         exit 1
     fi
-    log "initialising restic repository at ${RESTIC_REPOSITORY}"
+    log "initialising restic repository at ${REPOSITORY_NAME}"
     restic init
     _mark_repo_known
 }
@@ -529,6 +535,14 @@ cmd_run() {
     # end. Review finding, confirmed by inspection.
     run_failed=0
     FLUSH_FAILED=0
+    # What the files snapshot below must have. Asked before it is taken: a fax
+    # that arrives meanwhile is in the next one.
+    local documents="" releases=""
+    if ! documents="$(document_files "${DB_NAME}")" || ! releases="$(needed_releases "${DB_NAME}")"; then
+        alert "the documents and the forms could not be read from ${DB_NAME}" \
+              "Tonight's files snapshot cannot be compared with them."
+        run_failed=1
+    fi
     ship_binlogs "${WORK_DIR}/binlog" || run_failed=1
     [ "${FLUSH_FAILED}" = 1 ] && run_failed=1
 
@@ -537,8 +551,7 @@ cmd_run() {
     # stored third-party credentials, and a restore without it leaves those
     # values permanently undecryptable. The repository is encrypted, and this
     # is exactly the material that must survive the loss of the host.
-    local -a targets=("${DOCS_DIR}")
-    [ -d "${CONF_DIR}" ] && targets+=("${CONF_DIR}")
+    #
     # The OSCAR 19 import workspace, when one exists. Two things live
     # there that exist nowhere else: the CSV rendering of the o19_archive
     # schema (the clinic's only readable copy of every record that became
@@ -547,15 +560,36 @@ cmd_run() {
     # snapshot rewinds the database while state.json still claims two
     # hundred tables are done, and the import can be neither resumed nor
     # cleaned up.
-    [ -d "${O19_DIR}" ] && targets+=("${O19_DIR}")
     # A saved form opens only with the exact release that wrote it, and the
     # releases are files. This snapshot is taken after the dump, so it has
     # every release that a dumped record names.
-    local place
-    for place in "${FORMS_DIR}" "${EARLIER_FORMS}" "${EARLIER_FORMS}.archive" "${EARLIER_CATALOG}"; do
-        case "${place}" in
-            /*) if [ -e "${place}" ]; then targets+=("${place}"); fi ;;
-        esac
+    #
+    # restic stores a symbolic link as a link, without what it leads to. Where
+    # one of these is a link, the snapshot gets both, and the variable then
+    # names the real directory, so that the exclusions below fit it.
+    local -a targets=()
+    local name place before=""
+    for name in DOCS_DIR CONF_DIR O19_DIR FORMS_DIR EARLIER_FORMS EARLIER_ARCHIVE EARLIER_CATALOG; do
+        place="${!name}"
+        [ "${place}" != "${before}" ] || continue
+        before="${place}"
+        if [ -e "${place}" ]; then
+            targets+=("${place}")
+            if [ -L "${place}" ]; then
+                printf -v "${name}" '%s' "$(readlink -f "${place}")"
+                targets+=("${!name}")
+            fi
+            continue
+        fi
+        if [ ! -L "${place}" ]; then
+            case "${place}" in
+                # Not set, or not on every site.
+                ""|"${O19_DIR}"|"${DEFAULT_FORMS_DIR}"|"${EARLIER_ARCHIVE}") continue ;;
+            esac
+        fi
+        alert "${place} is not there" \
+              "The backup should have it, and it does not exist (unmounted disk? broken link? wrong setting?). It is NOT in tonight's backup."
+        run_failed=1
     done
     # Two deliberate exclusions:
     #
@@ -622,6 +656,9 @@ cmd_run() {
         --exclude "${O19_DIR}/.lock" \
         --exclude "${FORMS_DIR}/generations/.*" \
         "${targets[@]}"
+    # A run may not report success for a snapshot without the documents. An
+    # empty mount point and a link inside the store look like a good backup.
+    check_files_snapshot "backup is incomplete" "${documents}" "${releases}" || run_failed=1
 
     log "pruning old snapshots (${KEEP})"
     # Retention is applied per tag: a document snapshot and a binlog snapshot
@@ -656,55 +693,161 @@ cmd_run() {
     log "backup complete"
 }
 
-# --- restore drill ----------------------------------------------------------
+# --- what a files snapshot must have ----------------------------------------
+
+# The file of each document in the database $1. An HTML page or a web link is a row without a file.
+document_files() {
+    mariadb "${MYSQL_ARGS[@]}" -N -B --raw --default-character-set=utf8mb4 "$1" -e \
+        "SELECT docfilename FROM document
+          WHERE status <> 'D' AND docfilename <> '' AND TRIM(COALESCE(docxml, '')) = ''"
+}
+
+# Each release that a saved form in the database $1 needs: who wrote the record, the form, the digest.
+needed_releases() {
+    local tables query
+    tables="$(mariadb "${MYSQL_ARGS[@]}" -N -B -e \
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='$1'
+           AND table_name IN ('native_form_ledger', 'native_form_release', 'native_form_draft')")" || return 1
+    case "${tables}" in
+        0) return 0 ;;
+        # Both write the ledger. Only the form packages register their release with every record.
+        3) query="SELECT DISTINCT IF(r.manifest_sha256 IS NULL, 'earlier', 'package'), l.form_key, LOWER(HEX(l.manifest_sha256))
+                    FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
+                   UNION SELECT 'package', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_draft" ;;
+        *) query="SELECT DISTINCT 'earlier', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_ledger" ;;
+    esac
+    mariadb "${MYSQL_ARGS[@]}" -N -B "$1" -e "${query}"
+}
 
 # Whether the file listing in $2 has the release of the earlier forms with the digest $1.
 # A release that this host itself does not have can be in no backup: that is no fault of it.
+# A host that has nothing at all where the setting points has lost its directory: that is one.
 has_earlier_release() {
     local path found=0
     [ -n "${EARLIER_FORMS}" ] || return 0
-    for path in "${EARLIER_FORMS}.archive/$1"/*/manifest.json "${EARLIER_FORMS}"/*/manifest.json; do
+    [ -n "$(ls -A "${EARLIER_FORMS}" 2>/dev/null)" ] || return 1
+    for path in "${EARLIER_ARCHIVE}/$1"/*/manifest.json "${EARLIER_FORMS}"/*/manifest.json; do
         [ -f "${path}" ] || continue
         case "${path}" in
-            "${EARLIER_FORMS}.archive/"*) : ;;
+            "${EARLIER_ARCHIVE}/"*) : ;;
             *) [ "$(sha256sum < "${path}")" = "$1  -" ] || continue ;;
         esac
         found=1
         case $'\n'"$2"$'\n' in
-            *$'\n'"${path}"$'\n'*) return 0 ;;
+            *$'\n'"$(readlink -f "${path}")"$'\n'*) return 0 ;;
         esac
     done
     return "${found}"
 }
 
-# Prints each release that a saved form in the restored database needs and the file listing in $1 lacks.
+# Prints each release of $1 that the file listing in $2 lacks.
 missing_forms() {
-    local tables needed writer form digest
-    tables="$(mariadb "${MYSQL_ARGS[@]}" -N -B -e \
-        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${VERIFY_DB}'
-           AND table_name IN ('native_form_ledger', 'native_form_release', 'native_form_draft')")" || return 1
-    case "${tables}" in
-        0) return 0 ;;
-        # Both write the ledger. Only the form packages register their release with every record.
-        3) needed="SELECT DISTINCT IF(r.manifest_sha256 IS NULL, 'earlier', 'package'), l.form_key, LOWER(HEX(l.manifest_sha256))
-                     FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                    UNION SELECT 'package', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_draft" ;;
-        *) needed="SELECT DISTINCT 'earlier', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_ledger" ;;
-    esac
-    needed="$(mariadb "${MYSQL_ARGS[@]}" -N -B "${VERIFY_DB}" -e "${needed}")" || return 1
-    [ -n "${needed}" ] || return 0
+    local writer form digest
+    [ -n "$1" ] || return 0
     while IFS=$'\t' read -r writer form digest; do
         if [ "${writer}" = earlier ]; then
-            has_earlier_release "${digest}" "$1" && continue
+            has_earlier_release "${digest}" "$2" && continue
         else
             # The directory of a release ends in the first 12 digits of its digest.
-            case "$1" in
+            case "$2" in
                 *"/packages/${form}/"*"-${digest:0:12}/manifest.json"*) continue ;;
             esac
         fi
         printf '%s %s\n' "${form}" "${digest}"
-    done <<< "${needed}"
+    done <<< "$1"
 }
+
+# Looks for the document files of $1 in the file listing in $2. Prints how many there are, how many
+# the listing has, and how many of the others this host has. No name: a file name can name a patient.
+count_documents() {
+    LC_ALL=C awk '{ sub(/.*\//, "") }
+         part == 1 { if ($0 != "" && !($0 in wanted)) { wanted[$0]; total++ } next }
+         $0 in wanted { if (part == 2) stored[$0]; else here[$0] }
+         END { for (name in wanted) { if (name in stored) found++; else if (name in here) left++ }
+               print total + 0, found + 0, left + 0 }' \
+        part=1 <(printf '%s\n' "$1") part=2 <(printf '%s\n' "$2") part=3 <(find "${DOCS_DIR}/" -type f 2>/dev/null)
+}
+
+# How many links in the document store lead out of it. The files behind one are not in the backup. It does
+# not follow them: the application writes here, and this script may read more than the application.
+count_links() {
+    local link store count=0
+    store="$(readlink -f "${DOCS_DIR}")"
+    while IFS= read -r -d '' link; do
+        case "$(readlink -f "${link}")" in
+            "${store}/"*) : ;;
+            *) count=$((count + 1)) ;;
+        esac
+    done < <(find "${DOCS_DIR}/" -type l -print0 2>/dev/null)
+    printf '%s\n' "${count}"
+}
+
+# Whether the newest files snapshot has the configuration, the documents in $2 and the form releases
+# in $3. The alert about what it lacks has the subject $1.
+check_files_snapshot() {
+    local files_list links total found left forms
+    # NO pipeline anywhere in this test: `... | grep -q` under pipefail dies
+    # of SIGPIPE on the FIRST match once the listing exceeds the 64KB pipe
+    # buffer — a production-sized document store made the drill false-page
+    # "NOT being backed up" about files that were right there. (The first
+    # fix moved the SIGPIPE from restic to printf; reviewed and reproduced.)
+    # A bash substring match on the captured variable has no pipe to kill.
+    #
+    # --host scoping like every other restic call here: in a SHARED offsite
+    # repository, an unscoped "latest" could validate another clinic's
+    # snapshot while this host's files leg is broken.
+    files_list="$(restic ls latest --tag files --host "$(hostname -s)-carlos" 2>/dev/null || true)"
+    case "${files_list}" in
+        *carlos.properties*) : ;;
+        *)
+            alert "$1" "the newest files snapshot does not contain carlos.properties — configuration (and the AES key) is NOT being backed up."
+            return 1
+            ;;
+    esac
+    # Both spellings pass: a snapshot taken before the 2026.09.0~snapshot4
+    # directory rename carries OscarDocument paths, and the drill restores
+    # the NEWEST snapshot — which right after an upgrade is still pre-rename.
+    case "${files_list}" in
+        *CarlosDocument*|*OscarDocument*) : ;;
+        *)
+            alert "$1" "the newest files snapshot contains no CarlosDocument paths — patient documents are NOT being backed up."
+            return 1
+            ;;
+    esac
+    # The directory alone proves nothing: it is also there when its disk is
+    # not mounted, and a link inside it is stored without what it leads to.
+    links="$(count_links)"
+    if [ "${links}" != 0 ]; then
+        alert "$1" "${links} symbolic link(s) in ${DOCS_DIR} lead out of it ('find ${DOCS_DIR}/ -type l' lists the links). The files behind them are NOT in the backup. Mount the other place there instead of a link."
+        return 1
+    fi
+    # The database says which files belong to the documents.
+    read -r total found left < <(count_documents "$2" "${files_list}") || true
+    if [ -z "${left}" ]; then
+        alert "$1" "the documents in the newest files snapshot could not be counted."
+        return 1
+    fi
+    if [ "${left}" != 0 ]; then
+        alert "$1" "the newest files snapshot lacks the files of ${left} of ${total} documents, and this host has them."
+        return 1
+    fi
+    # A record can be older than its lost file, so a few without one are not a
+    # fault of the backup. Most of them is a store that is not where it should be.
+    if [ "$((found * 2))" -lt "${total}" ]; then
+        alert "$1" "the newest files snapshot has the files of only ${found} of ${total} documents, and this host does not have the others in ${DOCS_DIR} (unmounted disk? documents kept elsewhere?)."
+        return 1
+    fi
+    if [ "${found}" != "${total}" ]; then
+        warn "$((total - found)) of ${total} documents have no file, neither in the newest files snapshot nor on this host"
+    fi
+    forms="$(missing_forms "$3" "${files_list}")"
+    if [ -n "${forms}" ]; then
+        alert "$1" "the newest files snapshot lacks form releases that saved records need: ${forms//$'\n'/, }"
+        return 1
+    fi
+}
+
+# --- restore drill ----------------------------------------------------------
 
 cmd_verify() {
     acquire_lock
@@ -793,42 +936,12 @@ cmd_verify() {
     # get their presence and content-shape asserted, so a green drill can no
     # longer coexist with a files snapshot that silently stopped carrying
     # the documents or the configuration.
-    # NO pipeline anywhere in this test: `... | grep -q` under pipefail dies
-    # of SIGPIPE on the FIRST match once the listing exceeds the 64KB pipe
-    # buffer — a production-sized document store made the drill false-page
-    # "NOT being backed up" about files that were right there. (The first
-    # fix moved the SIGPIPE from restic to printf; reviewed and reproduced.)
-    # A bash substring match on the captured variable has no pipe to kill.
-    local files_list forms
-    # --host scoping like every other restic call here: in a SHARED offsite
-    # repository, an unscoped "latest" could validate another clinic's
-    # snapshot while this host's files leg is broken.
-    files_list="$(restic ls latest --tag files --host "$(hostname -s)-carlos" 2>/dev/null || true)"
-    case "${files_list}" in
-        *carlos.properties*) : ;;
-        *)
-            alert "restore drill failed" "the newest files snapshot does not contain carlos.properties — configuration (and the AES key) is NOT being backed up."
-            exit 1
-            ;;
-    esac
-    # Both spellings pass: a snapshot taken before the 2026.09.0~snapshot4
-    # directory rename carries OscarDocument paths, and the drill restores
-    # the NEWEST snapshot — which right after an upgrade is still pre-rename.
-    case "${files_list}" in
-        *CarlosDocument*|*OscarDocument*) : ;;
-        *)
-            alert "restore drill failed" "the newest files snapshot contains no CarlosDocument paths — patient documents are NOT being backed up."
-            exit 1
-            ;;
-    esac
-    if ! forms="$(missing_forms "${files_list}")"; then
-        alert "restore drill failed" "the releases of the saved forms could not be read from the restored database"
+    local documents releases
+    if ! documents="$(document_files "${VERIFY_DB}")" || ! releases="$(needed_releases "${VERIFY_DB}")"; then
+        alert "restore drill failed" "the documents and the forms could not be read from the restored database"
         exit 1
     fi
-    if [ -n "${forms}" ]; then
-        alert "restore drill failed" "the newest files snapshot lacks form releases that saved records need: ${forms//$'\n'/, }"
-        exit 1
-    fi
+    check_files_snapshot "restore drill failed" "${documents}" "${releases}" || exit 1
     if ! restic snapshots --tag binlog --host "$(hostname -s)-carlos" >/dev/null 2>&1 || \
             [ "$(restic snapshots --tag binlog --host "$(hostname -s)-carlos" --json 2>/dev/null | head -c 3)" = "[]" ]; then
         warn "no binlog snapshots in the repository yet; point-in-time replay is unproven"
@@ -841,7 +954,7 @@ cmd_verify() {
 # --- reporting --------------------------------------------------------------
 
 cmd_status() {
-    printf 'repository:   %s\n' "${RESTIC_REPOSITORY}"
+    printf 'repository:   %s\n' "${REPOSITORY_NAME}"
     printf 'last success: %s\n' "$( [ -r "${STATE_DIR}/.last-success" ] && cat "${STATE_DIR}/.last-success" || echo 'NEVER' )"
     printf 'last drill:   %s\n' "$( [ -r "${STATE_DIR}/.last-verify" ] && cat "${STATE_DIR}/.last-verify" || echo 'NEVER' )"
     printf '\nsnapshots:\n'

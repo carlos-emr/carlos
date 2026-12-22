@@ -61,7 +61,8 @@ class FormRecordedOperation extends ClinicalOperation {
             throw new OperationFailure("The site has not granted the source " + key + " to this form.");
         }
         var source = records.source(key).orElseThrow(() -> new OperationFailure("The site does not describe the source " + key + "."));
-        var found = history.records(context.user(), context.demographicNo(), key);
+        // The number and the columns are those of a row of this source, never of a record that a form keeps elsewhere.
+        var found = history.records(context.user(), context.demographicNo(), key).stream().filter(entry -> entry.ref().source().equals(key)).toList();
         if (found.isEmpty()) return List.of();
         var entry = oldest ? found.getLast() : found.getFirst();
         try {
