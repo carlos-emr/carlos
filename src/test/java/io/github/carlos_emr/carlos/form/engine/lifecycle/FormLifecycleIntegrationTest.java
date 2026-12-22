@@ -116,7 +116,7 @@ class FormLifecycleIntegrationTest {
                 database.transactions(), this::everything));
         site.patient = PATIENT;
         site.reads("measurement.history@1", (_, _) -> OperationResult.ok(List.of()), Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true),
-                "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)));
+                "limit", new FormOperation.Port(ValueType.DECIMAL, false, true))).lists(Map.of("date", ValueType.DATE, "value", ValueType.TEXT));
         measure = site.writes("measurement.append@1", Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "value", port(ValueType.TEXT, true),
                 "date", port(ValueType.DATE, false)));
         measure.behaviour = (context, input) -> {

@@ -553,6 +553,7 @@ final class FakeClinic {
         private final Map<String, Port> input;
         private final List<Privilege> privileges;
         private Map<String, ValueType> output = Map.of();
+        private boolean rows;
         Behaviour behaviour;
         final List<OperationContext> calls = new ArrayList<>();
         final List<Map<String, Object>> inputs = new ArrayList<>();
@@ -586,6 +587,13 @@ final class FakeClinic {
             return this;
         }
 
+        /** Declares the fields of the rows that it gives. */
+        FakeOperation lists(Map<String, ValueType> fields) {
+            output = fields;
+            rows = true;
+            return this;
+        }
+
         @Override
         public Map<String, ValueType> output() {
             return output;
@@ -593,7 +601,7 @@ final class FakeClinic {
 
         @Override
         public boolean rows() {
-            return output.isEmpty();
+            return rows || output.isEmpty();
         }
 
         @Override
