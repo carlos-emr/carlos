@@ -523,7 +523,7 @@ final class BehaviourCompiler {
     private boolean readsAnswers(Cursor input) {
         var expression = check.compiled().get(input.pointer());
         return expression != null && expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
-            case ITEM, COLUMN, GROUP, DERIVED -> true;
+            case ITEM, WRITTEN, COLUMN, GROUP, DERIVED -> true;
             default -> false;
         });
     }

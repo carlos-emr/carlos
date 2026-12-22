@@ -151,7 +151,7 @@ final class FormContext implements EvaluationContext {
                 yield result == null ? null : Missing.of(result.state());
             }
             case DERIVED -> unavailable(known.plan.behaviour().derived().get(reference.name()), ofAnswers);
-            case ITEM, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : Missing.FAILED;
+            case ITEM, WRITTEN, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : Missing.FAILED;
             default -> null;
         }));
     }
@@ -179,6 +179,13 @@ final class FormContext implements EvaluationContext {
         if (row != null && row.containsKey(linkId)) return row.get(linkId);
         Question question = known.plan.questions().get(linkId);
         return question == null || question.group() != null ? null : AnswerValues.value(question, answers.get(linkId));
+    }
+
+    @Override
+    public String written(String linkId) {
+        Question question = known.plan.questions().get(linkId);
+        Answer answer = question == null || question.group() != null ? null : answers.get(linkId);
+        return answer != null && (answer.state() == Answer.State.VALUE || AnswerValues.isUnreadable(answer)) ? answer.text() : null;
     }
 
     @Override

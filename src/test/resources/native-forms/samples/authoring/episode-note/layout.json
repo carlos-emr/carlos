@@ -13,6 +13,11 @@
       "items": [
         {"kind": "element", "tag": "div", "items": ["FAKE number: ", {"kind": "field", "item": "episode"}]},
         {"kind": "element", "tag": "div", "items": [{"kind": "element", "tag": "label", "for": "expectedOn", "items": ["FAKE expected on"]}, {"kind": "field", "item": "expectedOn"}]},
+        {
+          "kind": "element", "tag": "div",
+          "when": {"and": [{"missing": {"item": "expectedOn"}}, {"answered": {"written": "expectedOn"}}]},
+          "items": ["FAKE stored text, which is no date: ", {"kind": "value", "value": {"written": "expectedOn"}}]
+        },
         {"kind": "element", "tag": "div", "items": [{"kind": "element", "tag": "label", "for": "note", "items": ["FAKE note"]}, {"kind": "field", "item": "note"}]},
         {"kind": "button", "command": "addEntry", "label": "FAKE add entry", "when": {"answered": {"derived": "open"}}},
         {

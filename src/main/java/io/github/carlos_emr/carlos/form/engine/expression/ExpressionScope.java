@@ -30,6 +30,11 @@ public interface ExpressionScope {
     /** Type of one question over all rows of its repeating group, always a list. */
     ValueType column(String linkId);
 
+    /** Type of the text of an answer, which is only known for a question outside repeating groups. */
+    default ValueType written(String linkId) {
+        return item(linkId) == null || column(linkId) != null ? null : ValueType.TEXT;
+    }
+
     ValueType fact(String name);
 
     ValueType derived(String name);

@@ -454,7 +454,7 @@ public class RecordOpener {
                 Behaviour.Calculation calculation = plan.behaviour().calculations().get(item);
                 if (calculation == null || plan.questions().get(item).group() != null || !AnswerValues.isRecorded(filled.get(item))) continue;
                 boolean typed = !calculation.locked() && AnswerValues.isRecorded(base.stored().values().get(item));
-                boolean follows = PlanIndex.of(plan).sources().get(item).stream().anyMatch(source -> source.kind() == Kind.ITEM && prefilled.contains(source.name()));
+                boolean follows = PlanIndex.of(plan).sources().get(item).stream().anyMatch(source -> (source.kind() == Kind.ITEM || source.kind() == Kind.WRITTEN) && prefilled.contains(source.name()));
                 if (follows && !typed) prefilled.add(item);
                 if (follows && !typed || open.contains(plan.questions().get(item).page())) state.set(item, filled.get(item));
             }

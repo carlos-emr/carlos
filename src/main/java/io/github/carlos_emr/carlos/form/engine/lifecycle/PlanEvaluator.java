@@ -433,7 +433,7 @@ public class PlanEvaluator {
         if (expression == null) return;
         for (Expression.Reference reference : expression.references()) {
             if (reference.kind() == Kind.DERIVED) addQuestions(plan, plan.behaviour().derived().get(reference.name()), found);
-            else if (Set.of(Kind.ITEM, Kind.COLUMN, Kind.GROUP).contains(reference.kind())) found.add(reference.name());
+            else if (Set.of(Kind.ITEM, Kind.WRITTEN, Kind.COLUMN, Kind.GROUP).contains(reference.kind())) found.add(reference.name());
         }
     }
 
@@ -522,7 +522,7 @@ public class PlanEvaluator {
     /** Single questions behind every calculated or copied one. */
     private static Map<String, Set<String>> sourcesOfResults(FormPlan plan) {
         var all = new LinkedHashMap<String, Set<String>>();
-        PlanIndex.of(plan).sources().forEach((item, sources) -> sources.stream().filter(source -> source.kind() == Kind.ITEM)
+        PlanIndex.of(plan).sources().forEach((item, sources) -> sources.stream().filter(source -> source.kind() == Kind.ITEM || source.kind() == Kind.WRITTEN)
                 .forEach(source -> all.computeIfAbsent(item, _ -> new LinkedHashSet<>()).add(source.name())));
         plan.behaviour().copies().forEach(copy -> all.computeIfAbsent(copy.to(), _ -> new LinkedHashSet<>()).add(copy.from()));
         return all;

@@ -115,7 +115,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
             if (expression == null) continue;
             for (Reference reference : expression.references()) {
                 switch (reference.kind()) {
-                    case ITEM, COLUMN -> {
+                    case ITEM, WRITTEN, COLUMN -> {
                         found.add(reference);
                         found.addAll(sources(plan, "item:" + reference.name(), known));
                     }

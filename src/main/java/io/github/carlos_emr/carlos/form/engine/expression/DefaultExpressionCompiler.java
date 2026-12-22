@@ -154,6 +154,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             return switch (name) {
                 case "item" -> read(Kind.ITEM, value, null, at, scope::item, (context, key) -> context.item(key), site);
                 case "column" -> read(Kind.COLUMN, value, null, at, scope::column, (context, key) -> context.column(key), site);
+                case "written" -> read(Kind.WRITTEN, value, null, at, scope::written, (context, key) -> context.written(key), site);
                 case "stored" -> read(Kind.STORED, value, null, at, scope::item, (context, key) -> context.stored(key), site);
                 case "fact" -> read(Kind.FACT, value, null, at, scope::fact, (context, key) -> context.fact(key), site);
                 case "derived" -> read(Kind.DERIVED, value, null, at, scope::derived, (context, key) -> context.derived(key), site);
