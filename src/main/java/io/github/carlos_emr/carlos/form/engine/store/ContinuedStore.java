@@ -25,8 +25,11 @@ import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
@@ -170,7 +173,34 @@ class ContinuedStore implements FormBackend {
             var rows = mapped.base(plan, layout, revision);
             if (newestId(plan, layout, revision.demographicNo(), base.ref().id()) != base.ref().id()) throw new StoreRefusal(Code.ALTERED, "The base record is not the newest revision any more");
             LocalDateTime created = base.created() == null ? revision.recorded() : base.created();
-            return generic.begin(plan, revision, created, source, base.ref().id(), inventory.nextId(source), Snapshot.of(base, MappedRowLoader.kept(plan, layout, rows)));
+            return generic.begin(plan, withAnswers(revision, continued(plan, revision.answers())), created, source, base.ref().id(), inventory.nextId(source),
+                    Snapshot.of(continued(plan, base.answers()), MappedRowLoader.kept(plan, layout, rows)));
         });
+    }
+
+    /**
+     * What stands beside the list of an old record says something about that record, such as who has written it. The continuation
+     * has its own author, so it keeps such a value among the values without a question, where the clinician can still read it.
+     */
+    private static Answers continued(FormPlan plan, Answers answers) {
+        var values = new LinkedHashMap<>(answers.values());
+        values.keySet().removeAll(beside(plan));
+        return new Answers(values, answers.rows());
+    }
+
+    private static Set<String> beside(FormPlan plan) {
+        return plan.storage().children().values().stream().flatMap(child -> child.beside().keySet().stream()).collect(Collectors.toSet());
+    }
+
+    private static Revision withAnswers(Revision r, Answers answers) {
+        return new Revision(r.demographicNo(), r.base(), answers, r.patch(), r.values(), r.providerNo(), r.securityNo(), r.appointmentNo(), r.recorded(), r.submission(), r.complete(), r.language(), r.page(), r.openedOn());
+    }
+
+    @Override
+    public List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
+        if (differences.isEmpty() || revision.base() == null) return differences;
+        var beside = beside(plan);
+        return differences.stream().filter(difference -> !beside.contains(difference.linkId()) || difference.stored() != null
+                || !difference.sent().equals(revision.base().answers().values().get(difference.linkId()))).toList();
     }
 }

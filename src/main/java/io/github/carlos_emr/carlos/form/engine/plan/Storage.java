@@ -66,10 +66,18 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      *
      * @param column column of the record that holds a {@link Kind#LIST}, otherwise null
      * @param at property that holds the list when the stored text is an object, or null
+     * @param beside other properties of that object by the question that reads them
      */
     public record Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                         String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
-                        String longer, boolean optional, String column, String at) {
+                        String longer, boolean optional, String column, String at, Map<String, String> beside) {
+        /** Child without questions beside its list. */
+        public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
+                     String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
+                     String longer, boolean optional, String column, String at) {
+            this(name, kind, owner, patient, match, key, value, id, order, group, author, edited, maxCharacters, maxBytes, longer, optional, column, at, Map.of());
+        }
+
         /** Child relation of the record. */
         public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                      String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,

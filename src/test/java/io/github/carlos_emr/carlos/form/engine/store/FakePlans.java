@@ -138,6 +138,12 @@ final class FakePlans {
         return compile(listSample(), directory);
     }
 
+    /** The same, except that a question reads the number of the clinician that stands beside the list. */
+    static FormPlan withBeside(Path directory) {
+        return compile(listSample().edit("assets/storage.json", storage -> storage.withObject("/fields").remove("patientName"))
+                .set("storage", "/children/list/beside", "{'patientName': 'providerNo'}"), directory);
+    }
+
     static SamplePackage listSample() {
         var sample = SamplePackage.of("visit-check");
         var fields = new StringBuilder();

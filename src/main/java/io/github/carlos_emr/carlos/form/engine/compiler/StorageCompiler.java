@@ -165,13 +165,31 @@ final class StorageCompiler {
             codes.put(code.key(), code.text());
         }
         var item = page.at("item");
-        if (item.exists()) {
-            var question = check.question(item);
-            if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
-            if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
-            if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but every save writes the code of its page");
-        }
+        if (item.exists()) requireReadOut(item, check.question(item), "every save writes the code of its page");
         return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes), item.text());
+    }
+
+    /** A question that shows a stored text as it is, and that nobody can enter. */
+    private static void requireReadOut(Cursor item, Question question, String reason) throws SpecException {
+        if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
+        if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
+        if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but " + reason);
+    }
+
+    /** Questions on the properties around a list. A question of another presentation of the package is left out, as in the fields. */
+    private Map<String, String> beside(Cursor child) throws SpecException {
+        var result = new LinkedHashMap<String, String>();
+        for (var entry : child.at("beside").entries()) {
+            if (!child.at("at").exists()) throw child.at("beside").error(Code.SCHEMA, "needs \"at\", because only an object has other properties");
+            var question = check.scope().names().questions().get(entry.key());
+            if (question == null && otherQuestions.contains(entry.key())) continue;
+            if (question == null) throw entry.error(Code.REFERENCE, "Unknown question \"" + entry.key() + '"');
+            requireReadOut(entry, question, "nothing writes the list in which it stands");
+            if (entry.text().equals(child.text("at", null))) throw entry.error(Code.REFERENCE, "\"" + entry.text() + "\" holds the list");
+            if (result.containsValue(entry.text())) throw entry.error(Code.COVERAGE, "\"" + entry.text() + "\" is read by another question already");
+            result.put(entry.key(), entry.text());
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     private Moment moment(Cursor moment, boolean perRevision) throws SpecException {
@@ -207,7 +225,7 @@ final class StorageCompiler {
         return new Child(child.key(), kind, child.text("owner", null), child.text("patient", null), Collections.unmodifiableMap(match),
                 List.copyOf(child.texts("key")), child.text("value", null), child.text("id", null), child.text("order", null), group.text(),
                 child.text("author", null), child.text("edited", null), child.at("limit").number("characters", 0), child.at("limit").number("bytes", 0),
-                child.text("longer", null), child.flag("optional", false), child.text("column", null), child.text("at", null));
+                child.text("longer", null), child.flag("optional", false), child.text("column", null), child.text("at", null), beside(child));
     }
 
     // ---- answers
@@ -219,6 +237,7 @@ final class StorageCompiler {
             var question = questions.get(entry.key());
             if (question == null && otherQuestions.contains(entry.key())) return;
             if (question == null) throw entry.unknown("question");
+            if (isBeside(question.linkId())) throw entry.error(Code.REFERENCE, "\"" + question.linkId() + "\" is read beside a list already");
             var field = field(entry, question);
             if (field.column() != null && reserved.contains(field.column()) && !isMoment(record, field)) throw entry.error(Code.REFERENCE, "\"" + field.column() + "\" has another purpose already");
             var place = field.child() == null ? field.column() : field.child() + '\n' + String.join("\n", field.key());
@@ -233,11 +252,15 @@ final class StorageCompiler {
         });
         for (var question : questions.values()) {
             if (!storage.at("fields").at(question.linkId()).exists() && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
-                    && (record.page() == null || !question.linkId().equals(record.page().item()))) {
+                    && (record.page() == null || !question.linkId().equals(record.page().item())) && !isBeside(question.linkId())) {
                 throw storage.at("fields").error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field");
             }
         }
         return result;
+    }
+
+    private boolean isBeside(String linkId) {
+        return children.values().stream().anyMatch(child -> child.beside().containsKey(linkId));
     }
 
     private static boolean isMoment(Moment moment, String linkId) {

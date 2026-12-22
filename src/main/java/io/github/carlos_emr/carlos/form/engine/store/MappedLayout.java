@@ -195,6 +195,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             verifyPage(table);
             var unstored = new HashSet<>(plan.questions().keySet());
             unstored.removeAll(fields.keySet());
+            lists.values().forEach(list -> unstored.removeAll(list.child().beside().keySet()));
             return new MappedLayout(source, storage, record, answers, cells, groups, lists, children, fixed(table), unavailable, lost, unstored, technical(table));
         }
 

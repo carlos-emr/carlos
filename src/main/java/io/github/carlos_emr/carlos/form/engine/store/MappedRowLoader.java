@@ -167,7 +167,18 @@ class MappedRowLoader {
             groups.put(group, list);
         });
         var unreadable = new HashSet<String>();
-        layout.lists().values().forEach(list -> list(plan, list, rows).ifPresentOrElse(found -> groups.put(list.child().group(), found), () -> unreadable.addAll(list.properties().keySet())));
+        var beside = new HashSet<String>();
+        layout.lists().forEach((role, list) -> content(list, rows).ifPresentOrElse(content -> {
+            groups.put(list.child().group(), list(plan, list, content, id));
+            list.child().beside().forEach((linkId, name) -> {
+                Property property = content.around().get(name);
+                if (property != null) values.put(linkId, answer(plan, linkId, property));
+                beside.add(role + "." + name);
+            });
+        }, () -> {
+            unreadable.addAll(list.properties().keySet());
+            unreadable.addAll(list.child().beside().keySet());
+        }));
         var heading = Heading.of(layout);
         String author = rows.record().get(heading.author());
         String created = rows.record().get(heading.created());
@@ -175,7 +186,7 @@ class MappedRowLoader {
         var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
         var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
-                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
+                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(value -> value.disclosed() && !beside.contains(value.column())).map(KeptValue::shown).toList(),
                 fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
                 unreadable, chain.revisionOrigin(id), oneDigitTexts(layout, rows, values));
     }
@@ -224,24 +235,27 @@ class MappedRowLoader {
         return new Answer(State.UNREPRESENTED, String.join(" | ", found.stream().map(answer -> answer.text() == null ? "" : answer.text()).toList()));
     }
 
-    /** The rows that a column of the record holds as text; empty when it cannot be read as a whole. A property that was not stored has no answer. */
-    private static Optional<List<Answers.Row>> list(FormPlan plan, ListColumn list, Rows rows) {
-        return content(list, rows).map(content -> {
-            var found = new ArrayList<Answers.Row>();
-            var keys = positions(content.rows().size(), rows.id());
-            for (int i = 0; i < keys.size(); i++) {
-                var row = content.rows().get(i);
-                var answers = new LinkedHashMap<String, Answer>();
-                list.properties().forEach((linkId, name) -> {
-                    Property property = row.get(name);
-                    if (property != null) answers.put(linkId, property.structure() ? new Answer(State.UNREPRESENTED, property.text()) : AnswerText.of(plan.questions().get(linkId), property.text()));
-                });
-                found.add(new Answers.Row(keys.get(i), answers));
-            }
-            return found;
-        });
+    /** The rows that a column of the record holds as text. A property that was not stored has no answer. */
+    private static List<Answers.Row> list(FormPlan plan, ListColumn list, ListParser.Content content, int id) {
+        var found = new ArrayList<Answers.Row>();
+        var keys = positions(content.rows().size(), id);
+        for (int i = 0; i < keys.size(); i++) {
+            var row = content.rows().get(i);
+            var answers = new LinkedHashMap<String, Answer>();
+            list.properties().forEach((linkId, name) -> {
+                Property property = row.get(name);
+                if (property != null) answers.put(linkId, answer(plan, linkId, property));
+            });
+            found.add(new Answers.Row(keys.get(i), answers));
+        }
+        return found;
     }
 
+    private static Answer answer(FormPlan plan, String linkId, Property property) {
+        return property.structure() ? new Answer(State.UNREPRESENTED, property.text()) : AnswerText.of(plan.questions().get(linkId), property.text());
+    }
+
+    /** Empty when the text cannot be read as a whole. */
     private static Optional<ListParser.Content> content(ListColumn list, Rows rows) {
         String stored = rows.record().get(list.column().name());
         return stored == null || list.column().kind() != Kind.BINARY ? ListParser.read(stored, list.child().at()) : ListParser.read(HexFormat.of().parseHex(stored), list.child().at());

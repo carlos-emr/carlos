@@ -64,7 +64,9 @@
               "kind": {"const": "list"},
               "column": {"$ref": "common.schema.json#/$defs/column"},
               "group": {"$ref": "common.schema.json#/$defs/linkId"},
-              "at": {"$comment": "Property that holds the list when the stored text is an object. A text that is the list itself is always read.", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"}
+              "at": {"$comment": "Property that holds the list when the stored text is an object. A text that is the list itself is always read.", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"},
+              "beside": {"$comment": "Questions that read other properties of the object around the list: link id and name of the property. Nobody can edit them, and only the old record itself has them, not its continuation.", "type": "object", "minProperties": 1, "maxProperties": 50,
+                         "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"}, "additionalProperties": {"type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"}}
             }}
           ]}
         },

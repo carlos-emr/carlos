@@ -471,6 +471,13 @@ class PackageRulesUnitTest {
             /children/list/group           | 'gone'                            | REFERENCE   | /children/list | needs the repeating group
             /children/list/column          | 'ID'                              | REFERENCE   | | has another purpose already
             /children/list/column          | 'comments'                        | REFERENCE   | /fields/comments | has another purpose already
+            /children/list/beside          | {'patientName': 'by'}             | REFERENCE   | /fields/patientName | is read beside a list already
+            /children/list/beside          | {'patientName': 'entries'}        | REFERENCE   | /children/list/beside/patientName | holds the list
+            /children/list/beside          | {'comments': 'by'}                | REFERENCE   | /children/list/beside/comments | can be entered by the clinician
+            /children/list/beside          | {'totalScore': 'by'}              | TYPE        | /children/list/beside/totalScore | is not a question with a text
+            /children/list/beside          | {'medicineName': 'by'}            | REFERENCE   | /children/list/beside/medicineName | is in a repeating group
+            /children/list/beside          | {'gone': 'by'}                    | REFERENCE   | /children/list/beside/gone | Unknown question
+            /children/list                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'beside': {'patientName': 'by'}} | SCHEMA | /children/list/beside | needs "at"
             /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
@@ -490,6 +497,22 @@ class PackageRulesUnitTest {
     void shouldRefuse_forListInColumn(String place, String json, Code code, String pointer, String message) {
         withList().set("storage", place, json).write(directory);
         refused("storage", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should read a property around the list with a question that has no field")
+    void shouldTakeQuestion_fromPropertyBesideList() throws SpecException {
+        withList().edit("assets/storage.json", storage -> storage.withObject("/fields").remove("patientName")).set("storage", "/children/list/beside", "{'patientName': 'by'}").write(directory);
+        var storage = SamplePackage.compiler().compile(directory).storage();
+        assertThat(storage.children().get("list").beside()).containsExactly(Map.entry("patientName", "by"));
+        assertThat(storage.fields()).doesNotContainKey("patientName");
+    }
+
+    @Test
+    @DisplayName("should refuse two questions for one property around a list")
+    void shouldRefuseSecondQuestion_forPropertyBesideList() {
+        withList().set("questionnaire", "/item/1/item/3/readOnly", "true").set("storage", "/children/list/beside", "{'patientName': 'by', 'comments': 'by'}").write(directory);
+        refused("storage", "/children/list/beside/comments", "by", Code.COVERAGE, null, "is read by another question already");
     }
 
     @Test
