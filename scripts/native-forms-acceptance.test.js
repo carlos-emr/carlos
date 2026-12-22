@@ -229,6 +229,16 @@ test('a form that one program refuses to save blank differs, two refusals agree'
     assert.deepEqual([run().status, run().findings[0].kind], ['fail', 'refused-by-one']);
 });
 
+test('two programs that were given different answers are not compared', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-answers-')), form = {id: 'F03', package: 'alpha', label: 'ALPHA', wave: 'A'};
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    for (const [program, weight] of [['one', '70'], ['two', '71']]) evidence.write(root, form, {region: 'ON', variant: 'female', program, scenario: 'first', status: 'pass', findings: [],
+        pages: {form: {inputs: {weight, height: '180'}, shown: {weight, height: '180'}, reopened: {weight, height: '180'}}}, record: {id: 1, row: {weight}}});
+    const [result] = compare(root, form, 'ON', 'female', 'one', 'two', {harness: 'x', log: () => {}});
+    assert.equal(result.status, 'blocked');
+    assert.match(result.reason, /not the same answers.*: weight$/);
+});
+
 test('the worklist has 61 forms in six waves and every one is described', () => {
     const all = workflows();
     assert.equal(all.length, 61);

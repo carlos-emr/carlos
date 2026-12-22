@@ -134,9 +134,10 @@ class Runner {
             const shown = await view.state(), current = (await view.controls()).map(dated), saved = await view.save();
             if (saved.id || !saved.focused || turn === MAX_REFUSALS) return {controls: current, inputs: values, notApplied, shown, saved, rejected};
             const control = controls.find(c => c.name === saved.focused);
-            if (!control || !inputs.isText(control) || !(control.key in plan) || kinds[control.key] === 'skip') return {controls: current, inputs: values, notApplied, shown, saved, rejected};
+            if (!control || !inputs.isText(control) || !(control.key in plan) || plan[control.key] === '') return {controls: current, inputs: values, notApplied, shown, saved, rejected};
             rejected.push({control: control.key, value: plan[control.key], message: saved.dialogs.at(-1) || null});
-            kinds[control.key] = inputs.NEXT_KIND[kinds[control.key] || inputs.kindOf(control, this.typesOf(this.workflow)(control.name)[0])];
+            // A plan on file may be older than what another case has learned about this field.
+            if (!(control.key in kinds) || fresh()[control.key] === plan[control.key]) kinds[control.key] = inputs.NEXT_KIND[kinds[control.key] || inputs.kindOf(control, this.typesOf(this.workflow)(control.name)[0])];
             plan[control.key] = fresh()[control.key];
         }
     }

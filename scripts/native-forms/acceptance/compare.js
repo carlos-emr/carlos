@@ -40,6 +40,14 @@ function settingsUnderTest(a, b) {
 }
 
 /** Findings of two inventories: controls, types, options and starting values that differ. */
+/** Controls that were given another answer in the second program, which says nothing about the programs. */
+function otherInputs(a, b) {
+    return Object.entries(a.pages || {}).flatMap(([page, {inputs: x = {}}]) => {
+        const y = b.pages?.[page]?.inputs || {};
+        return Object.keys(x).filter(key => key in y && x[key] !== y[key]).map(key => page === 'form' ? key : `${page}.${key}`);
+    });
+}
+
 function compareInventories(a, b) {
     const findings = [];
     for (const page of new Set([...Object.keys(a.pages), ...Object.keys(b.pages)])) {
@@ -116,6 +124,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
         const absent = [[first, a], [second, b]].find(([, e]) => e && e.status === 'absent');
         const unusable = [[first, a], [second, b]].find(([, e]) => !e || e.status === 'blocked' && !Object.values(e.pages || {}).some(p => p.reopened || p.controls && p.controls.length));
         const settings = [a, b].map(e => e && e.settings), under = settingsUnderTest(a, b), look = !absent && !unusable && compareLooks(a, b, folders);
+        const others = absent || unusable ? [] : otherInputs(a, b);
         const refused = [a, b].filter(e => e && e.refusal);
         if (refused.length && a && b) result = {compared: 1, findings: refused.length === 1 || a.refusal !== b.refusal ?
             [{check: 'saved', control: scenario, kind: refused.length === 1 ? 'refused-by-one' : 'other-message', expected: a.refusal || a.status, actual: b.refusal || b.status}] : []};
@@ -123,6 +132,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
         else if (unusable) result = {status: 'blocked', reason: `${unusable[0]}: ${unusable[1] ? unusable[1].reason : 'no evidence'}`, findings: []};
         else if (under.length && !under.every(name => allowed.includes(name))) result = {status: 'blocked', reason: `the installations differ in ${under.join(', ')}`, findings: []};
         else if (look.others.length) result = {status: 'blocked', reason: `not the same page in both programs: ${look.others.join(', ')}`, findings: look.findings, looks: look.looks};
+        else if (others.length) result = {status: 'blocked', reason: `not the same answers in both programs, run ${first} again: ${others.slice(0, 5).join(', ')}${others.length > 5 ? ` and ${others.length - 5} more` : ''}`, findings: []};
         else {
             let findings, compared = 0;
             if (scenario === 'inventory') { findings = compareInventories(a, b); compared = Object.values(a.pages).flatMap(p => p.controls).length; }
