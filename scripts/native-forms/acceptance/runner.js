@@ -148,6 +148,8 @@ class Runner {
             pages[name] = {controls: undefined, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, shown: entry.shown, dialogs: entry.saved.dialogs, newId: entry.saved.id, posted: entry.saved.posted && entry.saved.posted.length};
             this.controls[name] = entry.controls;
             await view.close();
+            if (entry.saved.unchanged && (record || page !== this.pages.at(-1))) { pages[name].unchanged = true; continue; }
+            if (entry.saved.unchanged) return {status: 'absent', reason: `${name}: ${entry.saved.reason}`, proof: 'the disabled button of the opened page', findings, pages, browser: program.noise(), files};
             if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; break; }
             if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});
             const saved = program.savedRow(workflow, entry.saved.id);
@@ -165,7 +167,8 @@ class Runner {
             const name = page || 'form', view = await program.open(workflow, patient, {record, page});
             const reopened = await view.state();
             // A field that several pages share shows what the last of them saved.
-            const later = this.pages.slice(this.pages.indexOf(page) + 1).map(p => pages[p || 'form'].shown), expected = {...pages[name].shown};
+            if (!pages[name]) continue;
+            const later = this.pages.slice(this.pages.indexOf(page) + 1).map(p => pages[p || 'form']?.shown || {}), expected = {...pages[name].shown};
             for (const key of Object.keys(expected)) for (const shown of later) if (key in shown) expected[key] = shown[key];
             const compared = checks.checkShown('reopened', this.controls[name], expected, reopened);
             findings.push(...compared.findings.map(f => ({...f, page: name})));
@@ -187,10 +190,11 @@ class Runner {
         for (const page of this.pages) {
             const view = await this.program.open(this.workflow, this.patient, {record: last, page}), result = await view.save();
             await view.close();
+            if (result.unchanged) continue;
             if (!result.id) return [{check: 'resaved', control: page || 'form', kind: 'not-saved', expected: 'a new revision', actual: result.reason}];
             last = result.id;
         }
-        findings.push(...checks.checkSame('resaved', saved, this.program.savedRow(this.workflow, last)));
+        if (last !== record) findings.push(...checks.checkSame('resaved', saved, this.program.savedRow(this.workflow, last)));
         const again = this.program.savedRow(this.workflow, record);
         findings.push(...checks.checkSame('older-row-unchanged', saved, again));
         return findings;

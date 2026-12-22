@@ -34,7 +34,7 @@ const lines = text => text.replace(/\r\n?/g, '\n');
 
 /** yyyy-mm-dd of a typed or stored date, or null without a year of four digits. With the year last, the format says which part is the month. */
 function isoDate(text, format) {
-    const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,4})(?:[ T][\d:.]+)?$/.exec((text || '').trim());
+    const parts = /^(\d{1,4})[/-](\d{1,2})[/-](\d{1,4})(?:[ T][\d:.]+)?$/.exec(typeof text === 'string' ? text.trim() : '');
     if (!parts) return null;
     const [, a, b, c] = parts;
     if ((a.length === 4) === (c.length === 4)) return null;

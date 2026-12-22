@@ -23,7 +23,7 @@
  * Runs inside the page of any of the compared programs. It reads and operates the page as it was delivered: nothing here
  * knows a form. It is installed before the page's own scripts, so window.print can be observed instead of opening a dialog.
  */
-function installAgent() {
+function installAgent(saveWording) {
     if (window.nfAgent) return;
     // onePage: the engine keeps all pages of a form in one document, where an original has an address for each.
     const own = {prints: 0, onePage: false};
@@ -32,8 +32,11 @@ function installAgent() {
 
     const typeOf = el => el.tagName === 'INPUT' ? el.type : el.tagName === 'SELECT' ? 'select' : 'textarea';
     const NOT_ANSWERS = new Set(['button', 'submit', 'reset', 'image', 'file', 'password']);
-    const elements = () => [...document.querySelectorAll('input,select,textarea')]
-        .filter(el => !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page[hidden]')));
+    const save = new RegExp(saveWording, 'i');
+    /** The form that Save sends. Choices of a print dialog or a search box beside it are no answers. */
+    const saved = () => { const button = buttons().find(el => save.test(wording(el)) && el.form); return button ? button.form : null; };
+    const elements = () => { const form = saved(); return [...document.querySelectorAll('input,select,textarea')]
+        .filter(el => (!form || el.form === form) && !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page[hidden]'))); };
     const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     const tidy = text => (text || '').replace(/\s+/g, ' ').trim();
 
@@ -150,16 +153,25 @@ function installAgent() {
 
     const buttons = () => [...document.querySelectorAll('input[type=submit],input[type=button],input[type=image],button,a[onclick],a[href^="javascript"]')];
     const wording = el => tidy(el.tagName === 'INPUT' ? el.value : el.textContent) || tidy(el.title || el.alt);
-    own.buttons = pattern => {
+    own.buttons = (pattern, disabled = false) => {
         const matches = new RegExp(pattern, 'i'), seen = new Set(), found = [];
         buttons().forEach((el, index) => {
             const text = wording(el), does = el.getAttribute('onclick') || el.getAttribute('href') || text;
-            if (matches.test(text) && shown(el) && !el.disabled && !seen.has(does)) { seen.add(does); found.push({index, text, does: does.slice(0, 200)}); }
+            if (matches.test(text) && shown(el) && Boolean(el.disabled) === disabled && !seen.has(does)) { seen.add(does); found.push({index, text, does: does.slice(0, 200)}); }
         });
         return found;
     };
     own.setOnePage = value => { own.onePage = value; };
     own.press = index => buttons()[index].click();
+    /** Answers the page's own "what to print" dialog with everything it offers. */
+    own.printDialog = () => {
+        const dialog = [...document.querySelectorAll('.ui-dialog')].find(shown);
+        const button = dialog && [...dialog.querySelectorAll('button')].find(el => /print/i.test(wording(el)));
+        if (!button) return false;
+        [...dialog.querySelectorAll('input[type=checkbox]')].filter(el => el.name && !el.checked).forEach(el => el.click());
+        button.click();
+        return true;
+    };
     own.focused = () => document.activeElement && (document.activeElement.dataset.item || document.activeElement.name) || null;
     /** What a person can see of the answers now. Pages that show one step at a time change this without loading. */
     own.step = () => elements().filter(shown).map(el => el.name).join(',') + '|' + tidy(document.body.innerText).length;

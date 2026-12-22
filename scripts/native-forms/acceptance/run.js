@@ -105,6 +105,7 @@ async function execute(config, chosen, options) {
             const runner = new Runner({program, root: config.evidence, tables, harness, only: options.scenario ? options.scenario.split(',') : null, print: !options['no-print']});
             for (const workflow of forms) for (const [variant, patient] of variantsOf(workflow)) {
                 const start = Date.now();
+                if (!program.browser.isConnected()) await program.signIn();   // one crashed page must not end the other forms
                 try { failed += (await runner.run(workflow, variant, program.site.patients[patient])).filter(r => r.status === 'fail' || r.status === 'blocked').length; }
                 catch (error) { failed++; console.log(`stopped ${workflow.id}/${region}/${variant}: ${error.stack}`); }
                 console.log(`        ${workflow.id} ${workflow.label} ${region} ${variant}: ${((Date.now() - start) / 1000).toFixed(0)} s`);

@@ -100,7 +100,7 @@ test('dates are read by their own notation and never guessed', () => {
     assert.equal(checks.isoDate('2026/4/3'), '2026-04-03');
     assert.equal(checks.isoDate('2026-04-03 10:11:12'), '2026-04-03');
     assert.equal(checks.isoDate('03/04/2026', '%m/%d/%Y'), '2026-03-04');
-    for (const text of ['', null, '2026', '26/4/3', '3 April 2026']) assert.equal(checks.isoDate(text), null);
+    for (const text of ['', null, true, false, undefined, '2026', '26/4/3', '3 April 2026']) assert.equal(checks.isoDate(text), null);
 });
 
 test('two programs differ when an answer, a column or a control differs', () => {

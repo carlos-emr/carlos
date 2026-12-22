@@ -50,7 +50,11 @@ class View {
         page.on('popup', popup => this.popups.push(popup));
     }
     agent(method, ...args) { return this.page.evaluate(([name, values]) => window.nfAgent[name](...values), [method, args]); }
-    controls() { return this.agent('controls'); }
+    /** Controls of the page. Dates that the page only checks in its script get their format from the worklist. */
+    async controls() {
+        const {dates, dateFormat} = this.workflow.rules || {}, isDate = dates && new RegExp(`^(?:${dates})$`);
+        return (await this.agent('controls')).map(c => isDate && !c.dateFormat && c.type === 'text' && isDate.test(c.name) ? {...c, dateFormat} : c);
+    }
     state() { return this.agent('state'); }
     async fill(values) {
         const refused = await this.agent('fill', values);
@@ -63,10 +67,17 @@ class View {
         const {db, table} = await this.program.storage(this.workflow);
         const before = db.ids(table, this.patient).at(-1) || 0, from = this.dialogs.length;
         const [button] = await this.agent('buttons', this.program.saveWording);
-        if (!button) return {id: null, reason: 'the page has no visible Save button', dialogs: []};
+        if (!button) {
+            const [waiting] = await this.agent('buttons', this.program.saveWording, true);
+            return {id: null, unchanged: Boolean(waiting), reason: waiting ? 'Save is disabled as long as nothing is changed' : 'the page has no visible Save button', dialogs: []};
+        }
         const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000}).catch(() => null);
-        const pressed = this.agent('press', button.index).catch(() => {});
-        const request = await Promise.race([sent, pressed.then(() => new Promise(done => setTimeout(() => done(null), this.program.saveTimeout)))]);
+        let request = null;
+        sent.then(r => { request = r; });
+        await this.agent('press', button.index).catch(() => {});
+        // An alert without a request is a refusal; nothing more will come.
+        const refused = () => this.dialogs.slice(from).some(text => text.startsWith('alert'));
+        for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout); waited += 50) await new Promise(done => setTimeout(done, 50));
         const result = {id: null, dialogs: this.dialogs.slice(from)};
         if (!request) return {...result, reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
         const response = await request.response();
@@ -121,6 +132,8 @@ class View {
                 const target = path.join(folder, `${file(name)}-${n + 1}-${file(button.text.toLowerCase())}.pdf`);
                 await view.agent('press', button.index).catch(() => {});
                 let kind = null, paper = null;
+                await new Promise(done => setTimeout(done, 700));
+                const asked = await view.agent('printDialog').catch(() => false);
                 for (let waited = 0; !kind && (waited < 8000 || busy && waited < 100000); waited += 250) {
                     await new Promise(done => setTimeout(done, 250));
                     if (received) kind = received.failed ? 'failed' : 'program PDF';
@@ -132,7 +145,7 @@ class View {
                 }
                 if (kind === 'program PDF') fs.writeFileSync(target, received.body);
                 else if (kind === 'browser print') await paper.pdf({path: target, format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: MARGIN});
-                files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', reason: received && received.failed || undefined,
+                files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', asked: asked || undefined, reason: received && received.failed || undefined,
                     path: kind && kind !== 'failed' ? target : undefined, dialogs: view.dialogs.slice()});
                 await Promise.all(view.popups.splice(0).map(popup => popup.close().catch(() => {})));
                 if (view !== this) await view.close();
@@ -172,7 +185,7 @@ class WebProgram {
         this.browser = await chromium.launch({headless: true});
         this.context = await this.browser.newContext({viewport: {width: WIDTH, height: 1000}, deviceScaleFactor: 1, locale: 'en-CA', timezoneId: 'UTC', colorScheme: 'light'});
         this.context.setDefaultTimeout(60000);   // the first request compiles the page
-        await this.context.addInitScript(installAgent);
+        await this.context.addInitScript(installAgent, this.saveWording);
         await this.context.route(url => !LOCAL.has(url.hostname) && /^(https?|wss?):$/.test(url.protocol),
             route => { this.blocked.push(new URL(route.request().url()).origin); return route.abort(); });
         this.context.on('weberror', e => this.errors.push(e.error().message));
