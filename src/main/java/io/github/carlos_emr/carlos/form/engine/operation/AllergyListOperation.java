@@ -29,7 +29,7 @@ import org.springframework.stereotype.Component;
 @Component
 class AllergyListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "allergy.list@1").needs("_allergy", "r").option(ValueType.BOOLEAN, "capitals")
-            .gives(ValueType.TEXT, "id", "description", "type", "typeCode", "reaction", "severity", "severityCode", "startText", "summary", "listVersion")
+            .givesNumber(ValueType.TEXT, "typeCode", "severityCode").gives(ValueType.TEXT, "id", "description", "type", "reaction", "severity", "startText", "summary", "listVersion")
             .gives(ValueType.DATE, "startDate", "entered").rows();
 
     private final AllergyReader allergies;

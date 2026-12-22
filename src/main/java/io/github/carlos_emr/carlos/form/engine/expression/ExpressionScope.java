@@ -48,7 +48,7 @@ public interface ExpressionScope {
     ValueType variable(String name, String field);
 
     /**
-     * Whether the value of a reference is the number of a person, a practice or a telephone. The operation or the fact that gives the
+     * Whether the value of a reference is a number of somebody or a code. The operation or the fact that gives the
      * value says so, not its name.
      */
     boolean isNumber(Expression.Reference reference);

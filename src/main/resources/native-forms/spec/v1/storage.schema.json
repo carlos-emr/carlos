@@ -74,7 +74,7 @@
           "additionalProperties": {"$ref": "#/$defs/field"}
         },
         "columns": {
-          "$comment": "Columns that belong to the record but have no question. The value is set by the server. A copy for lists and reports, never read back as an answer. A text from the chart needs slice with the length of the column; a number of somebody (operations.md) stands there completely or not at all. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, a default or the other list.",
+          "$comment": "Columns that belong to the record but have no question. The value is set by the server. A copy for lists and reports, never read back as an answer. A text from the chart needs slice with the length of the column; a number of somebody and a code (operations.md, Numbers and codes) stand there completely or not at all. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, a default or the other list.",
           "type": "object", "maxProperties": 200,
           "propertyNames": {"$ref": "common.schema.json#/$defs/column"},
           "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["set", "value"],

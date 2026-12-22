@@ -71,8 +71,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
         var root = compilation.expression(source, new Site(scope, null, false), pointer, 0);
         if (expected != null) compilation.require(root, expected, pointer, "The expression");
         if (root.origin.cut != null) {
-            throw new SpecException(Code.COVERAGE, file, root.origin.cut, "shortens the number of a person, a practice or a telephone, which is then the number of somebody else. "
-                    + "Give the whole number, or write \"part\" instead of \"slice\" where a part is meant, such as an area code");
+            throw new SpecException(Code.COVERAGE, file, root.origin.cut, "shortens a number of somebody or a code, and what is left of it is another number or another code. "
+                    + "Give all of it, or write \"part\" instead of \"slice\" where a part is meant, such as an area code");
         }
         return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), root.origin.isNumber, root.origin.literals, root.node);
     }
@@ -96,7 +96,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /**
      * What a value is made of.
      *
-     * @param isNumber whether the number of a person, a practice or a telephone is in it
+     * @param isNumber whether a number of somebody or a code is in it, see {@link ExpressionScope#isNumber}
      * @param cut place of a {@code slice} that shortened such a number, or null. Comparing with the result is harmless, showing it is not
      * @param literals written texts that can be the value, by their place
      */
@@ -132,7 +132,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     }
 
     /**
-     * @param isNumber whether a field is the number of a person, a practice or a telephone
+     * @param isNumber whether a field is a number of somebody or a code
      * @param group scope inside the repeating group, null for rows of an operation
      */
     private record Rows(Function<String, ValueType> field, Predicate<String> isNumber, ExpressionScope group) { }

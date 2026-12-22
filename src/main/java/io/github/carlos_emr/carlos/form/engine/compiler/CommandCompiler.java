@@ -327,7 +327,7 @@ final class CommandCompiler {
         return entered;
     }
 
-    /** @param numbers takes the field when it suggests or offers the number of a person, a practice or a telephone */
+    /** @param numbers takes the field when it suggests or offers a number of somebody or a code */
     private ValueType field(Cursor field, PackageScope scope, Set<String> numbers) throws SpecException {
         check.message(field.at("label"), scope);
         check.message(field.at("unit"), scope);
@@ -351,7 +351,7 @@ final class CommandCompiler {
         return type;
     }
 
-    /** @return whether a choice is the number of a person, a practice or a telephone */
+    /** @return whether a choice is a number of somebody or a code */
     private boolean choices(Cursor field, PackageScope scope) throws SpecException {
         var from = field.at("from");
         if (!from.exists() && !field.at("options").exists()) throw field.error(Code.SCHEMA, "needs \"options\" or \"from\"");

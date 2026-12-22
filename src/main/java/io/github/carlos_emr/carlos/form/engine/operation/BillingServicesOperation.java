@@ -32,7 +32,7 @@ import org.springframework.stereotype.Component;
 class BillingServicesOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "billing.services@1").needs("_billing", "r")
             .fixed(ValueType.TEXTS, "codes").optional(ValueType.DATE, "since").option(ValueType.DECIMAL, "limit")
-            .gives(ValueType.TEXT, "code").gives(ValueType.DATE, "date").rows();
+            .givesNumber(ValueType.TEXT, "code").gives(ValueType.DATE, "date").rows();
 
     private final BilledServiceLoader services;
 

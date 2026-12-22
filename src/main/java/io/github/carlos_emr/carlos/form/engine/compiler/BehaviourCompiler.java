@@ -169,7 +169,7 @@ final class BehaviourCompiler {
                 }
             }
             if (Set.of("cut", "ellipsis").contains(entry.text("overflow", "refuse")) && value.readsNumber()) {
-                throw overflow.error(Code.COVERAGE, "must be " + (question.isEditable() ? "\"blank\" or \"refuse\"" : "\"blank\"") + " here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
+                throw overflow.error(Code.COVERAGE, "must be " + (question.isEditable() ? "\"blank\" or \"refuse\"" : "\"blank\"") + " here, because a part of a number of somebody or of a code is another number or another code");
             }
             result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
