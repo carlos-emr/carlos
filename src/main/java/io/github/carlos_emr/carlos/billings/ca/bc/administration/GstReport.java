@@ -74,6 +74,8 @@ public class GstReport {
         BillingDao billingDao = SpringUtils.getBean(BillingDao.class);
         DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
         ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+        io.github.carlos_emr.carlos.managers.SecurityInfoManager securityInfoManager =
+                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
 
         DateRange dateRange = new DateRange(
                 ConversionUtils.fromDateString(startDate),
@@ -94,6 +96,15 @@ public class GstReport {
                 continue;
             }
 
+            int demographicNo = billingmaster.getDemographicNo() > 0
+                    ? billingmaster.getDemographicNo()
+                    : billing.getDemographicNo();
+            if (securityInfoManager != null
+                    && loggedInInfo != null
+                    && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+                continue;
+            }
+
             Properties props = new Properties();
             if (billing.getId() != null) {
                 props.setProperty("billNo", String.valueOf(billing.getId()));
@@ -101,10 +112,9 @@ public class GstReport {
             if (billing.getBillingDate() != null) {
                 props.setProperty("date", ConversionUtils.toDateString(billing.getBillingDate()));
             }
-            props.setProperty("demographic_no", String.valueOf(billing.getDemographicNo()));
+            props.setProperty("demographic_no", String.valueOf(demographicNo));
 
-            Demographic demographic = demographicManager.getDemographic(
-                    loggedInInfo, billing.getDemographicNo());
+            Demographic demographic = demographicManager.getDemographic(loggedInInfo, demographicNo);
             if (demographic != null) {
                 String firstName = demographic.getFirstName() != null ? demographic.getFirstName() : "";
                 String lastName = demographic.getLastName() != null ? demographic.getLastName() : "";

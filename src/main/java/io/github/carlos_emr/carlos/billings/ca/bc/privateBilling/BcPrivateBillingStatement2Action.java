@@ -138,6 +138,9 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
         List<BcPrivateBillingSummary> rawSummaries = statementRepository.findUnpaidSummaries(normalizedProviderId);
         List<BcPrivateBillingSummary> enrichedSummaries = new ArrayList<>(rawSummaries.size());
         for (BcPrivateBillingSummary summary : rawSummaries) {
+            if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, summary.demographicNo())) {
+                continue;
+            }
             String providerName = resolveProviderDisplayName(summary.providerNo(), providerNames);
             enrichedSummaries.add(new BcPrivateBillingSummary(
                     summary.demographicNo(),
@@ -217,7 +220,7 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
             }
 
             BcPrivateBillingRecipient recipient =
-                    resolveRecipient(ref.demographicNumber(), ref.recipientId(), demographic);
+                    resolveRecipient(ref.recipientId(), ref.demographicNumber(), demographic);
             BcPrivateBillingTotals totals = BcPrivateBillingTotals.fromLineItems(enrichedItems);
 
             String payeeProviderNo = !primaryProviderNo.isEmpty()
@@ -361,13 +364,11 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
         }
     }
 
-    private BcPrivateBillingRecipient resolveRecipient(int demographicNo, String recipientId,
-                                                       Demographic demographic) {
+    private BcPrivateBillingRecipient resolveRecipient(
+            String recipientId, int demographicNumber, Demographic demographic) {
         if (recipientId != null && !recipientId.isBlank()) {
-            // Patient record access was checked for demographicNo only, so the recipient must come
-            // from that patient's own bills; any other id falls back to the patient's address.
             Optional<BcPrivateBillingRecipient> found =
-                    statementRepository.findRecipientForPatient(demographicNo, Integer.parseInt(recipientId));
+                    statementRepository.findRecipientById(Integer.parseInt(recipientId), demographicNumber);
             if (found.isPresent()) {
                 return found.get();
             }

@@ -36,6 +36,9 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 /**
  * Optional Ontario Health Referral Event Contributor emitting strictly redacted
@@ -48,7 +51,12 @@ import java.util.UUID;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII JSON key denylist comparison using Locale.ROOT")
 public class CwmAnalyticsContributorService {
+
+    private static final Logger LOG = LogManager.getLogger(CwmAnalyticsContributorService.class);
 
     private static final ObjectMapper JSON = new ObjectMapper()
             .setSerializationInclusion(JsonInclude.Include.NON_NULL);
@@ -63,6 +71,7 @@ public class CwmAnalyticsContributorService {
     private final SmartFeatureAvailability availability;
     private final SmartPlatformConfigDao configDao;
     private final Clock clock;
+    private volatile Consumer<String> eventSink = payload -> LOG.info("CWM redacted event emitted: {}", payload);
 
     public CwmAnalyticsContributorService(
             SmartFeatureAvailability availability,
@@ -71,6 +80,13 @@ public class CwmAnalyticsContributorService {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /** Registers a sink receiving strictly redacted, denylist-checked CWM event JSON payloads. */
+    public void setEventSink(Consumer<String> eventSink) {
+        this.eventSink = eventSink != null
+                ? eventSink
+                : payload -> LOG.info("CWM redacted event emitted: {}", payload);
     }
 
     /**
@@ -113,6 +129,32 @@ public class CwmAnalyticsContributorService {
                 safeToken(targetFacilityOid, 64),
                 request.getCentralIntakeRoutingId() != null && !request.getCentralIntakeRoutingId().isBlank(),
                 convertedFromEconsult));
+    }
+
+    /**
+     * Builds, validates, serializes, and dispatches a redacted CWM event to the configured sink
+     * when CWM analytics is enabled.
+     */
+    public Optional<String> publishRedactedEventIfEnabled(
+            EReferralRequest request,
+            String eventCode,
+            String priorityCode,
+            String serviceCategoryCode,
+            String requesterFacilityOid,
+            String targetFacilityOid,
+            boolean convertedFromEconsult) {
+        Optional<CwmAnalyticsEvent> eventOpt = buildRedactedEventIfEnabled(
+                request, eventCode, priorityCode, serviceCategoryCode,
+                requesterFacilityOid, targetFacilityOid, convertedFromEconsult);
+        if (eventOpt.isEmpty()) {
+            return Optional.empty();
+        }
+        String serialized = serializeRedactedEvent(eventOpt.get());
+        Consumer<String> sink = this.eventSink;
+        if (sink != null) {
+            sink.accept(serialized);
+        }
+        return Optional.of(serialized);
     }
 
     /**

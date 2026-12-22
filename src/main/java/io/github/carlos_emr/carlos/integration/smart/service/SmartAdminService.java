@@ -109,41 +109,9 @@ public class SmartAdminService {
             List<String> redirectUris,
             String allowedScopes) {
         requireAdmin(admin, "w");
-        if (clientId == null || !clientId.matches("^[A-Za-z0-9._-]{3,128}$")) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid client_id format");
-        }
-        if (displayName == null || displayName.isBlank() || displayName.length() > 128) {
-            throw new SmartProtocolException(400, "invalid_request", "Invalid display_name");
-        }
-        if (redirectUris == null || redirectUris.isEmpty()) {
-            throw new SmartProtocolException(400, "invalid_request", "At least one HTTPS redirect_uri is required");
-        }
-        for (String uri : redirectUris) {
-            originValidator.validateHttpsUri(uri, "redirect_uri");
-        }
+        validateClientMetadata(clientId, displayName, redirectUris);
         String normalizedScopes = SmartScopeParser.format(SmartScopeParser.parse(allowedScopes));
-
-        String secretHash = null;
-        if (SmartClient.AUTH_PRIVATE_KEY_JWT.equals(authMethod)) {
-            if ((jwksJson == null || jwksJson.isBlank()) && (jwksUri == null || jwksUri.isBlank())) {
-                throw new SmartProtocolException(
-                        400, "invalid_request", "private_key_jwt client requires jwks_json or jwks_uri");
-            }
-            if (jwksUri != null && !jwksUri.isBlank()) {
-                originValidator.validateHttpsUri(jwksUri, "jwks_uri");
-            }
-            if (jwksJson != null && !jwksJson.isBlank()) {
-                try {
-                    JWKSet.parse(jwksJson);
-                } catch (ParseException e) {
-                    throw new SmartProtocolException(400, "invalid_request", "Invalid inline JWKS JSON");
-                }
-            }
-        } else if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod)) {
-            secretHash = SmartSecretHasher.hashClientSecret(rawClientSecret);
-        } else {
-            throw new SmartProtocolException(400, "invalid_request", "Unsupported client auth_method");
-        }
+        String secretHash = resolveClientSecretHash(authMethod, rawClientSecret, jwksUri, jwksJson);
 
         Instant now = clock.instant();
         SmartClient client = clientDao.findByClientId(clientId).orElseGet(SmartClient::new);
@@ -152,13 +120,9 @@ public class SmartAdminService {
         client.setDisplayName(displayName.trim());
         client.setAuthMethod(authMethod);
         client.setClientSecretHash(secretHash);
-        client.setJwksUri(jwksUri == null || jwksUri.isBlank() ? null : jwksUri.trim());
-        client.setJwksJson(jwksJson == null || jwksJson.isBlank() ? null : jwksJson.trim());
-        try {
-            client.setRedirectUrisJson(JSON.writeValueAsString(redirectUris));
-        } catch (JsonProcessingException e) {
-            throw new SmartProtocolException(500, "server_error", "Failed to serialize redirect URIs");
-        }
+        client.setJwksUri(trimToNull(jwksUri));
+        client.setJwksJson(trimToNull(jwksJson));
+        client.setRedirectUrisJson(serializeRedirectUris(redirectUris));
         client.setAllowedScopes(normalizedScopes);
         client.setEnabled(true);
         if (isNew) {
@@ -176,6 +140,62 @@ public class SmartAdminService {
                     "ADMIN", clientId, "SUCCESS", null, null);
         }
         return client;
+    }
+
+    private void validateClientMetadata(String clientId, String displayName, List<String> redirectUris) {
+        if (clientId == null || !clientId.matches("^[A-Za-z0-9._-]{3,128}$")) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid client_id format");
+        }
+        if (displayName == null || displayName.isBlank() || displayName.length() > 128) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid display_name");
+        }
+        if (redirectUris == null || redirectUris.isEmpty()) {
+            throw new SmartProtocolException(400, "invalid_request", "At least one HTTPS redirect_uri is required");
+        }
+        for (String uri : redirectUris) {
+            originValidator.validateHttpsUri(uri, "redirect_uri");
+        }
+    }
+
+    private String resolveClientSecretHash(
+            String authMethod, String rawClientSecret, String jwksUri, String jwksJson) {
+        if (SmartClient.AUTH_PRIVATE_KEY_JWT.equals(authMethod)) {
+            validatePrivateKeyJwtMaterial(jwksUri, jwksJson);
+            return null;
+        }
+        if (SmartClient.AUTH_CLIENT_SECRET_BASIC.equals(authMethod)) {
+            return SmartSecretHasher.hashClientSecret(rawClientSecret);
+        }
+        throw new SmartProtocolException(400, "invalid_request", "Unsupported client auth_method");
+    }
+
+    private void validatePrivateKeyJwtMaterial(String jwksUri, String jwksJson) {
+        if ((jwksJson == null || jwksJson.isBlank()) && (jwksUri == null || jwksUri.isBlank())) {
+            throw new SmartProtocolException(
+                    400, "invalid_request", "private_key_jwt client requires jwks_json or jwks_uri");
+        }
+        if (jwksUri != null && !jwksUri.isBlank()) {
+            originValidator.validateHttpsUri(jwksUri, "jwks_uri");
+        }
+        if (jwksJson != null && !jwksJson.isBlank()) {
+            try {
+                JWKSet.parse(jwksJson);
+            } catch (ParseException e) {
+                throw new SmartProtocolException(400, "invalid_request", "Invalid inline JWKS JSON");
+            }
+        }
+    }
+
+    private static String serializeRedirectUris(List<String> redirectUris) {
+        try {
+            return JSON.writeValueAsString(redirectUris);
+        } catch (JsonProcessingException e) {
+            throw new SmartProtocolException(500, "server_error", "Failed to serialize redirect URIs");
+        }
+    }
+
+    private static String trimToNull(String value) {
+        return (value == null || value.isBlank()) ? null : value.trim();
     }
 
     /**

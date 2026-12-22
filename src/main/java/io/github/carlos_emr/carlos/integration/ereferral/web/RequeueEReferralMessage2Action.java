@@ -22,11 +22,13 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -34,6 +36,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /admin/ereferral/requeueMessage}: POST-only admin mutator safely re-queuing a
@@ -60,6 +63,7 @@ public class RequeueEReferralMessage2Action extends ActionSupport {
         this.retryWorkerService = Objects.requireNonNull(retryWorkerService, "retryWorkerService");
     }
 
+    @StrutsParameter
     public void setMessageLogId(Long messageLogId) {
         this.messageLogId = messageLogId;
     }
@@ -87,12 +91,28 @@ public class RequeueEReferralMessage2Action extends ActionSupport {
             return NONE;
         }
 
-        retryWorkerService.requeueDeadLetterMessage(
+        boolean requeued = retryWorkerService.requeueDeadLetterMessage(
                 messageLogId, loggedInInfo.getLoggedInProviderNo(), UUID.randomUUID().toString());
+        if (!requeued) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
 
-        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", ctx + "/admin/ereferral/viewSettings?requeued=1");
+        redirectToSettings(request, response);
         return NONE;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Same-application context-relative redirect to fixed eReferral settings route validated by RedirectValidationUtils")
+    private static void redirectToSettings(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
+        String target = ctx + "/admin/ereferral/viewSettings?requeued=1";
+        if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
     }
 }

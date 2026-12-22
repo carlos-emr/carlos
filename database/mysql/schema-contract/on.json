@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "f0b262d20a6e61883c2fa28fd460f1ece337980a823aaa8575a46d3cf20387ce",
+ "migration_sha256": "f059d7621ea15b8aa2be5985e6da561c2f098bafed29d9b8341a701b70ab7f9c",
  "province": "on",
  "schema": {
   "checks": [
@@ -126224,7 +126224,7 @@
    [
     "olis_provider_poll_state",
     "continuation_pointer",
-    "varchar(255)",
+    "varchar(1024)",
     "YES",
     "NULL",
     "",
@@ -139240,6 +139240,39 @@
     "NO"
    ],
    [
+    "HRMDocument",
+    "idx_hrm_doc_hash",
+    1,
+    1,
+    "reportHash",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocument",
+    "idx_hrm_doc_parent",
+    1,
+    1,
+    "parentReport",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocument",
+    "idx_hrm_doc_received",
+    1,
+    1,
+    "timeReceived",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "HRMDocumentComment",
     "PRIMARY",
     0,
@@ -139251,11 +139284,33 @@
     "NO"
    ],
    [
+    "HRMDocumentComment",
+    "idx_hrm_doc_comment_doc",
+    1,
+    1,
+    "hrmDocumentId",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "HRMDocumentSubClass",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "HRMDocumentSubClass",
+    "idx_hrm_doc_subclass_doc",
+    1,
+    1,
+    "hrmDocumentId",
     "A",
     null,
     "BTREE",
@@ -145885,6 +145940,17 @@
    ],
    [
     "ereferral_message_log",
+    "idx_ereferral_msg_created",
+    1,
+    1,
+    "created_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "ereferral_message_log",
     "idx_ereferral_msg_retry",
     1,
     1,
@@ -146149,6 +146215,17 @@
    ],
    [
     "fhir_smart_authorization",
+    "idx_fhir_smart_auth_expires",
+    1,
+    1,
+    "expires_at",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_authorization",
     "idx_fhir_smart_auth_family",
     1,
     1,
@@ -146373,6 +146450,17 @@
     1,
     1,
     "oneid_browser_grant_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "fhir_smart_launch_context",
+    "idx_fhir_smart_launch_provider",
+    1,
+    1,
+    "provider_no",
     "A",
     null,
     "BTREE",
@@ -147440,6 +147528,39 @@
     1,
     1,
     "hrm_document_id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "hrm_poll_item",
+    "idx_hrm_poll_item_file_del",
+    1,
+    1,
+    "remote_filename_sha256",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "hrm_poll_item",
+    "idx_hrm_poll_item_file_del",
+    1,
+    2,
+    "remote_deleted",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "hrm_poll_item",
+    "idx_hrm_poll_item_file_del",
+    1,
+    3,
+    "outcome",
     "A",
     null,
     "BTREE",

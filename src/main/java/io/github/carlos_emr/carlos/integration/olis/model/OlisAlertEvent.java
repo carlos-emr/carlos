@@ -90,6 +90,7 @@ public class OlisAlertEvent extends AbstractModel<Long> {
 
     /** Default JPA constructor. */
     public OlisAlertEvent() {
+        // Required by JPA
     }
 
     @Override

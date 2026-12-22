@@ -598,11 +598,12 @@ public class ConsultationFaxSubmissionService {
         if (docDirProp == null || docDirProp.isBlank()) {
             return;
         }
-        File docDir = new File(docDirProp);
+        File docDir;
         Path canonicalDocDir;
         try {
+            docDir = PathValidationUtils.resolveConfiguredDirectory(docDirProp, "DOCUMENT_DIR");
             canonicalDocDir = docDir.toPath().toRealPath();
-        } catch (IOException e) {
+        } catch (IOException | SecurityException e) {
             logger.warn("Cannot resolve canonical DOCUMENT_DIR during fax attempt cleanup");
             return;
         }

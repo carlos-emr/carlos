@@ -112,36 +112,36 @@ public class OnMohFilesViewModelAssembler {
 
         if (configuredRoot.isEmpty()) {
             logger.warn("Ontario MOH EDT directory is not configured for {}", effectiveFolder.propertyKey());
-            if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
-                unzipMessage = GENERIC_UNZIP_FAILURE_MESSAGE;
-            }
-        } else {
-            File configuredDir;
-            try {
-                configuredDir = PathValidationUtils.resolveConfiguredDirectory(
-                        configuredRoot.get(), effectiveFolder.propertyKey());
-            } catch (SecurityException e) {
-                logger.error("Invalid Ontario MOH EDT directory configuration for {}: {}",
-                        effectiveFolder.folderCode(), LogSafe.exceptionTrace(e));
-                if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
-                    unzipMessage = GENERIC_UNZIP_FAILURE_MESSAGE;
-                }
-                return buildViewModel(effectiveFolder, List.of(), unzipMessage, session);
-            }
-
-            if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
-                if (effectiveFolder.directAccessPermitted()) {
-                    unzipMessage = extractArchive(configuredDir, unzipFileName, locale, session);
-                } else {
-                    unzipMessage = OnMohFileTransferService.formatLocalized(
-                            locale, "billing.moveMohFiles.error.invalidFolder");
-                }
-            }
-
-            entries = snapshotRegularFiles(configuredDir);
+            unzipMessage = failureMessageIfUnzipRequested(performUnzip, unzipFileName);
+            return buildViewModel(effectiveFolder, entries, unzipMessage, session);
         }
 
+        File configuredDir;
+        try {
+            configuredDir = PathValidationUtils.resolveConfiguredDirectory(
+                    configuredRoot.get(), effectiveFolder.propertyKey());
+        } catch (SecurityException e) {
+            logger.error("Invalid Ontario MOH EDT directory configuration for {}: {}",
+                    effectiveFolder.folderCode(), LogSafe.exceptionTrace(e));
+            return buildViewModel(effectiveFolder, List.of(),
+                    failureMessageIfUnzipRequested(performUnzip, unzipFileName), session);
+        }
+
+        if (performUnzip && unzipFileName != null && !unzipFileName.isBlank()) {
+            unzipMessage = effectiveFolder.directAccessPermitted()
+                    ? extractArchive(configuredDir, unzipFileName, locale, session)
+                    : OnMohFileTransferService.formatLocalized(
+                            locale, "billing.moveMohFiles.error.invalidFolder");
+        }
+
+        entries = snapshotRegularFiles(configuredDir);
         return buildViewModel(effectiveFolder, entries, unzipMessage, session);
+    }
+
+    private static String failureMessageIfUnzipRequested(boolean performUnzip, String unzipFileName) {
+        return (performUnzip && unzipFileName != null && !unzipFileName.isBlank())
+                ? GENERIC_UNZIP_FAILURE_MESSAGE
+                : "";
     }
 
     private String extractArchive(

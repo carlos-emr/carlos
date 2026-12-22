@@ -83,7 +83,8 @@ public class HrmSchemaValidator {
             "100"
     };
 
-    private static volatile Schema cachedSchema;
+    private static final java.util.concurrent.atomic.AtomicReference<Schema> CACHED_SCHEMA =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Validates {@code xmlBytes} against the OntarioMD HRM 1.1.2 XSD using the default
@@ -162,12 +163,13 @@ public class HrmSchemaValidator {
             value = "XXE_SCHEMA_FACTORY",
             justification = "XmlUtils.createSecureSchemaFactory disables external DTDs and XmlUtils.createClasspathSchemaResolver pins imports strictly to bundled classpath XSDs")
     private static Schema getOrLoadSchema() throws IOException, SAXException {
-        Schema current = cachedSchema;
+        Schema current = CACHED_SCHEMA.get();
         if (current != null) {
             return current;
         }
         synchronized (HrmSchemaValidator.class) {
-            if (cachedSchema == null) {
+            current = CACHED_SCHEMA.get();
+            if (current == null) {
                 SchemaFactory factory = XmlUtils.createSecureSchemaFactory(XMLConstants.W3C_XML_SCHEMA_NS_URI);
                 factory.setResourceResolver(XmlUtils.createClasspathSchemaResolver(
                         HrmSchemaValidator.class, XSD_DIR, ALLOWED_SCHEMA_IMPORTS));
@@ -175,10 +177,11 @@ public class HrmSchemaValidator {
                     if (xsdStream == null) {
                         throw new IOException("Bundled OntarioMD HRM 1.1.2 schema not found on classpath");
                     }
-                    cachedSchema = factory.newSchema(new StreamSource(xsdStream));
+                    current = factory.newSchema(new StreamSource(xsdStream));
+                    CACHED_SCHEMA.set(current);
                 }
             }
-            return cachedSchema;
+            return current;
         }
     }
 

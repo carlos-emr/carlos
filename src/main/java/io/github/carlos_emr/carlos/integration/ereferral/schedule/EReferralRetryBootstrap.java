@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.schedule;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.beans.BeansException;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationContextAware;
@@ -44,8 +45,8 @@ public class EReferralRetryBootstrap implements SmartLifecycle, ApplicationConte
 
     private final SmartFeatureAvailability availability;
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile ApplicationContext applicationContext;
-    private volatile EReferralRetryScheduler startedScheduler;
+    private final AtomicReference<ApplicationContext> applicationContext = new AtomicReference<>();
+    private final AtomicReference<EReferralRetryScheduler> startedScheduler = new AtomicReference<>();
 
     /**
      * Constructs the bootstrapper with only the property-based Ontario region guard
@@ -59,7 +60,7 @@ public class EReferralRetryBootstrap implements SmartLifecycle, ApplicationConte
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
-        this.applicationContext = applicationContext;
+        this.applicationContext.set(applicationContext);
     }
 
     @Override
@@ -67,22 +68,21 @@ public class EReferralRetryBootstrap implements SmartLifecycle, ApplicationConte
         if (!availability.isOntarioBillingRegion()) {
             return;
         }
-        ApplicationContext ctx = this.applicationContext;
+        ApplicationContext ctx = this.applicationContext.get();
         if (ctx == null || !running.compareAndSet(false, true)) {
             return;
         }
         EReferralRetryScheduler scheduler = ctx.getBean(SCHEDULER_BEAN_NAME, EReferralRetryScheduler.class);
         scheduler.start();
-        this.startedScheduler = scheduler;
+        this.startedScheduler.set(scheduler);
     }
 
     @Override
     public synchronized void stop() {
         running.set(false);
-        EReferralRetryScheduler scheduler = this.startedScheduler;
+        EReferralRetryScheduler scheduler = this.startedScheduler.getAndSet(null);
         if (scheduler != null) {
             scheduler.stop();
-            this.startedScheduler = null;
         }
     }
 

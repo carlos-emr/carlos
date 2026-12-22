@@ -244,12 +244,15 @@
                 msgEl.textContent = MSG_ONLY_PDF;
                 continue;
             }
-            queuedFiles.push({ file: f, statusText: "" });
+            queuedFiles.push({ file: f, statusText: "", uploaded: false });
         }
         renderFileList();
     }
 
     function uploadSequential(index) {
+        while (index < queuedFiles.length && queuedFiles[index] && queuedFiles[index].uploaded) {
+            index++;
+        }
         if (index >= queuedFiles.length) {
             btnUpload.disabled = false;
             setProgress(100);
@@ -278,6 +281,7 @@
                             entry.statusText = MSG_FILE_ERROR + ": " + String(item.error);
                             msgEl.textContent = String(item.error);
                         } else {
+                            entry.uploaded = true;
                             entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
                             msgUEl.textContent = String(item.name || entry.file.name);
                         }

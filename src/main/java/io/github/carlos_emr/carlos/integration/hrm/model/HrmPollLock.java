@@ -67,6 +67,7 @@ public class HrmPollLock extends AbstractModel<String> {
      * Default JPA constructor.
      */
     public HrmPollLock() {
+        // Required by JPA
     }
 
     @Override

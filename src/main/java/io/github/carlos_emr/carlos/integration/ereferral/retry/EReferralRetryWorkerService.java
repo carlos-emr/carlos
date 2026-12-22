@@ -26,10 +26,15 @@ import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLog
 import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -38,9 +43,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Bounded exponential-backoff retry worker, dead-letter promoter, and non-PHI clinical admin
@@ -51,7 +59,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li><strong>Zero SQL outside Ontario:</strong> immediately returns when {@code billregion != ON}
  *       without touching any DAO.</li>
  *   <li><strong>CDS maintenance aware:</strong> defers retries while clinical import maintenance is active.</li>
- *   <li><strong>Lease-guarded concurrency:</strong> prevents overlapping worker sweeps in the same JVM.</li>
+ *   <li><strong>Cluster-safe DB row claim:</strong> atomically transitions each due row to
+ *       {@code IN_FLIGHT} with a bounded lease before executing outbound HTTP I/O completely outside
+ *       any database transaction.</li>
  *   <li><strong>Bounded exponential backoff:</strong> {@code 60s * 2^(attempt-1)}, promoting to
  *       {@code dead_lettered = true} upon non-retryable 4xx or exceeding {@code max_retry_attempts}
  *       (default 5) and emitting a strictly non-PHI admin alert in {@code ereferral_audit_log}.</li>
@@ -63,6 +73,7 @@ public class EReferralRetryWorkerService {
 
     private static final Logger LOG = LogManager.getLogger(EReferralRetryWorkerService.class);
     private static final long INITIAL_BACKOFF_SECONDS = 60L;
+    private static final long IN_FLIGHT_LEASE_SECONDS = 300L;
     private static final int BATCH_LIMIT = 25;
 
     /** Pluggable redelivery callback invoked for each due {@link EReferralMessageLog} row. */
@@ -85,6 +96,10 @@ public class EReferralRetryWorkerService {
     private final SmartAuditService auditService;
     private final Clock clock;
     private final AtomicBoolean lease = new AtomicBoolean(false);
+    private TransactionTemplate transactionTemplate;
+    private SmartJtiReplayDao jtiReplayDao;
+    private SmartAuthorizationDao authorizationDao;
+    private SmartLaunchContextDao launchContextDao;
     private BooleanSupplier maintenanceActiveSupplier = () -> false;
     private RetryDeliveryHandler retryDeliveryHandler = entry ->
             new RetryAttemptOutcome(false, 503, "RETRY_HANDLER_UNCONFIGURED");
@@ -114,10 +129,28 @@ public class EReferralRetryWorkerService {
         }
     }
 
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
+    public void setJtiReplayDao(SmartJtiReplayDao jtiReplayDao) {
+        this.jtiReplayDao = jtiReplayDao;
+    }
+
+    public void setAuthorizationDao(SmartAuthorizationDao authorizationDao) {
+        this.authorizationDao = authorizationDao;
+    }
+
+    public void setLaunchContextDao(SmartLaunchContextDao launchContextDao) {
+        this.launchContextDao = launchContextDao;
+    }
+
     /**
      * Sweeps due {@code RETRY_PENDING} outbound messages with bounded exponential backoff.
+     * Deliberately NOT {@code @Transactional}: each row claim and outcome update runs in its own
+     * short transaction so external HTTP I/O never holds a database connection or rolls back
+     * previously delivered messages.
      */
-    @Transactional
     public RetrySweepSummary processDueRetries() {
         if (!availability.isOntarioBillingRegion() || maintenanceActiveSupplier.getAsBoolean()) {
             return new RetrySweepSummary(0, 0, 0, 0);
@@ -126,57 +159,125 @@ public class EReferralRetryWorkerService {
             return new RetrySweepSummary(0, 0, 0, 0);
         }
         try {
-            Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+            Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
             if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
                 return new RetrySweepSummary(0, 0, 0, 0);
             }
             int maxRetries = Math.max(1, configOpt.get().getMaxRetryAttempts());
             LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
-            List<EReferralMessageLog> due = messageLogDao.findDueRetries(now, BATCH_LIMIT);
+            LocalDateTime leaseUntil = now.plusSeconds(IN_FLIGHT_LEASE_SECONDS);
+            List<EReferralMessageLog> due = inShortTx(() -> messageLogDao.findDueRetries(now, BATCH_LIMIT));
+
+            int processed = 0;
             int delivered = 0;
             int rescheduled = 0;
             int deadLettered = 0;
 
             for (EReferralMessageLog entry : due) {
-                RetryAttemptOutcome outcome = retryDeliveryHandler.attemptRedelivery(entry);
-                entry.setHttpStatus(outcome.httpStatus());
-                entry.setLastUpdateUser("retry-worker");
-                entry.setLastUpdateDate(now);
-
-                if (outcome.delivered()) {
-                    entry.setOutcome(EReferralMessageLog.OUTCOME_SENT);
-                    entry.setDeadLettered(false);
-                    entry.setNextRetryAt(null);
-                    entry.setErrorCategory(null);
-                    delivered++;
-                } else {
-                    int nextAttempt = entry.getRetryCount() + 1;
-                    entry.setRetryCount(nextAttempt);
-                    entry.setErrorCategory(outcome.errorCategory());
-                    boolean nonRetryable4xx = outcome.httpStatus() >= 400
-                            && outcome.httpStatus() < 500
-                            && outcome.httpStatus() != 408
-                            && outcome.httpStatus() != 429;
-                    if (nonRetryable4xx || nextAttempt >= maxRetries) {
-                        entry.setDeadLettered(true);
-                        entry.setOutcome(EReferralMessageLog.OUTCOME_DEAD_LETTER);
-                        entry.setNextRetryAt(null);
-                        deadLettered++;
-                        emitDeadLetterAlert(entry);
-                    } else {
-                        long backoffSeconds = computeBackoffSeconds(nextAttempt);
-                        entry.setDeadLettered(false);
-                        entry.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
-                        entry.setNextRetryAt(now.plusSeconds(backoffSeconds));
-                        rescheduled++;
+                if (entry.getId() != null) {
+                    int claimed = inShortTx(() -> messageLogDao.claimForDelivery(entry.getId(), now, leaseUntil));
+                    if (claimed != 1) {
+                        continue;
                     }
                 }
-                messageLogDao.merge(entry);
+                processed++;
+                RetryAttemptOutcome outcome;
+                try {
+                    outcome = retryDeliveryHandler.attemptRedelivery(entry);
+                } catch (RuntimeException ex) {
+                    LOG.warn("eReferral retry delivery handler threw ({}) for correlationId={}",
+                            ex.getClass().getSimpleName(), entry.getCorrelationId());
+                    outcome = new RetryAttemptOutcome(false, 502, "DELIVERY_HANDLER_ERROR");
+                }
+                RetryAttemptOutcome finalOutcome = outcome;
+                int outcomeCode = inShortTx(() -> persistAttemptOutcome(entry, finalOutcome, maxRetries, now));
+                if (outcomeCode == 1) {
+                    delivered++;
+                } else if (outcomeCode == 2) {
+                    deadLettered++;
+                } else {
+                    rescheduled++;
+                }
             }
-            return new RetrySweepSummary(due.size(), delivered, rescheduled, deadLettered);
+            cleanupExpiredSmartRows();
+            return new RetrySweepSummary(processed, delivered, rescheduled, deadLettered);
         } finally {
             lease.set(false);
         }
+    }
+
+    private int persistAttemptOutcome(
+            EReferralMessageLog entry,
+            RetryAttemptOutcome outcome,
+            int maxRetries,
+            LocalDateTime now) {
+        entry.setHttpStatus(outcome.httpStatus());
+        entry.setLastUpdateUser("retry-worker");
+        entry.setLastUpdateDate(now);
+
+        int resultCode;
+        if (outcome.delivered()) {
+            entry.setOutcome(EReferralMessageLog.OUTCOME_SENT);
+            entry.setDeadLettered(false);
+            entry.setNextRetryAt(null);
+            entry.setErrorCategory(null);
+            resultCode = 1;
+        } else {
+            int nextAttempt = entry.getRetryCount() + 1;
+            entry.setRetryCount(nextAttempt);
+            entry.setErrorCategory(outcome.errorCategory());
+            boolean nonRetryable4xx = outcome.httpStatus() >= 400
+                    && outcome.httpStatus() < 500
+                    && outcome.httpStatus() != 408
+                    && outcome.httpStatus() != 429;
+            if (nonRetryable4xx || nextAttempt >= maxRetries) {
+                entry.setDeadLettered(true);
+                entry.setOutcome(EReferralMessageLog.OUTCOME_DEAD_LETTER);
+                entry.setNextRetryAt(null);
+                resultCode = 2;
+                emitDeadLetterAlert(entry);
+            } else {
+                long backoffSeconds = computeBackoffSeconds(nextAttempt);
+                entry.setDeadLettered(false);
+                entry.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+                entry.setNextRetryAt(now.plusSeconds(backoffSeconds));
+                resultCode = 3;
+            }
+        }
+        messageLogDao.merge(entry);
+        return resultCode;
+    }
+
+    private void cleanupExpiredSmartRows() {
+        Instant nowInstant = clock.instant();
+        if (jtiReplayDao != null) {
+            try {
+                inShortTx(() -> jtiReplayDao.deleteExpiredBefore(nowInstant));
+            } catch (RuntimeException ex) {
+                LOG.debug("Expired SMART JTI cleanup deferred ({})", ex.getClass().getSimpleName());
+            }
+        }
+        if (launchContextDao != null) {
+            try {
+                inShortTx(() -> launchContextDao.deleteExpiredBefore(nowInstant.minus(Duration.ofHours(1))));
+            } catch (RuntimeException ex) {
+                LOG.debug("Expired SMART launch cleanup deferred ({})", ex.getClass().getSimpleName());
+            }
+        }
+        if (authorizationDao != null) {
+            try {
+                inShortTx(() -> authorizationDao.deleteExpiredBefore(nowInstant.minus(Duration.ofDays(7))));
+            } catch (RuntimeException ex) {
+                LOG.debug("Expired SMART authorization cleanup deferred ({})", ex.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private <T> T inShortTx(Supplier<T> work) {
+        if (transactionTemplate == null) {
+            return work.get();
+        }
+        return transactionTemplate.execute(status -> work.get());
     }
 
     /**

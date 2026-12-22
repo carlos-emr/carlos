@@ -273,9 +273,10 @@ public class OlisHl7QueryBuilder {
         if (req.getPatientHin() != null) {
             qpd.append(escapeHl7Field(req.getPatientHin())).append("^^^ON^JHN");
         } else if (req.getPatientMrn() != null) {
+            String authority = req.getPatientMrnAssigningAuthority();
             qpd.append(escapeHl7Field(req.getPatientMrn()))
                     .append("^^^")
-                    .append(escapeHl7Field(req.getPatientMrnAssigningAuthority()))
+                    .append(authority != null && !authority.isBlank() ? escapeHl7Field(authority.trim()) : "")
                     .append("^MR");
         }
     }

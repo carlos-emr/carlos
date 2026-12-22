@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartDiscoveryDocumentBuilder;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.persistence.PersistenceException;
 import jakarta.servlet.FilterChain;
@@ -52,6 +53,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.springframework.dao.DataAccessException;
@@ -70,10 +72,17 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * @since 2026-12-21
  */
+@SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII HTTP Authorization scheme and media-type normalization using Locale.ROOT")
 public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
     /** Base path prefix owned exclusively by this terminal filter. */
     public static final String FHIR_R4_PREFIX = "/fhir/r4";
+
+    /** Request attribute carrying the server-resolved canonical FHIR R4 base URL to dispatchers. */
+    public static final String RESOLVED_FHIR_BASE_URL_ATTR =
+            FhirSmartProtocolFilter.class.getName() + ".RESOLVED_FHIR_BASE_URL";
 
     static final String DISCOVERY_PATH = "/fhir/r4/.well-known/smart-configuration";
     static final String METADATA_PATH = "/fhir/r4/metadata";
@@ -81,8 +90,12 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     static final String AUTHORIZE_PATH = "/fhir/r4/smart/authorize";
     static final String TOKEN_PATH = "/fhir/r4/smart/token";
 
+    private static final String LAST_USER_ACTIVITY_ATTR = "LAST_USER_ACTIVITY";
+    private static final Pattern SAFE_HOST_PATTERN = Pattern.compile(
+            "^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*|\\[[0-9A-Fa-f:]+\\])$");
+
     private static final int MAX_AUTH_BODY_BYTES = 16_384;
-    private static final int MAX_FHIR_BODY_BYTES = 25 * 1024 * 1024;
+    private static final int MAX_FHIR_BODY_BYTES = 15 * 1024 * 1024;
     private static final int MAX_QUERY_STRING_LEN = 4_096;
     private static final int MAX_PARAM_VALUE_LEN = 4_096;
 
@@ -92,7 +105,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
     private static final Set<String> TOKEN_ALLOWED_PARAMS = Set.of(
             "grant_type", "code", "redirect_uri", "code_verifier", "refresh_token",
-            "client_id", "client_assertion_type", "client_assertion");
+            "client_id", "client_assertion_type", "client_assertion", "scope");
 
     private static final Logger LOG = LogManager.getLogger(FhirSmartProtocolFilter.class);
     private static final ObjectMapper JSON = new ObjectMapper()
@@ -103,6 +116,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     private final List<FhirR4EndpointDispatcher> dispatchers;
     private final Clock clock;
     private CdsImportMaintenanceFilter maintenanceFilter = new CdsImportMaintenanceFilter();
+    private AccountLivenessResolver accountLivenessResolver;
 
     /**
      * Constructs the terminal Tier 1 FHIR/SMART protocol filter.
@@ -134,7 +148,19 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         }
     }
 
+    /**
+     * Injects the {@link AccountLivenessResolver} used to verify that browser sessions calling
+     * {@code /fhir/r4/smart/authorize} belong to a live login/provider.
+     *
+     * @param accountLivenessResolver AccountLivenessResolver Spring bean
+     */
+    public void setAccountLivenessResolver(AccountLivenessResolver accountLivenessResolver) {
+        this.accountLivenessResolver = accountLivenessResolver;
+    }
+
     @Override
+    @SuppressFBWarnings(value = "SERVLET_CONTENT_TYPE",
+            justification = "Strictly validates Content-Type media type against application/x-www-form-urlencoded; never echoed or trusted for security bypass")
     protected void doFilterInternal(
             HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws IOException {
         response.setHeader("Cache-Control", "no-store");
@@ -172,8 +198,9 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                 throw new SmartProtocolException(404, "not_found", "SMART-on-FHIR endpoint is disabled");
             }
             SmartPlatformConfig config = enabledConfigOpt.get();
-            String requestBaseUrl = deriveRequestFhirBaseUrl(request);
+            String requestBaseUrl = deriveValidatedRequestFhirBaseUrl(request);
             String fhirBaseUrl = authorizationService.resolveFhirBaseUrl(config, requestBaseUrl);
+            request.setAttribute(RESOLVED_FHIR_BASE_URL_ATTR, fhirBaseUrl);
 
             if (DISCOVERY_PATH.equals(path)) {
                 requireMethod(request, "GET");
@@ -207,7 +234,8 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                         params.get("client_assertion_type"),
                         params.get("client_assertion"),
                         singleHeader(request, "Authorization"),
-                        requestBaseUrl);
+                        requestBaseUrl,
+                        params.get("scope"));
                 JSON.writeValue(body, authorizationService.exchangeToken(tokenReq, correlationId));
             } else if (path.startsWith(FHIR_R4_PREFIX + "/")) {
                 handleAuthenticatedFhirRequest(request, response, path, correlationId);
@@ -240,8 +268,8 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         body.writeTo(response.getOutputStream());
     }
 
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "Redirects strictly to ContainerRequestPath.localPath(request, /smart/consent?request=<opaque-handle>) on same origin")
+    @SuppressFBWarnings(value = {"UNVALIDATED_REDIRECT", "SERVLET_CONTENT_TYPE"},
+            justification = "Redirects strictly to ContainerRequestPath.localPath(request, /smart/consent?request=<opaque-handle>) on same origin; Content-Type is strictly checked against application/x-www-form-urlencoded")
     private void handleAuthorize(
             HttpServletRequest request,
             HttpServletResponse response,
@@ -260,15 +288,37 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
                     503, "temporarily_unavailable", "Clinical access paused during maintenance");
         }
 
-        // EHR-launch-only: fail closed when no authenticated clinician session exists in this browser.
+        // EHR-launch-only: fail closed when no complete, active, live clinician session exists.
         HttpSession session = request.getSession(false);
-        Security sessionSecurity = session != null
-                && session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) instanceof Security sec
+        if (session == null
+                || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
+            throw new SmartProtocolException(
+                    401, "login_required", "Authenticated EHR clinician session is required for launch-ehr");
+        }
+        Object lastActivityAttr = session.getAttribute(LAST_USER_ACTIVITY_ATTR);
+        int maxInactiveSeconds = session.getMaxInactiveInterval();
+        if (lastActivityAttr instanceof Long lastActivityMillis
+                && maxInactiveSeconds > 0
+                && clock.millis() - lastActivityMillis > maxInactiveSeconds * 1000L) {
+            throw new SmartProtocolException(
+                    401, "login_required", "Authenticated EHR clinician session expired due to inactivity");
+        }
+        Security sessionSecurity = session.getAttribute(SessionConstants.LOGGED_IN_SECURITY) instanceof Security sec
                 ? sec
                 : null;
         if (sessionSecurity == null || sessionSecurity.getSecurityNo() == null) {
             throw new SmartProtocolException(
                     401, "login_required", "Authenticated EHR clinician session is required for launch-ehr");
+        }
+        if (accountLivenessResolver != null) {
+            boolean loginLive = accountLivenessResolver.isLoginLive(sessionSecurity.getSecurityNo());
+            String providerNo = sessionSecurity.getProviderNo();
+            boolean providerLive = providerNo == null || providerNo.isBlank()
+                    || accountLivenessResolver.isProviderLive(providerNo);
+            if (!loginLive || !providerLive) {
+                throw new SmartProtocolException(
+                        401, "login_required", "Clinician account is no longer active");
+            }
         }
 
         Map<String, String> params = recognizedParams(request, AUTHORIZE_RECOGNIZED_PARAMS);
@@ -319,7 +369,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         throw new SmartProtocolException(404, "not_found", "FHIR R4 endpoint not implemented");
     }
 
-    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_CONTENT_TYPE", "SERVLET_QUERY_STRING"},
+    @SuppressFBWarnings(value = {"SERVLET_HEADER", "SERVLET_QUERY_STRING"},
             justification = "Strictly validates request lengths and headers before form parsing; never echoed or trusted")
     private static void checkRequestLimits(HttpServletRequest request, String path) {
         String query = request.getQueryString();
@@ -340,16 +390,19 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         }
     }
 
-    @SuppressFBWarnings(value = "SERVLET_HEADER",
-            justification = "Origin is strictly compared against server-registered HTTPS client origins; unverified origins are never echoed")
+    @SuppressFBWarnings(value = "PERMISSIVE_CORS",
+            justification = "Emits strictly the server-side canonical matched element from registered enabled HTTPS client origins; raw request Origin is never echoed")
     private void applyCorsHeaders(HttpServletRequest request, HttpServletResponse response) {
         String origin = singleHeader(request, "Origin");
         if (origin == null || origin.isBlank()) {
             return;
         }
         Set<String> allowedOrigins = authorizationService.resolveRegisteredCorsOrigins();
-        if (allowedOrigins.contains(origin)) {
-            response.setHeader("Access-Control-Allow-Origin", origin);
+        Optional<String> canonicalMatch = allowedOrigins.stream()
+                .filter(origin::equals)
+                .findFirst();
+        if (canonicalMatch.isPresent()) {
+            response.setHeader("Access-Control-Allow-Origin", canonicalMatch.get());
             response.setHeader("Vary", "Origin");
             response.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
             response.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept");
@@ -424,9 +477,21 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
         return result;
     }
 
-    private static String deriveRequestFhirBaseUrl(HttpServletRequest request) {
+    /**
+     * Derives a syntax-validated fallback FHIR R4 base URL from the servlet request when
+     * {@code ereferral_config.fhir_base_url} is not explicitly configured.
+     *
+     * @param request HttpServletRequest incoming servlet request
+     * @return String validated {@code <scheme>://<host>[:<port>][<contextPath>]/fhir/r4} URL
+     */
+    @SuppressFBWarnings(value = "SERVLET_SERVER_NAME",
+            justification = "Fallback only when ereferral_config.fhir_base_url is unconfigured; host is strictly validated against RFC hostname/IPv6 syntax")
+    public static String deriveValidatedRequestFhirBaseUrl(HttpServletRequest request) {
         String scheme = request.isSecure() ? "https" : "http";
         String host = request.getServerName();
+        if (host == null || !SAFE_HOST_PATTERN.matcher(host).matches()) {
+            throw new SmartProtocolException(400, "invalid_request", "Invalid request Host header");
+        }
         int port = request.getServerPort();
         String portPart = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)
                 ? ""

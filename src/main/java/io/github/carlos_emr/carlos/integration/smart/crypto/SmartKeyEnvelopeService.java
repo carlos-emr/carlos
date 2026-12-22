@@ -108,12 +108,24 @@ public class SmartKeyEnvelopeService {
      * @param ciphertext String encrypted envelope string
      * @return String decrypted UTF-8 plaintext
      */
+    private static final String ENVELOPE_V2_PREFIX = "SMART_ENV_V2:";
+    private static final byte[] ENVELOPE_V2_AAD = "CARLOS_SMART_ENVELOPE_V2".getBytes(StandardCharsets.UTF_8);
+
     public String decrypt(String ciphertext) {
         if (ciphertext == null || ciphertext.isBlank()) {
             throw new IllegalArgumentException("Encrypted envelope must not be blank");
         }
-        if (overrideKey != null && ciphertext.startsWith(ENVELOPE_PREFIX)) {
-            return decryptWithKey(ciphertext, overrideKey);
+        if (overrideKey != null) {
+            if (ciphertext.startsWith(ENVELOPE_V2_PREFIX)) {
+                return decryptWithKey(ciphertext, overrideKey, ENVELOPE_V2_PREFIX, ENVELOPE_V2_AAD);
+            }
+            if (ciphertext.startsWith(ENVELOPE_PREFIX)) {
+                return decryptWithKey(ciphertext, overrideKey, ENVELOPE_PREFIX, null);
+            }
+            throw new IllegalStateException("Unencrypted or unrecognized SMART envelope rejected");
+        }
+        if (!EncryptionUtils.isEncrypted(ciphertext)) {
+            throw new IllegalStateException("Unencrypted SMART secret envelope rejected");
         }
         try {
             return EncryptionUtils.decrypt(ciphertext);
@@ -218,11 +230,12 @@ public class SmartKeyEnvelopeService {
         try {
             Cipher cipher = Cipher.getInstance(AES_GCM);
             cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            cipher.updateAAD(ENVELOPE_V2_AAD);
             byte[] encrypted = cipher.doFinal(plainBytes);
             byte[] combined = new byte[iv.length + encrypted.length];
             System.arraycopy(iv, 0, combined, 0, iv.length);
             System.arraycopy(encrypted, 0, combined, iv.length, encrypted.length);
-            return ENVELOPE_PREFIX + Base64.getEncoder().encodeToString(combined);
+            return ENVELOPE_V2_PREFIX + Base64.getEncoder().encodeToString(combined);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("AES-GCM envelope encryption failed", e);
         } finally {
@@ -230,8 +243,8 @@ public class SmartKeyEnvelopeService {
         }
     }
 
-    private static String decryptWithKey(String envelope, SecretKey key) {
-        byte[] combined = Base64.getDecoder().decode(envelope.substring(ENVELOPE_PREFIX.length()));
+    private static String decryptWithKey(String envelope, SecretKey key, String prefix, byte[] aad) {
+        byte[] combined = Base64.getDecoder().decode(envelope.substring(prefix.length()));
         if (combined.length <= GCM_IV_BYTES + 16) {
             throw new IllegalStateException("Malformed SMART envelope");
         }
@@ -240,6 +253,9 @@ public class SmartKeyEnvelopeService {
         try {
             Cipher cipher = Cipher.getInstance(AES_GCM);
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_BITS, iv));
+            if (aad != null) {
+                cipher.updateAAD(aad);
+            }
             byte[] plain = cipher.doFinal(body);
             try {
                 return new String(plain, StandardCharsets.UTF_8);

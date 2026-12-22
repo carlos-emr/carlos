@@ -81,6 +81,10 @@ public final class ResponseDefaultsFilter implements Filter {
             "frame-ancestors 'self'; base-uri 'self'; object-src 'none'";
     public static final String BASELINE_CONTENT_SECURITY_POLICY =
             BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'";
+    public static final String CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION =
+            "frame-ancestors 'none'; base-uri 'self'; object-src 'none'";
+    static final String CONSENT_CONTENT_SECURITY_POLICY =
+            CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self'";
     static final String ONTARIO_MD_FORM_ACTION_CSP =
             BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self' https://www.ontariomd.ca";
     static final String ONTARIO_MD_REDIRECT_PATH = "/common/OntarioMDRedirect";
@@ -205,6 +209,9 @@ public final class ResponseDefaultsFilter implements Filter {
      * Resolves the initial enforcing baseline {@code Content-Security-Policy} for {@code requestPath}.
      */
     static String baselineContentSecurityPolicyFor(String requestPath) {
+        if ("/oauth2/consent".equals(requestPath) || "/smart/consent".equals(requestPath)) {
+            return CONSENT_CONTENT_SECURITY_POLICY;
+        }
         if (ONTARIO_MD_REDIRECT_PATH.equals(requestPath)) {
             return ONTARIO_MD_FORM_ACTION_CSP;
         }
@@ -215,14 +222,14 @@ public final class ResponseDefaultsFilter implements Filter {
      * Resolves the invariant baseline directives that downstream {@code setHeader} calls cannot weaken.
      * On {@code GET}/{@code HEAD} requests to {@code /ws/oauth/authorize}, {@code AuthorizeResource}
      * may scope {@code form-action} to the registered OAuth 1.0a client callback origin while keeping
-     * framing, base-URI, and object-src locked. The mobile consent GET may do the same
-     * for its one registered HTTPS origin. All other methods (including {@code POST}) retain
-     * {@code form-action 'self'} as invariant.
+     * framing, base-URI, and object-src locked. The mobile and SMART consent GET pages may do the
+     * same for their registered HTTPS origin while enforcing {@code frame-ancestors 'none'}. All
+     * other methods (including {@code POST}) retain {@code form-action 'self'} as invariant.
      */
     static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
         if (("/oauth2/consent".equals(requestPath) || "/smart/consent".equals(requestPath))
                 && asciiEqualsIgnoreCase(method, "GET")) {
-            return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+            return CONSENT_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
         }
         if (isOAuthAuthorizePath(requestPath)
                 && (asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD"))) {

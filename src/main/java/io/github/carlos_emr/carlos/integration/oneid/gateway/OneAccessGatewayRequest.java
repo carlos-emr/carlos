@@ -118,9 +118,10 @@ public final class OneAccessGatewayRequest {
             pathOnly = pathOnly.substring(0, qIdx);
         }
         String lowerPath = pathOnly.toLowerCase(Locale.ROOT);
-        if (pathOnly.contains("/../") || pathOnly.endsWith("/..") || lowerPath.contains("%2e%2e")
-                || lowerPath.contains("%2f") || lowerPath.contains("%5c") || lowerPath.contains("%00")) {
-            throw new IllegalArgumentException("endpointPath contains disallowed traversal or encoded separator");
+        if (pathOnly.contains("/../") || pathOnly.endsWith("/..") || lowerPath.contains("%2e")
+                || lowerPath.contains("%2f") || lowerPath.contains("%5c") || lowerPath.contains("%00")
+                || containsControlChar(pathOnly)) {
+            throw new IllegalArgumentException("endpointPath contains disallowed traversal, control char, or encoded separator");
         }
         if (b.requiredClinicalObject == null || b.requiredClinicalObject.isBlank()) {
             throw new IllegalArgumentException("requiredClinicalObject must not be blank");
@@ -142,7 +143,7 @@ public final class OneAccessGatewayRequest {
             if (effectiveQuery.startsWith("?")) {
                 effectiveQuery = effectiveQuery.substring(1);
             }
-            if (effectiveQuery.contains("\r") || effectiveQuery.contains("\n") || effectiveQuery.contains("#")) {
+            if (effectiveQuery.contains("#") || containsControlChar(effectiveQuery)) {
                 throw new IllegalArgumentException("queryString contains disallowed control or fragment characters");
             }
         }
@@ -501,5 +502,15 @@ public final class OneAccessGatewayRequest {
         public OneAccessGatewayRequest build() {
             return new OneAccessGatewayRequest(this);
         }
+    }
+
+    private static boolean containsControlChar(String value) {
+        for (int i = 0; i < value.length(); i++) {
+            char ch = value.charAt(i);
+            if (ch < 0x20 || ch == 0x7F) {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -108,7 +108,7 @@ public class OneIdSecurityAuditService {
      * @param detailSummary   String optional sanitized, PHI-free, secret-free summary (&lt;= 512 chars)
      * @return String support reference persisted on the audit row
      */
-    @Transactional
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public String record(
             String deploymentId,
             String eventType,

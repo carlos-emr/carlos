@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailabi
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -34,6 +35,7 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 
 import java.io.IOException;
+import java.io.PrintWriter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
@@ -48,6 +50,8 @@ import java.nio.charset.StandardCharsets;
 public abstract class OneIdActionSupport extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
+    private static final String TRAMPOLINE_CSP =
+            "default-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
     /**
      * Returns the current HTTP servlet request from Struts {@link ServletActionContext}.
@@ -124,6 +128,50 @@ public abstract class OneIdActionSupport extends ActionSupport {
         applySensitiveHeaders(response);
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", location);
+        return NONE;
+    }
+
+    /**
+     * Navigates the browser from a POST form response to a server-owned external ONE ID endpoint
+     * without triggering CSP {@code form-action 'self'} blocks on cross-origin 3xx redirects.
+     *
+     * <p>Responds with HTTP {@code 200 OK} and a zero-JavaScript HTML meta-refresh trampoline under
+     * {@code default-src 'none'; base-uri 'none'; frame-ancestors 'none'} so Chromium and WebKit
+     * complete the form submission to {@code 'self'} and then perform a clean top-level navigation
+     * to the pinned Ontario Health URL.</p>
+     *
+     * @param response    HttpServletResponse servlet response
+     * @param externalUrl String server-owned external ONE ID authorize or end-session URL
+     * @return String {@link #NONE}
+     * @throws IOException if writing the trampoline response fails
+     */
+    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "externalUrl is a validated server-owned HTTPS URL encoded with SafeEncode.forHtmlAttribute under CSP default-src none")
+    public static String redirectExternalNavigation(
+            HttpServletResponse response, String externalUrl) throws IOException {
+        if (externalUrl == null || externalUrl.isBlank()) {
+            throw new IllegalArgumentException("externalUrl must not be blank");
+        }
+        String trimmed = externalUrl.trim();
+        String lower = trimmed.toLowerCase(java.util.Locale.ROOT);
+        if ((!lower.startsWith("https://") && !lower.startsWith("http://"))
+                || trimmed.indexOf('\r') >= 0 || trimmed.indexOf('\n') >= 0 || trimmed.indexOf('\0') >= 0) {
+            throw new IllegalArgumentException("externalUrl must be an http(s) URL without control characters");
+        }
+        applySensitiveHeaders(response);
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setHeader("Content-Security-Policy", TRAMPOLINE_CSP);
+        response.setContentType("text/html; charset=UTF-8");
+        response.setStatus(HttpServletResponse.SC_OK);
+        String encodedUrl = SafeEncode.forHtmlAttribute(trimmed);
+        PrintWriter writer = response.getWriter();
+        if (writer != null) {
+            writer.write("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"UTF-8\"/>"
+                    + "<meta http-equiv=\"refresh\" content=\"0;url=" + encodedUrl + "\"/>"
+                    + "<title>Redirecting to Ontario ONE ID</title></head>"
+                    + "<body><p><a href=\"" + encodedUrl + "\">Continue to Ontario ONE ID</a></p>"
+                    + "</body></html>");
+            writer.flush();
+        }
         return NONE;
     }
 

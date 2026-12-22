@@ -98,6 +98,7 @@ public final class SmartDiscoveryDocumentBuilder {
                 "permission-v1",
                 "permission-user",
                 "permission-patient",
+                "permission-offline",
                 "authorize-post"));
         return doc;
     }
@@ -158,6 +159,10 @@ public final class SmartDiscoveryDocumentBuilder {
         addResourceCapability(rest, "HealthcareService");
         addResourceCapability(rest, "Organization");
         addResourceCapability(rest, "Location");
+
+        rest.addOperation()
+                .setName("process-message")
+                .setDefinition("http://hl7.org/fhir/OperationDefinition/MessageHeader-process-message");
 
         cs.addRest(rest);
         return FhirJsonCompatibility.encode(R4_CONTEXT, cs);

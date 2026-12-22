@@ -391,14 +391,20 @@ public class DocumentUploadService {
             return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
         }
 
-        runPostSaveFollowUp(command, providerUser, docNo, validatedQueueId);
+        if (!runPostSaveFollowUp(command, providerUser, docNo, validatedQueueId)) {
+            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
+        }
         return new DocumentUploadOutcome.Uploaded(validatedFileName, bytesWritten);
     }
 
-    private void runPostSaveFollowUp(
+    private boolean runPostSaveFollowUp(
             DocumentUploadCommand command, String providerUser, String docNo, Integer validatedQueueId) {
         try {
             LogAction.addLog(providerUser, LogConst.ADD, LogConst.CON_DOCUMENT, docNo, command.remoteAddr());
+        } catch (Exception auditEx) {
+            logger.warn("Audit logging failed for uploaded document {}: {}", docNo, LogSafe.exceptionTrace(auditEx));
+        }
+        try {
             int numericDocNo = Integer.parseInt(docNo);
             if (command.providerNo() != null && !command.providerNo().isBlank() && providerInboxRoutingDao != null) {
                 providerInboxRoutingDao.addToProviderInbox(command.providerNo().trim(), numericDocNo, LAB_TYPE_DOC);
@@ -413,8 +419,10 @@ public class DocumentUploadService {
             } else if (command.session() != null) {
                 command.session().removeAttribute(PREFERRED_QUEUE_ATTR);
             }
-        } catch (Exception postSaveEx) {
-            logger.error("Post-save processing failed for document {}: {}", docNo, LogSafe.exceptionTrace(postSaveEx));
+            return true;
+        } catch (Exception routingEx) {
+            logger.error("Post-save routing failed for document {}: {}", docNo, LogSafe.exceptionTrace(routingEx));
+            return false;
         }
     }
 

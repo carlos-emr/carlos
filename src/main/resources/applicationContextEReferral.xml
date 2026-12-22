@@ -156,6 +156,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
     </bean>
 
     <bean id="smartAdminService"
@@ -184,6 +185,7 @@
             </list>
         </constructor-arg>
         <constructor-arg ref="smartClock"/>
+        <property name="accountLivenessResolver" ref="accountLivenessResolver"/>
     </bean>
 
     <bean id="fhirSmartAuthorize"
@@ -266,6 +268,8 @@
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
         <property name="stagedAttachmentPurger" ref="eReferralStagedAttachmentPurger"/>
+        <property name="messageLogDao" ref="eReferralMessageLogDao"/>
+        <property name="consultationRequestDao" ref="consultationRequestDao"/>
     </bean>
 
     <bean id="eReferralDirectMessagingService"
@@ -285,6 +289,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="demographicDao" ref="demographicDao"/>
     </bean>
 
     <bean id="eReferralOutboundTransport"
@@ -297,6 +302,7 @@
         <constructor-arg ref="eReferralMessageLogDao"/>
         <constructor-arg ref="oneAccessGatewayClient"/>
         <constructor-arg ref="smartClock"/>
+        <property name="transactionManager" ref="transactionManager"/>
     </bean>
 
     <bean id="fhirProcessMessageDispatcher"
@@ -353,6 +359,10 @@
         <constructor-arg ref="smartClock"/>
         <property name="retryDeliveryHandler" ref="eReferralOutboundRetryDeliveryHandler"/>
         <property name="maintenanceActiveSupplier" ref="eReferralMaintenanceActiveSupplier"/>
+        <property name="transactionManager" ref="transactionManager"/>
+        <property name="jtiReplayDao" ref="smartJtiReplayDao"/>
+        <property name="authorizationDao" ref="smartAuthorizationDao"/>
+        <property name="launchContextDao" ref="smartLaunchContextDao"/>
     </bean>
 
     <bean id="eReferralRetryScheduler"

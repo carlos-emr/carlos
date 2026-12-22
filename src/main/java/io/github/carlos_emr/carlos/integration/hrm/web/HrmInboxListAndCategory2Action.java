@@ -229,22 +229,35 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!HRMReportAccess.mayReadReport(
-                securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, hrmDocumentId)) {
-            // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
-            writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
-            return NONE;
-        }
-
-        HRMDocument doc = hrmDocumentDao.find(hrmDocumentId.intValue());
+        io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService mutationService =
+                optionalBean(io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService.class);
         HRMCategory category = hrmCategoryDao.find(categoryId.intValue());
-        if (doc == null || category == null) {
+        if (category == null) {
             writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
             return NONE;
         }
-
-        doc.setHrmCategoryId(category.getId());
-        hrmDocumentDao.merge(doc);
+        if (mutationService != null) {
+            io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome outcome =
+                    mutationService.updateCategory(loggedInInfo, String.valueOf(hrmDocumentId), String.valueOf(categoryId));
+            if (outcome == null || !outcome.success()) {
+                // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
+                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+                return NONE;
+            }
+        } else {
+            if (!HRMReportAccess.mayReadReport(
+                    securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, hrmDocumentId)) {
+                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+                return NONE;
+            }
+            HRMDocument doc = hrmDocumentDao.find(hrmDocumentId.intValue());
+            if (doc == null) {
+                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+                return NONE;
+            }
+            doc.setHrmCategoryId(category.getId());
+            hrmDocumentDao.merge(doc);
+        }
 
         LogAction.addLogSynchronous(
                 loggedInInfo,

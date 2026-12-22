@@ -87,6 +87,29 @@ public class OlisConsentOverrideLogDao extends AbstractDaoImpl<OlisConsentOverri
     }
 
     /**
+     * Returns consent override records matching any of the provided patient demographic IDs,
+     * applying the {@code maxResults} cap after patient filtering.
+     *
+     * @param demographicNos java.util.Collection&lt;Integer&gt; matching demographic IDs
+     * @param maxResults     int maximum number of rows (bounded to 1..500)
+     * @return List&lt;OlisConsentOverrideLog&gt; matching overrides ordered newest-first
+     */
+    public List<OlisConsentOverrideLog> findByDemographicNos(
+            java.util.Collection<Integer> demographicNos, int maxResults) {
+        if (demographicNos == null || demographicNos.isEmpty()) {
+            return List.of();
+        }
+        int limit = Math.max(1, Math.min(maxResults, 500));
+        TypedQuery<OlisConsentOverrideLog> query = entityManager.createQuery(
+                "SELECT c FROM OlisConsentOverrideLog c WHERE c.demographicNo IN :demographicNos "
+                        + "ORDER BY c.createdAt DESC, c.id DESC",
+                OlisConsentOverrideLog.class);
+        query.setParameter("demographicNos", demographicNos);
+        query.setMaxResults(limit);
+        return query.getResultList();
+    }
+
+    /**
      * Returns the most recent server-recorded {@code CONTINUE} consent override entry for the given
      * clinician, patient, transport, and required outcome code within the active freshness window.
      *

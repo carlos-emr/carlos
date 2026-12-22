@@ -32,14 +32,13 @@ import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBException;
 import jakarta.xml.bind.Unmarshaller;
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.StringReader;
 import java.nio.ByteBuffer;
-import java.nio.CharBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
@@ -157,8 +156,8 @@ final class HrmXmlReader {
             if (rawBytes == null || rawBytes.length == 0) {
                 return null;
             }
-            byte[] utf8Bytes = normalizeToUtf8(rawBytes);
-            OmdCds root = unmarshal(new ByteArrayInputStream(utf8Bytes));
+            String xmlText = decodeToXmlString(rawBytes);
+            OmdCds root = unmarshalXmlString(xmlText);
             return new HRMReport(root, validatedFile.getAbsolutePath());
         } catch (IOException | SAXException | ParserConfigurationException | JAXBException | SecurityException e) {
             logger.warn("Unable to read or parse HRM report file: {}", LogSafe.exceptionTrace(e));
@@ -166,6 +165,9 @@ final class HrmXmlReader {
         }
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "rawLocation is rejected on traversal segments and strictly contained inside DOCUMENT_DIR via PathValidationUtils.validateExistingPath / validatePathComponent")
     static File resolveContainedReportFile(String rawLocation) {
         if (containsTraversalSegment(rawLocation)) {
             throw new SecurityException("HRM report path contains traversal segment");
@@ -231,17 +233,33 @@ final class HrmXmlReader {
         }
     }
 
-    static byte[] normalizeToUtf8(byte[] rawBytes) {
+    static String decodeToXmlString(byte[] rawBytes) {
         CharsetDecoder utf8Decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
         try {
-            utf8Decoder.decode(ByteBuffer.wrap(rawBytes));
-            return rawBytes;
+            return utf8Decoder.decode(ByteBuffer.wrap(rawBytes)).toString();
         } catch (CharacterCodingException notUtf8) {
-            CharBuffer decoded = StandardCharsets.ISO_8859_1.decode(ByteBuffer.wrap(rawBytes));
-            return decoded.toString().getBytes(StandardCharsets.UTF_8);
+            return StandardCharsets.ISO_8859_1.decode(ByteBuffer.wrap(rawBytes)).toString();
         }
+    }
+
+    static byte[] normalizeToUtf8(byte[] rawBytes) {
+        return decodeToXmlString(rawBytes).getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static OmdCds unmarshalXmlString(String xmlText)
+            throws IOException, SAXException, ParserConfigurationException, JAXBException {
+        JAXBContext context = getOrInitContext();
+        Schema schema = getOrInitSchema();
+        SAXSource source = createHardenedSaxSource(new InputSource(new StringReader(xmlText)));
+        Unmarshaller unmarshaller = context.createUnmarshaller();
+        unmarshaller.setSchema(schema);
+        Object result = unmarshaller.unmarshal(source);
+        if (!(result instanceof OmdCds omdCds)) {
+            throw new JAXBException("Unexpected HRM root element type");
+        }
+        return omdCds;
     }
 
     private static JAXBContext getOrInitContext() throws JAXBException {
@@ -281,6 +299,11 @@ final class HrmXmlReader {
 
     private static SAXSource createHardenedSaxSource(InputStream stream)
             throws ParserConfigurationException, SAXException {
+        return createHardenedSaxSource(new InputSource(stream));
+    }
+
+    private static SAXSource createHardenedSaxSource(InputSource inputSource)
+            throws ParserConfigurationException, SAXException {
         SAXParserFactory spf = SAXParserFactory.newDefaultInstance();
         spf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         spf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -301,7 +324,7 @@ final class HrmXmlReader {
                 // Property not supported by this XMLReader implementation; continue safely.
             }
         }
-        return new SAXSource(reader, new InputSource(stream));
+        return new SAXSource(reader, inputSource);
     }
 
     private static final class NonClosingInputStream extends FilterInputStream {

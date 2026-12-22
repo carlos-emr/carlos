@@ -139,7 +139,7 @@ final class EFormPdfRenderGrantScanner {
             String tag = element.tagName().toLowerCase(Locale.ROOT);
             for (Attribute attr : element.attributes()) {
                 String lowerKey = attr.getKey().toLowerCase(Locale.ROOT);
-                if (!EFormPdfAssetUrlRewriter.RESOURCE_ATTRIBUTES.contains(lowerKey)) {
+                if (!EFormPdfAssetUrlRewriter.isResourceOrEventAttribute(lowerKey)) {
                     continue;
                 }
                 String value = attr.getValue();

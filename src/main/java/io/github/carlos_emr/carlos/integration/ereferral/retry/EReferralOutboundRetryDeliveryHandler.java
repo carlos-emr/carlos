@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Communication;
+import org.hl7.fhir.r4.model.ServiceRequest;
 import org.hl7.fhir.r4.model.Task;
 
 /**
@@ -49,6 +50,9 @@ import org.hl7.fhir.r4.model.Task;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII FHIR TaskStatus code normalization using Locale.ROOT")
 public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWorkerService.RetryDeliveryHandler {
 
     private static final String DEFAULT_PARTNER_CREDENTIAL_KEY = "ereferral.partner.bearer";
@@ -143,14 +147,28 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return EReferralMessageBundleBuilder.buildCommunicationBundle(
                     eventCode, headerId, sourceEndpoint, targetUrl, req.getFhirServiceRequestId(), comm, null);
         }
-        if (req.getPayloadJson() != null && !req.getPayloadJson().isBlank()
-                && (eventCode == EReferralEventCode.ADD_SERVICE_REQUEST
-                        || eventCode == EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST)) {
-            return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
+        if (eventCode.getBundleFamily() == EReferralEventCode.BundleFamily.SERVICE_REQUEST) {
+            if (req.getPayloadJson() != null && !req.getPayloadJson().isBlank()
+                    && eventCode != EReferralEventCode.REVOKE_SERVICE_REQUEST) {
+                return EReferralMessageBundleBuilder.parseBundle(req.getPayloadJson());
+            }
+            ServiceRequest srStub = new ServiceRequest();
+            srStub.setId(req.getFhirServiceRequestId());
+            srStub.setStatus(eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST
+                    ? ServiceRequest.ServiceRequestStatus.REVOKED
+                    : ServiceRequest.ServiceRequestStatus.ACTIVE);
+            srStub.setIntent(ServiceRequest.ServiceRequestIntent.ORDER);
+            return EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                    eventCode, headerId, sourceEndpoint, targetUrl, srStub, null, null);
         }
-        Task.TaskStatus taskStatus = eventCode == EReferralEventCode.REVOKE_SERVICE_REQUEST
-                ? Task.TaskStatus.CANCELLED
-                : Task.TaskStatus.REQUESTED;
+        Task.TaskStatus taskStatus = Task.TaskStatus.REQUESTED;
+        if (req.getTaskStatus() != null && !req.getTaskStatus().isBlank()) {
+            try {
+                taskStatus = Task.TaskStatus.fromCode(req.getTaskStatus().trim().toLowerCase(java.util.Locale.ROOT));
+            } catch (RuntimeException ignored) {
+                taskStatus = Task.TaskStatus.REQUESTED;
+            }
+        }
         return EReferralMessageBundleBuilder.buildTaskBundle(
                 eventCode,
                 headerId,
@@ -193,18 +211,11 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
     }
 
     private static String resolveDirectPartnerEndpoint(SmartPlatformConfig config) {
+        // Only route server-to-server PHI + partner bearer credentials to an explicitly configured
+        // HTTPS messaging endpoint; never fall back to browser launch allowed_partner_origins.
         String pccg = config.getPccgEndpointUrl();
         if (pccg != null && pccg.trim().startsWith("https://")) {
             return pccg.trim();
-        }
-        String origins = config.getAllowedPartnerOrigins();
-        if (origins != null && !origins.isBlank()) {
-            for (String token : origins.trim().split("[\\s,;]+")) {
-                if (token.startsWith("https://")) {
-                    String base = token.endsWith("/") ? token.substring(0, token.length() - 1) : token;
-                    return base + "/fhir/r4/$process-message";
-                }
-            }
         }
         return null;
     }

@@ -114,11 +114,13 @@ public class OlisFhirToHl7Converter {
                     .append('\r');
         }
 
-        // Patient-level NTE comments + consent warnings
+        // Patient-level NTE comments + consent warnings (redact patient notes when patient-level blocked without override)
         int pidNteSeq = 1;
-        for (String note : patient.patientNotes()) {
-            er7.append("NTE|").append(pidNteSeq++).append("|L|")
-                    .append(OlisHl7EscapeCodec.escapeText(note)).append('\r');
+        if (!patient.patientLevelBlocked() || report.overrideApplied()) {
+            for (String note : patient.patientNotes()) {
+                er7.append("NTE|").append(pidNteSeq++).append("|L|")
+                        .append(OlisHl7EscapeCodec.escapeText(note)).append('\r');
+            }
         }
         for (ConsentWarning warning : report.consentWarnings()) {
             String notice = warning.code().isEmpty()
@@ -240,11 +242,13 @@ public class OlisFhirToHl7Converter {
                         .append(report.overrideApplied() ? "Y" : "N").append('\r');
             }
 
-            // OBR-level NTE comments
-            int obrNteSeq = 1;
-            for (String note : req.requestNotes()) {
-                er7.append("NTE|").append(obrNteSeq++).append("|L|")
-                        .append(OlisHl7EscapeCodec.escapeText(note)).append('\r');
+            // OBR-level NTE comments (redact when request or patient is consent-blocked without override)
+            if ((!req.testRequestBlocked() && !patient.patientLevelBlocked()) || report.overrideApplied()) {
+                int obrNteSeq = 1;
+                for (String note : req.requestNotes()) {
+                    er7.append("NTE|").append(obrNteSeq++).append("|L|")
+                            .append(OlisHl7EscapeCodec.escapeText(note)).append('\r');
+                }
             }
 
             // OBX + nested microbiology children flattened with deterministic sub-IDs
@@ -265,6 +269,9 @@ public class OlisFhirToHl7Converter {
                 String visibleValue = redacted
                         ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER
                         : obs.value();
+                String formattedObx5 = (!redacted && "ED".equalsIgnoreCase(obs.valueType()))
+                        ? escapeEdValuePreservingDelimiters(visibleValue)
+                        : OlisHl7EscapeCodec.escapeText(visibleValue);
                 String visibleUnits = redacted ? "" : obs.units();
                 String visibleRange = redacted ? "" : obs.referenceRange();
                 String visibleFlag = redacted ? "" : obs.abnormalFlag();
@@ -278,7 +285,7 @@ public class OlisFhirToHl7Converter {
                         .append(OlisHl7EscapeCodec.escapeComponent(obs.observationName())).append('^')
                         .append(OlisHl7EscapeCodec.escapeComponent(obsSystem)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(flat.subId())).append('|')
-                        .append(OlisHl7EscapeCodec.escapeText(visibleValue)).append('|')
+                        .append(formattedObx5).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleUnits)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleRange)).append('|')
                         .append(OlisHl7EscapeCodec.escapeComponent(visibleFlag)).append("|||")
@@ -446,6 +453,21 @@ public class OlisFhirToHl7Converter {
             String digits = trimmed.replaceAll("[^0-9]", "");
             return digits.length() > 8 ? digits.substring(0, 8) : digits;
         }
+    }
+
+    private static String escapeEdValuePreservingDelimiters(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return "";
+        }
+        String[] components = raw.split("\\^", -1);
+        StringBuilder out = new StringBuilder(raw.length());
+        for (int i = 0; i < components.length; i++) {
+            if (i > 0) {
+                out.append('^');
+            }
+            out.append(OlisHl7EscapeCodec.escapeComponent(components[i]));
+        }
+        return out.toString();
     }
 
     private static String firstNonBlank(String... candidates) {
