@@ -35,7 +35,7 @@ const FUNCTIONS = new Set(['is', 'not', 'has']);
 const PROPERTY = /^[a-z][a-z-]{1,40}$/;
 const VALUE = /^[A-Za-z0-9 #%.,()'"/+*_-]*$/;
 // Functions are a closed list: a list of the dangerous ones misses the next one that can load a file, like image-set().
-const FORBIDDEN = new RegExp('(^|[^a-z-])(?!(rgba?|hsla?|calc|min|max|clamp|minmax|repeat|fit-content|(repeating-)?(linear|radial)-gradient|' +
+const FORBIDDEN = new RegExp('(^|[^a-z-])(?!(rgba?|hsla?|calc|min|max|clamp|round|minmax|repeat|fit-content|(repeating-)?(linear|radial)-gradient|' +
     '(translate|scale|rotate|skew)[xyz]?|matrix)[(])[a-z-]+ *[(]|javascript|/[*]', 'i');
 // The id only raises every package rule above the rules of CARLOS and Bootstrap by the same amount.
 const SHEET = '#native-form .nf-sheet ';

@@ -476,6 +476,26 @@ describe('commands of a package', () => {
         faults = [];
     });
 
+    it('stops saving after an error in the middle of an edit, and shows what was not saved', async () => {
+        const page = await openKite();
+        // Any part of the page that fails while an edit is shown: what is on the page may differ from the answers.
+        await page.evaluate(() => {
+            const original = SVGElement.prototype.setAttribute;
+            document.querySelector('.nf-plot').ownerDocument.createElementNS = () => { SVGElement.prototype.setAttribute = original; throw new Error('FAKE fault'); };
+        });
+        await fill(page, {wind: '50'});
+        await page.getByRole('alert').getByText(/The form stopped because of an error.*FAKE fault/).waitFor();
+        await page.getByRole('alert').getByText('Your unsaved answers').click();
+        await page.getByRole('alert').getByText('Wind in knots: 50').waitFor();
+        await page.keyboard.press('Tab');
+        const save = button(page, 'Save');
+        if (await save.isEnabled()) await save.click();
+        await page.waitForTimeout(200);
+        assert.equal(backend.bodies('save').length, 0);
+        assert.ok(faults.length > 0 && faults.every(text => text.includes('FAKE fault')), faults.join('; '));
+        faults = [];
+    });
+
     it('draws the plot with its points and says the values in words', async () => {
         const page = await openKite();
         const plot = page.locator('.nf-plot');
@@ -838,6 +858,15 @@ describe('chart information that is not available', () => {
         assert.equal(backend.bodies('nativeSave').length, 2);
     });
 
+    it('keeps an old result as a private draft, never as a timed save', async () => {
+        const data = pageData(directory('kite-club'), {answers, record, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '11'});
+        await waitForState(page, 'kept privately');
+        assert.equal(backend.bodies('nativeSave').length, 0);
+    });
+
     it('leaves a result of a new record empty and says why', async () => {
         const page = await openKite({results: {earlier: EARLIER, drag: FAILED}});
         assert.equal(await page.locator('.nf-remark').count(), 0, 'without any answer there is nothing to calculate');
@@ -1047,7 +1076,8 @@ describe('printing and reports', () => {
         await page.emulateMedia({media: 'print'});
         const shown = async selector => page.locator(selector).evaluateAll(elements => elements.filter(element => element.offsetParent).length);
         assert.equal(await shown('.nf-page'), 3, 'all pages');
-        assert.equal(await shown('.nf-actions, .nf-navigation, .nf-header, .nf-calendar-button, .nf-counter'), 0);
+        assert.equal(await shown('.nf-actions, .nf-navigation, .nf-state, .nf-calendar-button, .nf-counter'), 0);
+        assert.equal(await shown('.native-form-patient, .nf-title'), 2, 'paper says whose form it is, and which');
         assert.equal(await shown('.nf-print-note'), 1, 'paper says that answers are not saved');
         assert.match(await page.locator('.nf-print-copy').last().textContent(), /line 11/);
         assert.equal(await field(page, 'summary').isVisible(), false);
