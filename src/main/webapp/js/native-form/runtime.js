@@ -50,8 +50,12 @@ export function openForm(data, main) {
 export function openPage() {
     const main = document.getElementById('native-form');
     try {
+        const start = performance.now();
         openForm(JSON.parse(document.getElementById('native-form-data').textContent), main);
         main.dataset.state = 'open';
+        // The first drawing, for the performance panel of the browser.
+        main.getBoundingClientRect();
+        performance.measure('native-form', {start});
     } catch (error) {
         console.error(error);
         main.dataset.state = 'failed';
