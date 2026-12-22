@@ -1844,6 +1844,51 @@ describe('navigation', () => {
         await eventually(async () => assert.deepEqual(await visible(page), ['notes']));
     });
 
+    describe('below the title that stays at the top', () => {
+        /** Whether the element, or as much of it as fits, is in the window with nothing over its upper edge. The page may scroll there slowly. */
+        const isFree = (locator, message) => eventually(async () => assert.equal(await locator.evaluate(node => {
+            const {left, top, bottom} = node.getBoundingClientRect();
+            const over = document.elementFromPoint(left + 3, top + 2);
+            const isIn = top >= 0 && (bottom <= innerHeight || top < innerHeight / 2);
+            return isIn ? node.contains(over) || 'below ' + over?.textContent.slice(0, 60) : `from ${top} to ${bottom} of ${innerHeight}`;
+        }), true, message));
+
+        // The smallest one is what is left of 1280 x 1024 when everything is shown at 400 %.
+        for (const [width, height] of [[1920, 1080], [600, 450], [320, 256]]) for (const size of [100, 200]) {
+            it(`shows what the page goes to in a window of ${width} x ${height} with the text at ${size} %`, async () => {
+                const data = walk({style: 'none', show: 'one'});
+                data.form.title = 'FAKE river walk with a title that needs more than one line';
+                const far = {kind: 'element', tag: 'div', style: {height: '2500px'}, items: ['FAKE']};
+                data.layout.pages.forEach(({items}, index) => {
+                    items.unshift({kind: 'button', command: 'nextPage', label: 'First of ' + index}, far);
+                    items.push(far, {kind: 'button', command: 'nextPage', label: 'Onwards'});
+                });
+                data.questions.guide.required = true;
+                const page = await openData(data, {viewport: {width, height}});
+                await page.evaluate(percent => { document.documentElement.style.fontSize = percent + '%'; }, size);
+                // A check that jumps to a question, from the end of the page.
+                await button(page, 'Onwards').scrollIntoViewIfNeeded();
+                await page.keyboard.press('End');
+                await button(page, 'Save and exit').click();
+                const problem = page.locator('.nf-problems').getByRole('button', {name: 'Guide'});
+                await isFree(page.locator('.nf-problems'), 'the list of problems');
+                await problem.click();
+                await eventually(async () => assert.equal(await focused(page), 'guide'));
+                await isFree(field(page, 'guide'), 'the question');
+                // The browser itself goes to what the Tab key reaches, here backwards from below.
+                await field(page, 'guide').fill('FAKE guide');
+                await page.evaluate(() => { const box = document.querySelector('[data-item=guide]').getBoundingClientRect(); scrollBy({top: box.bottom + 40, behavior: 'instant'}); });
+                await field(page, 'distance').evaluate(node => node.focus({preventScroll: true}));
+                await page.keyboard.press('Shift+Tab');
+                await eventually(async () => assert.equal(await focused(page), 'guide'));
+                await isFree(field(page, 'guide'), 'the question that Tab reached');
+                await button(page, 'Onwards').click();
+                await eventually(async () => assert.deepEqual(await visible(page), ['birds']));
+                await isFree(button(page, 'First of 1'), 'the first line of the next page');
+            });
+        }
+    });
+
     it('shows all pages below each other or side by side, with links to them', async () => {
         const all = await openData(walk({style: 'links', show: 'all'}));
         assert.deepEqual(await visible(all), ['walk', 'birds', 'notes']);

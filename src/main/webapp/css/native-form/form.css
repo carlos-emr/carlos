@@ -67,10 +67,8 @@
     background: #fff;
 }
 
-.nf-notice,
-.nf-problems,
-#native-form .nf-page {
-    scroll-margin-top: 3rem;
+.nf-header.nf-tall {
+    position: static;
 }
 
 /* A box of a package can lie outside the sheet. It must never cover whose form this is, or what CARLOS says about it. */

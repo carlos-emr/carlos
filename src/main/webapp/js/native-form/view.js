@@ -170,6 +170,7 @@ export class FormView {
         this.sheet.classList.add('nf-print-' + (sheetOptions.print?.pages ?? 'all'));
         main.replaceChildren(this.header, this.notices, this.problems,
             this.paperNote = el('p', {class: 'nf-print-note'}), this.sheet, this.live);
+        new ResizeObserver(() => this.#keepBelowHeader()).observe(this.header);
         for (const cell of this.model.everyCell()) if (!this.model.gate(cell).shown) this.#hiddenAtOpening.add(cell);
         this.model.subscribe(turn => this.#follow(turn));
         this.pages.start();
@@ -838,6 +839,9 @@ export class FormView {
         this.state.classList.toggle('nf-urgent', isUrgent === true);
     }
 
+    /** Scrolls to a message, and to its first line when it is long: the nearest edge would be the last one. */
+    reveal(message) { message.scrollIntoView({block: message.offsetHeight > innerHeight / 2 ? 'start' : 'nearest'}); }
+
     /**
      * Shows a notice above the form, in the place of an earlier one with the same id.
      *
@@ -861,7 +865,7 @@ export class FormView {
         if (old) old.replaceWith(notice);
         else this.notices.append(notice);
         // The button that was pressed can be far below.
-        if (severity === 'error') notice.scrollIntoView({block: 'nearest'});
+        if (severity === 'error') this.reveal(notice);
         return notice;
     }
 
@@ -877,7 +881,7 @@ export class FormView {
             ...actions.map(({label, run}) => el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: run}})));
         this.problems.hidden = false;
         this.problems.focus({preventScroll: true});
-        this.problems.scrollIntoView({block: 'nearest'});
+        this.reveal(this.problems);
     }
 
     /** The controls that show the answer. Of single option buttons only the button of the answer does. */
@@ -954,6 +958,18 @@ export class FormView {
         groups.forEach((elements, index) => { if (heights[index] > 0) elements.forEach(element => element.style.setProperty('height', heights[index] + 'px')); });
     }
 
+    /**
+     * The title and the state of the form stay at the top while the page scrolls. Whatever the page scrolls to, by itself or
+     * with the Tab key, has to end below them. In a small window or with large text they would take too much of the page.
+     */
+    #keepBelowHeader() {
+        const {header} = this;
+        const height = Math.ceil(header.getBoundingClientRect().height);
+        const isTall = height > innerHeight / 4;
+        header.classList.toggle('nf-tall', isTall);
+        document.documentElement.style.setProperty('scroll-padding-top', (isTall ? 0 : height) + 4 + 'px');
+    }
+
     remeasure() {
         this.#isResized = true;
         this.#plan();
@@ -975,7 +991,10 @@ export class FormView {
             cells.forEach(cell => this.#showError(cell));
         });
         for (const type of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(type, event => { if (type !== 'blur' || event.target === window) release(); }, true);
-        addEventListener('resize', () => this.remeasure());
+        addEventListener('resize', () => {
+            this.remeasure();
+            this.#keepBelowHeader();
+        });
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.remeasure());
         addEventListener('beforeprint', () => this.#preparePrint());
