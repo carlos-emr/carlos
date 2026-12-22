@@ -51,8 +51,13 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * one when its page has none. A record opens on the page of its code; another text in the column names no page.
      *
      * @param codes code by page id; no code occurs twice
+     * @param item  question that reads the stored code and cannot be edited, null when none does
      */
-    public record SavedPage(String column, Map<String, String> codes) { }
+    public record SavedPage(String column, Map<String, String> codes, String item) {
+        public SavedPage(String column, Map<String, String> codes) {
+            this(column, codes, null);
+        }
+    }
 
     public record Moment(String column, String codec, boolean perRevision, boolean oncePerSecond, String item) { }
 
