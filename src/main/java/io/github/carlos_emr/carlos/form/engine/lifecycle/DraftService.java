@@ -36,6 +36,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -113,6 +114,29 @@ public class DraftService {
     static void discard(DraftStore drafts, Editor editor) {
         Opening opening = editor.opening();
         opening.drafts().forEach(own -> drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), own.base(), own.kept()));
+    }
+
+    /**
+     * Removes the drafts of one window after a repeated request found its answers saved. While nobody knew whether they are, the
+     * clinician can have gone on and the page can have kept a newer draft. It then holds answers that no record has, and stays.
+     *
+     * @return the drafts that this window still has
+     */
+    static List<KeptDraft> discardSaved(DraftStore drafts, Editor editor, SaveRequest request) {
+        Opening opening = editor.opening();
+        var saved = new HashMap<>(request.patch().values());
+        // Of a chart value that was taken over, the request has only the name.
+        request.refreshItems().forEach(item -> saved.putIfAbsent(item, opening.refresh().get(item)));
+        var left = new ArrayList<KeptDraft>();
+        for (Draft draft : drafts.find(editor.securityNo(), opening.demographicNo(), opening.plan().id())) {
+            var kept = new KeptDraft(draft.base(), draft.kept());
+            if (!opening.drafts().contains(kept)) continue;
+            boolean isSaved = saved.entrySet().containsAll(draft.patch().values().entrySet())
+                    && request.patch().rows().entrySet().containsAll(draft.patch().rows().entrySet());
+            if (isSaved) drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), kept.base(), kept.kept());
+            else left.add(kept);
+        }
+        return left;
     }
 
     /** The newest draft of this user that belongs to the opened record, or to an earlier revision of it. */

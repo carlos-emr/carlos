@@ -201,16 +201,15 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
     }
 
     /**
-     * The same editor after its answers were saved.
+     * The same editor after its answers were saved. It goes on with the drafts that this one still has.
      *
      * @param sent answers of that save, with the rows as the browser named them
-     * @param keepDraft the clinician has not decided about the offered draft yet
      * @param isDone the record cannot be edited any more
      */
     Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, Missing> stillOutdated, Map<String, Answer> stillInitial,
-                  Map<String, String> stillWaiting, Set<Window.Step> done, boolean keepDraft, boolean isDone) {
+                  Map<String, String> stillWaiting, Set<Window.Step> done, boolean isDone) {
         return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, isDone, saved,
-                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, refresh, null, keepDraft ? drafts : List.of(),
+                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, refresh, null, drafts,
                 window.after(sent, saved.answers(), shown(saved, stillInitial), done));
     }
 

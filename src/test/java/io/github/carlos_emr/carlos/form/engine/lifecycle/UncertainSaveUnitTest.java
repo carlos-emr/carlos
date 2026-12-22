@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -47,8 +48,9 @@ class UncertainSaveUnitTest {
     /** Another person, another account of the same provider, and the same account after it was given to another provider. */
     private static final List<LoggedInInfo> OTHERS = List.of(FakeClinic.user("202", 22), FakeClinic.user("101", 22), FakeClinic.user("202", 11));
     private static final String FORM_WITH = """
-            {"id": "%s", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
-             "behaviour": {"operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
+            {"id": "%s", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}, {"id": "remark", "type": "text", "text": "FAKE remark"},
+                {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}]}]}],
+             "behaviour": {"chartRefresh": {"mode": "offer", "items": [{"item": "note", "value": {"fact": "patient.name"}}]}, "operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
                "effects": [{"id": "told", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]}}
             """;
     private final FakeClinic site = new FakeClinic();
@@ -98,6 +100,44 @@ class UncertainSaveUnitTest {
 
         assertThat(site.drafts()).isEmpty();
         assertThat(site.open(FORM, "new").draft()).isNull();
+    }
+
+    /** The clinician went on while the save was uncertain. What was entered then is in no record, so the draft is the only copy of it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"an answer", "another answer to the same question", "a row"})
+    void shouldLeaveTheDraft_whenItHoldsMoreThanTheConfirmedSave(String more) throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE").rows("drugs", row("new-1", "drug", "FAKE one"));
+        lost(edit, true);
+        AnswerPatch sent = edit.request().patch();
+        AnswerPatch later = switch (more) {
+            case "an answer" -> new AnswerPatch(values("note", "FAKE", "remark", "FAKE later"), sent.rows());
+            case "a row" -> new AnswerPatch(sent.values(), Map.of("drugs", List.of(row("new-1", "drug", "FAKE one"), row("new-2", "drug", "FAKE later"))));
+            default -> new AnswerPatch(values("note", "FAKE later"), sent.rows());
+        };
+        site.lifecycle.draft(site.user, site.session, edit.request().token(), later);
+
+        SaveOutcome repeated = site.save(edit);
+
+        assertThat(repeated.replayed()).isTrue();
+        assertThat(site.open(FORM, "new").draft().patch()).isEqualTo(later);
+        // It is a draft of the window that goes on, so the save of the later answers removes it.
+        site.save(edit(repeated.token()).set("remark", "FAKE later"));
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    /** The page sends the name of a chart value that was taken over, and keeps the value itself in the draft. */
+    @Test
+    void shouldRemoveTheDraft_whenItHoldsATakenChartValue() throws FormRefusal {
+        site.facts.put("patient.name", "FAKE Name");
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
+        Edit edit = edit(site.open(FORM, "1").token()).refresh("note").set("remark", "FAKE");
+        lost(edit, true);
+        site.lifecycle.draft(site.user, site.session, edit.request().token(), new AnswerPatch(values("note", "FAKE Name", "remark", "FAKE"), Map.of()));
+        assertThat(site.drafts()).hasSize(1);
+
+        assertThat(site.save(edit).replayed()).isTrue();
+
+        assertThat(site.drafts()).isEmpty();
     }
 
     @Test
