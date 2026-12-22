@@ -97,7 +97,7 @@
     "style": {
       "type": "object", "maxProperties": 60,
       "propertyNames": {"pattern": "^[a-z][a-z-]{1,40}$"},
-      "additionalProperties": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9 #%.,()'\"/+*_-]*$", "not": {"pattern": "(?i)(url|expression|image|var|env|attr)[ ]*[(]|javascript|/[*]"}}
+      "additionalProperties": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9 #%.,()'\"/+*_-]*$", "not": {"pattern": "(?i:(url|expression|image|var|env|attr)[ ]*[(]|javascript)|/[*]"}}
     },
     "attributes": {
       "type": "object", "maxProperties": 24,

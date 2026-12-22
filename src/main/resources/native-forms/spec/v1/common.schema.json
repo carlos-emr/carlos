@@ -5,6 +5,7 @@
   "title": "Shared definitions of the CARLOS native form specification v1",
   "$defs": {
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
+    "formId": {"$comment": "Key of a form, an edition or a chart entry. The CARLOS Questionnaire address allows the same names.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
     "linkId": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,190}$"},
     "column": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
