@@ -26,9 +26,12 @@ import java.time.LocalDateTime;
 /**
  * One saved record in a chart list.
  *
+ * @param demographicNo chart that holds it; another number than the open chart when that chart was merged into it
  * @param formId installed form that opens it, null when none does
  * @param label form name for the chart
+ * @param latest newest record of its form in this chart
  * @param problem null when it can be opened
+ * @param url address relative to the context path that opens it or explains why it cannot be opened
  */
-public record HistoryEntry(RecordRef ref, String formId, String label, LocalDateTime created, LocalDateTime edited, String author,
-                           boolean latest, Boolean complete, HandlerProblem problem) { }
+public record HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
+                           String author, boolean latest, Boolean complete, HandlerProblem problem, String url) { }

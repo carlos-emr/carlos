@@ -24,8 +24,27 @@ import java.util.List;
 
 /** The one place that lists saved forms, for the chart, the forms page, consultations, exports and the API. */
 public interface FormHistory {
+    /**
+     * Forms that can be started and saved records, newest edit first.
+     *
+     * @throws SecurityException when the user may not see forms of this patient
+     */
     ChartForms chart(LoggedInInfo user, int demographicNo);
 
-    /** Records of one form or source, newest first. */
-    List<HistoryEntry> records(LoggedInInfo user, int demographicNo, String formOrSource);
+    /**
+     * Records and problems of one form, by form id, source key or registered name. Records that the chart does not list
+     * (direct and suppressed sources) are included. Nothing is offered.
+     */
+    ChartForms form(LoggedInInfo user, int demographicNo, String formOrSource);
+
+    /**
+     * Records of one form or source, newest first.
+     *
+     * @throws HistoryUnavailable when a part of them could not be read
+     */
+    default List<HistoryEntry> records(LoggedInInfo user, int demographicNo, String formOrSource) {
+        ChartForms found = form(user, demographicNo, formOrSource);
+        if (!found.problems().isEmpty()) throw new HistoryUnavailable(found.problems().getFirst());
+        return found.records();
+    }
 }
