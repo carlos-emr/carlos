@@ -33,8 +33,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /** A form that stays open past midnight. The page keeps its day, and what a request does has the day of the request. */
 @Tag("unit")
@@ -92,6 +95,21 @@ class RequestDayUnitTest {
         assertThat(site.chart()).singleElement().satisfies(entry -> assertThat(entry).containsEntry("day", NEXT));
         assertThat(site.operations.get("fake.tell@1").calls).singleElement().satisfies(call -> assertThat(call.today()).isEqualTo(NEXT));
         assertThat(site.revisions).singleElement().satisfies(revision -> assertThat(revision.values()).containsEntry("entered", "2026-03-11"));
+    }
+
+    /** In Vancouver it is still the evening of the 10th, and at noon in Greenwich already the 11th in Auckland. */
+    @ParameterizedTest
+    @CsvSource({"2026-03-11T05:30:00Z, America/Vancouver, 2026-03-10, 2026-03-11", "2026-03-11T06:59:59Z, America/Vancouver, 2026-03-10, 2026-03-11",
+            "2026-03-11T07:00:00Z, America/Vancouver, 2026-03-11, 2026-03-12", "2026-03-10T12:00:00Z, Pacific/Auckland, 2026-03-11, 2026-03-12"})
+    @DisplayName("COR-193: should count the future from the day of the clinic, and never refuse today")
+    void shouldCountTheFuture_fromTheDayOfTheClinic(String moment, String zone, String today, String tomorrow) throws FormRefusal {
+        site.moment(moment, zone);
+        token = site.open(FORM, "new").token();
+
+        assertThat(site.refused(edit(token).set("seen", tomorrow)).issues()).extracting(Issue::check).containsExactly("not-later");
+        site.save(edit(token).set("seen", today).complete());
+
+        assertThat(site.operations.get("fake.tell@1").calls).singleElement().satisfies(call -> assertThat(call.today()).isEqualTo(today));
     }
 
     @Test
