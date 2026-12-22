@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -49,6 +50,7 @@ import java.util.regex.Pattern;
 
 /** Checks the storage file: one place for each question and no column with two owners. Live columns are checked by the backend. */
 final class StorageCompiler {
+    private static final int UNLIMITED = Integer.MAX_VALUE;
     private static final Pattern PROPERTY = Pattern.compile("[^\\x00-\\x1f\\x7f]{1,64}");
     private final Checker check;
     private final Cursor storage;
@@ -93,11 +95,48 @@ final class StorageCompiler {
         var columns = new LinkedHashMap<String, FixedColumn>();
         for (var column : storage.at("columns").entries()) {
             if (!reserved.add(column.key()) || owners.containsKey(column.key())) throw column.error(Code.REFERENCE, "\"" + column.key() + "\" has another purpose already");
-            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)),
-                    check.shown(column.at("value"), check.scope()), codec(column)));
+            var value = check.shown(column.at("value"), check.scope());
+            var codec = codec(column);
+            boolean isText = value.type() == ValueType.TEXT && (codec == null || Set.of(Codec.TEXT, Codec.CODE, Codec.OPAQUE).contains(codec));
+            int longest = isText ? longest(column.at("value").node()) : 0;
+            if (longest == UNLIMITED) {
+                // Nobody sees this value, so the clinician could neither save the form for a patient with a long name nor shorten it.
+                throw column.at("value").error(Code.COVERAGE, "needs \"slice\" with the length of the column, because a longer text stops every save");
+            }
+            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)), value, codec, longest));
         }
         return new Storage(backend, storage.text("source", null), record, Collections.unmodifiableMap(children), Collections.unmodifiableMap(fields),
                 Collections.unmodifiableMap(columns), retained(reserved), storage.flag("xmlArchive", false));
+    }
+
+    /**
+     * Greatest number of characters of a text, as far as the package itself shows it. The chart gives a text of any length, and
+     * an old record can hold a longer answer than its question allows.
+     */
+    private static int longest(JsonNode value) {
+        if (value.isTextual()) return value.textValue().codePointCount(0, value.textValue().length());
+        if (value.isNull()) return 0;
+        if (!value.isObject() || value.size() != 1) return UNLIMITED;
+        var operator = value.properties().iterator().next();
+        var arguments = operator.getValue().isArray() ? operator.getValue().valueStream().toList() : List.of(operator.getValue());
+        return switch (operator.getKey()) {
+            case "trim" -> longest(arguments.getFirst());
+            case "if" -> Math.max(longest(arguments.get(1)), longest(arguments.get(2)));
+            case "concat" -> together(arguments, 0);
+            case "join" -> together(arguments.subList(1, arguments.size()), longest(arguments.getFirst()));
+            case "slice" -> {
+                int whole = longest(arguments.getFirst());
+                boolean isLimited = arguments.size() == 3 && arguments.get(1).isInt() && arguments.get(2).isInt();
+                yield isLimited ? Math.min(whole, Math.max(0, arguments.get(2).intValue() - Math.max(0, arguments.get(1).intValue()))) : whole;
+            }
+            default -> UNLIMITED;
+        };
+    }
+
+    private static int together(List<JsonNode> values, int separator) {
+        long length = (long) separator * (values.size() - 1);
+        for (var value : values) length += longest(value);
+        return (int) Math.min(UNLIMITED, length);
     }
 
     private RecordColumns record(Cursor record) throws SpecException {
