@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -190,7 +191,7 @@ public class OperationRunner {
                 .map(Map.Entry::getKey).findFirst().orElse(null);
     }
 
-    /** Plain JSON to the Java type of the port. A value that does not fit is missing. */
+    /** A fixed value of the package or a value of a command as the Java type of the port. What does not fit is missing. */
     private static Object convert(ValueType type, Object plain) {
         if (plain == null || type == null) return plain;
         if (type == ValueType.ROWS) return plain instanceof List<?> ? plain : null;
@@ -198,9 +199,9 @@ public class OperationRunner {
         String text = plain instanceof String string ? string : null;
         return switch (type) {
             case TEXT -> text == null ? Values.text(plain) : text.isEmpty() ? null : text;
-            case DECIMAL -> plain instanceof Number number ? new BigDecimal(number.toString()) : Values.number(text);
+            case DECIMAL -> plain instanceof Number number ? new BigDecimal(number.toString()) : text == null ? null : Values.number(text);
             case BOOLEAN -> plain instanceof Boolean ? plain : null;
-            case DATE -> Values.date(text, "year-first");
+            case DATE -> plain instanceof LocalDate ? plain : text == null ? null : Values.date(text, "year-first");
             default -> null;
         };
     }
