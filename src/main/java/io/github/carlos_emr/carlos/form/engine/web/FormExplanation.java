@@ -1,0 +1,95 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+
+/**
+ * The page that is shown when a form cannot be. It says what cannot be opened, that nothing was lost and what to do, in
+ * words for a clinician, and leads back to the chart. The technical reason is in the audit entry and the administration
+ * report.
+ *
+ * @param form name of the form as the clinic knows it, null when unknown
+ * @param patient chart whose name may be shown, 0 when access to it was not checked
+ */
+public record FormExplanation(int status, String language, String title, String form, String text, int patient, List<Link> links) {
+    static final String VIEW = "/WEB-INF/jsp/form/engine/unavailable.jsp";
+    static final String ATTRIBUTE = "formExplanation";
+
+    /** @param url address from the application root */
+    public record Link(String label, String url) { }
+
+    /** What happened, with its status and the name of its texts. */
+    enum Reason {
+        UNAVAILABLE(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "unavailable"), NOT_FOUND(HttpServletResponse.SC_NOT_FOUND, "notFound"),
+        INVALID(HttpServletResponse.SC_BAD_REQUEST, "invalid"), OUTDATED(HttpServletResponse.SC_CONFLICT, "outdated"),
+        FAILED(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "failed");
+        private final int status;
+        private final String key;
+
+        Reason(int status, String key) {
+            this.status = status;
+            this.key = key;
+        }
+    }
+
+    public FormExplanation {
+        links = List.copyOf(links);
+    }
+
+    /**
+     * @param sentence why the form is unavailable, already in the reader's language; null for the usual text of the reason
+     * @param formKey form or source whose saved records can be listed, null when unknown
+     */
+    static FormExplanation of(Reason reason, Locale locale, String form, String sentence, String formKey, int patient) {
+        ResourceBundle texts = PageTexts.bundle(locale);
+        var links = new ArrayList<Link>();
+        if (patient > 0) {
+            if (formKey != null) links.add(new Link(texts.getString("form.engine.page.history"), FormUrls.address(FormUrls.HISTORY, formKey, null, patient, null)));
+            links.add(new Link(texts.getString("form.engine.page.forms"), FormUrls.address(FormUrls.PATIENT_FORMS, null, null, patient, null)));
+        }
+        return new FormExplanation(reason.status, locale.toLanguageTag(), texts.getString("form.engine.page." + reason.key + ".title"), form,
+                sentence == null ? texts.getString("form.engine.page." + reason.key + ".text") : sentence, patient, links);
+    }
+
+    /** The old window of a form that the engine now shows. It leads to the same form in the current version. */
+    static FormExplanation outdated(Locale locale, String form, String url) {
+        FormExplanation page = of(Reason.OUTDATED, locale, form, null, null, 0);
+        return new FormExplanation(page.status, page.language, page.title, form, page.text, 0,
+                List.of(new Link(PageTexts.bundle(locale).getString("form.engine.page.reopen"), url)));
+    }
+
+    /** Sends the page. The status is set, not sent as an error, so that the container does not replace the page with its own. */
+    public void show(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
+        response.resetBuffer();
+        response.setStatus(status);
+        response.setContentType("text/html;charset=UTF-8");
+        JsonReply.noStore(response);
+        request.setAttribute(ATTRIBUTE, this);
+        request.getRequestDispatcher(VIEW).forward(request, response);
+    }
+}

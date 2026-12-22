@@ -1,0 +1,205 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.expression.Values;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+
+/** Binds the operations of a package to the host's operations and checks the privileges of each call. */
+@Service
+public class OperationRunner {
+    private static final ObjectMapper JSON = new ObjectMapper();
+    private final OperationCatalogue catalogue;
+    private final SecurityInfoManager security;
+    private final MessageComposer messages;
+
+    public OperationRunner(OperationCatalogue catalogue, SecurityInfoManager security, MessageComposer messages) {
+        this.catalogue = catalogue;
+        this.security = security;
+        this.messages = messages;
+    }
+
+    /**
+     * Runs every operation that is loaded with the record and adds its result to {@code results}, which {@code context}
+     * reads. A failure stays with its operation and never prevents that the form opens.
+     */
+    void load(FormContext context, OperationContext call, Map<String, OperationResult> results) {
+        var uses = context.known().plan().behaviour().operations();
+        uses.values().stream().filter(Behaviour.OperationUse::onOpen).forEach(use -> load(use, context, call, results, new ArrayList<>()));
+    }
+
+    private void load(Behaviour.OperationUse use, FormContext context, OperationContext call, Map<String, OperationResult> results, List<String> waiting) {
+        if (results.containsKey(use.name()) || waiting.contains(use.name())) return;
+        waiting.add(use.name());
+        // An operation can use the result of another one, also through a derived value.
+        var needed = new HashSet<String>();
+        use.input().values().forEach(bound -> collectResults(bound, context, needed));
+        collectResults(use.when(), context, needed);
+        for (String name : needed) {
+            var other = context.known().plan().behaviour().operations().get(name);
+            if (other != null && other.onOpen()) load(other, context, call, results, waiting);
+        }
+        if (use.when() != null && !Boolean.TRUE.equals(use.when().evaluate(context))) return;
+        results.put(use.name(), read(use, context, Map.of(), call));
+        context.forgetDerived();
+    }
+
+    private static void collectResults(Object bound, FormContext context, Set<String> names) {
+        if (bound instanceof Map<?, ?> nested) nested.values().forEach(value -> collectResults(value, context, names));
+        if (!(bound instanceof Expression expression)) return;
+        for (var reference : expression.references()) {
+            if (reference.kind() == Expression.Reference.Kind.RESULT) names.add(reference.name());
+            if (reference.kind() == Expression.Reference.Kind.DERIVED) collectResults(context.known().plan().behaviour().derived().get(reference.name()), context, names);
+        }
+    }
+
+    /** A read or lookup. {@code arguments} are values from a command of the package and replace the bound ones. */
+    OperationResult read(Behaviour.OperationUse use, FormContext context, Map<String, Object> arguments, OperationContext call) {
+        String language = context.known().language();
+        try {
+            FormOperation operation = find(use.operation(), language);
+            var input = input(operation, use.input(), context, arguments);
+            // Without what it needs there is nothing to look up. That is an empty result and not a failure.
+            if (missing(operation, input) != null) return OperationResult.ok(List.of());
+            if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context, "operation.denied");
+            OperationResult result = operation.execute(call, input);
+            if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
+            return unavailable(result.state(), use, context, result.state() == OperationResult.State.DENIED ? "operation.denied" : "operation.failed");
+        } catch (OperationFailure failure) {
+            return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(), failure.getMessage())
+                    : unavailable(OperationResult.State.FAILED, use, context, null);
+        } catch (SecurityException _) {
+            return unavailable(OperationResult.State.DENIED, use, context, "operation.denied");
+        } catch (RuntimeException failure) {
+            // The message of a database error can quote chart data.
+            MiscUtils.getLogger().error("Form operation {} failed: {}", use.operation(), failure.getClass().getName());
+            return unavailable(OperationResult.State.FAILED, use, context, "operation.failed");
+        }
+    }
+
+    /**
+     * A clinical write. The caller has an open transaction and rolls it back on every exception.
+     *
+     * @throws FormRefusal when the user has no right to write, or the operation refuses
+     */
+    OperationResult write(String id, Map<String, Object> bound, FormContext context, EvaluationContext scope,
+                          Map<String, Object> arguments, OperationContext call) throws FormRefusal {
+        String language = context.known().language();
+        try {
+            FormOperation operation = find(id, language);
+            if (!isAllowed(operation, call.user(), call.demographicNo())) {
+                throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.denied"));
+            }
+            var input = input(operation, bound, scope, arguments);
+            String missing = missing(operation, input);
+            if (missing != null) throw new OperationFailure(messages.engine(language, "operation.incomplete", missing));
+            return operation.execute(call, input);
+        } catch (OperationFailure failure) {
+            throw new FormRefusal(FormRefusal.Code.CHECK, failure.getMessage());
+        }
+    }
+
+    FormOperation find(String id, String language) throws OperationFailure {
+        return catalogue.find(id).orElseThrow(() -> new OperationFailure(messages.engine(language, "operation.failed")));
+    }
+
+    private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo) {
+        return operation.privileges().stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
+    }
+
+    private OperationResult unavailable(OperationResult.State state, Behaviour.OperationUse use, FormContext context, String key) {
+        String language = context.known().language();
+        String text = use.unavailable() == null ? messages.engine(language, key) : messages.text(context.known().plan(), language, use.unavailable(), context);
+        return new OperationResult(state, List.of(), text);
+    }
+
+    private static Map<String, Object> input(FormOperation operation, Map<String, Object> bound, EvaluationContext context, Map<String, Object> arguments) {
+        var input = new LinkedHashMap<String, Object>();
+        bound.forEach((name, value) -> bind(operation, name, value, context, input));
+        for (var argument : arguments.entrySet()) {
+            FormOperation.Port port = port(operation.input(), argument.getKey());
+            // The browser only fills ports that take an expression. A fixed one belongs to the package.
+            if (port == null || port.fixed()) throw new IllegalArgumentException("Operation " + operation.id() + " has no such input");
+            Object value = convert(port.type(), argument.getValue());
+            if (value == null) input.remove(argument.getKey());
+            else input.put(argument.getKey(), value);
+        }
+        return input;
+    }
+
+    private static void bind(FormOperation operation, String name, Object bound, EvaluationContext context, Map<String, Object> input) {
+        FormOperation.Port port = port(operation.input(), name);
+        if (port == null && bound instanceof Map<?, ?> nested) {
+            nested.forEach((key, value) -> bind(operation, name + '.' + key, value, context, input));
+            return;
+        }
+        Object value = bound instanceof Expression expression ? expression.evaluate(context)
+                : convert(port == null ? null : port.type(), bound instanceof JsonNode json ? JSON.convertValue(json, Object.class) : bound);
+        if (value != null) input.put(name, value);
+    }
+
+    private static FormOperation.Port port(Map<String, FormOperation.Port> ports, String name) {
+        FormOperation.Port exact = ports.get(name);
+        for (int dot = name.lastIndexOf('.'); exact == null && dot > 0; dot = name.lastIndexOf('.', dot - 1)) exact = ports.get(name.substring(0, dot) + ".*");
+        return exact;
+    }
+
+    private static String missing(FormOperation operation, Map<String, Object> input) {
+        return operation.input().entrySet().stream().filter(port -> port.getValue().required() && input.get(port.getKey()) == null)
+                .map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
+    /** Plain JSON to the Java type of the port. A value that does not fit is missing. */
+    private static Object convert(ValueType type, Object plain) {
+        if (plain == null || type == null) return plain;
+        if (type == ValueType.ROWS) return plain instanceof List<?> ? plain : null;
+        if (type.isList()) return plain instanceof List<?> list ? list.stream().map(each -> convert(type.element(), each)).toList() : null;
+        String text = plain instanceof String string ? string : null;
+        return switch (type) {
+            case TEXT -> text == null ? Values.text(plain) : text.isEmpty() ? null : text;
+            case DECIMAL -> plain instanceof Number number ? new BigDecimal(number.toString()) : Values.number(text);
+            case BOOLEAN -> plain instanceof Boolean ? plain : null;
+            case DATE -> Values.date(text, "year-first");
+            default -> null;
+        };
+    }
+}
