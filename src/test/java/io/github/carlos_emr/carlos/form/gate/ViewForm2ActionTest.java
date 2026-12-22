@@ -24,6 +24,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.structured.WalkFixture;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
@@ -46,12 +47,14 @@ import org.mockito.MockitoAnnotations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("ViewForm2Action Tests")
@@ -75,6 +78,8 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
     private ServletContext mockServletContext;
     @Mock
     private RequestDispatcher mockDispatcher;
+    @Mock
+    private RemovedForms removedForms;
 
     private ViewForm2Action action;
 
@@ -83,6 +88,7 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
         mocks = MockitoAnnotations.openMocks(this);
         createAndRegisterMock(io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.class);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        registerMock(RemovedForms.class, removedForms);
 
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(mockRequest);
@@ -207,6 +213,26 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo(ActionSupport.NONE);
         verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
+    }
+
+    @Test
+    void shouldExplainInsteadOf404_whenTheOriginalPageOfAKnownFormWasRemoved() throws Exception {
+        ActionContext.of().withActionName("form/formchf").bind();
+        when(removedForms.explainPage(mockRequest, mockResponse, "/form/formchf", true)).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(mockResponse, never()).sendError(anyInt());
+    }
+
+    @Test
+    void shouldCheckTheAccess_beforeExplainingARemovedPage() throws Exception {
+        ActionContext.of().withActionName("form/formchf").bind();
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(false);
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(SecurityException.class);
+
+        verifyNoInteractions(removedForms);
     }
 
     @Test

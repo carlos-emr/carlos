@@ -12,6 +12,8 @@ Use the same edition, province, patient, revision, entry point, locale and date 
 
 Keep the IDs stable. For every new intentional exception, record the edition, original observation, evidence for the correction, effect on old data, and regression check in this file. Link the entry from the relevant package or release note. Update the evidence when the application, package or reference changes. Preserve the result before the correction. Keep charts and clinical screenshots out of the public repository.
 
+Corrections that still need a reviewer's decision, and the open questions, are listed in [corrections for clinical review](corrections-for-review.md).
+
 ## Corrections to behaviour found in Stable
 
 ### Rourke

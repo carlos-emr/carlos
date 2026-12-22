@@ -46,11 +46,14 @@
     label and highlight still depend on the row before it in its form type, so
     every row is walked and only the page's rows are rendered.
 
+    A record that this installation cannot open is listed with a warning, and its
+    link leads to the explanation. What could not be read at all is said above the
+    list, so that it is never taken for "no forms".
+
     @since 2001 (original), paging restored 2026-11-05
 --%>
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <fmt:setBundle basename="oscarResources"/>
 
@@ -74,8 +77,11 @@
         import="io.github.carlos_emr.carlos.encounter.data.*" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.EctFormData" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.data.FormListPageCalculator" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.form.engine.history.ChartForms" %>
+<%@ page import="io.github.carlos_emr.carlos.form.engine.history.FormHistory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.ArrayList" %>
 <%@ page import="java.util.List" %>
 <%@ page import="java.util.Objects" %>
@@ -88,21 +94,26 @@
 %>
 
 <%
-    EctFormData.Form[] forms = EctFormData.getForms();
-    UtilDateUtilities dateConvert = new UtilDateUtilities();
+    String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(demoNo);
+    if (patient == null) {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return;
+    }
+    ChartForms chartForms;
+    try {
+        chartForms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(patient));
+    } catch (SecurityException noAccess) {
+        response.sendRedirect(request.getContextPath() + "/securityError?type=_form");
+        return;
+    }
 
     // Every form type's rows are loaded before any is rendered: the page window is counted
     // across all form types, so its bounds and the Next link need the whole list's size.
-    List<EctFormData.PatientForm[]> patientFormsByType = new ArrayList<EctFormData.PatientForm[]>(forms.length);
+    List<EctFormData.PatientForm[]> patientFormsByType = new ArrayList<EctFormData.PatientForm[]>();
     int totalFormRows = 0;
-    for (EctFormData.Form frm : forms) {
-        String table = frm.getFormTable();
-        EctFormData.PatientForm[] pforms;
-        if (table == null || table.isEmpty()) {
-            pforms = new EctFormData.PatientForm[0];
-        } else {
-            pforms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, demoNo, table);
-        }
+    for (var records : chartForms.byForm()) {
+        EctFormData.PatientForm[] pforms = records.stream().map(EctFormData.PatientForm::new)
+                .sorted(EctFormData.PatientForm.CREATED_DATE_COMPARATOR).toArray(EctFormData.PatientForm[]::new);
         patientFormsByType.add(pforms);
         totalFormRows += pforms.length;
     }
@@ -124,6 +135,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
         <title><fmt:message key="encounter.formlist.title"/></title>
         <link rel="stylesheet" type="text/css" href="encounterStyles.css">
+        <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/fontawesome-all.min.css">
         <script type="text/javascript" language=javascript>
 
             function popupPageK(winname, page) {
@@ -132,40 +144,6 @@
                 var popup = window.open(page, winname, windowprops);
                 popup.focus();
 
-            }
-
-            function urlencode(str) {
-                var ns = (navigator.appName == "Netscape") ? 1 : 0;
-                if (ns) {
-                    return escape(str);
-                }
-                var ms = "%25#23 20+2B?3F<3C>3E{7B}7D[5B]5D|7C^5E~7E`60";
-                var msi = 0;
-                var i, c, rs, ts;
-                while (msi < ms.length) {
-                    c = ms.charAt(msi);
-                    rs = ms.substring(++msi, msi + 2);
-                    msi += 2;
-                    i = 0;
-                    while (true) {
-                        i = str.indexOf(c, i);
-                        if (i == -1) break;
-                        ts = str.substring(0, i);
-                        str = ts + "%" + rs + str.substring(++i, str.length);
-                    }
-                }
-                return str;
-            }
-
-            function popupStart(vheight, vwidth, varpage) {
-                var page = varpage;
-                windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";
-                var popup = window.open(varpage, "", windowprops);
-                if (popup != null) {
-                    if (popup.opener == null) {
-                        popup.opener = self;
-                    }
-                }
             }
         </script>
     </head>
@@ -177,6 +155,11 @@
         </tr>
     </table>
     <center>
+        <% for (var problem : chartForms.problems()) { %>
+        <p role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+            <% if (problem.label() != null) { %><b><carlos:encode value='<%= problem.label() %>'/>:</b><% } %>
+            <carlos:encode value='<%= problem.clinical() %>'/></p>
+        <% } %>
         <table BORDER="0" CELLPADDING="2" CELLSPACING="2" WIDTH="65%" BGCOLOR="white">
             <tr BGCOLOR="<%=tableTitle%>">
                 <th width=35% nowrap><fmt:message key="encounter.formlist.formName"/></th>
@@ -186,8 +169,7 @@
 
             <%
                 int formRowIndex = 0;
-                for (int j = 0; j < forms.length; j++) {
-                    EctFormData.Form frm = forms[j];
+                for (int j = 0; j < patientFormsByType.size(); j++) {
                     EctFormData.PatientForm[] pforms = patientFormsByType.get(j);
 
                     String current = "";
@@ -207,19 +189,19 @@
 
                         // formEdited is nullable in formBPMH; render a missing time as blank.
                         String edited = pfrm.edited == null ? "" : pfrm.getEdited();
-                        String winName = frm.getFormName() + demoNo + created;
+                        String winName = pfrm.getFormName() + demoNo + created;
                         int hash = Math.abs(winName.hashCode());
+                        String formUrl = request.getContextPath() + pfrm.jsp
+                                + (provNo == null ? "" : "&provNo=" + SafeEncode.forUriComponent(provNo));
             %>
             <tr bgcolor='<%= yellow ? "yellow" : j%2 == 0 ? (i%2 == 0 ?weakcolor:deepcolor) : (i%2 == 0 ?"white":"#eeeeee")%>'>
-                <c:set var="__encFormListFormName"><carlos:encode value='<%= frm.getFormName() %>' context="uriComponent"/></c:set>
-                <c:set var="__encFormListDemoNo"><carlos:encode value='<%= demoNo %>' context="uriComponent"/></c:set>
-                <c:set var="__encFormListProvNo"><carlos:encode value='<%= provNo %>' context="uriComponent"/></c:set>
-                <c:set var="__encFormListFormId" value="<%= String.valueOf(pfrm.getFormId()) %>" />
-                <c:set var="__encFormListUrl" value="${pageContext.request.contextPath}/form/forwardshortcutname?formname=${__encFormListFormName}&demographic_no=${__encFormListDemoNo}&formId=${__encFormListFormId}&provNo=${__encFormListProvNo}" />
-                <td><a href=# onClick="popupPageK('<carlos:encode value='<%= hash + \"started\" %>' context="javaScriptAttribute"/>','<carlos:encode value='${__encFormListUrl}' context="javaScriptAttribute"/>'); return false;">
+                <td><a href=# onClick="popupPageK('<carlos:encode value='<%= hash + \"started\" %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= formUrl %>' context="javaScriptAttribute"/>'); return false;">
 
-                    <carlos:encode value='<%= frm.getFormName() + (yellow ? " (current)" : "") %>' context="html"/>
-                </a></td>
+                    <carlos:encode value='<%= pfrm.getFormName() + (yellow ? " (current)" : "") %>' context="html"/>
+                </a>
+                <% if (pfrm.problem != null) { %>
+                    <i class="fa-solid fa-triangle-exclamation" role="img" aria-label="<carlos:encode value='<%= pfrm.problem %>' context="htmlAttribute"/>" title="<carlos:encode value='<%= pfrm.problem %>' context="htmlAttribute"/>"></i>
+                <% } %></td>
                 <td style='text-align: center'><carlos:encode value='<%= created %>' context="html"/>
                 </td>
                 <td style='text-align: center'><carlos:encode value='<%= edited %>' context="html"/>

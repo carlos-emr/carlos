@@ -1,0 +1,101 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Prevention;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import org.springframework.stereotype.Component;
+
+/**
+ * Adds an immunization or screening to the chart, or that it was refused. The type must be in the clinic's prevention list;
+ * {@code unlisted} is for a package whose type has its own screens instead.
+ */
+@Component
+class PreventionAppendOperation extends ClinicalOperation {
+    static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
+            .required(ValueType.TEXT, "type").required(ValueType.DATE, "date").optional(ValueType.TEXT, "status", "provider", "extension.*")
+            .optional(ValueType.DATE, "nextDate").optional(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
+            .gives(ValueType.TEXT, "id").single();
+    /** Length of the column that names a detail. */
+    private static final int LONGEST_KEY = 20;
+
+    private final PreventionManager preventions;
+    private final PreventionCatalogue catalogue;
+    private final ProviderDao providers;
+    private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings;
+
+    PreventionAppendOperation(SecurityInfoManager security, PreventionManager preventions, PreventionCatalogue catalogue, ProviderDao providers,
+                              io.github.carlos_emr.carlos.provider.model.PreventionManager warnings) {
+        super(CONTRACT, security);
+        this.preventions = preventions;
+        this.catalogue = catalogue;
+        this.providers = providers;
+        this.warnings = warnings;
+    }
+
+    @Override
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        var type = input.text("type");
+        if (type == null || !input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("This prevention is not in the clinic's list.");
+        var details = new HashMap<>(input.group("extension"));
+        if (details.keySet().stream().anyMatch(key -> key.length() > LONGEST_KEY)) throw new IllegalArgumentException("Name of a prevention detail is too long");
+        var provider = Objects.requireNonNullElse(input.text("provider"), context.user().getLoggedInProviderNo());
+        if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
+            if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");
+        } else if (providers.getProvider(provider) == null) {
+            throw new OperationFailure("The provider of this prevention is not in the clinic's directory.");
+        }
+
+        var prevention = new Prevention();
+        prevention.setDemographicId(context.demographicNo());
+        prevention.setCreatorProviderNo(context.user().getLoggedInProviderNo());
+        prevention.setProviderNo(provider);
+        prevention.setPreventionType(type);
+        prevention.setPreventionDate(Row.stored(date(input, "date")));
+        if (input.date("nextDate") != null) prevention.setNextDate(Row.stored(date(input, "nextDate")));
+        prevention.setNever(input.flag("never", false));
+        switch (Objects.requireNonNullElse(input.text("status"), "given")) {
+            case "given" -> { }
+            case "refused" -> prevention.setRefused(true);
+            case "ineligible" -> prevention.setIneligible(true);
+            case "external" -> prevention.setCompletedExternally(true);
+            default -> throw new OperationFailure("Say whether this prevention was given or refused.");
+        }
+        preventions.addPreventionWithExts(prevention, details);
+        audit(context, LogConst.ADD, LogConst.CON_PREVENTION, prevention.getId());
+        afterSave(() -> warnings.removePrevention(Integer.toString(context.demographicNo())));
+        return List.of(new Row().text("id", prevention.getId().toString()).map());
+    }
+
+    private static LocalDate date(Input input, String name) throws OperationFailure {
+        var date = input.date(name);
+        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a prevention is not valid.");
+        return date;
+    }
+}

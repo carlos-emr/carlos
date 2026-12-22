@@ -1,0 +1,132 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.DraftStore;
+import io.github.carlos_emr.carlos.form.engine.store.DraftStore.Draft;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Private unsaved work of one user. It is offered when the form is opened again and never applied without being asked for. */
+@Service
+public class DraftService {
+    private final DraftStore drafts;
+    private final RecordLoader records;
+    private final MessageComposer messages;
+    private final Clock clock;
+
+    @Autowired
+    public DraftService(DraftStore drafts, RecordLoader records, MessageComposer messages) {
+        this(drafts, records, messages, Clock.systemDefaultZone());
+    }
+
+    DraftService(DraftStore drafts, RecordLoader records, MessageComposer messages, Clock clock) {
+        this.drafts = drafts;
+        this.records = records;
+        this.messages = messages;
+        this.clock = clock;
+    }
+
+    /**
+     * @param old the draft was started from another revision
+     * @param notice what is different, null when it continues exactly the opened record
+     */
+    record Offer(AnswerPatch patch, Opening.OldDraft old, String notice) { }
+
+    /** Keeps the changes of an open editor, or removes them when the patch is empty. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
+    public void keep(Editor editor, AnswerPatch patch) throws FormRefusal {
+        Opening opening = editor.opening();
+        FormPlan plan = opening.plan();
+        RecordRef base = opening.record() == null ? null : opening.record().ref();
+        if (patch == null || patch.isEmpty()) {
+            drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), base);
+            if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
+            return;
+        }
+        if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
+        // A late draft must not come back after its answers were saved.
+        if (editor.superseded()) throw new FormRefusal(Code.STALE, messages.engine(opening.language(), "refusal.stale"));
+        boolean known = patch.values().keySet().stream().allMatch(item -> plan.questions().containsKey(item) && plan.questions().get(item).group() == null)
+                && patch.rows().entrySet().stream().allMatch(entry -> plan.groups().containsKey(entry.getKey())
+                && entry.getValue().stream().allMatch(row -> plan.groups().get(entry.getKey()).items().containsAll(row.values().keySet())));
+        if (!known) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
+        drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), new Draft(base,
+                opening.record() == null ? null : opening.record().fingerprint(), plan.manifest(), opening.day(),
+                LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS), patch));
+    }
+
+    /** The newest draft of this user that belongs to the opened record, or to an earlier revision of it. */
+    Offer offer(int securityNo, FormPlan plan, String language, int demographicNo, StoredRecord record) {
+        RecordRef opened = record == null ? null : record.ref();
+        for (Draft draft : drafts.find(securityNo, demographicNo, plan.id())) {
+            boolean own = Objects.equals(draft.base(), opened);
+            if (!own && !isEarlier(plan, demographicNo, draft.base(), record)) continue;
+            boolean exact = own && draft.manifest().equals(plan.manifest()) && (record == null || record.fingerprint().equals(draft.fingerprint()));
+            if (exact) return new Offer(draft.patch(), null, null);
+            AnswerPatch usable = usable(plan, draft.patch(), own);
+            boolean complete = usable.values().size() == draft.patch().values().size() && usable.rows().size() == draft.patch().rows().size();
+            return new Offer(usable.isEmpty() ? null : usable, own ? null : new Opening.OldDraft(draft.base()),
+                    messages.engine(language, complete ? "notice.draftOlder" : "notice.draftPartly", draft.kept().toLocalDate()));
+        }
+        return null;
+    }
+
+    private boolean isEarlier(FormPlan plan, int demographicNo, RecordRef base, StoredRecord record) {
+        if (record == null) return false;
+        if (base == null) return plan.registration().longitudinal();
+        return base.source().equals(record.ref().source()) && record.ref().equals(records.backend(plan).newest(plan, demographicNo, base));
+    }
+
+    /** Changes that still mean the same. Rows of another revision can have other neighbours, so they are not carried over. */
+    private static AnswerPatch usable(FormPlan plan, AnswerPatch patch, boolean sameRecord) {
+        var values = new LinkedHashMap<>(patch.values());
+        values.entrySet().removeIf(entry -> !fits(plan, entry.getKey(), null, entry.getValue()));
+        var rows = new LinkedHashMap<String, List<Answers.Row>>();
+        if (sameRecord) {
+            patch.rows().forEach((group, list) -> {
+                if (list.stream().allMatch(row -> row.values().entrySet().stream().allMatch(entry -> fits(plan, entry.getKey(), group, entry.getValue()))))
+                    rows.put(group, list);
+            });
+        }
+        return new AnswerPatch(values, rows);
+    }
+
+    private static boolean fits(FormPlan plan, String item, String group, Answer answer) {
+        Question question = plan.questions().get(item);
+        return question != null && Objects.equals(question.group(), group) && !question.readOnly() && AnswerValues.broken(question, answer) == null;
+    }
+}

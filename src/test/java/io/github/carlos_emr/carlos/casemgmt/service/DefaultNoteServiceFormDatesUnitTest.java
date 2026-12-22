@@ -56,7 +56,7 @@ class DefaultNoteServiceFormDatesUnitTest extends CarlosUnitTestBase {
         criteria.setUserName("test-user");
         criteria.setProgramId("test-program");
         try (var forms = mockStatic(EctFormData.class); var eForms = mockStatic(EFormUtil.class)) {
-            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(101))
+            forms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(loggedIn, 101))
                     .thenAnswer(ignored -> new ArrayList<>(patientForms));
             eForms.when(() -> EFormUtil.listPatientEFormsNoData(loggedIn, "101"))
                     .thenReturn(new ArrayList<>());
