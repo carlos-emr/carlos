@@ -408,12 +408,12 @@ class ComposedPackageUnitTest {
     @Test
     @DisplayName("should let a question that nobody edits read the code of the saved page without a field of its own")
     void shouldReadSavedPage_throughItsQuestion() throws SpecException {
-        String page = "{'column': 'edge_sum', 'codes': {'map': 'pg1'}, 'item': 'edgeSum'}";
-        var withField = SamplePackage.of("shape-map").set("storage", "/record/page", page);
-        assertThat(refusal(withField)).contains("/fields/edgeSum: ").contains("has another purpose already");
-        var storage = compile(withField.edit("assets/storage.json", json -> json.withObject("/fields").remove("edgeSum"))).storage();
-        assertThat(storage.record().page().item()).isEqualTo("edgeSum");
-        assertThat(storage.fields()).doesNotContainKey("edgeSum");
+        String page = "{'column': 'remark', 'codes': {'map': 'pg1'}, 'item': 'remark'}";
+        var withField = SamplePackage.of("shape-map").set("layout", "/controls/remark", "{'control': 'readout'}").set("storage", "/record/page", page);
+        assertThat(refusal(withField)).contains("/fields/remark: ").contains("has another purpose already");
+        var storage = compile(withField.edit("assets/storage.json", json -> json.withObject("/fields").remove("remark"))).storage();
+        assertThat(storage.record().page().item()).isEqualTo("remark");
+        assertThat(storage.fields()).doesNotContainKey("remark");
     }
 
     @Test
