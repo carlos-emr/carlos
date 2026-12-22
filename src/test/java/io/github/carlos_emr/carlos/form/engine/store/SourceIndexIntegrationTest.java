@@ -22,11 +22,13 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.AfterEach;
@@ -90,6 +92,22 @@ class SourceIndexIntegrationTest {
         assertThat(indexes.entrySet().stream().filter(entry -> !entry.getValue().contains(OURS)).map(Map.Entry::getKey)).as("no second index").containsExactlyInAnyOrderElementsOf(before);
     }
 
+    /** An export of the clinic asks each of these tables once for every patient. */
+    @Test
+    void shouldFindPatientByIndex_inEveryTableOfTheEngineThatAnExportAsks() throws Exception {
+        var scopes = new TreeMap<String, String>();
+        try (var catalogue = getClass().getResourceAsStream("/cds-export/source-catalogue.json")) {
+            new ObjectMapper().readTree(catalogue).get("patientScopes").properties().stream().filter(scope -> scope.getKey().startsWith("native_form_"))
+                    .forEach(scope -> scopes.put(scope.getKey(), scope.getValue().get(0).asText()));
+        }
+        assertThat(scopes).containsOnlyKeys("native_form_answer", "native_form_note", "native_form_revision").containsValue("demographic_no");
+
+        migrate();
+
+        assertThat(scopes).allSatisfy((table, patient) -> assertThat(database.rows(
+                "SELECT INDEX_NAME FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? AND SEQ_IN_INDEX = 1", table, patient)).as(table).hasSize(1));
+    }
+
     @Test
     void shouldIndexOnlyWhatIsMissing_withoutChangingRows() throws Exception {
         table("formFakePlain", "demographic_no int NOT NULL, zero date, formEdited timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()", "InnoDB");
@@ -143,7 +161,8 @@ class SourceIndexIntegrationTest {
         int start = text.indexOf("DELIMITER $$"), end = text.indexOf("$$", start + 12);
         database.sql("SET SESSION sql_mode = ?", mode);
         try {
-            for (String statement : List.of("DROP PROCEDURE IF EXISTS carlos_index_form_patients", text.substring(start + 12, end), "CALL carlos_index_form_patients()", "DROP PROCEDURE carlos_index_form_patients")) {
+            for (String statement : List.of("ALTER TABLE native_form_answer ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)",
+                    "ALTER TABLE native_form_note ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)", "DROP PROCEDURE IF EXISTS carlos_index_form_patients", text.substring(start + 12, end), "CALL carlos_index_form_patients()", "DROP PROCEDURE carlos_index_form_patients")) {
                 assertThat(text).contains(statement);
                 database.sql(statement);
             }
