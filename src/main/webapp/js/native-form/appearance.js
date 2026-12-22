@@ -1,0 +1,124 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+/**
+ * Appearance that a package brings: selectors, style properties, classes and attributes. Everything goes through the CSS
+ * object model, so a content security policy without inline styles holds and a value cannot become a rule.
+ */
+export const TAGS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'caption', 'div', 'span', 'p', 'br', 'hr',
+    'b', 'strong', 'i', 'em', 'small', 'big', 'sup', 'sub', 'u', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'label', 'legend', 'fieldset', 'pre', 'center',
+    'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+const CONTROL_TAGS = new Set(['input', 'select', 'option', 'textarea', 'button', 'img', 'nav', 'section', 'svg']);
+const ATTRIBUTES = new Set(['width', 'height', 'colspan', 'rowspan', 'cellpadding', 'cellspacing', 'border', 'align', 'valign', 'nowrap', 'start',
+    'scope', 'size', 'rows', 'cols', 'title', 'placeholder', 'tabindex', 'span', 'type', 'color', 'face', 'bgcolor', 'lang', 'dir', 'noshade', 'clear',
+    'aria-label', 'aria-hidden', 'role']);
+/** Class names of the pages that the compiler generates for a form without its own layout. The CARLOS style sheet has rules for them. */
+const GENERATED = new Set(['nf-question', 'nf-label', 'nf-options', 'nf-option', 'nf-rows', 'nf-row-actions', 'nf-row-add']);
+const PSEUDO = new Set(['first-child', 'last-child', 'checked', 'disabled', 'focus', 'hover']);
+const FUNCTIONS = new Set(['is', 'not', 'has']);
+const PROPERTY = /^[a-z][a-z-]{1,40}$/;
+const VALUE = /^[A-Za-z0-9 #%.,()'"/+*_-]*$/;
+const FORBIDDEN = /(url|expression|image|var|env|attr) *\(|javascript|\/\*/i;
+// The id only raises every package rule above the rules of CARLOS and Bootstrap by the same amount.
+const SHEET = '#native-form .nf-sheet ';
+const TOKEN = /\s*([>+~,])\s*|(\s+)|\.([a-z][a-z0-9-]{0,63})|\[type="?([a-z]+)"?\]|:nth-child\(([0-9n+ -]{1,20}|odd|even)\)|:([a-z-]+)(\()?|([a-z][a-z0-9]*)|(\))/gy;
+
+/** A package class never meets a class of CARLOS or Bootstrap with the same name. */
+export const className = name => GENERATED.has(name) ? name : 'pk-' + name;
+
+/**
+ * Selector of a package that can only match inside the sheet.
+ *
+ * @throws Error if it uses anything but the documented parts
+ */
+export function scopedSelector(select) {
+    const refuse = () => { throw new Error('Unknown selector ' + select); };
+    let result = SHEET;
+    let depth = 0;
+    TOKEN.lastIndex = 0;
+    const text = select.trim();
+    while (TOKEN.lastIndex < text.length) {
+        const match = TOKEN.exec(text) ?? refuse();
+        const [, combinator, space, name, type, nth, pseudo, opens, tag, closes] = match;
+        if (combinator) result += combinator === ',' && depth === 0 ? ', ' + SHEET : combinator;
+        else if (space) result += ' ';
+        else if (name) result += '.' + className(name);
+        else if (type) result += '[type="' + type + '"]';
+        else if (nth) result += ':nth-child(' + nth + ')';
+        else if (pseudo) {
+            if (!(opens ? FUNCTIONS : PSEUDO).has(pseudo)) refuse();
+            result += ':' + pseudo + (opens ?? '');
+            if (opens) depth++;
+        } else if (tag) result += TAGS.has(tag) || CONTROL_TAGS.has(tag) ? tag : refuse();
+        else if (closes) {
+            if (depth-- === 0) refuse();
+            result += ')';
+        }
+    }
+    return depth === 0 && result !== SHEET ? result : refuse();
+}
+
+/** Writes checked declarations to an element or a rule. */
+export function setStyle(target, declarations, important) {
+    for (const [name, value] of Object.entries(declarations ?? {})) {
+        // A fixed box would leave the sheet and could cover the rest of the page.
+        if (!PROPERTY.test(name) || typeof value !== 'string' || !VALUE.test(value) || FORBIDDEN.test(value) ||
+                name === 'position' && ['fixed', 'sticky'].includes(value.trim())) throw new Error('Unknown style ' + name);
+        target.style.setProperty(name, value, important ? 'important' : '');
+    }
+}
+
+/** Constructed style sheet with the rules of a package, in their order. */
+export function packageStyles(rules) {
+    const sheet = new CSSStyleSheet();
+    const media = {screen: null, print: null};
+    for (const rule of rules ?? []) {
+        const selector = scopedSelector(rule.select);
+        const target = rule.media && rule.media !== 'all' ? '@media ' + rule.media + '{' + selector + '{}}' : selector + '{}';
+        if (rule.media && rule.media !== 'all' && !Object.hasOwn(media, rule.media)) throw new Error('Unknown media ' + rule.media);
+        let inserted = sheet.cssRules[sheet.insertRule(target, sheet.cssRules.length)];
+        // Style rules have a list of nested rules as well.
+        if (inserted instanceof CSSMediaRule) inserted = inserted.cssRules[0];
+        setStyle(inserted, rule.set, rule.important);
+    }
+    return sheet;
+}
+
+/** Paper of the browser's own print function. */
+export function paperStyles(print) {
+    const sheet = new CSSStyleSheet();
+    if (!print) return sheet;
+    const {size, orientation, margin} = print;
+    if (size && !['letter', 'legal', 'a4'].includes(size) || orientation && !['portrait', 'landscape'].includes(orientation) ||
+            margin && !/^[0-9]{1,3}([.][0-9]{1,2})?(mm|in|pt)$/.test(margin)) throw new Error('Unknown paper');
+    const declarations = [size || orientation ? 'size:' + [size, orientation].filter(Boolean).join(' ') : '', margin ? 'margin:' + margin : ''];
+    sheet.insertRule('@page{' + declarations.filter(Boolean).join(';') + '}');
+    return sheet;
+}
+
+/** Applies classes, attributes and style of a node to its element. */
+export function dress(element, node) {
+    for (const name of node.classes ?? []) element.classList.add(className(name));
+    for (const [name, value] of Object.entries(node.attributes ?? {})) {
+        if (!ATTRIBUTES.has(name)) throw new Error('Unknown attribute ' + name);
+        element.setAttribute(name, value);
+    }
+    setStyle(element, node.style);
+    return element;
+}
