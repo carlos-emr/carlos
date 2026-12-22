@@ -21,6 +21,7 @@ import {answerText, canonicalAnswer} from './controls.js';
 import {confirm, inform, isDialogOpen, showDialog} from './dialogs.js';
 import {el, uuid} from './dom.js';
 import {clock, dateTime, say} from './messages.js';
+import {isRecorded, NULL, received} from './model.js';
 import {Server, showFile} from './server.js';
 
 const SUBMISSIONS = {save: {then: 'stay'}, saveExit: {then: 'exit'}};
@@ -37,6 +38,9 @@ export class Session {
     #isStopped = false;
     #keptChanges = '';
     #refreshed = new Set();
+    /** A draft was offered and the clinician has not said what to do with it. Until then nothing may replace or remove it. */
+    #isUndecided = false;
+    #hasSaved = false;
 
     constructor(data, model, view) {
         this.data = data;
@@ -179,7 +183,7 @@ export class Session {
         const isComplete = this.isComplete(submission);
         const accepted = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, already, title: say('save.check')});
         if (!accepted) return false;
-        const isNeeded = model.isDirty || this.#refreshed.size || this.record.isNew || this.lifecycle.saveWhen === 'always' ||
+        const isNeeded = model.isDirty || model.hasPageToSave || this.#refreshed.size || this.record.isNew || this.lifecycle.saveWhen === 'always' ||
             isComplete && this.record.complete === false || !Object.hasOwn(SUBMISSIONS, submission);
         if (!isNeeded) {
             if (isExit) return this.#leave();
@@ -201,7 +205,8 @@ export class Session {
         const {model} = this;
         const refresh = [...this.#refreshed];
         return {submission, accepted, snapshot: model.snapshot(), refresh,
-            body: {token: this.token, receipt: uuid(), submission, page: model.page ?? null, ...model.patch(), accepted, refresh, timed}};
+            body: {token: this.token, receipt: uuid(), submission, page: model.page ?? null, ...model.patch(), accepted, refresh, timed,
+                ...this.#isUndecided ? {keepDraft: true} : {}}};
     }
 
     /** Sends one attempt. Its body never changes, so that repeating it can only confirm what has already been saved. */
@@ -260,40 +265,67 @@ export class Session {
     }
 
     /** The unsaved answers as a list that can be read and copied. */
-    #changes() {
-        const {model, view} = this;
-        const changed = [...model.everyCell()].filter(cell => cell.isChanged);
-        return el('details', {}, el('summary', {text: say('save.changes')}),
-            el('ul', {}, ...changed.map(cell => el('li', {text: view.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none'))}))));
+    #changes(changed = [...this.model.everyCell()].filter(cell => cell.isEdited)) {
+        return el('details', {}, el('summary', {text: say('save.changes')}), el('ul', {}, ...changed.map(cell => el('li', {text: this.view.sentenceOf(cell)}))));
     }
 
     #accept(attempt, reply) {
-        const {data, model, view} = this;
+        const {model, view} = this;
         const wasNew = this.record.isNew;
         this.token = reply.token;
         attempt.refresh.forEach(item => this.#refreshed.delete(item));
-        // Later edits can put a question back to the value that it had before the save. That is a change again.
         model.setRecord({...this.record, ...reply.record});
-        model.saved(attempt.snapshot, reply.keys);
-        this.#keptChanges = '';
-        view.clearIssues();
-        view.notice('draft');
-        for (const [index, {severity, text}] of (reply.notices ?? []).entries()) view.notice('saved-' + index, {severity, text});
-        for (const {id, state, message} of reply.effects ?? []) {
-            if (state !== 'pending' && state !== 'failed') continue;
-            view.notice('effect-' + id, {severity: state === 'failed' ? 'error' : 'info', text: say('save.effect.' + state, {name: message || id})});
-        }
         const address = new URL(location.href);
         if (this.record.id && address.searchParams.get('formId') !== String(this.record.id)) {
             // Reloading this window has to open what was saved, not another new form.
             address.searchParams.set('formId', this.record.id);
             history.replaceState(history.state, '', address);
         }
+        try {
+            // Later edits can put a question back to the value that it had before the save. That is a change again.
+            model.saved(attempt.snapshot, reply);
+        } catch (error) {
+            return this.#endAfterSave(attempt, error);
+        }
+        this.#keptChanges = '';
+        this.#hasSaved = true;
+        view.clearIssues();
+        for (const [index, {severity, text}] of (reply.notices ?? []).entries()) view.notice('saved-' + index, {severity, text});
+        for (const {id, state, message} of reply.effects ?? []) {
+            if (state !== 'pending' && state !== 'failed') continue;
+            view.notice('effect-' + id, {severity: state === 'failed' ? 'error' : 'info', text: say('save.effect.' + state, {name: message || id})});
+        }
         if (wasNew || !attempt.body.timed) this.#refreshChartWindow();
-        view.setState(model.isDirty ? say('state.unsaved') : say('state.saved', {time: clock()}));
+        view.setState(model.isDirty ? say('state.unsaved') : this.#savedText());
         if (model.isDirty && !attempt.body.timed) view.announce(say('save.later'));
         if (!this.token) this.#close();
         return true;
+    }
+
+    #savedText() {
+        const {length: count} = this.model.suggested;
+        return say(count ? 'state.savedWithout' : 'state.saved', {time: clock(), count});
+    }
+
+    /**
+     * The save worked, but its answer does not tell which row or suggestion is which. An edit made now could reach another
+     * row, so the window only shows what it has, says that nothing has to be repeated and opens the saved form again.
+     */
+    #endAfterSave({snapshot}, error) {
+        console.error(error);
+        const {model, view} = this;
+        const later = [...model.everyCell()].filter(cell => cell.answer !== snapshot.answers.get(cell) && (snapshot.answers.has(cell) || isRecorded(cell.answer)));
+        this.#isStopped = true;
+        this.#isLeaving = !later.length;
+        view.sheet.inert = true;
+        view.setState(say('state.saved', {time: clock()}));
+        view.notice('save', {severity: 'error', canClose: false, text: say('save.reopen') + (later.length ? ' ' + say('save.later') : ''), more: later.length ? [this.#changes(later)] : [],
+            actions: [{label: say('save.reopenAction'), run: () => {
+                this.#isLeaving = true;
+                location.reload();
+                return false;
+            }}]});
+        return false;
     }
 
     /** The record can no longer be changed from this window. What is entered later stays visible, with a word about it. */
@@ -345,7 +377,7 @@ export class Session {
             {label: say('exit.discard'), value: 'discard'}, {label: say('action.saveExit'), value: 'save', primary: true}]});
         if (wanted === 'save') return this.save('saveExit');
         if (wanted !== 'discard') return false;
-        if (this.#keptChanges || this.data.draft) this.#keep('discard', true);
+        if (!this.#isUndecided && (this.#keptChanges || this.data.draft)) this.#keep('discard', true);
         return this.#leave();
     }
 
@@ -375,7 +407,7 @@ export class Session {
 
     async #saveTimed(mode) {
         const {model, view} = this;
-        if (!model.isDirty || this.#isStopped || this.#isSending || this.#attempt || !this.token) return;
+        if (!model.isDirty || this.#isStopped || this.#isSending || this.#attempt || !this.token || this.#isUndecided) return;
         const cells = [...model.everyCell()];
         // Chart history never gets an answer that is not finished or a result that nobody has accepted.
         if (mode === 'draft' || cells.some(cell => model.problem(cell) || cell.isStale && !cell.isAccepted)) return this.#keepDraft();
@@ -392,7 +424,7 @@ export class Session {
 
     async #keepDraft(isLast) {
         const {model, view} = this;
-        if (!model.isDirty || !this.token || this.#isSending) return;
+        if (!model.isDirty || !this.token || this.#isSending || this.#isStopped || this.#isUndecided) return;
         const changes = JSON.stringify(model.patch());
         if (changes === this.#keptChanges) return;
         const result = await this.#keep('keep', isLast);
@@ -410,17 +442,37 @@ export class Session {
     }
 
     #offerDraft() {
-        const {data: {draft}, model, view} = this;
+        const {data: {draft}, view} = this;
         if (!draft) return;
-        view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : ''}), canClose: false, actions: [
-            {label: say('draft.restore'), run: () => {
-                const left = model.restore(draft, canonicalAnswer);
-                for (const cell of model.everyCell()) if (cell.isChanged) view.settled(cell);
-                if (draft.page) view.pages.show(draft.page);
-                view.notice('draft-restored', {text: [say('draft.restored'), left.length ? say('draft.partly', {list: left.join(', ')}) : ''].filter(Boolean).join(' '), severity: left.length ? 'warning' : 'info'});
-            }},
-            {label: say('draft.discard'), run: async () => (await this.#keep('discard')).state === 'ok'}
-        ]});
+        this.#isUndecided = true;
+        const hasTimer = (this.lifecycle.autosave?.mode ?? 'off') !== 'off';
+        view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
+            more: hasTimer ? [el('p', {text: say('draft.undecided')})] : [], actions: [
+                {label: say('draft.restore'), run: () => this.#restoreDraft(draft)},
+                {label: say('draft.discard'), run: async () => {
+                    if ((await this.#keep('discard')).state !== 'ok') return false;
+                    this.#isUndecided = false;
+                    return true;
+                }}
+            ]});
+    }
+
+    /** @return false when the clinician wants to keep the answers that the draft would replace; it stays offered */
+    async #restoreDraft(draft) {
+        const {model, view} = this;
+        // Recorded or typed later than the draft: replacing it is a decision of its own.
+        const isOld = draft.isOlder === true || this.#hasSaved;
+        const replaced = model.replacedBy(draft, canonicalAnswer).filter(({cell}) => isOld || cell.isEdited);
+        const lines = replaced.map(({cell, next}) => say('draft.replace', {question: view.nameOf(cell), now: answerText(cell, cell.answer),
+            then: answerText(cell, next) || say('answer.none')}));
+        if (lines.length && !await showDialog({title: say('draft.replaces'), body: [el('ul', {}, ...lines.map(text => el('li', {text})))],
+            buttons: [{label: say('dialog.cancel'), value: null, focus: true}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
+        const left = model.restore(draft, canonicalAnswer);
+        this.#isUndecided = false;
+        for (const cell of model.everyCell()) if (cell.isChanged) view.settled(cell);
+        if (draft.page && view.pages.has(draft.page)) view.pages.show(draft.page);
+        view.notice('draft-restored', {text: [say('draft.restored'), left.length ? say('draft.partly', {list: left.join(', ')}) : ''].filter(Boolean).join(' '), severity: left.length ? 'warning' : 'info'});
+        return true;
     }
 
     // ---- chart details that changed since the record was made
@@ -437,23 +489,29 @@ export class Session {
     /** Lets the clinician choose which changed chart details replace those of the record. */
     async refreshChart() {
         const {data, model, view} = this;
-        const entries = (data.chartRefresh ?? []).map(entry => ({...entry, cell: model.cell(entry.item)})).filter(({chart, cell}) => (cell.answer.text ?? '') !== (chart ?? ''));
+        // The answer counts, for a choice its code. The words of the server are the same for two codes, or in another language.
+        const textOf = answer => isRecorded(answer) ? answer.text : '';
+        const entries = (data.chartRefresh ?? []).map(({item, label, answer}) => {
+            // Without its code nobody knows the chart value, and an empty one would clear the recorded answer.
+            if (!answer) throw new Error('No chart answer of ' + item);
+            return {item, label, cell: model.cell(item), answer: received(answer, item)};
+        })
+            .filter(({cell, answer}) => textOf(answer) !== textOf(cell.answer));
         if (!entries.length) {
             await inform(say('chart.same'), say('chart.title'));
             return true;
         }
-        const read = ({cell}, text) => text ? answerText(cell, canonicalAnswer(cell, text)) : '';
         const rows = entries.map(entry => {
             const name = entry.label || view.nameOf(entry.cell);
             return el('tr', {}, el('td', {}, el('input', {type: 'checkbox', 'aria-label': say('chart.use', {question: name})})), el('th', {scope: 'row', text: name}),
-                el('td', {text: answerText(entry.cell, entry.cell.answer)}), el('td', {text: read(entry, entry.chart)}));
+                el('td', {text: answerText(entry.cell, entry.cell.answer)}), el('td', {text: answerText(entry.cell, entry.answer)}));
         });
         const table = el('table', {class: 'table table-sm nf-chart-table'}, el('thead', {}, el('tr', {}, el('td'),
             ...['question', 'record', 'now'].map(key => el('th', {scope: 'col', text: say('chart.' + key)})))), el('tbody', {}, ...rows));
         const chosen = await showDialog({title: say('chart.title'), body: [table], wide: true, buttons: [{label: say('dialog.cancel'), value: null},
             {label: say('chart.apply'), primary: true, accept: () => entries.filter((entry, index) => rows[index].querySelector('input').checked)}]});
         if (!chosen?.length) return false;
-        model.edit(chosen.map(({cell, chart}) => [cell, canonicalAnswer(cell, chart ?? '')]));
+        model.edit(chosen.map(({cell, answer}) => [cell, isRecorded(answer) ? answer : NULL]));
         chosen.forEach(({item, cell}) => { this.#refreshed.add(item); view.settled(cell); });
         view.notice('chart', {severity: 'info', text: say('chart.applied')});
         return true;

@@ -50,6 +50,7 @@ class Backend {
         this.queue = {};
         this.isSignedOut = false;
         this.invoked = {};
+        this.isRenumbering = false;
     }
 
     /** Address of a page with this data. */
@@ -58,7 +59,8 @@ class Backend {
         const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report'].map(name =>
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
-            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null};
+            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, waiting: {...data.waiting},
+            rowKeys: Object.fromEntries(Object.keys(data.groups).map(group => [group, (data.answers.rows[group] ?? []).map(({key}) => key)]))};
         this.forms.set(key, form);
         return `${CONTEXT}/form/native?form=${key}&formId=${data.record.id ?? 'new'}`;
     }
@@ -86,15 +88,14 @@ class Backend {
         if (known) return known.content === content ? known.reply : [409, {error: {code: 'conflict', message: ''}}];
         if (body.token !== 'token-' + form.revision) return [409, {error: {code: 'stale', message: ''}}];
         form.revision++;
-        const keys = {};
-        for (const [group, rows] of Object.entries(body.rows)) {
-            const added = rows.filter(({key}) => key.startsWith('new-')).map(({key}) => [key, String(form.nextKey++)]);
-            if (added.length) keys[group] = Object.fromEntries(added);
-        }
+        for (const [group, rows] of Object.entries(body.rows)) form.rowKeys[group] = rows.map(({key}) => key.startsWith('new-') ? String(form.nextKey++) : key);
+        // A store can give every row of a new revision a new key, as the mapped tables of older forms do.
+        if (this.isRenumbering) for (const group in form.rowKeys) form.rowKeys[group] = form.rowKeys[group].map(() => String(form.nextKey++));
+        for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page)) delete form.waiting[item];
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = form.data.behaviour.lifecycle?.submissions?.[body.submission] ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: body.submission !== 'save', page: body.page};
-        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [], keys}];
+        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [], rowKeys: structuredClone(form.rowKeys), waiting: {...form.waiting}}];
         form.receipts.set(body.receipt, {content, reply});
         return reply;
     }

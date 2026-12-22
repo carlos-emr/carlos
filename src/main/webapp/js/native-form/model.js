@@ -37,6 +37,7 @@ const BEHAVIOUR = new Set(['format', 'live', 'chartRefresh', 'derived', 'calcula
     'events', 'operations', 'lifecycle', 'links', 'prefill', 'effects']);
 const UNAVAILABLE = new Set(['denied', 'failed']);
 const ROUNDS = 100;
+const NEW_ROW = 'new-';
 
 export const isRecorded = answer => answer.state === 'VALUE' || answer.state === 'UNREPRESENTED';
 const same = (one, other) => one.state === other.state && one.text === other.text;
@@ -73,7 +74,8 @@ export function textOf(question, value) {
     return isDate && question.type !== 'date' && question.control.date ? showDate(question, value) : formatValue(value);
 }
 
-function received(pair, id) {
+/** Answer from its pair of state and text in the page data. */
+export function received(pair, id) {
     if (!pair) return ABSENT;
     const [state, text] = pair;
     if (!STATES.has(state)) throw new Error('Unknown answer state of ' + id);
@@ -92,12 +94,19 @@ class Cell {
         this.isAccepted = false;
         /** Typed instead of a result that could not be calculated. Only an explicit recalculation replaces it. */
         this.isManual = false;
+        /** For a prefilled answer that a save leaves out: the page whose save includes it, '' when none does. Otherwise null. */
+        this.waiting = null;
+        /** The clinician has taken over the prefilled answer, so it is sent although nothing is different. */
+        this.isConfirmed = false;
         this.reset(initial ?? opened);
     }
 
     get id() { return this.question.id; }
 
     get isChanged() { return !same(this.answer, this.base); }
+
+    /** The clinician has decided about it since the last save. */
+    get isEdited() { return this.isChanged || this.isConfirmed; }
 
     /** Makes an answer the untouched one. */
     reset(base) {
@@ -123,6 +132,8 @@ class Row {
         this.key = key;
         this.group = group.id;
         this.isNew = isNew;
+        /** Key at the opening of this window, null for a row that was added later. */
+        this.openedKey = isNew ? null : key;
         this.cells = new Map(group.items.map(question => [question.id, new Cell(question, this, received(values?.[question.id], question.id))]));
     }
 
@@ -244,6 +255,8 @@ export class FormModel {
             if (!question.group) this.single.set(question.id, new Cell(question, null, received(answers?.values?.[question.id], question.id),
                 initial?.[question.id] && received(initial[question.id], question.id)));
         }
+        for (const [id, page] of Object.entries(data.waiting ?? {})) this.single.get(this.question(id).id).waiting = page;
+        this.#hasPrefills = Object.keys(data.waiting ?? {}).length > 0;
         this.occurrences = new Map([...this.groups.values()].map(group => {
             const rows = list(answers?.rows?.[group.id]).map(({key, values}) => new Row(key, group, values, false));
             return [group.id, {base: rows, now: rows}];
@@ -260,6 +273,7 @@ export class FormModel {
             if (node.kind !== 'calculation' || !node.automatic || node.group || !this.#isBlocked(node) || this.#isUnanswered(node)) continue;
             this.single.get(node.id).isStale = true;
         }
+        this.#findSuggested();
     }
 
     // ---- reading
@@ -447,14 +461,18 @@ export class FormModel {
     edit(changes) {
         if (this.readOnly) return;
         this.#during(seen => {
-            for (const [cell, value] of changes) {
-                this.#write(cell, value, seen);
-                const node = this.calculations.get(cell.id);
-                // Typing the old result again does not make it a current one.
-                if (node) cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
-                if (cell.isManual) this.#mark(cell, false, seen);
-            }
+            for (const [cell, value] of changes) this.#enter(cell, value, seen);
         });
+    }
+
+    #enter(cell, value, seen) {
+        this.#write(cell, value, seen);
+        const node = this.calculations.get(cell.id);
+        // Typing the old result again does not make it a current one.
+        if (node) cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
+        if (cell.isManual) this.#mark(cell, false, seen);
+        // Typing the prefilled answer again is as good as confirming it.
+        cell.isConfirmed = cell.waiting !== null && !cell.isChanged;
     }
 
     /** Answer of a yes/no question that is no longer yes: what it was before, or no if that was something else. */
@@ -487,6 +505,7 @@ export class FormModel {
         } finally {
             this.#turn = null;
         }
+        this.#findSuggested(turn.cells);
         if (turn.keys.size || turn.cells.size) for (const listener of this.#listeners) listener(turn);
         this.isBroken = wasBroken;
     }
@@ -681,6 +700,54 @@ export class FormModel {
         this.#during(seen => this.#touch('record', seen));
     }
 
+    // ---- suggested answers
+
+    #hasPrefills = false;
+    #suggested = new Set();
+
+    /** Finds them again after an edit; {@code changed} receives those that became or are no longer one. */
+    #findSuggested(changed) {
+        const now = new Set(this.#hasPrefills ? [...this.single.values()].filter(cell => isRecorded(cell.answer) && this.#waits(cell, () => true)) : []);
+        for (const cell of new Set([...now, ...this.#suggested])) if (now.has(cell) !== this.#suggested.has(cell)) changed?.add(cell);
+        this.#suggested = now;
+    }
+
+    /**
+     * Whether a prefilled answer, or a result that is made of one, is not in the record and not sent by itself. The server
+     * decides in the same way what it leaves out (PlanEvaluator.waitingResults).
+     */
+    #waits(cell, counts) {
+        if (cell.isEdited || cell.row) return false;
+        if (cell.waiting !== null) return counts(cell.waiting);
+        const node = this.calculations.get(cell.id);
+        // A result that is in the record stays there as it is.
+        if (!node || same(cell.base, cell.opened)) return false;
+        return [...node.sources].filter(source => source.startsWith('item:')).map(source => this.single.get(source.slice(5)))
+            .some(source => source && source.waiting !== null && !source.isEdited && counts(source.waiting));
+    }
+
+    /** Whether the shown answer is only suggested: it is not in the record, and the next save does not have to include it. */
+    isSuggested(cell) { return this.#suggested.has(cell); }
+
+    get suggested() { return [...this.#suggested]; }
+
+    /** Whether a save of the open page would leave this answer out. */
+    isHeld(cell) {
+        return this.isSuggested(cell) && this.#waits(cell, page => page === '' || Boolean(this.page) && page !== this.page);
+    }
+
+    /** Whether the open page has suggested answers that its save turns into recorded ones. */
+    get hasPageToSave() { return this.suggested.some(cell => !this.isHeld(cell)); }
+
+    /** The clinician takes over a suggested answer as it is. */
+    confirm(cell) {
+        if (this.readOnly || cell.waiting === null || cell.isEdited) return;
+        this.#during(() => {
+            cell.isConfirmed = true;
+            this.#turn.cells.add(cell);
+        });
+    }
+
     // ---- repeating groups
 
     #rowsChanged(group) {
@@ -700,7 +767,7 @@ export class FormModel {
         const group = this.group(id);
         const rows = this.rows(id);
         if (this.readOnly || group.max && rows.length >= group.max) return null;
-        const row = new Row('new-' + ++this.#newRows, group, null, true);
+        const row = new Row(NEW_ROW + ++this.#newRows, group, null, true);
         this.#during(seen => this.#setRows(group, [...rows, row], seen));
         return row;
     }
@@ -725,7 +792,7 @@ export class FormModel {
 
     /** True when something would be lost if the window closed now. */
     get isDirty() {
-        for (const cell of this.everyCell()) if (cell.isChanged) return true;
+        for (const cell of this.everyCell()) if (cell.isEdited) return true;
         return [...this.groups.keys()].some(id => this.#rowsChanged(id));
     }
 
@@ -749,9 +816,11 @@ export class FormModel {
         const isOpen = cell => { const gate = this.gate(cell); return gate.enabled && gate.shown; };
         const missing = new Set();
         const require = (cell, message) => {
-            if (missing.has(cell) || isRecorded(cell.answer) || cell.answer.state === 'INVALID' || !isOpen(cell)) return;
+            // The server judges what is stored, so a suggested answer that this save leaves out does not count.
+            const isHeld = this.isHeld(cell);
+            if (missing.has(cell) || isRecorded(cell.answer) && !isHeld || cell.answer.state === 'INVALID' || !isOpen(cell)) return;
             missing.add(cell);
-            add({kind: 'required', message, cells: [cell]});
+            add({kind: isHeld ? 'suggested' : 'required', message: isHeld ? undefined : message, cells: [cell]});
         };
         for (const cell of this.everyCell()) {
             const problem = this.problem(cell);
@@ -766,7 +835,7 @@ export class FormModel {
                 if (!choice.required) continue;
                 for (const row of this.#places([this.question(choice.members[0]).group])) {
                     const cells = choice.members.map(member => this.cell(member, row));
-                    if (cells.every(cell => cell.value !== true) && cells.some(isOpen)) add({kind: 'choice', label: choice.label, cells});
+                    if (cells.every(cell => cell.value !== true || this.isHeld(cell)) && cells.some(isOpen)) add({kind: 'choice', label: choice.label, cells});
                 }
             }
         }
@@ -791,7 +860,7 @@ export class FormModel {
     /** The changes in the form of the save request. An invalid entry has no representation and is left out. */
     patch() {
         const wire = ({answer: {state, text}, question}) => state === 'BLANK' ? '' : state !== 'VALUE' ? null : question.type === 'boolean' ? text === 'true' : text;
-        const changes = cells => Object.fromEntries([...cells].filter(cell => cell.isChanged && cell.answer.state !== 'INVALID').map(cell => [cell.id, wire(cell)]));
+        const changes = cells => Object.fromEntries([...cells].filter(cell => cell.isEdited && cell.answer.state !== 'INVALID').map(cell => [cell.id, wire(cell)]));
         const rows = {};
         for (const id of this.groups.keys()) {
             const lines = this.rows(id).map(row => ({key: row.key, set: changes(row.cells.values())}));
@@ -803,33 +872,43 @@ export class FormModel {
     /** Remembers the answers of this moment for {@link saved}. */
     snapshot() {
         const cells = [...this.everyCell()];
-        return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale),
+        return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale), suggested: new Set(this.#suggested),
             rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now]))};
     }
 
     /**
      * Makes the answers that were sent the saved ones. Everything entered after the snapshot stays an unsaved change.
      *
-     * @param keys stable keys of new rows by group, as the server gave them
+     * @param reply rowKeys: the keys of all rows of every group after the save, in the order in which the rows were sent.
+     *     waiting: the prefilled answers that this save left out, as in the page data
+     * @throws Error before anything is changed, when it is not known which row or which suggestion the server means
      */
-    saved(snapshot, keys) {
+    saved(snapshot, {rowKeys, waiting}) {
         for (const [id, rows] of snapshot.rows) {
-            if (rows.some(row => row.isNew && keys?.[id]?.[row.key] === undefined)) throw new Error('Missing row key of ' + id);
+            const keys = rowKeys?.[id];
+            if (!Array.isArray(keys) || keys.length !== rows.length || new Set(keys).size !== rows.length) throw new Error('Row keys of ' + id + ' do not fit');
         }
+        if (!waiting && snapshot.suggested.size) throw new Error('Suggestions that are left are not known');
+        const isLeftOut = cell => snapshot.suggested.has(cell) && (cell.waiting !== null ? Object.hasOwn(waiting, cell.id)
+            : [...this.calculations.get(cell.id).sources].some(source => source.startsWith('item:') && Object.hasOwn(waiting, source.slice(5))));
+        const leftOut = new Set([...snapshot.answers.keys()].filter(isLeftOut));
         for (const [cell, sent] of snapshot.answers) {
+            if (leftOut.has(cell)) continue;
             const now = cell.answer;
             if (sent.state !== 'INVALID') {
                 cell.reset(sent);
                 cell.opened = sent;
+                cell.waiting = null;
+                cell.isConfirmed = false;
             }
             if (!same(now, sent)) cell.set(now);
         }
         for (const cell of snapshot.stale) cell.isAccepted = cell.isStale;
         for (const [id, rows] of snapshot.rows) {
-            for (const row of rows) if (row.isNew) {
-                row.key = keys[id][row.key];
+            rows.forEach((row, index) => {
+                row.key = String(rowKeys[id][index]);
                 row.isNew = false;
-            }
+            });
             this.occurrences.get(id).base = rows;
         }
         this.#renewed.clear();
@@ -839,36 +918,83 @@ export class FormModel {
         });
     }
 
+    /** Rows of a draft with the rows of this window that they mean, and the names of the groups that no longer fit. */
+    #draftRows(patch) {
+        const found = [];
+        const left = [];
+        for (const [id, lines] of Object.entries(patch.rows ?? {})) {
+            const group = this.groups.get(id);
+            // The draft knows the rows as they were at opening. A save in this window can have given them other keys.
+            const known = new Map((group ? this.rows(id) : []).filter(({openedKey}) => openedKey !== null).map(row => [row.openedKey, row]));
+            // An existing row holds only its changes here. Without the row itself they would replace it by a nearly empty one.
+            if (!group || lines.some(({key}) => !known.has(key) && !key.startsWith(NEW_ROW))) left.push(group?.text ?? id);
+            else found.push({group, lines, known});
+        }
+        return {found, left};
+    }
+
+    /** Whether an answer of a draft counts. A result that nobody can type over is calculated from the answers of the draft. */
+    #isTaken({id}) {
+        const node = this.calculations.get(id);
+        return !node || !node.automatic || !node.locked;
+    }
+
     /**
      * Puts the changes of a draft into the form as edits.
      *
      * @param parse makes an answer from a text for one cell, as if it had been typed
-     * @return wording of the questions that no longer exist
+     * @return wording of the questions and groups that no longer fit
      */
     restore(patch, parse) {
-        const left = [];
-        this.#during(seen => {
-            const apply = (values, row) => {
-                for (const [id, value] of Object.entries(values ?? {})) {
-                    const cell = this.questions.has(id) ? this.cell(id, row) : null;
-                    if (cell) this.#write(cell, value === null ? NULL : parse(cell, String(value)), seen);
-                    else left.push(this.questions.get(id)?.text ?? id);
-                }
-            };
-            for (const [id, lines] of Object.entries(patch.rows ?? {})) {
-                const group = this.groups.get(id);
-                if (!group) {
-                    left.push(id);
-                    continue;
-                }
-                const known = new Map(this.rows(id).map(row => [row.key, row]));
-                const rows = lines.map(({key}) => known.get(key) ?? new Row('new-' + ++this.#newRows, group, null, true));
-                this.#setRows(group, rows, seen);
-                lines.forEach(({set}, index) => apply(set, rows[index]));
+        const {found, left} = this.#draftRows(patch);
+        const answers = [];
+        const collect = (values, row) => {
+            for (const [id, value] of Object.entries(values ?? {})) {
+                const cell = this.questions.has(id) ? this.cell(id, row) : null;
+                if (cell) answers.push([cell, value === null ? NULL : parse(cell, String(value))]);
+                else left.push(this.questions.get(id)?.text ?? id);
             }
-            apply(patch.set, null);
+        };
+        this.#during(seen => {
+            for (const {group, lines, known} of found) {
+                const rows = lines.map(({key}) => known.get(key) ?? new Row(NEW_ROW + ++this.#newRows, group, null, true));
+                this.#setRows(group, [...rows, ...this.rows(group.id).filter(({openedKey}) => openedKey === null)], seen);
+                lines.forEach(({set}, index) => collect(set, rows[index]));
+            }
+            collect(patch.set, null);
+            for (const [cell, given] of answers) if (!this.calculations.has(cell.id)) this.#enter(cell, given, seen);
+        });
+        // A result that the clinician had typed over comes after the calculation that would replace it.
+        this.#during(seen => {
+            for (const [cell, given] of answers) {
+                const node = this.calculations.get(cell.id);
+                if (!node || !this.#isTaken(cell) || same(cell.answer, given)) continue;
+                this.#write(cell, given, seen);
+                cell.isManual = node.automatic;
+                this.#mark(cell, false, seen);
+            }
         });
         return left;
+    }
+
+    /** What {@link restore} would replace or remove of the answers that are recorded here now: {cell, next}. */
+    replacedBy(patch, parse) {
+        const replaced = [];
+        const add = (cell, next) => {
+            if (cell && isRecorded(cell.answer) && this.#isTaken(cell) && !(isRecorded(next) && next.text === cell.answer.text)) replaced.push({cell, next});
+        };
+        const compare = (values, row) => {
+            for (const [id, value] of Object.entries(values ?? {})) {
+                const cell = this.questions.has(id) ? this.cell(id, row) : null;
+                if (cell) add(cell, value === null ? NULL : parse(cell, String(value)));
+            }
+        };
+        for (const {lines, known} of this.#draftRows(patch).found) {
+            for (const [key, row] of known) if (!lines.some(line => line.key === key)) row.cells.forEach(cell => add(cell, NULL));
+            for (const {key, set} of lines) if (known.has(key)) compare(set, known.get(key));
+        }
+        compare(patch.set, null);
+        return replaced;
     }
 }
 

@@ -612,6 +612,12 @@ export class FormView {
         return cell.row ? say('answer.row', {question: name, row: this.model.rows(cell.row.group).indexOf(cell.row) + 1}) : name;
     }
 
+    /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
+    sentenceOf(cell) {
+        const state = this.model.resultState(cell) === 'stale' ? staleText(cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
+        return this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + (state && ' (' + state + ')');
+    }
+
     /** Names, first values and first states of new controls, when all their neighbours are drawn. */
     #complete() {
         const fresh = this.#fresh;
@@ -854,7 +860,7 @@ export class FormView {
             const visible = controls.filter(({kind}) => kind !== 'hidden');
             if (visible.length && visible.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
         }
-        const text = hidden.map(cell => cell.id + '\n' + cell.answer.text).join('\n');
+        const text = hidden.map(cell => [cell.id, cell.answer.text, this.model.isSuggested(cell)].join('\n')).join('\n');
         if (text === this.hiddenText) return;
         this.hiddenText = text;
         this.#hiddenNow = new Set(hidden);
@@ -868,7 +874,7 @@ export class FormView {
         });
         this.notice('hidden', {
             text: say('hidden.title', {count: hidden.length}), canClose: false,
-            more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.nameOf(cell) + ': ' + answerText(cell, cell.answer) + ' ',
+            more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.sentenceOf(cell) + ' ',
                 canShow(cell) ? el('button', {type: 'button', class: 'nf-link', text: say('hidden.show'), on: {click: () => this.focus(cell)}}) : null)))]
         });
     }
