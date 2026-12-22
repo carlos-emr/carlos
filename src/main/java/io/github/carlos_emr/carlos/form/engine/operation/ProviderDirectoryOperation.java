@@ -39,7 +39,7 @@ class ProviderDirectoryOperation extends ClinicalOperation {
     /** The numbers that a person can bill or refer under. */
     private static final Map<String, Function<Provider, String>> NUMBERS = new TreeMap<>(Map.of("ohipNumber", Provider::getOhipNo,
             "practitionerNumber", Provider::getPractitionerNo, "billingNumber", Provider::getBillingNo, "rmaNumber", Provider::getRmaNo, "hsoNumber", Provider::getHsoNo));
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.provider@1").needs("_form", "r")
+    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.provider@1").needsOpenForm("r")
             .optional(ValueType.TEXT, "number", "query").option(ValueType.TEXT, "type").option(ValueType.BOOLEAN, "active").option(ValueType.TEXTS, "withNumber").option(ValueType.DECIMAL, "limit")
             .agreeing(values -> numbers(new Input(values)))
             .gives(ValueType.TEXT, "number", "lastName", "firstName", "formattedName", "title", "type", "specialty", "phone", "fax")

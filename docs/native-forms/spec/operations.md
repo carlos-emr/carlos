@@ -5,6 +5,7 @@ A package names facts, operations and link targets from this page and binds them
 ## Rules for every call
 
 - **Patient and user** come from the open form. No input can name another chart, table, column of the chart or address.
+- **Privileges.** Each entry names what the user must have for this patient: `r` to read, `w` to write. *Right of the open form* is `_form`, or the `right` that `registration.json` of the calling form names. Only entries that serve the open form itself ask for it. All others keep their own right, whichever form calls them.
 - **Kinds.** A `read` reads the open chart. A `lookup` reads directories and never patient data. A `write` runs as an entry of `behaviour.effects`, inside the transaction that saves the revision, or from a command after the clinician has confirmed it, in a transaction of its own; both with the receipt of the request. A request of the page can only carry the inputs that a command of the package names, and those that read unsaved answers, also through a derived value. A repeated request returns the first result and writes nothing. A timed draft save never writes.
 - **Result.** `ok` with rows, `denied` when a privilege is missing, or `failed` with a message. A failed or refused read is never an empty list. A write that fails stops the save.
 - **An unanswered input is not an absent one.** When a package binds an input to a question that has no answer, the operation stops with "Not available: `<input>` has no value." It never reads the unfiltered chart and never fills in today's date or a status. A package that wants a default writes it down as a literal.
@@ -211,35 +212,35 @@ Rows: text `type` `name` `description` `instruction` `rule`; decimal `least` `mo
 
 Wording and limits that the clinic configured for measurement types.
 
-### `directory.provider@1` (lookup, `_form` r)
+### `directory.provider@1` (lookup, right of the open form r)
 
 In: `number?: text`, `query?: text`, `=type?: text`, `=active?: boolean`, `=withNumber?: texts`, `=limit?: decimal`.
 Rows: text `number` `lastName` `firstName` `formattedName` `title` `type` `specialty` `phone` `fax` `ohipNumber` `rmaNumber` `billingNumber` `hsoNumber` `practitionerNumber`; boolean `active` `more`.
 
 People who work at the site, by name. `number` finds one person, also somebody who has left. `query` is the beginning of `Last, First`. `active` is true unless the package says otherwise. `withNumber` keeps those who have at least one of the numbers that it names, for example `["ohipNumber", "hsoNumber"]`. `limit` is 1 to 1000, by default 500.
 
-### `directory.specialist@1` (lookup, `_form` r)
+### `directory.specialist@1` (lookup, right of the open form r)
 
 In: `query?: text`, `number?: text`, `specialty?: text`.
 Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty` `warning`; boolean `more`.
 
 Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to several entries finds none of them: the only row then has the `number` as it was asked for and the `warning` `sharedNumber`. When nobody has it there is no row.
 
-### `directory.letterhead@1` (lookup, `_form` r)
+### `directory.letterhead@1` (lookup, right of the open form r)
 
 In: `=kinds?: texts`.
 Rows: text `code` `kind` `name` `address` `city` `province` `postal` `fullAddress` `phone` `fax`.
 
 Senders that a letter can carry: `clinic` (code `-1`), `provider` (code is the provider number) and `program` (code `prog_<id>`). All of them unless `kinds` says otherwise. Addresses follow the rules of the consultation request, and programs are offered when the site offers them there (`consultation_program_letterhead_enabled`).
 
-### `code.search@1` (lookup, `_form` r)
+### `code.search@1` (lookup, right of the open form r)
 
 In: `=system: text`, `query?: text`, `=exact?: boolean`, `=limit?: decimal`.
 Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 
 `system` is `icd9`, `diagnosis` or `fee` (codes of the billing region), and in British Columbia `bodyPart`, `natureOfInjury` or `injurySide`. A search finds the text anywhere in a code or description. Fewer than two characters find nothing. Inactive diagnoses are not offered. `exact` gives only the code itself, for the description of a stored code, also when it is `inactive` now. `limit` is 1 to 500, by default 100.
 
-### `preset.answers@1` (lookup, `_form` r)
+### `preset.answers@1` (lookup, right of the open form r)
 
 In: `name: text`.
 Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
@@ -340,8 +341,8 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 | `lab.results` | | `_lab` r | Cumulative laboratory results |
 | `careTeam` | | `_demographic` r | Care team |
 | `form` | `=name: text`, `record?: text` | `_form` r | Another form by its name in the form list |
-| `form.history` | | `_form` r | Saved records of this form |
-| `form.view` | `page?: text` | `_form` r | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
+| `form.history` | | right of the open form r | Saved records of this form |
+| `form.view` | `page?: text` | right of the open form r | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
 | `billing.new` | `date?: date`, `claimReport?: text` | `_billing` r | New bill, of the given day or of today |
 | `asset` | `=path: text` | | PDF or image of the package |
 | `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: the one row of the property table with this name, which has to be a plain web address (`https`, or `http` on older sites), and a topic below it. Without such a row there is no link, and nothing but the topic is sent |

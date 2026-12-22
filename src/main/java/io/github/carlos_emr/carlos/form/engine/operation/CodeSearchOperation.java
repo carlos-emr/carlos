@@ -44,7 +44,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class CodeSearchOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "code.search@1").needs("_form", "r")
+    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "code.search@1").needsOpenForm("r")
             .fixed(ValueType.TEXT, "system").optional(ValueType.TEXT, "query").option(ValueType.BOOLEAN, "exact").option(ValueType.DECIMAL, "limit")
             .gives(ValueType.TEXT, "code", "description", "group", "note").gives(ValueType.BOOLEAN, "inactive", "more").rows();
     private static final int SHORTEST_QUERY = 2;
