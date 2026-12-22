@@ -148,7 +148,7 @@ class BillingOperationsTest {
             when(providers.getProvider("205")).thenReturn(provider);
             when(codes.findInjuryLocations()).thenReturn(List.of(new Object[] {"N", "Not applicable"}, new Object[] {"L", "Left"}));
             when(billing.appendReport(any())).thenReturn(31);
-            input.putAll(Map.of("kind", "wcb", "provider", "205", "serviceDate", LocalDate.of(2026, 3, 1), "injuryDate", LocalDate.of(2026, 2, 27)));
+            input.putAll(Map.of("kind", "workSafeBc", "provider", "205", "serviceDate", LocalDate.of(2026, 3, 1), "injuryDate", LocalDate.of(2026, 2, 27)));
             Map.of("w_reporttype", "F", "w_rphysician", "Y", "w_duration", "2", "w_work", "N", "w_capability", "Y", "w_estimate", "0", "w_rehab", "N",
                     "w_wcbadvisor", "N", "w_tofollow", "Y", "w_side", "L").forEach((name, value) -> input.put("field." + name, value));
         }

@@ -81,7 +81,7 @@ class ClaimReportOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        input.word("kind", null, "wcb");
+        input.word("kind", null, "workSafeBc");
         var chart = patients.getDemographic(context.user(), context.demographicNo());
         var provider = providers.getProvider(input.text("provider"));
         if (chart == null) throw new SecurityException("missing required sec object (_demographic)");
@@ -103,7 +103,7 @@ class ClaimReportOperation extends ClinicalOperation {
         report.setFormCreated(now);
         report.setFormEdited(now);
         int id = billing.appendReport(report);
-        audit(context, "add", "WCB report", id);
+        audit(context, "add", "injury claim report", id);
         return List.of(new Row().text("id", Integer.toString(id)).map());
     }
 
