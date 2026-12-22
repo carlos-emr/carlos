@@ -22,18 +22,24 @@ No class, resource, test fixture name in production code, or setting may contain
 ```text
 <carlos.forms.root>/
   CURRENT                         one line: generation name
-  generations/<name>/policy.json  approved digests, grants, required packages (policy.schema.json)
+  generations/<name>/policy.json  approved digests, grants of operations, settings, sources, addresses and names, required packages (policy.schema.json)
   generations/<name>/inventory.json  historical sources of this site (inventory.schema.json)
   generations/<name>/packages/<id>/<release>-<first 12 of digest>/   immutable package directory
 ```
 
-Releases that saved records refer to stay in every later generation with state `history`. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest.
+The root is `/var/lib/carlos-emr/native-forms` unless the CARLOS property `carlos.forms.root` names another directory.
+
+Releases that saved records refer to stay in every later generation with state `history`. Such a release needs the same grants of operations, settings and sources as an active one, but none for addresses and names, because it answers none. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest. The content of the packages in use is compared with the policy again every hour.
+
+**Two active packages that claim the same form, name, address or source, or that both have `attachable` records**, are both refused for new records, and what they contest leads nowhere. The installer refuses such a generation, and `VerifyFormsMain verify` names both packages. If one is in use anyway, saved records stay readable: the exact release of a record is still known and opens it for reading, together with the problem that administrators see. What only one package claims goes on working.
+
+**A fault does not give anything back.** The addresses and names that the policy grants to an active package stay with it while it is damaged, missing, not approved or contested. `FormCatalog.routeProblem` and `nameProblem` say why, and the web layer answers with that explanation instead of passing the request to the original page. The site's own files are enough to know them, so nothing in the package has to be readable: the grants of the policy, and the names and the record table that the inventory gives to the granted sources.
 
 An empty or missing root is a valid installation with no forms. History stays listed from the site inventory and the release table.
 
 ### Handler states
 
-`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or source not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
+`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
 
 ## Answers
 
@@ -68,6 +74,19 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
+**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for it. A package gives a column without a question its label and default under `storage.retained`, and a hidden question its default under `layout.controls.<id>`, for example `false` for a tick box that every old record holds as 0. It chooses the list:
+
+| `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Listed |
+|---|---|
+| `answers`, also when the key is missing | On the page, in history, in the export and on paper |
+| `details` | Folded on the page, in history and in the export, but not on paper |
+
+`details` is only for a value that the original never printed and that nobody could type: a copy of patient, clinic, clinician or technical details. A letter that leaves the clinic does not carry them. A value that somebody could have typed is one of the `answers`. A report prints a value of either group in its own place when it names it.
+
+A column that the package does not name at all is in `answers` under its own name.
+
+**The page of the last save.** `storage.record.page` names the column that keeps it and the code of each page: `{"column": "last_page", "codes": {"page-1": "pg1", "page-2": "pg2"}}`. Every revision writes the code of the page it was saved on. The record then opens on the page of the address, of the entry or address alias, of the stored code, or on the first page, in this order. A code that names no page is not changed until the next save. The page is no answer: turning it does not change the record, and it is not listed.
+
 A package names a source key. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
 
 ## HTTP
@@ -88,7 +107,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 
 Opening, saving, printing, exporting, a refused access and a missing handler are audited with form id, record and outcome, never with answers. Requests with duplicate parameters or an unknown record are refused. All pages use one content security policy: scripts and styles from this server only, no inline script or handler.
 
-Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters.
+Original addresses are matched by `aliases.paths` before the legacy views and forwarded with their parameters. Only an address that the policy grants to the package is matched, because it could belong to a page that CARLOS still serves.
 
 ### Page data
 
@@ -97,7 +116,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```json
 {"contract": 1,
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
- "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null},
+ "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null, "firstRelease": "1.0.0"},
  "editor": {"token": ""},
  "urls": {"save": "", "draft": "", "invoke": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
@@ -108,12 +127,12 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
  "links": {"name": {"url": "", "width": 800, "height": 600}},
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": ""}],
- "undisplayed": [{"label": "", "text": ""}],
+ "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": ""}],
  "draft": null, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
 ```
 
-`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows.
+`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
 
 ### Save
 

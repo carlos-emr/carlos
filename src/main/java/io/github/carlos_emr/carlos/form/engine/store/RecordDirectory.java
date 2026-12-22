@@ -52,6 +52,15 @@ public interface RecordDirectory {
      */
     List<RecordSummary> sourceRecords(HistorySource source, int demographicNo) throws StorageMismatch;
 
+    /**
+     * Stored values of named columns of one row of a source, as text. A column without a value has no entry.
+     *
+     * @throws StorageMismatch when the row or a column does not exist or cannot be read
+     */
+    default Map<String, String> columns(HistorySource source, int id, int demographicNo, List<String> names) throws StorageMismatch {
+        throw new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "columns are not readable");
+    }
+
     /** Label of a form that has records although nothing is installed. */
     Optional<String> releaseLabel(String formKey);
 

@@ -38,13 +38,24 @@ import java.util.Set;
  * @param locales reviewed wording by language, then key
  * @param alternates other presentations of the same answers
  * @param operations operations used, with version
+ * @param settings facts of the site and the user that the package reads and the site approves
  * @param assets media files by path
  */
 public record FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
                        String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
                        Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
                        Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
-                       Set<String> operations, Map<String, Asset> assets) {
+                       Set<String> operations, Set<String> settings, Map<String, Asset> assets) {
+
+    /** Plan that reads no settings. */
+    public FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
+                    String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
+                    Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
+                    Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
+                    Set<String> operations, Map<String, Asset> assets) {
+        this(id, edition, release, specification, title, language, region, manifest, questions, groups, pages, layout, layoutExpressions,
+                registration, behaviour, storage, reports, locales, alternates, operations, Set.of(), assets);
+    }
 
     /** Repeating group. */
     public record Group(String linkId, String text, String page, List<String> items, int maximum) { }

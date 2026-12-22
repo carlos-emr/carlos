@@ -181,7 +181,7 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     private static FormPlan plan(String id, String manifest, String source, Registration.Access access, boolean continued,
                                  String attachable, Registration.Entry... entries) {
         Registration registration = new Registration(Map.of("en", "FAKE " + id), List.of(entries), Set.of(id + "-alias"), Set.of(), List.of(), Map.of(),
-                800, 600, access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable, null);
+                access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable);
         Storage storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(),
                 List.of(), false);
         return new FormPlan(id, "1", "1.0.0", "1.0.0", "FAKE " + id, "en", null, manifest, Map.of(), Map.of(), List.of(), null, Map.of(), registration,

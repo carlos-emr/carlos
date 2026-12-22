@@ -77,6 +77,20 @@ public interface FormCatalog {
     /** Form for an original registered name or form class. */
     Optional<FormPlan> byName(String name);
 
+    /**
+     * Why {@link #route} is empty for an original address that belongs to an active form. The form is installed but cannot be
+     * used, for example because a file is damaged. The original page and writer must not answer then: a record that they save
+     * beside the engine makes the whole source unusable.
+     */
+    default Optional<HandlerProblem> routeProblem(String path) {
+        return Optional.empty();
+    }
+
+    /** The same for {@link #byName}, and for the original table of its records. */
+    default Optional<HandlerProblem> nameProblem(String name) {
+        return Optional.empty();
+    }
+
     /** Active releases that the policy lets present the records of this manifest. */
     Optional<FormPlan> presenter(String manifest);
 

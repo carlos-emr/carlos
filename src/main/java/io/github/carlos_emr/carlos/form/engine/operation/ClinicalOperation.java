@@ -34,6 +34,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * refusal or a failed query into an empty list. A write throws instead, so that the save it belongs to is rolled back.
  */
 abstract class ClinicalOperation implements FormOperation {
+    /** Output of every row when others exist that the user may not read. */
+    static final String WITHHELD = "withheld";
+
     final Contract contract;
     private final SecurityInfoManager security;
 
@@ -56,7 +59,9 @@ abstract class ClinicalOperation implements FormOperation {
         }
         if (missing(context) != null) return denied();
         try {
-            return OperationResult.ok(run(context, new Input(input)));
+            var rows = run(context, new Input(input));
+            boolean complete = rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD)));
+            return new OperationResult(OperationResult.State.OK, rows, complete ? null : "Some entries of the chart are not shown, because you may not read them.");
         } catch (SecurityException | AccessDeniedException _) {
             return denied();
         } catch (RuntimeException failure) {
@@ -64,6 +69,12 @@ abstract class ClinicalOperation implements FormOperation {
             MiscUtils.getLogger().error("Form operation {} failed: {}", id(), failure.getClass().getName());
             return new OperationResult(OperationResult.State.FAILED, List.of(), null);
         }
+    }
+
+    /** Rows of which others can be withheld. When the user may read none of them the answer is a refusal, because no rows would say that the chart has none. */
+    static List<Map<String, Object>> readable(List<Row> readable, boolean othersWithheld) {
+        if (readable.isEmpty() && othersWithheld) throw new SecurityException("missing required sec object (_eChart)");
+        return readable.stream().map(row -> row.put(WITHHELD, othersWithheld ? true : null).map()).toList();
     }
 
     private static OperationResult denied() {

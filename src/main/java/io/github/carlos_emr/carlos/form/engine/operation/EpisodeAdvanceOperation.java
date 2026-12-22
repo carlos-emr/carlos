@@ -30,7 +30,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Opens an episode, or brings the open one with {@code id} to another state. State {@code C} closes it for good. The due
- * date of an open episode is only replaced, or removed, when {@code setsDueDate} says so, because other screens change it too.
+ * date of an open episode is only replaced when {@code setsDueDate} says so, because other screens change it too. With
+ * {@code setsDueDate} and without {@code dueDate} in the package it is removed.
  */
 @Component
 class EpisodeAdvanceOperation extends ClinicalOperation {

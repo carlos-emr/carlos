@@ -25,12 +25,20 @@ import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Port;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Privilege;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 
-/** Declared shape of one operation, as listed in {@code operations.md}. It can be read without the application, but not run. */
-record Contract(String id, Kind kind, Map<String, Port> input, Map<String, ValueType> output, boolean rows, List<Privilege> privileges)
+/**
+ * Declared shape of one operation, as listed in {@code operations.md}. It can be read without the application, but not run.
+ *
+ * @param details inputs that only add something when they have a value. Without one nothing is recorded, and nothing else changes.
+ *                In a list each entry can be missing, but not the list
+ */
+record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, List<Privilege> privileges)
         implements FormOperation {
 
     static Builder of(Kind kind, String id) {
@@ -42,25 +50,37 @@ record Contract(String id, Kind kind, Map<String, Port> input, Map<String, Value
         throw new UnsupportedOperationException(id + " runs only in the application");
     }
 
-    /** Refuses inputs that do not have the declared names and types. Only a host mistake can cause that. */
+    /**
+     * Refuses inputs that do not have the declared names and types, which only a host mistake can cause, and inputs that have
+     * no value although the result depends on them.
+     */
     void check(Map<String, Object> values) throws OperationFailure {
         for (var value : values.entrySet()) {
             var port = FormOperation.named(input, value.getKey());
             if (port == null || value.getValue() != null && !port.type().accepts(value.getValue())) {
                 throw new IllegalArgumentException("Input " + value.getKey() + " does not fit " + id);
             }
+            if (isDetail(value.getKey()) ? value.getValue() == null && port.type().isList() : isUnanswered(value.getValue())) throw OperationFailure.unanswered(value.getKey());
         }
         for (var port : input.entrySet()) {
-            if (port.getValue().required() && values.get(port.getKey()) == null) {
-                throw new OperationFailure("Information that this step needs is missing.");
-            }
+            if (port.getValue().required() && !values.containsKey(port.getKey())) throw OperationFailure.unanswered(port.getKey());
         }
+    }
+
+    private boolean isDetail(String name) {
+        return details.contains(name) || details.stream().anyMatch(detail -> detail.endsWith(".*") && name.startsWith(detail.substring(0, detail.length() - 1)));
+    }
+
+    /** An empty list is a value: it asks for nothing. A list with a gap would ask for less than the package means. */
+    private static boolean isUnanswered(Object value) {
+        return value == null || value instanceof String text && text.isBlank() || value instanceof List<?> list && list.stream().anyMatch(Objects::isNull);
     }
 
     static final class Builder {
         private final Kind kind;
         private final String id;
         private final Map<String, Port> input = new LinkedHashMap<>();
+        private final Set<String> details = new HashSet<>();
         private final Map<String, ValueType> output = new LinkedHashMap<>();
         private final List<Privilege> privileges = new ArrayList<>();
 
@@ -80,6 +100,12 @@ record Contract(String id, Kind kind, Map<String, Port> input, Map<String, Value
 
         Builder optional(ValueType type, String... names) {
             return ports(new Port(type, false, false), names);
+        }
+
+        /** Optional, and also harmless when the package gives it and it has no value. */
+        Builder detail(ValueType type, String... names) {
+            details.addAll(List.of(names));
+            return optional(type, names);
         }
 
         /** Required plain JSON of the package. */
@@ -110,7 +136,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Map<String, Value
         }
 
         private Contract build(boolean rows) {
-            return new Contract(id, kind, Collections.unmodifiableMap(input), Collections.unmodifiableMap(output), rows, List.copyOf(privileges));
+            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges));
         }
     }
 }

@@ -22,18 +22,27 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 @Tag("unit")
 @DisplayName("Packages with several presentations, linked operations and copies")
@@ -69,6 +78,19 @@ class ComposedPackageUnitTest {
         assertThat(plan.questions().get("patientName").maxLength()).isNotEqualTo(33);
         assertThat(List.of(earlier.id(), earlier.manifest(), earlier.release())).containsExactly(plan.id(), plan.manifest(), plan.release());
         assertThat(earlier.alternates()).isEmpty();
+    }
+
+    /** The primary presentation writes one source, the alternate reads an older one. */
+    @Test
+    @DisplayName("should accept the history of a source that only an alternate reads")
+    void shouldAcceptHistory_ofAlternate() throws SpecException {
+        var content = SamplePackage.of("shape-map").set("registration", "/history/sources", "['fakeShapes', 'shapes2019']");
+        assertThat(refusal(content)).startsWith("REFERENCE assets/registration.json#/history/sources/1: No presentation");
+        var older = (ObjectNode) content.json("assets/storage.json");
+        content.alternate("earlier", _ -> { }).set("registration", "/presentations", PRESENTED)
+                .file("assets/storage-earlier.json", older.put("source", "shapes2019").toString().getBytes(StandardCharsets.UTF_8))
+                .attachment("assets/questionnaire-earlier.json", root -> root.withObject("/companions/storage").put("path", "assets/storage-earlier.json"));
+        assertThat(compile(content).registration().historySources()).containsExactly("fakeShapes", "shapes2019");
     }
 
     @Test
@@ -136,5 +158,199 @@ class ComposedPackageUnitTest {
         assertThat(plan.behaviour().submissions().get("sign").complete()).isTrue();
         assertThat(plan.behaviour().submissions().get("saveExit").complete()).isFalse();
         assertThat(((ArrayNode) plan.behaviour().browser().at("/commands/all/steps")).size()).isEqualTo(10);
+    }
+
+    /** A clinician cannot correct the target of a copy, so it has to accept whatever the source accepts. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            changeNote    | {'date': {'order': 'day-first'}}  | comments      | {'date': {'order': 'day-first', 'separator': '/'}} | ``
+            changeNote    | {'date': {'separator': '-'}}      | birthDate     | {}                                                 | ``
+            changeNote    | {'date': {}}                      | comments      | {'date': {'accept': 'partial'}}                    | ``
+            contactMethod | {}                                | comments      | {}                                                 | ``
+            changeNote    | {'date': {'order': 'day-first'}}  | comments      | {'date': {}}                                       | write a date differently, day-first with / and year-first with /
+            changeNote    | {'date': {'separator': '-'}}      | comments      | {'date': {}}                                       | write a date differently, year-first with - and year-first with /
+            birthDate     | {}                                | comments      | {'date': {'order': 'day-first'}}                   | write a date differently, year-first with - and day-first with /
+            birthDate     | {}                                | comments      | {}                                                 | different types
+            changeNote    | {'date': {'accept': 'partial'}}   | comments      | {'date': {}}                                       | accepts texts that the target refuses
+            changeNote    | {'date': {'accept': 'text'}}      | comments      | {'date': {'accept': 'partial'}}                    | accepts texts that the target refuses
+            changeNote    | {'number': {'accept': 'text'}}    | nextVisitWeeks | {}                                                | accepts texts that the target refuses
+            comments      | {}                                | contactMethod | {}                                                 | accepts texts that the target refuses
+            """)
+    @DisplayName("should refuse a copy whose target reads the text differently")
+    void shouldRefuseCopy_unlessNotationIsTheSame(String from, String first, String to, String second, String message) throws SpecException {
+        var content = SamplePackage.of("visit-check").set("layout", "/controls/" + from, first).set("layout", "/controls/" + to, second)
+                .set("behaviour", "/copies", "[{'from': '" + from + "', 'to': '" + to + "'}]");
+        if (message.isEmpty()) assertThat(compile(content).behaviour().copies()).hasSize(1);
+        else assertThat(refusal(content)).startsWith("TYPE assets/behaviour.json#/copies/0: ").contains(message);
+    }
+
+    @Test
+    @DisplayName("should keep several conditional copies to one question in document order and refuse a second unconditional one")
+    void shouldKeepCopies_inDocumentOrder() throws SpecException {
+        String copies = "[{'from': 'comments', 'to': 'changeNote', 'when': {'item': 'tobaccoNever'}}, {'from': 'contactMethod', 'to': 'changeNote', 'when': {'item': 'tobaccoFormer'}}]";
+        var plan = compile(SamplePackage.of("visit-check").set("behaviour", "/copies", copies));
+        assertThat(plan.behaviour().copies()).extracting(copy -> copy.from()).containsExactly("comments", "contactMethod");
+        assertThat(refusal(SamplePackage.of("visit-check").set("behaviour", "/copies", "[{'from': 'comments', 'to': 'changeNote'}, {'from': 'contactMethod', 'to': 'changeNote'}]")))
+                .isEqualTo("REFERENCE assets/behaviour.json#/copies/1/to: \"changeNote\" already follows something else");
+    }
+
+    /** Without this a refusal or a printed table would show the link id, although the label has a translation. */
+    @Test
+    @DisplayName("should leave the wording open when only the label of the control can be translated")
+    void shouldKeepWordingOpen_whenLabelIsTranslated() throws SpecException {
+        var plan = compile(SamplePackage.of("visit-check")
+                .edit(SamplePackage.QUESTIONNAIRE, root -> {
+                    question(root, 0, 6).remove("text");
+                    question(root, 0, 7).remove("text");
+                    question(root, 1, 2).remove("text");
+                    question(root, 1, 3).remove("text");
+                })
+                .set("layout", "/controls/comfortScore/label", "{'text': 'comfortLabel'}")
+                .set("layout", "/controls/mobilityScore/label", "'FAKE mobility'")
+                .set("layout", "/controls/nextVisitWeeks/label", "{'text': 'weeksLabel'}")
+                .set("locale/en", "/messages/comfortLabel", "'FAKE comfort'").set("locale/fr", "/messages/comfortLabel", "'FAKE confort'")
+                .set("locale/en", "/messages/weeksLabel", "'FAKE weeks'").set("locale/fr", "/messages/weeksLabel", "'FAKE semaines'"));
+        assertThat(plan.questions().get("comfortScore").text()).isNull();
+        assertThat(plan.questions().get("mobilityScore").text()).isEqualTo("FAKE mobility");
+        var composer = new MessageComposer();
+        assertThat(composer.question(plan, "fr", "comfortScore", 0)).isEqualTo("FAKE confort");
+        assertThat(composer.question(plan, "en", "comfortScore", 0)).isEqualTo("FAKE comfort");
+        assertThat(composer.question(plan, "fr", "comments", 0)).isEqualTo("comments");
+        // The generated page gets the wording that can be translated, and the link id as a last resort.
+        var page = plan.layout().get("pages").get(1).get("items");
+        assertThat(page.findValues("text").toString()).contains("{\"text\":\"weeksLabel\"}");
+        assertThat(page.toString()).contains("\"for\":\"comments\",\"classes\":[\"nf-label\"],\"items\":[\"comments\"]");
+    }
+
+    /** The browser and the compiler each have a list. This compares them with each other and with the specification. */
+    @Test
+    @DisplayName("should know the same built-in commands as the browser and the specification")
+    void shouldAcceptBuiltInCommands_ofTheBrowser() throws Exception {
+        var list = Pattern.compile("const BUILT_IN = \\{(.+?)}", Pattern.DOTALL).matcher(Files.readString(Path.of("src/main/webapp/js/native-form/commands.js")));
+        assertThat(list.find()).isTrue();
+        var names = Pattern.compile("(\\w+):").matcher(list.group(1)).results().map(name -> name.group(1)).toList();
+        var documented = Files.readString(Path.of("docs/native-forms/spec/README.md"));
+        for (var name : names) {
+            boolean row = name.startsWith("row");
+            assertThat(documented).as(name).contains("`" + name + "`");
+            String button = "{'kind': 'button', 'label': 'FAKE', 'command': {'name': '" + name + "'" + (row ? ", 'with': {'group': 'medicines'}" : name.equals("page") ? ", 'with': {'page': 'followUp'}" : "") + "}}";
+            // A row button other than Add belongs to a row.
+            var content = SamplePackage.of("visit-check");
+            if (row && !name.equals("rowAdd")) button = "{'kind': 'repeat', 'group': 'medicines', 'items': [" + button + "]}";
+            assertThat(compile(content.set("layout", "/pages/0/items/-", button))).as(name).isNotNull();
+            assertThat(refusal(SamplePackage.of("visit-check").set("behaviour", "/commands/" + name, "{'steps': [{'do': 'stop'}]}"))).as(name).contains("is a command of CARLOS");
+        }
+        assertThat(refusal(SamplePackage.of("visit-check").set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'FAKE', 'command': 'reset'}"))).contains("Unknown command \"reset\"");
+    }
+
+    /** A package can choose the list in which a stored value without a visible place is shown, but it cannot hide one. */
+    @Test
+    @DisplayName("should show a stored value without a visible place with the answers unless the package calls it a detail")
+    void shouldShowWithAnswers_whenGroupIsMissing() throws SpecException {
+        var plan = compile(SamplePackage.of("shape-map").set("storage", "/retained",
+                "[{'column': 'old_label', 'label': 'Earlier label'}, {'column': 'old_flag', 'default': '0', 'group': 'answers'}, {'column': 'old_class', 'group': 'details'}]"));
+        assertThat(plan.storage().retained()).extracting(column -> column.group()).containsExactly(KeptGroup.ANSWERS, KeptGroup.ANSWERS, KeptGroup.DETAILS);
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/retained/0/group", "'none'")))
+                .isEqualTo("SCHEMA assets/storage.json#/retained/0/group: must be one of \"answers\", \"details\"");
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/retained/0/disclose", "false")))
+                .isEqualTo("SCHEMA assets/storage.json#/retained/0/disclose: unknown entry \"disclose\"");
+    }
+
+    @Test
+    @DisplayName("should take the same group for a question whose control is hidden and for no other")
+    void shouldReadGroup_ofHiddenQuestion() throws SpecException {
+        var plan = compile(SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden', 'group': 'details'}").set("layout", "/controls/nextVisitWeeks", "{'control': 'hidden'}"));
+        assertThat(plan.questions().get("comments")).matches(Question::isHidden).extracting(Question::keptGroup).isEqualTo(KeptGroup.DETAILS);
+        assertThat(plan.questions().get("nextVisitWeeks")).matches(Question::isHidden).extracting(Question::keptGroup).isEqualTo(KeptGroup.ANSWERS);
+        assertThat(plan.questions().get("changeNote").isHidden()).isFalse();
+        assertThat(refusal(SamplePackage.of("visit-check").set("layout", "/controls/changeNote/group", "'details'")))
+                .startsWith("TYPE").contains("/layout/controls/changeNote/group: belongs to a question whose control is hidden");
+    }
+
+    /** The browser refuses the same values. A package that only the browser refused would be installed and then not open. */
+    @Test
+    @DisplayName("should accept and refuse the same styles as the browser")
+    void shouldTreatStyles_likeTheBrowser() throws Exception {
+        for (var style : new ObjectMapper().readTree(getClass().getResource("/native-forms/style-cases.json")).get("cases")) {
+            String declaration = "{\"" + style.get("name").textValue() + "\": \"" + style.get("value").textValue() + "\"}";
+            var content = SamplePackage.of("visit-check");
+            switch (style.get("where").textValue()) {
+                case "any" -> content.set("layout", "/pages/0/items/0/style", declaration);
+                case "question" -> content.set("layout", "/pages/0/items/1/items/2/style", declaration);
+                case "rule" -> content.set("layout", "/styles/-", "{'select': 'td', 'set': " + declaration + "}");
+                default -> throw new IllegalArgumentException("Unknown place");
+            }
+            if (style.get("accepted").booleanValue()) assertThat(compile(content)).as("%s", style).isNotNull();
+            else assertThat(refusal(content)).as("%s", style).startsWith("SCHEMA").contains(style.get("name").textValue() + ": ");
+        }
+        assertThat(refusal(SamplePackage.of("visit-check").set("layout", "/pages/0/items/1/items/2/attributes", "{'type': 'password'}"))).contains("/attributes/type: The question and its control decide the type");
+    }
+
+    @Test
+    @DisplayName("should refuse a package that rewords a message of CARLOS")
+    void shouldRefuseWording_ofCarlos() {
+        assertThat(refusal(SamplePackage.of("visit-check").set("locale/fr", "/messages/form.engine.saved", "'FAKE'")))
+                .isEqualTo("SCHEMA assets/locale/fr.json#/messages/form.engine.saved: \"form.engine.saved\" is not a valid name here");
+    }
+
+    /** A caption that changed keeps its earlier wording over answers that were given to it. */
+    @Test
+    @DisplayName("should compile wordings for records that began before the package's own release")
+    void shouldCompileWording_forEarlierRecords() throws SpecException {
+        var before = "{'record': 'savedBefore', 'release': '1.0.0'}";
+        var plan = compile(SamplePackage.of("visit-check").set("layout", "/pages/0/items/1/items/8/when", before)
+                .set("layout", "/pages/0/items/2/items/-", "{'kind': 'element', 'tag': 'span', 'when': {'not': " + before + "}, 'items': ['Later wording']}"));
+        var condition = plan.layoutExpressions().get("/pages/0/items/1/items/8/when");
+        assertThat(condition.references()).singleElement().hasToString("Reference[kind=RECORD, name=savedBefore, field=null]");
+    }
+
+    @Test
+    @DisplayName("should let the calendar write less than a full date into a text that takes it")
+    void shouldAcceptCalendar_ofMonthAndYear() throws SpecException {
+        for (var date : List.of("{'accept': 'text', 'writes': 'MMM yyyy'}", "{'accept': 'partial', 'writes': 'yyyy/MM'}", "{'accept': 'partial', 'writes': 'yyyy'}")) {
+            assertThat(compile(SamplePackage.of("visit-check").set("layout", "/controls/patientName", "{'date': " + date + "}")).questions()).containsKey("patientName");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep a rule for Next apart from one for any other page")
+    void shouldKeepMoments_ofChecksAndRequirements() throws SpecException {
+        var behaviour = compile(SamplePackage.of("visit-check")
+                .set("behaviour", "/checks", "[{'id': 'forward', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['nextPage'], 'message': 'Save?'},"
+                        + " {'id': 'both', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['leavePage', 'save'], 'message': 'Save?'}]")
+                .set("behaviour", "/dependencies", "[{'items': ['comments'], 'when': {'missing': {'item': 'visitDate'}}, 'effect': 'require', 'on': ['nextPage']}]")).behaviour();
+        assertThat(behaviour.checks()).extracting(check -> check.on()).containsExactly(Set.of("nextPage"), Set.of("leavePage", "save"));
+        assertThat(behaviour.dependencies()).singleElement().satisfies(rule -> assertThat(rule.on()).containsExactly("nextPage"));
+    }
+
+    @Test
+    @DisplayName("should let help open beside a form that is only being read")
+    void shouldAcceptHelp_inWindowOfItsOwn() throws SpecException {
+        assertThat(compile(SamplePackage.of("visit-check")
+                .set("behaviour", "/commands/beside", "{'readOnly': true, 'steps': ["
+                        + "{'do': 'help', 'title': 'Pictures', 'items': ['Pictures'], 'window': {'width': 640, 'height': 768}}]}")
+                .set("behaviour", "/events", "[{'on': 'doubleClick', 'items': ['comments'], 'command': 'beside'}]"))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should know the column and the codes of the page that a record was saved on")
+    void shouldReadSavedPage_ofMappedRecord() throws SpecException {
+        String page = "{'column': 'last_page', 'codes': {'map': 'pg1'}}";
+        var record = compile(SamplePackage.of("shape-map").set("storage", "/record/page", page)).storage().record();
+        assertThat(record.page().column()).isEqualTo("last_page");
+        assertThat(record.page().codes()).containsExactly(java.util.Map.entry("map", "pg1"));
+        assertThat(compile(SamplePackage.of("shape-map")).storage().record().page()).isNull();
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/record/page", page).set("storage", "/backend", "'continued'"))).contains("/record/page: needs the backend \"mapped\"");
+    }
+
+    @Test
+    @DisplayName("should tell the answer of a hidden question that means nothing from a recorded one")
+    void shouldKnowUnrecordedAnswer_ofHiddenQuestion() throws SpecException {
+        var questions = compile(SamplePackage.of("visit-check").set("layout", "/controls/tobaccoNever", "{'control': 'hidden', 'default': false}")
+                .set("layout", "/controls/comments", "{'control': 'hidden'}")).questions();
+        assertThat(questions.get("tobaccoNever").isUnrecorded("false")).isTrue();
+        assertThat(questions.get("tobaccoNever").isUnrecorded("true")).isFalse();
+        assertThat(questions.get("comments").isUnrecorded("")).isFalse();
+        assertThat(questions.get("tobaccoFormer").isUnrecorded("false")).isFalse();
     }
 }

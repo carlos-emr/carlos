@@ -38,12 +38,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The server half of the native form expression language. scripts/native-form-expression.test.js runs the same fixtures
@@ -64,24 +65,21 @@ class ExpressionFixtureUnitTest {
         }
     }
 
+    /**
+     * The corpus was written by scripts/native-forms/expression-differential.js with the results of the browser module. EXPRESSION_CORPUS adds
+     * a larger one, so that a longer comparison needs no test of its own.
+     */
+    static Stream<Named<JsonNode>> files() throws IOException {
+        var files = Stream.of("expressions.json", "expression-corpus.json").map(name -> Named.of(name, load(name)));
+        var larger = System.getenv("EXPRESSION_CORPUS");
+        return larger == null ? files : Stream.concat(files, Stream.of(Named.of(larger, JSON.readTree(Path.of(larger).toFile()))));
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"expressions.json", "expression-corpus.json"})
-    void shouldEvaluateEveryExpression_ofFile(String name) {
-        assertThat(differences(load(name))).isEmpty();
-    }
-
-    @Test
-    void shouldGiveResults_ofExistingCalculations() throws SpecException {
-        assertThat(calculationDifferences(FIXTURES)).isEmpty();
-    }
-
-    /** Run by scripts/native-forms/expression-differential.js, which writes the file with the results of the browser module. */
-    @Test
-    @EnabledIfEnvironmentVariable(named = "EXPRESSION_CORPUS", matches = ".+")
-    void shouldAgreeWithBrowser_onGeneratedCorpus() throws Exception {
-        var corpus = JSON.readTree(Path.of(System.getenv("EXPRESSION_CORPUS")).toFile());
-        var differences = differences(corpus);
-        differences.addAll(calculationDifferences(corpus));
+    @MethodSource("files")
+    void shouldEvaluateEveryExpression_ofFile(JsonNode file) throws SpecException {
+        var differences = differences(file);
+        differences.addAll(calculationDifferences(file));
         assertThat(differences.stream().limit(20)).as("%d differences", differences.size()).isEmpty();
     }
 

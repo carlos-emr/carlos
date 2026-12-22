@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Page;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
@@ -43,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Compiles the primary Questionnaire and every alternate presentation of a package. */
@@ -71,6 +73,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         private final PackageFiles files;
         private final Cursor manifest;
         private final Set<String> operations = new TreeSet<>();
+        private final Set<String> settings = new TreeSet<>();
         private final Map<String, Source> alternates = new LinkedHashMap<>();
 
         Compilation(PackageFiles files) {
@@ -90,12 +93,37 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var plans = new LinkedHashMap<String, FormPlan>();
             for (var alternate : alternates.entrySet()) plans.put(alternate.getKey(), plan(alternate.getValue(), linkIds, Map.of()));
             var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
-            var declared = manifest.at("requires").at("operations");
-            if (!declared.node().isEmpty() && !operations.containsAll(manifest.at("requires").texts("operations")) || declared.node().size() != operations.size()) {
-                throw declared.error(Code.REFERENCE, "must list exactly the operations that the package uses: " + String.join(", ", operations));
-            }
+            requireDeclared("operations", operations);
+            requireDeclared("settings", settings);
+            requireReadableHistory(primary, plan);
+            for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
             files.requireAllUsed();
             return plan;
+        }
+
+        /** The chart would list records of any other source, and none of them could be opened. */
+        private static void requireReadableHistory(Source source, FormPlan plan) throws SpecException {
+            var readable = new HashSet<String>();
+            Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::storage).forEach(storage -> {
+                if (storage.source() != null) readable.add(storage.source());
+                if (storage.backend() == Backend.GENERIC) readable.add(plan.id());
+            });
+            for (var key : source.registration.at("history").at("sources").entries()) {
+                if (!readable.contains(key.text())) throw key.error(Code.REFERENCE, "No presentation of the package stores its records in this source, so none could be opened");
+            }
+        }
+
+        /** The site approves what the manifest lists, so the list has to be complete. */
+        private void requireDeclared(String kind, Set<String> used) throws SpecException {
+            if (!manifest.at("requires").texts(kind).equals(used)) {
+                throw manifest.at("requires").at(kind).error(Code.REFERENCE, "must list exactly the " + kind + " that the package uses: " + String.join(", ", used));
+            }
+        }
+
+        private ValueType fact(String name) {
+            var type = facts.type(name);
+            if (type != null && FactSource.isSetting(name)) settings.add(name);
+            return type;
         }
 
         private void requireSame(Source primary, String name, String value) throws SpecException {
@@ -126,8 +154,8 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
-            var names = new Names(definition.questions(), definition.groups(), facts, derivedTypes, used(source.behaviour),
-                    RegistrationCompiler.parameterTypes(source.registration));
+            var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour),
+                    RegistrationCompiler.parameterTypes(source.registration), manifest.text("release", null));
             var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files);
             var behaviourCheck = layoutCheck.another();
             var derived = BehaviourCompiler.derived(behaviourCheck, source.behaviour, derivedTypes);
@@ -145,13 +173,14 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var behaviour = new BehaviourCompiler(behaviourCheck, source.behaviour, catalogue);
             behaviour.events(commands);
             var rules = behaviour.compile(derived, submissions);
-            var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds).compile();
+            var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
             var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands).compile();
             commands.finish(nodes);
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules,
                     storage, reports, source.locales, alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
+                    Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()));
         }
 

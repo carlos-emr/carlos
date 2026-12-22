@@ -49,10 +49,10 @@ class PreventionRetireOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var id = input.text("id");
-        var prevention = id == null || !id.matches("[1-9]\\d{0,8}") ? null : preventions.find(Integer.valueOf(id));
+        var prevention = !id.matches("[1-9]\\d{0,8}") ? null : preventions.find(Integer.valueOf(id));
         if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getDemographicId(), context.demographicNo())
                 || input.texts("types").stream().map(PreventionTypeAliases::current).noneMatch(PreventionTypeAliases.current(prevention.getPreventionType())::equals)
-                || !PreventionListOperation.carries(PreventionListOperation.extensions(prevention), input)) {
+                || !PreventionListOperation.carrying(input).test(prevention)) {
             throw new OperationFailure("This entry is no longer in the chart. Reload the form to see the current list.");
         }
         prevention.setDeleted(true);

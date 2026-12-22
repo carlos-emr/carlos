@@ -42,4 +42,15 @@ Keep `native-questionnaire.json` beside `native-layout.json`. The first path sel
 
 The script prints the issues and a summary for every completed check. Setup failures, unexpected profile declarations, errors and fatal issues cause a nonzero exit. Review warnings and information, including missing narratives (`dom-6`), unverified language tags, MIME types, local answer codes and the CARLOS extension falling outside SDC’s named open slices. Keep the raw diagnostics with the exact input checksums.
 
+## Repeating groups
+
+Since the first native form engine a page can also hold a repeating group (`type: group`, `repeats: true`) with questions as its children. Two rules of the profile changed for this:
+
+| Rule | Before | Now |
+| --- | --- | --- |
+| `carlos-nq-4` | Every child of a page is a question | A child of a page is a question, or a repeating group with a label whose children are questions. Groups do not nest |
+| `carlos-nq-5` | Options are coded choices | The same, also for a question inside a group |
+
+This is an addition to profile 1.0.0. The rules allow everything that they allowed before, so every earlier definition stays valid, keeps its bytes and its digest, and needs no new declaration. A reader that only knows the earlier rules refuses a definition with a repeating group; it cannot misread one. `src/test/resources/native-forms/samples/packed/visit-check` is a complete example with a group of at most 20 rows, stated by the standard `questionnaire-maxOccurs` extension. `QuestionnaireProfileUnitTest` evaluates the rules of the profile for whole resources and compares them with the compiler. It does not replace the validation described here.
+
 The validator treats the layout attachment as bytes. Run the CARLOS package checks separately to verify the decoded layout, critical rendering markers, field bindings and workflow actions. Clinical behaviour, persistence and visual parity require application tests.

@@ -20,12 +20,15 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
 import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
@@ -38,8 +41,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
- * The queries of this package on MariaDB. The system property names a database with the BC schema and the Ontario billing relations, for example
- * {@code jdbc:mariadb://127.0.0.1:3306/fake_bc?user=root}. Everything is rolled back. Never name a database with real charts.
+ * The queries of this package on MariaDB. The system property names a database with the schema of either province, for example
+ * {@code jdbc:mariadb://127.0.0.1:3306/fake_bc?user=root}. Laboratory reports of this kind exist only in British Columbia, and each
+ * province has its own billing relations. Everything is rolled back. Never name a database with real charts.
  */
 @Tag("integration")
 @DisplayName("Chart loaders on MariaDB")
@@ -60,6 +64,10 @@ class ChartLoadersIntegrationTest {
         source = new SingleConnectionDataSource(connection, true);
         sql = new JdbcTemplate(source);
         details = new ChartDetailLoader(source);
+    }
+
+    private boolean has(String table) {
+        return sql.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", Integer.class, table) == 1;
     }
 
     @AfterEach
@@ -113,6 +121,7 @@ class ChartLoadersIntegrationTest {
 
     @Test
     void shouldReadFinalResults_ofThisPatientOnly() {
+        assumeTrue(has("hl7_obx"), "Only the schema of British Columbia has these reports");
         report(987_001, PATIENT, "6301-6^INR^LN", "F", "2026-01-02 08:15:00", "2.4");
         report(987_002, PATIENT, "inr", "F", "2026-01-01 08:00:00", "2.1");
         report(987_003, PATIENT, "X^INR", "P", "2026-01-03 08:00:00", "2.2");
@@ -134,6 +143,7 @@ class ChartLoadersIntegrationTest {
 
     @Test
     void shouldMarkReport_thatIsAlsoInAnotherChart() {
+        assumeTrue(has("hl7_obx"), "Only the schema of British Columbia has these reports");
         report(987_001, PATIENT, "X^INR", "F", "2026-01-02 08:15:00", "2.4");
         report(987_001, OTHER, null, null, null, null);
         report(987_002, PATIENT, "X^INR", "F", "2026-01-03 08:15:00", "2.5");
@@ -155,16 +165,63 @@ class ChartLoadersIntegrationTest {
         sql.update("INSERT INTO billing (billing_no, demographic_no, billing_date, status) VALUES (987101, ?, '2020-11-03', 'O'), (987102, ?, '2021-11-03', 'D'), (987103, ?, NULL, 'O'), "
                 + "(987104, ?, '2022-11-03', 'O')", PATIENT, PATIENT, PATIENT, OTHER);
         sql.update("INSERT INTO billingdetail (billing_no, service_code, status) VALUES (987101, 'FAK1A', 'O'), (987101, 'FAK2A', 'D'), (987102, 'FAK1A', 'O'), (987103, 'FAK1A', NULL), (987104, 'FAK1A', 'O')");
-        sql.update("INSERT INTO billingmaster (billing_no, demographic_no, billing_code, service_date, billingstatus) VALUES (987101, ?, 'FAK2A', '20230405', 'S'), "
-                + "(987101, ?, 'FAK2A', '20230406', 'D'), (987101, ?, 'FAK3A', '20230407', 'S'), (987101, ?, 'FAK1A', '00000000', 'S')", PATIENT, PATIENT, PATIENT, PATIENT);
-        sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (987201, 0, ?, '101', '2024-10-01', 'B'), (987202, 0, ?, '101', '2024-10-02', 'D')",
-                PATIENT, PATIENT);
-        sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (987201, 'FAK1A', '2024-09-30', 'B'), (987201, 'FAK2A', NULL, 'B'), (987201, 'FAK1A', '2024-09-29', 'D'), "
-                + "(987202, 'FAK1A', '2024-10-02', 'B')");
+        var expected = new ArrayList<>(List.of(new Billed("FAK1A", LocalDate.of(2020, 11, 3)), new Billed("FAK1A", null)));
+        if (has("billingmaster")) {
+            sql.update("INSERT INTO billingmaster (billing_no, demographic_no, billing_code, service_date, billingstatus) VALUES (987101, ?, 'FAK2A', '20230405', 'S'), "
+                    + "(987101, ?, 'FAK2A', '20230406', 'D'), (987101, ?, 'FAK3A', '20230407', 'S'), (987101, ?, 'FAK1A', '00000000', 'S')", PATIENT, PATIENT, PATIENT, PATIENT);
+            expected.addAll(List.of(new Billed("FAK2A", LocalDate.of(2023, 4, 5)), new Billed("FAK1A", null)));
+        }
+        if (has("billing_on_item")) {
+            sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (987201, 0, ?, '101', '2024-10-01', 'B'), (987202, 0, ?, '101', '2024-10-02', 'D')",
+                    PATIENT, PATIENT);
+            sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (987201, 'FAK1A', '2024-09-30', 'B'), (987201, 'FAK2A', NULL, 'B'), (987201, 'FAK1A', '2024-09-29', 'D'), "
+                    + "(987202, 'FAK1A', '2024-10-02', 'B')");
+            expected.addAll(List.of(new Billed("FAK1A", LocalDate.of(2024, 9, 30)), new Billed("FAK2A", LocalDate.of(2024, 10, 1))));
+        }
 
-        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("FAK1A", "FAK2A"))).containsExactlyInAnyOrder(new Billed("FAK1A", LocalDate.of(2020, 11, 3)),
-                new Billed("FAK1A", null), new Billed("FAK2A", LocalDate.of(2023, 4, 5)), new Billed("FAK1A", null), new Billed("FAK1A", LocalDate.of(2024, 9, 30)),
-                new Billed("FAK2A", LocalDate.of(2024, 10, 1)));
+        assertThat(expected).as("the schema of a province").hasSizeGreaterThan(2);
+        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("FAK1A", "FAK2A"))).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(new BilledServiceLoader(source).read(PATIENT, List.of())).isEmpty();
+    }
+
+    private void oldClaim(int number, int patient, String code, String date, String status) {
+        sql.update("INSERT INTO billing (billing_no, demographic_no, billing_date, status) VALUES (?, ?, ?, ?)", number, patient, date, status);
+        sql.update("INSERT INTO billingdetail (billing_no, service_code, status) VALUES (?, ?, ?)", number, code, status);
+    }
+
+    /** The claim has a later day than its item: the day of the service counts. */
+    private void newClaim(int number, int patient, String code, String date, String status, String itemStatus) {
+        sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (?, 0, ?, '101', DATE_ADD(?, INTERVAL 2 DAY), ?)", number, patient, date, status);
+        sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (?, ?, ?, ?)", number, code, date, itemStatus);
+    }
+
+    private List<Object> fluShots() throws Exception {
+        var fixture = new OperationFixture();
+        var context = new OperationContext(fixture.user, "example", PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(), null, null);
+        return new BillingServicesOperation(fixture.security, new BilledServiceLoader(source)).execute(context, Map.of("codes", List.of("G590A", "G591A")))
+                .rows().stream().map(row -> row.get("date")).toList();
+    }
+
+    /** The original page reads only the old relations. The page for flu shots still writes there, every other claim of Ontario is in the new ones. */
+    @Test
+    void shouldFindFluShots_ofOldAndNewClaims() throws Exception {
+        assumeTrue(has("billing_on_item"), "Only the schema of Ontario has the new claims");
+        newClaim(987_301, OTHER, "G590A", "2026-12-01", "B", "B");
+        newClaim(987_302, PATIENT, "A007A", "2026-12-02", "B", "B");
+        assertThat(fluShots()).as("nothing billed for this patient").isEmpty();
+
+        oldClaim(987_303, PATIENT, "G590A", "2025-10-01", "O");
+        assertThat(fluShots()).as("only old").containsExactly(LocalDate.of(2025, 10, 1));
+
+        newClaim(987_304, PATIENT, "G590A", "2026-11-01", "D", "B");
+        newClaim(987_305, PATIENT, "G591A", "2026-11-02", "B", "D");
+        oldClaim(987_306, PATIENT, "G591A", "2026-11-03", "D");
+        assertThat(fluShots()).as("deleted claims and items").containsExactly(LocalDate.of(2025, 10, 1));
+
+        newClaim(987_307, PATIENT, "G591A", "2026-10-20", "B", "B");
+        assertThat(fluShots()).as("both, the later one first").containsExactly(LocalDate.of(2026, 10, 20), LocalDate.of(2025, 10, 1));
+
+        sql.update("UPDATE billing SET status = 'D' WHERE billing_no = 987303");
+        assertThat(fluShots()).as("only new").containsExactly(LocalDate.of(2026, 10, 20));
     }
 }
