@@ -34,7 +34,9 @@ const PSEUDO = new Set(['first-child', 'last-child', 'checked', 'disabled', 'foc
 const FUNCTIONS = new Set(['is', 'not', 'has']);
 const PROPERTY = /^[a-z][a-z-]{1,40}$/;
 const VALUE = /^[A-Za-z0-9 #%.,()'"/+*_-]*$/;
-const FORBIDDEN = /(url|expression|image|var|env|attr) *\(|javascript|\/\*/i;
+// Functions are a closed list: a list of the dangerous ones misses the next one that can load a file, like image-set().
+const FORBIDDEN = new RegExp('(^|[^a-z-])(?!(rgba?|hsla?|calc|min|max|clamp|round|minmax|repeat|fit-content|(repeating-)?(linear|radial)-gradient|' +
+    '(translate|scale|rotate|skew)[xyz]?|matrix)[(])[a-z-]+ *[(]|javascript|/[*]', 'i');
 // The id only raises every package rule above the rules of CARLOS and Bootstrap by the same amount.
 const SHEET = '#native-form .nf-sheet ';
 const TOKEN = /\s*([>+~,])\s*|(\s+)|\.([a-z][a-z0-9-]{0,63})|\[type="?([a-z]+)"?\]|:nth-child\(([0-9n+ -]{1,20}|odd|even)\)|:([a-z-]+)(\()?|([a-z][a-z0-9]*)|(\))/gy;
@@ -56,6 +58,8 @@ export function scopedSelector(select) {
     while (TOKEN.lastIndex < text.length) {
         const match = TOKEN.exec(text) ?? refuse();
         const [, combinator, space, name, type, nth, pseudo, opens, tag, closes] = match;
+        // After the sheet itself, + and ~ would reach the elements beside it.
+        if (/[+~]/.test(combinator) && result.endsWith(SHEET)) refuse();
         if (combinator) result += combinator === ',' && depth === 0 ? ', ' + SHEET : combinator;
         else if (space) result += ' ';
         else if (name) result += '.' + className(name);
@@ -71,7 +75,7 @@ export function scopedSelector(select) {
             result += ')';
         }
     }
-    return depth === 0 && result !== SHEET ? result : refuse();
+    return depth === 0 && !result.split(', ').includes(SHEET) ? result : refuse();
 }
 
 /** Writes checked declarations to an element or a rule. */

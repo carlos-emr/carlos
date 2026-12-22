@@ -42,6 +42,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -50,7 +52,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import javax.xml.parsers.ParserConfigurationException;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
@@ -208,19 +212,19 @@ class MappedRowPersister {
             }
         }
 
-        private java.util.Optional<Cell> decide(AnswerColumn column, Answer answer, String linkId, String rowKey) {
+        private Optional<Cell> decide(AnswerColumn column, Answer answer, String linkId, String rowKey) {
             try {
-                return java.util.Optional.of(base == null && (answer == null || answer.state() == State.NULL) ? column.unset() : column.write(answer));
+                return Optional.of(base == null && (answer == null || answer.state() == State.NULL) ? column.unset() : column.write(answer));
             } catch (Unfit unfit) {
                 faults.add(new Item(linkId, rowKey, unfit.reason));
-                return java.util.Optional.empty();
+                return Optional.empty();
             }
         }
 
         /** Fits the value into the first relation that can hold it. A value stays in the relation where it already is. */
         private void decideCell(String linkId, CellAnswer cell, Answer answer) {
             var places = new ArrayList<>(cell.places());
-            places.sort(java.util.Comparator.comparing(place -> existing(place, cell).isEmpty()));
+            places.sort(Comparator.comparing(place -> existing(place, cell).isEmpty()));
             int known = faults.size();
             for (String place : places) {
                 var decided = decide(cell.columns().get(place), answer, linkId, null);
@@ -361,7 +365,7 @@ class MappedRowPersister {
 
         private int insertNew(LiveTable table, Map<String, String> values) {
             String columns = String.join(",", values.keySet().stream().map(name -> table.columns().get(name).quoted()).toList());
-            return jdbc.insert("INSERT INTO " + table.quoted() + " (" + columns + ") VALUES (" + String.join(",", java.util.Collections.nCopies(values.size(), "?")) + ")",
+            return jdbc.insert("INSERT INTO " + table.quoted() + " (" + columns + ") VALUES (" + String.join(",", Collections.nCopies(values.size(), "?")) + ")",
                     new ArrayList<>(values.values()));
         }
 
@@ -457,7 +461,7 @@ class MappedRowPersister {
         private void verifyCopy(LiveTable table) {
             var copied = table.columns().values().stream().filter(column -> !written.containsKey(column.name()) && !column.automatic()).toList();
             if (copied.isEmpty()) return;
-            String differences = String.join(",", java.util.stream.IntStream.range(0, copied.size())
+            String differences = String.join(",", IntStream.range(0, copied.size())
                     .mapToObj(i -> "IF(" + copied.get(i).same("n", "b") + ",NULL,'" + i + "')").toList());
             String id = layout.record().owner().quoted();
             String different = jdbc.sql("SELECT CONCAT_WS(','," + differences + ") FROM " + table.quoted() + " n JOIN " + table.quoted() + " b ON b." + id + " = ? WHERE n." + id + " = ?")

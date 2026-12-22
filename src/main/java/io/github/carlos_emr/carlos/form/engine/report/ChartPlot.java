@@ -21,8 +21,11 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import java.awt.Color;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,7 +79,7 @@ final class ChartPlot {
     private void add(List<Point> points, Located source, Located point, EvaluationContext scope, int row) {
         Object x = values.evaluate(point.at("x"), scope);
         Object y = values.evaluate(point.at("y"), scope);
-        if (y == null) return;
+        if (y == null && !recorded(point.at("y"), scope)) return;
         Double across = position(plot.at("x"), x);
         Double up = position(plot.at("y"), y);
         if (across != null && up != null && !outside(across, up)) {
@@ -87,12 +90,23 @@ final class ChartPlot {
         var label = new ArrayList<String>(List.of(values.message(plot.at("title"), scope), values.message(source.at("label"), scope),
                 values.message(point.at("label"), scope), row == 0 ? "" : values.word("row", row)));
         label.removeIf(String::isBlank);
-        notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, scope) + ", " + axis("y", y, scope)));
+        notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, point, scope) + ", " + axis("y", y, point, scope)));
     }
 
-    private String axis(String name, Object value, EvaluationContext scope) {
+    private String axis(String name, Object value, Located point, EvaluationContext scope) {
         String label = values.message(plot.at(name).at("label"), scope);
-        return (label.isBlank() ? name : label) + " " + (value == null ? values.word("missing") : values.text(value));
+        String text = switch (value) {
+            case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
+            case BigDecimal number when number.scale() > 2 -> values.text(number.setScale(2, RoundingMode.HALF_UP));
+            default -> values.text(value);
+        };
+        return (label.isBlank() ? name : label) + " " + text;
+    }
+
+    /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
+    private boolean recorded(Located coordinate, EvaluationContext scope) {
+        var answers = values.expression(coordinate).references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(Expression.Reference::name).toList();
+        return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.stored(name) != null);
     }
 
     /** Position in the values of the axis, or null when the value is missing or beyond the axis. */

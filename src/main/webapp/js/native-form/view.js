@@ -18,7 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 import {className, dress, packageStyles, paperStyles, TAGS} from './appearance.js';
-import {answerText, calendarButton, Control, Suggestions} from './controls.js';
+import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
 import {el, freeId, icon} from './dom.js';
 import {fill, say, show, wording} from './messages.js';
 import {expression, isRecorded} from './model.js';
@@ -98,11 +98,13 @@ export class FormView {
     #errors = new Map();
     #counters = new Map();
     #growing = new Set();
+    #toGrow = new Set();
     #aligned = new Map();
     #fresh = [];
     #depth = 0;
     #rowCount = 0;
     #isMoved = true;
+    #isResized = true;
     #isPlanned = false;
     #hiddenAtOpening = new Set();
     #hiddenNow = new Set();
@@ -190,7 +192,10 @@ export class FormView {
         for (const update of updates) update();
         const changed = new Set(cells);
         for (const item of gates) this.model.cells(item).forEach(cell => changed.add(cell));
-        for (const cell of changed) this.#refresh(cell);
+        for (const cell of changed) {
+            this.#refresh(cell);
+            if (this.#growing.size) for (const {main} of this.controlsOf(cell)) this.#toGrow.add(main);
+        }
         this.#tellStale(cells);
         this.#isMoved ||= [...cells].some(cell => this.#hiddenNow.has(cell));
         this.#plan();
@@ -206,7 +211,7 @@ export class FormView {
             if (isStale) this.#stale.add(cell);
             else this.#stale.delete(cell);
         }
-        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + say(isRecorded(cell.answer) ? 'answer.notRecalculated' : 'answer.notCalculated')).join(' '));
+        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(cell).join('. ')).join(' '));
     }
 
     /** Work that measures the page is done once, after everything that belongs to one edit. */
@@ -220,9 +225,28 @@ export class FormView {
     }
 
     #afterwards() {
-        this.#grow([...this.#growing]);
+        // Measuring all growing fields after each key press would make a large page slow.
+        this.#grow([...this.#growing].filter(area => this.#isMoved || this.#isResized || this.#toGrow.has(area)));
+        this.#toGrow.clear();
+        this.#isResized = false;
         this.#align();
+        this.#placeErrors();
         if (this.#isMoved) this.#listHidden();
+    }
+
+    /** On a designed page a message lies on top of the page, at its question, whatever the package does with positions. */
+    #placeErrors() {
+        if (this.look !== 'plain') return;
+        const shown = [...this.#controls.values()].flat().filter(({error, main}) => error && main.offsetParent);
+        shown.forEach(({error}) => { error.style.setProperty('left', '0px'); error.style.setProperty('top', '0px'); });
+        const places = shown.map(({error, main}) => {
+            const [from, to] = [error.getBoundingClientRect(), main.getBoundingClientRect()];
+            return [to.left - from.left, to.bottom - from.top];
+        });
+        shown.forEach(({error}, index) => {
+            error.style.setProperty('left', places[index][0] + 'px');
+            error.style.setProperty('top', places[index][1] + 'px');
+        });
     }
 
     // ---- nodes
@@ -291,6 +315,7 @@ export class FormView {
         if (this.look === 'carlos') main.classList.add(...{select: ['form-select', 'form-select-sm'], checkbox: ['form-check-input'], radio: [], yesno: [], readout: [],
             hidden: []}[control.kind] ?? ['form-control', 'form-control-sm']);
         dress(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
+        main.dataset.kind = control.kind;
         if (control.kind === 'date' && control.editable && (date?.picker ?? (this.look === 'carlos' || date?.typed === false)))
             control.parts.push(calendarButton(() => control, this.nameOf(cell)));
         if (counter && control.isEntry) control.parts.push(this.#counter(control, counter));
@@ -315,7 +340,7 @@ export class FormView {
         const button = el('button', {type: 'button', accesskey: key});
         const name = typeof command === 'string' ? command : command.name;
         if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
-        else if (this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : 'btn-secondary');
+        else if (this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : /^row[A-Z]/.test(name) ? 'btn-outline-secondary' : 'btn-secondary');
         dress(button, node);
         const words = document.createTextNode('');
         const picture = node.icon ? icon(node.icon) : null;
@@ -619,8 +644,12 @@ export class FormView {
     /** The clinician has finished with a question for now: what is wrong with it is told. */
     settled(cell) {
         const problem = this.model.problem(cell);
-        if (problem) this.#errors.set(cell, this.textOf({...problem, cells: [cell]}));
-        else this.#errors.delete(cell);
+        if (problem) {
+            const text = this.textOf({...problem, cells: [cell]});
+            // The focus is already elsewhere, so the message has to be said.
+            if (this.#errors.get(cell) !== text) this.announce(this.nameOf(cell) + ': ' + text);
+            this.#errors.set(cell, text);
+        } else this.#errors.delete(cell);
         for (const control of this.controlsOf(cell)) control.update();
         this.#showError(cell);
     }
@@ -663,8 +692,9 @@ export class FormView {
             first.error = null;
         } else {
             first.error ??= el('span', {class: 'nf-own nf-error', id: freeId('nf-error')});
-            if (first.error.textContent !== text) first.error.replaceChildren(icon('circle-exclamation'), ' ' + text);
+            if (first.error.textContent !== text) first.error.replaceChildren(icon('circle-exclamation'), el('span', {class: 'nf-error-text', text}));
             if (!first.error.isConnected && first.root.parentNode) (first.root.closest('label') ?? first.parts.at(-1)).after(first.error);
+            this.#plan();
         }
         for (const control of controls) for (const input of control.inputs) {
             if (text === undefined) input.removeAttribute('aria-invalid');
@@ -738,7 +768,7 @@ export class FormView {
         const old = this.notices.querySelector('[data-notice="' + CSS.escape(id) + '"]');
         if (text === undefined) return old?.remove();
         const buttons = [...actions, ...canClose ? [{label: say('dialog.close')}] : []].map(({label, run}) =>
-            el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: async event => {
+            el('button', {type: 'button', class: 'btn btn-sm btn-outline-dark', text: label, on: {click: async event => {
                 event.currentTarget.disabled = true;
                 const {currentTarget} = event;
                 if (await run?.() === false) currentTarget.disabled = false;
@@ -750,15 +780,18 @@ export class FormView {
             buttons.length ? el('div', {class: 'nf-notice-buttons'}, ...buttons) : null);
         if (old) old.replaceWith(notice);
         else this.notices.append(notice);
+        // The button that was pressed can be far below.
+        if (severity === 'error') notice.scrollIntoView({block: 'nearest'});
         return notice;
     }
 
     /** Lists what has to be looked at, with a way to each question, and moves the focus there. */
     showProblems(title, entries, actions = []) {
-        const list = entries.map(({text, cells = []}) => {
+        const list = entries.map(({name, text, cells = []}) => {
             const cell = cells.find(other => this.controlsOf(other).length);
-            if (cell) this.setIssue(cell, text);
-            return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: this.nameOf(cell), on: {click: () => this.focus(cell)}}) : null, (cell ? ': ' : '') + text);
+            if (cell) this.setIssue(cell, name ? name + ': ' + text : text);
+            const words = name || (cell ? this.nameOf(cell) : '');
+            return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, (words ? ': ' : '') + text);
         });
         this.problems.replaceChildren(el('p', {text: title}), ...list.length ? [el('ul', {}, ...list)] : [],
             ...actions.map(({label, run}) => el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: run}})));
@@ -815,7 +848,10 @@ export class FormView {
         groups.forEach((elements, index) => { if (heights[index] > 0) elements.forEach(element => element.style.setProperty('height', heights[index] + 'px')); });
     }
 
-    remeasure() { this.#plan(); }
+    remeasure() {
+        this.#isResized = true;
+        this.#plan();
+    }
 
     #listen() {
         const {sheet} = this;
@@ -833,9 +869,9 @@ export class FormView {
             cells.forEach(cell => this.#showError(cell));
         });
         for (const type of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(type, event => { if (type !== 'blur' || event.target === window) release(); }, true);
-        addEventListener('resize', () => this.#plan());
+        addEventListener('resize', () => this.remeasure());
         // Images and fonts change heights after the first drawing.
-        addEventListener('load', () => this.#plan());
+        addEventListener('load', () => this.remeasure());
         addEventListener('beforeprint', () => this.#preparePrint());
         addEventListener('afterprint', () => { sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove()); });
     }

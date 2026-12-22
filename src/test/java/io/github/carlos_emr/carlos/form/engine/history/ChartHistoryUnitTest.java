@@ -228,14 +228,25 @@ class ChartHistoryUnitTest {
             assertThat(refs(site.chart())).containsExactly("a 9");
         }
 
+        /** The catalogue takes a refused package out of the active ones and names the reason for its sources. */
         @Test
-        void shouldRefuseTheForm_whenItsSourceIsNotGranted() {
+        void shouldExplainTheRefusal_whenTheSiteDidNotApproveTheForm() {
+            site.describe("a");
+            site.sourceProblems.put("a", HandlerProblem.of(HandlerState.NOT_APPROVED, "map", "FAKE map", "FAKE operation"));
+            site.row("a", 9, "2020-01-01");
+
+            assertThat(states(site.chart())).containsExactly(HandlerState.NOT_APPROVED);
+        }
+
+        @Test
+        void shouldNotUseAForm_whenItsSourceIsNotGranted() {
             site.describe("a");
             site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
             site.granted.clear();
             site.row("a", 9, "2020-01-01");
 
-            assertThat(states(site.chart())).containsExactly(HandlerState.NOT_APPROVED);
+            assertThat(states(site.chart())).containsExactly(HandlerState.MISSING);
+            assertThat(site.chart().records().getFirst().formId()).isNull();
         }
     }
 

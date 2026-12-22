@@ -102,6 +102,7 @@ public class RecordOpener {
         FormPlan plan = loaded.plan();
         StoredRecord record = loaded.record();
         String language = messages.language(plan, user.getLocale());
+        if (loaded.problem() != null) notices.add(new Notice("warning", loaded.problem()));
         boolean editable = !request.readOnly() && loaded.writable() && (record == null
                 || !record.readOnly() && !plan.behaviour().lifecycle().readOnlyAfterSave());
         if (!editable && !request.readOnly() && record == null) throw records.denied(user);
@@ -329,7 +330,7 @@ public class RecordOpener {
             };
         }
 
-        /** Results that follow from the prefilled values. A stored result is never touched by opening its record. */
+        /** Results that follow from the prefilled values. Opening a record never touches a result whose answers it holds. */
         private void calculate() {
             var filled = new AnswerState(state.answers());
             if (base.record() == null) {
@@ -342,9 +343,14 @@ public class RecordOpener {
                 return;
             }
             Set<String> open = openPages();
-            for (String item : plan.behaviour().calculations().keySet()) {
-                Question question = plan.questions().get(item);
-                if (question.group() == null && open.contains(question.page()) && AnswerValues.isRecorded(filled.get(item))) state.set(item, filled.get(item));
+            var prefilled = new HashSet<>(waiting.keySet());
+            for (String item : plan.behaviour().order()) {
+                Behaviour.Calculation calculation = plan.behaviour().calculations().get(item);
+                if (calculation == null || plan.questions().get(item).group() != null || !AnswerValues.isRecorded(filled.get(item))) continue;
+                boolean typed = !calculation.locked() && AnswerValues.isRecorded(base.stored().values().get(item));
+                boolean follows = PlanIndex.of(plan).sources().get(item).stream().anyMatch(source -> source.kind() == Kind.ITEM && prefilled.contains(source.name()));
+                if (follows && !typed) prefilled.add(item);
+                if (follows && !typed || open.contains(plan.questions().get(item).page())) state.set(item, filled.get(item));
             }
         }
 

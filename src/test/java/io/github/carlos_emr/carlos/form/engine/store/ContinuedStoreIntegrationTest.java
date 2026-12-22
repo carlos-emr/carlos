@@ -1,0 +1,233 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.OTHER_PATIENT;
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PROVIDER;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** A FAKE source that is not written any more, its continuation in the engine tables, and the one list of both. */
+@Tag("integration")
+@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
+@ParameterizedClass
+@ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.TRADITIONAL})
+class ContinuedStoreIntegrationTest {
+    private static final LocalDateTime NOW = LocalDateTime.of(2026, 3, 4, 10, 20, 30);
+
+    @Parameter
+    String mode;
+    @TempDir
+    Path directory;
+    private StoreDatabase database;
+    private FormPlan plan;
+    private int old;
+    private int last;
+
+    @BeforeEach
+    void open() {
+        database = new StoreDatabase(mode);
+        database.script("/native-forms/samples/tables.sql");
+        old = row(PATIENT, "2015-01-02 10:00:00", "FAKE first");
+        database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (?, 'FakeShapes', 'circle', 2), (?, 'FakeShapes', 'gone', 1)", old, old);
+        row(OTHER_PATIENT, "2016-01-02 10:00:00", "FAKE other");
+        last = row(PATIENT, "2014-01-02 10:00:00", "FAKE second");
+        database.grant(inventory("frozen"));
+        plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'"), directory);
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        database.close();
+    }
+
+    private static ObjectNode inventory(String write) {
+        return (ObjectNode) SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'fakeShapes','label':'FAKE','names':['FakeShapes'],'write':'%s','relations':{
+                 'record':{'table':'formFakeShapes','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'marks':{'table':'formFakeShapeMarks','owner':'shape_id','match':{'form_class':'FakeShapes'}},'cells':{'table':'formFakeShapeCells','owner':'shape_id'}}}]}""".formatted(write));
+    }
+
+    private int row(int patient, String edited, String remark) {
+        return database.sql("INSERT INTO formFakeShapes (demographic_no, provider_no, formCreated, formEdited, remark, area, old_label) VALUES (?, '7', '2014-01-01', ?, ?, 'about 4', 'FAKE old')",
+                patient, edited, remark);
+    }
+
+    private StoredRecord read(int id) {
+        return database.continued.read(plan, PATIENT, new RecordRef("fakeShapes", id)).orElseThrow();
+    }
+
+    private StoredRecord save(StoredRecord base, Map<String, Answer> changes, LocalDateTime time) {
+        var values = new LinkedHashMap<String, Answer>(base == null ? Map.of() : base.answers().values());
+        values.putAll(changes);
+        return database.save(database.continued, plan, StoreDatabase.revision(base, new Answers(values, Map.of()), Map.of(), time));
+    }
+
+    private List<Object> source() {
+        return List.of(database.bytes("formFakeShapes", "1 = 1 ORDER BY ID"), database.bytes("formFakeShapeMarks", "1 = 1 ORDER BY id"), database.bytes("formFakeShapeCells", "1 = 1 ORDER BY id"));
+    }
+
+    @Test
+    void shouldContinueRecord_withoutWritingItsSource() throws Exception {
+        database.continued.verify(plan);
+        var before = source();
+        var base = read(old);
+        assertThat(base.latest()).isTrue();
+        assertThat(base.answers().values()).containsEntry("circleSeen", new Answer(State.UNREPRESENTED, "2")).containsEntry("remark", Answer.of("FAKE first"));
+
+        var first = save(base, Map.of("remark", Answer.of("edited")), NOW);
+        var second = save(first, Map.of("circleSeen", Answer.YES), NOW.plusDays(1));
+
+        assertThat(source()).isEqualTo(before);
+        assertThat(first.ref()).isEqualTo(new RecordRef("fakeShapes", last + 1));
+        assertThat(second.ref()).isEqualTo(new RecordRef("fakeShapes", last + 2));
+        assertThat(first.answers().values()).containsEntry("circleSeen", new Answer(State.UNREPRESENTED, "2")).containsEntry("area", new Answer(State.UNREPRESENTED, "about 4"));
+        assertThat(first.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1");
+        assertThat(first.created()).isEqualTo(LocalDateTime.of(2014, 1, 1, 0, 0));
+        assertThat(read(old).latest()).isFalse();
+        assertThat(read(last + 1).latest()).isFalse();
+        assertThat(read(last + 2)).isEqualTo(second);
+        assertThat(database.continued.newest(plan, PATIENT, base.ref())).isEqualTo(second.ref());
+        assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(second);
+        assertThat(database.rows("SELECT native_table, record_id, source_id, form_key FROM native_form_ledger WHERE demographic_no = ? ORDER BY record_id", PATIENT).toString())
+                .isEqualTo("[{native_table=formFakeShapes, record_id=%d, source_id=%d, form_key=shape-map}, {native_table=formFakeShapes, record_id=%d, source_id=%d, form_key=shape-map}]"
+                        .formatted(last + 1, old, last + 2, last + 1));
+        assertThat(database.rows("SELECT source_key, source_record_id FROM native_form_instance WHERE demographic_no = ?", PATIENT).toString())
+                .isEqualTo("[{source_key=fakeShapes, source_record_id=" + old + "}]");
+    }
+
+    @Test
+    void shouldRefuseSecondContinuation_ofSameRecord() {
+        var base = read(old);
+        save(base, Map.of("remark", Answer.of("edited")), NOW);
+
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(base, Map.of("remark", Answer.of("other")), NOW)).code()).isEqualTo(Code.ALTERED);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_revision WHERE demographic_no = ?", PATIENT)).isEqualTo("1");
+    }
+
+    @Test
+    void shouldFindNewestEdit_acrossSourceAndContinuation() {
+        // The other row has the higher number, but this one was edited later.
+        assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
+
+        var continued = save(read(last), Map.of("remark", Answer.of("early")), LocalDateTime.of(2014, 5, 5, 0, 0));
+        assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
+        assertThat(continued.latest()).isTrue();
+        var added = save(null, Map.of("remark", Answer.of("new")), NOW);
+
+        assertThat(added.ref().id()).isEqualTo(last + 2);
+        assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(added);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("3");
+    }
+
+    @Test
+    void shouldListSourceAndContinuation_asOneSource() throws Exception {
+        var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusMinutes(1));
+        HistorySource source = database.directory.source("fakeShapes").orElseThrow();
+        assertThat(source.firstNewId()).isEqualTo(last + 1);
+
+        var records = database.directory.sourceRecords(source, PATIENT);
+
+        assertThat(records).extracting(record -> record.ref().id()).containsExactly(second.ref().id(), first.ref().id(), old, last);
+        assertThat(records).extracting(RecordSummary::latest).containsExactly(true, false, false, false);
+        assertThat(records).extracting(RecordSummary::origin).containsExactly("carlos", "carlos", "unknown", "unknown");
+        assertThat(records).extracting(RecordSummary::formKey).containsExactly("shape-map", "shape-map", null, null);
+        assertThat(records.getFirst()).satisfies(record -> {
+            assertThat(record.manifest()).isEqualTo(plan.manifest());
+            assertThat(record.edited()).isEqualTo(NOW.plusMinutes(1));
+            assertThat(record.author()).isEqualTo(PROVIDER);
+        });
+        assertThat(database.directory.chartRecords(List.of(source), PATIENT).get("fakeShapes").records()).isEqualTo(records);
+        assertThat(database.directory.engineRecords(PATIENT)).isEmpty();
+        assertThat(database.directory.usage(source)).isEqualTo(new RecordDirectory.Usage(5, NOW.plusMinutes(1)));
+        assertThat(database.directory.releaseUsage().get(plan.manifest()).records()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldShowNothing_whenFrozenSourceGrows() {
+        save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        row(PATIENT, "2026-01-01 00:00:00", "FAKE late");
+
+        assertThatThrownBy(() -> database.continued.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.UNAVAILABLE));
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(old)).code()).isEqualTo(Code.UNAVAILABLE);
+        HistorySource source = database.directory.source("fakeShapes").orElseThrow();
+        assertThatThrownBy(() -> database.directory.sourceRecords(source, PATIENT)).isInstanceOf(StorageMismatch.class);
+        assertThat(database.directory.chartRecords(List.of(source), PATIENT).get("fakeShapes").failure()).isNotNull();
+        // A repeated inventory does not hide the conflict by moving the mark.
+        assertThat(database.inventory.apply(inventory("frozen"), "ON")).hasSize(1);
+        assertThat(database.one("SELECT high_water_id FROM native_form_source WHERE source_key = 'fakeShapes'")).isEqualTo(Integer.toString(last));
+    }
+
+    @Test
+    void shouldStayFrozen_whateverInventorySays() {
+        assertThat(database.inventory.apply(inventory("append"), "ON")).extracting(SourceInventory.Problem::source).containsExactly("fakeShapes");
+        assertThat(database.inventory.apply(inventory("none"), "ON")).hasSize(1);
+        assertThat(database.inventory.apply(inventory("frozen"), "ON")).isEmpty();
+        assertThat(database.rows("SELECT write_mode, high_water_id, next_id FROM native_form_source WHERE source_key = 'fakeShapes'").toString())
+                .isEqualTo("[{write_mode=frozen, high_water_id=%d, next_id=%d}]".formatted(last, last + 1));
+        var mapped = SamplePackage.plan("shape-map");
+        assertThatThrownBy(() -> database.mapped.verify(mapped)).isInstanceOf(StorageMismatch.class);
+    }
+
+    @Test
+    void shouldTakeOverMark_whenNothingContinuedYet() {
+        int later = row(PATIENT, "2026-01-01 00:00:00", "FAKE late");
+
+        assertThat(database.inventory.apply(inventory("frozen"), "ON")).isEmpty();
+
+        assertThat(database.inventory.find("fakeShapes").orElseThrow().firstNewId()).isEqualTo(later + 1);
+        assertThat(save(null, Map.of("remark", Answer.of("new")), NOW).ref().id()).isEqualTo(later + 1);
+    }
+
+    @Test
+    void shouldCountDeletedRows_forMark() {
+        int gone = row(PATIENT, "2026-01-01 00:00:00", "FAKE late");
+        database.sql("DELETE FROM formFakeShapes WHERE ID = ?", gone);
+
+        assertThat(database.inventory.apply(inventory("frozen"), "ON")).isEmpty();
+
+        assertThat(database.inventory.find("fakeShapes").orElseThrow().firstNewId()).isEqualTo(gone + 1);
+        assertThat(Set.of("frozen")).contains(database.one("SELECT write_mode FROM native_form_source WHERE source_key = 'fakeShapes'"));
+    }
+}

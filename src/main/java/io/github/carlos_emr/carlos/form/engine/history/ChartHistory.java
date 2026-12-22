@@ -259,7 +259,7 @@ public class ChartHistory implements FormHistory {
             String url = builtIn.map(row -> "/form/forwardshortcutname?formname=" + encoded(row.name()) + "&demographic_no=" + chart + "&formId=" + ref.id())
                     .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart, handler.problem() != null));
             found.put(ref, new HistoryEntry(ref, chart, problem == null && plan != null ? plan.id() : null, label, record.created(), record.edited(),
-                    record.author(), false, record.complete(), problem == null ? null : problem.in(locale, label), url));
+                    record.author(), false, record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
         }
 
         /** The site's own name first, because clinicians know it from the menu. */
@@ -279,7 +279,7 @@ public class ChartHistory implements FormHistory {
             Set<String> seen = new HashSet<>();
             return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(entry.form()) ? entry
                     : new HistoryEntry(entry.ref(), entry.demographicNo(), entry.formId(), entry.label(), entry.created(), entry.edited(), entry.author(),
-                            true, entry.complete(), entry.problem(), entry.url())).toList();
+                            true, entry.complete(), entry.problem(), entry.url(), entry.manifest())).toList();
         }
 
         private List<ChartForms.Offer> offers() {

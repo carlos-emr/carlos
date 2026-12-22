@@ -291,6 +291,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 			<div class="accordion-body">
 			<ul>
 					<li><a href="${ctx}/form/setupSelect" class="contentLink"><fmt:message key="admin.admin.btnSelectForm"/></a></li>
+					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/form/nativeHandlers"><fmt:message key="form.engine.report.title"/></a></li>
 					
 						<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
 						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
