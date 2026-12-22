@@ -39,6 +39,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.util.CaseNoteParser;
@@ -433,6 +434,7 @@ public class BpmhForm2Handler {
 
     /** Persist the already validated snapshot, including the exact data used for a new print. */
     public Integer savePreparedHistory(FormBPMH formBpmh) {
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable("formBPMH");
         getFormBPMHDao().persist(formBpmh);
         return formBpmh.getId();
     }

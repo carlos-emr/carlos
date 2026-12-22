@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -34,6 +35,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.MariaDbTestUrl;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -52,6 +54,7 @@ import org.hibernate.cfg.Configuration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -216,5 +219,21 @@ class BCAR2020FormSaveMariaDbIntegrationTest {
             assertThat(first.get(30, TimeUnit.SECONDS)).isGreaterThan(source);
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM formBCAR2020 WHERE provider_no = '999998'", Integer.class)).isEqualTo(2);
+    }
+
+    /** A page that is still open, or was sent by an old window, when a newer record exists. */
+    @Test
+    void shouldRefuseAPage_thatIsOlderThanTheNewestRecord() throws Exception {
+        open("");
+        int source = record(PATIENT);
+        answer("formBCAR2020Data", source, 1, "t_note", "FAKE opened", "2019-05-06 07:08:09");
+        int newest = service.saveVersion(actor, source, PATIENT, 1, Map.of("t_note", "FAKE newer", "mt_note", "FAKE newer")).getId();
+
+        assertThatThrownBy(() -> service.saveVersion(actor, source, PATIENT, 1, Map.of("t_note", "FAKE older", "mt_note", "FAKE older"))).isInstanceOf(RehabSubmission.Stale.class);
+
+        assertThat(jdbc.queryForList("SELECT id FROM formBCAR2020 ORDER BY id", Integer.class)).containsExactly(source, newest);
+        for (String table : List.of("formBCAR2020Data", "formBCAR2020Text")) {
+            assertThat(jdbc.queryForList("SELECT val FROM " + table + " ORDER BY form_id", String.class)).as(table).doesNotContain("FAKE older").endsWith("FAKE newer");
+        }
     }
 }
