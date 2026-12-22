@@ -130,4 +130,4 @@ function comparePages(one, other) {
     return {findings, isOther};
 }
 
-module.exports = {STYLES, measure, compareMeasures, identity, comparePages};
+module.exports = {STYLES, measure, compareMeasures, identity, comparePages, parts};

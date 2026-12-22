@@ -23,6 +23,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync, spawnSync} = require('node:child_process');
+const {parts} = require('./measure');
 
 const entities = text => text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (all, n) => ({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'"})[n]);
 
@@ -106,17 +107,34 @@ function hostText(words, {kind, pages, statement}) {
     return {words: words.filter((_, i) => !taken.has(i)), host: stated === pages && numbered === pages ? 'complete' : stated + numbered ? `statement on ${stated} and number on ${numbered} of ${pages} pages` : 'none'};
 }
 
+const counted = words => words.reduce((all, word) => all.set(word, (all.get(word) || 0) + 1), new Map());
+
+/**
+ * Takes from the differing words of two browser prints those that already differ between the two pages on the screen: [words of the first, words of the
+ * second page]. Such a print is the page once more, laid out anew, so where its words stand says nothing then. `asPage` is the number taken.
+ */
+function apartFromPage(result, page) {
+    const all = [[...result.missing, ...result.cut].map(w => w.text), [...result.extra.map(w => w.text), ...result.cut.map(w => w.toText)]].map(words => counted(parts(words)));
+    // Pieces that both sides have, as in "side" and "side,", are no difference.
+    const both = [...all[0].keys()].flatMap(piece => Array(Math.min(all[0].get(piece), all[1].get(piece) || 0)).fill(piece)), bags = page.map(words => counted([...words, ...both]));
+    const isPage = (text, side) => { const bag = bags[side], own = counted(parts([text])); if ([...own].some(([piece, n]) => (bag.get(piece) || 0) < n)) return false; own.forEach((n, piece) => bag.set(piece, bag.get(piece) - n)); return true; };
+    const rest = {...result, cut: result.cut.filter(w => !(isPage(w.text, 0) && isPage(w.toText, 1))), missing: result.missing.filter(w => !isPage(w.text, 0)), extra: result.extra.filter(w => !isPage(w.text, 1))};
+    const asPage = ['missing', 'extra', 'cut'].reduce((sum, kind) => sum + result[kind].length - rest[kind].length, 0);
+    return asPage ? {...rest, shifted: [], moved: [], asPage} : {...result, asPage};
+}
+
 /**
  * First place where the words that both documents have come in another order, or null. Answers and printed wording are looked at separately,
  * because a page break beside a large box may put its text before or after the wording next to it.
  */
 function otherOrder(a, b, answers = new Set()) {
-    return firstOther(a.filter(w => !answers.has(w.text)), b.filter(w => !answers.has(w.text))) || firstOther(a.filter(w => answers.has(w.text)), b.filter(w => answers.has(w.text)));
+    const wording = firstOther(a.filter(w => !answers.has(w.text)), b.filter(w => !answers.has(w.text)));
+    return wording ? {...wording, wording: true} : firstOther(a.filter(w => answers.has(w.text)), b.filter(w => answers.has(w.text)));
 }
 function firstOther(a, b) {
-    const keep = (words, other) => { const left = new Map(); for (const w of other) left.set(w.text, (left.get(w.text) || 0) + 1);
-        return words.filter(w => { const n = left.get(w.text) || 0; left.set(w.text, n - 1); return n > 0; }).map(w => w.text); };
-    const one = keep(a, b), two = keep(b, a), at = one.findIndex((word, i) => word !== two[i]);
+    // A word that one document has more often is missing or extra, which is another finding; which of the equal words it is cannot be told.
+    const [some, others] = [counted(a.map(w => w.text)), counted(b.map(w => w.text))], keep = words => words.map(w => w.text).filter(text => some.get(text) === others.get(text));
+    const one = keep(a), two = keep(b), at = one.findIndex((word, i) => word !== two[i]);
     return at < 0 ? null : {at, first: one.slice(Math.max(0, at - 3), at + 6).join(' '), second: two.slice(Math.max(0, at - 3), at + 6).join(' ')};
 }
 
@@ -146,4 +164,4 @@ function sideBySide(panels, target) {
     return {changedPixels, sizes};
 }
 
-module.exports = {parseWords, readPdf, pictures, compareWords, hostText, otherOrder, sideBySide};
+module.exports = {parseWords, readPdf, pictures, compareWords, apartFromPage, hostText, otherOrder, sideBySide};

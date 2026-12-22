@@ -373,6 +373,19 @@ test('in the print of a browser a word is found anywhere before a similar one be
     assert.deepEqual(found(compareWords(one, other)), [1, 1, 1, 0]);
 });
 
+test('a browser print has the wording of its page, and the id of the page only for that', () => {
+    const {apartFromPage} = require('./native-forms/acceptance/outputs'), words = (...texts) => texts.map(text => ({page: 1, x: 1, y: 1, text}));
+    const result = {missing: words('12', 'months', 'hospital?'), extra: words('month'), cut: [{...words('side')[0], toText: 'side,'}], moved: words('health'), shifted: []};
+    const taken = apartFromPage(result, [['12', 'months'], ['month', ',']]);
+    assert.deepEqual([taken.asPage, taken.missing.map(w => w.text), taken.extra, taken.cut, taken.moved], [4, ['hospital?'], [], [], []], 'a word that only the paper lost stays a finding');
+    assert.deepEqual(apartFromPage(result, [[], []]), {...result, asPage: 0});
+    assert.equal(apartFromPage({...result, missing: words('months', 'months')}, [['months'], []]).missing.length, 1, 'each word of the page counts once');
+    const page = {check: 'page', kind: 'different', page: 'first-form', control: 'words', actual: 'month'}, print = {check: 'print', kind: 'wording', asPage: 'first-form', actual: '4 as on the page'};
+    const ids = (findings, rules) => applyIntended(findings, {workflow: 'F49', programs: ['old']}, rules).map(f => f.differenceId), rule = {id: 'D10', programs: ['old'], checks: ['page'], controls: 'words'};
+    assert.deepEqual(ids([page, print], [rule]), ['D10', 'D10']);
+    assert.deepEqual(ids([page, {...page, control: 'spelling'}, print], [rule]), ['D10', undefined, undefined], 'as long as the page has an open difference, its print has it too');
+});
+
 test('a rule for captions takes only its own words of a page, and all of them', () => {
     const page = (first, second) => ({check: 'page', control: 'words', kind: 'different', expected: {only: first.length, of: 9, first}, actual: {only: second.length, of: 9, first: second}});
     const rules = [{id: 'A01', programs: ['old'], checks: ['page'], texts: [['<'], ['BELOW']]}], mark = found => applyIntended(found, {workflow: 'F01', programs: ['old']}, rules);

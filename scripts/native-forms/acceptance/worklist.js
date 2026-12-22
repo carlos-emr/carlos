@@ -99,6 +99,10 @@ function applyIntended(findings, {workflow, programs, kind}, rules = [...require
     }).map(finding => {
         const words = listedWords(finding), rule = !finding.differenceId && others.find(r => applies(r, finding, words));
         return rule ? {...finding, differenceId: rule.id} : finding;
+    }).map((finding, _, all) => {
+        // What a browser prints of the page has the id of the page, once every differing word of that page has one.
+        const page = finding.asPage && !finding.differenceId ? all.filter(f => f.check === 'page' && f.page === finding.asPage && f.control !== 'questions') : [];
+        return page.length && page.every(f => f.differenceId) ? {...finding, differenceId: (page.find(f => f.control === 'words') || page[0]).differenceId} : finding;
     });
 }
 

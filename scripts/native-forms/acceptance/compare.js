@@ -74,7 +74,9 @@ function compareInventories(a, b) {
     return findings;
 }
 
-function comparePrints(a, b, folders) {
+function comparePrints(a, b, folders, pages = []) {
+    /** The words that differ on the page itself: [words of the first, words of the second program]. */
+    const onPage = look => ['expected', 'actual'].map(side => pages.filter(f => f.check === 'page' && f.page === look && f[side]?.first && f.control !== 'questions').flatMap(f => f[side].first));
     const findings = [], prints = [], host = [], answers = new Set([a, b].flatMap(e => Object.values(e.pages || {}).flatMap(p => Object.values(p.shown || {}))).filter(v => typeof v === 'string').flatMap(v => v.split(/\s+/)));
     // Evidence made before the text was recorded names only the version of the statement.
     const statement = [a, b].map(e => e.settings?.confidentialityStatement).find(text => / /.test(text || ''));
@@ -91,8 +93,10 @@ function comparePrints(a, b, folders) {
         host.push({page: x.page, control: x.button, text: [p.host, q.host]});
         if (p.host !== q.host) add('host-text', p.host, q.host);
         // The words of a program's PDF have their fixed place, which `moved` compares; a browser lays the page out anew.
-        const words = outputs.compareWords(p, q, {flows: x.kind === 'browser print'}), order = x.kind === 'browser print' && outputs.otherOrder(p.words, q.words, answers);
-        if (order) add('words-order', order.first, order.second);
+        const flows = x.kind === 'browser print', order = flows && outputs.otherOrder(p.words, q.words, answers), look = `${a.scenario}-${x.page}`;
+        const {asPage, ...words} = outputs.apartFromPage(outputs.compareWords(p, q, {flows}), flows ? onPage(look) : [[], []]);
+        if (asPage) findings.push({check: 'print', page: x.page, control: x.button, kind: 'wording', expected: `${p.words.length} words`, actual: `${asPage} as on the page`, asPage: look});
+        if (order) { add('words-order', order.first, order.second); if (asPage && order.wording) findings.at(-1).asPage = look; }
         for (const kind of Object.keys(words)) {
             if (words[kind].length) add(`words-${kind}`, `${p.words.length} words`, {count: words[kind].length, words: words[kind].slice(0, LISTED)});
         }
@@ -157,7 +161,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
                 if (a.record && b.record) { findings.push(...checks.checkPrograms({record: a.record}, {record: b.record})); compared += Object.keys(a.record.row).length; }
                 if (a.status === 'blocked' || b.status === 'blocked') findings.push({check: 'saved', control: scenario, kind: 'blocked', expected: a.reason || a.status, actual: b.reason || b.status});
             }
-            const reports = comparePrints(a, b, folders);
+            const reports = comparePrints(a, b, folders, look.findings);
             findings.push(...look.findings, ...reports.findings);
             const screens = [a, b].map(e => (e.files || []).map(f => f.path).filter(f => f.endsWith('.png') && !f.includes('-print-')));
             const views = [];
