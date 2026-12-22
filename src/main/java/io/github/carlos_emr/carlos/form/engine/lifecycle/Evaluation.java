@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -94,6 +95,11 @@ final class Evaluation {
         other.calculated.addAll(calculated);
         other.unresolved.putAll(unresolved);
         return other;
+    }
+
+    /** The same answers on the day of a request, for the checks and for everything that the request writes. */
+    Evaluation on(LocalDate day) {
+        return with(opened, new FormContext(current.known().on(day), current.answers()));
     }
 
     FormPlan plan() {

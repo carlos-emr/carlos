@@ -130,7 +130,7 @@ public class RecordOpener {
                 records.backend(plan).unavailable(plan), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
                 draft == null ? null : new Opening.OfferedDraft(draft.base()), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
-        OperationContext call = base.call(user, null, null);
+        OperationContext call = base.call(user, null, null, base.day());
         Map<String, Object> chart = facts.read(call, PlanIndex.of(plan).facts());
         var filling = new Filling(base, chart, call, notices);
         filling.run(editable || record == null, editable && record != null);

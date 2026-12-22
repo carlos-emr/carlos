@@ -180,7 +180,10 @@ class VisitCheckJourneyUnitTest {
 
         Edit late = start().set("comments", "FAKE late visit");
         site.day("2026-03-11");
-        assertThat(text(site.save(late).record(), "visitDate")).isEqualTo("2026-03-10");
+        SaveOutcome saved = site.save(late);
+        assertThat(text(saved.record(), "visitDate")).isEqualTo("2026-03-10");
+        // The new day has begun for the clinician as well.
+        assertThat(text(site.save(edit(saved.token()).set("visitDate", "2026-03-11")).record(), "visitDate")).isEqualTo("2026-03-11");
     }
 
     @Test

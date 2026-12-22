@@ -195,6 +195,8 @@ final class FakeClinic {
     RuntimeException commitFailure;
     /** Whether the database has carried out that commit although nobody was told. */
     boolean committedAnyway;
+    /** Every revision that a save handed to the store, also when it was rolled back. */
+    final List<Revision> revisions = new ArrayList<>();
     /** What the database makes of a revision. */
     UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
     /** Thrown when the receipt is written. */
@@ -228,11 +230,11 @@ final class FakeClinic {
         var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, stores.deliveries(), messages, clock);
         var edits = new EditResolver(evaluator, messages);
         var saves = proxy(new SaveService(records, edits, evaluator, runner, stores.ledger(), stores.drafts(), stores.deliveries(), messages, clock));
-        var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages));
+        var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages, clock));
         var reports = new ReportService(opener, records, edits, evaluator, request -> {
             printed.add(request);
             return "%PDF-FAKE".getBytes(StandardCharsets.US_ASCII);
-        }, messages);
+        }, messages, clock);
         lifecycle = new FormLifecycleService(new Editors(messages), opener, records, saves, drafts, invocations, reports, messages);
     }
 
@@ -480,6 +482,7 @@ final class FakeClinic {
         @Override
         public StoredRecord append(FormPlan plan, Revision revision) {
             requireTransaction();
+            revisions.add(revision);
             StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete());
             if (failAfterAppend != null) throw failAfterAppend;
             return readBack.apply(saved);

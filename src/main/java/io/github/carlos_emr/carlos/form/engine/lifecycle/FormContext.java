@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,6 +43,7 @@ import java.util.function.Function;
 
 /** What the expressions of one form can read: its answers, and everything that was known when the editor was opened. */
 final class FormContext implements EvaluationContext {
+    private static final String TODAY = "today";
     private final Known known;
     private final AnswerState answers;
     private final Map<String, Object> row;
@@ -56,13 +58,24 @@ final class FormContext implements EvaluationContext {
      * @param record fields of {@code {"record": …}}
      * @param submission name of the submission that is checked, null everywhere else
      * @param unavailable questions without a place for an answer at this site. Nothing can be concluded from them
+     * @param today day of the request that this belongs to, null where the day of the opening counts
      */
     record Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
                  Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable,
-                 WorkLimit work) {
+                 WorkLimit work, LocalDate today) {
+        Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
+              Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable, WorkLimit work) {
+            this(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, null);
+        }
+
         /** For the checks and the entries of one submission. Nothing that decides an answer knows it, because the browser cannot know it earlier. */
         Known submitted(String name) {
-            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work);
+            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work, today);
+        }
+
+        /** For what a request does. What the page shows keeps the day on which it was opened. */
+        Known on(LocalDate day) {
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, day);
         }
     }
 
@@ -181,7 +194,7 @@ final class FormContext implements EvaluationContext {
 
     @Override
     public Object fact(String name) {
-        return known.facts.get(name);
+        return known.today != null && TODAY.equals(name) ? known.today : known.facts.get(name);
     }
 
     @Override
@@ -192,7 +205,9 @@ final class FormContext implements EvaluationContext {
         }
         if (!derived.values.containsKey(name)) {
             var expression = known.plan.behaviour().derived().get(name);
-            derived.values.put(name, expression == null ? null : expression.evaluate(row == null ? this : new FormContext(known, answers, null, null, derived)));
+            // A derived value is what the page shows, also where the rule that reads it belongs to a request.
+            var shown = row == null && known.today == null ? this : new FormContext(known.on(null), answers, null, null, derived);
+            derived.values.put(name, expression == null ? null : expression.evaluate(shown));
         }
         return derived.values.get(name);
     }

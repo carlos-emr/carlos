@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Collections;
@@ -38,7 +39,7 @@ import java.util.Set;
 
 /**
  * What one opened form was made of. A save uses the same values, so a form that is saved after midnight or after a new
- * package was installed follows the rules and the day that the clinician saw.
+ * package was installed follows the rules that the clinician saw. Also its day stays, for everything that the page shows.
  *
  * @param readOnly nothing can be saved from here
  * @param record saved revision, null for a new record
@@ -98,10 +99,20 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
         return new FormContext.Known(plan, stored(), facts, results, parameters, FormContext.record(plan, record, readOnly, page), null, zone, language, unavailable, work);
     }
 
-    /** The record is always named, so that an operation for new records never replaces what a saved one holds. */
-    OperationContext call(LoggedInInfo user, RecordRef written, String receipt) {
+    /** Day of a request in this editor. A clock that was set back does not lead to a day before the opening. */
+    LocalDate today(Clock clock) {
+        LocalDate now = LocalDate.now(clock);
+        return now.isBefore(day) ? day : now;
+    }
+
+    /**
+     * The record is always named, so that an operation for new records never replaces what a saved one holds.
+     *
+     * @param today day of the request
+     */
+    OperationContext call(LoggedInInfo user, RecordRef written, String receipt, LocalDate today) {
         RecordRef ref = written != null ? written : record == null ? null : record.ref();
-        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, day, zone, ref, receipt);
+        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, ref, receipt);
     }
 
     /** The same opening with everything that was read from the chart. */

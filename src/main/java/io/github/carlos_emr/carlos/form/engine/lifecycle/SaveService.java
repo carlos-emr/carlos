@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -171,10 +172,12 @@ public class SaveService {
         if (!receipt.command().equals(command)) throw refusal(opening, Code.CONFLICT, "refusal.conflict");
         StoredRecord record = records.backend(opening.plan()).read(opening.plan(), opening.demographicNo(), receipt.result())
                 .orElseThrow(() -> refusal(opening, Code.UNAVAILABLE, "refusal.storage"));
-        return result(opening, submission, request, record, decide(opening, submission, request), receipt.id(), notices(Remarks.of(deliveries.find(receipt.id()))), true);
+        LocalDate day = record.edited() == null ? opening.today(clock) : record.edited().toLocalDate();
+        return result(opening, submission, request, record, decide(opening, submission, request, day), receipt.id(),
+                notices(Remarks.of(deliveries.find(receipt.id()))), true);
     }
 
-    private Decision decide(Opening opening, Behaviour.Submission submission, SaveRequest request) throws FormRefusal {
+    private Decision decide(Opening opening, Behaviour.Submission submission, SaveRequest request, LocalDate today) throws FormRefusal {
         EditResolver.Resolved resolved = edits.resolve(opening, request.patch(), request.refreshItems(), request.page());
         Evaluation work = resolved.work();
         Map<String, String> waiting = stillWaiting(opening, work, request.page());
@@ -186,7 +189,7 @@ public class SaveService {
         var stored = work.with(new FormContext(work.opened().known(), new AnswerState(EditResolver.without(opening.shown(), opening.stored(), left))),
                 new FormContext(work.current().known().submitted(submission.name()), new AnswerState(answers)));
         return new Decision(resolved, waiting, held, answers, stored,
-                PlannedEffects.of(stored, work, opening.window(), request.timed() ? null : submission.name()));
+                PlannedEffects.of(stored.on(today), work, opening.window(), request.timed() ? null : submission.name()));
     }
 
     private Saved result(Opening opening, Behaviour.Submission submission, SaveRequest request, StoredRecord saved, Decision decision, UUID receipt,
@@ -228,9 +231,11 @@ public class SaveService {
         if (request.timed() && (submission.complete() || !REVISION.equals(plan.behaviour().lifecycle().autosave()))) {
             throw refusal(opening, Code.INVALID, "refusal.timed");
         }
-        Decision decision = decide(opening, submission, request);
+        LocalDate today = opening.today(clock);
+        Decision decision = decide(opening, submission, request, today);
         Evaluation work = decision.resolved().work();
         Evaluation stored = decision.stored();
+        Evaluation now = stored.on(today);
         Answers answers = decision.answers();
         if (request.timed() && !decision.resolved().edited()) throw refusal(opening, Code.INVALID, "refusal.unchanged");
 
@@ -241,7 +246,7 @@ public class SaveService {
         issues.addAll(evaluator.verifyValues(work, opening.stored(), answers));
         issues.addAll(evaluator.basedOnSuggestions(work, decision.held()));
         issues.addAll(evaluator.verifyRequired(stored, stages, opening.unavailable(), questions));
-        PlanEvaluator.Findings findings = evaluator.check(stored, decision.resolved().window(), stages);
+        PlanEvaluator.Findings findings = evaluator.check(now, decision.resolved().window(), stages);
         issues.addAll(findings.errors());
         questions.addAll(findings.questions());
         // A result that does not belong to its answers is only stored after the clinician has read that.
@@ -259,7 +264,7 @@ public class SaveService {
         }
         Set<String> confirmed = confirm(opening, questions, request.acceptedChecks());
 
-        var revision = new Revision(opening.demographicNo(), base, answers, request.patch(), columns(plan, base, stored), editor.providerNo(),
+        var revision = new Revision(opening.demographicNo(), base, answers, request.patch(), columns(plan, base, now), editor.providerNo(),
                 editor.securityNo(), opening.appointmentNo(), LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS), submission.name(),
                 submission.complete(), opening.language());
         StoredRecord saved;
@@ -270,7 +275,7 @@ public class SaveService {
             throw refused(opening, evaluator.notStorable(stored, refusal.items()), false);
         }
         verify(plan, revision, saved);
-        List<String> remarks = carryOut(decision.effects(), stored, opening.call(user, saved.ref(), receipt.toString()));
+        List<String> remarks = carryOut(decision.effects(), now, opening.call(user, saved.ref(), receipt.toString(), today));
         ledger.write(new Receipt(receipt, editor.securityNo(), editor.providerNo(), opening.demographicNo(), saved.ref(), base == null ? 0 : base.ref().id(),
                 plan.id(), plan.edition(), plan.manifest(), command));
         var evidence = new Evidence(confirmed, outdated(work, answers, saved));

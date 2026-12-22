@@ -37,10 +37,13 @@ import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore.Delivery;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,13 +58,20 @@ public class InvocationService {
     private final FormLedger ledger;
     private final DeliveryStore deliveries;
     private final MessageComposer messages;
+    private final Clock clock;
 
+    @Autowired
     public InvocationService(RecordLoader records, OperationRunner operations, FormLedger ledger, DeliveryStore deliveries, MessageComposer messages) {
+        this(records, operations, ledger, deliveries, messages, Clock.systemDefaultZone());
+    }
+
+    InvocationService(RecordLoader records, OperationRunner operations, FormLedger ledger, DeliveryStore deliveries, MessageComposer messages, Clock clock) {
         this.records = records;
         this.operations = operations;
         this.ledger = ledger;
         this.deliveries = deliveries;
         this.messages = messages;
+        this.clock = clock;
     }
 
     Behaviour.OperationUse find(Opening opening, String name) throws FormRefusal {
@@ -82,8 +92,9 @@ public class InvocationService {
         records.requireAccess(user, opening.demographicNo(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         records.requireUsable(opening.plan(), user, opening.language());
+        LocalDate today = opening.today(clock);
         try {
-            return operations.read(use, context(opening), arguments, opening.call(user, null, null));
+            return operations.read(use, context(opening, today), arguments, opening.call(user, null, null, today));
         } catch (IllegalArgumentException _) {
             throw refusal(opening, Code.INVALID, "refusal.invalid");
         }
@@ -110,10 +121,11 @@ public class InvocationService {
         if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
         records.requireUsable(opening.plan(), user, opening.language());
 
-        FormContext context = context(opening);
+        LocalDate today = opening.today(clock);
+        FormContext context = context(opening, today);
         OperationResult result;
         try {
-            result = operations.write(use.operation(), use.input(), context, context, arguments, opening.call(user, null, receipt.toString()));
+            result = operations.write(use.operation(), use.input(), context, context, arguments, opening.call(user, null, receipt.toString(), today));
         } catch (IllegalArgumentException _) {
             throw refusal(opening, Code.INVALID, "refusal.invalid");
         }
@@ -148,8 +160,8 @@ public class InvocationService {
     }
 
     /** The package binds inputs to answers, and those that the browser sends with a command replace them. */
-    private static FormContext context(Opening opening) {
-        return new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+    private static FormContext context(Opening opening, LocalDate today) {
+        return new FormContext(opening.known(opening.page(), new WorkLimit()).on(today), new AnswerState(opening.shown()));
     }
 
     static String text(List<Map<String, Object>> rows) {

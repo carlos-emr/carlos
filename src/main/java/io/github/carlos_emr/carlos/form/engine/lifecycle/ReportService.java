@@ -37,11 +37,13 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /** Prints a saved record, or the answers of an open editor when the report allows that. Printing never saves. */
@@ -54,14 +56,21 @@ public class ReportService {
     private final PlanEvaluator evaluator;
     private final ReportRenderer renderer;
     private final MessageComposer messages;
+    private final Clock clock;
 
+    @Autowired
     public ReportService(RecordOpener opener, RecordLoader records, EditResolver edits, PlanEvaluator evaluator, ReportRenderer renderer, MessageComposer messages) {
+        this(opener, records, edits, evaluator, renderer, messages, Clock.systemDefaultZone());
+    }
+
+    ReportService(RecordOpener opener, RecordLoader records, EditResolver edits, PlanEvaluator evaluator, ReportRenderer renderer, MessageComposer messages, Clock clock) {
         this.opener = opener;
         this.records = records;
         this.edits = edits;
         this.evaluator = evaluator;
         this.renderer = renderer;
         this.messages = messages;
+        this.clock = clock;
     }
 
     byte[] saved(LoggedInInfo user, ReportCommand command) throws FormRefusal {
@@ -82,6 +91,8 @@ public class ReportService {
         Reports.Report report = report(opening, command);
         var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null);
         var answers = resolved.work().current().answers().answers();
+        // The checks and the paper have the day of printing.
+        Evaluation now = resolved.work().on(opening.today(clock));
         boolean unsaved = opening.record() == null || !answers.equals(opening.stored());
         if (unsaved && !report.showsUnsaved()) throw refusal(opening, "refusal.reportUnsaved", List.of());
         // A withdrawn release still prints what was saved with it, but no new paper is made with it.
@@ -91,7 +102,7 @@ public class ReportService {
         // Nobody can confirm anything on paper. So nothing is printed as long as it is not known whether it is right.
         var open = new ArrayList<Issue>();
         issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT, opening.unavailable(), open));
-        PlanEvaluator.Findings findings = evaluator.check(resolved.work(), resolved.window(), PRINT);
+        PlanEvaluator.Findings findings = evaluator.check(now, resolved.window(), PRINT);
         issues.addAll(findings.errors());
         findings.questions().stream().filter(question -> question.check().startsWith(PlanEvaluator.UNCHECKED)).forEach(open::add);
         open.addAll(evaluator.unresolved(resolved.work()));
@@ -99,7 +110,7 @@ public class ReportService {
         if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
         Set<String> suggested = SaveService.stillWaiting(opening, resolved.work(), null).keySet();
         var remarks = remarks(opening, resolved.work().outdated().keySet(), suggested, evaluator.waitingResults(resolved.work(), suggested), answers);
-        return render(opening, report, command.selection(), resolved.work().current(), remarks, unsaved);
+        return render(opening, report, command.selection(), now.current(), remarks, unsaved);
     }
 
     /** What the page says beside an answer that is not an ordinary one. The paper has to say it as well. */
