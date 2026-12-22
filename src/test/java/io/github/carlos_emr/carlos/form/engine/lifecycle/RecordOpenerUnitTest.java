@@ -92,7 +92,7 @@ class RecordOpenerUnitTest {
     void prepare() {
         // As the host's operation for a new order: it never answers for a record that exists.
         orderer = site.reads("fake.orderer@1", (context, _) -> {
-            if (context.record() != null) throw new OperationFailure("FAKE only for a new order");
+            if (context.record() != null) throw new OperationFailure("orderClinician");
             return one("text", "FAKE Dr " + context.user().getLoggedInProviderNo());
         }, Map.of()).gives(Map.of("text", ValueType.TEXT));
         first = install("snapshot", "");

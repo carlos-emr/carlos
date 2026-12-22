@@ -57,11 +57,10 @@ class MeasurementLatestOperation extends MeasurementRead {
 
     /** It is the one that a form would suggest, so the clinician is told why nothing is there. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var units = wanted(input).stream().collect(Collectors.toMap(Wanted::type, Wanted::unit, String::concat));
-        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT)).map(row -> row.get("type") + ": This reading is in " + row.get(OTHER_UNIT)
-                + ". This box is in " + units.get((String) row.get("type")) + '.');
-        var told = Stream.concat(Stream.ofNullable(super.unshown(context, input, rows)), others).collect(Collectors.joining(" "));
-        return told.isEmpty() ? null : told;
+        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT))
+                .map(row -> OperationResult.Remark.of("measurementOtherUnit", row.get("type"), row.get(OTHER_UNIT), units.get((String) row.get("type"))));
+        return Stream.concat(super.unshown(context, input, rows).stream(), others).toList();
     }
 }

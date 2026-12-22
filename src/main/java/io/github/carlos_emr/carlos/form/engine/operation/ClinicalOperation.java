@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -49,7 +50,7 @@ abstract class ClinicalOperation implements FormOperation {
     /** Rows without missing values, already limited and ordered. */
     abstract List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure;
 
-    /** See {@link OperationResult#remark}. */
+    /** What a write did otherwise than the form says, or null. */
     OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
         return null;
     }
@@ -64,9 +65,9 @@ abstract class ClinicalOperation implements FormOperation {
         return earlierEntry(context, new Input(before), now == null ? null : new Input(now));
     }
 
-    /** What the rows of a read do not say about the chart, or null. */
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
-        return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD))) ? null : "Some entries of the chart are not shown, because you may not read them.";
+    /** What the rows of a read do not say about the chart. */
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD))) ? List.of() : List.of(OperationResult.Remark.of("withheld"));
     }
 
     @Override
@@ -78,13 +79,13 @@ abstract class ClinicalOperation implements FormOperation {
             if (missing != null) throw new SecurityException("missing required sec object (" + missing + ")");
             var values = new Input(input);
             var rows = run(context, values);
-            return new OperationResult(OperationResult.State.OK, rows, null, remark(values, rows));
+            return OperationResult.ok(rows, Stream.ofNullable(remark(values, rows)).toList());
         }
         if (missing(context) != null) return denied();
         try {
             var values = new Input(input);
             var rows = run(context, values);
-            return new OperationResult(OperationResult.State.OK, rows, unshown(context, values, rows));
+            return OperationResult.ok(rows, unshown(context, values, rows));
         } catch (SecurityException | AccessDeniedException _) {
             return denied();
         } catch (RuntimeException failure) {

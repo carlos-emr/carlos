@@ -151,10 +151,10 @@ abstract class MeasurementRead extends ClinicalOperation {
         return StringUtils.stripAccents(type).stripTrailing().toUpperCase(Locale.ROOT);
     }
 
-    /** For the clinician. */
-    static String quoted(String stored) {
+    /** For the clinician, as an argument of a sentence. */
+    static Object quoted(String stored) {
         var text = instruction(stored);
-        return text.isEmpty() ? "without a unit" : '"' + text + '"';
+        return text.isEmpty() ? OperationResult.Remark.of("noUnit") : '"' + text + '"';
     }
 
     /** Without an instruction the text is empty, as the tables of measurements have it. */
@@ -225,7 +225,7 @@ abstract class MeasurementRead extends ClinicalOperation {
 
     /** No row must not look like no reading in the chart, when there is one with another instruction. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var shown = rows.stream().map(row -> typeKey((String) row.get("type"))).collect(Collectors.toSet());
         var types = new LinkedHashMap<String, List<Wanted>>();
         for (var one : wanted(input)) types.computeIfAbsent(typeKey(one.type()), _ -> new ArrayList<>()).add(one);
@@ -233,23 +233,22 @@ abstract class MeasurementRead extends ClinicalOperation {
         types.keySet().removeAll(shown);
         var stored = ofTypes(context, types.values().stream().flatMap(List::stream).toList()).stream().collect(Collectors.groupingBy(reading -> typeKey(reading.getType())));
         var told = types.entrySet().stream().map(type -> otherInstructions(type.getValue(), stored.getOrDefault(type.getKey(), List.of()))).filter(Objects::nonNull).toList();
-        if (told.isEmpty()) return null;
-        var text = String.join(" ", told.subList(0, Math.min(MOST_TOLD, told.size())))
-                + (told.size() > MOST_TOLD ? " The same is true of " + (told.size() - MOST_TOLD) + " more." : "");
         // Nothing else was asked for, so the value exists and is not available.
-        if (asked == 1) throw new OperationFailure(text);
-        return text;
+        if (asked == 1 && !told.isEmpty()) throw new OperationFailure(told.getFirst());
+        if (told.size() <= MOST_TOLD) return told;
+        return Stream.concat(told.stream().limit(MOST_TOLD), Stream.of(OperationResult.Remark.of("measurementOtherMore", told.size() - MOST_TOLD))).toList();
     }
 
     /** Null when the chart has no reading of the type, or one that fits and was left out for another reason, such as its day. */
-    private static String otherInstructions(List<Wanted> wanted, List<Measurement> readings) {
+    private static OperationResult.Remark otherInstructions(List<Wanted> wanted, List<Measurement> readings) {
         if (readings.isEmpty() || readings.stream().anyMatch(reading -> wanted.stream().anyMatch(one -> one.fits(reading)))) return null;
-        return "The chart has " + wanted.getFirst().type() + " only " + quoted(readings.stream().map(Measurement::getMeasuringInstruction))
-                + ", but this form reads it " + quoted(wanted.getFirst().instructions().getFirst()) + ". It is not shown.";
+        return OperationResult.Remark.of("measurementOther", wanted.getFirst().type(), quoted(readings.stream().map(Measurement::getMeasuringInstruction)),
+                quoted(wanted.getFirst().instructions().getFirst()));
     }
 
-    static String quoted(Stream<String> instructions) {
-        return instructions.map(MeasurementRead::quoted).distinct().sorted().limit(MOST_TOLD).collect(Collectors.joining(" or "));
+    static List<Object> quoted(Stream<String> instructions) {
+        return instructions.map(MeasurementRead::instruction).distinct().sorted(Comparator.comparing(String::isEmpty).thenComparing(Comparator.naturalOrder())).limit(MOST_TOLD)
+                .map(MeasurementRead::quoted).toList();
     }
 
     /**

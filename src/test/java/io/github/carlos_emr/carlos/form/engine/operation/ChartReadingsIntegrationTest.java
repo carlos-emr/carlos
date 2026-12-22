@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -166,8 +166,8 @@ class ChartReadingsIntegrationTest {
                 assertThat(reading.getDateObserved().getTime()).isEqualTo(Row.stored(VISIT).getTime());
                 assertThat(reading.getCreateDate().getTime()).isBetween(before.toEpochMilli(), System.currentTimeMillis());
             });
-            assertThatThrownBy(() -> clinic.save(OperationFixture.TODAY.plusDays(1))).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE weight has a date in the future.");
-            assertThatThrownBy(() -> clinic.save(LocalDate.of(2025, 5, 31))).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE weight has a date before the birth");
+            assertRefused(() -> clinic.save(OperationFixture.TODAY.plusDays(1)), "measurementFuture", "FAKE weight");
+            assertRefused(() -> clinic.save(LocalDate.of(2025, 5, 31)), "measurementBeforeBirth", "FAKE weight");
             assertThat(clinic.stored(WEIGHT)).as("nothing else was added").hasSize(1);
             assertThat(clinic.save(OperationFixture.TODAY).rows()).hasSize(1);
             assertThat(clinic.save(LocalDate.of(2025, 6, 1)).rows()).hasSize(1);

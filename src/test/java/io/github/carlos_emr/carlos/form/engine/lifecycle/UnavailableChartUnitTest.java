@@ -79,7 +79,7 @@ class UnavailableChartUnitTest {
     private void unavailable(boolean denied) {
         if (denied) site.forms.grants.remove("_fakeAllergy:r");
         else allergies.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("earlierForm");
         };
     }
 
@@ -135,13 +135,13 @@ class UnavailableChartUnitTest {
     void shouldSayWhatIsWrongInTheChart_besideTheWordsOfThePackage() throws FormRefusal {
         install("");
         unavailable(false);
-        assertThat(site.open(FORM, "new").results().get("allergies").message()).isEqualTo("FAKE failure");
+        assertThat(site.open(FORM, "new").results().get("allergies").message()).isEqualTo("An earlier form of this patient cannot be read. Please tell your administrator.");
 
         site.install(TEMPLATE.replace("EXTRA", "").replace("\"load\": \"open\"", "\"load\": \"open\", \"unavailable\": \"FAKE type it.\""));
         OpenedForm opened = site.open(FORM, "new");
 
         assertThat(opened.results().get("allergies")).returns(OperationResult.State.FAILED, OperationResult::state).returns(List.of(), OperationResult::rows)
-                .returns("FAKE type it. FAKE failure", OperationResult::message);
+                .returns("FAKE type it. An earlier form of this patient cannot be read. Please tell your administrator.", OperationResult::message);
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
     }
 

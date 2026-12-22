@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -186,14 +187,15 @@ class BillingOperationsTest {
             input.putAll(Map.of("field.w_dob", "1980-02-09", "field.w_gender", "F", "field.w_pracno", "54321"));
             saved();
             input.put("field.w_gender", "M");
-            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("changed");
+            assertRefused(() -> fixture.write(report, input), "claimChanged");
         }
 
         @ParameterizedTest
         @CsvSource({"w_reporttype, X", "w_duration, 12", "w_work, ''", "w_side, R", "w_wcbno, 12a", "w_mname, AB", "w_icd9, 123456", "w_diagnosis, entorse légère"})
         void shouldRefuseField_thatTheInsurerDoesNotAccept(String name, String value) {
             input.put("field." + name, value);
-            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name);
+            assertThatThrownBy(() -> fixture.write(report, input))
+                    .isInstanceOfSatisfying(OperationFailure.class, failure -> assertThat(failure).returns("field." + name, OperationFailure::input).returns(OperationResult.Remark.of("claimAnswer"), OperationFailure::reason));
             verify(billing, never()).appendReport(any());
         }
 
@@ -205,9 +207,9 @@ class BillingOperationsTest {
             assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(OperationFailure.class);
             input.put("injuryDate", LocalDate.of(2026, 2, 27));
             chart.setDateOfBirth("");
-            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("date of birth");
+            assertRefused(() -> fixture.write(report, input), "claimBirthDate");
             input.put("provider", "999");
-            assertThatThrownBy(() -> fixture.write(report, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("practitioner");
+            assertRefused(() -> fixture.write(report, input), "claimPractitioner");
             verify(billing, never()).appendReport(any());
         }
 

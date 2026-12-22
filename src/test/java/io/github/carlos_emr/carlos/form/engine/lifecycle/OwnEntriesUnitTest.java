@@ -65,11 +65,11 @@ class OwnEntriesUnitTest {
         weather = site.reads("fake.weather@1", (_, _) -> one("sky", "FAKE grey"), Map.of()).gives(Map.of("sky", ValueType.TEXT));
         site.forms.grants.add("_fakeLoan:r");
         site.writes("fake.lend@1", Map.of("state", port(ValueType.TEXT, true))).changing("fake.loans@1").behaviour = (_, input) -> {
-            if (state != null) throw new OperationFailure("FAKE There is a loan already.");
+            if (state != null) throw new OperationFailure("entry.exists");
             return put(input.get("state"));
         };
         site.writes("fake.change@1", Map.of("read", port(ValueType.TEXT, true), "state", port(ValueType.TEXT, true))).changing("fake.loans@1").behaviour = (_, input) -> {
-            if (!input.get("read").equals(state)) throw new OperationFailure("FAKE Somebody else has changed this loan.");
+            if (!input.get("read").equals(state)) throw new OperationFailure("entry.changed");
             return put(input.get("state"));
         };
         site.install("""
@@ -144,7 +144,7 @@ class OwnEntriesUnitTest {
     void shouldStillRefuse_whenSomebodyElseHasChangedTheEntry() throws FormRefusal {
         SaveOutcome saved = site.save(first());
         state = "FAKE lost";
-        assertThat(site.refused(edit(saved.token()).set("state", "FAKE extended")).getMessage()).isEqualTo("FAKE Somebody else has changed this loan.");
+        assertThat(site.refused(edit(saved.token()).set("state", "FAKE extended")).getMessage()).isEqualTo("This entry in the chart was changed by somebody else after the form was opened. Reload the form.");
     }
 
     /** The save is right. But what the window has read before must not decide about the next one. */
@@ -155,7 +155,7 @@ class OwnEntriesUnitTest {
         var works = loans.behaviour;
         if (isForbidden) site.forms.grants.remove("_fakeLoan:r");
         else loans.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
 
         SaveOutcome saved = site.save(first);
@@ -180,7 +180,7 @@ class OwnEntriesUnitTest {
         loans.behaviour = (_, _) -> {
             if (!isHidden) throw new IllegalStateException("FAKE database error");
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
 
         FormRefusal refusal = site.refused(first);

@@ -581,7 +581,7 @@ public class SaveService {
             throws FormRefusal {
         FormContext scope = step.row() == null ? work.current() : work.current().inRow(step.group(), step.row());
         try {
-            var result = operations.write(effect.operation(), effect.input(), work.current(), scope, Map.of(), call.entered(planned.entered().contains(step)));
+            var result = operations.write(effect.operation(), effect.input(), effect.label(), work.current(), scope, Map.of(), call.entered(planned.entered().contains(step)));
             if (result.message() != null) remarks.add(result.message());
             return result;
         } catch (FormRefusal refusal) {

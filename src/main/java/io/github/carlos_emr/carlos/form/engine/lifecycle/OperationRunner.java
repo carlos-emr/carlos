@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -42,9 +43,11 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 
 /** Binds the operations of a package to the host's operations and checks the privileges of each call. */
@@ -131,7 +134,7 @@ public class OperationRunner {
     private OperationResult ask(Behaviour.OperationUse use, FormContext context, Map<String, Object> arguments, OperationContext call, Map<String, Object> input) {
         String language = context.known().language();
         try {
-            FormOperation operation = find(use.operation(), language);
+            FormOperation operation = find(use.operation());
             // An operation that needs the result of another one says the same as that one. It has not found nothing.
             Missing unknown = unavailable(use.input(), arguments.keySet(), context);
             if (unknown != null) return unavailable(unknown, use, context);
@@ -140,12 +143,13 @@ public class OperationRunner {
             if (missing(operation, input) != null) return unanswered(use, context);
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
-            if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
-            return unavailable(Missing.of(result.state()), use, context);
+            return result.state() == OperationResult.State.OK ? new OperationResult(result.state(), result.rows(), text(result.remarks(), null, language))
+                    : unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {
             if (failure.input() != null) return unanswered(use, context);
             // The package says what is missing on this form, the operation what is wrong in the chart.
-            String text = use.unavailable() == null ? failure.getMessage() : unavailable(Missing.FAILED, use, context).message() + ' ' + failure.getMessage();
+            String reason = text(failure.reason(), null, language);
+            String text = use.unavailable() == null ? reason : unavailable(Missing.FAILED, use, context).message() + ' ' + reason;
             return new OperationResult(OperationResult.State.FAILED, List.of(), text);
         } catch (SecurityException _) {
             return unavailable(Missing.DENIED, use, context);
@@ -183,47 +187,44 @@ public class OperationRunner {
     /**
      * A clinical write. The caller has an open transaction and rolls it back on every exception.
      *
+     * @param label what the package calls the entry, or null
      * @return with a text for the user when the operation did something else than the form asked, or could not be told everything
      * @throws FormRefusal when the user has no right to write, or the operation refuses
      */
-    OperationResult write(String id, Map<String, Object> bound, FormContext context, FormContext scope,
+    OperationResult write(String id, Map<String, Object> bound, Message label, FormContext context, FormContext scope,
                           Map<String, Object> arguments, OperationContext call) throws FormRefusal {
         String language = context.known().language();
         try {
-            FormOperation operation = find(id, language);
+            FormOperation operation = find(id);
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) {
                 throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
             }
             for (var each : bound.entrySet()) {
                 if (unavailable(Map.of(each.getKey(), each.getValue()), arguments.keySet(), context) != null) {
-                    throw new OperationFailure(incomplete(each.getKey(), bound, context));
+                    throw refusal(incomplete(each.getKey(), bound, context));
                 }
             }
             Unreadable unreadable = unreadable(id, bound, arguments.keySet(), scope);
             if (!unreadable.needed().isEmpty()) {
-                throw new OperationFailure(messages.engine(language, "operation.unreadable", messages.entry(context.known().plan(), language, unreadable.needed())));
+                throw refusal(messages.engine(language, "operation.unreadable", messages.entry(context.known().plan(), language, unreadable.needed())));
             }
             var input = input(operation, bound, scope, arguments);
             String missing = missing(operation, input);
-            if (missing != null) throw new OperationFailure(incomplete(missing, bound, context));
+            if (missing != null) throw refusal(incomplete(missing, bound, context));
             OperationResult result = operation.execute(call, input);
             // Nothing may look as if it were in the chart when it is not.
-            if (result.state() != OperationResult.State.OK) {
-                throw new OperationFailure(result.message() == null ? messages.engine(language, "operation.failed") : result.message());
-            }
-            OperationResult.Remark remark = result.remark();
-            if (remark == null && unreadable.details().isEmpty()) return result;
-            var texts = new ArrayList<String>();
-            if (remark != null) texts.add(text(remark, language));
-            if (!unreadable.details().isEmpty()) texts.add(messages.engine(language, "operation.lacks", messages.entry(context.known().plan(), language, unreadable.details())));
-            return new OperationResult(result.state(), result.rows(), String.join(" ", texts), remark);
+            if (result.state() != OperationResult.State.OK) throw new OperationFailure("failed");
+            String told = text(result.remarks(), name(label, context), language);
+            String lacks = unreadable.details().isEmpty() ? null
+                    : messages.engine(language, "operation.lacks", messages.entry(context.known().plan(), language, unreadable.details()));
+            return new OperationResult(result.state(), result.rows(), joined(Stream.of(told, lacks)));
         } catch (SecurityException _) {
             // Otherwise the clinician would have been asked before the save, and only the entry would be left out.
             MiscUtils.getLogger().warn("Form operation {} needs a right that it does not state", id);
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
-            throw new FormRefusal(FormRefusal.Code.CHECK,
-                    failure.input() == null ? failure.getMessage() : incomplete(failure.input(), bound, context));
+            throw refusal(failure.input() == null ? text(failure.reason(), name(label, context), language)
+                    : sentenceAbout(failure.reason().key(), failure.input(), bound, context));
         }
     }
 
@@ -239,22 +240,63 @@ public class OperationRunner {
         var earlier = input(operation, effect.input(), before, Map.of());
         if (missing(operation, earlier) != null) return null;
         OperationResult.Remark remark = operation.leftBehind(call, earlier, now == null ? null : input(operation, effect.input(), now, Map.of()));
-        return remark == null ? null : text(remark, before.known().language());
+        return remark == null ? null : text(remark, name(effect.label(), before), before.known().language());
     }
 
-    private String text(OperationResult.Remark remark, String language) {
-        return messages.engine(language, "operation." + remark.key(), remark.arguments().toArray());
+    private String name(Message label, FormContext context) {
+        return messages.text(context.known().plan(), context.known().language(), label, context);
     }
 
-    /** Names the questions behind the input of a write that has no value. The name of the input itself says nothing to a clinician. */
+    /** @param entry what the package calls the entry in the chart. Without it the sentence has a neutral word */
+    private String text(OperationResult.Remark remark, String entry, String language) {
+        var arguments = new ArrayList<String>();
+        if (remark.isAboutEntry()) arguments.add(entry == null ? messages.engine(language, "operation.entryName") : entry);
+        remark.arguments().forEach(argument -> arguments.add(argument(argument, entry, language)));
+        return messages.engine(language, "operation." + remark.key(), arguments.toArray());
+    }
+
+    private String argument(Object argument, String entry, String language) {
+        return switch (argument) {
+            case OperationResult.Remark words -> text(words, entry, language);
+            case List<?> several -> several.stream().map(each -> argument(each, entry, language)).collect(Collectors.joining(", "));
+            default -> argument.toString();
+        };
+    }
+
+    private String text(List<OperationResult.Remark> remarks, String entry, String language) {
+        return joined(remarks.stream().map(remark -> text(remark, entry, language)));
+    }
+
+    /** Null when there is nothing to tell. */
+    private static String joined(Stream<String> sentences) {
+        String text = sentences.filter(Objects::nonNull).collect(Collectors.joining(" "));
+        return text.isEmpty() ? null : text;
+    }
+
+    private static FormRefusal refusal(String text) {
+        return new FormRefusal(FormRefusal.Code.CHECK, text);
+    }
+
     private String incomplete(String input, Map<String, Object> bound, FormContext context) {
-        FormPlan plan = context.known().plan();
-        return messages.engine(context.known().language(), "operation.incomplete",
-                messages.entry(plan, context.known().language(), bound.get(input) instanceof Expression value ? PlanEvaluator.named(plan, List.of(), value) : List.of()));
+        return sentenceAbout("incomplete", input, bound, context);
     }
 
-    FormOperation find(String id, String language) throws OperationFailure {
-        return catalogue.find(id).orElseThrow(() -> new OperationFailure(messages.engine(language, "operation.failed")));
+    /** Names the questions behind an input of a write. The name of the input itself says nothing to a clinician. */
+    private String sentenceAbout(String key, String input, Map<String, Object> bound, FormContext context) {
+        FormPlan plan = context.known().plan();
+        String language = context.known().language();
+        return messages.engine(language, "operation." + key,
+                messages.entry(plan, language, bound(bound, input) instanceof Expression value ? PlanEvaluator.named(plan, List.of(), value) : List.of()));
+    }
+
+    /** The package can also write the inputs {@code field.*} as one object. */
+    private static Object bound(Map<String, Object> bound, String input) {
+        int dot = input.indexOf('.');
+        return !bound.containsKey(input) && dot > 0 && bound.get(input.substring(0, dot)) instanceof Map<?, ?> nested ? nested.get(input.substring(dot + 1)) : bound.get(input);
+    }
+
+    FormOperation find(String id) throws OperationFailure {
+        return catalogue.find(id).orElseThrow(() -> new OperationFailure("failed"));
     }
 
     /** Names of the writes for which this user lacks a privilege. */

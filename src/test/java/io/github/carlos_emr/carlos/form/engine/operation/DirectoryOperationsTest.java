@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -158,7 +159,7 @@ class DirectoryOperationsTest {
         void shouldNotListEverybody_whenTheSearchHasNoText() {
             var input = new HashMap<String, Object>();
             input.put("query", " ");
-            assertThatThrownBy(() -> directory.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessageContaining("query has no value");
+            assertUnanswered(() -> directory.execute(fixture.reading(), input), "query");
             fixture.deny("_form", "r");
             verifyNoInteractions(providers);
         }

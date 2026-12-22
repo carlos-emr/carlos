@@ -21,26 +21,58 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
  * Rows of an operation. An operation with a single result has exactly one row.
  *
- * @param remark what the clinician has to know about a write that was carried out differently from what the form says, or null
+ * @param message what the clinician reads, in the language of the form. An operation leaves it null, because it does not know
+ *                that language: the lifecycle makes it of the remarks
+ * @param remarks what the rows of a read do not say about the chart, or what a write did otherwise than the form says
  */
-public record OperationResult(State state, List<Map<String, Object>> rows, String message, Remark remark) {
+public record OperationResult(State state, List<Map<String, Object>> rows, String message, List<Remark> remarks) {
     public OperationResult {
         rows = List.copyOf(rows);
+        remarks = List.copyOf(remarks);
     }
 
     public OperationResult(State state, List<Map<String, Object>> rows, String message) {
-        this(state, rows, message, null);
+        this(state, rows, message, List.of());
     }
 
-    /** Text {@code form.engine.operation.<key>} of the engine, which the caller words in the language of the form. */
-    public record Remark(String key, List<String> arguments) {
-        Remark(String key, Object... arguments) {
-            this(key, Stream.of(arguments).map(String::valueOf).toList());
+    /**
+     * Sentence {@code form.engine.operation.<key>}, which the lifecycle words in the language of the form.
+     *
+     * <p>One whose key begins with {@code entry.} is about the entry in the chart that is read or made. Only the form has a name
+     * for that, so {0} is the name, and the arguments follow it.
+     *
+     * @param arguments texts. One can also be a remark, when it has words of its own, or a list of both
+     */
+    public record Remark(String key, List<?> arguments) {
+        /** A sentence is refused here: whoever reads the form may use another language. */
+        private static final Pattern KEY = Pattern.compile("[a-z][A-Za-z]*(\\.[a-z][A-Za-z]*)?");
+        private static final String ENTRY = "entry.";
+
+        public Remark {
+            if (!KEY.matcher(key).matches()) throw new IllegalArgumentException("Not the key of a sentence");
+            arguments = arguments.stream().map(Remark::argument).toList();
+        }
+
+        public static Remark of(String key, Object... arguments) {
+            return new Remark(key, Stream.of(arguments).map(Remark::argument).toList());
+        }
+
+        private static Object argument(Object given) {
+            return switch (given) {
+                case Remark words -> words;
+                case List<?> several -> several.stream().map(Remark::argument).toList();
+                case null, default -> String.valueOf(given);
+            };
+        }
+
+        public boolean isAboutEntry() {
+            return key.startsWith(ENTRY);
         }
 
         @Override
@@ -53,7 +85,11 @@ public record OperationResult(State state, List<Map<String, Object>> rows, Strin
     public enum State { OK, DENIED, FAILED }
 
     public static OperationResult ok(List<Map<String, Object>> rows) {
-        return new OperationResult(State.OK, rows, null);
+        return ok(rows, List.of());
+    }
+
+    static OperationResult ok(List<Map<String, Object>> rows, List<Remark> remarks) {
+        return new OperationResult(State.OK, rows, null, remarks);
     }
 
     @Override

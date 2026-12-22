@@ -169,11 +169,11 @@ class ChartNoteOperationsTest {
 
         var some = issues.execute(fixture.reading(), Map.of("codes", List.of("250", "401")));
         assertThat(some.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("code", "401").containsEntry("withheld", true));
-        assertThat(some.message()).isNotBlank().doesNotContain("250");
+        assertThat(some.remarks()).as("without the code").containsExactly(OperationResult.Remark.of("withheld"));
         assertThat(issues.execute(fixture.reading(), Map.of("codes", List.of("250")))).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null));
         var others = issues.execute(fixture.reading(), Map.of("codes", List.of("401")));
         assertThat(others.rows()).noneMatch(row -> row.containsKey("withheld"));
-        assertThat(others.message()).isNull();
+        assertThat(others.remarks()).isEmpty();
     }
 
     @Test

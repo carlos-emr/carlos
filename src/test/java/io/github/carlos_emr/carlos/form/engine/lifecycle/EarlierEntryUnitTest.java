@@ -46,7 +46,7 @@ class EarlierEntryUnitTest {
     void install() {
         FakeOperation file = site.writes("fake.file@1", Map.of("value", port(ValueType.TEXT, true)), new FormOperation.Privilege("_fakeFile", "w"));
         file.earlier = (before, now) -> before.equals(now) || !site.chart().contains(before) ? null
-                : new OperationResult.Remark("measurementStays", List.of("FAKE weight", before.get("value").toString(), "2026-03-10"));
+                : OperationResult.Remark.of("measurementStays", "FAKE weight", before.get("value"), "2026-03-10");
         site.reads("fake.last@1", (_, _) -> one("value", "70"), Map.of()).gives(Map.of("value", ValueType.TEXT));
         site.forms.grants.add("_fakeFile:w");
         site.install("""

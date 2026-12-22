@@ -55,7 +55,7 @@ class OrderingPractitionerOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         if (context.record() != null) {
-            throw new OperationFailure("A saved order keeps the clinician it was saved with.");
+            throw new OperationFailure("orderClinician");
         }
         boolean pair = "pair".equals(input.choice("siteOverride", "pair", "none"));
         boolean keepUserName = "user".equals(input.choice("unnumbered", "user", "blank"));
