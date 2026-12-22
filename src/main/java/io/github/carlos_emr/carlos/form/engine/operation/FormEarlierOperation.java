@@ -80,7 +80,7 @@ class FormEarlierOperation extends ClinicalOperation {
         var fields = input.texts("fields");
         var group = input.text("group");
         var distinctBy = input.text("distinctBy");
-        var all = history.records(context.user(), context.demographicNo(), input.text("form"));
+        var all = history.records(context.user(), context.demographicNo(), input.needed("form"));
         int open = context.record() == null ? -1 : all.stream().map(HistoryEntry::ref).toList().indexOf(context.record());
         if (input.flag("changes", false)) return changes(all.subList(Math.max(open, 0), Math.min(Math.max(open, 0) + MOST_VERSIONS, all.size())), fields, limit);
         // When a saved record is open, those that were saved before it.

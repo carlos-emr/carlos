@@ -95,7 +95,7 @@ class PreventionAppendOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var type = input.text("type");
+        var type = input.needed("type");
         if (!input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("This prevention is not in the clinic's list.");
         var details = new HashMap<>(input.group("extension"));
         if (details.keySet().stream().anyMatch(key -> key.length() > LONGEST_KEY)) throw new IllegalArgumentException("Name of a prevention detail is too long");
@@ -103,7 +103,7 @@ class PreventionAppendOperation extends ClinicalOperation {
         if (carried != null && !details.containsKey(carried)) throw OperationFailure.unanswered("extension." + carried);
         var episode = input.text("episodeType");
         if (episode != null) EpisodeCurrentOperation.open(episodes, context, episode, details.get(carried));
-        var provider = input.text("provider");
+        var provider = input.needed("provider");
         if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
             if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");
         } else if (providers.getProvider(provider) == null) {
@@ -117,9 +117,10 @@ class PreventionAppendOperation extends ClinicalOperation {
         prevention.setProviderNo(provider);
         prevention.setPreventionType(type);
         prevention.setPreventionDate(Row.stored(valid(when.day())));
-        if (input.date("nextDate") != null) prevention.setNextDate(Row.stored(valid(input.date("nextDate"))));
+        var next = input.date("nextDate");
+        if (next != null) prevention.setNextDate(Row.stored(valid(next)));
         prevention.setNever(input.flag("never", false));
-        switch (input.text("status")) {
+        switch (input.needed("status")) {
             case "given" -> { }
             case "refused" -> prevention.setRefused(true);
             case "ineligible" -> prevention.setIneligible(true);
