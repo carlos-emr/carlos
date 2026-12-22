@@ -1,0 +1,22 @@
+-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+-- SPDX-License-Identifier: AGPL-3.0-only
+--
+-- This program is free software: you can redistribute it and/or modify
+-- it under the terms of the GNU Affero General Public License as
+-- published by the Free Software Foundation, version 3 of the License.
+--
+-- This program is distributed in the hope that it will be useful,
+-- but WITHOUT ANY WARRANTY; without even the implied warranty of
+-- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+-- GNU Affero General Public License for more details.
+--
+-- You should have received a copy of the GNU Affero General Public License
+-- along with this program. If not, see <https://www.gnu.org/licenses/>.
+--
+-- CARLOS EMR Project
+-- https://github.com/carlos-emr/carlos
+
+-- The chart asks every form table for one patient. Migration 105 gave an index to the tables whose name begins with "form" and to
+-- the ones that were registered then. This table has another name, and it is registered only when the forms are installed.
+-- Adding the index changes no row, and the migration can be repeated.
+ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no);

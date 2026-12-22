@@ -563,7 +563,7 @@ class FormLifecycleIntegrationTest {
         FormPlan plan = compile(SamplePackage.of(FORM)
                 .set("manifest.json", "/requires/operations", "['episode.advance@1', 'measurement.append@1', 'measurement.history@1']")
                 .edit(SamplePackage.QUESTIONNAIRE, root -> ((ObjectNode) root.at("/item/0/item/8")).put("readOnly", true))
-                .set("storage", "/columns/layout_version", "{'set': 'revision', 'value': {'text': {'item': 'area'}}, 'codec': 'text'}")
+                .set("storage", "/columns/layout_version", "{'set': 'revision', 'value': {'slice': [{'text': {'item': 'area'}}, 0, 5]}, 'codec': 'text'}")
                 .set("behaviour", "/effects/-", "{'id': 'openEntry', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'FAKE'},"
                         + " 'assign': {'area': {'number': {'var': 'row', 'field': 'id'}}}}"), "episode");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));

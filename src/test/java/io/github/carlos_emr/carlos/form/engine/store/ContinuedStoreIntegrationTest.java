@@ -140,7 +140,7 @@ class ContinuedStoreIntegrationTest {
     @Test
     void shouldCarryEveryValue_whenRecordContinues() throws Exception {
         database.sql("ALTER TABLE formFakeShapes ADD x_hidden varchar(20), ADD x_score tinyint, ADD x_blob varbinary(5), ADD x_blank varchar(5), ADD x_null int, ADD x_day date");
-        database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
+        database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, layout_version = '1', x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
         database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 9, 9, 9, 'FAKE far'), (?, 1, 1, 1, 'one'), (?, 1, 1, 1, 'two')", old, old, old);
         // The columns were there when the record was opened. A column that comes later is a change of the record and is refused.
         database.tables.forget();
@@ -160,8 +160,9 @@ class ContinuedStoreIntegrationTest {
             expected.forEach((column, text) -> assertThat(kept).as(column).containsEntry(column, text == null ? "NULL" : text));
             assertThat(kept).containsEntry("cells[9, 9, 9]", "FAKE far").containsEntry("cells[1, 1, 1]", "one+two").containsEntry("marks[gone]", "1");
             assertThat(record.answers().values()).containsEntry("edgeTop", new Answer(State.UNREPRESENTED, "one | two"));
-            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far");
-            assertThat(record.undisplayed()).filteredOn(value -> value.group() == KeptGroup.DETAILS).containsExactly(new StoredRecord.Undisplayed("x_hidden", "Hidden", "FAKE hidden ", false, KeptGroup.DETAILS));
+            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far", "1");
+            assertThat(record.undisplayed()).filteredOn(value -> value.group() == KeptGroup.DETAILS).containsExactly(new StoredRecord.Undisplayed("layout_version", null, "1", false, KeptGroup.DETAILS),
+                    new StoredRecord.Undisplayed("x_hidden", "Hidden", "FAKE hidden ", false, KeptGroup.DETAILS));
         }
     }
 
