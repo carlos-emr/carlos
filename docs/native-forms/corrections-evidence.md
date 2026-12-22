@@ -66,7 +66,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 | 4 | place of birth at 20 weeks | “null”, also on the paper |
 
 * The other pages do not touch it: in the same database another record kept its hospital through the saves of the other pages. In OSCAR 19 the loss could not be seen by itself, because in these records COR-44 had already cut the page. The published 2026.08.0-alpha1 and beta10 and `main` still ask for the setting in this box (read on GitHub, 22 December 2026).
-* New behaviour: the package keeps the box like every other answer (`form.json` 598, `storage.json` 686). Read, not run. The package that we read still shows and prints an old “null”; what the row says about it is decided and not built yet.
+* New behaviour: the package keeps the box like every other answer (`form.json` 598, `storage.json` 686). Read, not run. The package that we read still shows and prints an old “null”; what the row says about it is built in the package commits 8555015 and 865ec73, which are not published yet. We ran the package test for the referral hospital, without a server or a browser, and it passed: a new record, a stored hospital and a stored “null”, on the page and on paper.
 * A query for clinics, for reading only. It lists each version that has a hospital when the next one of the same record has none. We ran it on the database of the comparison, and it lists save 2 of the table above. Somebody may also have emptied the box on purpose. The result names patients: handle it like a chart.
 
 ```sql
@@ -717,7 +717,7 @@ HAVING NOT EXISTS (SELECT 1 FROM formBCAR2020Data e WHERE e.form_id = MIN(b.id) 
 * `getProperty("t_initialExamBP", "0")` and the three like it: OSCAR 19 `formBCAR2020pg1.jsp` 1905, 1912, 1919, 1926; OSCAR Pro 1844, 1851, 1858, 1865; original CARLOS 2363, 2373, 2383, 2393.
 * Source: Nobody has a blood pressure or a height of 0; all other answers of the form start blank.
 * How it was checked: Lines opened in all three.
-* The saved record: a second reviewer saved a made-up record in original CARLOS (d09ece3da) with heart rate and weight empty. Nothing is stored for the two boxes, and the page showed 0 in both when the record was opened again. We read the rows and the values of the page. By the source the next save stores the 0; that was not run.
+* The saved record: a second reviewer saved a made-up record in original CARLOS (d09ece3da) with heart rate and weight empty. Nothing is stored for the two boxes, and the page showed 0 in both when the record was opened again. We read the rows and the values of the page. Later the second reviewer went on: another answer was changed and the record saved again. The page then sent 0 in all four boxes, by their report, and the next opening showed 0 in all four (we read the values of the page, not the stored rows).
 
 ### COR-26 · Vascular tracker (`vascular-tracker`): values outside the allowed range
 
@@ -893,8 +893,31 @@ HAVING NOT EXISTS (SELECT 1 FROM formBCAR2020Data e WHERE e.form_id = MIN(b.id) 
 * Source: The program contradicts itself: the record and the screen have all lines.
 * How it was checked: a second reviewer ran original CARLOS (d09ece3da) with made-up patients: each box was filled with two or three lines, saved, opened again and printed. We read the stored rows and the text of the PDF files. All lines were stored and shown, and only the first one was on the paper, in all boxes except the two of the hazard form, which were only read. OSCAR 19 (Stable 2026 build 5040) was run for current medications, operations, the two boxes of the birth summary and page 2 of the newborn record: “FAKE-methyldopa 250 mg bidFAKE-insulin NPH 10 units hsFAKE-labetalol 100 mg bid”. The two calls were also tried alone with the PDF library of CARLOS, with the same result.
 * Written in one line with commas, in “Current medications” of the antenatal record (original CARLOS, run by the second reviewer; we read the rows and the PDF files): 52 characters were all on the paper, the last ones in the next box; 83 characters too, from the middle of the second medicine on in the next box, and hard to read when that box has a text of its own; of 116 characters the last 19 were missing at the edge of the paper. The box is about 190 points wide. The other boxes were not measured.
-* New behaviour: the packages of the birth summary, the newborn record and the hazard form give these boxes a height and wrap the lines. The five boxes of the BC antenatal record 2003 have none, and there the engine puts one blank in place of a line break (`MarkSheet.java`). Decided on 22 December 2026: these five get their own lines too, over the whole height of the box, and “; ” only where one line has room. Not built yet. Read, not run; to be checked on paper.
+* New behaviour: the packages of the birth summary, the newborn record and the hazard form give these boxes a height and wrap the lines. The five boxes of the BC antenatal record 2003 have none, and there the engine puts one blank in place of a line break (`MarkSheet.java`). Decided on 22 December 2026: these five get their own lines too, over the whole height of the box, and “; ” only where one line has room. Built in package commit 8555015, not published yet. The package test `several-lines.test.js` (commit 865ec73) asks for each of these boxes that the paper gets the whole answer, with room for its lines. We ran it, and it passed. No paper was looked at yet.
 * Forms that a clinic has made itself (eForms) with a print list of their own use the same call (`EFormPDFServlet.java`), so they may lose lines too. They are not part of this work, and this was not run.
+
+### COR-174 · Printed boxes with a fixed size, and the edge of the paper
+
+* There are two causes in the same print program, in all three programs. **(a)** A box with a width and a height in the print list is filled with `ColumnText.setSimpleColumn … go()`; the lines that do not fit are dropped, and the answer of the function is not looked at: OSCAR 19 `FrmPDFServlet.java` 538–555, OSCAR Pro 568–585, original CARLOS 665–681. **(b)** A line without a width is drawn from its beginning on, also beyond the edge of the paper (612 points).
+* The print lists are the same files in the three programs, compared for the forms named below, except the one of the laboratory requisition 2010 in OSCAR Pro.
+* By a rough count of a script, 93 boxes in the print lists of these forms can drop a text of usual width, and about 500 lines can reach the edge. Many of them hold a number or a date and will never do so.
+* Source: The program contradicts itself: the record and the screen have the whole answer.
+
+| Form and box | Place in the print list | Tried text | On paper in OSCAR 19 | On paper in original CARLOS |
+| --- | --- | --- | --- | --- |
+| BC antenatal record 2012, type of an earlier delivery | `bcar1PrintCfgPg1_2012.txt` 161: 25 points, 2 lines | “Forceps Trial and C-section” (a choice of the form, `formbcar2012pg1.jsp` 935–953) | “Forceps Trial and” | “Forceps Trial” |
+| the same | the same | “Vacuum and Forceps” | “Vacuum and” | “Vacuum and” |
+| the same, current medications | 345: one line | three medicines, each on a line | the first | the first |
+| the same, operations | 97: one line | “C-section 2019, appendectomy 2008, laparoscopic cystectomy 2015” | without the last | without the last |
+| Mental Health Act Form 1, `observation` and `facts` | `mentalHealthForm1Print.txt` 15 and 16: 3 lines | about 420 letters | without the end | without the end |
+| Laboratory requisition 2010, first “other test” | `labReqPrintEncounterForm2010.txt` 132: one line | “Hemoglobin electrophoresis, ferritin, transferrin saturation” | without “saturation” | without “transferrin saturation” |
+
+* How it was checked: the table was made with the call of the print program, the numbers of the print lists and the PDF library of each program (OpenPDF 1.3.30 with Helvetica, 3.0.5 with DejaVu Sans). **The programs themselves were not run for these texts**; that is being done. In Form 1 the pages 2 and 3 have the same boxes (`mentalHealthForm1Print_2.txt` 2 and 3, `_3.txt` 6 and 7). In the BC antenatal record 2007 the box for the type of delivery is 56 points wide, and every choice was complete.
+* Run by a second reviewer with made-up patients, and read by us in the PDF files: OSCAR 19 (Stable 2026 build 5040) printed the sources of three swabs on the laboratory requisition 2010 without their last word, `m_otherSwabsSource`, `m_chlamydiaSource` and `m_woundSource`, and two telephone numbers without their end.
+* The edge of the paper, run in OSCAR 19 and in original CARLOS (d09ece3da), read by us in the PDF files: BC labour and birth summary 2008 and the older edition, initials for the sponge and needle count and two answers about oxytocin (`bclb2008PrintCfgPg1.txt` 188, 226 and 228); BC newborn record, edition before 2008, pages 2 and 3, the six dates of the referrals (`bcnb2PrintCfgPg1.txt` 116–126); BC newborn record 2008, among others `Section17OtherHospitalSpecifyPg3` (`bcNB2008PrintCfgPg3.txt` 133), which has room for about 19 letters in OSCAR 19 and 18 in CARLOS. “Victoria General Hospital” does not fit; this is calculated from the widths of the letters.
+* CARLOS has the typeface DejaVu Sans in the paper, OSCAR 19 names Helvetica. DejaVu is wider, so one or two letters more are lost. On a computer that shows Helvetica with another typeface this can differ.
+* New behaviour: each box of a package has a width and a smallest size of the letters (`reports.json`), and what does not fit goes to an added page. We looked at the paper of the BC labour and birth summary 2008, made by the new print program from the same made-up record: “(g) Sponge Count Correct Initials” and “(h) Needle Count Correct Initials” stand there with their whole text. The boxes for medications and operations of 2012 and four comments of the older newborn record (`pg1_phy4Comm`, `phy8`, `phy10`, `phy11`) had one line only, so a second line was joined with a blank; package commit 8555015 gives them the whole height. The package test `several-lines.test.js` covers these six boxes. We ran it, and it passed. The commit is not published, and no paper of it was looked at.
+* COR-149 is the same kind of mistake in another print program, and COR-171 is another cause: there a line break ended the text.
 
 ### COR-113 · BC newborn record 2008: “Yes” and “No” on paper
 
@@ -1017,6 +1040,7 @@ HAVING NOT EXISTS (SELECT 1 FROM formBCAR2020Data e WHERE e.form_id = MIN(b.id) 
 * Source: The paper has a box “Nurses present”, and the boxes above and below it are printed.
 * How it was checked: a second reviewer filled every box of the form in OSCAR 19 (Stable 2026 build 5040) and in original CARLOS (d09ece3da) and printed it twice. We read the rows and the text of the PDF files: the names are stored, and they are on none of the four papers; “MD/RMs present” is on all of them.
 * New behaviour: the package has the box in its print (`reports.json`). Read, not run.
+* The package test `several-lines.test.js` (package commit 865ec73) asks that the paper gets all names, with room for three lines. We ran it, and it passed.
 
 ### COR-49 · BC labour and birth summary 2008: induction, “Other” and “Primary indication”
 
@@ -1136,6 +1160,16 @@ HAVING NOT EXISTS (SELECT 1 FROM formBCAR2020Data e WHERE e.form_id = MIN(b.id) 
 * An earlier search said that “Yes” meant negative for HIV. That is wrong: “Yes” is on the Pos column.
 * Source: The paper BCAR2020_pg2; OSCAR 19 and OSCAR Pro.
 * How it was checked: Lines opened in all three; text of the paper read.
+
+### COR-175 · “Synchronize” on three BC forms
+
+* The word stands inside a Java text on the page, `<%= … "<fmt:message key='…synchronize'/>" … %>`. Such a tag is not carried out there, so the page has a link without a word. Original CARLOS `formbcbirthsummo2008.jsp` 685, `formBCNewBorn2008pg3.jsp` 569 and `formbcar2007pg2.jsp` 1821. OSCAR 19 has the word at the same place (639, 515 and 1526), OSCAR Pro too (641, 517 and 1528).
+* When it appears: the last name, first name, address, city, province, postal code or telephone number of the chart is not the one of the record (`formbcbirthsummo2008.jsp` 82–92). A click copies these details and the health number into the page (263–272).
+* The other pages of the two other forms show the word: newborn 2008 pages 1 (623) and 2 (566), antenatal 2007 pages 1 (1154) and 3 (1680).
+* We searched all pages of original CARLOS for the same construction. The other places are those of COR-176, and `rx/Preview2.jsp`, where the text is not used.
+* Source: OSCAR 19 and OSCAR Pro, and the other pages of the same forms in CARLOS.
+* How it was checked: a second reviewer opened the forms with made-up patients. We counted the word on the captured pages. Birth summary 2008: in 7 pages of OSCAR 19 (Stable 2026 build 5040), in none of original CARLOS (d09ece3da). Newborn 2008, page 3: in 11 of 13 pages of OSCAR 19, in none of 13 of CARLOS; on pages 1 and 2 in 11 of 13 of both. Antenatal 2007, page 2: original CARLOS, opened again with an address that by their report differs from the chart, has no such word.
+* New behaviour: the packages have the link with its word on every page of the three forms. The window with the two values was read in the engine, not run.
 
 ### COR-59 · BC labour and birth summary, both editions: estimated blood loss
 
@@ -1293,6 +1327,14 @@ HAVING NOT EXISTS (SELECT 1 FROM formBCAR2020Data e WHERE e.form_id = MIN(b.id) 
 * OSCAR 19 `formbcarpg1.jsp` 410, `formbcar2007pg1.jsp` 564, `formbcar2012pg1.jsp` 572; original CARLOS 466, 660 and 742; OSCAR Pro 412, 566 and 574. 2020 edition: OSCAR 19 `formBCAR2020pg1.jsp` 346 “Hindi”.
 * Source: The 2020 edition of the same record.
 * How it was checked: Lines opened in all three.
+
+### COR-176 · “VIEW PAGE:”
+
+* Missing: the cause is the one of COR-175, original CARLOS `formbcar2007pg2.jsp` 1165. The page is opened for reading by “View: AR2 (pg.1)” on page 1. In the BC newborn record before 2008 the notice is missing too (pages 1 to 3: 470, 503 and 500), but the links to a page for reading are switched off there, in OSCAR 19 as well.
+* Shown always: original CARLOS writes the words without asking whether the page is open for reading: `formbcbirthsummo.jsp` 537, `formchppg1.jsp` 553, `formchppg2.jsp` 530 and `formimmunallergy.jsp` 338. OSCAR 19 asks first: 505, 520, 498 and 331.
+* Source: OSCAR 19, and the word itself.
+* How it was checked: Lines opened. On new forms that a second reviewer opened with made-up patients the words are there in original CARLOS (d09ece3da), in all three forms, and in OSCAR 19 (Stable 2026 build 5040) in none. The page 2 of 2007 was read, not run.
+* New behaviour: read in the packages. The reading windows of the three antenatal records have no such text yet.
 
 ### COR-75 · Mental Health Act Form 1 and Form 42, on the screen
 
@@ -1552,7 +1594,7 @@ A related rule, no question: when the laboratory corrects a result while the for
 
 **Q-73.** The window that saves the reading has an empty text for the position: `demographicMeasurementModal.jsp`, original CARLOS 124, OSCAR 19 48, OSCAR Pro 23. The save takes what the window sends and does not look at the list of the clinic, `MeasurementData2Action.java` 358 in original CARLOS. The blood pressures that come with the program: original CARLOS `V1.0.2__on_data.sql` 34997, only “sitting position”; OSCAR 19 `oscardata.sql` 1439, four of them. The new form names no position (`bc-ar-2020`, `behaviour.json`). The engine then takes the only one that the clinic has, as the author of the engine reports. With engine commit 164a19b138b, not in the pull request yet, the form has to name it, so an answer is needed. A clinic whose data came from OSCAR 19 can have more than one. Read, not run.
 
-**Q-74.** The setting stands in the original pages only, not in a properties file: double click on the box of the hospital in OSCAR 19 `formbcarpg1.jsp` 697, `formbcar2007pg1.jsp` 947 and `formbcar2012pg1.jsp` 971; the 2020 page, see COR-173. The new form of 2003 has the double click (`bc-ar`, `behaviour.json` 1549). The package of 2020 that we read does not name the setting yet. Read, not run.
+**Q-74.** The setting stands in the original pages only, not in a properties file: double click on the box of the hospital in OSCAR 19 `formbcarpg1.jsp` 697, `formbcar2007pg1.jsp` 947 and `formbcar2012pg1.jsp` 971; the 2020 page, see COR-173. The new form of 2003 has the double click (`bc-ar`, `behaviour.json` 1549). The published package of 2020 does not name the setting; package commit 8555015 fills it into a new record only. We ran the package test for it, and it passed.
 
 **Q-66.** The function of OSCAR 19 was copied out and run alone, see COR-05: 29 February 1964, seen on 28 February 2026 “61 years” and on 1 March “62 years”; 29 February 2024, seen on 28 February 2026 “24 months”. Original CARLOS compares month and day in the same way: `UtilDateUtilities.java` 185; `Demographic.java` 1451–1495 with `Utility.java` 727–798 and 823–846. So do OSCAR 19 `UtilDateUtilities.java` 277–300 and `DateUtils.java` 748–751. Read. The age of the mother at the due date, `calcAgeAtEDD` of the antenatal records 2007 and 2012 (OSCAR 19 `formbcar2007pg1.jsp` 513–535, `formbcar2012pg1.jsp` 473–495), was run alone in Node: born on 29 February 1996, due on 28 February 2027 gives 30, due on 1 March gives 31.
 The other way in CARLOS: `CivilAgeCalculator.java`, a class of December 2026 that calls itself “Provisional rule pending clinical review”, used by the pages of Rourke 2017 and 2020. The reference `d09ece3da` does not have it. `getNumMonths` (OSCAR 19 `UtilDateUtilities.java` 240–253) adds one month after the other and also stops at the last day of a month; read.
