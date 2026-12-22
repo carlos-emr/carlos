@@ -208,6 +208,9 @@ export const ENGLISH = Object.freeze({
     'print.download': 'Download',
     'print.newWindow': 'Open in a new window',
     'enter.leave': 'What you entered in this window is lost when you close it.',
+    'picture.missing': 'A picture of this form could not be loaded. Do not use this part without it.',
+    'picture.again': 'Load it again',
+
     'replace.answers': 'Answers that would be replaced: {count}',
     'replace.locked': 'Nothing was changed, because these questions cannot be changed now:',
 

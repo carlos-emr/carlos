@@ -91,6 +91,10 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     // As pack.py does it: a form needs no design of its own.
     const layout = read(directory, 'layout.json') ?? {pages: form.pages.map(({text}, index) => ({id: 'page-' + (index + 1), label: text}))};
     const {prefill, effects, ...behaviour} = read(directory, 'behaviour.json') ?? {format: 1};
+    // Of what a new record begins with, the page knows the constants of the package only.
+    if (prefill) behaviour.prefill = prefill.filter(({value, when, record = 'always'}) => when === undefined && record === 'always' && value !== null && typeof value !== 'object').map(({item, value}) => ({item, value}));
+    // The value itself stays on the server.
+    if (behaviour.live) behaviour.live = behaviour.live.map(({item}) => ({item}));
     const {reports = {}, plots = {}} = read(directory, 'reports.json') ?? {};
     const questions = {};
     const groups = {};
@@ -114,9 +118,9 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
         const text = JSON.stringify(expression);
         return /"(item|items|written|column|rows)":/.test(text) || [...text.matchAll(/"derived":"([^"]+)"/g)].some(([, name]) => isOfAnswers(behaviour.derived[name].value));
     };
-    // The part of an operation that the compiler gives to the browser. The other words of it come with its results.
+    // The part of an operation that the compiler gives to the browser.
     behaviour.operations = Object.fromEntries(Object.entries(behaviour.operations ?? {}).map(([name, {operation, load = 'open', when, unavailable, input = {}}]) => [name, {load,
-        ...load === 'open' && when !== undefined ? {when} : {}, ...WRITES.has(operation) ? {writes: true, unavailable} : {},
+        ...load === 'open' && when !== undefined ? {when} : {}, ...WRITES.has(operation) ? {writes: true} : {}, unavailable,
         input: Object.fromEntries(Object.entries(input).filter(([, value]) => isOfAnswers(value)))}]));
     // The compiled package says these always, also where the author has said nothing.
     if (behaviour.checks) behaviour.checks = behaviour.checks.map(withScope);

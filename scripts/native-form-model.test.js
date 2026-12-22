@@ -157,6 +157,20 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual(mixed.effectOf(mixed.cell('a1'), model.answer('true')).replaced.map(({id}) => id), ['a2', 'a3'], 'to choose one of several stored answers takes the others away');
     });
 
+    it('knows an answer with which every new record begins, whoever has given it, and its copy in a mirrored choice', () => {
+        const form = open({questions: {a: 'boolean', b: 'boolean', aAgain: 'boolean', unit: 'string', size: 'decimal', free: 'string'}, groups: {lines: {items: {word: 'string'}}},
+            values: {a: VALUE('true'), aAgain: VALUE('true'), unit: VALUE('kg'), size: VALUE('2.0'), free: VALUE('kg')}, rows: {lines: [{key: '1', values: {word: VALUE('kg')}}]},
+            behaviour: {prefill: [{item: 'a', value: true}, {item: 'unit', value: 'kg'}, {item: 'size', value: 2}, {item: 'b', value: true}], choices: [{members: ['a', 'aAgain'], relation: 'mirror'}, {members: ['a', 'b']}]}});
+        const defaults = () => [...form.everyCell()].filter(cell => form.isDefault(cell)).map(({id}) => id);
+        assert.deepEqual(defaults(), ['a', 'aAgain', 'unit', 'size']);
+        enter(form, 'b', 'true');
+        enter(form, 'unit', 'lb');
+        enter(form, 'size', '2.5');
+        assert.deepEqual(defaults(), ['b']);
+        enter(form, 'unit', null);
+        assert.deepEqual(defaults(), ['b'], 'an empty box is no answer of anybody');
+    });
+
     it('still checks a row that was added in this window after a save gave it another key', () => {
         const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], scope: 'edited', message: 'm'},
             {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], scope: 'edited', message: 'm'}];
@@ -185,6 +199,39 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual(kinds(form, ['save']), ['stale calculation:change']);
         form.setResult('last', form.typedResult('last', {state: 'ok', rows: [{value: '75'}]}));
         assert.deepEqual([shown(form, 'change'), form.resultState(form.cell('change')), form.remarksOf(last)], ['5', null, []]);
+    });
+
+    it('takes the value of the chart in a live question for no edit, whenever it arrives, and sends it with the next save', () => {
+        const last = {result: 'last', field: 'value'};
+        // The page is told which questions are live, not what they show.
+        const make = (live, value = last) => {
+            const form = open({questions: {state: 'string', note: 'string'}, types: {results: {last: {value: 'text'}}}, results: {last: {state: 'ok', rows: []}},
+                behaviour: {live, calculations: [{item: 'state', value, override: 'allowed', missing: 'keep'}]}});
+            enter(form, 'note', 'x');
+            form.saved(form.snapshot(), SAVED);
+            return form;
+        };
+        const arrives = (form, value) => form.setResult('last', form.typedResult('last', {state: 'ok', rows: [{value}]}));
+        const seen = form => [shown(form, 'state'), form.isDirty, form.patch().set];
+        const form = make([{item: 'state'}]);
+        arrives(form, '1');
+        assert.deepEqual(seen(form), ['1', false, {state: '1'}]);
+        enter(form, 'state', '3');
+        assert.deepEqual(seen(form), ['3', true, {state: '3'}]);
+        enter(form, 'state', '1');
+        assert.deepEqual(seen(form), ['1', false, {state: '1'}]);
+        form.saved(form.snapshot(), SAVED);
+        assert.deepEqual(seen(form), ['1', false, {}]);
+        const other = make([]);
+        arrives(other, '1');
+        assert.deepEqual(seen(other), ['1', true, {state: '1'}], 'any other result that nobody has saved is a change');
+        const mixed = make([{item: 'state'}], {first: [{item: 'note'}, last]});
+        enter(mixed, 'note', 'y');
+        assert.deepEqual([shown(mixed, 'state'), mixed.cell('state').isChanged], ['y', true], 'what is made of an entry is an edit');
+        const typed = make([{item: 'state'}]);
+        enter(typed, 'state', '3');
+        arrives(typed, '1');
+        assert.deepEqual(seen(typed), ['1', true, {state: '1'}], 'the clinician has to see that something else took the place of the entry');
     });
 
     it('treats a question without a place at this site as unavailable, never as unanswered', () => {

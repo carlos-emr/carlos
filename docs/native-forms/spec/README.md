@@ -96,6 +96,8 @@ In a page of your own every question is placed by exactly one `field` node (one 
 
 **Shown for some answers only.** The effect `show` of a dependency hides the field, its message, and the `label` element whose `for` names the question. An element around them stays, so give it a `when` with the same condition. `when` alone changes only what is seen: it neither clears nor locks an answer. A recorded answer that is not shown is announced above the form.
 
+An `image` with an empty `alt` is a decoration. Any other belongs to the content, and so does the background of a `plot`: when it cannot be loaded, the page says so in its place, in a notice and on its own paper, and draws no points of the plot. So write in `alt` what the picture is, not "image".
+
 `layout.styles` is the form's own appearance. A selector is made of element names, class names, `[type=…]`, `:is() :not() :has() :first-child :last-child :nth-child() :checked :disabled :focus :hover`, and the combinators ` `, `>`, `+`, `~`. It is always applied inside the sheet, so it cannot reach the CARLOS page around it.
 
 The properties that a style can set, on the screen and on paper: `accent-color`, `appearance`, `bottom`, `box-shadow`, `box-sizing`, `caption-side`, `clear`, `color`, `columns`, `cursor`, `direction`, `display`, `empty-cells`, `float`, `gap`, `height`, `hyphens`, `left`, `letter-spacing`, `line-height`, `max-height`, `max-width`, `min-height`, `min-width`, `object-fit`, `opacity`, `order`, `orphans`, `position`, `print-color-adjust`, `quotes`, `resize`, `right`, `row-gap`, `tab-size`, `table-layout`, `top`, `transform`, `transform-origin`, `unicode-bidi`, `vertical-align`, `visibility`, `white-space`, `widows`, `width`, `word-break`, `word-spacing`, `word-wrap`, `writing-mode`, `z-index`, `zoom`, and everything that is called `align…`, `background…`, `border…`, `break…`, `column…`, `flex…`, `font…`, `grid…`, `justify…`, `list-style…`, `margin…`, `outline…`, `overflow…`, `padding…`, `page-break…`, `place…` or `text…`.
@@ -247,7 +249,7 @@ The window lists every selection whose `when` is true. The one that has the id o
 
 `save` says what the step does with answers that are not saved: `changed` saves them first, `always` saves in every case, `never` saves nothing by itself. What the page asks before it prints an answer that is not saved, and what stands on such a paper, is in [Paper](runtime.md#paper).
 
-With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. After "No", or when one of the questions is locked, the step changes nothing and the command ends.
+With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. An answer that equals the constant with which `prefill` begins every new record, such as "not discussed", does not count, in a saved record either. After "No", or when one of the questions is locked, the step changes nothing and the command ends.
 
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
