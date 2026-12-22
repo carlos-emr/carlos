@@ -290,7 +290,10 @@ final class BehaviourCompiler {
 
     /** A copy moves the text of an answer, and nobody can correct a locked target. So the target must read every text that the source accepts, and read it as the source does. */
     private static void requireSameNotation(Cursor copy, Question from, Question to) throws SpecException {
-        if (from.valueType() != to.valueType()) throw copy.error(Code.TYPE, "The two questions have different types");
+        if (from.valueType() != to.valueType()) {
+            throw copy.error(Code.TYPE, "One question is a " + from.valueType().name().toLowerCase(Locale.ROOT) + " and the other a " + to.valueType().name().toLowerCase(Locale.ROOT)
+                    + ". A text whose control is a date or a number counts as one, so both need the same control");
+        }
         if (from.valueType() == ValueType.DATE && !notation(from).equals(notation(to))) {
             throw copy.error(Code.TYPE, "The two questions write a date differently, " + notation(from) + " and " + notation(to) + ": use a calculation, which converts it");
         }
