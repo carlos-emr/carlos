@@ -71,11 +71,16 @@ function compareWords(a, b, tolerance = 3) {
  */
 const CLOSING = ['END/FIN', 'END OF PRINTED DOCUMENT'], NUMBERS = /^Page \d+ of \d+$/, OWN_NAME = /^Created by: OSCAR .* \d{4}-\d\d-\d\d$/;
 function hostText(words, {kind, pages, statement}) {
-    const taken = new Set(), last = Math.max(0, ...words.map(w => w.page)), texts = words.map(w => w.text);
-    const take = (from, count) => { for (let i = from; i < from + count; i++) taken.add(i); };
+    const taken = new Set(), last = Math.max(0, ...words.map(w => w.page)), rows = new Map();
+    // The foot of a PDF is often printed over text of the form, so its words are looked for along one line. A browser may wrap the statement.
+    words.forEach((w, i) => { const key = kind === 'browser print' ? w.page : `${w.page} ${w.y}`; rows.set(key, [...rows.get(key) || [], i]); });
+    if (kind !== 'browser print') for (const row of rows.values()) row.sort((a, b) => words[a].x - words[b].x);
     /** Takes the last such line of a page and says whether there was one. */
     const line = (page, wanted, matches) => {
-        for (let i = words.length - wanted; i >= 0; i--) if (words[i].page === page && words[i + wanted - 1].page === page && matches(texts.slice(i, i + wanted).join(' '))) { take(i, wanted); return true; }
+        for (const row of [...rows.values()].filter(r => words[r[0]].page === page)) for (let i = row.length - wanted; i >= 0; i--) {
+            const part = row.slice(i, i + wanted);
+            if (matches(part.map(n => words[n].text).join(' ')) && !part.some(n => taken.has(n))) { part.forEach(n => taken.add(n)); return true; }
+        }
         return false;
     };
     const has = (page, text) => Boolean(text) && line(page, text.split(' ').length, found => found === text);

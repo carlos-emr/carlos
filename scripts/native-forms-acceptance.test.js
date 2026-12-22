@@ -173,6 +173,9 @@ test('text of the program around a form is told apart from the form, and its abs
     assert.deepEqual(pdf(`Weight Page 1 of 2 ${statement}`, 'Height Page 2 of 2'), ['Weight Height', 'statement on 1 and number on 2 of 2 pages']);
     assert.deepEqual(pdf(`Weight Page 1 of 1 Created by: OSCAR The EMR www.example.org 2026-12-22 ${statement}`), ['Weight', 'complete']);
     assert.deepEqual(pdf('Weight'), ['Weight', 'none']);
+    const over = ['Page@10,761', '(formerly@11,759', '1@20,761', 'of@25,761', 'BCRCP)@26,759', '1@30,761', ...statement.split(' ').map((text, i) => `${text}@${i},781`)].map(w => { const [, text, x, y] = /^(.*)@(\d+),(\d+)$/.exec(w); return {page: 1, x: Number(x), y: Number(y), text}; });
+    const {words, host} = hostText(over, {kind: 'program PDF', pages: 1, statement});
+    assert.deepEqual([words.map(w => w.text).join(' '), host], ['(formerly BCRCP)', 'complete'], 'the foot stands over text of the form');
 });
 
 test('another order of the same words is reported', () => {
