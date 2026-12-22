@@ -111,6 +111,13 @@ of the routine was run in node or Python. No server, database or browser was use
 * Source: The stored reasons themselves.
 * How it was checked: Lines opened in all three; not run.
 
+### COR-88 · BC labour and birth summary: elapsed times
+
+* `calculateDiffDateTime` checks neither the dates nor their order before it writes: OSCAR 19 `formbcbirthsummo.jsp` 429–457, original CARLOS 453–487. It is called by a double click on six fields (`calc1` to `calc3`, `calcRup`, `calcLOS`, `calcPPLOS`, OSCAR 19 373–428).
+* OSCAR Pro was not compared for this row.
+* Source: The form contradicts itself: a stage of labour cannot end before it begins, and a stay without a start has no length.
+* How it was checked: Lines opened in OSCAR 19. The function was replayed in node with an end before the start and with an empty date by a second reader.
+
 ### COR-87 · Medication history (`bpmh`): family physician
 
 * `setFormBeanFamilyDoctor`: only type 3 has a branch of its own; every other type goes to `getProContactDao().find(…)`. OSCAR 19 `BpmhFormHandler.java` 396–409 (method from 352), OSCAR Pro 342–352, original CARLOS `BpmhForm2Handler.java` 448–463. `DemographicContact` 47–53: 0 provider, 1 patient, 2 contact, 3 specialist.
