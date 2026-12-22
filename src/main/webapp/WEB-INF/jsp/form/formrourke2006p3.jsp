@@ -1649,7 +1649,7 @@
         </p>
 
     </form>
-    <form id="frmPopUp" method="get" action=""></form>
+    <form id="frmPopUp" method="get" action="" target="_blank"></form>
     <form id="graph" method="post" action=""></form>
     </body>
     <script type="text/javascript">

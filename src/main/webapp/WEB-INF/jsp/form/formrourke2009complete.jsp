@@ -734,7 +734,7 @@
         </tr>
     </table>
 </form>
-<form id="frmPopUp" method="get" action=""></form>
+<form id="frmPopUp" method="get" action="" target="_blank"></form>
 <form id="graph" method="post" action=""></form>
 <script>
     bindFormChoiceHistory(document.getElementById('frmP1'));

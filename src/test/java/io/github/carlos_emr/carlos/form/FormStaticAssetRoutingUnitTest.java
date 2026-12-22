@@ -189,6 +189,22 @@ class FormStaticAssetRoutingUnitTest {
         assertThat(Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/" + page + ".jsp"), StandardCharsets.UTF_8))
                 .contains("var frm = document.getElementById(\"frmPopUp\");")
                 .containsOnlyOnce("id=\"frmPopUp\"")
-                .contains("<form id=\"frmPopUp\" method=\"get\" action=\"\"></form>");
+                .contains("<form id=\"frmPopUp\" method=\"get\" action=\"\" target=\"_blank\"></form>");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"formrourke2006p1", "formrourke2006p2", "formrourke2006p3", "formrourke2006p4", "formrourke2009complete",
+            "formrourke2017complete", "formrourke2020complete"})
+    @DisplayName("should open the notes beside the guide, whose answers may not be saved yet")
+    void shouldLeaveTheGuideOpen_whenTheNotesOpen(String page) throws IOException {
+        String source = Files.readString(WEBAPP.resolve("WEB-INF/jsp/form/" + page + ".jsp"), StandardCharsets.UTF_8);
+        String notes = source.substring(source.indexOf("function showNotes()"));
+        notes = notes.substring(0, notes.indexOf('}'));
+        if (notes.contains("popPage(")) {
+            assertThat(source).containsPattern("function popPage\\([^}]*window\\.open\\(");
+        } else {
+            assertThat(notes).contains("frm.submit();");
+            assertThat(source).containsPattern("<form id=\"frmPopUp\"[^>]* target=\"_blank\"");
+        }
     }
 }
