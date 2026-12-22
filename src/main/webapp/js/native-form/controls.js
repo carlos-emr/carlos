@@ -387,15 +387,16 @@ export class Control {
         const isSuggested = view.model.isSuggested(cell);
         const isReturned = view.model.returned.has(cell);
         const {isUnavailable} = this.gate;
+        const storedText = view.model.storedText(cell);
         const isFirst = isUnavailable || !this.isMirror && view.controlsOf(cell).find(control => !control.isMirror) === this;
-        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable || isReturned)) {
+        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable || isReturned || storedText !== null)) {
             this.#note?.remove();
             this.#note = null;
             return;
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isReturned, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isReturned, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, storedText, canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
@@ -403,7 +404,7 @@ export class Control {
         this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
         this.#note.classList.toggle('nf-returned', isReturned);
         // Where the answer itself has no visible place, the words need one.
-        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
+        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + view.wordsOf(cell) + '. '] : [];
         this.#note.replaceChildren(...what, ...isUnavailable ? [view.model.damaged.has(cell.id) ? el('span', {class: 'nf-lack', text: say('unreadable.hint')})
                 : el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
             : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
@@ -416,6 +417,7 @@ export class Control {
             }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
             : isReturned ? [say('answer.returned')]
             : state === 'replaced' ? [view.replacedText(cell)]
+            : !state ? [say('answer.stored', {value: storedText})]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
     }

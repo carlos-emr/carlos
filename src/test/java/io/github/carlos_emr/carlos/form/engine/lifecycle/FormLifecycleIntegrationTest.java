@@ -750,8 +750,14 @@ class FormLifecycleIntegrationTest {
         Exception failure = catchThrowableOfType(Exception.class, () -> site.save(edit));
 
         assertThat(failure).isNotNull();
-        if (failure instanceof FormRefusal refusal) assertThat(refusal.code()).isEqualTo(how.equals("refused") ? Code.CHECK : how.equals("denied") ? Code.DENIED : Code.UNAVAILABLE);
-        else assertThat(failure).isInstanceOf(SecurityException.class);
+        assertThat(failure).isInstanceOf(FormRefusal.class);
+        FormRefusal refusal = (FormRefusal) failure;
+        if (how.equals("refused") || how.equals("denied")) {
+            // Not DENIED: the user may save the form, and the page leads to the answer that the entry is made of.
+            assertThat(refusal.code()).isEqualTo(Code.CHECK);
+            assertThat(refusal.issues()).extracting(Issue::item, Issue::check, Issue::confirmable).containsExactly(tuple("edgeTop", "effect:recordLength", false));
+            assertThat(refusal.getMessage()).contains(how.equals("refused") ? "FAKE The chart refuses this entry." : "You are not allowed to make an entry in the chart");
+        } else assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
         assertThat(everything()).isEqualTo(before);
         assertThat(count("native_form_draft")).isEqualTo(1);
 

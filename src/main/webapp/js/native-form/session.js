@@ -17,8 +17,8 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {answerText, canonicalAnswer} from './controls.js';
-import {confirm, inform, isDialogOpen, showDialog} from './dialogs.js';
+import {canonicalAnswer} from './controls.js';
+import {confirm, inform, isDialogOpen, showDialog, tickButtons} from './dialogs.js';
 import {el, freeId, listOf, uuid} from './dom.js';
 import {clock, dateTime, say} from './messages.js';
 import {isRecorded, NULL, received, same} from './model.js';
@@ -905,8 +905,8 @@ export class Session {
         // Recorded or typed later than the draft: replacing it is a decision of its own.
         const isOld = draft.isOlder === true || this.#hasSaved;
         const replaced = model.replacedBy(draft, canonicalAnswer).filter(({cell}) => isOld || cell.isEdited);
-        const lines = replaced.map(({cell, next}) => say('draft.replace', {question: view.nameOf(cell), now: answerText(cell, cell.answer),
-            next: answerText(cell, next) || say('answer.none')}));
+        const lines = replaced.map(({cell, next}) => say('draft.replace', {question: view.nameOf(cell), now: view.wordsOf(cell),
+            next: view.wordsOf(cell, next) || say('answer.none')}));
         if (lines.length && !await showDialog({title: say('draft.replaces'), body: [el('ul', {}, ...lines.map(text => el('li', {text})))],
             buttons: [{label: say('dialog.cancel'), value: null, focus: true}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
         const left = model.restore(draft, canonicalAnswer);
@@ -947,7 +947,7 @@ export class Session {
         const rows = entries.map(entry => {
             const name = entry.label || view.nameOf(entry.cell);
             return el('tr', {}, el('td', {}, el('input', {type: 'checkbox', 'aria-label': say('chart.use', {question: name})})), el('th', {scope: 'row', text: name}),
-                el('td', {text: answerText(entry.cell, entry.cell.answer)}), el('td', {text: answerText(entry.cell, entry.answer)}));
+                el('td', {text: view.wordsOf(entry.cell)}), el('td', {text: view.wordsOf(entry.cell, entry.answer)}));
         });
         const table = el('table', {class: 'table table-sm nf-chart-table'}, el('thead', {}, el('tr', {}, el('td'),
             ...['question', 'record', 'now'].map(key => el('th', {scope: 'col', text: say('chart.' + key)})))), el('tbody', {}, ...rows));
@@ -1127,7 +1127,7 @@ export class Session {
         const boxes = offered.map(selection => el('input', {type: 'checkbox', value: selection.id, checked: !hasHere || isHere(selection)}));
         const ticked = () => boxes.filter(box => box.checked).map(({value}) => value);
         const hint = el('p', {class: 'nf-error', role: 'status', id: freeId('nf-print')});
-        const list = el('fieldset', {class: 'nf-entry-section', 'aria-describedby': hint.id}, el('legend', {text: say('print.pages')}),
+        const list = el('fieldset', {class: 'nf-entry-section', 'aria-describedby': hint.id}, el('legend', {text: say('print.pages')}), tickButtons(boxes),
             ...boxes.map((box, index) => el('div', {}, el('label', {}, box, ' ' + view.wording(offered[index].label, {})))));
         return showDialog({title, body: [list, ...missing, hint], buttons: [{label: say('dialog.cancel'), value: null},
             {label: say('action.print'), primary: true, accept: () => ticked().length ? ticked().join(',') : false}], opened: dialog => {
