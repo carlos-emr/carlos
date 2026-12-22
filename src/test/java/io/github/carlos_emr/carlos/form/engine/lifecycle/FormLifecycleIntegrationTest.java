@@ -285,7 +285,8 @@ class FormLifecycleIntegrationTest {
         int edited = site.save(edit(old.token()).set("remark", "FAKE corrected")).record().ref().id();
 
         assertThat(open(edited).plan()).isSameAs(earlier);
-        assertThat(FormContext.record(earlier, open(edited).record(), false, null)).containsEntry("origin", "unknown").containsEntry("revisionOrigin", "carlos");
+        assertThat(FormContext.record(earlier, open(edited).record(), false, null)).containsEntry("origin", "unknown");
+        assertThat(open(edited).record().revisionOrigin()).isEqualTo("carlos");
         assertThat(open(id).plan()).isSameAs(earlier);
         assertThat(open(0).plan()).isNotSameAs(earlier);
         assertThat(open(order().record().ref().id()).plan()).isNotSameAs(earlier);

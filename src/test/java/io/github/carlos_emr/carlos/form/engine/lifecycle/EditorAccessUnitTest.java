@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.value
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
@@ -303,10 +304,13 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").plan().questions()).containsKey("count");
     }
 
-    static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
+    static FormPlan with(FormPlan plan, FormPlan alternate, String origin) { return with(plan, alternate, origin, null); }
+
+    /** @param when what the stored answers have to say for this alternate, null for every record of that origin */
+    static FormPlan with(FormPlan plan, FormPlan alternate, String origin, Expression when) {
         Registration from = plan.registration();
         var registration = new Registration(from.names(), from.entries(), from.aliasNames(), from.aliasClasses(), from.aliasPaths(), from.parameters(),
-                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)),
+                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), when)),
                 alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
                 from.badgeOperation(), from.attachableReport());
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),

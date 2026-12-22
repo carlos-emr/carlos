@@ -67,20 +67,26 @@ class AssignedAnswerUnitTest {
             return one("id", "17");
         };
         tell = site.writes("fake.tell@1", Map.of("text", port(ValueType.TEXT, true), "hint", port(ValueType.TEXT, false)));
+        install("");
+    }
+
+    private void install(String storage) {
         plan = site.install("""
                 {"id": "fake-episode", "pages": [{"items": [{"id": "due", "type": "date", "text": "FAKE due"}, {"id": "note", "type": "string", "text": "FAKE note"},
                     {"id": "episode", "type": "integer", "text": "FAKE episode", "readOnly": true}]}],
                  "behaviour": {
                    "operations": {"current": {"operation": "fake.open@1", "load": "open"}, "hint": {"operation": "fake.hint@1", "load": "open"},
-                     "tellNow": {"operation": "fake.tell@1", "load": "demand", "input": {"text": {"item": "note"}, "hint": {"result": "hint", "field": "text"}}}},
+                     "tellNow": {"operation": "fake.tell@1", "load": "demand", "input": {"text": {"item": "note"}, "hint": {"result": "hint", "field": "text"}}},
+                     "tellOpen": {"operation": "fake.tell@1", "load": "demand", "input": {"text": {"derived": "openNow"}}}},
+                   "derived": {"openNow": {"type": "text", "value": {"result": "current", "field": "id"}}},
                    "effects": [
                      {"id": "tell", "operation": "fake.tell@1", "on": ["save"], "when": {"answered": {"item": "episode"}}, "edited": ["episode"],
                       "input": {"text": {"text": {"item": "episode"}}, "hint": {"result": "hint", "field": "text"}}},
                      {"id": "openEpisode", "operation": "fake.advance@1", "on": ["save"], "when": {"missing": {"result": "current", "field": "id"}},
                       "input": {"due": {"item": "due"}}, "assign": {"episode": {"number": {"var": "row", "field": "id"}}}}],
                    "links": {"bill": {"to": "fakeOrders", "with": {"name": {"record": "id"}}}},
-                   "lifecycle": {"submissions": {"sign": {"complete": true, "then": "stay", "readOnlyAfter": true}}}}}
-                """);
+                   "lifecycle": {"submissions": {"sign": {"complete": true, "then": "stay", "readOnlyAfter": true}}}}%s}
+                """.formatted(storage));
     }
 
     private Edit first() throws FormRefusal {
@@ -99,6 +105,19 @@ class AssignedAnswerUnitTest {
         assertThat(advance.calls).extracting(OperationContext::record, OperationContext::receipt).containsExactly(tuple(null, RECEIPT));
         assertThat(tell.calls).extracting(OperationContext::record).containsExactly(saved.record().ref());
         assertThat(tell.inputs).containsExactly(Map.of("text", "17", "hint", "FAKE hint"));
+    }
+
+    /** The original table keeps the number a second time, in a column that belongs to no question. */
+    @Test
+    void shouldStoreWhatTheWriteGave_inAColumnOfTheRevision() throws FormRefusal {
+        install("""
+                , "storage": {"backend": "mapped", "source": "fakeEpisodes", "record": {"id": "ID", "patient": "demographic_no"},
+                  "fields": {"due": {"column": "due"}, "note": {"column": "note"}, "episode": {"column": "episode"}},
+                  "columns": {"episodeText": {"set": "revision", "value": {"text": {"item": "episode"}}}}}""");
+
+        site.save(first());
+
+        assertThat(site.revisions).singleElement().satisfies(revision -> assertThat(revision.values()).containsEntry("episodeText", "17"));
     }
 
     @Test
@@ -197,11 +216,30 @@ class AssignedAnswerUnitTest {
         assertThat(signed.links()).containsExactly(Map.entry("bill", "/fakeOrders?{name=" + signed.record().ref().id() + "}"));
     }
 
+    /** The number of the open entry is not an answer of the page. The server knows it as soon as the page has read the list again. */
+    @Test
+    void shouldFindTheNewEntry_afterThePageHasReadAgain() throws FormRefusal {
+        SaveOutcome saved = site.save(first());
+        open.behaviour = (_, _) -> one("id", site.chart().isEmpty() ? null : "17");
+        tell.inputs.clear();
+        String next = "1c0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b22";
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, site.session, saved.token(), "tellOpen", Map.of(), next)).code())
+                .isEqualTo(Code.CHECK);
+
+        site.lifecycle.invoke(site.user, site.session, saved.token(), "current", Map.of(), null);
+        site.lifecycle.invoke(site.user, site.session, saved.token(), "tellOpen", Map.of(), next);
+
+        assertThat(tell.inputs).containsExactly(Map.of("text", "17"));
+        // The next save knows it too, and opens no second entry.
+        assertThat(site.save(edit(saved.token()).set("note", "FAKE")).assigned()).isEmpty();
+        assertThat(advance.calls).hasSize(1);
+    }
+
     @Test
     void shouldNameTheWrites_thatThisUserMayNotCarryOut() throws FormRefusal {
         site.operations.put("fake.tell@1", site.writes("fake.tell@1", Map.of("text", port(ValueType.TEXT, true), "hint", port(ValueType.TEXT, false)), new Privilege("_fakeTell", "w")));
         // A read that is refused says so with its own state.
-        assertThat(site.open(FORM, "new").denied()).containsExactly("tellNow");
+        assertThat(site.open(FORM, "new").denied()).containsExactlyInAnyOrder("tellNow", "tellOpen");
         site.forms.grants.add("_fakeTell:w");
         assertThat(site.open(FORM, "new").denied()).isEmpty();
     }

@@ -190,7 +190,7 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
-    void shouldNameBeginning_throughFrozenSource() {
+    void shouldNameBeginning_throughFrozenSource() throws Exception {
         var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
         assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(StoredRecord.Beginning.EARLIER_PROGRAM);

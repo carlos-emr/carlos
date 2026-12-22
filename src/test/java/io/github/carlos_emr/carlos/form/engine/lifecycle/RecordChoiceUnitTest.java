@@ -192,6 +192,25 @@ class RecordChoiceUnitTest {
         assertThat(opened.record().answers().values()).containsEntry("old", Answer.of("FAKE"));
     }
 
+    /** A stored marker tells which questions an old record was asked. Without one, or with another one, the present questions stand. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2,old", "' ',note", "p1,note", "none,note"})
+    void shouldChooseTheQuestions_byWhatTheRecordSays(String marker, String question) throws FormRefusal {
+        FormPlan earlier = site.compile("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}, {"id": "marker", "type": "string", "text": "FAKE marker"}]}]}
+                """);
+        plan = site.compile("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}, {"id": "marker", "type": "string", "text": "FAKE marker"}]}],
+                 "behaviour": {"derived": {"numbered": {"type": "boolean", "value": {"in": [{"item": "marker"}, ["1", "2", "3"]]}}}}}
+                """);
+        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "oscar19", plan.behaviour().derived().get("numbered")));
+        site.inSource(FORM, 1, marker == null ? Map.of() : values("marker", marker));
+        site.forms.saved(new RecordRef(FORM, 1), FORM, null, "2020-01-02T09:00:00", "101");
+
+        assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys(question, "marker");
+        assertThat(site.open(FORM, "new").plan().questions()).containsOnlyKeys("note", "marker");
+    }
+
     // The page of the last save
 
     @Test
@@ -245,7 +264,8 @@ class RecordChoiceUnitTest {
 
         OpenedForm edited = site.open(FORM, "2");
         assertThat(edited.plan().questions()).containsOnlyKeys("note");
-        assertThat(FormContext.record(edited.plan(), edited.record(), false, null)).containsEntry("origin", "oscar19").containsEntry("revisionOrigin", "carlos");
+        assertThat(FormContext.record(edited.plan(), edited.record(), false, null)).containsEntry("origin", "oscar19");
+        assertThat(edited.record().revisionOrigin()).isEqualTo("carlos");
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
         assertThat(site.open(FORM, "new").plan().questions()).containsKey("edition");
     }
