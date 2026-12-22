@@ -20,7 +20,7 @@
 import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate, parseDecimal, parseValue} from './expression.js';
 import {el, freeId, icon, withWords} from './dom.js';
 import {pickDate} from './date-picker.js';
-import {answer, datePattern, invalid, isRecorded, NULL, oneLine, showDate} from './model.js';
+import {answer, datePattern, invalid, isRecorded, lineFeeds, NULL, oneLine, showDate} from './model.js';
 import {currentLanguage, say, words} from './messages.js';
 
 /** Control of a question for which the package names none. */
@@ -30,7 +30,6 @@ const ENTRY = new Set(['text', 'textarea', 'date', 'number']);
 const PARTIAL = /^(\d{4})(?:[-/.](?:0?[1-9]|1[0-2]))?$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
-const lines = text => text.replace(/\r\n?/g, '\n');
 
 function controlKind({id, type, control}, option) {
     const kind = control.control ?? (type === 'choice' && option !== undefined ? 'radio' : DEFAULTS[type]);
@@ -104,7 +103,7 @@ function timeAnswer({seconds, compact}, text) {
 export function typedAnswer({question, base}, text) {
     if (text === '') return NULL;
     // What was already in the record is never refused or rewritten because it breaks a rule of today.
-    if (base.text !== null && lines(base.text) === text) return base;
+    if (base.text !== null && lineFeeds(base.text) === text) return base;
     if (question.type === 'date' || question.control.date) return dateAnswer(question, text);
     if (question.type === 'decimal' || question.control.number) return numberAnswer(question, text);
     if (question.control.time) return timeAnswer(question.control.time, text);
@@ -349,7 +348,7 @@ export class Control {
             // Typing goes on undisturbed as long as the text means the answer that is recorded.
             const typed = this.#typing ? typedAnswer(cell, input.value) : null;
             const text = answerText(cell, now);
-            if (!(typed?.state === now.state && typed.text === now.text) && lines(input.value) !== lines(text)) input.value = text;
+            if (!(typed?.state === now.state && typed.text === now.text) && lineFeeds(input.value) !== lineFeeds(text)) input.value = text;
             input.readOnly = this.isLocked || question.control.date?.typed === false;
             input.disabled = !gate.enabled;
         } else if (kind === 'readout') this.root.textContent = answerText(cell, now);

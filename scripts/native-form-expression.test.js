@@ -22,6 +22,10 @@
 /* The browser half of the native form expression language. ExpressionFixtureUnitTest runs the same fixtures in Java. */
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {mkdtempSync, readFileSync, rmSync} = require('node:fs');
+const {tmpdir} = require('node:os');
+const path = require('node:path');
 const {load, language, scopeOf, contextOf, outcome, attempt} = require('./native-forms/expression-fixtures.js');
 
 const fixtures = load('expressions.json');
@@ -40,6 +44,19 @@ for (const name of ['expressions.json', 'expression-corpus.json']) {
         }
     });
 }
+
+test('has the corpus that the generator writes today, so that no operator is left out of it', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'expression-corpus-'));
+    const file = path.join(directory, 'corpus.json');
+    try {
+        const said = execFileSync(process.execPath, [path.join(__dirname, 'native-forms/expression-differential.js'), '--count', '300', '--seed', '1', '--out', file],
+            {encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
+        assert.match(said, /^300 expressions, .* operators not used: none$/m);
+        assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), load('expression-corpus.json'), 'the head of expression-differential.js has the command that renews the corpus');
+    } finally {
+        rmSync(directory, {recursive: true, force: true});
+    }
+});
 
 test('has the operator table of the server', async () => {
     assert.deepEqual((await language).operators(), fixtures.operators);

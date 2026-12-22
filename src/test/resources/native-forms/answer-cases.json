@@ -562,6 +562,17 @@
       "locked": ["copy", "result", "size", "typed"]
     },
     {
+      "name": "recorded lines that a copy and a result give again with another kind of line break stay as they are",
+      "items": [{"id": "note", "type": "text"}, {"id": "copy", "type": "text"}, {"id": "result", "type": "text"}],
+      "controls": {"copy": {"newline": "blank"}, "result": {"newline": "blank"}},
+      "behaviour": {"copies": [{"from": "note", "to": "copy"}], "calculations": [{"item": "result", "value": {"item": "note"}}]},
+      "stored": {"note": "FAKE", "copy": "a\r\nb", "result": "a\r\nb"},
+      "edits": [{"note": "a\nb"}],
+      "sent": {"note": "a\nb"},
+      "answers": {"note": "a\nb", "copy": "a\r\nb", "result": "a\r\nb"},
+      "locked": ["copy", "result"]
+    },
+    {
       "name": "a recorded answer comes back with its line breaks when its question applies again",
       "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
       "controls": {"a": {"newline": "blank"}},

@@ -72,8 +72,11 @@ describe('a question whose answer is one line', () => {
         assert.deepEqual([form.patch().set, shown(form, 'note')], [{}, old]);
         enter(form, 'note', 'a\nb.');
         assert.deepEqual(form.patch().set, {note: 'a b.'});
-        enter(form, 'note', old);
-        assert.deepEqual(form.patch().set, {});
+        for (const again of [old, 'a\nb']) {
+            enter(form, 'note', 'FAKE');
+            enter(form, 'note', again);
+            assert.deepEqual([form.patch().set, shown(form, 'note')], [{}, old]);
+        }
     });
 });
 
