@@ -71,7 +71,7 @@ class View {
         if (!request) return {...result, reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
         const response = await request.response();
         result.status = response ? response.status() : null;
-        result.posted = this.program.postedNames(request);
+        result.posted = this.program.postedNames(request, this.workflow);
         await this.page.waitForLoadState('load').catch(() => {});
         const added = db.ids(table, this.patient).filter(id => id > before);
         result.id = added.at(-1) || null;
@@ -99,17 +99,20 @@ class View {
     /** Uses every print button and returns the documents a clinician would get: the program's PDF or the browser's print. */
     async print(folder, name) {
         const files = [], context = this.page.context();
-        let received = null;
+        let received = null, busy = 0;
         const intercept = async route => {
-            if (!route.request().isNavigationRequest() || !LOCAL.has(new URL(route.request().url()).hostname)) return route.fallback();
-            const response = await route.fetch({timeout: 60000}).catch(error => ({error}));
+            if (!(route.request().isNavigationRequest() || this.program.isReport(route.request())) || !LOCAL.has(new URL(route.request().url()).hostname)) return route.fallback();
+            busy++;
+            const response = await route.fetch({timeout: 90000}).catch(error => ({error}));
+            busy--;
             if (response.error) { received = {failed: response.error.message.split('\n')[0]}; return route.abort(); }
             const body = await response.body();
             if (body.subarray(0, 5).toString('latin1') !== '%PDF-') { if (response.status() >= 400) received = {failed: `HTTP ${response.status()}`}; return route.fulfill({response, body}); }
             received = {body};
+            if (!route.request().isNavigationRequest()) return route.fulfill({response, body});
             return route.fulfill({status: 200, contentType: 'text/html', body: '<title>PDF kept by the acceptance harness</title>'});
         };
-        const buttons = (await this.agent('buttons', this.program.printWording)).slice(0, 8);
+        const buttons = (await this.agent('buttons', [this.program.printWording, this.workflow.reports].filter(Boolean).join('|'))).slice(0, 12);
         await context.route('**/*', intercept);
         try {
             for (const [n, button] of buttons.entries()) {
@@ -118,7 +121,7 @@ class View {
                 const target = path.join(folder, `${file(name)}-${n + 1}-${file(button.text.toLowerCase())}.pdf`);
                 await view.agent('press', button.index).catch(() => {});
                 let kind = null, paper = null;
-                for (let waited = 0; waited < 20000 && !kind; waited += 250) {
+                for (let waited = 0; !kind && (waited < 8000 || busy && waited < 100000); waited += 250) {
                     await new Promise(done => setTimeout(done, 250));
                     if (received) kind = received.failed ? 'failed' : 'program PDF';
                     else {
@@ -185,9 +188,11 @@ class WebProgram {
         return {errors: once(this.errors), failures: once(this.failures), blocked: once(this.blocked)};
     }
 
+    view(tab, workflow, patient) { return new View(this, tab, workflow, patient); }
+
     async open(workflow, patient, {record = 0, page = null, query = {}} = {}) {
         const url = this.address(workflow, patient, {record, page, query});
-        const tab = await this.context.newPage(), view = new View(this, tab, workflow, patient);
+        const tab = await this.context.newPage(), view = this.view(tab, workflow, patient);
         const response = await tab.goto(url, {waitUntil: 'load'});
         await settle(tab);
         view.opened = {record, page, query};
@@ -210,10 +215,12 @@ class WebProgram {
 
     savedRow(workflow, id) {
         const table = workflow.table || this.registered(workflow).t;
-        return {id, table, columns: this.db.columns(table), row: this.db.row(table, id), children: (workflow.children || [])
+        return {id, table, aliases: workflow.columns, columns: this.db.columns(table), row: this.db.row(table, id), children: (workflow.children || [])
             .map(child => ({table: child.table, type: this.db.columns(child.table)[child.value], values: this.db.child(child, id)})).filter(c => c.type)};
     }
 
+    /** A document that is not requested by opening an address. */
+    isReport() { return false; }
     isSave(request) { return request.method() === 'POST' && request.isNavigationRequest(); }
     postedNames(request) { return [...new Set(new URLSearchParams(request.postData() || '').keys())]; }
 

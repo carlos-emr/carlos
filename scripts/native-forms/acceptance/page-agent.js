@@ -25,14 +25,15 @@
  */
 function installAgent() {
     if (window.nfAgent) return;
-    const own = {prints: 0};
+    // onePage: the engine keeps all pages of a form in one document, where an original has an address for each.
+    const own = {prints: 0, onePage: false};
     window.nfAgent = own;
     window.print = () => { own.prints++; };
 
     const typeOf = el => el.tagName === 'INPUT' ? el.type : el.tagName === 'SELECT' ? 'select' : 'textarea';
     const NOT_ANSWERS = new Set(['button', 'submit', 'reset', 'image', 'file', 'password']);
     const elements = () => [...document.querySelectorAll('input,select,textarea')]
-        .filter(el => !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item));
+        .filter(el => !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page[hidden]')));
     const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     const tidy = text => (text || '').replace(/\s+/g, ' ').trim();
 
@@ -52,6 +53,8 @@ function installAgent() {
             const key = n === 1 ? name : `${name}#${n}`;
             result.set(key, {key, name, type, elements: [el]});
         }
+        // A lone radio button is a tick whose exclusion is up to the page's script. It cannot be cleared by a click.
+        for (const control of result.values()) if (control.type === 'radio' && control.elements.length === 1) { control.type = 'checkbox'; control.lone = true; }
         return [...result.values()];
     }
 
@@ -80,13 +83,13 @@ function installAgent() {
 
     own.controls = () => {
         const formats = calendars();
-        return keyed().map(({key, name, type, elements: all}, order) => {
+        return keyed().map(({key, name, type, lone, elements: all}, order) => {
             const el = all[0];
             const control = {key, name, type, order, id: el.id || undefined, caption: type === 'hidden' ? undefined : caption(el),
                 visible: all.some(shown), readOnly: el.readOnly || undefined, disabled: all.every(x => x.disabled) || undefined};
             if (type === 'radio') control.options = all.map(x => ({value: x.value, text: caption(x)}));
             else if (type === 'select') control.options = [...el.options].map(o => ({value: o.value, text: tidy(o.text)}));
-            else if (type === 'checkbox') control.value = el.value;
+            else if (type === 'checkbox') { control.value = el.value; control.lone = lone; }
             else {
                 if (el.maxLength > 0) control.maxLength = el.maxLength;
                 if (type === 'text') control.size = el.size;
@@ -114,10 +117,11 @@ function installAgent() {
         const refused = {};
         const apply = control => {
             const want = wanted[control.key], [el] = control.elements;
-            if (control.type === 'checkbox') { if (el.checked !== want) el.click(); return; }
+            if (control.type === 'checkbox') { if (el.checked !== want && (want || !control.lone)) el.click(); return; }
             if (control.type === 'radio') {
                 const option = control.elements.find(x => x.value === want);
                 if (option && !option.checked) option.click();
+                else if (want === null) control.elements.find(x => x.checked)?.click();   // the engine clears a choice that is chosen again
                 return;
             }
             if (el.value === want) return;
@@ -154,6 +158,7 @@ function installAgent() {
         });
         return found;
     };
+    own.setOnePage = value => { own.onePage = value; };
     own.press = index => buttons()[index].click();
     own.focused = () => document.activeElement && (document.activeElement.dataset.item || document.activeElement.name) || null;
     /** What a person can see of the answers now. Pages that show one step at a time change this without loading. */

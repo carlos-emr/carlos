@@ -61,7 +61,8 @@ function difference(control, shown, type, stored) {
 }
 
 /** Where the answers of a control name are kept: a column of the form's row or a row of its child relations. */
-function storedValue(name, record) {
+function storedValue(control, record) {
+    const name = record.aliases && record.aliases[control] || control;
     if (name in record.columns) return {type: record.columns[name], value: record.row[name]};
     for (const child of record.children || []) {
         if (name in child.values) return {type: child.type, value: child.values[name]};

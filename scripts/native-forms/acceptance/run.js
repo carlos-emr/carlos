@@ -25,6 +25,7 @@
  *   node run.js case F03 --program oscar19-5040 [--region ON] [--scenario first,second] [--no-print]
  *   node run.js wave A   --program oscar19-5040 [--region ON]
  *   node run.js compare F03|A|all --first oscar19-5040 --second stock-carlos [--region ON] [--allow-setting sqlMode]
+ *   node run.js source F03|A|all --first oscar19-5040 --program oscar-pro
  *   node run.js validate [--programs oscar19-5040,stock-carlos] [--wave A | --only F03,F53] [--partial]
  *   node run.js server start|stop|reset --program oscar19-5040 --region ON
  *   node run.js summary
@@ -65,6 +66,7 @@ function expectedCases(chosen, programs, region, known) {
     const cases = [];
     for (const workflow of chosen) for (const r of regionsOf(workflow, region)) for (const [variant] of variantsOf(workflow)) for (const program of programs) {
         const base = {workflow: workflow.id, region: r, variant, program}, inventory = known.get(evidence.caseKey({...base, scenario: 'inventory'}));
+        if (known.has(evidence.caseKey({...base, scenario: 'source'}))) { cases.push({...base, scenario: 'source'}); continue; }
         cases.push({...base, scenario: 'inventory'});
         if (inventory && (inventory.status === 'absent' || inventory.status === 'blocked')) continue;
         for (const scenario of [...SCENARIOS, 'history']) cases.push({...base, scenario});
@@ -112,6 +114,22 @@ async function execute(config, chosen, options) {
     return failed;
 }
 
+/** Source comparison for a program of the configuration that has no installation. */
+function readSources(config, chosen, options) {
+    const {sourceEvidence} = require('./source'), {Database} = require('./database'), harness = evidence.harnessDigest();
+    const [first, second] = [options.first, options.program].map(id => ({id, ...config.programs[id]}));
+    for (const region of options.region ? [options.region] : ['ON', 'BC']) {
+        const menu = new Map(new Database(first.regions[region].database).query('SELECT form_name n, form_value v FROM encounterForm').map(r => [r.n, r.v]));
+        for (const workflow of chosen.filter(w => regionsOf(w, region).length)) {
+            const address = menu.get(workflow.label);
+            const starts = workflow.sources || [...address ? [path.basename(address.split('?')[0])] : [], ...[workflow.direct, ...workflow.pages || []].filter(Boolean).map(p => p + '.jsp')];
+            const e = sourceEvidence({root: config.evidence, workflow, region, variant: variantsOf(workflow)[0][0], starts, first, second, reason: second.unavailable, harness});
+            console.log([e.status, evidence.caseKey(e), `${(e.sources || []).length} files`, `${e.findings.filter(f => f.kind === 'different').length} differ`, `${e.findings.filter(f => f.check === 'source-control').length} control names differ`].join('\t'));
+        }
+    }
+    return 0;
+}
+
 function validate(config, options) {
     const known = new Map(evidence.readAll(config.evidence).filter(i => i.evidence).map(i => [evidence.caseKey(i.evidence), i.evidence]));
     const programs = (options.programs || Object.keys(config.programs).join(',')).split(',');
@@ -146,10 +164,11 @@ async function main() {
         }
         return failed;
     }
+    if (verb === 'source') return readSources(config, select(what), options);
     if (verb === 'validate') return validate(config, options);
     if (verb === 'summary') return summary(config);
     if (verb === 'server') { if (what === 'prepare') prepare(config, options.program, options.region); else serve(config, options.program, options.region, what); return 0; }
-    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 37).join('\n'));
+    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 38).join('\n'));
     process.exitCode = 2;
     return 0;
 }

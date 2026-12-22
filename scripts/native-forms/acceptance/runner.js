@@ -40,7 +40,8 @@ class Runner {
     /** Column types of a control name in every configured program, so that one input fits all of them. */
     typesOf(workflow) {
         const shapes = this.tables(workflow);
-        return name => shapes.map(s => s.columns[name] || s.child).filter(Boolean);
+        // A child relation for ticks says nothing about a text that has no column.
+        return name => shapes.map(s => s.columns[(workflow.columns || {})[name] || name] || (/^tinyint/.test(s.child) ? null : s.child)).filter(Boolean);
     }
 
     async run(workflow, variant, patient) {
@@ -102,7 +103,8 @@ class Runner {
             await view.close();
         }
         const shape = this.program.db.columns(this.workflow.table || this.program.registered(this.workflow).t);
-        const names = new Set(Object.values(this.controls).flat().map(c => c.name)), visible = new Set(Object.values(this.controls).flat().filter(c => c.type !== 'hidden').map(c => c.name));
+        const columnOf = name => (this.workflow.columns || {})[name] || name;
+        const names = new Set(Object.values(this.controls).flat().map(c => columnOf(c.name))), visible = new Set(Object.values(this.controls).flat().filter(c => c.type !== 'hidden').map(c => columnOf(c.name)));
         const reconciliation = {columns: Object.keys(shape).length, controls: visible.size,
             controlsWithoutColumn: this.workflow.children ? undefined : [...visible].filter(n => !(n in shape)),
             controlsWithOtherLetterCase: [...visible].filter(n => !(n in shape) && Object.keys(shape).some(c => c.toLowerCase() === n.toLowerCase())),
@@ -115,10 +117,10 @@ class Runner {
 
     planFor(scenario, page, controls) {
         const types = this.typesOf(this.workflow), all = this.plans.scenarios[scenario] ||= {}, plan = all[page] ||= {};
-        const kinds = this.plans.kinds[page] ||= {}, fresh = inputs.planInputs(controls, scenario, types, kinds);
+        const kinds = this.plans.kinds[page] ||= {}, fresh = inputs.planInputs(controls, scenario, types, kinds, this.workflow.rules);
         const earlier = Object.entries(all).filter(([p]) => p !== page).map(([, values]) => values);
         for (const [key, value] of Object.entries(fresh)) if (!(key in plan)) plan[key] = earlier.find(p => key in p)?.[key] ?? value;
-        return {plan, kinds, fresh: () => inputs.planInputs(controls, scenario, types, kinds)};
+        return {plan, kinds, fresh: () => inputs.planInputs(controls, scenario, types, kinds, this.workflow.rules)};
     }
 
     /** Fills one page and saves it. A value that the page refuses is replaced by the next kind of value and recorded. */
@@ -152,7 +154,7 @@ class Runner {
             findings.push(...checks.checkStored(entry.controls, entry.shown, saved).map(f => ({...f, page: name})));
             if (previous) {
                 // An unticked box sends nothing, so a control of the page counts as answered whether or not it was sent.
-                const posted = new Set([...entry.saved.posted, ...entry.controls.map(c => c.name)]), prefix = saved.children.map(c => c.table + '.');
+                const posted = new Set([...entry.saved.posted, ...entry.controls.map(c => c.name)].map(name => (workflow.columns || {})[name] || name)), prefix = saved.children.map(c => c.table + '.');
                 findings.push(...checks.checkSame('carried', previous, saved, column => !posted.has(column) && !prefix.some(p => column.startsWith(p) && posted.has(column.slice(p.length)))).map(f => ({...f, page: name})));
             }
             record = entry.saved.id;

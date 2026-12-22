@@ -67,13 +67,14 @@ function numberFor(control, scenario, column, size) {
     else if (scenario === 'limits' && /^tinyint/.test(column || '')) value = '127';
     else if (scenario === 'limits' && whole) value = '9'.repeat(Math.min(Number(digits) || 4, 9, size));
     else if (scenario === 'limits' && digits) value = '9'.repeat(digits - (scale || 0)) + (Number(scale) ? '.' + '9'.repeat(scale) : '');
+    else if (scenario === 'limits') value = '9'.repeat(Math.min(size, 9));
     else if (scenario === 'second' && !whole) value = `${1 + control.order % 9}.${1 + control.order % 8}`;
     else value = String(10 + control.order % 90);
     return value.length <= size ? value : value.slice(0, size).replace(/\.$/, '');
 }
 
-function dateFor(control, scenario) {
-    if (scenario === 'zero') return '';
+function dateFor(control, scenario, required) {
+    if (scenario === 'zero' && !required) return '';
     let [y, m, d] = LEAP_DAY;
     if (scenario !== 'limits') {
         const day = new Date(Date.UTC(2026, 6, 1 + (control.order * 7 + SCENARIOS.indexOf(scenario)) % 170));
@@ -95,9 +96,10 @@ function scenariosFor(controls) {
  * @param controls     as the page agent reports them
  * @param columnsOf    control name -> column types of that name in each program's own table
  * @param kinds        control key -> kind that replaces the guess after a page refused it
+ * @param rules        what the page demands without naming the field: {numbers: pattern of names, datesRequired}
  * @return control key -> value; a tick is true or false, a radio group or list has the value of its option
  */
-function planInputs(controls, scenario, columnsOf, kinds = {}) {
+function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario === 'blank') return {};
     const plan = {}, step = SCENARIOS.indexOf(scenario) - 1;
     const option = scenario.startsWith('option-') ? Number(scenario.slice(7)) - 1 : step;
@@ -106,13 +108,13 @@ function planInputs(controls, scenario, columnsOf, kinds = {}) {
         if (control.type === 'hidden') continue;
         if (control.type === 'checkbox') {
             const turn = ticks++ % ROTATION;
-            if (option === step) plan[control.key] = scenario === 'all' || turn === step;
+            if (option === step && (!control.lone || turn === step)) plan[control.key] = scenario === 'all' || turn === step;
         } else if (control.options) {
             if (control.options.length) plan[control.key] = control.options[option % control.options.length].value;
         } else if (option === step && (!control.readOnly || control.dateFormat)) {
             const types = columnsOf(control.name), size = capacity(control, types.map(columnLength));
-            const kind = kinds[control.key] || kindOf(control, types[0]);
-            plan[control.key] = kind === 'skip' ? '' : kind === 'date' ? dateFor(control, scenario) :
+            const kind = kinds[control.key] || (rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(control.name) ? 'number' : kindOf(control, types[0]));
+            plan[control.key] = kind === 'skip' ? '' : kind === 'date' ? dateFor(control, scenario, rules.datesRequired) :
                 kind === 'number' ? numberFor(control, scenario, types[0], size) : textFor(control, scenario, size);
         }
     }
