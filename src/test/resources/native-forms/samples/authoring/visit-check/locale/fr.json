@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "language": "fr",
+  "messages": {
+    "ageAtVisit": "{years} ans lors de cette visite",
+    "noBirthDate": "Le dossier ne contient aucune date de naissance.",
+    "changeNoteNeeded": "Décrivez ce qui a changé.",
+    "visitAfterToday": "La date de la visite est postérieure à aujourd’hui."
+  }
+}

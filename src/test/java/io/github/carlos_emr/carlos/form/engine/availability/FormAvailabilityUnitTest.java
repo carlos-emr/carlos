@@ -1,0 +1,145 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.availability;
+
+import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.FREE;
+import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.entry;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+@Tag("unit")
+@DisplayName("Whether a form can be used")
+class FormAvailabilityUnitTest {
+    private static final RecordRef ROW = new RecordRef("a", 1);
+    private final FakeForms site = new FakeForms();
+    private Instant now = Instant.parse("2026-01-31T12:00:00Z");
+    private final FormAvailability availability = new FormAvailability(site, List.of(site), () -> now);
+
+    @Test
+    void shouldUseTheForm_forNewLatestAndSavedRecords() {
+        FormPlan plan = site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+
+        assertThat(availability.toStart("map")).isEqualTo(new FormAvailability.Handler(plan, null));
+        assertThat(availability.toRead(ROW, null, null)).isEqualTo(new FormAvailability.Handler(plan, null));
+        assertThat(availability.toRead(ROW, "map", plan.manifest())).isEqualTo(new FormAvailability.Handler(plan, null));
+        assertThat(availability.toStart("map").state()).isEqualTo(HandlerState.AVAILABLE);
+    }
+
+    /** Every state that the catalogue reports, for a new record, an unpinned row and a record of that release. */
+    @ParameterizedTest
+    @EnumSource(value = HandlerState.class, names = {"AVAILABLE", "STORAGE_MISMATCH", "STORAGE_UNAVAILABLE"}, mode = EnumSource.Mode.EXCLUDE)
+    void shouldGiveTheReasonOfTheCatalogue_forEveryUse(HandlerState state) {
+        HandlerProblem problem = HandlerProblem.of(state, "map", "FAKE map", "file");
+        site.formProblems.put("map", problem);
+        site.sourceProblems.put("a", problem);
+        site.releaseProblems.put("m-map", problem);
+
+        assertThat(availability.toStart("map").state()).isEqualTo(state);
+        assertThat(availability.toRead(ROW, null, null).state()).isEqualTo(state);
+        assertThat(availability.toRead(ROW, "map", "m-map").state()).isEqualTo(state);
+        assertThat(state.canStart()).isFalse();
+    }
+
+    @ParameterizedTest
+    @EnumSource(StorageMismatch.Reason.class)
+    void shouldBlockEveryUse_whenTheLiveStorageDiffers(StorageMismatch.Reason reason) {
+        site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+        site.unverified.put("map", new StorageMismatch(reason, "form_a"));
+        HandlerState expected = reason == StorageMismatch.Reason.UNAVAILABLE ? HandlerState.STORAGE_UNAVAILABLE : HandlerState.STORAGE_MISMATCH;
+
+        assertThat(availability.toStart("map").state()).isEqualTo(expected);
+        assertThat(availability.toRead(ROW, null, null).state()).isEqualTo(expected);
+        assertThat(availability.toRead(ROW, "map", "m-map").state()).isEqualTo(expected);
+        assertThat(availability.toStart("map").problem().detail()).isEqualTo(reason + " form_a");
+    }
+
+    @Test
+    void shouldBeMissing_whenNothingIsInstalled() {
+        assertThat(availability.toStart("map").state()).isEqualTo(HandlerState.MISSING);
+        assertThat(availability.toRead(ROW, null, null).state()).isEqualTo(HandlerState.MISSING);
+        assertThat(availability.toRead(ROW, "map", "m-old").state()).isEqualTo(HandlerState.MISSING);
+    }
+
+    @Test
+    void shouldNotUseAnotherRelease_forASavedRecord() {
+        site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+
+        FormAvailability.Handler handler = availability.toRead(ROW, "map", "m-old");
+
+        assertThat(handler.plan()).isNull();
+        assertThat(handler.state()).isEqualTo(HandlerState.RELEASE_MISSING);
+        assertThat(handler.problem().detail()).isEqualTo("release m-old");
+    }
+
+    @Test
+    void shouldNoticeARepair_withinHalfAMinute() {
+        site.install("note");
+        site.unverified.put("note", new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "x"));
+        assertThat(availability.toStart("note").problem()).isNotNull();
+        site.unverified.clear();
+
+        now = now.plusSeconds(29);
+        assertThat(availability.toStart("note").problem()).isNotNull();
+        now = now.plusSeconds(2);
+        assertThat(availability.toStart("note").problem()).isNull();
+    }
+
+    @Test
+    void shouldCheckStorageAgain_afterAnotherInstallation() {
+        site.install("note");
+        assertThat(availability.toStart("note").problem()).isNull();
+        site.unverified.put("note", new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "x"));
+        assertThat(availability.toStart("note").problem()).isNull();
+
+        site.generation = "two";
+
+        assertThat(availability.toStart("note").state()).isEqualTo(HandlerState.STORAGE_MISMATCH);
+    }
+
+    @Test
+    void shouldBeUnsupported_withoutAStorageForTheForm() {
+        site.install("note");
+
+        assertThat(new FormAvailability(site, List.of()).toStart("note").state()).isEqualTo(HandlerState.UNSUPPORTED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(HandlerState.class)
+    void shouldExplainEveryState_inEveryLanguage(HandlerState state) {
+        for (String language : List.of("en", "fr", "es", "pl", "pt-BR")) {
+            String sentence = HandlerProblem.of(state, null, null, null).in(Locale.forLanguageTag(language), null).clinical();
+            assertThat(sentence).isNotBlank().isEqualTo(
+                    ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language)).getString("form.engine.state." + state));
+        }
+    }
+}

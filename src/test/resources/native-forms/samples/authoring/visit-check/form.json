@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "visit-check",
+  "edition": "2026",
+  "release": "1.0.0",
+  "title": "FAKE visit check",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-only",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "pages": [
+    {
+      "text": "Visit",
+      "items": [
+        {"id": "patientName", "type": "string", "text": "Patient", "readOnly": true, "maxLength": 120},
+        {"id": "birthDate", "type": "date", "text": "Date of birth"},
+        {"id": "visitDate", "type": "date", "text": "Date of visit", "required": true},
+        {"id": "tobaccoNever", "type": "boolean", "text": "Never used tobacco"},
+        {"id": "tobaccoFormer", "type": "boolean", "text": "Used tobacco before"},
+        {"id": "tobaccoCurrent", "type": "boolean", "text": "Uses tobacco now"},
+        {"id": "comfortScore", "type": "decimal", "text": "Comfort (0 to 10)"},
+        {"id": "mobilityScore", "type": "decimal", "text": "Mobility (0 to 10)"},
+        {"id": "totalScore", "type": "decimal", "text": "Total", "readOnly": true},
+        {"id": "medicineChanged", "type": "boolean", "text": "Has a medicine changed?"},
+        {"id": "changeNote", "type": "text", "text": "What has changed?", "maxLength": 500}
+      ]
+    },
+    {
+      "text": "Follow-up",
+      "items": [
+        {
+          "id": "medicines", "type": "group", "text": "Medicines", "max": 20,
+          "items": [
+            {"id": "medicineName", "type": "string", "text": "Name", "maxLength": 100, "required": true},
+            {"id": "medicineDose", "type": "string", "text": "Dose", "maxLength": 60},
+            {"id": "medicineStart", "type": "date", "text": "Started"},
+            {"id": "medicineDaily", "type": "boolean", "text": "Every day"}
+          ]
+        },
+        {
+          "id": "contactMethod", "type": "choice", "text": "Preferred contact",
+          "options": [{"code": "phone", "display": "Telephone"}, {"code": "mail", "display": "Letter"}, {"code": "visit", "display": "At the next visit"}]
+        },
+        {"id": "nextVisitWeeks", "type": "decimal", "text": "Next visit in weeks"},
+        {"id": "comments", "type": "text", "text": "Comments", "maxLength": 2000}
+      ]
+    }
+  ]
+}
