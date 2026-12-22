@@ -382,16 +382,23 @@
     {
       "name": "an old answer never prevents a save",
       "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
-      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "scope": "edited", "on": ["complete"], "message": "FAKE too high"}]},
       "stored": {"x": "12"},
       "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit"}]
     },
     {
       "name": "an answer that is again the one of the opening is an old one, also after a save",
       "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
-      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "scope": "edited", "on": ["complete"], "message": "FAKE too high"}]},
       "stored": {"x": "12"},
       "steps": [{"edits": {"x": "9"}}, {"edits": {"x": "12"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "a check of the whole form refuses an old answer when the form is completed",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "scope": "always", "on": ["complete"], "message": "FAKE too high"}]},
+      "stored": {"x": "12"},
+      "steps": [{"edits": {"y": "FAKE"}}, {"edits": {}, "submission": "saveExit", "refused": ["x"]}]
     },
     {
       "name": "a check that asks finds the same answer again at the next save",

@@ -102,7 +102,7 @@ public class EditResolver {
         issues.addAll(evaluator.verifySubmitted(work));
         issues.addAll(evaluator.verifyChoices(work));
         boolean edited = work.isChanged() || submitted.keySet().stream().anyMatch(place -> opening.waiting().containsKey(place.item()));
-        return new Resolved(work, work.since(opening.window().opened()), issues, edited);
+        return new Resolved(work, work.since(opening.window().opened(), opening.window().given()), issues, edited);
     }
 
     /**

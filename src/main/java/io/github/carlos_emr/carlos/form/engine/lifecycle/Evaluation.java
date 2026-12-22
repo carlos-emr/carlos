@@ -52,6 +52,7 @@ final class Evaluation {
     private final Set<String> renewed;
     /** Results that did not belong to the answers beside them when the record was opened. */
     private final Map<Place, Missing> outdated;
+    private final Map<Place, Answer> given;
     private final boolean fresh;
 
     /**
@@ -60,37 +61,42 @@ final class Evaluation {
      * @param outdated results of the saved record that were not calculated from the answers beside them
      */
     Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated) {
-        this(opened, current, submitted, renewed, outdated, false);
+        this(opened, current, submitted, renewed, outdated, Map.of(), false);
     }
 
     private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated,
-                       boolean fresh) {
+                       Map<Place, Answer> given, boolean fresh) {
         this.opened = opened;
         this.current = current;
         this.submitted = submitted;
         this.renewed = renewed;
         this.outdated = outdated;
+        this.given = given;
         this.fresh = fresh;
     }
 
     /** A new record is being filled: every automatic result is calculated, also one without any answer behind it. */
     static Evaluation ofNewRecord(FormContext empty, FormContext prefilled) {
-        return new Evaluation(empty, prefilled, Map.of(), Set.of(), Map.of(), true);
+        return new Evaluation(empty, prefilled, Map.of(), Set.of(), Map.of(), Map.of(), true);
     }
 
     /** Nothing was edited: for reading conditions only. */
     static Evaluation of(FormContext context) {
-        return new Evaluation(context, context, Map.of(), Set.of(), Map.of(), false);
+        return new Evaluation(context, context, Map.of(), Set.of(), Map.of(), Map.of(), false);
     }
 
-    /** The same answers compared with earlier ones, for rules about what was edited since then. */
-    Evaluation since(Answers earlier) {
-        return new Evaluation(new FormContext(opened.known(), new AnswerState(earlier)), current, submitted, renewed, Map.of(), false);
+    /**
+     * The same answers compared with earlier ones, for rules about what was edited since then.
+     *
+     * @param ownAnswers what the record holds by itself in rows that were not there yet
+     */
+    Evaluation since(Answers earlier, Map<Place, Answer> ownAnswers) {
+        return new Evaluation(new FormContext(opened.known(), new AnswerState(earlier)), current, submitted, renewed, Map.of(), ownAnswers, false);
     }
 
     /** Other contents for the same edits, with everything that was found out about the results. */
     Evaluation with(FormContext otherOpened, FormContext otherCurrent) {
-        var other = new Evaluation(otherOpened, otherCurrent, submitted, renewed, outdated, false);
+        var other = new Evaluation(otherOpened, otherCurrent, submitted, renewed, outdated, Map.of(), false);
         other.decided.putAll(decided);
         other.calculated.addAll(calculated);
         other.unresolved.putAll(unresolved);
@@ -247,7 +253,7 @@ final class Evaluation {
     }
 
     Answer before(Place place) {
-        return answer(opened, place);
+        return given.containsKey(place) && isNewRow(place) ? given.get(place) : answer(opened, place);
     }
 
     Answer now(Place place) {
