@@ -4479,7 +4479,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "20ba48af4af6c2db681ce6489d426002b0416cc33bdf8a5df8d1301a6f54bdac",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRx2Action.java": "57f1310d7604c7a875ed45920cef0f7ad4dd4fd01c1ff9d48099040f76ac5ddc",
     "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupForm2Action.java": "a64fb810e991089821141e636887be30a6a5ad712080b5fd11f52c8e8ce636ae",
-    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "e07b0c3344fb5210bfaaec3605e01b107f9e380ccea2914032a895e6cdf6c4ad",
+    "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "92f8df329004d9c11c468b4dc4c1003699360afc819bf6b301eb9428abf33888",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
     "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "16def77ade4cca2de1c450891e612d81ee7363a4b609af85530c234effc944a2",
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d85c5a895e010b869f08bb73590c4ebdccbb9a407ce07c7cc22f0caa53237768",

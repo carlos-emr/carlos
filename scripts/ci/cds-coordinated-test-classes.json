@@ -19,6 +19,7 @@
   "CdsExportEformRenderMariaDbIntegrationTest",
   "CdsExportEformRenderServiceUnitTest",
   "CdsExportEformRenderingSourceReaderUnitTest",
+  "CdsExportEngineFormComposerUnitTest",
   "CdsExportHospitalReportAssemblyUnitTest",
   "CdsExportHospitalReportFileSourceReaderUnitTest",
   "CdsExportHospitalReportMapperUnitTest",
