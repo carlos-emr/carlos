@@ -56,7 +56,7 @@ class PreventionStatesIntegrationTest {
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {"0, given, NULL", "1, refused, NULL", "3, external, NULL", "4, unknown, 4", "yes, unknown, y", "'', unknown, NULL", "NULL, unknown, NULL"})
     void shouldNeverSayGiven_whenTheStoredStateIsUnknown(String stored, String status, String text) throws Exception {
-        try (var chart = new MappedChart(Prevention.class, PreventionExt.class)) {
+        try (var chart = new MappedChart(Prevention.class, PreventionExt.class, PartialDate.class)) {
             chart.sql.update("INSERT INTO preventions (id, demographic_no, creation_date, prevention_date, provider_no, prevention_type, deleted, refused, never) "
                     + "VALUES (987654401, ?, '2026-01-02 08:00:00', '2026-01-02 08:00:00', '-1', 'FAKE-vaccine', '0', ?, ?)", OperationFixture.PATIENT, stored, stored);
             var catalogue = mock(PreventionCatalogue.class);
@@ -71,6 +71,8 @@ class PreventionStatesIntegrationTest {
                 assertThat(row.get("statusText")).isEqualTo(text);
                 assertThat(row.get("never")).isEqualTo("0".equals(stored) ? Boolean.FALSE : "1".equals(stored) ? Boolean.TRUE : null);
             });
+            assertThat(chart.connect(new PreventionDaoImpl()).findPreventionDTOsByDemographicId(OperationFixture.PATIENT)).singleElement()
+                    .satisfies(row -> assertThat(row.isActive()).isEqualTo("0".equals(stored)));
         }
     }
 
