@@ -16,6 +16,10 @@
  *   - the day view draws both appointments with a status button and their reasons, each painted in
  *     its status colour from appointment_status (FullCalendar v7 drops v6's backgroundColor without
  *     a word, which once left every appointment in the theme's blue);
+ *   - a document opens in a session that has only seen the workspace, with the names of its linked
+ *     providers (the session's providerBean, which only the legacy day sheet used to fill);
+ *   - with the keyboard, Enter on an appointment's M link opens the master record, not the edit form
+ *     of the appointment around it, and Enter on a time of the time column books it;
  *   - the status icon stores the next status (the row in MariaDB matches the answer), and the
  *     appointment is repainted in the new status's colour;
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
@@ -23,23 +27,27 @@
  *     (acknowledged=overlap) and stores the move; dragging to a free slot stores the new time;
  *   - dragging over free time opens the booking form for the minutes selected (11:00 to 11:44,
  *     45 minutes), and nothing is booked until that form is saved;
+ *   - the template strip has the code on every slot, beside the appointments, described on hover;
  *   - the provider header's * button and the * key hide and show the reasons;
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
  *   - the month is the legacy sheet (ivory days, the date red on yellow) with last month and next
  *     month below it; a week of the strip opens the week view, and the strip leaves with the month;
  *   - printing, in the browser's order (beforeprint while the page still has its screen layout,
  *     then print media), leaves the toolbar off the paper and prints the whole day at its natural
- *     height, on white; afterprint gives the window its height back;
+ *     height, on white, headed with the date and with each appointment's status icon; afterprint
+ *     gives the window its height back;
  *   - the main menu, under the page's policy, still opens the Tickler popup;
  *   - Open legacy schedule opens the legacy day sheet, which shows the moved appointment and stays
- *     legacy (scheduleView=legacy);
+ *     legacy (scheduleView=legacy), on its next day too, whose link does not say so; the bare
+ *     schedule address then opens the workspace again;
  *   - nothing in the throwaway's browser context asked another origin for anything, and the page
  *     reported no Content-Security-Policy violation, console error or failed request.
  *
  * Fixtures: the throwaway login (lib/gap-provider-fixture.js: a provider number owning no
  * appointment rows; its property rows, the workspace choice among them, are removed with it), the
- * owned FAKE- patient, and two appointments seeded by SQL. Cleanup deletes the appointment and
- * archive rows by the throwaway's number, then the throwaway, and asserts they are gone.
+ * owned FAKE- patient, two appointments and one document routed to the throwaway, seeded by SQL.
+ * Cleanup deletes the document with its routing, the appointment and archive rows by the throwaway's
+ * number, then the throwaway, and asserts they are gone.
  *
  * SCREENSHOT_DIR, when set, receives one full-page screenshot per view.
  *
@@ -56,18 +64,20 @@ const STEP = {
   legacy: 'a provider who never chose still opens the legacy schedule',
   routed: 'a provider who chose the workspace lands on it at login, under its own policy',
   day: 'the day view draws both owned appointments with a status button and their reasons',
+  document: 'a document opens in a session that has only seen the workspace, naming its linked provider',
+  keyboard: 'Enter opens the link or books the time that has the focus',
   status: 'the status icon stores the next status',
   conflict: 'a drag onto a booked slot asks first, and declining leaves the appointment where it was',
   confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
   move: 'a drag to a free slot stores the new time',
   select: 'dragging over free time opens the booking form for the minutes selected',
-  template: 'a template\'s first slot follows its booking rule, and the slot after the template does not',
+  template: 'the template strip names the code of every slot, and its booking rule holds from the first slot to the last',
   reason: 'the * button and the * key hide and show the reasons',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
-  print: 'printing leaves the toolbar off and prints the whole day',
+  print: 'printing leaves the toolbar off and prints the whole day under its date',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
-  legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there',
+  legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there until the schedule is asked for afresh',
   origin: 'nothing left the CARLOS origin and no policy was violated',
 };
 
@@ -233,6 +243,52 @@ async function workflow(s) {
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-day');
     });
 
+    await s.step(STEP.document, async () => {
+      const document = h.insertId(sql, `INSERT INTO document (doctype,docdesc,docxml,docfilename,doccreator,responsible,source,
+          status,contenttype,public1,observationdate,number_of_pages,restrictToProgram,abnormal,contentdatetime,updatedatetime)
+        VALUES ('others',${h.sqlString(marker)},'',${h.sqlString(`${marker}.pdf`)},${owner},${owner},'','A','application/pdf',0,
+          CURDATE(),1,0,0,NOW(),NOW())`, 'document');
+      s.cleanup(() => {
+        sql.execute(`DELETE FROM providerLabRouting WHERE lab_type='DOC' AND lab_no=${document};
+          DELETE FROM ctl_document WHERE document_no=${document}; DELETE FROM document WHERE document_no=${document}`);
+        h.assert(sql.value(`SELECT (SELECT COUNT(*) FROM document WHERE document_no=${document})
+          + (SELECT COUNT(*) FROM providerLabRouting WHERE lab_type='DOC' AND lab_no=${document})`) === '0',
+        'The owned document remains');
+      });
+      sql.execute(`INSERT INTO ctl_document (module,module_id,document_no,status) VALUES ('demographic',-1,${document},'A');
+        INSERT INTO providerLabRouting (provider_no,lab_no,status,lab_type,timestamp) VALUES (${owner},${document},'N','DOC',NOW())`);
+      const name = sql.value(`SELECT CONCAT(last_name,', ',first_name) FROM provider WHERE provider_no=${owner}`);
+      const response = await context.request.get(`${String(config.baseUrl).replace(/\/$/, '')}/documentManager/ViewShowDocument`
+        + `?inWindow=true&segmentID=${document}&providerNo=${encodeURIComponent(fixture.providerNo)}&searchProviderNo=0&status=N`);
+      h.assert(response.status() === 200, `The document was answered ${response.status()}`);
+      // The active providers are cached for five minutes, so the throwaway of a moment ago can still
+      // be listed by its number; either way the page read the names from the session.
+      const list = ((await response.text()).split('removeLink(')[0] || '').slice(-600);
+      h.assert(list.includes(name) || list.includes(fixture.providerNo), 'The document does not list its linked provider');
+    });
+
+    await s.step(STEP.keyboard, async () => {
+      const open = async (control, path) => {
+        await control.focus();
+        const opened = context.waitForEvent('page', { timeout: 20000 });
+        await page.keyboard.press('Enter');
+        const popup = await opened;
+        try {
+          await popup.waitForURL(url => new URL(String(url)).pathname.startsWith('/'), { timeout: 20000 });
+          const url = new URL(popup.url());
+          h.assert(url.pathname.endsWith(path), `Enter opened ${h.pathOnly(popup.url())}, not ${path}`);
+          await popup.waitForLoadState('domcontentloaded');
+          return url.searchParams;
+        } finally {
+          await popup.close().catch(() => {});
+        }
+      };
+      await open(cell(seeded.first).locator('.sw-link-master'), '/demographic/DemographicEdit');
+      const asked = await open(page.locator('[title^="11:15am - "]').first(), '/appointment/addappointment');
+      h.assert(asked.get('provider_no') === fixture.providerNo && asked.get('start_time') === '11:15',
+        `The time booked ${asked.get('start_time')} for ${asked.get('provider_no')}`);
+    });
+
     await s.step(STEP.status, async () => {
       // Listen for the reload before the click: it can follow the answer before a later wait starts.
       const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
@@ -373,6 +429,14 @@ async function workflow(s) {
       await page.goto(address.href, { waitUntil: 'domcontentloaded' });
       await settled(page);
       await page.locator('.sw-bg-template').first().waitFor({ state: 'attached' });
+      const strip = page.locator('.sw-template-code');
+      const titles = await strip.evaluateAll(cells => cells.map(cell => `${cell.textContent} ${cell.title}`));
+      h.assert(titles.length === 4 && titles.every(title => title.startsWith(`${weekly} `)) && titles[0].endsWith('09:00am - 09:14am'),
+        `The strip shows ${titles.join(' | ')}, not ${weekly} on each of the four slots from 09:00`);
+      h.assert(await strip.first().evaluate(cell => {
+        const box = cell.getBoundingClientRect();
+        return document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2) === cell;
+      }), 'Something lies over the template strip: it cannot be pointed at');
       const column = await page.locator('.sw-resource-header').first().boundingBox();
       const clickSlot = async title => {
         const slot = page.locator(`[title^="${title} - "]`).first();
@@ -519,7 +583,10 @@ async function workflow(s) {
           body: getComputedStyle(document.body).backgroundColor,
           calendar: Math.round(document.getElementById('sw-calendar').getBoundingClientRect().height),
           grid: Math.round(document.getElementById('sw-calendar').scrollHeight),
+          title: document.getElementById('sw-print-title').offsetHeight ? document.getElementById('sw-print-title').textContent : '',
         }));
+        h.assert(paper.title.includes(today), `The paper is headed "${paper.title}", not with its date ${today}`);
+        h.assert(await cell(seeded.first).locator('.sw-status-icon').isVisible(), 'The status icon does not print');
         h.assert(paper.header === 'none', `The toolbar prints (display ${paper.header})`);
         h.assert(paper.body === 'rgb(255, 255, 255)', `The page prints on ${paper.body}, not white`);
         h.assert(paper.calendar >= paper.grid - 2,
@@ -585,6 +652,20 @@ async function workflow(s) {
       h.assert(new URL(page.url()).searchParams.get('scheduleView') === 'legacy', 'The legacy link lost scheduleView=legacy');
       await page.locator(`a[onclick*="appointment_no=${seeded.second}&"]`).first().waitFor({ state: 'attached' });
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-legacy-link');
+      const [year, month, day] = sql.value(`SELECT DATE_FORMAT(${h.sqlString(today)} + INTERVAL 1 DAY,'%Y-%c-%e')`).split('-');
+      // The legacy next-day link counts on from the day shown: month 12 day 32 is the first of January.
+      const lenient = Number(today.split('-')[2]) + 1;
+      await Promise.all([
+        page.waitForURL(url => new URL(String(url)).searchParams.get('scheduleView') === null, { timeout: 30000 }),
+        page.locator(`a[href*="&day=${lenient}&"]:has(img), a[href*="&day=${lenient}&"]`).first().click(),
+      ]);
+      h.assert(new URL(page.url()).pathname.endsWith('/provider/providercontrol'),
+        `The legacy next day (${year}-${month}-${day}) opened ${h.pathOnly(page.url())}`);
+      await page.goto(`${String(config.baseUrl).replace(/\/$/, '')}/provider/providercontrol`, { waitUntil: 'domcontentloaded' });
+      h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace'),
+        `The schedule asked for afresh opened ${h.pathOnly(page.url())}, not the workspace`);
+      await settled(page);
+      await assertNoViolations(page, 'the workspace after the legacy schedule');
     });
 
     await s.step(STEP.origin, async () => {

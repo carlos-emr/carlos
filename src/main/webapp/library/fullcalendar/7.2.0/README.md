@@ -20,7 +20,8 @@ rebuilt, and CARLOS never loads them from a CDN.
 
 The plan for #7452 named minified (`*.min.js`) files. FullCalendar 7 publishes no minified global
 bundles, so these are the non-minified `global.js` bundles under file names that say what they
-are. Tomcat compresses them on the wire.
+are. The packaged server sends them as they are, 964 KB and 408 KB: neither its Tomcat nor its nginx
+configuration compresses scripts. A browser keeps its copy and asks whether it has changed (`ETag`).
 
 ## Tarball integrity (from the npm registry)
 
@@ -65,6 +66,19 @@ The bundles were read for anything that would leave that boundary:
 - **Storage and evaluation.** No `eval`, `new Function`, `localStorage`, `sessionStorage` or
   `document.cookie`, and no injected `<style>` elements. Styles come from the linked
   stylesheets.
+
+## Known limits of this release
+
+Found by reading the bundles, and left alone because these files are kept as published. Check
+whether a newer release has them before patching anything here.
+
+- **A long slot on the night the clocks go back.** In the timeline, a slot longer than an hour that
+  spans the repeated hour (two-hour slots from midnight) counts only its own length: dragging over
+  it selects a time that ends an hour early. The booking form shows the times before anything is
+  saved.
+- **A scroll left over from the last view.** `applyTimeScroll` can run one animation frame after its
+  view was closed and then reports a `TypeError` in the browser's console. The new view is not
+  affected.
 
 ## Upgrading
 

@@ -38,7 +38,13 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 `ViewProviderControl2Action` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
 workspace only when every one of these holds; anything else renders the legacy page as before:
 
-- the request does not carry `scheduleView=legacy` (the workspace's **Open legacy schedule** link);
+- the request does not carry `scheduleView=legacy` (the workspace's **Open legacy schedule** link),
+  and none of the session's has since the workspace was last opened. The legacy pages' own links do
+  not carry it, so the action remembers it in the session (`ScheduleViewRoute.LEGACY_CHOICE`) for a
+  login the workspace would open for. The workspace page and a changed preference clear it, and the
+  bare landing request goes to the workspace in any case. While it is set, `mainMenu.jsp` offers
+  **Modern calendar** on the schedule pages that include it (the legacy month page; the legacy day
+  sheet has a menu of its own);
 - the view is the day (or week) sheet or the month, and a month request either names no
   `providerview` or names `all`. A month for one provider or one `_grp_` group stays on the legacy
   month page, which is the only page that draws that selection;
@@ -62,7 +68,7 @@ All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bea
 | `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceAction` | `WEB-INF/jsp/schedule/workspace.jsp` |
 | `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | `ScheduleRangeDto` JSON |
 | `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | the same JSON; not counted as activity by `LoginFilter` |
-| `/schedule/workspace/status` | POST | `_appointment w`, and the column and site in the caller's view | `ScheduleWorkspaceStatusAction` | the stored status |
+| `/schedule/workspace/status` | POST | `_appointment w`, and the column, program and site in the caller's view | `ScheduleWorkspaceStatusAction` | the stored status |
 | `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMoveAction` | the new version |
 | `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContextAction` | the context now |
 
@@ -99,18 +105,25 @@ ScheduleWorkspaceEventsAction
        ScheduleReferenceLoader           template codes and reason labels, from the DAOs' evicting caches
        ScheduleTemplateComposer          the template strip
        ScheduleAppointmentComposer       each appointment cell, as data
+  -> ScheduleClinicMessageLoader         the clinic messages now active
   -> ScheduleRangeDto (JSON)
 ```
 
 `ScheduleRangeDto` carries the mode, the dates, the slot grid, `canEdit`, the provider columns
 with their per-day counts, the appointments, the template intervals, the month view's shifts, the
-holidays and `warnings`. A source that fails to load (ticklers, prevention warnings, alerts and
+holidays, `selection`, `clinicMessages` and `warnings`. `selection` names the group and site the
+range was read for, as the page's selectors name them: another tab of the session can change
+either, and the page then follows it. In the week view it also lists the providers the week can
+switch to. `slotMinutes` is the time axis's slot, the finest on the screen; each column's date has its
+own `slotMinutes` beside its count, because under `receptionist_alt_view=yes` every provider keeps the
+period of their own template (`ScheduleTemplateComposer.columnSlotMinutes`). A source that fails to load (ticklers, prevention warnings, alerts and
 notes, MRP colours, pregnancy forms) is left out and named in `warnings`; the page then shows a
-notice. Demographics are the schedule itself, so their failure fails the request.
+notice with **Retry**. Demographics are the schedule itself, so their failure fails the request.
 
 A patient the caller may not read is drawn as a restricted block: its column and times only, no
-name, reason, tooltip or link. It still counts in the provider header, as on the legacy page. An
-appointment at a site the view does not draw is neither drawn nor counted: a count of bookings the
+name, reason, tooltip or link. It still counts in the provider header, as on the legacy page. A
+cancelled or no-show one is left out: its time is free, and the block says only that a time is taken.
+An appointment at a site the view does not draw is neither drawn nor counted: a count of bookings the
 caller cannot see would tell a caller under site access privacy that another site has patients
 there (`ScheduleSiteScope.counts`).
 
@@ -135,7 +148,8 @@ appointments into (`mayView`). A provider is shown only when:
 
 A group is offered only when the caller is not under `_team_schedule_only`, no restriction names
 it, and, in the same site cases, the site lists it. A saved provider or group that the rules leave
-out falls back to the caller's own column, as a restricted saved group does on the month page.
+out falls back to the caller's own column in the day views. The month view then lists no one
+(`resolveMonth`), as the legacy month page shows no row for a restricted saved group.
 Members a rule leaves out are left out of the group's columns. On a phone the saved choice is not
 used (the legacy mobile day page shows the caller only).
 
@@ -289,10 +303,10 @@ The scripts in `src/main/webapp/js/schedule-workspace/` are plain browser module
 
 | File | Does |
 | --- | --- |
-| `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `failed`) |
-| `workspace-renderers.js` | builds every cell, header, tooltip and the month strip's small months (`miniMonthGrid`) from DOM nodes and text only; never `innerHTML` with data |
-| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there; a choice whose answer was lost may have been applied, so its selector keeps it and the page says the outcome is unknown and offers a reload; it is not sent again, since a newer choice in another tab may stand by then, and the selectors close until the reload, since the lost choice may still arrive and undo a later one) |
-| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved, and that appointment cannot be dragged again until its move is answered. A stored move leaves the new column and version on the appointment at once, so the next drag does not wait for the range. A move refused after another view was opened is not undone there; that view is read instead. A move with no answer, a server error or an unreadable answer may have been stored after all, so the range is read again whatever the polling setting (a failed read says so and offers Retry); a refusal with a reason stored nothing and is not read again. A status click is sent once until it is answered, and the appointment is then held until its new version has been read. The date label, the legacy link and the address follow a new date at once; a slot clicked before that date's range has arrived books nothing and says the schedule is still loading. **Today** goes to the clinic date the server last gave; when that answer names a newer date (a page left open past midnight), the page moves on to it, unless another date was chosen meanwhile. FullCalendar 7 reports every date change (`datesSet`), even one inside the range shown, and each is read: the calendar counts reads by its load sequence and never assumes that a date inside the range sends nothing. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). A new site opens the page again (`reopenPage`): the groups, providers and clinic messages it offers are written by the server. So does `refresh1()` for a zoomed provider, once the preferences page has saved. Without weekends, a Sunday opens the Monday-to-Friday week after it, as on the legacy page. The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off |
+| `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `network`, `failed`). A read is given up after 60 seconds and a write after 30, as `network`. `unanswered` tells a write that may have been stored all the same (no answer, one that cannot be read, a gateway's 502 or 504) from one CARLOS refused or rolled back |
+| `workspace-renderers.js` | builds every cell, header, tooltip and the month strip's small months (`miniMonthGrid`) from DOM nodes and text only; never `innerHTML` with data. `templateNodes` draws the template strip: a cell for every slot on the screen, in the code's full colour (`#486ebd` for a code without one, as on the legacy sheet). The controls inside a visit keep Enter and Space to themselves (`ownKeys`), because FullCalendar opens the visit for those keys |
+| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link (with `curProviderName` for a zoomed provider, which the legacy day sheet heads the column with and never looks up), `scheduleUrl` (the same view in whichever schedule the preference opens), the week view's provider list, the clinic message banner, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there; a choice whose answer was lost may have been applied, so its selector keeps it and the page says the outcome is unknown and offers a reload; it is not sent again, since a newer choice in another tab may stand by then, and the selectors close until the reload, since the lost choice may still arrive and undo a later one) |
+| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved, and that appointment cannot be dragged again until its move is answered. A stored move leaves the new column and version on the appointment at once, so the next drag does not wait for the range. A move refused after another view was opened is not undone there; that view is read instead. A move or a status change with no answer, a server error or an unreadable answer may have been stored after all, so the range is read again whatever the polling setting, and `moveUnknown` or `statusUnknown` stays on the page until it is closed. A failed read says so and offers Retry, whatever its kind; it is never repeated by itself, because a `404` while CARLOS starts up would then be asked again without end. A date chosen while a move is unanswered shows the loading sign until it can be read; a refusal with a reason stored nothing and is not read again. A status click is sent once until it is answered, and the appointment is then held until its new version has been read. The date label, the legacy link and the address follow a new date at once; a slot clicked before that date's range has arrived books nothing and says the schedule is still loading. **Today** goes to the clinic date the server last gave; when that answer names a newer date (a page left open past midnight), the page moves on to it, unless another date was chosen meanwhile. FullCalendar 7 reports every date change (`datesSet`), even one inside the range shown, and each is read: the calendar counts reads by its load sequence and never assumes that a date inside the range sends nothing. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). A new site opens the page again (`reopenPage`): the groups, providers and clinic messages it offers are written by the server. `refresh1()`, once the preferences page has saved, opens `/provider/providercontrol` for the same view, so that a changed preference takes effect there and then. The menu's counts are read with every read of the range, the background one included, at most once in 15 seconds unless a refresh was asked for. Without weekends, a Sunday opens the Monday-to-Friday week after it, as on the legacy page. The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off, print `#sw-print-title` (the day, the month, or the week's provider and month), and let the columns share the paper. On the screen each has a least width (`COLUMN_WIDTHS`, FullCalendar's `dayMinWidth`) and the calendar scrolls sideways. When columns have different slot lengths (`ownSlots`), each is drawn with its own lines and times (`slotNodes`, in place of the shared grid's lines), FullCalendar snaps to the greatest common divisor of them all, and `toSlot` brings every click, selection, drop and resize to the slots of the column it is in, counted from the first hour shown. `dayMinWidth` must not be changed while printing: it swaps FullCalendar's layout for one that has not been measured, and the times no longer line up with the visits |
 | `workspace-quicksearch.js` | patient search and next available slot; closing the list removes its rows, so no patient stays in the page |
 | `workspace-sync.js` | the main menu's tab counts and alerts, and the schedule navigation mode (the pages that report back through `window.opener`, booking and editing among them, always open as windows; the menu's sections open from here as they do from the legacy day page) |
 | `workspace-shortcuts.js` | the legacy Alt-key shortcuts and the `*` reason toggle |

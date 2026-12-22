@@ -37,9 +37,18 @@ Every workspace page has an **Open legacy schedule** link.
 2. Set **Open Schedule in Modern Calendar (Preview)** to **Yes** and save.
 3. Open the schedule as usual. It now opens in the workspace.
 
-To go back, set the same preference to **No**. To look at the legacy schedule once without
-changing the preference, use **Open legacy schedule** in the workspace toolbar. It keeps the
-date, view, provider, group and site.
+The setting is offered only to a login that may open the workspace: one with `_day` read (the day,
+week and timeline views) or `_month` read (the month view). In the Ontario and BC seed data only the
+`doctor` role has either; the other roles that book appointments, `receptionist` among them, have
+`_appointment` only and keep the legacy schedule, whatever the clinic default says. To let such a role
+use the workspace, give it `_day` read, and `_month` read for the month view.
+
+To go back, set the same preference to **No**: the schedule window opens the legacy schedule as soon
+as the preferences are saved. To use the legacy schedule for a while without changing the preference,
+choose **Open legacy schedule** in the workspace toolbar. It keeps the date, view, provider, group
+and site, and you stay on the legacy schedule, whatever you click there, until you open the workspace
+again: with **Modern calendar** in the top menu of the legacy month page, with the browser's Back
+button, or by signing in again.
 
 **Confirm before moving billed or cross-provider appointments** is on by default. While it is on,
 the workspace asks before it moves a billed appointment or moves an appointment to another
@@ -82,6 +91,24 @@ The workspace draws each appointment from the same data as the legacy day sheet:
 - the site and most responsible provider colours;
 - the links: encounter, billing, master record, Rx, eForms, forms and quick links.
 
+The `!` marker opens the patient's ticklers, as on the legacy page.
+
+The narrow strip at the start of each provider's column is the schedule template: the code's colour,
+with its letter on every slot, and its description when you point at it. The appointments sit beside
+the strip, so a booked slot still says what its time was kept for.
+
+How long the slots are depends on the clinic's `receptionist_alt_view` property, as on the legacy
+page:
+
+- **`no`, the default**: every column has the slot length from your own preferences (15 minutes if you
+  never set one), whichever provider it shows.
+- **`yes`**: each provider's column has the slots of their own template. When these differ, 10 minutes
+  for one provider and 15 for the next, each column shows its own times and lines, and a click, a
+  selection or a drop lands on that provider's own slots. A provider without a template that day has
+  15-minute slots.
+
+Either way an appointment is drawn at its own start and length.
+
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
 shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says
 only what kind it is, so nothing else can be read over a shoulder. The
@@ -92,10 +119,12 @@ in a clinic with several sites a header counts only the appointments the schedul
 The providers you can see follow the legacy month page's rules in every view: a provider or group
 you are restricted from, a provider outside your team when you see your team's schedule only, and
 a provider at another site when a site is selected or you see your own sites only, are left out.
-A saved group or provider that these rules leave out opens on your own schedule instead.
+In the day views, a saved group or provider that these rules leave out opens on your own schedule
+instead. The month view then shows no working days, as the legacy month page does.
 
 An appointment for a patient you may not see is shown as **Occupied (Restricted)**. It has its
-time only: no name, no reason and no links.
+time only: no name, no reason and no links. Once it is cancelled or marked a no-show its time is
+free, and it is not shown at all.
 
 ### Toolbar
 
@@ -106,13 +135,17 @@ time only: no name, no reason and no links.
   saved to your preferences when you have `_pref` write, so the legacy schedule opens on it too.
   Without `_pref` write it applies to this session only, and the page says so. Picking a site opens
   the page again, because the site decides which groups, providers and clinic messages you see.
+  A group or site you choose in another tab applies to this one too: its lists follow at the next
+  refresh.
+- **Provider list** (week view): the week of another provider of the group.
 - **View all**: show providers who are not scheduled that day.
 - **Quick search**: find a patient, then book their next available slot. The arrow keys and Enter
   pick a patient; **Appt** is offered to a login that may book; Tab moves on into the results, to their Rx and Appt buttons and Add New Patient,
   and Escape closes them. The results close when you move on to anything outside the search.
 - **Refresh** reloads the schedule. The page also refreshes on the clinic's
-  `refresh.appointmentprovideradminday.jsp` interval. A background refresh does not keep an idle
-  session alive.
+  `refresh.appointmentprovideradminday.jsp` interval. Either way the counts in the top menu (labs,
+  messages, ticklers, consultations) and the clinic messages are read again. A background refresh
+  does not keep an idle session alive.
 
 ### Mouse and keyboard
 
@@ -128,8 +161,18 @@ time only: no name, no reason and no links.
   first. You can move only an appointment whose patient you may change, at a site the schedule
   shows, in a column you may see; in a clinic with several sites, the provider you move it to must
   work at the appointment's site.
-- Click an empty slot, or a time in the time column when one provider is shown, to book an
-  appointment there.
+- Click an empty slot to book an appointment there. To book a second appointment at a time that has
+  one, click the template strip beside it.
+- When one provider's day is shown, each time in the time column books too, with the mouse or the
+  keyboard: Tab to the time and press Enter. With several providers, choose a provider's name first,
+  which shows that provider alone. In the week view the times do not book, because they stand beside
+  several days: click the day's own column.
+- Where the window is too narrow for the columns, the calendar scrolls sideways. An appointment with
+  more links than its column has room for (two at the same time, say) shows them all while you point
+  at it.
+- If CARLOS does not answer when you move an appointment or change its status, the page reads the
+  schedule again and says that the change may not have been saved. The message stays until you
+  close it.
 - Drag over free time in one column to book the time you selected: the booking form opens with
   that start, end and length. As with a click, a reserved or on-call slot in the selection asks
   first, and a same-day or same-week slot you may not book yet is refused. A selection stays
@@ -137,14 +180,17 @@ time only: no name, no reason and no links.
 - Click a week number in the month view to open that week, and a day number to open that day.
   Below the month, **Last Month** and **Next Month** step the month, and the weeks and days of
   the two small months open their week and day, as on the legacy month page.
-- Print the page (Ctrl+P) for the schedule on paper: the toolbar and the links stay off it, the
-  day prints every slot of the day, and the month prints with the two small months, without their
+- Print the page (Ctrl+P) for the schedule on paper, headed with the day, the month, or the week's
+  provider and month. The toolbar and the links stay off it, each appointment keeps its status icon,
+  the day prints every slot of the day, and the month prints with the two small months, without their
   **Last Month** and **Next Month** buttons.
 - The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
   (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
   ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,
   Alt+A administration, Alt+D documents, Alt+E resources, Alt+H help, Alt+W workflow; Alt+B billing
   in the month view; Ctrl+Q logs out). Shortcuts do nothing while you type in a field.
+- On an appointment, Tab reaches the status icon, the `!` marker and each link; Enter opens the one
+  that has the focus.
 - `*` shows or hides the reasons, when the clinic has
   `TOGGLE_REASON_BY_PROVIDER` on. The choice is remembered per provider in the browser, as on the
   legacy page. A change made while you drag an appointment, or while a move is being saved, shows
@@ -154,7 +200,9 @@ time only: no name, no reason and no links.
 
 The link opens `/provider/providercontrol?scheduleView=legacy` with the current date, view,
 provider, group and site. `scheduleView=legacy` tells the schedule's routing not to send you back
-to the workspace.
+to the workspace, and the routing remembers it for the session, because the legacy pages' own links
+do not carry it. Opening the workspace, changing the preference or asking for
+`/provider/providercontrol` without a date ends that.
 
 The legacy month page for a single provider or a single group stays the legacy page: the
 workspace month shows all providers or your group, so those links keep opening the page that
@@ -177,12 +225,16 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   by the provider header's **\*** button.
 - [Tickler opened from the top menu in focused mode](../images/schedule-workspace/08-workspace-menu-focused.png):
   the section opens in place inside the schedule shell, as from the legacy day page.
-- [Drag-select booking](../images/schedule-workspace/09-workspace-drag-select.png): the green band
+- [Drag-select booking](../images/schedule-workspace/09-workspace-drag-select.png): the shaded band
   from 15:00 to 15:45 is the selection; releasing it opens the booking form for that hour.
 - [Month view printed](../images/schedule-workspace/10-workspace-month-print.png) and
   [day view printed](../images/schedule-workspace/11-workspace-day-print.png): the toolbar and menu
   are left out, the month keeps the two small months below it, and the whole day prints, not the
   part scrolled into view.
+- [Five providers with the template strip](../images/schedule-workspace/14-workspace-template-strip.png):
+  each slot's code beside the appointments. The calendar scrolls sideways to the fifth provider.
+- [Providers with 10 and 15 minute slots](../images/schedule-workspace/15-workspace-own-slots.png), with
+  `receptionist_alt_view=yes`: every column has its own times.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
   the date has moved on, the day's appointments and template are still being read, and the click
   books nothing and says so.
@@ -210,8 +262,11 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
   The workspace reads each range's patients, alerts and ticklers in a few queries.
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
-  the schedule still opens and a notice names what is missing. It does not look like "no
-  ticklers".
+  the schedule still opens and a notice names what is missing, with **Retry**. It does not look like
+  "no ticklers".
+- **The time column books for one provider at a time.** The legacy page gives each of several
+  providers a time column of their own, whose times are links. Here a click on a provider's column or
+  template strip books, and for the keyboard the provider's name shows them alone first.
 - **Background refreshes and your own clicks are told apart.** The legacy page's refresh and its
   own navigation both load `/provider/providercontrol`, which the inactivity timer ignores. The
   workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle
