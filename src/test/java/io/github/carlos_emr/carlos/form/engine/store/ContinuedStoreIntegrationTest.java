@@ -42,7 +42,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -50,7 +49,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** A FAKE source that is not written any more, its continuation in the engine tables, and the one list of both. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.TRADITIONAL})
 class ContinuedStoreIntegrationTest {
@@ -80,6 +78,7 @@ class ContinuedStoreIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 

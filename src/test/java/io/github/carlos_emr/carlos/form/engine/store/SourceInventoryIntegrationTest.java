@@ -30,11 +30,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /** What a site inventory may change, and what it may not. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 class SourceInventoryIntegrationTest {
     private StoreDatabase database;
 
@@ -48,6 +46,7 @@ class SourceInventoryIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 

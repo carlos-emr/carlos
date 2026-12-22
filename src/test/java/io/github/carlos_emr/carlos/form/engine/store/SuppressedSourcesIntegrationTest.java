@@ -32,14 +32,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /**
  * Forms that CARLOS took out of its lists before there was an engine. Their records stay out of the chart by a setting that
  * the migration makes and that only the inventory of a site changes.
  */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 class SuppressedSourcesIntegrationTest {
     /** Registered in every CARLOS database, only a relation, and nothing at all. */
     private static final String REGISTERED = "formDischargeSummary";
@@ -57,6 +55,7 @@ class SuppressedSourcesIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.sql("DROP TABLE IF EXISTS " + ABSENT);
         database.sql("DELETE FROM encounterForm WHERE form_value LIKE '../form/fake%'");
         database.sql("DELETE FROM native_form_source WHERE source_key LIKE 'formFake%'");
