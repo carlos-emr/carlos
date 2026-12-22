@@ -816,7 +816,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * The box for the type of an earlier birth is 25 points wide and 13 high, with letters of 6 points: `BCAR2020_pg1.jrxml`, OSCAR 19 973–979, original CARLOS 643–647. The box for the education: OSCAR 19 404–410, original CARLOS 380–387. A text is cut where the box ends. The choices are a fixed list on the page, OSCAR 19 `formBCAR2020pg1.jsp` 912–914.
 * Source: The saved record and the screen have the whole answer.
 * How it was checked: We printed the original template of each program outside of the program, with made-up answers and with the library that belongs to it (JasperReports 7.1.0 for original CARLOS, 6.20.6 for OSCAR 19 and OSCAR Pro). All three gave the same. “C-section” came out as “C-”, “Vacuum and Forceps” as “Vacuum”, “Forceps Trial and C-section” as “Forceps”; “Trade or other certificate/ diploma (not Bachelors)” lost its last word. “SVD” and “Undergraduate university degree(s)” were complete. The programs themselves were not run for this.
-* New behaviour: commit dec56a86f. By the report of its author the tests with every choice of both lists and with overlong texts passed, and a print without a long text has its words at the same places, except the rows of the five earlier births, which moved by half a point, and one comment. We did not run them.
+* New behaviour: commit dec56a86f. By the report of its author the tests with every choice of both lists and with overlong texts passed, and a print without a long text has its words at the same places, except the rows of the five earlier births, which moved by half a point, and one comment. Run against the old program, 11 of the 18 new tests fail, also by this report. We did not run them.
 * **For the reviewer:** 6 points are hard to read, see COR-120.
 
 ### COR-114 · BC newborn record, edition before 2008: printed page 3
@@ -898,7 +898,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 * The original prints draw a mark for each stored answer and compare nothing. How such a record can come into being, and the lines of the pages: see “Two answers that exclude each other, addition” at the end of this page.
 * Source: The form itself. Its page takes the first mark away when the second is set.
-* How it was checked: Lines opened, not printed. New behaviour: engine commits 83dbfc3c3f4 (page) and fb9e157ee (PDF). The rule for the page is in the 223 tests that we ran in Node (see COR-07). The test of the PDF (`PdfReportRendererUnitTest`) was not run as a whole yet, by the note of its author.
+* How it was checked: Lines opened, not printed. New behaviour: engine commits 83dbfc3c3f4 (page) and fb9e157ee (PDF). The rule for the page is in the 223 tests that we ran in Node (see COR-07). For the PDF there is `PdfReportRendererUnitTest`. By the report of its author all 186 tests passed, among them `shouldPrintBothMarks_ofAChoiceThatExcludesOne`, which fails without the change. We did not run them.
 
 ### COR-151 · Annual exam: “Print Page” of the women's review
 
