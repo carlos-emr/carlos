@@ -869,7 +869,7 @@
             </td>
             <td id="firstMenu">
                 <ul id="navlist">
-                    
+
                         <% String scheduleNavActiveClass = NavPath.requestPathMatches(request,
                                 "/provider/providercontrol", "/provider/appointmentprovideradmin",
                                 "/provider/appointmentprovideradminday") ? "nav-active" : ""; %>
@@ -887,7 +887,7 @@
                             </a>
                         </li>
                         <% } %>
-                    
+
 
                     <%
                         if (isMobileOptimized) {
@@ -900,15 +900,15 @@
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_search" rights="r">
                                 <li id="search">
-                                    
-                                    
+
+
                                         <a HREF="#" ONCLICK="popupPage2('<%= request.getContextPath() %>/demographic/ViewSearch');return false;"
                                            TITLE='<fmt:message key="global.searchPatientRecords"/>'><fmt:message key="provider.appointmentProviderAdminDay.search"/></a>
-                                    
+
                                 </li>
                             </security:oscarSec>
 
-                            
+
                                 <oscar:oscarPropertiesCheck property="NOT_FOR_CAISI" value="no" defaultVal="true">
                                     <c:if test="${doctorLinkRights}">
                                         <li>
@@ -924,7 +924,7 @@
                                         </li>
                                     </c:if>
                                 </oscar:oscarPropertiesCheck>
-                            
+
 
                             <%
                                 String loggedInProviderNo = loggedInInfo1.getLoggedInProviderNo();
@@ -961,7 +961,7 @@
                                 </li>
                             </security:oscarSec>
 
-                            
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_msg" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -972,8 +972,8 @@
                                               </span></a>
                                     </li>
                                 </security:oscarSec>
-                            
-                            
+
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_con" rights="r">
                                     <li id="con">
                                         <a HREF="#"
@@ -982,7 +982,7 @@
                                               <span id="oscar_aged_consults"><fmt:message key="global.con"/></span></a>
                                     </li>
                                 </security:oscarSec>
-                            
+
                             <%
                                 boolean hide_eConsult = CarlosProperties.getInstance().isPropertyActive("hide_eConsult_link");
                                 if ("on".equalsIgnoreCase(prov) && !hide_eConsult) {
@@ -995,7 +995,7 @@
                             </li>
                             <% } %>
 
-                            
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_edoc" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1003,9 +1003,9 @@
                                            TITLE='<fmt:message key="provider.appointmentProviderAdminDay.viewEdoc"/>'><fmt:message key="global.edoc"/></a>
                                     </li>
                                 </security:oscarSec>
-                            
 
-                            
+
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="r">
                                     <li>
                                         <a HREF="#"
@@ -1013,7 +1013,7 @@
                                            TITLE='<fmt:message key="global.genReport"/>'><fmt:message key="global.report"/></a>
                                     </li>
                                 </security:oscarSec>
-                            
+
 
                             <oscar:oscarPropertiesCheck property="referral_menu" value="yes">
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.misc" rights="r">
@@ -1032,7 +1032,7 @@
                             </oscar:oscarPropertiesCheck>
 
 
-                            
+
                                 <security:oscarSec roleName="<%=roleName$%>" objectName="_program" rights="r">
                                     <%
                                         long programPendingCount = 0L;
@@ -1063,7 +1063,7 @@
                                     </li>
 
                                 </c:if>
-                            
+
 
                             <security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardDisplay" rights="r">
                                 <%
@@ -1276,7 +1276,7 @@
                     </span>
                 </a>
 
-                
+
                     <% if (request.getParameter("viewall") != null && request.getParameter("viewall").equals("1")) { %>
                     <u><a href=# onClick="review('0')"
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.schedView"/></a></u>
@@ -1285,9 +1285,9 @@
                     <u><a href=# onClick="review('1')"
                           title="<fmt:message key="provider.appointmentProviderAdminDay.viewAllProv"/>"><fmt:message key="provider.appointmentProviderAdminDay.viewAll"/></a></u>
                     <%}%>
-                
 
-                
+
+
                     <security:oscarSec roleName="<%=roleName$%>" objectName="_day" rights="r">
                         <a class="rightButton top"
                            href="<%= request.getContextPath() %>/provider/providercontrol?year=<%=curYear%>&month=<%=curMonth%>&day=<%=curDay%><%=viewString%>&displaymode=day&dboperation=searchappointmentday"
@@ -1301,7 +1301,7 @@
 
                     </security:oscarSec>
 
-                
+
 
             </td>
 
@@ -1332,7 +1332,7 @@
 
             <td id="group">
 
-                
+
                     <div>
                         <form method="post" name="findprovider"
                               onSubmit="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;"
@@ -1345,7 +1345,7 @@
                                    class="noprint" onClick="findProvider(<%=year%>,<%=month%>,<%=day%>);return false;">
                         </form>
                     </div>
-                
+
                 <div>
                     <form name="appointmentForm">
                         <% if (isWeekView) { %>
@@ -1365,14 +1365,14 @@
                         <% } else { %>
 
                         <!-- caisi infirmary view extension add ffffffffffff-->
-                        
 
-                                    
+
+
 
                                     <!-- caisi infirmary view extension add end ffffffffffffff-->
 
 
-                                    
+
                                         <%
                                             //session.setAttribute("case_program_id", null);
                                         %>
@@ -1466,7 +1466,7 @@
                                                 %>
                                             </security:oscarSec>
                                         </select>
-                                    
+
 
                                     <%
                                         }
@@ -1474,7 +1474,7 @@
 
 
                                     <!-- caisi infirmary view extension add fffffffffffff-->
-                                    
+
                         <!-- caisi infirmary view extension add end fffffffffffff-->
 
 
@@ -1688,7 +1688,7 @@
                                     <td class="infirmaryView" NOWRAP ALIGN="center"
                                         BGCOLOR="<%=bColor?"#bfefff":"silver"%>">
                                         <!-- caisi infirmary view extension modify ffffffffffff-->
-                                        
+
                                             <%
                                                 if (isWeekView) {
                                             %>
@@ -1743,9 +1743,9 @@
                                             <%
                                                 }
                                             %>
-                                        
 
-                                        
+
+
                                         <!-- caisi infirmary view extension modify end ffffffffffffffff-->
                                     </td>
                                 </tr>
@@ -2332,7 +2332,7 @@
                                                         </c:if>
 
                                                         <!-- add one link to caisi Program Management Module -->
-                                                        
+
 
                                                         <span class="birthday-cake" data-month="<%= monthDay %>"
                                                               data-bday="<%= demBday %>" style="display:none;">
@@ -2390,7 +2390,7 @@
                                             </table>
                                             <!-- end table for each providers schedule display -->
                                             <!-- caisi infirmary view extension add fffffffffff-->
-                                        
+
                                         <!-- caisi infirmary view extension add end fffffffffffffff-->
 
                                     </td>

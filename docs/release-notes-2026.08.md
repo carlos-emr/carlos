@@ -49,12 +49,16 @@ one row of a custom prevention selection, so check compatibility before rollback
   a gateway error), the immunization stays pending. It cannot be sent again from
   CARLOS until that pending entry is reconciled with the registry. This release
   has no screen for that step.
-- **Signed eForms imported from OSCAR 19.** A form signed with the signature pad
-  in OSCAR 19 keeps its stored signature reference, which names OSCAR's web
-  address. CARLOS now saves such a form again without asking for a new
-  signature. CARLOS cannot yet show or print a signature stored that way. Making
-  a PDF of the form, or faxing it, stops with an error rather than sending it
-  unsigned.
+- **Signed eForms imported from OSCAR 19.** Beta 11 could save an old signature
+  reference but leave the signature area blank when a form or Rich Text Letter
+  was reopened.
+  With this fix, CARLOS uses the signature ID in a local path such as
+  `/oscar/imageRenderingServlet` to display and print the original imported
+  image. You do not need to re-sign the form or connect to the old server.
+  PDF generation stops if a mapped pad signature or an embedded letter
+  signature fails to load or is hidden in the print layout. This also applies
+  to letter signatures saved in CARLOS. A screen-only duplicate is allowed
+  when the same signature is visible in print. Review the original before sending.
 - **Translations.** French, Spanish, Polish and Portuguese messages that showed
   codes such as "xe9" in place of accented letters now display correctly.
 
@@ -1216,6 +1220,20 @@ a negative fractional duration now reads back exactly. The build fails when a fa
 again; see [dependency convergence](dependency-convergence.md). The jsr310 jar is part of
 the CDS ruleset fingerprint, so finish or cancel CDS imports before upgrading, as for any
 upgrade.
+
+JDOM is no longer in the WAR (#5482, #7426). CARLOS reads and writes XML through its own
+ordered tree, built on the JDK's SAX parser; see [the XML tree](xml-tree.md). Every XML text
+CARLOS stores, displays, downloads or sends is unchanged byte for byte: flowsheets, report
+templates, archived rows, exports and the OntarioMD request. A site-local JSP, eForm
+scriptlet or plugin that imports `org.jdom2` no longer compiles or loads, so change it before
+upgrading; the removed APIs are listed in the [Java API migration](upgrade-2026.08-java-api.md).
+`db.ResultSetBuilder` is gone. The JDOM jar was part of the CDS ruleset fingerprint, so finish
+or cancel CDS imports before upgrading, as for any upgrade. Server log lines about unreadable
+XML now name `SAXParseException` or `IllegalArgumentException` instead of JDOM's exception
+classes; log searches for `JDOMParseException` should look for `SAXParseException`. The
+`org.jdom2.output.LineSeparator` system property no longer has an effect, and TrAX
+`javax.xml.transform.disable-output-escaping` / `enable-output-escaping` processing
+instructions are written verbatim and never disable XML escaping.
 
 ### Fixed in the promotion to `main`
 

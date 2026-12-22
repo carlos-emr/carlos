@@ -2340,11 +2340,13 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action",
                         "io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action",
-                        "io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action")
+                        "io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoAppt2Action",
+                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNo2Action")
                 .contains(actionClass.getName())) {
-            // Constructor-injected ChartSpace and Ontario billing actions:
+            // Constructor-injected ChartSpace, Ontario billing and BC unbill actions:
             // every collaborator but the privilege gate is a tracked mock, so the transaction
-            // manager, the import service and every DAO must stay untouched.
+            // manager, the import and unbill services and every DAO must stay untouched.
             var constructors = actionClass.getConstructors();
             assertThat(constructors).as("one public constructor for %s", actionClass.getName()).hasSize(1);
             Class<?>[] types = constructors[0].getParameterTypes();

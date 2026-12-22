@@ -136,7 +136,7 @@ public final class NoteLockLease {
         CasemgmtNoteLock held = find(dao, noteId, demographicNo, providerNo, sessionId, now, timeoutMillis);
         if (held != null && !heldBy(held, providerNo, sessionId) && isIdle(held, now, timeoutMillis)) {
             Date claimed = new Date(now);
-            if (dao.claimIdle(held.getId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
+            if (dao.claimIdle(held.getId(), held.getNoteId(), new Date(now - timeoutMillis), new Date(now + timeoutMillis),
                     providerNo, ipAddress, sessionId, claimed) > 0) {
                 held.setProviderNo(providerNo);
                 held.setIpAddress(ipAddress);

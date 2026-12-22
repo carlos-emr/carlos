@@ -104,8 +104,9 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key="form.bcar.titlePage2"/></title>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcAr2007Style.css"%>">
         <!-- calendar stylesheet -->
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
@@ -2826,7 +2827,7 @@ if (!fedb.equals("") && fedb.length()==10 ) {
                                 <span class="small9"><fmt:message key="form.bcar.birthPlan"/></span>
                             </td>
                             <td>
-                                <input type="checkbox" name="ar2_topVbac" <%= props.getProperty("ar2_topVbac", "")%>
+                                <input type="checkbox" name="ar2_topVBAC" <%= props.getProperty("ar2_topVBAC", "")%>
                                        @oscar.formDB dbType="tinyint(1)"/>
                             </td>
                             <td>

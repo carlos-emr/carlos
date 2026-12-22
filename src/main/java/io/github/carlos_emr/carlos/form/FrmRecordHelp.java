@@ -120,6 +120,7 @@ public class FrmRecordHelp {
 
     private String _dateFormat = "yyyy/MM/dd";
     private String _newDateFormat = "yyyy-MM-dd"; //handles both date formats, but yyyy/MM/dd is displayed to avoid deprecation
+    private Set<String> unansweredWhenEmpty = Set.of();
 
     private static final HashSet VALID_ACTION_VALUES = new HashSet<String>() {
         {
@@ -143,6 +144,16 @@ public class FrmRecordHelp {
 
     public void setDateFormat(String s) {
         _dateFormat = s;
+    }
+
+    /**
+     * Names number columns whose empty answer is stored as no answer. Everything else that is empty is written as an empty
+     * text. A database that is not strict makes 0 of it in a number column, and a strict one refuses the row.
+     *
+     * @param columns columns in which 0 is an answer of its own
+     */
+    void setUnansweredWhenEmpty(Set<String> columns) {
+        unansweredWhenEmpty = Set.copyOf(columns);
     }
 
     /**
@@ -421,7 +432,7 @@ public class FrmRecordHelp {
                 continue;
             }
 
-            if (value == null)
+            if (value == null || (value.isBlank() && unansweredWhenEmpty.contains(name)))
                 rs.updateNull(name);
             else
                 rs.updateString(name, value);

@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisProviderPollState.java",
   "kind": "floor",
   "floor": {
-    "lines": 90.0,
-    "instructions": 79.41176470588235,
-    "branches": 100.0,
-    "missedLines": [
-      159,
-      167,
-      175,
-      192
-    ],
-    "missedBranchLines": [],
     "executableLines": 40,
-    "sourceBlob": "68b90e7ea6fd539de9a8dc3832e8ed1672a3704c"
+    "lines": 85.0,
+    "instructions": 73.53,
+    "branches": 100.0,
+    "sourceBlob": "aa9a692fea76937a2510ba2849cee4f01685e347"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

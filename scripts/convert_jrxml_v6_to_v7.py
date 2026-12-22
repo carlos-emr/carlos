@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """
 JRXML v6-to-v7 Converter for CARLOS EMR
 

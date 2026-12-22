@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "67758fae4e80f808af4d8fc38b17a6fce14fd039",
+  "comparisonSha256": "832cb39372e44756dd774fe9682d95d41bbd598bea47991d44fd012c8d56d32a",
+  "baselineCommit": "63e454a234e6a340508a24e97eb2061a1268cbaa",
+  "baselineSourceTree": "67758fae4e80f808af4d8fc38b17a6fce14fd039",
+  "baselineReportSha256": "d03bc85ab1526c95ba502dae41a806117d31f21e968a927d349d3a41375ceacf",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for OSCAR 19 eForm signatures on PR #7333. 535 tests passed, no failures, errors or skips. Includes runtime coverage of the identical Java classes in the Ubuntu 26.04 package from synthetic OSCAR 19 pad and Rich Text Letter previews, including missing, hidden and removed signatures. This is a focused measurement only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.73684210526316,
+      "missedLines": [],
+      "missedBranchLines": [
+        362,
+        394
+      ],
+      "executableLines": 45,
+      "sourceBlob": "70d7dac30290cfdd1349cd25d77a1e47a0b3de9c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserPdfService.java": {
+      "lines": 85.58558558558559,
+      "instructions": 84.72998137802607,
+      "branches": 82.75862068965517,
+      "missedLines": [
+        1054,
+        1337,
+        1357,
+        1722,
+        1723,
+        1724,
+        1879,
+        1880,
+        1881,
+        1884,
+        1885,
+        3356,
+        3375,
+        3379,
+        3383,
+        3457
+      ],
+      "missedBranchLines": [
+        1080,
+        1209,
+        1389,
+        2332,
+        2352,
+        2357,
+        3117,
+        3122,
+        3126,
+        3134
+      ],
+      "executableLines": 111,
+      "sourceBlob": "e9a6ace9a9433d659a1558ce5c989625fa1bb170"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 70,
+      "sourceBlob": "dfa19851495491d4bab7ed6ee88a76303601c257"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderTokenService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "0d60b2d60258307d72d6cc193cc90f6deaa0b04c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormSignatureViewForPdfGenerationServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 27,
+      "sourceBlob": "ba379239c3f7a1a728a6fcc69c08fe0fd51a2ba9"
+    }
+  }
+}

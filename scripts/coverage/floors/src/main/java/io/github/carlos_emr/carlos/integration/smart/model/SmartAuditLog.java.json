@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/model/SmartAuditLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 3.12,
+    "instructions": 3.61,
+    "branches": 100.0,
+    "sourceBlob": "392acce91817627d8fe198da162e1ed4c0ad897a"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

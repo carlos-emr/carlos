@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 
@@ -89,9 +88,11 @@ class SecurityArchiveDaoIntegrationTest extends CarlosTestBase {
     private List<SecurityArchive> archivedOldestFirst(Integer securityNo) {
         entityManager.flush();
         entityManager.clear();
-        List<SecurityArchive> rows = securityArchiveDao.findBySecurityNo(securityNo);
-        rows.sort(Comparator.comparing(SecurityArchive::getId));
-        return rows;
+        return entityManager.createQuery(
+                        "select a from SecurityArchive a where a.securityNo = :securityNo order by a.id",
+                        SecurityArchive.class)
+                .setParameter("securityNo", securityNo)
+                .getResultList();
     }
 
     @Nested

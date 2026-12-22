@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.persistence;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.sql.Connection;
@@ -71,6 +72,14 @@ class TransactionalFormTablesUnitTest {
         verify(query).setString(1, FLAGS);
         verify(rows).close();
         verify(query).close();
+    }
+
+    /** A column that a new row has to fill is never passed over, whatever its name is. */
+    @ParameterizedTest
+    @CsvSource({"import_archived_ID,true,true", "IMPORT_ARCHIVED_id,true,true", "import_archived_ID,false,false",
+            "import_archivedID,true,false", "x_import_archived_ID,true,false", "ID,true,false"})
+    void shouldPassOverOnlyTheColumns_thatTheImportKeeps(String column, boolean nullable, boolean expected) {
+        assertThat(TransactionalFormTables.isImportArchive(column, nullable)).isEqualTo(expected);
     }
 
     @Test

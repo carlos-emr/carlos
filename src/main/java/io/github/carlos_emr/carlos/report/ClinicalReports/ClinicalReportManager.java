@@ -40,9 +40,9 @@ import java.util.Hashtable;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -244,14 +244,14 @@ public class ClinicalReportManager {
                 }
 
                 try {
-                    SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-                    Document doc = parser.build(is);
-                    Element root = doc.getRootElement();
+                    XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+                    XmlDocument doc = parser.parse(is);
+                    XmlElement root = doc.getRootElement();
 
 
-                    List<Element> meas = root.getChildren("Numerator");
+                    List<XmlElement> meas = root.getChildren("Numerator");
                     for (int j = 0; j < meas.size(); j++) {
-                        Element e = meas.get(j);
+                        XmlElement e = meas.get(j);
                         String type = e.getAttributeValue("type");
                         if (type != null && type.equals("SQL")) {
                             SQLNumerator sqlN = new SQLNumerator();
@@ -361,7 +361,7 @@ public class ClinicalReportManager {
 
                     meas = root.getChildren("Denominator");
                     for (int j = 0; j < meas.size(); j++) {
-                        Element e = meas.get(j);
+                        XmlElement e = meas.get(j);
                         String type = e.getAttributeValue("type");
                         if (type != null && type.equals("SQL")) {
                             SQLDenominator sqlD = new SQLDenominator();

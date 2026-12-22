@@ -1,0 +1,91 @@
+version = 1
+
+# Licence and copyright of the CARLOS files under scripts/, for tools that read REUSE. It covers
+# files that cannot hold a comment, and the one-line notice most scripts use ("Copyright (c) 2026
+# CARLOS Contributors. SPDX-License-Identifier: ..."), which the reuse tool cannot read.
+#
+# A licence or holder the tool can read in the file itself wins. Left out on purpose: files from
+# before February 2026 and files from other projects. Do not add "**".
+[[annotations]]
+path = [
+  "REUSE.toml",
+  "README.md",
+  "*.js",
+  "*.sql",
+  "*.txt",
+  "*.json",
+  "ci/*",
+  "ci/cleanroom/*",
+  "ci/cleanroom/tests/**",
+  "ci/cleanroom/workflows/**",
+  "ci/cleanroom/trust-roots/rekor-trusted-roots.json",
+  "ci/cleanroom/trust-roots/enrolled-keys/**",
+  "coverage/**",
+  "e2e/**",
+  "exploratory/**",
+  "fixtures/**",
+  "fonts/**",
+  "forms/**",
+  "legal/**",
+  "lib/**",
+  "lint/*",
+  "lint/test-fixtures/encoder-class-e-*",
+  "lint/test-fixtures/encoder-class-f-*",
+  "lint/test-fixtures/encoder-taglib-xml-cdata.jspx",
+  "migration/o19/*",
+  "migration/o19/fixtures/*.json",
+  "migration/o19/fixtures/PROVENANCE.md",
+  "migration/o19/fixtures/documents/**",
+  "migration/o19/fixtures/oscar15-site/**",
+  "migration/o19/platform-check/**",
+  "npm/argparse-compat/**",
+  "npm/braces-compat/**",
+  "opencode/**",
+  "release-maven/**",
+  "report-budget-probe/**",
+  "sql/**",
+  "waf/**",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
+
+# Python and shell scripts at the top level, by name: older ones sit beside them.
+[[annotations]]
+path = [
+  "audit-i18n-coverage.sh",
+  "build-demo-additive.sh",
+  "cds-import-cli-boundary-check.py",
+  "cds-spec-crosswalk.py",
+  "check-ci-permission-test.sh",
+  "check-demo-additive.sh",
+  "check-i18n-properties.sh",
+  "check-jsp-directives.py",
+  "check-report-fonts.sh",
+  "check-rourke-fonts.sh",
+  "convert_jrxml_v6_to_v7.py",
+  "deb-install-completion-tests.py",
+  "deb-legacy-renderer-live-checks.sh",
+  "generate-cds-export-source-schema.py",
+  "generate-index-repair.py",
+  "lab-attachment-migration-checks.py",
+  "maven_trusted_checksums.py",
+  "migrate-to-carlos-encode.py",
+  "oma-fee-migration-checks.py",
+  "schema-contract.py",
+  "sonar_reliability_report.py",
+  "sonar_scan_failure.py",
+  "summarize_security_locations.py",
+  "test-bc-billing-reference-migration.py",
+  "test-o19-input-lifecycle.py",
+  "test-provider-signature-migration.py",
+  "test-remittance-hin-migration.py",
+  "test-schema-policy-mariadb.py",
+  "test-wcb-reference-migration.py",
+  "test_convert_jrxml_v6_to_v7.py",
+  "test_sonar_reliability_report.py",
+  "test_sonar_scan_failure.py",
+  "validate_struts_actions.py",
+  "verify-cds-export-source-catalogue.py",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"

@@ -55,6 +55,9 @@ public interface EFormDocsDao extends AbstractDao<EFormDocs> {
     List<Object[]> findLabs(Integer fdid);
     List<EFormDocs> findByFdidIdDocTypeForUpdate(Integer id, String docType);
 
+    /** Copy one locked imported marker to a new browser copy of the same patient's same form. */
+    void copyImportedLabMarker(int sourceFdid, int rowId, int targetFdid);
+
     /**
      * Lock active attachments by document number across all patients. For eForm
      * revisions use {@link #findActiveEFormLinksForUpdate(Integer, int)}.

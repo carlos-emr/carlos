@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/smart/web/RevokeSmartGrants2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 32,
+    "lines": 40.62,
+    "instructions": 41.67,
+    "branches": 14.29,
+    "sourceBlob": "4a0781f3c9f6f4b63e68ed48a62a870335dd899e"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

@@ -81,7 +81,12 @@ public class DepressionContinuityReporter implements Reporter {
         String strDxCodes = request.getParameter("dxCodes:list");
         List<String> dxCodes = null;
         if (strDxCodes != null) {
-            dxCodes = Arrays.asList(strDxCodes.split(","));
+            // Read as the generic report reads a typed list (#6942): "311, 296" looked for " 296" and
+            // silently left those patients out, and a field of commas ran the report for no code.
+            String[] typed = ReportObjectGeneric.listValues(strDxCodes);
+            if (typed.length > 0) {
+                dxCodes = Arrays.asList(typed);
+            }
         }
 
 

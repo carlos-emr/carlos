@@ -24,6 +24,9 @@ const BILL_DATE = process.env.BILLING_SUBMIT_DATE || '2024-05-06';
 const OHIP_CODE = process.env.BILLING_OHIP_CODE || 'A007A';
 const DX = process.env.BILLING_DX_CODE || '250';
 const FORM = process.env.BILLING_FORM_NAME || 'General Practice';
+// billingONSave.jsp closes the bill window as soon as it runs (self.close()); the window gets its own
+// label for the Save so that only its abandoned script loads can be excused.
+const SAVING_WINDOW = 'bill-form-saving';
 
 async function workflow(s) {
   const { sql, patient, marker, provider } = s;
@@ -36,6 +39,15 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM demographic WHERE demographic_no=${patient}
       AND last_name=${h.sqlString(marker)} AND provider_no=${h.sqlString(provider)}`) === '1',
     'Owned billing patient identity changed');
+    // Each Save archives the appointment's previous version before marking it billed
+    // (BillingOnLookupService.updateApptStatus), so those archive rows are this check's too. They are read and
+    // checked before the first DELETE: one that is not the owned fixture preserves every fixture row for review.
+    const name = `${marker},Workflow`;
+    const archived = apptIds.length ? sql.rows(`SELECT id, demographic_no, provider_no, name FROM appointmentArchive
+      WHERE appointment_no IN (${apptIds.join(',')})`) : [];
+    h.assert(archived.every(([id, demographic, archivedProvider, archivedName]) => /^[1-9]\d*$/.test(id)
+      && demographic === String(patient) && archivedProvider === String(provider) && archivedName === name),
+    'Unowned appointment archive candidate; preserve the fixture rows for review');
     for (const id of headers()) {
       h.assert(/^[1-9]\d*$/.test(id), 'Owned bill id is invalid');
       sql.execute(`DELETE FROM billing_on_transaction WHERE ch1_id=${id}`);
@@ -43,8 +55,14 @@ async function workflow(s) {
       sql.execute(`DELETE FROM billing_on_item WHERE ch1_id=${id}`);
       sql.execute(`DELETE FROM billing_on_cheader1 WHERE id=${id} AND demographic_no=${patient}`);
     }
+    if (archived.length) {
+      sql.execute(`DELETE FROM appointmentArchive WHERE id IN (${archived.map(([id]) => id).join(',')})
+        AND demographic_no=${patient} AND provider_no=${h.sqlString(provider)} AND name=${h.sqlString(name)}`);
+    }
     if (apptIds.length) sql.execute(`DELETE FROM appointment WHERE appointment_no IN (${apptIds.join(',')}) AND demographic_no=${patient}`);
     h.assert(headers().length === 0, 'Owned bills were not removed');
+    h.assert(!apptIds.length || sql.value(`SELECT COUNT(*) FROM appointmentArchive WHERE appointment_no IN (${apptIds.join(',')})`) === '0',
+      'Owned appointment archives were not removed');
     h.assert(!apptIds.length || sql.value(`SELECT COUNT(*) FROM appointment WHERE appointment_no IN (${apptIds.join(',')})`) === '0',
       'Owned appointments were not removed');
   });
@@ -105,11 +123,17 @@ async function workflow(s) {
       const route = /\/billing\/CA\/ON\/BillingONSave$/;
       const posts = watchPosts(page.context(), route);
       const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
+      h.relabelStrictPage(page, SAVING_WINDOW);
+      const since = s.recorder.requestFailures.length;
       await rapid(mode.key, save, { textField: save });
       const count = await settledCount(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE appointment_no=${apptNo} AND demographic_no=${patient}`,
         { min: 1, quietMs: 3500 });
       if (disarm) await disarm();
       posts.stop();
+      // The saved bill's answer can close the window while the logout broadcast script the response filter
+      // adds is still loading; Chromium reports that load as ERR_ABORTED. Only a load whose document is proven
+      // gone (the window closed or moved on) is excused, and this runs before the check closes the window itself.
+      h.excuseAbandonedScriptLoads(s.recorder, since, SAVING_WINDOW);
       const items = sql.value(`SELECT COUNT(*) FROM billing_on_item i JOIN billing_on_cheader1 c ON c.id=i.ch1_id
         WHERE c.appointment_no=${apptNo} AND c.demographic_no=${patient}`);
       console.log(`    (${posts.seen.length} BillingONSave POST(s); ${count} header(s); ${items} item(s))`);

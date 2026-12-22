@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Browser regression checks for high-value schedule-page links.
  *
@@ -304,9 +305,16 @@ async function selectProviderFromLastNameSearch(context, schedulePage) {
   if (!new URLSearchParams(requestBody).get(tokenName)) {
     findings.push({ label: 'schedule-provider-search', type: 'missing-csrf-token', tokenName });
   }
-  await resultPage.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
-  await assertNoErrorPage(resultPage, 'schedule-provider-search');
-  await resultPage.close();
+  // Response headers can arrive while the search document is still current. Wait for
+  // the POST document and its scripts before closing any popup left open (e.g. an error).
+  if (response && !resultPage.isClosed()) {
+    await resultPage.waitForURL(providerRequest.url(), { waitUntil: 'domcontentloaded', timeout: 30000 })
+      .catch(error => { if (!resultPage.isClosed()) throw error; });
+  }
+  if (!resultPage.isClosed()) {
+    await assertNoErrorPage(resultPage, 'schedule-provider-search');
+    await resultPage.close();
+  }
   // The successful preference page refreshes the MAIN schedule window before
   // closing itself, so schedulePage may still be mid-reload. Wait for that reload
   // to settle before the caller asserts the schedule nav links — otherwise every link

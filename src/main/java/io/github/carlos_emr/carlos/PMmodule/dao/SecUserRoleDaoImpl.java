@@ -97,14 +97,6 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
     }
 
     @Override
-    public List<SecUserRole> findByRoleNameAndProviderNo(String roleName, String providerNo) {
-        String sSQL = "from Secuserrole s where s.roleName = ?1 and s.providerNo=?2";
-        @SuppressWarnings("unchecked")
-        List<Secuserrole> entities = (List<Secuserrole>) JpqlQueryHelper.find(entityManager(), sSQL, roleName, providerNo);
-        return toDTOList(entities);
-    }
-
-    @Override
     public boolean hasAdminRole(String providerNo) {
         if (providerNo == null) {
             throw new IllegalArgumentException();
@@ -129,27 +121,6 @@ public class SecUserRoleDaoImpl extends AbstractJpaDao implements SecUserRoleDao
             throw new IllegalArgumentException("secUserRole id must fit the integer primary key range");
         }
         return toDTO(entityManager().find(Secuserrole.class, id.intValue()));
-    }
-
-    @Override
-    public void save(SecUserRole sur) {
-        sur.setLastUpdateDate(new Date());
-
-        String hql = "from Secuserrole s where s.roleName = ?1 and s.providerNo = ?2";
-        @SuppressWarnings("unchecked")
-        List<Secuserrole> existing = (List<Secuserrole>) JpqlQueryHelper.find(
-                entityManager(), hql, sur.getRoleName(), sur.getProviderNo());
-
-        Secuserrole entity = existing.isEmpty() ? new Secuserrole() : existing.get(0);
-        entity.setProviderNo(sur.getProviderNo());
-        entity.setRoleName(sur.getRoleName());
-        entity.setActiveyn(sur.getActive() ? 1 : 0);
-        entity.setOrgcd(sur.getOrgCd());
-        entity.setLastUpdateDate(sur.getLastUpdateDate());
-
-        if (existing.isEmpty()) {
-            entityManager().persist(entity);
-        }
     }
 
     @Override

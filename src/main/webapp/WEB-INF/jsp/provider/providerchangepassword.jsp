@@ -60,6 +60,18 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Code d'accès est trop court"), which ended
+     the string and stopped the whole script from parsing, so every check on the page was
+     silently skipped in that language. --%>
+<fmt:message key="provider.providerchangepassword.msgPasswordAndPINBlank" var="passwordAndPinBlankMessage"/>
+<fmt:message key="provider.providerchangepassword.msgCurrPasswordError" var="currentPasswordErrorMessage"/>
+<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError" var="passwordConfirmErrorMessage"/>
+<fmt:message key="provider.providerchangepassword.msgCurrPinError" var="currentPinErrorMessage"/>
+<fmt:message key="password.policy.violation.msgPinLengthError" var="pinLengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgDigits" var="digitsMessage"/>
+<fmt:message key="provider.providerchangepassword.msgPinConfirmError" var="pinConfirmErrorMessage"/>
 
 <%@ page
         import="java.lang.*, io.github.carlos_emr.*"
@@ -99,14 +111,14 @@
                 }
 
                 if (pwd1 == '' && (pin1 == null || pin1 == '')) {
-                    alert('<fmt:message key="provider.providerchangepassword.msgPasswordAndPINBlank"/>');
+                    alert('${carlos:forJavaScript(passwordAndPinBlankMessage)}');
                     setfocus('mypassword');
                     return false;
                 }
 
                 if (pwd1 != "") {
                     if (document.updatepassword.oldpassword.value == "") {
-                        alert('<fmt:message key="provider.providerchangepassword.msgCurrPasswordError"/>');
+                        alert('${carlos:forJavaScript(currentPasswordErrorMessage)}');
                         setfocus('oldpassword');
                         return false;
                     }
@@ -115,7 +127,7 @@
                         return false;
                     }
                     if (pwd1 != pwd2) {
-                        alert('<fmt:message key="provider.providerchangepassword.msgPasswordConfirmError"/>');
+                        alert('${carlos:forJavaScript(passwordConfirmErrorMessage)}');
                         setfocus('confirmpassword');
                         return false;
                     }
@@ -127,7 +139,7 @@
 
                 if (pin1 != "") {
                     if (document.updatepassword.pin.value == "") {
-                        alert('<fmt:message key="provider.providerchangepassword.msgCurrPinError"/>');
+                        alert('${carlos:forJavaScript(currentPinErrorMessage)}');
                         setfocus('pin');
                         return false;
                     }
@@ -135,13 +147,13 @@
                     var pin_min_length = <%=op.getProperty("password_pin_min_length")%>;
 
                     if (pin1.length < pin_min_length) {
-                        alert('<fmt:message key="password.policy.violation.msgPinLengthError"/> ' +
-                            pin_min_length + ' <fmt:message key="password.policy.violation.msgDigits"/>');
+                        alert('${carlos:forJavaScript(pinLengthErrorMessage)} ' +
+                            pin_min_length + ' ${carlos:forJavaScript(digitsMessage)}');
                         return false;
                     }
 
                     if (pin1 != pin2) {
-                        alert('<fmt:message key="provider.providerchangepassword.msgPinConfirmError"/>');
+                        alert('${carlos:forJavaScript(pinConfirmErrorMessage)}');
                         setfocus('confirmpin');
                         return false;
                     }

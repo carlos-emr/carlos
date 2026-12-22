@@ -108,6 +108,15 @@
     private static String h(Object value) {
         return SafeEncode.forHtmlContent(value == null ? "" : String.valueOf(value));
     }
+
+    /** One part of the stored date of birth as a number, or 0 when it is missing or not a number. */
+    private static int birthPart(String value) {
+        try {
+            return value == null ? 0 : Integer.parseInt(value.trim());
+        } catch (NumberFormatException notANumber) {
+            return 0;
+        }
+    }
 %>
 <%
     ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) SpringUtils.getBean(ProfessionalSpecialistDao.class);
@@ -174,6 +183,8 @@
         int curDay = now.get(Calendar.DAY_OF_MONTH);
         String dateString = curYear + "-" + curMonth + "-" + curDay;
         int age = 0, dob_year = 0, dob_month = 0, dob_date = 0;
+        // The age as shown: nothing without a whole date of birth, so a record without one never reads 0.
+        String ageText = "";
 
         int param = Integer.parseInt(demographic_no);
 
@@ -199,10 +210,15 @@
             }
             //----------------------------REFERRAL DOCTOR --------------end-----------
 
-            dob_year = Integer.parseInt(d.getYearOfBirth());
-            dob_month = Integer.parseInt(d.getMonthOfBirth());
-            dob_date = Integer.parseInt(d.getDateOfBirth());
-            if (dob_year != 0) age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+            // A record can be saved with no date of birth; the summary then shows no age instead of
+            // failing with HTTP 500 (#6919, W2B-D07-06). A baby under one still shows an age of 0.
+            dob_year = birthPart(d.getYearOfBirth());
+            dob_month = birthPart(d.getMonthOfBirth());
+            dob_date = birthPart(d.getDateOfBirth());
+            if (dob_year != 0 && dob_month != 0 && dob_date != 0) {
+                age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+                ageText = String.valueOf(age);
+            }
             WaitingList wL = WaitingList.getInstance();
     %>
 
@@ -215,7 +231,7 @@
                 <td class="RowTop" colspan="3" align="center" bgcolor="#EEEEFF">
                     <b>Record</b> (<%=h(d.getDemographicNo())%>) <%=h(d.getLastName())%>,
                     <%=h(d.getFirstName())%> <%=h(d.getSex())%>
-                    <%=h(age)%> years
+                    <%=h(ageText.isEmpty() ? "" : ageText + " years")%>
                 </td>
             </tr>
             <tr>
@@ -257,7 +273,7 @@
             <tr valign="top">
                 <td align="left"><b><fmt:message key="demographic.demographiceditdemographic.formDOB"/></b><fmt:message key="demographic.demographiceditdemographic.formDOBDetais"/><b>:
                 </b> <%=h(d.getYearOfBirth())%>/ <%=h(d.getMonthOfBirth())%>/
-                    <%=h(d.getDateOfBirth())%> <b>Age: </b> <%=h(age)%>
+                    <%=h(d.getDateOfBirth())%> <b>Age: </b> <%=h(ageText)%>
                 </td>
                 <td align="left" nowrap><b><fmt:message key="demographic.demographiceditdemographic.formSex"/>:</b></td>
                 <td align="left"><%=h(d.getSex())%>
@@ -303,8 +319,9 @@
                 <td align="left" nowrap><b><fmt:message key="demographic.demographiceditdemographic.formNurse"/>: </b></td>
                 <td align="left">
                     <%
+                        // OSCAR 19 printed the resident under Nurse and the nurse under Resident (#6919).
                         for (Provider p : providers) {
-                            if (p.getProviderNo().equals(resident)) {%>
+                            if (p.getProviderNo().equals(nurse)) {%>
                     <%=h(Misc.getShortStr((p.getLastName() + "," + p.getFirstName()), "", nStrShowLen))%>
                     <% }
                     }%>
@@ -322,7 +339,7 @@
                 <td align="left">
                     <%
                         for (Provider p : providers) {
-                            if (p.getProviderNo().equals(nurse)) {%>
+                            if (p.getProviderNo().equals(resident)) {%>
                     <%=h(Misc.getShortStr((p.getLastName() + "," + p.getFirstName()), "", nStrShowLen))%>
                     <% }
                     }%>
@@ -395,13 +412,20 @@
                 <td align="left" nowrap><b><fmt:message key="demographic.demographiceditdemographic.DateJoined"/>: </b></td>
                 <td align="left">
                     <%
-                        // Format year
-                        decF.applyPattern("0000");
-                        String hcRenewYear = decF.format(MyDateFormat.getYearFromStandardDate(d.getFormattedRenewDate()));
-                        decF.applyPattern("00");
-                        String hcRenewMonth = decF.format(MyDateFormat.getMonthFromStandardDate(d.getFormattedRenewDate()));
-                        String hcRenewDay = decF.format(MyDateFormat.getDayFromStandardDate(d.getFormattedRenewDate()));
-                    %> <%=h(hcRenewYear)%> <%=h(hcRenewMonth)%> <%=h(hcRenewDay)%>
+                        // "Enrolment Date" is the roster date, as on the Master Record. OSCAR 19 printed the
+                        // health card renewal date here (#6919, W2B-D07-06). A missing date prints
+                        // nothing rather than "0000 00 00".
+                        String enrolmentDate = MyDateFormat.getMyStandardDate(d.getRosterDate());
+                        String enrolmentShown = "";
+                        if (!enrolmentDate.isEmpty()) {
+                            decF.applyPattern("0000");
+                            String enrolmentYear = decF.format(MyDateFormat.getYearFromStandardDate(enrolmentDate));
+                            decF.applyPattern("00");
+                            String enrolmentMonth = decF.format(MyDateFormat.getMonthFromStandardDate(enrolmentDate));
+                            String enrolmentDay = decF.format(MyDateFormat.getDayFromStandardDate(enrolmentDate));
+                            enrolmentShown = enrolmentYear + " " + enrolmentMonth + " " + enrolmentDay;
+                        }
+                    %> <%=h(enrolmentShown)%>
                 </td>
             </tr>
             <tr valign="top">
@@ -411,7 +435,7 @@
                         boolean nextStatus = true;
 
                         for (String pt : demographicDao.search_ptstatus()) {
-                            if (pacStatus.equals(pt)) { %>
+                            if (pt != null && pt.equals(pacStatus)) { %>
                     <%=h(pt)%> <% nextStatus = false;
                     }
                     }

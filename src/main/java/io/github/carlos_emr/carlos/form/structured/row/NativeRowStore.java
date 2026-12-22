@@ -23,11 +23,13 @@ import io.github.carlos_emr.carlos.form.NativeFormArchive;
 import io.github.carlos_emr.carlos.util.JDBCUtil;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import io.github.carlos_emr.carlos.form.structured.persistence.TransactionalFormTables;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.ArchiveTimeMismatch;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import javax.xml.parsers.ParserConfigurationException;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.format.DateTimeFormatter;
@@ -148,6 +150,7 @@ record NativeRowStore(Connection connection, Schema form) {
             var columns = rows.getMetaData();
             for (int i = 1; i <= columns.getColumnCount(); i++) {
                 String name = columns.getColumnName(i);
+                if (TransactionalFormTables.isImportArchive(name, columns.isNullable(i) == ResultSetMetaData.columnNullable)) continue;
                 if (!remaining.removeIf(key -> key.equalsIgnoreCase(name))) throw new StorageUnavailable();
             }
         }
@@ -167,6 +170,7 @@ record NativeRowStore(Connection connection, Schema form) {
 
     private void verifyColumn(Set<String> remaining, ResultSet rows) throws SQLException {
         String name = rows.getString(1);
+        if (TransactionalFormTables.isImportArchive(name, "YES".equals(rows.getString(3)))) return;
         var column = form.columns.get(name);
         boolean primary = form.primary.equals(name);
         String extra = rows.getString(5);

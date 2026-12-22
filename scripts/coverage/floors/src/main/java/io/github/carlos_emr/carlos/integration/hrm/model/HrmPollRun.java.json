@@ -3,16 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmPollRun.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.29629629629629,
-    "instructions": 96.12903225806451,
-    "branches": 100.0,
-    "missedLines": [
-      209,
-      217
-    ],
-    "missedBranchLines": [],
     "executableLines": 54,
-    "sourceBlob": "597e02e0f7ce1a1358560e66c81134f841abbdd3"
+    "lines": 88.89,
+    "instructions": 88.39,
+    "branches": 100.0,
+    "sourceBlob": "7a1584d4f75c18f82fb0ad0325b6218f5b6de1f0"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

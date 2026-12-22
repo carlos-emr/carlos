@@ -33,7 +33,21 @@
     <%@ page contentType="text/javascript; charset=UTF-8" pageEncoding="UTF-8"%>
 
     <%@ taglib prefix="fmt" uri="jakarta.tags.fmt" %>
+    <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
+     and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Code d'accès est trop court"), which ended
+     the string and stopped this whole script from parsing: validatePassword and validatePin
+     were then undefined on every page that includes it (change password, Preferences, add
+     and edit security record), and their checks were silently skipped in that language. --%>
+<fmt:message key="password.policy.violation.msgPasswordLengthError" var="passwordLengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgSymbols" var="symbolsMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordStrengthError" var="passwordStrengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgPasswordGroups" var="passwordGroupsMessage"/>
+<fmt:message key="password.policy.violation.msgPinLengthError" var="pinLengthErrorMessage"/>
+<fmt:message key="password.policy.violation.msgDigits" var="digitsMessage"/>
+<fmt:message key="password.policy.violation.msgPinGroups" var="pinGroupsMessage"/>
 
     <%!
         CarlosProperties op = CarlosProperties.getInstance();
@@ -53,8 +67,8 @@
         {
             %>
         if (pwd.length < password_min_length) {
-            alert('<fmt:message key="password.policy.violation.msgPasswordLengthError"/> ' +
-                password_min_length + ' <fmt:message key="password.policy.violation.msgSymbols"/>');
+            alert('${carlos:forJavaScript(passwordLengthErrorMessage)} ' +
+                password_min_length + ' ${carlos:forJavaScript(symbolsMessage)}');
             return false;
         }
 
@@ -85,8 +99,8 @@
 
         var groups_used = parseInt(lower ? 1 : 0) + parseInt(upper ? 1 : 0) + parseInt(digits ? 1 : 0) + parseInt(special ? 1 : 0);
         if (groups_used < password_min_groups) {
-            alert('<fmt:message key="password.policy.violation.msgPasswordStrengthError"/> ' +
-                password_min_groups + ' <fmt:message key="password.policy.violation.msgPasswordGroups"/>');
+            alert('${carlos:forJavaScript(passwordStrengthErrorMessage)} ' +
+                password_min_groups + ' ${carlos:forJavaScript(passwordGroupsMessage)}');
             return false;
         }
         <%
@@ -102,8 +116,8 @@
         var password_group_digits = "<%=JavaScriptUtils.javaScriptEscape(op.getProperty("password_group_digits"))%>";
 
         if (pin.length < password_pin_min_length) {
-            alert('<fmt:message key="password.policy.violation.msgPinLengthError"/> ' +
-                password_pin_min_length + ' <fmt:message key="password.policy.violation.msgDigits"/>');
+            alert('${carlos:forJavaScript(pinLengthErrorMessage)} ' +
+                password_pin_min_length + ' ${carlos:forJavaScript(digitsMessage)}');
             return false;
         }
 
@@ -111,7 +125,7 @@
             var s = pin.charAt(i);
 
             if (password_group_digits.indexOf(s) == -1) {
-                alert('<fmt:message key="password.policy.violation.msgPinGroups"/>');
+                alert('${carlos:forJavaScript(pinGroupsMessage)}');
                 return false;
             }
         }

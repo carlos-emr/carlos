@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6aa2adffa85a0e68aeca6b820604a4c255833633",
+  "comparisonSha256": "d7576cef2d7774454d4d65dcd27ee99e44130942ee227bc5e7277efc95b0d061",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/RestPatientPhones.java": {
+      "lines": 89.84375,
+      "instructions": 86.75417661097852,
+      "branches": 76.70454545454545,
+      "sourceBlob": "d3ba95f7f15a967cbe7f39ff4f8d32ec3d0b3a8d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 60.810810810810814,
+      "instructions": 58.312655086848636,
+      "branches": 70.0,
+      "sourceBlob": "b14cd8e9496e1bfa1fae19858ebeaeca5daac0c8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxConfigDaoImpl.java": {
+      "lines": 96.7741935483871,
+      "instructions": 99.36708860759494,
+      "branches": 86.66666666666667,
+      "sourceBlob": "97050b06be00b720ed5806f7130264feea019bf7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/FaxJobDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 93.18181818181819,
+      "sourceBlob": "192fa65edcf1b29aead4125980d66e8cf8dbeb0c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/common/NoteMarkdown.java": {
+      "lines": 98.4375,
+      "instructions": 99.00826446280992,
+      "branches": 92.3913043478261,
+      "sourceBlob": "d1e3783483e8d2c61f280731a6143219c1596ff4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 98.9247311827957,
+      "instructions": 99.42455242966751,
+      "branches": 95.95959595959596,
+      "sourceBlob": "54d09fd2e644fab49bafc0411603cf0207bdab9f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/chartspace/ChartSpaceIssuedWidgets.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5ece76c54bd4ef5d269348485c3b01ac7bbc7cde"
+    }
+  },
+  "baselineCommit": "03a80a76bfcc4dc780ab822ca5a80fef513a76d6",
+  "baselineSourceTree": "6aa2adffa85a0e68aeca6b820604a4c255833633",
+  "baselineReportSha256": "5e1fc2e7fb82f93673b994d9d1462a5d0a93f3ca8da03ba237fcc20d105ab35e",
+  "baselineLane": "targeted-java25-review-fixes"
+}

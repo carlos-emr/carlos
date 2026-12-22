@@ -104,11 +104,6 @@ public class SecurityDaoImpl extends AbstractDaoImpl<Security> implements Securi
     }
 
     @Override
-    public void updateOneIdKey(Security securityRecord) {
-        merge(securityRecord);
-    }
-
-    @Override
     public List<Security> findByLikeUserName(String userName) {
         Query query = entityManager.createQuery("select x from Security x where x.userName like ?1");
         query.setParameter(1, userName);

@@ -86,15 +86,23 @@ async function clickConfirmed(page, locator, expectText) {
     `expected one confirm() matching ${expectText}, saw ${JSON.stringify(dialogs.map(d => d.text))}`);
 }
 
+/** The label a result popup carries while it closes itself (see h.excuseAbandonedScriptLoads). */
+const CLOSING_POPUP = 'csrf-runtime-forms-closing-popup';
+
 /**
  * Click a control that posts into a popup, and wait for that popup to finish.
  * The wait and the click are started together: a wait created first and left
  * pending when the click throws would reject unhandled and kill the run before
  * its cleanup.
  */
-async function clickPostsToPopup(page, locator, { openerReloads = false } = {}) {
+async function clickPostsToPopup(page, locator, recorder, { openerReloads = false } = {}) {
+  const since = recorder.requestFailures.length;
   const [popup, reloaded] = await Promise.all([
-    page.context().waitForEvent('page', { timeout: 20000 }),
+    // Labelled apart as soon as it opens, so only this popup's abandoned loads can be excused below.
+    page.context().waitForEvent('page', { timeout: 20000 }).then(opened => {
+      h.relabelStrictPage(opened, CLOSING_POPUP);
+      return opened;
+    }),
     // Some result pages resubmit the opener's form before closing; wait for that load
     // so the next navigation does not race it.
     openerReloads ? page.waitForEvent('load', { timeout: 20000 }) : Promise.resolve(null),
@@ -102,6 +110,9 @@ async function clickPostsToPopup(page, locator, { openerReloads = false } = {}) 
   ]);
   await popup.waitForEvent('close', { timeout: 20000 }).catch(() => {});
   if (reloaded) await page.waitForLoadState('networkidle').catch(() => {});
+  // The result popup closes itself while the logout broadcast script LogoutBroadcastFilter adds
+  // (#7156) may still be loading; Chromium reports that abandoned load as ERR_ABORTED.
+  h.excuseAbandonedScriptLoads(recorder, since, CLOSING_POPUP);
   return popup;
 }
 
@@ -243,14 +254,15 @@ async function workflow(s) {
     await page.locator('a[title="Manage Billing Form"]', { hasText: code }).first().click();
     await page.locator('#manage_type select[name="billtype_new"]').waitFor();
     await page.locator('#manage_type select[name="billtype_new"]').selectOption('PAT');
-    await clickPostsToPopup(page, page.locator('#manage_type input[value="Change"]'), { openerReloads: true });
+    await clickPostsToPopup(page, page.locator('#manage_type input[value="Change"]'), s.recorder,
+      { openerReloads: true });
     await expectValue(sql, `SELECT billtype FROM ctl_billingtype WHERE servicetype=${h.sqlString(code)}`, 'PAT',
       'the bill type was not changed');
     await h.gotoApp(page, s.config.baseUrl, '/billing/CA/ON/ManageBillingform?billingform=000');
     await page.locator('a[title="Manage Billing Form"]', { hasText: code }).first().click();
     const del = page.locator('#manage_type input[value="Delete Billing Form"]');
     await del.waitFor();
-    const deleteDialogs = await h.withExpectedDialogs(page, () => clickPostsToPopup(page, del, { openerReloads: true }));
+    const deleteDialogs = await h.withExpectedDialogs(page, () => clickPostsToPopup(page, del, s.recorder, { openerReloads: true }));
     h.assert(deleteDialogs.length === 1 && /delete the billing form/.test(deleteDialogs[0].text),
       'deleting the billing form did not ask for confirmation once');
     await expectValue(sql, `SELECT COUNT(*) FROM ctl_billingservice WHERE servicetype=${h.sqlString(code)}`, '0',
@@ -270,7 +282,7 @@ async function workflow(s) {
       DELETE FROM billing_on_cheader1 WHERE id=${billNo} AND demographic_no=${patient}`));
     const page = await open(s, `/billing/CA/ON/ViewBillingONHistory?demographic_no=${patient}`);
     const unbill = page.locator(`#billingHistoryTable a[onclick*="onUnbilled('${billNo}'"]`);
-    const unbillDialogs = await h.withExpectedDialogs(page, () => clickPostsToPopup(page, unbill));
+    const unbillDialogs = await h.withExpectedDialogs(page, () => clickPostsToPopup(page, unbill, s.recorder));
     h.assert(unbillDialogs.length === 1 && /delete the previous billing/.test(unbillDialogs[0].text),
       'Unbill did not ask for confirmation once');
     await expectValue(sql, `SELECT status FROM billing_on_cheader1 WHERE id=${billNo}`, 'D', 'the bill was not deleted');
@@ -309,15 +321,15 @@ async function workflow(s) {
     const ra = await open(s, '/billing/CA/ON/ViewGenRA');
     const row = () => ra.locator('tr', { has: ra.locator(`a[href*="/ViewOnGenRAError?rano=${raNo}&"]`) });
     const [summaryPage] = await Promise.all([ra.context().waitForEvent('page', { timeout: 20000 }),
-      row().getByText('Summary', { exact: true }).press('Enter')]);
+      row().getByRole('button', { name: 'Summary' }).click()]);
     await summaryPage.waitForLoadState('networkidle').catch(() => {});
     await h.assertNotErrorPage(summaryPage, 'RA summary');
     await summaryPage.close();
-    await clickConfirmed(ra, row().getByText('Settle', { exact: true }), /reconcile the file/);
+    await clickConfirmed(ra, row().getByRole('button', { name: 'Settle', exact: true }), /reconcile the file/);
     await expectValue(sql, `SELECT status FROM raheader WHERE raheader_no=${raNo}`, 'S', 'the remittance was not settled');
     await ra.waitForURL(/\/billing\/CA\/ON\/(ViewGenRA|ViewOnGenRA)(\?|$)/, { timeout: 20000 });
-    await row().getByText('S35', { exact: true }).waitFor();
-    h.assert(await row().getByText('Settle', { exact: true }).count() === 0,
+    await row().getByRole('button', { name: 'S35', exact: true }).waitFor();
+    h.assert(await row().getByRole('button', { name: 'Settle', exact: true }).count() === 0,
       'the RA list still offers Settle for a settled remittance');
     await ra.close();
   });

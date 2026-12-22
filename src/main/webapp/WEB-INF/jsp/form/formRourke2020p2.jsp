@@ -57,6 +57,10 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
+     which ended the string, so the footnote popups failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.footnote2" var="rourkeFootnote2"/>
 <%@ taglib uri="/WEB-INF/rourke-tag.tld" prefix="rourke" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -671,7 +675,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <a href="javascript:showNotes()"
-                           onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                           onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                            onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formBehaviourCrying"/>**</a>
                     </td>
@@ -679,7 +683,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formHealthySleep"/>**</a></b>
                     </td>
@@ -687,7 +691,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formNightWaking"/>**</a></b>
                     </td>
@@ -700,7 +704,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2006_1.formBonding"/>**</a></b>
                     </td>
@@ -717,7 +721,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <a href="javascript:showNotes()"
-                           onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                           onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                            onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formChildCare"/></a>
                     </td>
@@ -727,7 +731,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <i><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2006_3.formEncourageReading"/>**
                         </a></i>
@@ -736,7 +740,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2006_1.formParentFatigue"/>**
                         </a></b>
@@ -745,7 +749,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td colspan="5" valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formHighRiskOrHomeVisit"/>**
                         </a></b>
@@ -756,7 +760,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td colspan="5" valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formMakingEndsMeetInquiry"/>**
                         </a></b>
@@ -765,7 +769,7 @@
                                                   showNoOption="<%=false%>" showNotDiscussedOption="<%=true%>"/>
                     <td colspan="5" valign="top">
                         <b><a href="javascript:showNotes()"
-                              onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                              onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                               onMouseOut="hideLayer()">
                             <fmt:message key="encounter.formRourke2020.formHealthyActiveLiving"/>**
                         </a></b>

@@ -46,7 +46,7 @@ class NativeGraphAssetUnitTest {
     @CsvSource({
             "boyLength36m.jpg,1275,1650", "girlLength36m.jpg,1275,1650",
             "boyHeadCirc36m.jpg,1275,1650", "girlHeadCirc36m.jpg,1275,1650",
-            "redMark.gif,25,12", "blueMark.gif,25,12"
+            "BCAR2020_ref_pg1_top.png,1126,932", "redMark.gif,25,12", "blueMark.gif,25,12"
     })
     void backgroundsAndMarkersDecodeAtTheCalibratedDimensions(String file, int width, int height) throws Exception {
         var path = Path.of("src/main/webapp/form/graphics", file);

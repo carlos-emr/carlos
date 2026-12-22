@@ -37,8 +37,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
  * filename.</p>
  */
 public interface BillingONEAReportDao extends AbstractDao<BillingONEAReport> {
-    /** Find report rows for one provider/group/specialty/process-date combination. */
-    List<BillingONEAReport> findByProviderOhipNoAndGroupNoAndSpecialtyAndProcessDate(String providerOhipNo, String groupNo, String specialty, Date processDate);
 
     /** Narrow the standard explanatory-advice lookup to a specific billing number. */
     List<BillingONEAReport> findByProviderOhipNoAndGroupNoAndSpecialtyAndProcessDateAndBillingNo(String providerOhipNo, String groupNo, String specialty, Date processDate, Integer billingNo);

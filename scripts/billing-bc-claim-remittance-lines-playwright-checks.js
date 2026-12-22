@@ -11,11 +11,13 @@
  *   - the Invoice List shows each claim's latest MSP sequence number as its link, naming the claim;
  *   - the first claim's link opens exactly its two lines (office number linked to the claim, fee code, billed and paid
  *     amounts in dollars, explanatory code, record type and what the line code means) and counts 2 records;
+ *   - an S00 record naming the first claim's office number is neither its link nor one of its lines: Teleplan §3.2.5
+ *     makes S00 a moved payee's folio from another data centre, never a local claim's (TeleplanS00Dao);
  *   - LAST: the second claim's link opens only its own line.
  * Fixtures: the workflow's own FAKE patient made a BC patient, with two MSP claims (billing + billingmaster, paid with
- * explanation, E) and three teleplanS00 lines whose filename is the run marker and whose office number is the owned
- * claim's (7 digits, zero-padded). Cleanup deletes the lines by marker and every BC billing row of the patient, and
- * asserts none is left. BC installs only (billregion=BC).
+ * explanation, E) and four teleplanS00 lines whose filename is the run marker and whose office number is an owned
+ * claim's (7 digits, zero-padded): one of them the S00 folio, with the highest sequence number. Cleanup deletes the
+ * lines by marker and every BC billing row of the patient, and asserts none is left. BC installs only (billregion=BC).
  */
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
@@ -50,11 +52,16 @@ async function workflow(s) {
     'Another remittance line already names an owned claim');
   const today = sql.value("SELECT DATE_FORMAT(CURDATE(), '%Y%m%d')");
   // As MSP sends them (see billing-bc-settle-paid-claims): amounts are 7 digits in cents, the office number is the claim's.
+  // S01 is paid as billed and S03 refused; the S00 line is a moved payee's folio from another data centre (Teleplan
+  // §3.2.5), which carries the same office number by chance and must never be read as the first claim's.
   const lines = [
     { claim: 'first', seq: '0000101', type: 'S01', code: 'P', meaning: 'Paid as billed', fee: '00100', billed: '0003370', paid: '0003370', exp: 'AA' },
-    { claim: 'first', seq: '0000102', type: 'S00', code: 'R', meaning: 'Refusal', fee: '00110', billed: '0001500', paid: '0000000', exp: 'BG' },
+    { claim: 'first', seq: '0000102', type: 'S03', code: 'R', meaning: 'Refusal', fee: '00110', billed: '0001500', paid: '0000000', exp: 'BG' },
+    { claim: 'first', seq: '0000103', type: 'S00', code: 'P', meaning: 'Paid as billed', fee: '00120', billed: '0002200', paid: '0002200', exp: 'AC' },
     { claim: 'second', seq: '0000201', type: 'S01', code: 'P', meaning: 'Paid as billed', fee: '00100', billed: '0004500', paid: '0004500', exp: 'AB' },
   ];
+  /** The lines that are the owned claim's own: every one but the other data centre's folio. */
+  const own = name => lines.filter(line => line.claim === name && line.type !== 'S00');
   for (const line of lines) {
     sql.execute(`INSERT INTO teleplanS00 (s21_id, filename, t_s00type, t_datacenter, t_dataseq, t_payment, t_linecode,
         t_payeeno, t_mspctlno, t_practitionerno, t_msprcddate, t_initial, t_surname, t_phn, t_phndepno, t_servicedate, t_today,
@@ -71,7 +78,7 @@ async function workflow(s) {
   const dollars = cents => (Number(cents) / 100).toFixed(2);
   // The window lists a claim's lines in the order the database returns them; the set is what is asserted.
   const sorted = list => list.map(row => JSON.stringify(row)).sort();
-  const expected = name => lines.filter(line => line.claim === name).map(line => ({
+  const expected = name => own(name).map(line => ({
     office: office(claims[name]), fee: line.fee, billed: dollars(line.billed), paid: dollars(line.paid), exp: line.exp,
     type: line.type, meaning: line.meaning, linksClaim: true,
   }));
@@ -102,7 +109,7 @@ async function workflow(s) {
     for (const name of Object.keys(claims)) {
       const link = seqLink(name);
       h.assert(await link.count() === 1, `The Invoice List row of the ${name} claim has no sequence-number link to its remittance`);
-      const latest = lines.filter(line => line.claim === name).map(line => line.seq).sort().pop();
+      const latest = own(name).map(line => line.seq).sort().pop();
       h.assert((await link.innerText()).trim() === latest,
         `The ${name} claim's link reads "${(await link.innerText()).trim()}", not its latest MSP sequence ${latest}`);
     }

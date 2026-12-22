@@ -4,7 +4,7 @@
   "private": true,
   "description": "Expose the reviewed braces replacement under its real package identity",
   "main": "index.js",
-  "license": "GPL-2.0-or-later",
+  "license": "AGPL-3.0-or-later",
   "dependencies": {
     "@dieub/braces-depth-guard": "3.0.3-pn.3"
   }

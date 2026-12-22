@@ -1,7 +1,7 @@
 # CARLOS EMR Clean-Room v2 Protected-Branch SLSA Attestation Workflow
 # Maintainer template — apply to .github/workflows/cleanroom-provenance-attestation.yml
 # Strictly push-only on protected release/2026.08 (NO workflow_dispatch per F3).
-# Licensed under GPL-3.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 name: CARLOS EMR Clean-Room v2 Provenance Attestation
 
 on:

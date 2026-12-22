@@ -1,0 +1,1 @@
+<report title="FAKE emoji" description="FAKE 😀 grin"><type>SQL</type><query>select demographic_no from demographic</query><notes>text 😀 end</notes></report>

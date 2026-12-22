@@ -20,7 +20,8 @@ function toolbar(loaded, validity = {ok: true}) {
     const context = {
         window: {__carlosEformSubmissionGuard: {isSubmitting: () => false}},
         document: {getElementById: id => id === 'remoteFaxNumber' ? fax : null, getElementsByName: () => []},
-        getEForm: () => form, editorStillLoading: () => false, eFormValidationBlocked: () => false,
+        getEForm: () => form, editorStillLoading: () => false, isAdminPreview: () => false,
+        eFormValidationBlocked: () => false,
         HideSpin() {}, clearWorkflowFlags() {}, setHiddenFormInput(id, name, value) {calls.push([name, value]);},
         jQuery: () => ({on() {}}), appendImageInputs() {}, moveSubject() {},
         submitEForm() { calls.push('submit'); return true; }
@@ -53,3 +54,18 @@ for (const action of ['remoteSave', 'remoteFax']) {
         ]);
     });
 }
+
+test('Print exposes a collapsed invalid fax before printing or saving', () => {
+    const {context, calls} = toolbar(true);
+    const fax = context.document.getElementById('remoteFaxNumber');
+    const options = {open: false};
+    fax.closest = () => options;
+    fax.focus = () => calls.push('focus');
+    context.window.carlosPhoneInput.check = field => field !== fax;
+    context.formPrint = () => calls.push('print');
+    context.saveAfterPrint = () => calls.push('save');
+    vm.runInNewContext(block('function remotePrint()', '/**'), context);
+    context.remotePrint();
+    assert.equal(options.open, true);
+    assert.deepEqual(calls, ['focus']);
+});
