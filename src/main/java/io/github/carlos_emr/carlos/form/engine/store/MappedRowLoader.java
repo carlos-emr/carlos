@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Child;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Retained;
@@ -116,7 +117,7 @@ class MappedRowLoader {
         String origin = pin.map(FormLedgerDao.Pin::origin).orElse("unknown");
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
                 pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null);
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null, ledger.chain(layout.record().table().name(), demographicNo).beginning(id));
     }
 
     private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows) {
@@ -166,7 +167,8 @@ class MappedRowLoader {
             String stored = rows.record().get(column.name());
             boolean disclosed = !layout.technical().contains(column.name()) && isRecorded(stored)
                     && (known == null || !stored.equals(known.defaultValue()));
-            kept.add(new KeptValue(column.name(), known == null ? null : wording(plan, known.label()), stored, column.kind() == Kind.BINARY, isNoDate(column, stored), disclosed, null, null));
+            kept.add(new KeptValue(column.name(), known == null ? null : wording(plan, known.label()), stored, column.kind() == Kind.BINARY, isNoDate(column, stored), disclosed,
+                    known == null ? KeptGroup.ANSWERS : known.group(), null, null));
         }
         layout.children().forEach((role, child) -> {
             var children = rows.children().get(role);
@@ -190,7 +192,7 @@ class MappedRowLoader {
                 // An answer that is stored twice shows both texts as one. Each of them is kept as well.
                 if (isValue && isAnswer && rows.stream().filter(other -> child.keyOf(other).equals(key)).count() == 1) continue;
                 kept.add(new KeptValue(role + key + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
-                        !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), null, null));
+                        !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), KeptGroup.ANSWERS, null, null));
             }
         }
     }
@@ -205,7 +207,7 @@ class MappedRowLoader {
                 String stored = rows.get(i).get(column.name());
                 if (isStructure(child, column) || answers.contains(column)) continue;
                 kept.add(new KeptValue(role + "[" + keys.get(i) + "]." + column.name(), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
-                        !silent.contains(column) && isRecorded(stored), group, keys.get(i)));
+                        !silent.contains(column) && isRecorded(stored), KeptGroup.ANSWERS, group, keys.get(i)));
             }
         }
     }

@@ -98,7 +98,7 @@ public final class StoreDatabase implements AutoCloseable {
         revisions = new RevisionDao(jdbc);
         var loader = new MappedRowLoader(jdbc, ledger);
         mapped = new MappedStore(jdbc, tables, inventory, loader, new MappedRowPersister(jdbc, loader), ledger, releases);
-        generic = new GenericStore(jdbc, tables, inventory, revisions, releases);
+        generic = new GenericStore(jdbc, tables, inventory, revisions, releases, ledger);
         continued = new ContinuedStore(jdbc, inventory, mapped, generic, revisions, ledger);
         directory = new RecordDirectoryDao(jdbc, tables, inventory, revisions, releases, ledger);
         drafts = new DraftDao(jdbc);

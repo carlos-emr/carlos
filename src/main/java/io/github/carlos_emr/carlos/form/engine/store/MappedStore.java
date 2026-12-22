@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -135,6 +136,7 @@ class MappedStore implements FormBackend {
     /** The record that was edited last. A revision that the engine has continued is never the latest, whatever its clock said. */
     Optional<Integer> latestId(MappedLayout layout, int demographicNo) {
         var table = layout.record().table();
+        ledger.chain(table.name(), demographicNo).requireOrder();
         var record = layout.storage().record();
         var granted = layout.source().relations().get("record");
         String name = record.edited() == null ? granted.edited() : record.edited().item() == null ? record.edited().column() : null;
@@ -180,7 +182,7 @@ class MappedStore implements FormBackend {
 
     private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {
         if (plan.registration().longitudinal()) return latestId(layout, demographicNo).orElse(id);
-        return ledger.successor(layout.record().table().name(), demographicNo, id);
+        return ledger.chain(layout.record().table().name(), demographicNo).newest(id);
     }
 
     @Override
@@ -199,8 +201,10 @@ class MappedStore implements FormBackend {
                 throw new StoreRefusal(Code.UNAVAILABLE, "The stored record is not read-only after " + submission.name());
             }
             // The caller writes the ledger row in this transaction. The record is the one that a later read gives.
+            var beginning = revision.base() == null ? new Beginning(plan.manifest(), plan.release())
+                    : ledger.chain(layout.record().table().name(), revision.demographicNo()).beginning(revision.base().ref().id());
             return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete());
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning);
         });
     }
 

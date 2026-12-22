@@ -46,6 +46,16 @@ public record Question(String linkId, Type type, String text, String page, Strin
         };
     }
 
+    /** Whether the answer is stored but has no visible control. A recorded one is listed in {@link #keptGroup}. */
+    public boolean isHidden() {
+        return control.control().equals("hidden");
+    }
+
+    /** List for a recorded answer of a hidden question. */
+    public KeptGroup keptGroup() {
+        return KeptGroup.of(control.source());
+    }
+
     /** Questionnaire item type. */
     public enum Type { BOOLEAN, STRING, TEXT, DATE, DECIMAL, CHOICE }
 

@@ -19,7 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import io.github.carlos_emr.carlos.form.engine.store.RecordChain.Link;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -126,14 +128,12 @@ class FormLedgerDao implements FormLedger {
         return stored.equals("MOUNTED") ? "carlos" : stored.toLowerCase(Locale.ROOT);
     }
 
-    /** Newest record that continues the given one, or the record itself. Continuations always have higher identifiers. */
-    int successor(String table, int demographicNo, int record) {
-        return jdbc.sql("""
-                WITH RECURSIVE line (id) AS (
-                    SELECT CAST(:record AS SIGNED)
-                    UNION
-                    SELECT l.record_id FROM native_form_ledger l JOIN line ON l.source_id = line.id
-                     WHERE l.native_table = :table AND l.demographic_no = :patient AND l.record_id > line.id)
-                SELECT MAX(id) FROM line""").param("record", record).param("table", table).param("patient", demographicNo).query(Integer.class).single();
+    /** Every ledger row of one patient in one original relation. */
+    RecordChain chain(String table, int demographicNo) {
+        return new RecordChain(table, jdbc.sql("""
+                SELECT l.record_id, COALESCE(l.source_id, 0), l.origin = 'MOUNTED', LOWER(HEX(l.manifest_sha256)), r.form_release
+                  FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
+                 WHERE l.native_table = ? AND l.demographic_no = ?""").params(table, demographicNo)
+                .query((row, index) -> new Link(row.getInt(1), row.getInt(2), row.getBoolean(3), new Beginning(row.getString(4), row.getString(5)))).list());
     }
 }

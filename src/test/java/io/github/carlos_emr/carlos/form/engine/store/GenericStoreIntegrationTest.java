@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -48,6 +49,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -92,6 +94,20 @@ class GenericStoreIntegrationTest {
 
     private StoredRecord read(StoredRecord record) {
         return database.generic.read(plan, PATIENT, record.ref()).orElseThrow();
+    }
+
+    @Test
+    void shouldNameFirstRelease_throughChainOfThree(@TempDir Path directory) {
+        FormPlan next = FakePlans.release("visit-check", "9.9.0", directory);
+        var first = save(plan, null, new Answers(Map.of("changeNote", Answer.of("one")), Map.of()));
+        var second = save(next, first, changed(first, Map.of("changeNote", Answer.of("two"))));
+        var third = save(next, second, changed(second, Map.of("changeNote", Answer.of("three"))));
+
+        var expected = new StoredRecord.Beginning(plan.manifest(), plan.release());
+        assertThat(next.manifest()).isNotEqualTo(plan.manifest());
+        assertThat(List.of(first, second, third, read(first), read(second), read(third))).extracting(StoredRecord::beginning).containsOnly(expected);
+        assertThat(read(third).manifest()).isEqualTo(next.manifest());
+        assertThat(save(next, null, first.answers()).beginning()).isEqualTo(new StoredRecord.Beginning(next.manifest(), "9.9.0"));
     }
 
     private List<String> projection(int revision) {
