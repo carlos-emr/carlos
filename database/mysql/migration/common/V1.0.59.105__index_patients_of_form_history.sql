@@ -26,6 +26,12 @@
 -- Duration, measured on MariaDB 11.8: 3 to 6 seconds for a province with nearly empty tables. One table with 60,000 rows and
 -- 1,227 columns took 17.6 seconds as InnoDB and 12.2 seconds as MyISAM. Other sessions wrote to it meanwhile, and the slowest of
 -- these writes waited 0.2 seconds.
+--
+-- The answers and the notes of the engine are tables of CARLOS itself. An export asks them for one patient too, and no key of
+-- theirs starts with the patient. InnoDB adds their primary key, so the rows also come in the order of the export.
+ALTER TABLE native_form_answer ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no);
+ALTER TABLE native_form_note ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no);
+
 DROP PROCEDURE IF EXISTS carlos_index_form_patients;
 DELIMITER $$
 CREATE PROCEDURE carlos_index_form_patients()
