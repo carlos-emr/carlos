@@ -163,8 +163,12 @@ public class Editors {
         Opened opened = opened(session);
         synchronized (opened) {
             Window window = window(opened, saved.token());
-            // Another request of the same session has closed the window or already made the next editor.
-            if (window != null && !window.current.token().equals(saved.token())) return window.current.token();
+            // The first answer to this request has made the next editor already. The page now shows what the repeated one has read.
+            if (window != null && !window.current.token().equals(saved.token())) {
+                Editor now = window.current;
+                if (next != null) window.current = new Editor(now.token(), now.securityNo(), now.providerNo(), now.opening().learning(next), now.superseded());
+                return now.token();
+            }
             if (next == null) {
                 if (window != null) window.current = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
                 return null;

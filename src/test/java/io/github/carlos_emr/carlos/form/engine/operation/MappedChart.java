@@ -54,6 +54,10 @@ final class MappedChart implements AutoCloseable {
     /** @param name charts with the same name share their database */
     static MappedChart inMemory(String name, Class<?>... mapped) throws SQLException {
         var connection = DriverManager.getConnection("jdbc:h2:mem:" + name + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=1000");
+        try (var statement = connection.createStatement()) {
+            // The mappings name this type of the server, and in memory it has to be defined.
+            statement.execute("CREATE DOMAIN IF NOT EXISTS \"MEDIUMTEXT\" AS CHARACTER VARYING(65535)");
+        }
         return new MappedChart(connection, Map.of("hibernate.hbm2ddl.auto", "update", "hibernate.globally_quoted_identifiers", "true"), mapped);
     }
 

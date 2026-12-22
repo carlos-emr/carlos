@@ -186,7 +186,7 @@ class ConcurrentEffectsIntegrationTest {
         if (second && pair == Pair.WITHOUT_RULE) {
             // Only a row that was not written by the entity can be without a rule.
             chart.entities.flush();
-            chart.sql.update("UPDATE measurementType SET validation = '' WHERE id = ?", type.getId());
+            chart.entities.createQuery("UPDATE MeasurementType t SET t.validation = '' WHERE t.id = :id").setParameter("id", type.getId()).executeUpdate();
             chart.entities.clear();
         }
         return type;

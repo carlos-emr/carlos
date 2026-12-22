@@ -163,11 +163,17 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
 
     /** The window after a save with what lookups have found meanwhile, except where the save itself has read what it changed. */
     Opening joining(Opening now) {
-        var newResults = new HashMap<>(now.results());
-        var newAsked = new HashMap<>(now.asked());
-        for (String name : renewed()) {
-            newResults.put(name, results.get(name));
-            newAsked.put(name, asked.get(name));
+        Opening known = now.learning(this);
+        return with(known.results(), known.asked());
+    }
+
+    /** This window with what a save has read in the chart after its entries. */
+    Opening learning(Opening saved) {
+        var newResults = new HashMap<>(results);
+        var newAsked = new HashMap<>(asked);
+        for (String name : saved.renewed()) {
+            newResults.put(name, saved.results().get(name));
+            newAsked.put(name, saved.asked().get(name));
         }
         return with(newResults, newAsked);
     }
