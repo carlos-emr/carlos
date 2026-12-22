@@ -25,6 +25,9 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
        database/mysql/migration/common/V1.0.59.104__native_form_store.sql
        database/mysql/migration/common/V1.0.59.105__index_patients_of_form_history.sql
+       database/mysql/migration/common/V1.0.59.106__index_releases_of_form_ledger.sql
+       database/mysql/migration/common/V1.0.59.107__index_patients_of_rehabilitation_study.sql
+       database/mysql/migration/common/V1.0.59.108__widen_person_numbers_of_forms.sql
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
        database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md
@@ -41,6 +44,7 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        docs/native-forms/v2/test_proposal.py
        scripts/VerifyNativeFormProfiles.java
        scripts/VerifyNativeForms.java
+       scripts/bc-bill-saved-report.test.js
        scripts/ci/NativeRourkeRoundTrip.java
        scripts/deployment-xml.test.js
        scripts/fixtures/nginx-proxy-params-legacy.conf
@@ -72,6 +76,8 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        scripts/native-form-specifications.py
        scripts/native-forms-acceptance.test.js
        scripts/native-forms-acceptance/*.py
+       scripts/native-forms-check/README.md
+       scripts/native-forms-check/StoredForms.java
        scripts/native-forms-pilot-single-chart.test.js
        scripts/native-forms-pilot/*.cjs
        scripts/native-forms-pilot/*.java
@@ -88,6 +94,7 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        scripts/structured-forms-playwright-checks.js
        scripts/test-native-form-history-migrations.py
        src/main/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecks.java
+       src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
        src/main/java/io/github/carlos_emr/carlos/form/NativeFormArchive.java
        src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java
@@ -97,6 +104,7 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java
        src/main/java/io/github/carlos_emr/carlos/form/engine/*
        src/main/java/io/github/carlos_emr/carlos/form/structured/*.java
+       src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
        src/main/resources/native-forms/*
@@ -111,9 +119,12 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/main/webapp/js/native-forms/*.js
        src/main/webapp/share/javascript/forms/form-choice-history.js
        src/main/webapp/share/javascript/forms/form-revision-autosave.js
+       src/main/webapp/share/javascript/forms/form-saved-revision.js
+       src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/ClaimReportStorageIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
@@ -128,8 +139,11 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkeGrowthJourneyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/NativeGraphAssetUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeQuestionnaireJspRegressionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/OriginalFormTableUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersMariaDbIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalWritersPolicyUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/engine/*
@@ -137,6 +151,7 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/structured/*.java
        src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java

@@ -33,13 +33,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Marks one prevention as deleted. The row stays in the database. Only a prevention of the named type can be meant and, with
- * {@code episodeType}, only one of an open episode.
+ * {@code episodeType}, only one of an episode of this patient, open or closed.
  */
 @Component
 class PreventionRetireOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.retire@1").needs("_prevention", "w")
             .required(ValueType.TEXT, "id").fixed(ValueType.TEXTS, "types").option(ValueType.TEXT, "withExtension", "episodeType").optional(ValueType.TEXT, "extensionValue")
-            .gives(ValueType.TEXT, "id").single();
+            .together("episodeType", "withExtension").gives(ValueType.TEXT, "id").single();
 
     private final PreventionDao preventions;
     private final WorkFlowDao episodes;
@@ -54,14 +54,16 @@ class PreventionRetireOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var id = input.text("id");
+        var id = input.needed("id");
         var prevention = !id.matches("[1-9]\\d{0,8}") ? null : preventions.find(Integer.valueOf(id));
         if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getDemographicId(), context.demographicNo())
                 || input.texts("types").stream().map(PreventionTypeAliases::current).noneMatch(PreventionTypeAliases.current(prevention.getPreventionType())::equals)
                 || !PreventionListOperation.carrying(input).test(prevention)) {
             throw new OperationFailure("This entry is no longer in the chart. Reload the form to see the current list.");
         }
-        EpisodeCurrentOperation.requireOpen(episodes, context, input, PreventionListOperation.extensions(prevention));
+        var episode = input.text("episodeType");
+        // What was recorded by mistake must not stay in the chart because the episode has ended meanwhile.
+        if (episode != null) EpisodeCurrentOperation.locked(episodes, context, episode, PreventionListOperation.extensions(prevention).get(input.text("withExtension")));
         prevention.setDeleted(true);
         preventions.merge(prevention);
         audit(context, LogConst.DELETE, LogConst.CON_PREVENTION, prevention.getId());

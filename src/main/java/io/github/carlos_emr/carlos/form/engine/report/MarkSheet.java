@@ -26,8 +26,10 @@ import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.text.Bidi;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.openpdf.text.Element;
 import org.openpdf.text.Phrase;
@@ -124,7 +126,7 @@ final class MarkSheet {
                 });
                 case "box" -> box(mark, row, x, y);
                 case "plot" -> plot(mark.text("plot", ""), scope);
-                case "rows" -> rows(mark, scope, shift);
+                case "rows" -> rows(mark, scope, row, shift);
                 default -> throw new IllegalStateException("reports.json " + mark.pointer() + " has an unknown kind");
             }
         }
@@ -153,16 +155,16 @@ final class MarkSheet {
             unread(mark, x, y);
             return;
         }
-        String complete = values.text(source, value).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+        String complete = ReportValues.trimmed(values.text(source, value)).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
         Expression expression = values.expression(source);
         boolean remarked = printed.isRemarked(expression, row);
-        if (complete.isBlank()) {
+        if (complete.isEmpty()) {
             if (remarked) sign(mark, x, y);
             return;
         }
         ReportFont font = font(mark, scaleY);
         boolean wrap = mark.flag("wrap", mark.has("height"));
-        String text = wrap ? complete : complete.strip().replace('\n', ' ');
+        String text = wrap ? complete : complete.replace('\n', ' ');
         float rotate = mark.number("rotate", 0);
         float room = mark.has("width") ? mark.number("width", 0) * scaleX : rotate == 0 ? toEdge(mark, x) : UNLIMITED;
         float leading = mark.has("leading") ? mark.number("leading", 0) * scaleY : font.size * 1.2f;
@@ -172,18 +174,21 @@ final class MarkSheet {
             text += REMARK;
             room += font.width(REMARK) * font.size;
         }
-        var fitted = FittedText.of(text, font, smallest, leading, room, mark.has("height") ? mark.number("height", 0) * scaleY : UNLIMITED, wrap);
+        float high = mark.has("height") ? mark.number("height", 0) * scaleY : UNLIMITED;
+        var fitted = FittedText.of(text, font, smallest, leading, room, high, wrap);
         String overflow = mark.text("overflow", "continue");
         String anchor = mark.text("anchor", "baseline");
+        List<PrintedAnswers.Place> answers = printed.about(mark, expression, row);
         if (fitted.fits() || "allow".equals(overflow)) {
             // Text beyond the edge of the paper or in its colour is not printed, so it proves nothing and the answer stays missing.
             if (place(fitted, font, mark, x, y, anchor) && !PAPER.equals(font.colour)) {
                 printed.text(source.node(), scope, row);
                 if (source.node().isTextual()) wording(mark, row);
+            } else if (answers.isEmpty() && expression.references().stream().anyMatch(read -> read.kind() == Kind.VARIABLE || read.kind() == Kind.RESULT)) {
+                continuation.keep("", complete); // nobody would miss a result of an operation
             }
             return;
         }
-        List<PrintedAnswers.Place> answers = printed.about(mark, expression, row);
         if ("refuse".equals(overflow)) {
             continuation.refused.addAll(PrintedAnswers.ids(answers));
             if (answers.isEmpty()) continuation.refused.add(mark.pointer());
@@ -192,9 +197,33 @@ final class MarkSheet {
         String label = answers.stream().map(place -> values.label(place.question())).distinct().collect(Collectors.joining(" / "));
         if (row != null) label += " (" + values.word("row", row.number()) + ")";
         String reference = continuation.keep(label, remarked ? complete + REMARK : complete);
-        float size = Math.min(font.size, REFERENCE_SIZE);
-        place(new FittedText(List.of(reference), size, size, font.width(reference) * size, font.ascent(size) + font.descent(size), true), font, mark, x, y, anchor);
+        place(beginning(fitted, reference, font, smallest, room, high), font, mark, x, y, anchor);
         printed.text(source.node(), scope, row);
+    }
+
+    /**
+     * What a box shows of a text that stands complete behind the form. The box itself says so, because a reader of a list of allergies may
+     * never look at the foot of the page: a box for several lines ends with a line about the rest, a box for one line has only the place.
+     */
+    private FittedText beginning(FittedText whole, String reference, ReportFont font, float smallest, float room, float high) {
+        float size = whole.size();
+        int lines = high == UNLIMITED ? 1 : 1 + (int) ((high + 0.01f - font.ascent(size) - font.descent(size)) / whole.leading());
+        String rest = widest(List.of(values.word("more", reference), values.word("moreShort", reference)), font, size, room);
+        if (lines > 1 && rest != null) {
+            var shown = new ArrayList<>(whole.lines().subList(0, lines - 1));
+            while (!shown.isEmpty() && shown.getLast().isBlank()) shown.removeLast();
+            shown.add(rest);
+            float width = (float) shown.stream().mapToDouble(font::width).max().orElse(0) * size;
+            return new FittedText(shown, size, whole.leading(), width, font.ascent(size) + font.descent(size) + whole.leading() * (shown.size() - 1), true);
+        }
+        float large = Math.min(font.size, REFERENCE_SIZE);
+        String words = Objects.requireNonNullElse(widest(List.of(values.word("see", reference), values.word("seeShort", reference)), font, Math.min(smallest, large), room), reference);
+        return FittedText.of(words, font.sized(large), Math.min(smallest, large), large, room, UNLIMITED, false);
+    }
+
+    /** The first of these words that fits, or null. */
+    private static String widest(List<String> words, ReportFont font, float size, float room) {
+        return words.stream().filter(text -> font.width(text) * size <= room).findFirst().orElse(null);
     }
 
     /** Fixed words that stand on the paper only for one answer are a mark for it. */
@@ -377,7 +406,7 @@ final class MarkSheet {
     }
 
     @SuppressWarnings("unchecked")
-    private void rows(Located mark, ReportContext scope, float shift) {
+    private void rows(Located mark, ReportContext scope, Row outer, float shift) {
         Object found = values.evaluate(mark.at("from"), scope);
         if (found == ReportValues.UNREAD) {
             unread(mark, shift);
@@ -386,16 +415,60 @@ final class MarkSheet {
         var rows = found == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) found;
         String group = group(values.expression(mark.at("from")));
         List<Row> keys = group == null ? List.of() : printed.rows(group, scope.rows(group), rows);
-        int most = mark.node().path("max").asInt(Integer.MAX_VALUE);
+        if (rows.isEmpty() && group != null && !printed.remarked(group).isEmpty()) mark.at("marks").items().stream().findFirst()
+                .ifPresent(inner -> sign(inner, inner.number("x", 0) * scaleX, y(inner.number("y", 0) + shift)));
+        int most = Math.min(mark.node().path("max").asInt(Integer.MAX_VALUE), onPaper(mark, rows.size(), shift));
+        boolean refuse = "refuse".equals(mark.text("overflow", "continue"));
+        // The last line of a full table says that there is more, so that nobody takes the table for all of them.
+        if (rows.size() > most && most > 1 && !refuse) {
+            most--;
+            moreRows(mark, rows.size() - most, shift + most * mark.number("step", 0));
+        }
         for (int i = 0; i < rows.size(); i++) {
             ReportContext inside = scope.inRow(rows.get(i), "row", group != null);
-            if (i < most) draw(mark.at("marks"), inside, group == null ? null : keys.get(i), shift + i * mark.number("step", 0));
-            else if ("refuse".equals(mark.text("overflow", "continue"))) continuation.refused.add(group == null ? mark.pointer() : group);
+            if (i < most) draw(mark.at("marks"), inside, group == null ? outer : keys.get(i).inside(outer), shift + i * mark.number("step", 0));
+            else if (refuse) continuation.refused.add(group == null ? mark.pointer() : group);
             // A row of answers that has no line on the paper is found missing in the end; a row of an operation is kept here.
-            else if (group == null) continuation.keep(values.word("row", i + 1), mark.at("marks").items().stream()
-                    .filter(inner -> "text".equals(inner.text("kind", "")) && values.holds(inner, "when", inside) == Holds.YES)
-                    .map(inner -> values.text(inner.at("value"), inside)).filter(text -> !text.isBlank()).collect(Collectors.joining(" \u00b7 ")));
+            else if (group == null) continuation.keep(values.word("row", i + 1), mark.at("marks").items().stream().map(inner -> inWords(inner, inside))
+                    .filter(text -> !text.isBlank()).collect(Collectors.joining(" \u00b7 ")));
         }
+    }
+
+    /** How many of these rows are on the paper from their first text to the last. The others are treated as rows beyond the end of the table. */
+    private int onPaper(Located mark, int rows, float shift) {
+        float step = mark.number("step", 0);
+        for (int i = 0; i < rows; i++) {
+            for (Located inner : mark.at("marks").items()) {
+                if (!inner.has("y") || "line".equals(inner.text("kind", ""))) continue;
+                float y = y(inner.number("y", 0) + shift + i * step);
+                if (y < 0 || y > height) return i;
+            }
+        }
+        return rows;
+    }
+
+    /** What a row says that has no line on the sheet. The compiler asks for words where a row has a tick. */
+    private String inWords(Located mark, ReportContext scope) {
+        Holds holds = values.holds(mark, "when", scope);
+        if (holds == Holds.UNREAD) return values.word("unread");
+        if (holds == Holds.NO) return "";
+        return switch (mark.text("kind", "")) {
+            case "text" -> values.text(mark.at("value"), scope);
+            case "caption", "note" -> values.message(mark.at("text"), scope);
+            default -> "";
+        };
+    }
+
+    /** Writes how many rows follow behind the form, over the width of the texts of one row. */
+    private void moreRows(Located mark, int count, float shift) {
+        List<Located> texts = mark.at("marks").items().stream().filter(inner -> "text".equals(inner.text("kind", ""))).toList();
+        if (texts.isEmpty()) return;
+        Located first = texts.getFirst();
+        float x = first.number("x", 0) * scaleX;
+        float right = (float) texts.stream().mapToDouble(inner -> (inner.number("x", 0) + inner.number("width", 0)) * scaleX).max().orElse(x);
+        ReportFont font = font(first, scaleY);
+        place(FittedText.of(values.word("moreRows", count), font, Math.min(font.size, SMALLEST), font.size, right > x ? right - x : toEdge(first, x), UNLIMITED, false), font,
+                Located.NONE, x, y(first.number("y", 0) + shift), "baseline");
     }
 
     /** The repeating group that an expression lists, or null when the rows come from an operation. */

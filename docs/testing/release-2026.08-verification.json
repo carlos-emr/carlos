@@ -847,7 +847,9 @@
         "manual-demographic-converted-limits",
         "manual-eform-large-html-roundtrip",
         "java-native-forms",
-        "java-native-rourke"
+        "java-native-rourke",
+        "java-native-form-store-on",
+        "java-native-form-store-bc"
       ]
     },
     {
@@ -6369,6 +6371,2854 @@
               "container": ""
             }
           ]
+        },
+        "io.github.carlos_emr.carlos.form.BCAR2020FormSaveMariaDbIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldSaveAnotherChart_whileTheFirstSaveIsNotFinished(boolean)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldSaveAnotherChart_whileTheFirstSaveIsNotFinished(boolean)[1]",
+                  "container": "BC-AR 2020 saves on MariaDB"
+                },
+                {
+                  "name": "shouldSaveAnotherChart_whileTheFirstSaveIsNotFinished(boolean)[2]",
+                  "container": "BC-AR 2020 saves on MariaDB"
+                }
+              ]
+            },
+            {
+              "name": "shouldRefuseAPage_thatIsOlderThanTheNewestRecord",
+              "container": "BC-AR 2020 saves on MariaDB"
+            },
+            {
+              "name": "shouldKeepAZeroDate_whenAnotherAnswerIsSaved(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldKeepAZeroDate_whenAnotherAnswerIsSaved(String)[1]",
+                  "container": "BC-AR 2020 saves on MariaDB"
+                },
+                {
+                  "name": "shouldKeepAZeroDate_whenAnotherAnswerIsSaved(String)[2]",
+                  "container": "BC-AR 2020 saves on MariaDB"
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.OriginalWritersMariaDbIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[1]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[2]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[3]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[4]",
+              "container": "Writers of the original forms on MariaDB",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[5]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[6]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[7]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[8]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[9]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[10]",
+              "container": "Writers of the original forms on MariaDB"
+            },
+            {
+              "name": "shouldImportNothingOfAnArchive_whenOneTableBelongsToTheEngine",
+              "container": "Writers of the original forms on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldKeepTheDraftOfOneWindow_whenAnotherOneIsOpen()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseOtherContent_forAUsedReceiptOrEditor()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldChangeOneColumn_ofARecordOfAnEarlierRelease()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreAnEmptiedFlag_inTheNextRevision()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCreateARecord_onTheDayOfItsOpening()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindTheSavedRecord_whenTheFormContinuesAFrozenSource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadAndPrintOnly_whenTheReleaseHasAProblem()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseTheSecondSave_andKeepItsUnsavedWork()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOpenOneEntry_whenTwoWindowsNeedOneAtTheSameMoment()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepTheWordsOfTheFirstRevision_afterEachEdit()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepTheClinician_whenAnotherUserOpensPrintsOrEdits()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveOne_whenTwoSessionsSaveAtTheSameMoment()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldWriteAConfirmedEntryOnce_andRecordItsResult()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepRowsAndAnswers_inTheGenericStore()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldAsk_beforeAnOlderRowBecomesTheNewest()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepTheWordsOfAnOldVisit_afterItWasEdited()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSayWhatHappened_whenTheEditorIsGone()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepEverythingElse_whenANewRecordIsReopenedAndEdited()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveOnce_whenTheSameSubmissionArrivesAgain()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepTheDraftOfOneWindow_whenAnotherOneIsOpen()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseOtherContent_forAUsedReceiptOrEditor()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldChangeOneColumn_ofARecordOfAnEarlierRelease()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreAnEmptiedFlag_inTheNextRevision()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCreateARecord_onTheDayOfItsOpening()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFindTheSavedRecord_whenTheFormContinuesAFrozenSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadAndPrintOnly_whenTheReleaseHasAProblem()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseTheSecondSave_andKeepItsUnsavedWork()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOpenOneEntry_whenTwoWindowsNeedOneAtTheSameMoment()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepTheWordsOfTheFirstRevision_afterEachEdit()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepTheClinician_whenAnotherUserOpensPrintsOrEdits()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveOne_whenTwoSessionsSaveAtTheSameMoment()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldWriteAConfirmedEntryOnce_andRecordItsResult()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepRowsAndAnswers_inTheGenericStore()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldAsk_beforeAnOlderRowBecomesTheNewest()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepTheWordsOfAnOldVisit_afterItWasEdited()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSayWhatHappened_whenTheEditorIsGone()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepEverythingElse_whenANewRecordIsReopenedAndEdited()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveOnce_whenTheSameSubmissionArrivesAgain()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepTheDraftOfOneWindow_whenAnotherOneIsOpen()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseOtherContent_forAUsedReceiptOrEditor()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldChangeOneColumn_ofARecordOfAnEarlierRelease()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBackEverything_whenTheChartEntryFails(String)[3][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreAnEmptiedFlag_inTheNextRevision()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldCreateARecord_onTheDayOfItsOpening()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldFindTheSavedRecord_whenTheFormContinuesAFrozenSource()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadAndPrintOnly_whenTheReleaseHasAProblem()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseTheSecondSave_andKeepItsUnsavedWork()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOpenOneEntry_whenTwoWindowsNeedOneAtTheSameMoment()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepTheWordsOfTheFirstRevision_afterEachEdit()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepTheClinician_whenAnotherUserOpensPrintsOrEdits()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSaveOne_whenTwoSessionsSaveAtTheSameMoment()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldWriteAConfirmedEntryOnce_andRecordItsResult()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepRowsAndAnswers_inTheGenericStore()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldAsk_beforeAnOlderRowBecomesTheNewest()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepTheWordsOfAnOldVisit_afterItWasEdited()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSayWhatHappened_whenTheEditorIsGone()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepEverythingElse_whenANewRecordIsReopenedAndEdited()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreAFlag_asThePackageDeclares(String, String, String)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSaveOnce_whenTheSameSubmissionArrivesAgain()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.operation.ChartLoadersIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldNameReasons_inTheWordsOfTheClinic",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldReadNothing_whereTheTablesDoNotExist",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldReadBilledServices_ofEveryBillingModule",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldReadNewestPrecision_ofEachDate",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldFindRemovedReading_whoeverEnteredIt",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldFindFluShots_ofOldAndNewClaims",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldMarkReport_thatIsAlsoInAnotherChart",
+              "container": "Chart loaders on MariaDB",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldReadResultsWithTheirStatus_ofThisPatientOnly",
+              "container": "Chart loaders on MariaDB",
+              "check": "java-native-form-store-bc"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.operation.EpisodeDatesIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldKeepOtherDates_asTheyAreStored",
+              "container": "Episodes on MariaDB"
+            },
+            {
+              "name": "shouldNotTurnZeroDate_intoTheYearOne",
+              "container": "Episodes on MariaDB"
+            },
+            {
+              "name": "shouldKeepNewerState_whenTheFormDidNotChangeIt",
+              "container": "Episodes on MariaDB"
+            },
+            {
+              "name": "shouldRefuseChange_whenAnotherScreenClosedTheEpisodeMeanwhile",
+              "container": "Episodes on MariaDB"
+            },
+            {
+              "name": "shouldKeepEpisodeOpen_betweenCheckAndCommit(Change)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldKeepEpisodeOpen_betweenCheckAndCommit(Change)[1]",
+                  "container": "Episodes on MariaDB"
+                },
+                {
+                  "name": "shouldKeepEpisodeOpen_betweenCheckAndCommit(Change)[2]",
+                  "container": "Episodes on MariaDB"
+                },
+                {
+                  "name": "shouldKeepEpisodeOpen_betweenCheckAndCommit(Change)[3]",
+                  "container": "Episodes on MariaDB"
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.operation.PreventionStatesIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[1]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[2]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[3]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[4]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[5]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[6]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[7]",
+                  "container": "Preventions on MariaDB"
+                }
+              ]
+            },
+            {
+              "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)[1]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)[2]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)[3]",
+                  "container": "Preventions on MariaDB"
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.operation.SpecialistDirectoryIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldFindEntries_asTheClinicWroteThem",
+              "container": "Referral directory on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldCarryEveryValue_whenRecordContinues()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameBeginning_throughFrozenSource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseContinuation_whenGrantedRelationIsGone()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldContinueRecord_withoutWritingItsSource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTakeOverMark_whenNothingContinuedYet()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowNothing_whenFrozenSourceGrows()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCountDeletedRows_forMark()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseSecondContinuation_ofSameRecord()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindNewestSave_acrossSourceAndContinuation()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOriginalWriterAway_fromFrozenSource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldListSourceAndContinuation_asOneSource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStayFrozen_whateverInventorySays()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCarryEveryValue_whenRecordContinues()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameBeginning_throughFrozenSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseContinuation_whenGrantedRelationIsGone()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldContinueRecord_withoutWritingItsSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTakeOverMark_whenNothingContinuedYet()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowNothing_whenFrozenSourceGrows()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCountDeletedRows_forMark()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseSecondContinuation_ofSameRecord()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFindNewestSave_acrossSourceAndContinuation()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOriginalWriterAway_fromFrozenSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldListSourceAndContinuation_asOneSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStayFrozen_whateverInventorySays()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ExcerptsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldGiveSameAnswers_ofOriginalRows",
+              "container": "Some answers of many records"
+            },
+            {
+              "name": "shouldGiveSameAnswers_ofContinuedAndOwnRecords",
+              "container": "Some answers of many records"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(boolean)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(boolean)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(boolean)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(boolean)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(boolean)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(boolean)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FirstEngineRecordsIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldLeaveNothing_whenWorkFailsAfterAppend()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadNamedColumns_ofOneRowOfThisPatient()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldListManySources_withOneStatement()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveOnlyOne_whenTwoEditSameBase()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveOnce_whenSameReceiptArrivesTwiceAtOnce()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefusePatient_whoDoesNotExist()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReturnFirstResult_forRepeatedReceipt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldListRecordsOfAllSources_withOneFailure()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveNothing_whenWorkFailsAfterAppend()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadNamedColumns_ofOneRowOfThisPatient()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldListManySources_withOneStatement()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveOnlyOne_whenTwoEditSameBase()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveOnce_whenSameReceiptArrivesTwiceAtOnce()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefusePatient_whoDoesNotExist()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReturnFirstResult_forRepeatedReceipt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            },
+            {
+              "name": "shouldListRecordsOfAllSources_withOneFailure()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.FormLedgerIntegrationTest[2]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldStoreDeliveryOnce_perEffect()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOneDraft_whenTwoWindowsSaveAtOnce()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseRecord_ofAnotherPatient()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseSecondEdit_ofSameBase()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameFirstRelease_throughChainOfThree(Path)[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreExactAnswers_withTypedCopy()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesWrittenValue()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepDraftOfOtherWindow_untilItIsTakenOver()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReturnDraft_asItWasKept()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldAddRevision_whenAnswerChanges()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseDamagedSnapshot_onRead()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseWrite_withoutSuitableTransaction()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseAnswer_whenTypeOrTextIsWrong()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepUnknownAnswers_whenDefinitionChanges()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseRevision_whenAnswerOrRowIsLost()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreDeliveryOnce_perEffect()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOneDraft_whenTwoWindowsSaveAtOnce()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseRecord_ofAnotherPatient()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseSecondEdit_ofSameBase()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameFirstRelease_throughChainOfThree(Path)[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreExactAnswers_withTypedCopy()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesWrittenValue()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepDraftOfOtherWindow_untilItIsTakenOver()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReturnDraft_asItWasKept()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldAddRevision_whenAnswerChanges()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseDamagedSnapshot_onRead()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseWrite_withoutSuitableTransaction()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseAnswer_whenTypeOrTextIsWrong()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepUnknownAnswers_whenDefinitionChanges()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseRevision_whenAnswerOrRowIsLost()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreDeliveryOnce_perEffect()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOneDraft_whenTwoWindowsSaveAtOnce()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseRecord_ofAnotherPatient()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseSecondEdit_ofSameBase()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameFirstRelease_throughChainOfThree(Path)[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreExactAnswers_withTypedCopy()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesWrittenValue()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepDraftOfOtherWindow_untilItIsTakenOver()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReturnDraft_asItWasKept()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldAddRevision_whenAnswerChanges()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseDamagedSnapshot_onRead()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseWrite_withoutSuitableTransaction()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseAnswer_whenTypeOrTextIsWrong()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepUnknownAnswers_whenDefinitionChanges()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseRevision_whenAnswerOrRowIsLost()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.GenericStoreIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldWriteNoRow_whenMissingAnswerStaysEmpty()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveEmptyRow_onlyForAnswerOfAllPages()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepAnswersUndated_untilEachIsEdited()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRemoveRow_whenTickIsTakenAway()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowBothTexts_whenRelationsDisagree()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldWriteNoRow_whenMissingAnswerStaysEmpty()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldLeaveEmptyRow_onlyForAnswerOfAllPages()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepAnswersUndated_untilEachIsEdited()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRemoveRow_whenTickIsTakenAway()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowBothTexts_whenRelationsDisagree()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldWriteNoRow_whenMissingAnswerStaysEmpty()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldLeaveEmptyRow_onlyForAnswerOfAllPages()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepAnswersUndated_untilEachIsEdited()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRemoveRow_whenTickIsTakenAway()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowBothTexts_whenRelationsDisagree()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ImportedCellsIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldStartRecord_forPatientWithOldRows()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnIsMissingOrNoText()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindNewestRecord_whenSourceKnowsOnlyTheDay()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[1][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldHaveNoRows_forEmptyList()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadList_withoutObjectAroundIt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadRows_inStoredOrder()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldContinueList_withoutWritingItsSource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStayReadable_whenTextIsHugeOrDeep()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]",
+              "destinations": [
+                {
+                  "name": "shouldStayReadable_whenTextIsHugeOrDeep()[2]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+                }
+              ]
+            },
+            {
+              "name": "shouldShowEveryByte_whenTextIsNotUtf8()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStartRecord_forPatientWithOldRows()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]",
+              "destinations": [
+                {
+                  "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[1]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+                }
+              ]
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnIsMissingOrNoText()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFindNewestRecord_whenSourceKnowsOnlyTheDay()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowWholeText_whenItIsNoList(String)[2][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldHaveNoRows_forEmptyList()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadList_withoutObjectAroundIt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadRows_inStoredOrder()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldContinueList_withoutWritingItsSource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStayReadable_whenTextIsHugeOrDeep()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowEveryByte_whenTextIsNotUtf8()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]",
+              "destinations": [
+                {
+                  "name": "shouldShowEveryByte_whenTextIsNotUtf8()[1]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldKeepPageOfLastSave_inItsColumn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKnowTheDefault_ofALiveColumn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNoticeFirstSave_ofOtherServer()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldGiveEachRevisionItsOwnSecond_forOnePatient()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseRecord_ofAnotherPatient()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepZeroDate_untilItIsAnswered()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowDateThatIsNone_unlessPackageDeclaresItEmpty()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveDateOfNewRecordEmpty_whenClinicianHasRemovedIt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameFirstRelease_throughChainOfThree()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepNeitherRowNorCopy_whenDatabaseMovesTheTime()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenRawMarkHasChanged(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenRawMarkHasChanged(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreEachConversion_forNewRecord()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseSave_whenDatabaseGivesNoNumber()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesWrittenValue()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseAnswer_whenColumnCannotHoldItExactly()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseSave_whenColumnCannotHoldTheProvider()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShareTextsWithOriginalPages_whenAnswerHasNoColumn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepUnknownColumn_whenSchemaGrows()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldUseRelationThatFits_forShortAndLongValues()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreDayOfOpening_whenSaveIsAfterMidnight()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreValueOfTheSave_whenColumnHasAnotherDefault()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowStoredText_whenTypeCannotExpressIt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldClearByDeclaredRule_whenAnswerIsRemoved()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCopyChildRows_whenOneAnswerOfRecordChanges()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowColumn_thatTheSaveSets()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCopyEveryByte_whenOneAnswerChanges()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReplaceOnlyEditedChildRows_forFlagsAndCells()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseWrite_withoutGrant()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowStoredPage_inTheQuestionThatReadsIt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowAndCopyExtraColumn_besideCellAnswer()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveOtherAnswers_whenSiteNeverHadRelation()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepSpellingOfCode_untilItIsAnswered()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldWriteNoChildRow_forUnansweredQuestions()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseRevision_whenRowsOrAnswersAreMissing()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveWithoutBlanksAtTheEnd_inRealFixedLengthColumn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowAndCopyRows_ofARelationThatThePackageDoesNotKnow()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameEarlierProgram_whenItsRecordIsEditedTwice()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldPointToNewestRevision_afterEachSave()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldCopyRowsOnce_whenTwoRelationsHaveThem()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepRecord_whenXmlCopyCannotBeWritten()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepBothRows_whenOneCellIsStoredTwice()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldWriteOneXmlCopyPerRevision_whenSiteKeepsCopies()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepAuthorOfFirstRevision_whenPackageSaysSo()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenRelationIsNotTransactional()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadAndCopy_whenLiveNameHoldsSql()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFollowWholeChain_whenItIsLongerThanTheServerLimit(TestReporter)[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[1][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[1][6]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSaveQuestionMark_forCharacterThatASetColumnCannotHold()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameNoRevision_whenLedgerHasCircle()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameOriginOfFirstRevision_afterEdits()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStampDateOfNewRecord_whenItsColumnCannotBeEmpty()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[1][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[1][6]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnOrTypeIsMissing()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesChildRow()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTellMissingTextFromEmptyOne_whenAnswerHasNoColumn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseNewRecord_whenItsNumberHasRowsAlready(String, String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseNewRecord_whenItsNumberHasRowsAlready(String, String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSayUnavailable_whenSiteDoesNotGrantTheTexts()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReturnValuesWithoutQuestion_forDisplay()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowZero_unlessPackageDeclaresItEmpty()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenBaseRowHasChanged()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldExplainAnUntouchedFlag_inNewAndAddedRows()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameNoPage_forOtherTextOfItsColumn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldSayUnavailable_whenGrantedRelationIsGone()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNotReopenFinishedRecord_whenSubmissionMakesItReadOnly()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepColumnOfBase_whenSaveHasNoValueForIt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTellBlankFromMissing_forText()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNotAnswerEarlierProgram_whenLedgerCannotTell()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreMomentOfSave_whenColumnOfCreationHasTheTime()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNotOfferForm_whenColumnIsShorterThanTheTextOfThePackage()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFollowOwnChart_whenChartsAreMerged()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOrderAndKeys_forRepeatedRows()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepPageOfLastSave_inItsColumn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKnowTheDefault_ofALiveColumn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNoticeFirstSave_ofOtherServer()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldGiveEachRevisionItsOwnSecond_forOnePatient()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseRecord_ofAnotherPatient()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepZeroDate_untilItIsAnswered()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowDateThatIsNone_unlessPackageDeclaresItEmpty()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldLeaveDateOfNewRecordEmpty_whenClinicianHasRemovedIt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameFirstRelease_throughChainOfThree()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepNeitherRowNorCopy_whenDatabaseMovesTheTime()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenRawMarkHasChanged(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenRawMarkHasChanged(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreEachConversion_forNewRecord()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseSave_whenDatabaseGivesNoNumber()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesWrittenValue()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseAnswer_whenColumnCannotHoldItExactly()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseSave_whenColumnCannotHoldTheProvider()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShareTextsWithOriginalPages_whenAnswerHasNoColumn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepUnknownColumn_whenSchemaGrows()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldUseRelationThatFits_forShortAndLongValues()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreDayOfOpening_whenSaveIsAfterMidnight()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreValueOfTheSave_whenColumnHasAnotherDefault()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowStoredText_whenTypeCannotExpressIt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldClearByDeclaredRule_whenAnswerIsRemoved()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCopyChildRows_whenOneAnswerOfRecordChanges()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowColumn_thatTheSaveSets()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCopyEveryByte_whenOneAnswerChanges()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReplaceOnlyEditedChildRows_forFlagsAndCells()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseWrite_withoutGrant()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowStoredPage_inTheQuestionThatReadsIt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowAndCopyExtraColumn_besideCellAnswer()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveOtherAnswers_whenSiteNeverHadRelation()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepSpellingOfCode_untilItIsAnswered()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldWriteNoChildRow_forUnansweredQuestions()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseRevision_whenRowsOrAnswersAreMissing()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveWithoutBlanksAtTheEnd_inRealFixedLengthColumn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowAndCopyRows_ofARelationThatThePackageDoesNotKnow()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameEarlierProgram_whenItsRecordIsEditedTwice()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldPointToNewestRevision_afterEachSave()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldCopyRowsOnce_whenTwoRelationsHaveThem()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepRecord_whenXmlCopyCannotBeWritten()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepBothRows_whenOneCellIsStoredTwice()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldWriteOneXmlCopyPerRevision_whenSiteKeepsCopies()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepAuthorOfFirstRevision_whenPackageSaysSo()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenRelationIsNotTransactional()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadAndCopy_whenLiveNameHoldsSql()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFollowWholeChain_whenItIsLongerThanTheServerLimit(TestReporter)[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[2][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[2][6]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSaveQuestionMark_forCharacterThatASetColumnCannotHold()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameNoRevision_whenLedgerHasCircle()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameOriginOfFirstRevision_afterEdits()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStampDateOfNewRecord_whenItsColumnCannotBeEmpty()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[2][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[2][6]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnOrTypeIsMissing()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesChildRow()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTellMissingTextFromEmptyOne_whenAnswerHasNoColumn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseNewRecord_whenItsNumberHasRowsAlready(String, String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseNewRecord_whenItsNumberHasRowsAlready(String, String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSayUnavailable_whenSiteDoesNotGrantTheTexts()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReturnValuesWithoutQuestion_forDisplay()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowZero_unlessPackageDeclaresItEmpty()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenBaseRowHasChanged()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldExplainAnUntouchedFlag_inNewAndAddedRows()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameNoPage_forOtherTextOfItsColumn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldSayUnavailable_whenGrantedRelationIsGone()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNotReopenFinishedRecord_whenSubmissionMakesItReadOnly()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepColumnOfBase_whenSaveHasNoValueForIt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTellBlankFromMissing_forText()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNotAnswerEarlierProgram_whenLedgerCannotTell()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreMomentOfSave_whenColumnOfCreationHasTheTime()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNotOfferForm_whenColumnIsShorterThanTheTextOfThePackage()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFollowOwnChart_whenChartsAreMerged()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOrderAndKeys_forRepeatedRows()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepPageOfLastSave_inItsColumn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKnowTheDefault_ofALiveColumn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnCannotHoldThePage(String, Reason)[3][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNoticeFirstSave_ofOtherServer()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldGiveEachRevisionItsOwnSecond_forOnePatient()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseRecord_ofAnotherPatient()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepZeroDate_untilItIsAnswered()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowDateThatIsNone_unlessPackageDeclaresItEmpty()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldLeaveDateOfNewRecordEmpty_whenClinicianHasRemovedIt()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameFirstRelease_throughChainOfThree()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepNeitherRowNorCopy_whenDatabaseMovesTheTime()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenRawMarkHasChanged(String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenRawMarkHasChanged(String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreEachConversion_forNewRecord()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseSave_whenDatabaseGivesNoNumber()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesWrittenValue()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseAnswer_whenColumnCannotHoldItExactly()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseSave_whenColumnCannotHoldTheProvider()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShareTextsWithOriginalPages_whenAnswerHasNoColumn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepUnknownColumn_whenSchemaGrows()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldUseRelationThatFits_forShortAndLongValues()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreDayOfOpening_whenSaveIsAfterMidnight()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreValueOfTheSave_whenColumnHasAnotherDefault()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowStoredText_whenTypeCannotExpressIt()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldClearByDeclaredRule_whenAnswerIsRemoved()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldCopyChildRows_whenOneAnswerOfRecordChanges()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowColumn_thatTheSaveSets()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldCopyEveryByte_whenOneAnswerChanges()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReplaceOnlyEditedChildRows_forFlagsAndCells()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseWrite_withoutGrant()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowStoredPage_inTheQuestionThatReadsIt()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowAndCopyExtraColumn_besideCellAnswer()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSaveOtherAnswers_whenSiteNeverHadRelation()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepSpellingOfCode_untilItIsAnswered()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldWriteNoChildRow_forUnansweredQuestions()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseRevision_whenRowsOrAnswersAreMissing()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSaveWithoutBlanksAtTheEnd_inRealFixedLengthColumn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowAndCopyRows_ofARelationThatThePackageDoesNotKnow()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameEarlierProgram_whenItsRecordIsEditedTwice()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldPointToNewestRevision_afterEachSave()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldCopyRowsOnce_whenTwoRelationsHaveThem()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepRecord_whenXmlCopyCannotBeWritten()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepBothRows_whenOneCellIsStoredTwice()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldWriteOneXmlCopyPerRevision_whenSiteKeepsCopies()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepAuthorOfFirstRevision_whenPackageSaysSo()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenRelationIsNotTransactional()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadAndCopy_whenLiveNameHoldsSql()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldFollowWholeChain_whenItIsLongerThanTheServerLimit(TestReporter)[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[3][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[3][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameThePage_forCodeWithSlashesOrBlanks(String)[3][6]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSaveQuestionMark_forCharacterThatASetColumnCannotHold()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameNoRevision_whenLedgerHasCircle()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameOriginOfFirstRevision_afterEdits()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStampDateOfNewRecord_whenItsColumnCannotBeEmpty()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[3][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[3][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyRead_whenChildRelationIsNotTransactional(String, String)[3][6]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReportMismatch_whenColumnOrTypeIsMissing()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRollBack_whenDatabaseChangesChildRow()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldTellMissingTextFromEmptyOne_whenAnswerHasNoColumn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseNewRecord_whenItsNumberHasRowsAlready(String, String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseNewRecord_whenItsNumberHasRowsAlready(String, String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSayUnavailable_whenSiteDoesNotGrantTheTexts()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReturnValuesWithoutQuestion_forDisplay()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowZero_unlessPackageDeclaresItEmpty()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseEdit_whenBaseRowHasChanged()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldExplainAnUntouchedFlag_inNewAndAddedRows()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameNoPage_forOtherTextOfItsColumn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldSayUnavailable_whenGrantedRelationIsGone()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNotReopenFinishedRecord_whenSubmissionMakesItReadOnly()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepColumnOfBase_whenSaveHasNoValueForIt()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldTellBlankFromMissing_forText()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNotAnswerEarlierProgram_whenLedgerCannotTell()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreMomentOfSave_whenColumnOfCreationHasTheTime()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNotOfferForm_whenColumnIsShorterThanTheTextOfThePackage()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldFollowOwnChart_whenChartsAreMerged()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOrderAndKeys_forRepeatedRows()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldAddOneCell_whenMissingAnswerIsRecorded()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowStoredCells_andNothingForTheMissingOnes()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldChangeOneCell_whenOneAnswerIsEdited()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldAddOneCell_whenMissingAnswerIsRecorded()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowStoredCells_andNothingForTheMissingOnes()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldChangeOneCell_whenOneAnswerIsEdited()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldAddOneCell_whenMissingAnswerIsRecorded()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowStoredCells_andNothingForTheMissingOnes()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldChangeOneCell_whenOneAnswerIsEdited()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PartlyStoredRecordsIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldHoldNumberOfChart_inEveryForm()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldHoldNumberOfChart_inEveryForm()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldHoldNumberOfChart_inEveryForm()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.PersonNumberColumnsIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldFindReleaseByIndex_inTheLedger()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[1]"
+            },
+            {
+              "name": "shouldIndexPatient_ofRehabilitationStudy()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindPatientByIndex_inEverySource()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[1]"
+            },
+            {
+              "name": "shouldIndexOnlyWhatIsMissing_withoutChangingRows()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindPatientByIndex_inEveryTableOfTheEngineThatAnExportAsks()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNotStopTheUpgrade_forPatientColumnWithText()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindReleaseByIndex_inTheLedger()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[2]"
+            },
+            {
+              "name": "shouldIndexPatient_ofRehabilitationStudy()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFindPatientByIndex_inEverySource()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[2]"
+            },
+            {
+              "name": "shouldIndexOnlyWhatIsMissing_withoutChangingRows()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFindPatientByIndex_inEveryTableOfTheEngineThatAnExportAsks()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNotStopTheUpgrade_forPatientColumnWithText()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.SourceIndexIntegrationTest[2]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.SourceInventoryIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldApplyOnlySources_ofThisProvince",
+              "container": ""
+            },
+            {
+              "name": "shouldShareRelation_betweenDifferentFixedColumns",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepGrantedRole_andLeaveOutOneThatNeverExisted",
+              "container": ""
+            },
+            {
+              "name": "shouldRefusePartOfPart_whenOneRowWouldBelongToBoth",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseOnlyTheWrongSource_whenRowsAlreadyHaveAnOwner",
+              "container": ""
+            },
+            {
+              "name": "shouldKnowTheChoiceOfTheSite_whenItRepeatsWhatWasThere",
+              "container": ""
+            },
+            {
+              "name": "shouldNotTakeRecordsOutOfTheChart_whenSourceIsLimitedLater",
+              "container": ""
+            },
+            {
+              "name": "shouldChangeNothing_whenAppliedAgain",
+              "container": ""
+            },
+            {
+              "name": "shouldNameTheKey_whenRelationIsRegisteredAsWhole",
+              "container": ""
+            },
+            {
+              "name": "shouldNeverThawOrLowerMark_ofFrozenSource",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.StoreConstraintsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldRefuseChange_ofWhatWasSaved",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseSource_whenContinuationIsIncomplete",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseRevision_whenChainPatientOrDigestIsWrong",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuseAnswer_whenPatientStateOrRowIsWrong",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldRefuseInsert_whenRequiredColumnHasNoValue()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseUpdate_whenServerWouldChangeValue()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+            },
+            {
+              "name": "shouldFindTable_whenListIsForgottenMeanwhile()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseInsert_whenServerWouldChangeValue()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepImpossibleDate_ofEarlierRelease()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseInsert_whenRequiredColumnHasNoValue()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseUpdate_whenServerWouldChangeValue()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+            },
+            {
+              "name": "shouldFindTable_whenListIsForgottenMeanwhile()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseInsert_whenServerWouldChangeValue()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepImpossibleDate_ofEarlierRelease()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseInsert_whenRequiredColumnHasNoValue()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseUpdate_whenServerWouldChangeValue()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+            },
+            {
+              "name": "shouldFindTable_whenListIsForgottenMeanwhile()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseInsert_whenServerWouldChangeValue()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepImpossibleDate_ofEarlierRelease()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.StoreJdbcIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.StoredFormsCheckIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldRefuseWrongProof_andNeverReplaceOne",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[1]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[2]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[3]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[4]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[5]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[6]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[7]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[8]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[9]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[10]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[11]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[12]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[13]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldWriteNoProof_whenRecordsAreTornApart(String, String)[14]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldLeaveNoFile_whenTheDatabaseCannotBeRead",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[1]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[2]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[3]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[4]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[5]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[6]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[7]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldNoticeChange_afterTheRestore(String, String)[8]",
+              "container": "Check of stored forms after a restore"
+            },
+            {
+              "name": "shouldAcceptSameRows_andWriteNothing",
+              "container": "Check of stored forms after a restore"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.SuppressedSourcesIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldStayListed_whenTheClinicGaveTheRelationAnotherNameToo",
+              "container": ""
+            },
+            {
+              "name": "shouldBeListed_whenALaterFormHasOneOfTheNames",
+              "container": ""
+            },
+            {
+              "name": "shouldStaySuppressed_whenAnImportAddsTheRelationLater",
+              "container": ""
+            },
+            {
+              "name": "shouldBeListedAgain_whenTheInventorySaysSo",
+              "container": ""
+            },
+            {
+              "name": "shouldStoreBothRowsAsWritten_whateverModeTheServerHas",
+              "container": ""
+            },
+            {
+              "name": "shouldBeSuppressed_afterTheMigration",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveRowAsItIs_whenTheInventoryHasSetIt",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.row.NativeRowMariaDbIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[1]",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[2]",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[3]",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[4]",
+              "container": ""
+            },
+            {
+              "name": "shouldRefuse_whenColumnIsShorterOrOfAnotherType(String)[5]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_whenColumnIsWider",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[1]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[2]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[3]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[4]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[5]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[6]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[7]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[8]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[9]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[10]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[11]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[12]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[13]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[14]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[15]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[16]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[17]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[18]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[19]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[20]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[21]",
+              "container": "",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[22]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[23]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[24]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[25]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[26]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[27]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[28]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[29]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[30]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[31]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[32]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[33]",
+              "container": ""
+            }
+          ]
         }
       },
       "runtimeConstraints": {
@@ -6689,6 +9539,223 @@
         "java": "25"
       },
       "requireClassIdentity": true
+    },
+    {
+      "id": "java-native-form-store-on",
+      "kind": "junit",
+      "command": [
+        "python3",
+        "scripts/ci/native-form-databases.py",
+        "run",
+        "on",
+        "{run}"
+      ],
+      "profiles": [
+        "all"
+      ],
+      "repetitions": 1,
+      "requiresEnvironment": [
+        "CARLOS_TEST_MARIADB_URL"
+      ],
+      "requiresExecutables": [
+        "mariadb"
+      ],
+      "timeoutSeconds": 1800,
+      "requireCoverage": true,
+      "runtimeConstraints": {
+        "java": "25"
+      },
+      "requireClassIdentity": true,
+      "routedSkips": {
+        "io.github.carlos_emr.carlos.form.OriginalWritersMariaDbIntegrationTest": {
+          "check": "java-native-form-store-bc",
+          "cases": [
+            {
+              "name": "shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer)[4]",
+              "container": "Writers of the original forms on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.operation.ChartLoadersIntegrationTest": {
+          "check": "java-native-form-store-bc",
+          "cases": [
+            {
+              "name": "shouldMarkReport_thatIsAlsoInAnotherChart",
+              "container": "Chart loaders on MariaDB"
+            },
+            {
+              "name": "shouldReadResultsWithTheirStatus_ofThisPatientOnly",
+              "container": "Chart loaders on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest": {
+          "check": "java-native-form-store-bc",
+          "cases": [
+            {
+              "name": "shouldStayReadable_whenTextIsHugeOrDeep()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]",
+              "destinations": [
+                {
+                  "name": "shouldStayReadable_whenTextIsHugeOrDeep()[2]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+                }
+              ]
+            },
+            {
+              "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]",
+              "destinations": [
+                {
+                  "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[1]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+                }
+              ]
+            },
+            {
+              "name": "shouldShowEveryByte_whenTextIsNotUtf8()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]",
+              "destinations": [
+                {
+                  "name": "shouldShowEveryByte_whenTextIsNotUtf8()[1]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.row.NativeRowMariaDbIntegrationTest": {
+          "check": "java-native-form-store-bc",
+          "cases": [
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[1]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[2]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[3]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[10]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[11]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[12]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[18]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[19]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[21]",
+              "container": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "java-native-form-store-bc",
+      "kind": "junit",
+      "command": [
+        "python3",
+        "scripts/ci/native-form-databases.py",
+        "run",
+        "bc",
+        "{run}"
+      ],
+      "profiles": [
+        "all"
+      ],
+      "repetitions": 1,
+      "requiresEnvironment": [
+        "CARLOS_TEST_MARIADB_URL"
+      ],
+      "requiresExecutables": [
+        "mariadb"
+      ],
+      "timeoutSeconds": 1800,
+      "requireCoverage": true,
+      "runtimeConstraints": {
+        "java": "25"
+      },
+      "requireClassIdentity": true,
+      "routedSkips": {
+        "io.github.carlos_emr.carlos.form.engine.operation.ChartLoadersIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldFindFluShots_ofOldAndNewClaims",
+              "container": "Chart loaders on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldStayReadable_whenTextIsHugeOrDeep()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]",
+              "destinations": [
+                {
+                  "name": "shouldStayReadable_whenTextIsHugeOrDeep()[2]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+                }
+              ]
+            },
+            {
+              "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]",
+              "destinations": [
+                {
+                  "name": "shouldShowWhatIsLeft_whenDatabaseHasCutTheList()[1]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+                }
+              ]
+            },
+            {
+              "name": "shouldShowEveryByte_whenTextIsNotUtf8()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]",
+              "destinations": [
+                {
+                  "name": "shouldShowEveryByte_whenTextIsNotUtf8()[1]",
+                  "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+                }
+              ]
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.row.NativeRowMariaDbIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[16]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[17]",
+              "container": ""
+            },
+            {
+              "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[32]",
+              "container": ""
+            }
+          ]
+        }
+      }
     },
     {
       "id": "java-native-forms",

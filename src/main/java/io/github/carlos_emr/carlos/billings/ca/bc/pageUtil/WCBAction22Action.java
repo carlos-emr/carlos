@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -63,9 +62,12 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.specialized.WcbSubmission;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -119,7 +121,9 @@ public class WCBAction22Action extends ActionSupport {
             if (bound.isPresent()) {
                 wcb = bound.get();
             } else {
-                // Keep the established uninstalled form path, including its DAO's legacy defaults.
+                // Keep the established uninstalled form path, including its DAO's legacy defaults. A report of the form engine
+                // must not get a second one beside it, which would then be sent to billing.
+                SpringUtils.getBean(OriginalFormTable.class).requireWritable("wcb");
                 wcb = getWCB();
                 wcb.setProvider_no((String) request.getSession().getAttribute("user"));
                 if (wcb.getFormCreated() == null) wcb.setFormCreated(new Date());
@@ -129,6 +133,9 @@ public class WCBAction22Action extends ActionSupport {
             }
         } catch (SecurityException denied) {
             throw denied;
+        } catch (RehabSubmission.Stale _) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.nativeForm.staleEditor", "The report was not saved");
+            return NONE;
         } catch (Exception failed) {
             NativeFormController.reject(request, response, failed);
             return NONE;
@@ -141,7 +148,7 @@ public class WCBAction22Action extends ActionSupport {
         }
 
         if (request.getParameter("saveandbill") != null) {
-            prepareBilling(wcb);
+            BillingBCSetup2Action.handOver(request, wcb);
             return "newbill";
         }
 
@@ -151,23 +158,6 @@ public class WCBAction22Action extends ActionSupport {
         response.sendRedirect(request.getContextPath() + "/billing/CA/BC/viewformwcb?demographic_no="
                 + wcb.getDemographic_no() + "&formId=" + wcb.getId());
         return NONE;
-    }
-
-    private void prepareBilling(WCB wcb) {
-        request.setAttribute("WCBFormId", wcb.getId());
-        request.setAttribute("icd9", wcb.getW_icd9());
-        request.setAttribute("serviceDate", UtilDateUtilities.DateToString(wcb.getW_servicedate()));
-        List<String> list = new ArrayList<>();
-        String feeitem = wcb.getW_feeitem();
-        String xfeeitem = wcb.getW_extrafeeitem();
-
-        if (feeitem != null && !feeitem.trim().isEmpty()) {
-            list.add(feeitem);
-        }
-        if (xfeeitem != null && !xfeeitem.trim().isEmpty()) {
-            list.add(xfeeitem);
-        }
-        request.setAttribute("billingcodes", list);
     }
 
     private String demographic_no;

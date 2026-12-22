@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "52939e9b8b9b7b71474f2b63f54486a94be5d0dd1e4cba7bc18655e4137ece2c",
+ "migration_sha256": "ad478eb0a5ee6709855ca6d02a1b283b022918ab8d7651abec59efa7625da085",
  "province": "bc",
  "schema": {
   "checks": [
@@ -90555,7 +90555,7 @@
    [
     "formConsult",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -90675,7 +90675,7 @@
    [
     "formConsult",
     "p_healthcard",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -91647,7 +91647,7 @@
    [
     "formCounseling",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -101559,7 +101559,7 @@
    [
     "formLabReq",
     "healthNumber",
-    "varchar(10)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -101871,7 +101871,7 @@
    [
     "formLabReq",
     "practitionerNo",
-    "varchar(14)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -102027,7 +102027,7 @@
    [
     "formLabReq",
     "version",
-    "char(2)",
+    "char(3)",
     "YES",
     "NULL",
     "",
@@ -194785,6 +194785,28 @@
    ],
    [
     "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    1,
+    "manifest_sha256",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
+    "idx_native_form_release",
+    1,
+    2,
+    "native_table",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "native_form_ledger",
     "uq_native_form_editor",
     0,
     1,
@@ -196384,6 +196406,17 @@
     0,
     1,
     "studyID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "rehabStudy2004",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",

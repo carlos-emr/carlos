@@ -28,6 +28,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.TreeMap;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -35,6 +36,8 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The page that authors of packages read must say what the program does. */
 @Tag("unit")
@@ -42,6 +45,9 @@ import org.junit.jupiter.api.Test;
 class OperationSpecificationTest {
     private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
     private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
+    private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"(,?)");
+    /** How the page names the right with which the calling form is opened. */
+    private static final String FORM = "right of the open form";
     private static final Pattern NAME = Pattern.compile("`([^`]+)`");
 
     private final String page = read();
@@ -59,7 +65,7 @@ class OperationSpecificationTest {
         var written = SECTION.matcher(page).results().collect(Collectors.toMap(section -> section.group(1), section -> List.of(section.group(2), section.group(3),
                 new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6))), (_, _) -> List.of("twice"), TreeMap::new));
         var declared = DeclaredOperations.CONTRACTS.stream().collect(Collectors.toMap(Contract::id, contract -> List.of(lower(contract.kind()),
-                contract.privileges().stream().map(needed -> '`' + needed.object() + "` " + needed.right()).collect(Collectors.joining(", ")),
+                needs(contract.privileges(FORM)),
                 declared(contract), contract.rows() ? "Rows" : "One row", new TreeMap<>(contract.output().entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue()))))), (_, _) -> List.of("twice"), TreeMap::new));
 
@@ -72,11 +78,11 @@ class OperationSpecificationTest {
     void shouldDescribeEveryLink_asTheProgramDeclaresIt() {
         var written = new TreeMap<String, List<Object>>();
         for (var cells : table("## Links")) {
-            written.put(NAME.matcher(cells.get(0)).results().findFirst().orElseThrow().group(1), List.of(new TreeMap<>(ports(cells.get(1))), cells.get(2).replace("`", "")));
+            written.put(NAME.matcher(cells.get(0)).results().findFirst().orElseThrow().group(1), List.of(new TreeMap<>(ports(cells.get(1))), cells.get(2)));
         }
         var declared = new TreeMap<String, List<Object>>();
         Links.TARGETS.forEach((target, link) -> declared.put(target, List.of(new TreeMap<>(link.parameters().entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), link.object() == null ? "" : link.object())));
+                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), needs(link.needs(FORM)))));
 
         assertThat(written).isEqualTo(declared);
     }
@@ -91,6 +97,38 @@ class OperationSpecificationTest {
         ChartFacts.names().forEach(name -> declared.put(name, lower(ChartFacts.declared(name.replace("<key>", "example")))));
 
         assertThat(written).isEqualTo(declared);
+    }
+
+    /** A remark is found by its key only when it is needed, so a missing text would be noticed too late. */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pt_BR", "pl"})
+    void shouldHaveText_forEveryRemark(String language) throws IOException {
+        var texts = new Properties();
+        try (var file = Files.newInputStream(Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
+            texts.load(file);
+        }
+        var keys = new TreeMap<String, Boolean>();
+        try (var sources = Files.list(Path.of("src/main/java", OperationResult.class.getPackageName().split("[.]")))) {
+            for (var source : sources.toList()) REMARK.matcher(Files.readString(source)).results().forEach(found -> keys.put(found.group(1), !found.group(2).isEmpty()));
+        }
+        assertThat(keys).containsEntry("measurementRemoved", true).containsEntry("dueDateUnusable", true).containsEntry("episodeStateKept", false);
+        keys.forEach((key, hasArguments) -> assertThat(texts.getProperty("form.engine.operation." + key)).as(key).isNotBlank().doesNotContain("\ufffd")
+                .matches(text -> text.contains("{0}") == hasArguments));
+    }
+
+    /** A write that forgets it would run before its record has a number. */
+    @Test
+    void shouldAskForTheRecord_inEveryWriteThatReadsIt() throws Exception {
+        try (var sources = Files.list(Path.of("src/main/java", OperationResult.class.getPackageName().split("[.]")))) {
+            for (var source : sources.toList()) {
+                var text = Files.readString(source);
+                if (text.contains("Contract.of(Kind.WRITE")) assertThat(text.contains("boolean needsRecord()")).as(source.getFileName().toString()).isEqualTo(text.contains("context.record()"));
+            }
+        }
+    }
+
+    private static String needs(List<FormOperation.Privilege> all) {
+        return all.stream().map(needed -> (needed.object().equals(FORM) ? FORM : '`' + needed.object() + '`') + ' ' + needed.right()).collect(Collectors.joining(", "));
     }
 
     private List<List<String>> table(String heading) {

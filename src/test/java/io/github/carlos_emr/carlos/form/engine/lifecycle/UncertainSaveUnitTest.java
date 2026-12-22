@@ -25,6 +25,8 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +41,8 @@ import org.springframework.transaction.TransactionSystemException;
 @Tag("unit")
 class UncertainSaveUnitTest {
     private static final String FORM = "fake-uncertain";
+    /** Another person, another account of the same provider, and the same account after it was given to another provider. */
+    private static final List<LoggedInInfo> OTHERS = List.of(FakeClinic.user("202", 22), FakeClinic.user("101", 22), FakeClinic.user("202", 11));
     private final FakeClinic site = new FakeClinic();
 
     @BeforeEach
@@ -95,8 +99,10 @@ class UncertainSaveUnitTest {
         FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, again, edit.request()));
         assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
         assertThat(refusal.getMessage()).startsWith("An earlier attempt of this save was carried out.");
-        // Somebody else learns nothing, and neither does a request that was never saved.
-        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(FakeClinic.user("202", 22), again, edit.request())).code()).isEqualTo(Code.INVALID);
+        // Somebody else learns nothing, also when only the account or only the provider is another one, and neither does a request that was never saved.
+        for (var other : OTHERS) {
+            assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(other, again, edit.request())).code()).isEqualTo(Code.INVALID);
+        }
         assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, again, edit(edit.request().token()).set("note", "FAKE").request())).code())
                 .isEqualTo(Code.INVALID);
     }
@@ -114,5 +120,25 @@ class UncertainSaveUnitTest {
         site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), receipt);
 
         assertThat(site.chart()).hasSize(1);
+    }
+
+    @Test
+    void shouldTellThatTheEntryIsInTheChart_whenTheEditorIsGone() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+        String receipt = "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b11";
+        site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), receipt);
+        var again = new MockHttpSession();
+
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, again, token, "tell", Map.of(), receipt));
+
+        assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+        assertThat(refusal.getMessage()).startsWith("An earlier attempt of this step was carried out.");
+        assertThat(site.chart()).hasSize(1);
+        // Somebody else learns nothing, and neither does a request that was never carried out.
+        for (var other : OTHERS) {
+            assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(other, again, token, "tell", Map.of(), receipt)).code()).isEqualTo(Code.INVALID);
+        }
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, again, token, "tell", Map.of(), "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b12")).code())
+                .isEqualTo(Code.INVALID);
     }
 }

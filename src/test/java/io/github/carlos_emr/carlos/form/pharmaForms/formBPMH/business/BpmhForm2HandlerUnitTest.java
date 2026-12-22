@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.commn.model.Icd9Synonym;
 import io.github.carlos_emr.carlos.commn.dao.CdsImportPreparationDao;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsMedicationReceiptFixture;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportConfigurationService;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhForm2Bean;
@@ -65,6 +67,33 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("form")
 class BpmhForm2HandlerUnitTest {
+    private org.mockito.MockedStatic<SpringUtils> beans;
+
+    @org.junit.jupiter.api.AfterEach
+    void closeBeans() {
+        if (beans != null) beans.close();
+    }
+
+    /** What a save asks first. This one lets every save pass. */
+    private OriginalFormTable originals() {
+        var originals = mock(OriginalFormTable.class);
+        beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
+        beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
+        return originals;
+    }
+
+    @Test
+    void shouldNotStoreAHistory_whenAnInstalledFormKeepsThem() {
+        var dao = mock(FormBPMHDao.class);
+        var handler = new BpmhForm2Handler();
+        handler.setFormBPMHDao(dao);
+        var originals = originals();
+        org.mockito.Mockito.doThrow(new RehabSubmission.Stale()).when(originals).requireWritable("formBPMH");
+
+        assertThatThrownBy(() -> handler.savePreparedHistory(new FormBPMH())).isInstanceOf(RehabSubmission.Stale.class);
+
+        verifyNoInteractions(dao);
+    }
 
     @Test
     void shouldRetainThePreparerOnADraftWithoutUsingChartProviderOrAppointment() {
@@ -1106,6 +1135,7 @@ class BpmhForm2HandlerUnitTest {
             stored.set(snapshot);
             return null;
         }).when(dao).persist(org.mockito.ArgumentMatchers.any());
+        originals();
         var saver = new BpmhForm2Handler();
         saver.setFormBPMHDao(dao);
 
@@ -1152,6 +1182,7 @@ class BpmhForm2HandlerUnitTest {
         bean.setDrugs(List.of(partial));
         bean.setAllergies(List.of());
 
+        originals();
         BpmhForm2Handler saver = new BpmhForm2Handler();
         saver.setFormBPMHDao(formDao);
         assertThat(saver.saveFormHistory(bean)).isEqualTo(42);

@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
@@ -48,6 +50,7 @@ import java.util.regex.Pattern;
 
 /** Checks the storage file: one place for each question and no column with two owners. Live columns are checked by the backend. */
 final class StorageCompiler {
+    private static final int UNLIMITED = Integer.MAX_VALUE;
     private static final Pattern PROPERTY = Pattern.compile("[^\\x00-\\x1f\\x7f]{1,64}");
     private final Checker check;
     private final Cursor storage;
@@ -90,13 +93,51 @@ final class StorageCompiler {
         }
         var fields = fields(record, reserved);
         var columns = new LinkedHashMap<String, FixedColumn>();
+        if (backend == Backend.CONTINUED && storage.at("columns").exists()) throw storage.at("columns").error(Code.UNSUPPORTED, "needs the backend \"mapped\"");
         for (var column : storage.at("columns").entries()) {
             if (!reserved.add(column.key()) || owners.containsKey(column.key())) throw column.error(Code.REFERENCE, "\"" + column.key() + "\" has another purpose already");
-            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)),
-                    check.shown(column.at("value"), check.scope()), codec(column)));
+            var value = check.shown(column.at("value"), check.scope());
+            var codec = codec(column);
+            boolean isText = value.type() == ValueType.TEXT && (codec == null || Set.of(Codec.TEXT, Codec.CODE, Codec.OPAQUE).contains(codec));
+            int longest = isText ? longest(column.at("value").node()) : 0;
+            if (longest == UNLIMITED) {
+                // Nobody can edit this value, so the clinician could neither save the form for a patient with a long name nor shorten it.
+                throw column.at("value").error(Code.COVERAGE, "needs \"slice\" with the length of the column, because a longer text stops every save");
+            }
+            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)), value, codec, longest));
         }
         return new Storage(backend, storage.text("source", null), record, Collections.unmodifiableMap(children), Collections.unmodifiableMap(fields),
-                Collections.unmodifiableMap(columns), retained(reserved), storage.flag("xmlArchive", false));
+                Collections.unmodifiableMap(columns), retained(reserved, columns.keySet()), storage.flag("xmlArchive", false));
+    }
+
+    /**
+     * Greatest number of characters of a text, as far as the package itself shows it. The chart gives a text of any length, and
+     * an old record can hold a longer answer than its question allows.
+     */
+    private static int longest(JsonNode value) {
+        if (value.isTextual()) return value.textValue().codePointCount(0, value.textValue().length());
+        if (value.isNull()) return 0;
+        if (!value.isObject() || value.size() != 1) return UNLIMITED;
+        var operator = value.properties().iterator().next();
+        var arguments = operator.getValue().isArray() ? operator.getValue().valueStream().toList() : List.of(operator.getValue());
+        return switch (operator.getKey()) {
+            case "trim" -> longest(arguments.getFirst());
+            case "if" -> Math.max(longest(arguments.get(1)), longest(arguments.get(2)));
+            case "concat" -> together(arguments, 0);
+            case "join" -> together(arguments.subList(1, arguments.size()), longest(arguments.getFirst()));
+            case "slice" -> {
+                int whole = longest(arguments.getFirst());
+                boolean isLimited = arguments.size() == 3 && arguments.get(1).isInt() && arguments.get(2).isInt();
+                yield isLimited ? Math.min(whole, Math.max(0, arguments.get(2).intValue() - Math.max(0, arguments.get(1).intValue()))) : whole;
+            }
+            default -> UNLIMITED;
+        };
+    }
+
+    private static int together(List<JsonNode> values, int separator) {
+        long length = (long) separator * (values.size() - 1);
+        for (var value : values) length += longest(value);
+        return (int) Math.min(UNLIMITED, length);
     }
 
     private RecordColumns record(Cursor record) throws SpecException {
@@ -121,7 +162,14 @@ final class StorageCompiler {
             if (codes.containsValue(code.text())) throw code.error(Code.REFERENCE, "is the code of another page already");
             codes.put(code.key(), code.text());
         }
-        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes));
+        var item = page.at("item");
+        if (item.exists()) {
+            var question = check.question(item);
+            if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
+            if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
+            if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but every save writes the code of its page");
+        }
+        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes), item.text());
     }
 
     private Moment moment(Cursor moment, boolean perRevision) throws SpecException {
@@ -182,7 +230,8 @@ final class StorageCompiler {
             result.put(question.linkId(), field);
         }
         for (var question : questions.values()) {
-            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())) {
+            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
+                    && (record.page() == null || !question.linkId().equals(record.page().item()))) {
                 throw storage.at("fields").error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field");
             }
         }
@@ -222,7 +271,28 @@ final class StorageCompiler {
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
-                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false));
+                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+    }
+
+    /** Other programs wrote other words for a chosen box. A word with two meanings would change the answer. */
+    private static Set<String> readAsYes(Cursor field, Codec codec) throws SpecException {
+        var words = field.at("readAsYes");
+        if (words.exists() && codec != Codec.FLAG_TEXT) throw words.error(Code.SCHEMA, "belongs to the codec flagText");
+        boolean ignoreCase = field.flag("ignoreCase", false);
+        var known = new HashSet<String>();
+        for (var name : List.of("yes", "no")) {
+            if (field.text(name, null) != null) known.add(folded(field.text(name, null), ignoreCase));
+        }
+        var result = new LinkedHashSet<String>();
+        for (var word : words.entries()) {
+            if (!known.add(folded(word.text(), ignoreCase))) throw word.error(Code.REFERENCE, "has a meaning already");
+            result.add(word.text());
+        }
+        return Collections.unmodifiableSet(result);
+    }
+
+    private static String folded(String word, boolean ignoreCase) {
+        return ignoreCase ? word.toLowerCase(Locale.ROOT) : word;
     }
 
     /** A property of a list has the text that was written there. It has no column that could say more, and nothing writes it. */
@@ -246,17 +316,27 @@ final class StorageCompiler {
         };
     }
 
-    private List<Retained> retained(Set<String> reserved) throws SpecException {
+    /** @param set columns that a save sets by itself. The package can name them too, for a label, a default or another list */
+    private List<Retained> retained(Set<String> reserved, Set<String> set) throws SpecException {
         var result = new ArrayList<Retained>();
+        // The entry of the package comes later and replaces this one for its sources.
+        for (var column : storage.at("columns").entries()) {
+            result.add(new Retained(column.key(), null, KeptGroup.DETAILS, Set.of(), constant(column.at("value").node())));
+        }
         for (var column : storage.at("retained").entries()) {
             String name = column.text("column", null);
             var sources = Collections.unmodifiableSet(column.texts("sources"));
             // A column can have a question in one shape of the source and none in another.
             boolean owned = owners.getOrDefault(name, List.of()).stream()
                     .anyMatch(field -> field.sources().isEmpty() || sources.isEmpty() || !Collections.disjoint(field.sources(), sources));
-            if (reserved.contains(name) || owned) throw column.at("column").error(Code.REFERENCE, "\"" + name + "\" has another purpose already");
+            if (reserved.contains(name) && !set.contains(name) || owned) throw column.at("column").error(Code.REFERENCE, "\"" + name + "\" has another purpose already");
             result.add(new Retained(name, check.message(column.at("label"), check.scope()), KeptGroup.of(column.node()), sources, column.text("default", null)));
         }
         return List.copyOf(result);
+    }
+
+    /** Text of a value that is the same in every record and therefore says nothing about one, null for every other value. */
+    private static String constant(JsonNode value) {
+        return value.isValueNode() && !value.isNull() ? value.asText() : null;
     }
 }

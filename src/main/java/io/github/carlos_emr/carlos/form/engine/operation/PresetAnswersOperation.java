@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class PresetAnswersOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "preset.answers@1").needs("_form", "r").required(ValueType.TEXT, "name")
+    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "preset.answers@1").needsOpenForm("r").required(ValueType.TEXT, "name")
             .gives(ValueType.TEXT, "question", "value", "issue").gives(ValueType.TEXTS, "values").gives(ValueType.BOOLEAN, "checked").rows();
     private static final Set<String> CHECKED = Set.of("checked", "checked='checked'", "checked=\"checked\"", "on", "1");
     private static final Set<String> NOT_CHECKED = Set.of("", "off", "0");
@@ -49,16 +49,18 @@ class PresetAnswersOperation extends ClinicalOperation {
     }
 
     @Override
-    List<Map<String, Object>> run(OperationContext context, Input input) {
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var answers = new TreeMap<String, Set<String>>();
-        for (var one : presets.findActiveByLabType(input.text("name"))) {
+        for (var one : presets.findActiveByLabType(input.needed("name"))) {
             answers.computeIfAbsent(one.getPropertyName().strip(), _ -> new LinkedHashSet<>()).add(one.getPropertyValue().strip());
         }
         return answers.entrySet().stream().map(answer -> {
             var row = new Row().text("question", answer.getKey());
-            if (answer.getValue().size() > 1) return row.text("issue", "conflict").put("values", List.copyOf(answer.getValue())).map();
-            var value = answer.getValue().iterator().next();
-            return row.text("value", value).put("checked", CHECKED.contains(value) ? Boolean.TRUE : NOT_CHECKED.contains(value) ? Boolean.FALSE : null).map();
+            var texts = answer.getValue();
+            // A tick is a tick, however the clinic has written it.
+            var checked = CHECKED.containsAll(texts) ? Boolean.TRUE : NOT_CHECKED.containsAll(texts) ? Boolean.FALSE : null;
+            if (texts.size() > 1 && checked == null) return row.text("issue", "conflict").put("values", List.copyOf(texts)).map();
+            return row.text("value", texts.iterator().next()).put("checked", checked).map();
         }).toList();
     }
 }

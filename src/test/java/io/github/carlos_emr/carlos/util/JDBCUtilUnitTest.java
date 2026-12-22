@@ -34,6 +34,7 @@ import org.w3c.dom.Document;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
@@ -44,7 +45,7 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPropagateInvalidEntry_insteadOfReportingSuccess() {
-        registerMock(FormXmlImportService.class, new FormXmlImportService(mock(EncounterFormDao.class)));
+        registerMock(FormXmlImportService.class, new FormXmlImportService(mock(EncounterFormDao.class), mock(OriginalFormTable.class)));
         var input = new ByteArrayInputStream("<Results/>".getBytes(StandardCharsets.UTF_8));
         assertThatThrownBy(() -> JDBCUtil.toDataBase(input, "invalid.xml"))
                 .isInstanceOf(JDBCUtil.XmlImportException.class)
@@ -107,7 +108,7 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldKeepAnOrdinaryColumnElement_andReportAnImportFailure() throws Exception {
         var forms = mock(EncounterFormDao.class);
-        registerMock(FormXmlImportService.class, new FormXmlImportService(forms));
+        registerMock(FormXmlImportService.class, new FormXmlImportService(forms, mock(OriginalFormTable.class)));
         String file = "form_123_20260102112233.xml";
         byte[] input = """
                 <Results><Row><Column name="ID">ordinary</Column></Row></Results>
@@ -210,7 +211,7 @@ class JDBCUtilUnitTest extends CarlosUnitTestBase {
     }
     @Test
     void shouldRejectMissingReadbackAfterInsert() {
-        var service = new FormXmlImportService(mock(EncounterFormDao.class));
+        var service = new FormXmlImportService(mock(EncounterFormDao.class), mock(OriginalFormTable.class));
         byte[] data = "<Results><Row><notes>temporary</notes></Row></Results>".getBytes(StandardCharsets.UTF_8);
         assertThatThrownBy(() -> service.importEntry(new ByteArrayInputStream(data), "formInvoice_111_20260102112233.xml"))
                 .isInstanceOf(JDBCUtil.XmlImportException.class).hasMessageContaining("verified");

@@ -47,8 +47,10 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTa
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.BeforeEach;
 import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -62,6 +64,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -136,6 +139,43 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class);
     }
 
+    private static CdsExportDataSummaryOccurrenceService.Plan pinned(Group group, String digest) {
+        var demographic = demographic("FIXTURE");
+        return new CdsExportDataSummaryOccurrenceService.Plan(
+                List.of(group), CdsExportDataSummaryHtmlComposer.Patient.of(demographic), List.of(), Map.of(),
+                demographic, null, Map.of(group.table(), new ReportRevision(27, group.table(), 12, "example", "1", digest)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"formRourke2017", "formRourke2020"})
+    void shouldPrintTheVisitOfAnInstalledForm_withTheEngineForTheReaderOfTheExport(String table) throws Exception {
+        var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27", "provider_no", "101", "formCreated", "2024-02-01"));
+        var plan = pinned(group, "a".repeat(64));
+        var reader = new LoggedInInfo();
+        var engine = mock(CdsExportEngineFormComposer.class);
+        when(engine.saved(plan.reportRevisions().get(table))).thenReturn(true);
+        when(engine.print(reader, plan.reportRevisions().get(table))).thenReturn("%PDF of the engine".getBytes(StandardCharsets.US_ASCII));
+
+        var printed = composer(engine).print(group, plan, () -> reader);
+
+        assertThat(printed.pdf()).asString(StandardCharsets.US_ASCII).isEqualTo("%PDF of the engine");
+        assertThat(printed.author()).isEqualTo("PEDIATRIC, Pat");
+        assertThat(printed.event().lexical()).isEqualTo("2024-02-01");
+        // Without an authorized reader, nothing of the engine is printed.
+        assertThatThrownBy(() -> composer(engine).print(group, plan)).isInstanceOf(SecurityException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, FORM_RELEASE_MISSING", "false, FORM_ENGINE_NOT_RUNNING"})
+    void shouldRefuseByName_whenNobodyKnowsTheReleaseOfTheVisit(boolean running, String reason) {
+        var group = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
+        var engine = mock(CdsExportEngineFormComposer.class);
+        when(engine.isRunning()).thenReturn(running);
+
+        assertThatThrownBy(() -> composer(engine).print(group, pinned(group, "b".repeat(64)), LoggedInInfo::new))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class).hasMessage(reason);
+    }
+
     private static Set<String> columns(String table) {
         var result = new TreeSet<String>();
         for (var column : CdsExportSourceCatalogue.current().physical(table).orElseThrow().columns())
@@ -188,9 +228,13 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
     }
 
     private static CdsExportRourkeChartComposer composer() {
+        return composer(mock(CdsExportEngineFormComposer.class));
+    }
+
+    private static CdsExportRourkeChartComposer composer(CdsExportEngineFormComposer engine) {
         var references = mock(CdsExportPrintedFormReadDao.class);
         when(references.provider("101")).thenReturn(new CdsExportPrintedFormReadDao.Provider("Pat", "PEDIATRIC", "1"));
-        return new CdsExportRourkeChartComposer(references);
+        return new CdsExportRourkeChartComposer(references, engine);
     }
 
     @ParameterizedTest
@@ -256,13 +300,22 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldRefuseThePrintedChart_whenTheNameCannotFitItsField(String table) {
+    void shouldPrintTheCompleteName_onAnAddedSheet(String table) throws Exception {
+        // Longer than its box in the smallest letters. The export must neither cut it nor leave out the visit.
+        String name = "LONG".repeat(60);
         var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "formCreated", "2024-02-01", "c_pName", "LONG".repeat(60)));
+                "formCreated", "2024-02-01", "c_pName", name));
 
-        assertThatThrownBy(() -> composer().print(group, plan(group, "LONG".repeat(60))))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
-                .hasMessage("TEXT_OVERFLOW");
+        var printed = composer().print(group, plan(group, name));
+
+        try (var pdf = Loader.loadPDF(printed.pdf())) {
+            var text = new PDFTextStripper();
+            text.setEndPage(1);
+            assertThat(text.getText(pdf)).contains("(a)").doesNotContain("LONGLONG");
+            text.setStartPage(pdf.getNumberOfPages());
+            text.setEndPage(pdf.getNumberOfPages());
+            assertThat(text.getText(pdf).replaceAll("\\s", "")).contains("(a)", name);
+        }
     }
 
     @ParameterizedTest

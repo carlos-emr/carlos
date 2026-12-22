@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -47,7 +46,15 @@ class FormLedgerDao implements FormLedger {
         this.inventory = inventory;
     }
 
-    /** @param base record that was edited, 0 when there was none or it is not known */
+    /**
+     * Only a release that this engine has saved with can be asked to open the record again. The structured forms of earlier CARLOS releases
+     * wrote the same kind of ledger row with a package that nobody can install any more. Their row in the original relation is complete, so it
+     * is read like every other row there.
+     *
+     * @param base record that was edited, 0 when there was none or it is not known
+     * @param formKey form of {@code manifest}
+     * @param manifest null when no release of this engine wrote the record
+     */
     record Pin(int record, int base, String formKey, String manifest, String origin) { }
 
     @Override
@@ -116,24 +123,29 @@ class FormLedgerDao implements FormLedger {
         record Row(String table, Pin pin) { }
         if (tables.isEmpty()) return Map.of();
         return jdbc.sql("""
-                SELECT native_table, record_id, COALESCE(source_id, 0), form_key, LOWER(HEX(manifest_sha256)), origin FROM native_form_ledger
-                 WHERE native_table IN (:tables) AND demographic_no = :patient AND (:record = 0 OR record_id = :record)""")
+                SELECT l.native_table, l.record_id, COALESCE(l.source_id, 0), IF(r.release_id IS NULL, NULL, l.form_key), LOWER(HEX(r.manifest_sha256)), l.origin
+                  FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
+                 WHERE l.native_table IN (:tables) AND l.demographic_no = :patient AND (:record = 0 OR l.record_id = :record)""")
                 .param("tables", tables).param("patient", demographicNo).param("record", record)
                 .query((row, index) -> new Row(row.getString(1), new Pin(row.getInt(2), row.getInt(3), row.getString(4), row.getString(5), origin(row.getString(6))))).list()
                 .stream().collect(Collectors.groupingBy(Row::table, Collectors.mapping(Row::pin, Collectors.toList())));
     }
 
-    /** {@code MOUNTED} rows were written here; the others are verified imports that name where they came from. */
+    /** The engine wrote the {@code MOUNTED} rows. The others are verified imports; of those from an earlier CARLOS nobody can say which words the answers were given to. */
     private static String origin(String stored) {
-        return stored.equals("MOUNTED") ? "carlos" : stored.toLowerCase(Locale.ROOT);
+        return switch (stored) {
+            case "MOUNTED" -> RecordChain.OWN;
+            case "OSCAR19" -> "oscar19";
+            default -> RecordChain.UNKNOWN;
+        };
     }
 
     /** Every ledger row of one patient in one original relation. */
     RecordChain chain(String table, int demographicNo) {
         return new RecordChain(table, jdbc.sql("""
-                SELECT l.record_id, COALESCE(l.source_id, 0), l.origin = 'MOUNTED', LOWER(HEX(l.manifest_sha256)), r.form_release
+                SELECT l.record_id, COALESCE(l.source_id, 0), l.origin, LOWER(HEX(l.manifest_sha256)), r.form_release
                   FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
                  WHERE l.native_table = ? AND l.demographic_no = ?""").params(table, demographicNo)
-                .query((row, index) -> new Link(row.getInt(1), row.getInt(2), row.getBoolean(3), new Beginning(row.getString(4), row.getString(5)))).list());
+                .query((row, index) -> new Link(row.getInt(1), row.getInt(2), origin(row.getString(3)), new Beginning(row.getString(4), row.getString(5)))).list());
     }
 }

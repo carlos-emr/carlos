@@ -13,6 +13,7 @@
     "comfortScore": {"control": "number", "number": {"min": 0, "max": 10, "integerDigits": 2, "fractionDigits": 1}, "size": 4},
     "mobilityScore": {"control": "number", "number": {"min": 0, "max": 10, "integerDigits": 2, "fractionDigits": 1}, "size": 4},
     "totalScore": {"control": "readout"},
+    "contactMethod": {"control": "select", "blank": {"text": "notChosen"}, "choices": {"phone": {"text": "byTelephone"}, "mail": {"text": "byLetter"}}},
     "changeNote": {"control": "textarea", "rows": 3, "cols": 60, "counter": {"characters": 500}},
     "nextVisitWeeks": {"control": "number", "number": {"min": 1, "max": 52, "fractionDigits": 0}}
   },
@@ -36,7 +37,7 @@
         {
           "kind": "element", "tag": "p",
           "items": [
-            {"kind": "element", "tag": "label", "for": "visitDate", "items": ["Date of visit"]}, " ",
+            {"kind": "element", "tag": "label", "for": "visitDate", "attributes": {"title": {"text": "visitDateHint"}}, "items": ["Date of visit"]}, " ",
             {
               "kind": "field", "item": "visitDate",
               "commands": {"doubleClick": {"name": "setToday", "with": {"target": "visitDate"}}, "key": {"Alt+T": {"name": "setToday", "with": {"target": "visitDate"}}}}

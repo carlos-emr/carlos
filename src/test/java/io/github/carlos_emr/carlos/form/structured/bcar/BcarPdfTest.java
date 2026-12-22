@@ -21,10 +21,14 @@ package io.github.carlos_emr.carlos.form.structured.bcar;
 
 import io.github.carlos_emr.carlos.form.util.JasperTextGuard.RenderingFailure;
 import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
@@ -154,34 +158,58 @@ class BcarPdfTest {
         }
     }
 
-    @Test void oversizedIdentityStillRefusesAnIncompleteOrUnreadablePrint() {
-        var requested = List.of(1);
-        assertThatThrownBy(() -> BcarPdf.render(requested, page -> {
+    /** A text without room neither loses a word nor refuses the print: its box names a sign, and the text stands behind the form. */
+    @ParameterizedTest
+    @CsvSource({"1,t_patientSurname,200", "2,t_plannedBirthReferralHospital,255", "3,t_prenatalVisitComments42,192"})
+    void shouldPrintTheCompleteText_onAnAddedSheet(int number, String field, int length) throws Exception {
+        String answer = "FAKE" + "W".repeat(length);
+        byte[] pdf = BcarPdf.render(List.of(number), page -> {
             var values = new Properties();
-            values.setProperty("t_patientSurname", "W".repeat(200));
+            values.setProperty("t_patientGivenName", "FAKE-GIVEN");
+            values.setProperty("t_patientDOB", "1992-03-14");
+            values.setProperty(field, answer);
             return values;
-        })).isInstanceOf(RenderingFailure.class).hasMessage("TEXT_OVERFLOW");
+        });
+
+        try (var document = Loader.loadPDF(pdf)) {
+            assertThat(document.getNumberOfPages()).isEqualTo(2);
+            assertThat(text(document, 1)).contains("(a)").doesNotContain("WWW");
+            assertThat(text(document, 2).replaceAll("\\s+", "")).contains("BCAntenatalRecord2020—textthatcontinues", "FAKE-GIVEN", "Dateofbirth:1992-03-14", "(a)Page" + number, answer);
+        }
     }
 
-    @Test void anOverlongHospitalNameCannotShrinkBelowTheClinicalMinimum() {
-        var requestedPages = List.of(2);
+    @Test void shouldNameEveryLongText_withItsOwnSignAndPage() throws Exception {
+        byte[] pdf = BcarPdf.render(List.of(3, 1), page -> {
+            var values = new Properties();
+            values.setProperty(page == 3 ? "t_prenatalVisitComments42" : "t_comments", ("FAKE note of page " + page + "\n").repeat(40).strip());
+            return values;
+        });
+
+        try (var document = Loader.loadPDF(pdf)) {
+            assertThat(text(document, 1)).contains("See (a) on the added page");
+            assertThat(text(document, 2)).contains("See (b) on the added page");
+            var added = new StringBuilder();
+            for (int page = 3; page <= document.getNumberOfPages(); page++) added.append(text(document, page));
+            assertThat(added.toString().split("FAKE note of page 3", -1)).hasSize(41);
+            assertThat(added.toString().split("FAKE note of page 1", -1)).hasSize(41);
+            assertThat(added).containsSubsequence("(a) Page 3", "(b) Page 1");
+        }
+    }
+
+    private static String text(PDDocument document, int page) throws IOException {
+        var reader = new PDFTextStripper();
+        reader.setStartPage(page);
+        reader.setEndPage(page);
+        return reader.getText(document);
+    }
+
+    @Test void shouldRefuseTheWholePrint_whenACharacterIsMissing() {
+        var requestedPages = List.of(1, 3);
         assertThatThrownBy(() -> BcarPdf.render(requestedPages, page -> {
             var values = new Properties();
-            values.setProperty("t_plannedBirthReferralHospital", "W".repeat(255));
+            if (page == 3) values.setProperty("t_prenatalVisitComments42", "Subject 月");
             return values;
-        })).isInstanceOf(RenderingFailure.class).hasMessage("TEXT_OVERFLOW");
-    }
-
-    @Test void unsupportedGlyphOrClippedFixedFieldAbortsEntireExportWithoutRepeatingClinicalText() {
-        for (String value : List.of("Subject 月", "lookback".repeat(24))) {
-            var requestedPages = List.of(1, 3);
-            assertThatThrownBy(() -> BcarPdf.render(requestedPages, page -> {
-                var values = new Properties();
-                if (page == 3) values.setProperty("t_prenatalVisitComments42", value);
-                return values;
-            })).isInstanceOf(RenderingFailure.class)
-                    .hasMessage(value.contains("月") ? "UNSUPPORTED_CHARACTER" : "TEXT_OVERFLOW");
-        }
+        })).isInstanceOf(RenderingFailure.class).hasMessage("UNSUPPORTED_CHARACTER");
     }
 
     @Test void rejectsInvalidRequestsAndAbortsOnReadFailure() {

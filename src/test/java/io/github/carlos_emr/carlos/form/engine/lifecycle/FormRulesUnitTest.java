@@ -28,7 +28,9 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +38,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Conditions, copies, equal answers and results, also in the rows of a group and on records that break today's rules. */
 @Tag("unit")
@@ -194,6 +197,71 @@ class FormRulesUnitTest {
         assertThat(site.save(edit(site.open(FORM, "2").token()).rows("tests", row("2"), row("new-1", "count", "4"))).record().answers().values())
                 .containsEntry("total", Answer.BLANK);
         assertThat(site.save(edit(site.open(FORM, "3").token()).rows("tests")).record().answers().values()).containsEntry("total", Answer.of("0"));
+    }
+
+    /**
+     * The clinician types the recorded answer once more to have its old result corrected. No answer differs from the record
+     * then, so the page sends the result alone (decision G56).
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"allowed", "locked"})
+    void shouldStoreTheNewResult_whenItsAnswerWasTypedAgain(String override) throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "cost", "type": "decimal", "text": "FAKE cost"},
+                     {"id": "twice", "type": "decimal", "text": "FAKE double cost"}, {"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "behaviour": {"calculations": [{"item": "cost", "value": {"mul": [{"item": "count"}, 2]}, "override": "OVERRIDE"},
+                     {"item": "twice", "value": {"mul": [{"item": "cost"}, 2]}}]}}
+                """.replace("OVERRIDE", override));
+        site.existing(plan, values("count", "80", "cost", "75", "twice", "150", "note", "FAKE"), Map.of());
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.initial()).isEmpty();
+
+        // Without that, the recorded result stays, whatever else is changed.
+        StoredRecord other = site.save(edit(opened.token()).set("note", "FAKE other")).record();
+        assertThat(other.answers().values()).containsAllEntriesOf(values("count", "80", "cost", "75", "twice", "150"));
+
+        StoredRecord saved = site.save(edit(site.open(FORM, "2").token()).set("cost", "160")).record();
+        assertThat(saved.answers().values()).containsAllEntriesOf(values("count", "80", "cost", "160", "twice", "320"));
+    }
+
+    /** A result without its answer can be old. It goes when the clinician typed an answer and took it away again. */
+    @ParameterizedTest
+    @ValueSource(strings = {"allowed", "locked"})
+    void shouldRemoveAnOldResult_whenItsAnswerWasTypedAndRemoved(String override) throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "cost", "type": "decimal", "text": "FAKE cost"}]}],
+                 "behaviour": {"calculations": [{"item": "cost", "value": {"mul": [{"item": "count"}, 2]}, "override": "OVERRIDE"}]}}
+                """.replace("OVERRIDE", override));
+        site.existing(plan, values("cost", "90"), Map.of());
+
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("cost", null)).record().answers().values().getOrDefault("cost", Answer.NULL).isRecorded()).isFalse();
+    }
+
+    /** The clinician corrects a price and types the recorded cost again, because that is on the bill. The page sends it, and it is stored as it is shown. */
+    @Test
+    void shouldStoreTheTypedResultOfARow_whenItIsTheRecordedOne() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "tests", "type": "group", "text": "FAKE tests", "max": 3, "items": [
+                     {"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "price", "type": "decimal", "text": "FAKE price"},
+                     {"id": "cost", "type": "decimal", "text": "FAKE cost"}]}, {"id": "total", "type": "decimal", "text": "FAKE total"}]}],
+                 "reports": {"reports": {"current": {"shows": "current"}}},
+                 "behaviour": {"calculations": [{"item": "cost", "value": {"mul": [{"item": "count"}, {"item": "price"}]}, "override": "allowed"},
+                     {"item": "total", "value": {"sumOf": [{"column": "cost"}]}}]}}
+                """);
+        OpenedForm opened = site.open(FORM, "new");
+        SaveOutcome first = site.save(edit(opened.token()).rows("tests", row("new-1", "count", "2", "price", "3")));
+        String key = first.rowKeys().get("tests").getFirst();
+        var patch = new AnswerPatch(Map.of(), Map.of("tests", List.of(row(key, "price", "4", "cost", "6"))));
+
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, first.token(), patch, "current", null));
+        assertThat(site.printed.getLast().answers().rows().get("tests").getFirst().values()).containsEntry("cost", Answer.of("6"));
+
+        StoredRecord saved = site.save(edit(first.token()).rows("tests", row(key, "price", "4", "cost", "6"))).record();
+        assertThat(saved.answers().rows().get("tests").getFirst().values()).containsAllEntriesOf(values("price", "4", "cost", "6"));
+        assertThat(saved.answers().values()).containsEntry("total", Answer.of("6"));
+        // What the page does not send is calculated: 2 of 5 are 10.
+        StoredRecord next = site.save(edit(site.open(FORM, "2").token()).rows("tests", row(saved.answers().rows().get("tests").getFirst().key(), "price", "5"))).record();
+        assertThat(next.answers().values()).containsEntry("total", Answer.of("10"));
     }
 
     @Test

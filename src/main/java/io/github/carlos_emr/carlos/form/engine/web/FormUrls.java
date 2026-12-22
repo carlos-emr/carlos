@@ -31,8 +31,6 @@ final class FormUrls {
     static final String HISTORY = "/form/nativeHistory";
     static final String PATIENT_FORMS = "/encounter/ViewFormlist";
 
-    /** Spellings of the original addresses. Everything in CARLOS is without an extension now. */
-
     private FormUrls() { }
 
     /** Menus and old bookmarks encode the registered name twice. A name with a plain percent sign stays as it is. */

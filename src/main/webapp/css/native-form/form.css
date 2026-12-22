@@ -21,7 +21,8 @@
  * Everything that CARLOS adds to a native form. The sheet of the form is drawn in one of two looks:
  *   nf-carlos: the normal CARLOS appearance, for forms without a design of their own
  *   nf-plain: the browser's defaults, for forms that bring their complete appearance
- * Rules of a package follow these rules and are more specific, so they always win inside the sheet.
+ * Rules of a package follow these rules and are more specific, so they always win inside the sheet. Only the mark of a
+ * ticked box belongs to the engine.
  */
 #native-form {
     max-width: 100%;
@@ -263,6 +264,31 @@
     white-space: pre-line;
 }
 
+/*
+ * The mark of a ticked box and of a chosen option is an answer, so no rule of a package can take it away. A browser that
+ * draws the box itself ignores all of this. As soon as a package has a rule with "appearance: none", it draws no mark any
+ * more, and this one is seen. The id stands twice so that this is stronger than every rule that a package can write.
+ */
+#native-form#native-form .nf-sheet input:is([type=checkbox], [type=radio]):checked {
+    border-width: 1px !important;
+    background: #fff center / contain no-repeat !important;
+    print-color-adjust: exact !important;
+}
+
+#native-form#native-form .nf-sheet input[type=checkbox]:checked {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3e%3cpath d='M2.5 6.5 5 9.5l5-6.5' fill='none' stroke='%23000' stroke-width='2'/%3e%3c/svg%3e") !important;
+}
+
+#native-form#native-form .nf-sheet input[type=radio]:checked {
+    background-image: radial-gradient(#000 50%, transparent 55%) !important;
+}
+
+/* The boxes of the CARLOS look have the colours that they have everywhere in CARLOS. */
+#native-form#native-form .nf-carlos input.form-check-input[type=checkbox]:checked {
+    background-color: var(--carlos-primary) !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e") !important;
+}
+
 /* The text of a long field, for paper only: like the field on the screen, unless the package has a rule for paper. */
 #native-form :where(.nf-print-copy) {
     box-sizing: var(--nf-box-sizing);
@@ -454,6 +480,11 @@
     color: #b02a37;
 }
 
+/* A package that writes one label after the other means one line, not that a button touches the word before it. */
+.nf-carlos :where(label:not(.nf-option):has(> input:is([type="radio"], [type="checkbox"]))) {
+    margin-right: 0.75em;
+}
+
 .nf-carlos .nf-options {
     display: flex;
     flex-wrap: wrap;
@@ -619,6 +650,86 @@
     margin: 8px 0;
 }
 
+.nf-entry-section {
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+}
+
+.nf-entry-section legend {
+    float: none;
+    margin: 0 0 4px;
+    border-bottom: 1px solid #ced4da;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+/* The label stands before its field; in a narrow window or beside long words it stands above it. */
+.nf-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin-bottom: 6px;
+}
+
+.nf-entry-label {
+    flex: 0 0 10rem;
+}
+
+.nf-entry-required::after {
+    content: " *";
+    /* The field itself says that it is required. */
+    content: " *" / "";
+    color: #b02a37;
+}
+
+.nf-entry-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nf-entry .form-select {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+}
+
+.nf-entry .nf-error {
+    flex-basis: 100%;
+}
+
+.nf-entry .nf-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+}
+
+.nf-entry .nf-calendar-button {
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+}
+
+/* What was sent stays readable while its answer is not certain. */
+.nf-entry :is(input, select):disabled {
+    color: #212529;
+    opacity: 1;
+}
+
+.nf-entry-status {
+    margin: 8px 0 0;
+}
+
+.nf-entry-status:empty {
+    display: none;
+}
+
+.nf-dialog-buttons [aria-disabled="true"] {
+    opacity: 0.65;
+}
+
 .nf-choice-list {
     margin: 6px 0;
     padding: 0;
@@ -736,7 +847,7 @@
     .nf-notices,
     .nf-problems,
     .nf-suggestions,
-    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-error, .nf-counter, .nf-remark .nf-link),
+    #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-error, .nf-counter, .nf-returned, .nf-remark .nf-link),
     #native-form .nf-print-current .nf-away {
         display: none !important;
     }
@@ -751,6 +862,29 @@
     #native-form :focus {
         outline: none !important;
         box-shadow: none !important;
+    }
+
+    /* On the screen a pale control says that it cannot be used. On paper it would only be hard to read. */
+    #native-form :where(input, select, textarea):disabled {
+        color: #000;
+        opacity: 1;
+    }
+
+    /*
+     * A browser draws a box that cannot be changed so pale that a printer without colours can lose the tick. The box is
+     * drawn here instead, and its mark comes from the rule for every ticked box.
+     */
+    #native-form .nf-sheet :where(input:is([type=checkbox], [type=radio]):disabled:not(.form-check-input)) {
+        appearance: none;
+        width: 13px;
+        height: 13px;
+        border: 1px solid #000;
+        border-radius: 2px;
+        background: #fff;
+    }
+
+    #native-form .nf-sheet :where(input[type=radio]:disabled) {
+        border-radius: 50%;
     }
 
     /* The handle in the corner of a text area is for a mouse. */

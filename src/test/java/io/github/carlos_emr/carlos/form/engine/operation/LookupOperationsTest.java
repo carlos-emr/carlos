@@ -33,6 +33,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbNoiCodeDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.WcbBpCode;
 import io.github.carlos_emr.carlos.billing.CA.BC.model.WcbNoiCode;
 import io.github.carlos_emr.carlos.billing.CA.dao.WcbBpCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
@@ -56,6 +57,7 @@ import io.github.carlos_emr.carlos.commn.model.ProfessionalContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -160,13 +162,40 @@ class LookupOperationsTest {
             ReflectionTestUtils.setField(burn, "level2", "FAKE Burns");
             ReflectionTestUtils.setField(burn, "level3", "FAKE Heat burn");
             ReflectionTestUtils.setField(burn, "usagenote", "FAKE note".getBytes(StandardCharsets.UTF_8));
-            when(injuries.findByCodeOrLevel("burn%")).thenReturn(List.of(burn));
+            // As the search windows of CARLOS and OSCAR 19: "Heat burn" does not begin with the word.
+            when(injuries.findByCodeOrLevel("%burn%")).thenReturn(List.of(burn));
+            var nail = new WcbBpCode();
+            ReflectionTestUtils.setField(nail, "code", "34000");
+            ReflectionTestUtils.setField(nail, "level3", "FAKE FINGER, FINGERNAIL");
+            when(bodyParts.findByCodeOrAnyLevel("%nail%")).thenReturn(List.of(nail));
+            when(bodyParts.findByCodeOrAnyLevel("34000")).thenReturn(List.of(nail));
+            for (var input : List.of(Map.<String, Object>of("system", "bodyPart", "query", "nail"), Map.<String, Object>of("system", "bodyPart", "query", "34000", "exact", true))) {
+                assertThat(search.execute(fixture.reading(), input).rows()).containsExactly(Map.of("code", "34000", "description", "FAKE FINGER, FINGERNAIL"));
+            }
             when(sides.findInjuryLocations()).thenReturn(List.of(new Object[] {"L", "Left"}, new Object[] {"R", "Right"}));
 
             assertThat(search.execute(fixture.reading(), Map.of("system", "natureOfInjury", "query", "burn")).rows()).containsExactly(
                     Map.of("code", "05100", "description", "FAKE Heat burn", "group", "FAKE Trauma / FAKE Burns", "note", "FAKE note"));
             assertThat(search.execute(fixture.reading(), Map.of("system", "injurySide")).rows()).extracting(row -> row.get("description")).containsExactly("Left", "Right");
             assertThat(search.execute(fixture.reading(), Map.of("system", "injurySide", "query", "r")).rows()).containsExactly(Map.of("code", "R", "description", "Right"));
+        }
+
+        /** Roles with the right of billing alone fill in the claim report, but no other form. */
+        @ParameterizedTest
+        @CsvSource({"_billing, _billing, OK", "_billing, _form, DENIED", "_form, _form, OK", "_form, _billing, DENIED"})
+        void shouldSearch_withTheRightOfTheOpenForm(String held, String opens, OperationResult.State state) throws Exception {
+            fixture.allowOnly(held);
+            var nail = new WcbBpCode();
+            ReflectionTestUtils.setField(nail, "code", "34000");
+            ReflectionTestUtils.setField(nail, "level3", "FAKE FINGERNAIL");
+            when(bodyParts.findByCodeOrAnyLevel("%nail%")).thenReturn(List.of(nail));
+            when(diagnoses.search("cough")).thenReturn(List.of(diagnosis("786", "FAKE cough", region)));
+
+            for (var input : List.of(Map.<String, Object>of("system", "bodyPart", "query", "nail"), Map.<String, Object>of("system", "diagnosis", "query", "cough"))) {
+                var found = search.execute(fixture.reading(opens), input);
+                assertThat(found.state()).isEqualTo(state);
+                assertThat(found.rows()).hasSize(state == OperationResult.State.OK ? 1 : 0);
+            }
         }
 
         @ParameterizedTest
@@ -197,6 +226,20 @@ class LookupOperationsTest {
             assertThat(operation.execute(fixture.reading(), Map.of("name", "ANNUAL")).rows()).containsExactly(
                     Map.of("question", "b_glucose", "value", "checked='checked'", "checked", true), Map.of("question", "b_tsh", "value", "off", "checked", false),
                     Map.of("question", "diagnosis", "value", "FAKE check-up"));
+        }
+
+        /** The rows of one question, as different people of the clinic have written them. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "none", value = {"checked/checked=\"checked\"/on|true|none", "off/0/|false|none", "checked/off|none|conflict", "checked/yes|none|conflict"})
+        void shouldCompareWhatTheRowsMean_beforeItReportsAContradiction(String values, Boolean checked, String issue) throws Exception {
+            var rows = List.of(values.split("/", -1)).stream().map(value -> preset("b_glucose", value)).toList();
+            when(presets.findActiveByLabType("OWN")).thenReturn(rows);
+
+            assertThat(operation.execute(fixture.reading(), Map.of("name", "OWN")).rows()).singleElement().satisfies(row -> {
+                assertThat(row.get("checked")).isEqualTo(checked);
+                assertThat(row.get("issue")).isEqualTo(issue);
+                assertThat(row.containsKey("value")).isEqualTo(issue == null);
+            });
         }
 
         @Test
@@ -310,6 +353,28 @@ class LookupOperationsTest {
                     .containsExactly(Map.of("name", "Dr. FAKE Note", "phone", "555-0142", "source", "note"));
             assertThat(member.execute(fixture.reading(), Map.of("role", "pharmacist", "noteName", "Pharmacy")).rows())
                     .containsExactly(Map.of("name", "FAKE Drugs", "source", "note"));
+        }
+
+        /** The numbers of somebody else are worse than none. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "none", value = {
+                "Family Physician: Dr. FAKE A, P: 1, F: 2;Pharmacy: FAKE Drugs, P: 3, F: 4 | Dr. FAKE A | 1 | 2",
+                "Pharmacy: FAKE Drugs, P: 3, F: 4;Family Physician: Dr. FAKE A | Dr. FAKE A | none | none",
+                "Family Physician: Dr. FAKE A, P: 1, Pharmacy: FAKE Drugs, P: 3, F: 4 | Dr. FAKE A | 1 | none",
+                "Family Physician: Dr. FAKE A;P: 3, F: 4 | Dr. FAKE A | none | none",
+                "Family Physician: Dr. FAKE A, P: 1, F: 2;Family Physician: Dr. FAKE B, F: 5 | Dr. FAKE B | none | 5",
+                "Family Physician: Dr. FAKE A, new in May, F: 2, P: 1 | Dr. FAKE A | 1 | 2",
+                "Pharmacy: FAKE Drugs, P: 3, F: 4 | none | none | none",
+                "Family Physician: , P: 3, F: 4 | none | none | none"})
+        void shouldGiveNumbers_ofTheNamedPersonOnly(String lines, String name, String phone, String fax) throws Exception {
+            team();
+            note("<unotes>" + lines.replace(";", "\r\n") + "</unotes>");
+            var expected = new HashMap<String, Object>();
+            if (name != null) expected.putAll(Map.of("name", name, "source", "note"));
+            if (phone != null) expected.put("phone", phone);
+            if (fax != null) expected.put("fax", fax);
+            assertThat(member.execute(fixture.reading(), Map.of("role", "family physician", "noteName", "familyphysician", "notePhone", "p", "noteFax", "f")).rows())
+                    .isEqualTo(expected.isEmpty() ? List.of() : List.of(expected));
         }
 
         @Test

@@ -102,6 +102,30 @@ class Rourke2017PdfReportIntegrationTest {
         }
     }
 
+    /** Usual words stay in their own box; only a note that no legible size can hold goes behind the guide. */
+    @Test
+    void shouldKeepUsualAnswersOnTheGuide_andContinueALongNote() throws Exception {
+        String signature = "Dr. Alexandra-Catherine Vandenberg-Rodriguez, NP-PHC";
+        var properties = new Properties();
+        properties.setProperty("c_pName", "FAKE-CHILD, FAKE-ONE");
+        properties.setProperty("p4_nippisingattained", "Attained at 18 months with some help");
+        properties.setProperty("p4_signature48m", signature);
+        properties.setProperty("p4_wt48m", "102.5");
+        properties.setProperty("p4_problems24m", "FAKE plan line\n".repeat(60).strip());
+        var bytes = new ByteArrayOutputStream();
+        Rourke2017PdfReport.write(bytes, properties, List.of(4));
+        try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
+            var text = new PDFTextStripper();
+            text.setEndPage(1);
+            assertThat(text.getText(pdf)).contains("Attained at 18 months with some help", signature, "102.5", "See (a) on the added page")
+                    .doesNotContain("FAKE plan line");
+            text.setStartPage(2);
+            text.setEndPage(pdf.getNumberOfPages());
+            assertThat(text.getText(pdf)).contains("Rourke Baby Record 2017", "FAKE-CHILD, FAKE-ONE", "(a) Page 4")
+                    .satisfies(added -> assertThat(added.split("FAKE plan line", -1)).hasSize(61));
+        }
+    }
+
     private static BufferedImage render(Sheet sheet, String choice) throws Exception {
         var properties = new Properties();
         if (choice != null) {

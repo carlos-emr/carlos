@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Stream;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -34,9 +35,12 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
+import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -114,6 +118,16 @@ public final class BillingBCSetup2Action extends ActionSupport {
                     form = new BillingCreateBilling2Form();
                 }
                 form.setXml_billtype("WCB");
+                // The original page hands its report over within the request. A link of the form engine names the saved report.
+                String reportNo = request.getParameter("WCBFormId");
+                if (request.getAttribute("WCBFormId") == null && reportNo != null) {
+                    WCB report = savedReport(loggedInInfo, reportNo, Integer.parseInt(demoNo));
+                    if (report == null) {
+                        response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                        return NONE;
+                    }
+                    handOver(request, report);
+                }
 
                 List l = (List) request.getAttribute("billingcodes");
                 if (l != null && l.size() > 0) {
@@ -184,6 +198,24 @@ public final class BillingBCSetup2Action extends ActionSupport {
             showHeldRefusal(request, resumed);
         }
         return SUCCESS;
+    }
+
+    /** Gives the bill what a WCB report has for it: its number, diagnosis, date of service and the codes that are not blank. */
+    static void handOver(HttpServletRequest request, WCB report) {
+        request.setAttribute("WCBFormId", report.getId());
+        request.setAttribute("icd9", report.getW_icd9());
+        request.setAttribute("serviceDate", UtilDateUtilities.DateToString(report.getW_servicedate()));
+        request.setAttribute("billingcodes", Stream.of(report.getW_feeitem(), report.getW_extrafeeitem())
+                .filter(code -> code != null && !code.isBlank()).toList());
+    }
+
+    /** The saved report of this patient; null when there is none with this number, which does not say whether another patient has it. */
+    private WCB savedReport(LoggedInInfo loggedInInfo, String number, int demographicNo) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", demographicNo)) {
+            throw new SecurityException("missing required sec object (_billing)");
+        }
+        WCB report = number.matches("[1-9][0-9]{0,8}") ? SpringUtils.getBean(BillingmasterDAO.class).getWCBForm(number) : null;
+        return report != null && report.getDemographic_no() == demographicNo ? report : null;
     }
 
     /**

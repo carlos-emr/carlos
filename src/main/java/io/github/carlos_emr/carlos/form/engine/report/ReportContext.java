@@ -22,6 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -42,15 +44,15 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
     /** What could not be read. */
     static final class Unread {
         private final Map<String, String> reasons;
-        private final Map<String, Expression> derived;
+        private final FormPlan plan;
         private final Map<String, Set<String>> behind = new HashMap<>();
         private final Set<String> asked = new LinkedHashSet<>();
         private boolean met;
 
-        /** @param reasons why, by operation or {@link #ORIGIN} */
-        Unread(Map<String, String> reasons, Map<String, Expression> derived) {
+        /** @param reasons why, by operation, {@link #ORIGIN} or {@link ReportRequest#stored} */
+        Unread(Map<String, String> reasons, FormPlan plan) {
             this.reasons = reasons;
-            this.derived = derived;
+            this.plan = plan;
         }
 
         /** Whether an expression has asked for one of them since the last call. */
@@ -65,17 +67,33 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return asked.stream().map(reasons::get).distinct().toList();
         }
 
+        /** Whether the paper already says that this could not be read. */
+        boolean isAsked(String name) {
+            return asked.contains(name);
+        }
+
         private void ask(String name) {
             if (!reasons.containsKey(name)) return;
             met = true;
             asked.add(name);
         }
 
+        /** An answer, or all answers of a repeating group. */
+        private void askStored(String linkId) {
+            ask(ReportRequest.stored(linkId));
+            Question question = plan.questions().get(linkId);
+            if (question != null && question.group() != null) ask(ReportRequest.stored(question.group()));
+        }
+
+        private Expression derived(String name) {
+            return plan.behaviour() == null ? null : plan.behaviour().derived().get(name);
+        }
+
         /** What a derived value is calculated from. */
         private Set<String> behind(String name) {
             if (!behind.containsKey(name)) {
                 var found = new LinkedHashSet<String>();
-                collect(derived.get(name), found);
+                collect(derived(name), found);
                 behind.put(name, found);
             }
             return behind.get(name);
@@ -87,7 +105,12 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
                 switch (reference.kind()) {
                     case RESULT -> found.add(reference.name());
                     case RECORD -> { if (reference.name().equals("savedBefore")) found.add(ORIGIN); }
-                    case DERIVED -> collect(derived.get(reference.name()), found);
+                    case DERIVED -> collect(derived(reference.name()), found);
+                    case ITEM, WRITTEN, STORED, COLUMN, GROUP -> {
+                        found.add(ReportRequest.stored(reference.name()));
+                        Question question = plan.questions().get(reference.name());
+                        if (question != null && question.group() != null) found.add(ReportRequest.stored(question.group()));
+                    }
                     default -> { }
                 }
             }
@@ -135,16 +158,27 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
 
     @Override
     public Object item(String linkId) {
+        unread.askStored(linkId);
         return outer.item(linkId);
+    }
+
+    /** A text that is no value of its question could be read. A database date without a day says nothing, in expressions as well. */
+    @Override
+    public String written(String linkId) {
+        String text = outer.written(linkId);
+        if (text == null) unread.askStored(linkId);
+        return text == null || text.startsWith("0000-00-00") ? null : text;
     }
 
     @Override
     public List<Object> column(String linkId) {
+        unread.askStored(linkId);
         return outer.column(linkId);
     }
 
     @Override
     public Object stored(String linkId) {
+        unread.askStored(linkId);
         return outer.stored(linkId);
     }
 
@@ -172,6 +206,7 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
 
     @Override
     public List<Map<String, Object>> rows(String group) {
+        unread.askStored(group);
         return outer.rows(group);
     }
 

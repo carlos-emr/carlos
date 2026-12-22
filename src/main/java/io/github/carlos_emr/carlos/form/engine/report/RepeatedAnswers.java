@@ -77,19 +77,27 @@ public final class RepeatedAnswers {
     }
 
     private void value(JsonNode node) {
+        value(node, false);
+    }
+
+    /** @param one only the first entry of a list is on the paper, and nobody can tell from here which one that is */
+    private void value(JsonNode node, boolean one) {
         if (!node.isObject() || node.isEmpty()) return;
         String operator = node.fieldNames().next();
         List<JsonNode> arguments = arguments(node.get(operator));
         switch (operator) {
-            case "item" -> item(node.get(operator).asText(), WHOLE);
+            case "item", "written" -> answer(node, WHOLE);
             // A list leaves out what it cannot express, so it is certain only when it has every row.
             case "column" -> {
+                if (one) return;
                 if (scope == null || !scope.column(node.get(operator).asText()).contains(null)) found.accept(node.get(operator).asText(), WHOLE);
             }
-            case "items" -> arguments.forEach(id -> item(id.asText(), WHOLE));
+            case "items" -> {
+                if (!one) arguments.forEach(id -> item(id.asText(), WHOLE));
+            }
             case "concat", "join", "text", "trim" -> arguments.forEach(this::value);
             case "first" -> first(arguments);
-            case "if" -> chosen(arguments);
+            case "if" -> chosen(arguments, one);
             case "format" -> format(arguments);
             case "fixed", "round" -> rounded(arguments);
             case "map" -> wording(arguments);
@@ -101,6 +109,23 @@ public final class RepeatedAnswers {
         if (scope == null || scope.item(question) != null) found.accept(question, parts);
     }
 
+    /** For a node that is an answer or the text of one. */
+    private void answer(JsonNode node, Set<Part> parts) {
+        if (scope == null || read(node) != null) found.accept(question(node), parts);
+    }
+
+    /** The question whose answer or text a node is, null when it is anything else. */
+    private static String question(JsonNode node) {
+        JsonNode question = node.path(node.has("written") ? "written" : "item");
+        return question.isTextual() ? question.asText() : null;
+    }
+
+    /** White space is no answer, for conditions and for paper. */
+    private Object read(JsonNode node) {
+        Object value = node.has("written") ? scope.written(question(node)) : scope.item(question(node));
+        return value instanceof String text && ReportValues.trimmed(text).isEmpty() ? null : value;
+    }
+
     private static List<JsonNode> arguments(JsonNode operand) {
         return operand.isArray() ? StreamSupport.stream(operand.spliterator(), false).toList() : List.of(operand);
     }
@@ -108,22 +133,67 @@ public final class RepeatedAnswers {
     /** Only the entry that was chosen is on the paper. Behind an entry that may or may not be missing nothing is certain. */
     private void first(List<JsonNode> entries) {
         for (JsonNode entry : entries) {
-            boolean last = entry == entries.getLast();
-            JsonNode item = entry.path("item");
-            if (scope == null || last) value(entry);
-            else if (!item.isTextual()) return;
-            else if (scope.item(item.asText()) != null) {
+            if (scope == null || entry == entries.getLast()) {
+                value(entry, true);
+                continue;
+            }
+            Boolean missing = isMissing(entry);
+            if (missing == null) return;
+            if (!missing) {
                 value(entry);
                 return;
             }
         }
     }
 
-    /** Words around an answer that is not always there: only a condition that asks for one answer can be decided here. */
-    private void chosen(List<JsonNode> arguments) {
-        JsonNode item = arguments.getFirst().path("answered").path("item");
-        if (scope == null) arguments.stream().skip(1).forEach(this::value);
-        else if (item.isTextual()) value(arguments.get(scope.item(item.asText()) != null ? 1 : 2));
+    /** Whether a value is missing, which one that only words an answer is together with the answer. Null when only the expression can tell. */
+    private Boolean isMissing(JsonNode node) {
+        if (question(node) != null) return (node.has("written") ? scope.written(question(node)) : scope.item(question(node))) == null;
+        if (!node.isObject() || node.isEmpty()) return null;
+        String operator = node.fieldNames().next();
+        return Set.of("text", "trim", "format", "fixed", "round").contains(operator) ? isMissing(arguments(node.get(operator)).getFirst()) : null;
+    }
+
+    /** Words around an answer that is not always there. A condition that asks for more than answers of the record is not decided here. */
+    private void chosen(List<JsonNode> arguments, boolean one) {
+        if (scope == null) {
+            arguments.stream().skip(1).forEach(branch -> value(branch, one));
+            return;
+        }
+        Boolean holds = holds(arguments.getFirst());
+        if (holds != null && arguments.size() > (holds ? 1 : 2)) value(arguments.get(holds ? 1 : 2), one);
+    }
+
+    /** Whether a condition holds, null when only the expression itself can tell. A missing answer does not hold, so its opposite does. */
+    private Boolean holds(JsonNode condition) {
+        if (!condition.isObject() || condition.isEmpty()) return null;
+        String operator = condition.fieldNames().next();
+        List<JsonNode> parts = arguments(condition.get(operator));
+        JsonNode first = parts.isEmpty() ? MissingNode.getInstance() : parts.getFirst();
+        return switch (operator) {
+            case "item" -> scope.item(first.asText()) instanceof Boolean answer ? answer : scope.item(first.asText()) == null ? false : null;
+            case "answered" -> question(first) == null ? null : (Boolean) (read(first) != null);
+            case "missing" -> question(first) == null ? null : (Boolean) (read(first) == null);
+            case "not" -> opposite(holds(first));
+            case "and" -> every(parts, true);
+            case "or" -> every(parts, false);
+            default -> null;
+        };
+    }
+
+    private static Boolean opposite(Boolean holds) {
+        return holds == null ? null : (Boolean) !holds;
+    }
+
+    /** An "and" is decided by one part that does not hold, an "or" by one that holds. */
+    private Boolean every(List<JsonNode> parts, boolean and) {
+        boolean open = false;
+        for (JsonNode part : parts) {
+            Boolean holds = holds(part);
+            if (holds == null) open = true;
+            else if (holds != and) return !and;
+        }
+        return open ? null : (Boolean) and;
     }
 
     /** Two digits of a year do not tell the century. */
@@ -147,19 +217,19 @@ public final class RepeatedAnswers {
 
     /** The package may word a code differently, as long as no other code gets the same words. */
     private void wording(List<JsonNode> arguments) {
-        JsonNode item = arguments.getFirst().path("item");
-        if (!item.isTextual() || arguments.size() < 2) return;
+        JsonNode source = arguments.getFirst();
+        if (question(source) == null || arguments.size() < 2) return;
         if (scope == null) {
-            item(item.asText(), WHOLE);
+            answer(source, WHOLE);
             return;
         }
         JsonNode codes = arguments.get(1);
         JsonNode other = arguments.size() > 2 ? arguments.get(2) : MissingNode.getInstance();
-        String code = String.valueOf(scope.item(item.asText()));
+        String code = String.valueOf(read(source));
         // An unlisted code can be printed as it is.
-        String words = codes.has(code) ? codes.get(code).asText() : item.equals(other.path("item")) ? code : "";
+        String words = codes.has(code) ? codes.get(code).asText() : source.equals(other) ? code : "";
         long equal = Stream.concat(StreamSupport.stream(codes.spliterator(), false), Stream.of(other)).filter(each -> words.equals(each.asText())).count();
-        if (!words.isBlank() && equal == (codes.has(code) ? 1 : 0)) item(item.asText(), WHOLE);
+        if (!words.isBlank() && equal == (codes.has(code) ? 1 : 0)) answer(source, WHOLE);
     }
 
     /** The parts of an {@code and} all hold when it holds. Whoever asks has made sure that it reads one answer only. */
@@ -173,12 +243,12 @@ public final class RepeatedAnswers {
             case "eq" -> {
                 JsonNode one = arguments.getFirst();
                 JsonNode other = arguments.getLast();
-                if (one.path("item").isTextual() && other.isValueNode()) found.accept(one.get("item").asText());
-                if (other.path("item").isTextual() && one.isValueNode()) found.accept(other.get("item").asText());
+                if (question(one) != null && other.isValueNode()) found.accept(question(one));
+                if (question(other) != null && one.isValueNode()) found.accept(question(other));
             }
             case "in" -> {
                 JsonNode codes = arguments.getLast();
-                if (arguments.getFirst().path("item").isTextual() && codes.isArray() && codes.size() == 1 && codes.get(0).isValueNode()) found.accept(arguments.getFirst().get("item").asText());
+                if (question(arguments.getFirst()) != null && codes.isArray() && codes.size() == 1 && codes.get(0).isValueNode()) found.accept(question(arguments.getFirst()));
             }
             default -> { }
         }

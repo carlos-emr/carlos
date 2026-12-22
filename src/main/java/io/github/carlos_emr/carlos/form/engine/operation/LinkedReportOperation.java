@@ -57,7 +57,7 @@ class LinkedReportOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        input.word("kind", null, "labReport");
+        input.choice("kind", "labReport");
         int limit = input.whole("limit", 1, 200, 50);
         var record = context.record();
         var linked = record == null ? Set.<Integer>of()

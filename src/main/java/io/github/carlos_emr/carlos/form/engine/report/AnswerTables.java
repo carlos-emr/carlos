@@ -94,8 +94,9 @@ final class AnswerTables {
         return value == null ? "" : values.text(value);
     }
 
-    /** The same name or date can be written in another order or with other signs. */
+    /** The same name can be written in another order or with other signs. For a date that would be another day, so digits are the same only when all of them are. */
     private static List<String> words(String text) {
+        if (text.chars().noneMatch(Character::isLetter)) return List.of(text.strip());
         return SIGNS.splitAsStream(text.toLowerCase(Locale.ROOT)).filter(word -> !word.isEmpty()).sorted().toList();
     }
 
@@ -136,7 +137,9 @@ final class AnswerTables {
         List<Row> rows = printed.rows(id);
         if (rows.isEmpty()) {
             PdfPTable none = list();
-            entry(none, values.word("noRows"), "");
+            List<Question> remarked = printed.remarked(id);
+            if (values.isUnread(id) || remarked.isEmpty()) entry(none, values.word(values.isUnread(id) ? "unread" : "noRows"), "");
+            remarked.forEach(member -> entry(none, values.label(member), printed.remark(member, null).strip()));
             close(none);
         } else if (members.size() > MAX_COLUMNS) {
             for (Row row : rows) {

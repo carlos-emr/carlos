@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
@@ -271,6 +272,56 @@ class FormLifecycleIntegrationTest {
         assertThat(changedColumns(ticked.ref().id(), emptied.ref().id())).isSubsetOf("ID", "formEdited", "outline").contains("outline");
     }
 
+    /** The row has no ledger entry, so nobody knows which program wrote it. Only a new visit gets the words of today. */
+    @Test
+    void shouldKeepTheWordsOfAnOldVisit_afterItWasEdited() throws Exception {
+        FormPlan today = site.forms.active.get(FORM);
+        FormPlan earlier = site.install(EditorAccessUnitTest.with(today, compile(SamplePackage.of(FORM), "earlier"), "unknown")).alternates().get("earlier");
+        int id = legacy();
+        OpenedForm old = open(id);
+        assertThat(old.plan()).isSameAs(earlier);
+
+        int edited = site.save(edit(old.token()).set("remark", "FAKE corrected")).record().ref().id();
+
+        assertThat(open(edited).plan()).isSameAs(earlier);
+        assertThat(FormContext.record(earlier, open(edited).record(), false, null)).containsEntry("origin", "unknown");
+        assertThat(open(edited).record().revisionOrigin()).isEqualTo("carlos");
+        assertThat(open(id).plan()).isSameAs(earlier);
+        assertThat(open(0).plan()).isNotSameAs(earlier);
+        assertThat(open(order().record().ref().id()).plan()).isNotSameAs(earlier);
+    }
+
+    /** As in the original programs, so that the day of creation is the one that the page shows beside the signature. */
+    @Test
+    void shouldCreateARecord_onTheDayOfItsOpening() throws Exception {
+        Edit late = start().set("edgeTop", "3");
+        site.day("2026-03-11");
+
+        int first = site.save(late).record().ref().id();
+        assertThat(database.one("SELECT CONCAT(formCreated, '/', DATE(formEdited)) FROM " + RECORDS + " WHERE ID = ?", first)).isEqualTo("2026-03-10/2026-03-11");
+
+        site.day("2026-03-12");
+        int second = site.save(edit(open(first).token()).set("shapeSize", "2")).record().ref().id();
+        assertThat(database.one("SELECT CONCAT(formCreated, '/', DATE(formEdited)) FROM " + RECORDS + " WHERE ID = ?", second)).isEqualTo("2026-03-10/2026-03-12");
+    }
+
+    /** The place for unsaved work is one row. Only its moment tells whose it is, so it has to be read back exactly. */
+    @Test
+    void shouldKeepTheDraftOfOneWindow_whenAnotherOneIsOpen() throws Exception {
+        String first = open(0).token();
+        String second = open(0).token();
+        for (String text : List.of("FAKE one", "FAKE two")) site.lifecycle.draft(site.user, site.session, first, new AnswerPatch(values("remark", text), Map.of()));
+
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.draft(site.user, site.session, second, new AnswerPatch(values("remark", "FAKE other"), Map.of())));
+        assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+        site.save(edit(second).set("edgeTop", "3"));
+
+        OpenedForm later = open(0);
+        assertThat(later.draft().patch().values()).isEqualTo(values("remark", "FAKE two"));
+        site.save(edit(later.token()).set("remark", "FAKE two"));
+        assertThat(count("native_form_draft")).isZero();
+    }
+
     // 2. One submission gives one record
 
     @Test
@@ -387,11 +438,7 @@ class FormLifecycleIntegrationTest {
     void shouldFindTheSavedRecord_whenTheFormContinuesAFrozenSource() throws Exception {
         int old = legacy();
         Map<String, String> original = database.only(RECORDS, "ID = " + old);
-        var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
-        ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
-        database.grant(inventory);
-        FormPlan continued = compile(SamplePackage.of(FORM).set("storage", "/backend", "'continued'"), "continued");
-        site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
+        freeze();
         assertThat(site.open(FORM, "latest").record().ref().id()).isEqualTo(old);
 
         StoredRecord fresh = site.save(edit(open(0).token()).set("edgeTop", "3").page("map")).record();
@@ -405,6 +452,73 @@ class FormLifecycleIntegrationTest {
         assertThat(open(old).token()).isNull();
         assertThat(database.only(RECORDS, "ID = " + old)).isEqualTo(original);
         assertThat(count(RECORDS)).isEqualTo(1);
+    }
+
+    private void freeze() throws Exception {
+        var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
+        ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
+        database.grant(inventory);
+        FormPlan continued = compile(SamplePackage.of(FORM).continued(), "continued");
+        site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
+    }
+
+    /**
+     * The structured forms of earlier CARLOS releases wrote complete rows, and ledger rows that name their own packages. This engine has never
+     * saved with those and nobody can install them, but the rows open and are continued like all others of the source.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"append", "frozen"})
+    void shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String write) throws Exception {
+        int first = legacy();
+        int second = legacy();
+        for (int[] record : new int[][] {{first, 0}, {second, first}}) {
+            database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                    + "VALUES (?, ?, ?, 'shape-map', 'first', UNHEX(REPEAT('7f', 32)), 'MOUNTED', 11, '101', ?, ?, UNHEX(REPEAT('ab', 32)), '101')", RECORDS, PATIENT, record[0], UUID.randomUUID().toString(), record[1]);
+        }
+        if (write.equals("frozen")) freeze();
+        var before = List.of(database.bytes(RECORDS, "ID <= " + second + " ORDER BY ID"), database.bytes(MARKS, "shape_id <= " + second + " ORDER BY id"),
+                database.bytes(CELLS, "shape_id <= " + second + " ORDER BY id"), database.bytes("native_form_ledger", "record_id = " + first + " OR record_id = " + second));
+
+        assertThat(chart()).containsExactly(second + " true", first + " false");
+        assertThat(site.open(FORM, "latest").record().ref().id()).isEqualTo(second);
+        assertThat(open(first).record().answers()).isEqualTo(open(second).record().answers());
+        OpenedForm opened = open(second);
+        StoredRecord saved = site.save(edit(opened.token()).set("remark", "FAKE \u20AC")).record();
+
+        var expected = new LinkedHashMap<>(opened.record().answers().values());
+        expected.put("remark", Answer.of("FAKE \u20AC"));
+        assertThat(saved.answers().values()).isEqualTo(expected);
+        assertThat(open(saved.ref().id()).record().answers()).isEqualTo(saved.answers());
+        assertThat(chart()).containsExactly(saved.ref().id() + " true", second + " false", first + " false");
+        assertThat(List.of(database.bytes(RECORDS, "ID <= " + second + " ORDER BY ID"), database.bytes(MARKS, "shape_id <= " + second + " ORDER BY id"),
+                database.bytes(CELLS, "shape_id <= " + second + " ORDER BY id"), database.bytes("native_form_ledger", "record_id = " + first + " OR record_id = " + second))).isEqualTo(before);
+    }
+
+    /** The kept answers were given to the words of the earlier program. An edit of another answer must not put them under the words of today. */
+    @Test
+    void shouldKeepTheWordsOfTheFirstRevision_afterEachEdit() throws Exception {
+        FormPlan plan = site.forms.active.get(FORM);
+        String earlier = "FAKE words of the earlier program";
+        FormPlan alternate = new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), earlier, plan.language(), plan.region(), plan.manifest(), plan.questions(), plan.groups(),
+                plan.pages(), plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), plan.storage(), plan.reports(), plan.locales(), Map.of(), plan.operations(), plan.assets());
+        site.install(EditorAccessUnitTest.with(plan, alternate, "unknown"));
+
+        int record = legacy();
+        for (String remark : List.of("FAKE one", "FAKE two")) {
+            OpenedForm opened = open(record);
+            assertThat(opened.plan().title()).isEqualTo(earlier);
+            record = site.save(edit(opened.token()).set("remark", remark)).record().ref().id();
+        }
+        assertThat(open(record).plan().title()).isEqualTo(earlier);
+        // A new record has the words of today, and keeps them.
+        assertThat(open(0).plan().title()).isEqualTo(plan.title()).isNotEqualTo(earlier);
+        assertThat(open(order().record().ref().id()).plan().title()).isEqualTo(plan.title());
+    }
+
+    /** Number of each record that the chart can open, and whether it is the latest. */
+    private List<String> chart() {
+        return site.forms.history(new FormAvailability(site.forms, database.backends()), database.directory()).chart(site.user, PATIENT).records().stream()
+                .filter(entry -> entry.problem() == null).map(entry -> entry.ref().id() + " " + entry.latest()).toList();
     }
 
     /** As on two servers: two sessions share nothing but the database. */
@@ -429,6 +543,47 @@ class FormLifecycleIntegrationTest {
         assertThat(together(requests)).containsExactlyInAnyOrder("saved", "STALE", "STALE", "STALE");
         assertThat(count(RECORDS)).isEqualTo(2);
         assertThat(count("native_form_ledger")).isEqualTo(2);
+    }
+
+    /** Whoever saves second finds what the first one has opened, because the patient is locked before anything is read or written. */
+    @Test
+    void shouldOpenOneEntry_whenTwoWindowsNeedOneAtTheSameMoment() throws Exception {
+        var chart = JdbcClient.create(database.dataSource());
+        FakeOperation advance = site.writes("episode.advance@1", Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true))).gives(Map.of("id", ValueType.TEXT));
+        advance.behaviour = (context, input) -> {
+            var open = chart.sql("SELECT id FROM " + CHART + " WHERE demographic_no = ? AND type = ?").params(context.demographicNo(), input.get("type"));
+            if (open.query(Integer.class).list().isEmpty()) {
+                chart.sql("INSERT INTO " + CHART + " (demographic_no, record_id, receipt, type, content) VALUES (?, ?, ?, ?, '')")
+                        .params(context.demographicNo(), context.record() == null ? null : context.record().id(), context.receipt(), input.get("type")).update();
+            }
+            return one("id", open.query(Integer.class).single().toString());
+        };
+        FormPlan plan = compile(SamplePackage.of(FORM)
+                .set("manifest.json", "/requires/operations", "['episode.advance@1', 'measurement.append@1', 'measurement.history@1']")
+                .edit(SamplePackage.QUESTIONNAIRE, root -> ((ObjectNode) root.at("/item/0/item/8")).put("readOnly", true))
+                .set("storage", "/columns/layout_version", "{'set': 'revision', 'value': {'slice': [{'text': {'item': 'area'}}, 0, 5]}, 'codec': 'text'}")
+                .set("behaviour", "/effects/-", "{'id': 'openEntry', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'FAKE'},"
+                        + " 'assign': {'area': {'number': {'var': 'row', 'field': 'id'}}}}"), "episode");
+        site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
+        var requests = new ArrayList<Callable<String>>();
+        for (int account = 21; account <= 22; account++) {
+            var user = FakeClinic.user("20" + account % 10, account);
+            var session = new MockHttpSession();
+            Edit edit = edit(site.lifecycle.open(user, session, request("new")).token()).set("edgeLeft", Integer.toString(account));
+            requests.add(() -> site.lifecycle.save(user, session, edit.request()).assigned().get("area").text());
+        }
+
+        List<String> numbers = together(requests);
+
+        String only = database.one("SELECT id FROM " + CHART + " WHERE record_id IS NULL AND type = 'FAKE' AND demographic_no = ?", PATIENT);
+        assertThat(numbers).containsExactly(only, only);
+        // The answer, and the column that another program reads.
+        assertThat(database.rows("SELECT CAST(area AS CHAR) AS area, layout_version FROM " + RECORDS)).hasSize(2)
+                .allSatisfy(row -> assertThat(row).isEqualTo(Map.of("area", only, "layout_version", only)));
+        // The replies were lost.
+        assertThat(together(requests)).isEqualTo(numbers);
+        assertThat(count(RECORDS)).isEqualTo(2);
+        assertThat(count(CHART)).isEqualTo(1);
     }
 
     /** In a table of the earlier program nobody can tell whether a row corrects another one or is about another day. */

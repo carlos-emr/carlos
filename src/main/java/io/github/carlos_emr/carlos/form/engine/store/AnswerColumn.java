@@ -97,9 +97,13 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             case TEXT, DATE_TEXT, FLAG_TEXT -> false;
         };
         if (!typeFits || !columnFits || codec == Codec.FLAG_TEXT && field.yes() == null) throw bound.mismatch("cannot hold the question");
-        bound.emptied(field.cleared(), false);
-        if (!bound.emptied(field.unset(), true).present() && !child && !column.nullable() && !column.defaulted()) throw bound.mismatch("has no default for an unanswered");
-        if (codec == Codec.FLAG_TEXT && field.no() == null && !column.nullable()) throw bound.mismatch("cannot be NULL for an unchosen answer");
+        for (boolean unset : new boolean[] {false, true}) {
+            String rule = unset ? field.unset() : field.cleared();
+            if (bound.needsAnswer(rule)) continue;
+            Cell cell = bound.emptied(rule, unset);
+            if (cell.equals(Cell.NULL) && !column.nullable()) throw bound.mismatch("cannot be NULL for an unchosen answer");
+            if (!cell.present() && unset && !child && !column.nullable() && !column.defaulted()) throw bound.mismatch("has no default for an unanswered");
+        }
         return bound;
     }
 
@@ -135,7 +139,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         if (stored.isEmpty() && !(codec == Codec.FLAG_TEXT && stored.equals(field.no()))) return Answer.BLANK;
         String text = switch (codec) {
             case FLAG -> stored.equals("1") ? "true" : stored.equals("0") ? "false" : null;
-            case FLAG_TEXT -> same(stored, field.yes()) ? "true" : same(stored, field.no()) ? "false" : null;
+            case FLAG_TEXT -> same(stored, field.yes()) || field.readAsYes().stream().anyMatch(word -> same(stored, word)) ? "true" : same(stored, field.no()) ? "false" : null;
             case CODE -> question.options().stream().map(Question.Option::code).filter(code -> same(stored, code)).findFirst().orElse(stored);
             case TIMESTAMP -> question.type() == Question.Type.DATE && stored.endsWith(MIDNIGHT)
                     ? stored.substring(0, stored.length() - MIDNIGHT.length()) : withoutFraction(stored);
@@ -152,15 +156,29 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         if (fault.isPresent()) throw new Unfit(fault.get());
         if (codec == Codec.OPAQUE) throw new Unfit(StoreRefusal.Reason.NOT_AVAILABLE);
         if (answer.state() == State.BLANK && column.kind() == Kind.TEXT && field.cleared() == null && !child) return Cell.of("");
-        if (answer.state() != State.VALUE) return empty(field.cleared(), false);
-        String stored = encode(answer.text());
+        // A mark that is taken away and has no word of its own is stored like a cleared answer: as an empty value, as NULL, or by removing its row.
+        boolean isTakenAway = codec == Codec.FLAG_TEXT && field.no() == null && answer.equals(Answer.NO);
+        if (answer.state() != State.VALUE || isTakenAway) return empty(field.cleared(), false);
+        String stored = withoutPadding(encode(answer.text()));
         if (stored != null) checkFits(stored);
         if (!keeps(answer, read(stored))) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
         return Cell.of(stored);
     }
 
+    /**
+     * Stored form of a value that the save sets by itself. The value is an answer text; a plain number or date column has its
+     * own spelling for yes, no and midnight. Nobody can edit this copy, so a character that an older column does not know must
+     * not stop the save.
+     */
+    Cell copy(String value) throws Unfit {
+        String text = value;
+        if (codec == Codec.INTEGER && value != null && (value.equals("true") || value.equals("false"))) text = value.equals("true") ? "1" : "0";
+        if (codec == Codec.TIMESTAMP && value != null && AnswerText.isDate(value)) text = value + MIDNIGHT;
+        return write(Answer.of(text == null ? null : supported(text)));
+    }
+
     /** What an unanswered question becomes in a new record. */
-    Cell unset() {
+    Cell unset() throws Unfit {
         return empty(field.unset(), true);
     }
 
@@ -187,6 +205,14 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         Answer expected = read(written);
         if (!expected.isRecorded()) return stored == null || !stored.isRecorded();
         return stored != null && expected.state() == stored.state() && (expected.equals(stored) || stores(column, expected.text(), stored.text()));
+    }
+
+    /** A CHAR column drops the blanks at the end, and only those. Every other white space of an answer is stored or refused. */
+    private String withoutPadding(String text) {
+        if (text == null || !column.type().equals("char")) return text;
+        int end = text.length();
+        while (end > 0 && text.charAt(end - 1) == ' ') end--;
+        return text.substring(0, end);
     }
 
     private String encode(String text) throws Unfit {
@@ -248,8 +274,6 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     }
 
     private void checkText(String stored) throws Unfit {
-        // A CHAR column drops trailing blanks.
-        if (column.type().equals("char") && stored.endsWith(" ")) throw new Unfit(StoreRefusal.Reason.UNSUPPORTED_CHARACTER);
         long size = switch (column.charset() == null ? "" : column.charset()) {
             case "latin1" -> encodedLength(stored, Charset.forName("windows-1252"));
             case "ascii" -> encodedLength(stored, StandardCharsets.US_ASCII);
@@ -260,6 +284,16 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             default -> stored.getBytes(StandardCharsets.UTF_8).length;
         };
         if (!isWithin(stored.codePointCount(0, stored.length()), size)) throw new Unfit(StoreRefusal.Reason.TOO_LONG);
+    }
+
+    /** Whether every text of so many characters fits, whatever characters it has. */
+    boolean holdsAny(int length) {
+        int widest = switch (column.charset() == null ? "" : column.charset()) {
+            case "latin1", "ascii" -> 1;
+            case "utf8", "utf8mb3" -> 3;
+            default -> 4;
+        };
+        return column.kind() != Kind.TEXT || isWithin(length, (long) length * widest);
     }
 
     /** The text with a question mark for every character that this column cannot hold. */
@@ -290,8 +324,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     }
 
     private boolean keeps(Answer written, Answer read) {
-        if (written.equals(read)) return true;
-        if (written.equals(Answer.NO) && field.no() == null) return read.equals(Answer.NULL);
+        if (read.equals(Answer.of(withoutPadding(written.text())))) return true;
         if (read.state() != State.VALUE) return false;
         if (codec == Codec.TIME || codec == Codec.TIMESTAMP) return true;
         return question.type() == Question.Type.DECIMAL && AnswerText.decimal(written.text()).orElseThrow().compareTo(new BigDecimal(read.text())) == 0;
@@ -311,7 +344,13 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return FRACTION.matcher(clock).replaceFirst("$1");
     }
 
-    private Cell empty(String rule, boolean unset) {
+    /** A date that must exist has no value that says "not answered": the zero date reads like a wrong answer. Without a rule the answer is required. */
+    private boolean needsAnswer(String rule) {
+        return rule == null && !child && !column.nullable() && (column.kind() == Kind.DATE || column.kind() == Kind.DATETIME || column.kind() == Kind.TIME);
+    }
+
+    private Cell empty(String rule, boolean unset) throws Unfit {
+        if (needsAnswer(rule)) throw new Unfit(StoreRefusal.Reason.CANNOT_BE_EMPTY);
         try {
             return emptied(rule, unset);
         } catch (StorageMismatch checkedWhenBound) {

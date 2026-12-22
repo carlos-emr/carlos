@@ -45,6 +45,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The two pages of the engine, rendered by the real JSP compiler. */
 @Tag("integration")
@@ -91,7 +93,7 @@ class NativeFormJspIntegrationTest {
         OpenedForm opened = WebFixture.opened(plan, record);
         FormPage page = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class)).page(opened, "/carlos", "edit");
 
-        Document html = render(FORM, "nativeForm", new FormPage(HOSTILE, "fr-CA", page.patient(), HOSTILE, page.json()));
+        Document html = render(FORM, "nativeForm", new FormPage(HOSTILE, "fr-CA", page.patient(), true, HOSTILE, page.json()));
 
         assertThat(html.select("script:not([src])")).hasSize(1);
         var data = html.selectFirst("script#native-form-data");
@@ -111,7 +113,7 @@ class NativeFormJspIntegrationTest {
 
     @Test
     void shouldEndThePaperWithTheStatementOfTheClinic_whenItHasOne() throws Exception {
-        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, "FAKE", "{}");
+        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, true, "FAKE", "{}");
 
         Document html = server.render(FORM, request -> {
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
@@ -126,6 +128,18 @@ class NativeFormJspIntegrationTest {
         assertThat(end.first().classNames()).as("only on paper").contains("d-none", "d-print-block");
         assertThat(end.first().elementSiblingIndex()).isGreaterThan(html.selectFirst("main#native-form").elementSiblingIndex());
         assertThat(render(FORM, "nativeForm", page).text()).doesNotContain("END OF PRINTED DOCUMENT");
+    }
+
+    /** A letter names its patient itself. Any other sheet must not leave the printer without a name. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPrintTheLineOfThePatient_unlessThePageNamesThePatientItself(boolean isPrinted) throws Exception {
+        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, isPrinted, "FAKE", "{}");
+
+        var line = render(FORM, "nativeForm", page).selectFirst("#native-form-patient");
+
+        assertThat(line.text()).as("the screen always shows it").startsWith("FAKE-");
+        assertThat(line.className()).isEqualTo(isPrinted ? "native-form-patient" : "native-form-patient d-print-none");
     }
 
     @Test

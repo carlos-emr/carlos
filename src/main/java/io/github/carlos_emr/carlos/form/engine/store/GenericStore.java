@@ -24,10 +24,10 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
-import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /** Records of new forms, entirely in the engine tables. */
@@ -164,22 +164,23 @@ class GenericStore implements FormBackend {
     }
 
     private static Revision at(Revision r) {
-        return new Revision(r.demographicNo(), r.base(), r.answers(), r.patch(), r.values(), r.providerNo(), r.securityNo(), r.appointmentNo(), time(r), r.submission(), r.complete(), r.language());
+        return new Revision(r.demographicNo(), r.base(), r.answers(), r.patch(), r.values(), r.providerNo(), r.securityNo(), r.appointmentNo(), time(r), r.submission(), r.complete(), r.language(), r.page(), r.openedOn());
     }
 
     StoredRecord record(FormPlan plan, int demographicNo, RevisionDao.Row row, boolean latest) {
         Snapshot.View view = Snapshot.parse(row.snapshot()).view(plan);
         Behaviour.Submission submission = plan.behaviour().submissions().get(row.submission());
         boolean readOnly = plan.behaviour().lifecycle().readOnlyAfterSave() || submission != null && submission.readOnlyAfter();
-        return new StoredRecord(row.ref(plan.id()), demographicNo, row.provider(), AnswerText.moment(row.created()), AnswerText.moment(row.recorded()), row.manifest(), "carlos",
-                view.answers(), view.undisplayed(), row.fingerprint(), latest, readOnly, row.complete(), beginning(demographicNo, row));
+        var chain = row.continued() == 0 ? null : chain(demographicNo, row);
+        return new StoredRecord(row.ref(plan.id()), demographicNo, row.provider(), AnswerText.moment(row.created()), AnswerText.moment(row.recorded()), row.manifest(),
+                chain == null ? RecordChain.OWN : chain.origin(row.continued()), view.answers(), view.undisplayed(), row.fingerprint(), latest, readOnly, row.complete(),
+                chain == null ? row.first() : chain.beginning(row.continued()), null, Set.of(), RecordChain.OWN);
     }
 
     /** A record that continues a source row began where that row began. */
-    private Beginning beginning(int demographicNo, RevisionDao.Row row) {
-        if (row.continued() == 0) return row.first();
+    private RecordChain chain(int demographicNo, RevisionDao.Row row) {
         String table = inventory.find(row.source()).map(source -> source.relations().get("record").table())
                 .orElseThrow(() -> new StoreRefusal(Code.UNAVAILABLE, "NOT_GRANTED: no source " + row.source()));
-        return ledger.chain(table, demographicNo).beginning(row.continued());
+        return ledger.chain(table, demographicNo);
     }
 }

@@ -47,13 +47,14 @@ import java.util.Set;
  * @param readingToken with which such a page can still read from the chart; it cannot save, keep a draft or write. Null when
  *        there is an editor token
  * @param facts chart facts that the browser needs
+ * @param denied names of the writes that this user has no right to carry out, so that the page does not offer them
  * @param links address by link name; a link that is not available has no entry
  * @param draft unsaved work of this user that is offered, null when there is none
  * @param today day of the opening, taken from {@code now}, the time of the server. The page adds the time that has passed since
  */
 public record OpenedForm(FormPlan plan, String entry, String page, int demographicNo, StoredRecord record, Map<String, Answer> initial,
                          Map<String, String> waiting, List<Outdated> outdated, Set<String> unavailable, String token, String readingToken,
-                         Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters, Map<String, String> links,
+                         Map<String, Object> facts, Map<String, OperationResult> results, Set<String> denied, Map<String, String> parameters, Map<String, String> links,
                          List<ChartChange> chartRefresh, List<Notice> notices, OfferedDraft draft, LocalDate today, Instant now, ZoneId zone,
                          String language) {
 

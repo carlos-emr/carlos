@@ -50,7 +50,7 @@ public final class SamplePackage {
 
     private SamplePackage() { }
 
-    /** @param name {@code visit-check} or {@code shape-map} */
+    /** @param name directory in {@code native-forms/samples/packed} */
     public static SamplePackage of(String name) {
         var result = new SamplePackage();
         Path directory = directory(name);
@@ -127,6 +127,11 @@ public final class SamplePackage {
         };
         if (companion.equals("layout")) return layout(change);
         return edit(companion.equals("questionnaire") || !companion.contains(".") ? "assets/" + companion + ".json" : companion, change);
+    }
+
+    /** The same form over a source that is only read, so there is no column for the save to set. */
+    public SamplePackage continued() {
+        return edit("assets/storage.json", storage -> storage.put("backend", "continued").remove("columns"));
     }
 
     /** Changes the page layout inside the Questionnaire. */

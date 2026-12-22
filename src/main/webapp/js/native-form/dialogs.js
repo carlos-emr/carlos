@@ -28,54 +28,88 @@ export const isDialogOpen = () => open > 0;
  * Shows a modal dialog. The browser keeps the focus inside, closes it with Escape and gives the focus back afterwards.
  *
  * @param body nodes or texts
- * @param buttons {label, value, primary, accept}: accept can refuse to close by returning false, or replace the value
+ * @param buttons {label, value, primary, isDeliberate, accept}: accept can refuse to close by returning false, or replace the
+ *     value. Enter in a field presses the primary one, unless that is something only the button itself may do
+ * @param mayClose asked before the dialog is cancelled, whether with Escape or a button without a value
  * @param at element beside which the dialog opens; absent: in the middle
  * @return value of the button, null when the dialog was cancelled. When something in the dialog fails, it closes and the
  *     caller gets the error: a dialog that stays open and does nothing tells nobody anything.
  */
-export function showDialog({title, body = [], buttons, at, wide, opened}) {
+export function showDialog({title, body = [], buttons, at, wide, mayClose, opened}) {
     return new Promise((resolve, reject) => {
         const id = freeId('nf-dialog-title');
         const dialog = el('dialog', {class: 'nf-dialog' + (wide ? ' nf-wide' : ''), 'aria-labelledby': id});
         let result = null;
         let failure = null;
+        let isClosing = false;
+        const close = () => {
+            isClosing = true;
+            dialog.close();
+        };
         const attempt = async action => {
             try {
                 await action();
             } catch (error) {
                 failure = {error};
-                dialog.close();
+                close();
             }
         };
-        const choose = ({value, accept}) => attempt(async () => {
+        let isAsking = false;
+        const cancel = () => attempt(async () => {
+            // The key and the browser can both ask for the same thing.
+            if (isAsking) return;
+            isAsking = true;
+            const isAllowed = !mayClose || await mayClose();
+            isAsking = false;
+            if (isAllowed) close();
+        });
+        const choose = ({value, accept}) => !accept && value === null ? cancel() : attempt(async () => {
             const accepted = accept ? await accept() : value;
             if (accepted === false && accept) return;
             result = accept && accepted !== undefined && accepted !== true ? accepted : value;
-            dialog.close();
+            close();
         });
         const footer = el('div', {class: 'nf-dialog-buttons'}, ...buttons.map(choice =>
             button(choice.label, () => void choose(choice), 'btn btn-sm ' + (choice.primary ? 'btn-primary' : 'btn-secondary'), {autofocus: choice.focus})));
         dialog.append(el('h2', {id, class: 'nf-dialog-title', text: title}),
             el('div', {class: 'nf-dialog-body'}, ...body.map(part => typeof part === 'string' ? el('p', {text: part}) : part)), footer);
-        const primary = buttons.find(choice => choice.primary);
+        const primary = buttons.find(choice => choice.primary && !choice.isDeliberate);
         dialog.addEventListener('keydown', event => {
             // A key pressed in a dialog is never a shortcut of the form behind it.
             event.stopPropagation();
+            // A browser can close a dialog although its "cancel" is refused, but not when the key itself is.
+            if (event.key === 'Escape' && mayClose && !event.isComposing) {
+                event.preventDefault();
+                void cancel();
+                return;
+            }
             if (event.key !== 'Enter' || event.isComposing || !primary || !event.target.matches('input:not([type=button])')) return;
             event.preventDefault();
             void choose(primary);
         });
+        if (mayClose) dialog.addEventListener('cancel', event => {
+            // The second time in a row the browser closes it whatever the page says, and that is answered below.
+            if (!event.cancelable) return;
+            event.preventDefault();
+            void cancel();
+        });
         dialog.addEventListener('close', () => {
+            if (mayClose && !isClosing) {
+                // Closed by the browser without a question. Nothing in it is lost yet.
+                dialog.showModal();
+                void cancel();
+                return;
+            }
             open--;
             dialog.remove();
             if (failure) reject(failure.error);
             else resolve(result);
-        }, {once: true});
+        });
         document.body.append(dialog);
         open++;
         dialog.showModal();
         if (at) place(dialog, at);
-        void attempt(() => opened?.(dialog, value => { result = value; dialog.close(); }));
+        void attempt(() => opened?.(dialog, value => { result = value; close(); }));
     });
 }
 

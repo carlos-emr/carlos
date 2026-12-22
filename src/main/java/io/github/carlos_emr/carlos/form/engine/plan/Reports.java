@@ -23,6 +23,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * Printed reports. Marks and sheet bodies are validated JSON; every expression in them is already compiled and found
@@ -30,7 +32,13 @@ import java.util.Map;
  */
 public record Reports(Map<String, Report> reports, JsonNode plots, Map<String, Expression> expressions) {
 
-    public record Report(String id, Message title, String file, boolean showsUnsaved, JsonNode source, Map<String, Selection> selections) { }
+    public record Report(String id, Message title, String file, boolean showsUnsaved, JsonNode source, Map<String, Selection> selections) {
+        /** @param names ids of selections with a comma between them, as many as the user chose. Empty when one of them does not exist */
+        public List<Selection> chosen(String names) {
+            var chosen = Stream.of(names.split(",", -1)).map(selections::get).toList();
+            return chosen.stream().anyMatch(Objects::isNull) ? List.of() : chosen;
+        }
+    }
 
     public record Selection(String id, Message label, List<String> sheets, Expression when) { }
 }

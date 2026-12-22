@@ -34,7 +34,7 @@ public final class FlywayRunnerNotesTest {
     private static final String ANTENATAL_PROCEDURE = "DB: PROCEDURE carlos.carlos_check_antenatal_89 does not exist "
             + "(SQL State:  - Error Code: 1305)";
     private static final List<String> NATIVE_FORM_PROCEDURES = List.of(
-            "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients");
+            "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients", "carlos_widen_form_numbers");
 
     public static void main(String[] args) {
         RecordingLog sink = new RecordingLog();
@@ -62,7 +62,7 @@ public final class FlywayRunnerNotesTest {
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 18 temporary procedure(s) were already absent before creation."
+                + "schema setup: 19 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
@@ -93,6 +93,7 @@ public final class FlywayRunnerNotesTest {
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_check_native_form_store_clinic"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_seed_native_form_sources"),
                 PROCEDURE.replace("carlos_cds_provider_index68", "carlos_index_form_patients_2"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_widen_form_numbers_109"),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");

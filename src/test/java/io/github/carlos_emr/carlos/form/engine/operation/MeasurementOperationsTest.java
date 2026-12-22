@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -33,6 +34,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
+import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
@@ -62,11 +65,14 @@ class MeasurementOperationsTest {
     private final MeasurementManager measurements = mock(MeasurementManager.class);
     private final MeasurementsExtDao details = mock(MeasurementsExtDao.class);
     private final MeasurementTypeDao types = mock(MeasurementTypeDao.class);
+    private final MeasurementDao readings = mock(MeasurementDao.class);
+    private final ChartDetailLoader removed = mock(ChartDetailLoader.class);
     private final ValidationsDao rules = mock(ValidationsDao.class);
+    private final Runnable refresh = mock(Runnable.class);
     private final FormOperation latest = new MeasurementLatestOperation(fixture.security, measurements, details);
     private final FormOperation history = new MeasurementHistoryOperation(fixture.security, measurements, details);
     private final FormOperation lookup = new MeasurementTypeOperation(fixture.security, types, rules);
-    private final FormOperation append = new MeasurementAppendOperation(fixture.security, measurements, types, new MeasurementRules(types, rules));
+    private final FormOperation append = new MeasurementAppendOperation(fixture.security, measurements, readings, types, new MeasurementRules(types, rules, refresh), removed);
 
     private static Measurement reading(int id, String type, String value, String instruction, String observed, String entered) {
         var reading = new Measurement(id);
@@ -210,13 +216,13 @@ class MeasurementOperationsTest {
         clinicRules();
         type(1, type, "as told", rule);
 
-        when(measurements.addMeasurementUnlessStored(any(), any())).thenReturn(new Measurement(99));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
         if (accepted) {
             assertThat(save(type, value).rows()).containsExactly(Map.of("id", "99"));
         } else {
             assertThatThrownBy(() -> save(type, value)).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE " + type)
                     .extracting(Throwable::getMessage).asString().doesNotContain(value + " ");
-            verify(measurements, never()).addMeasurementUnlessStored(any(), any());
+            verify(measurements, never()).addMeasurement(any(), any());
         }
     }
 
@@ -224,7 +230,7 @@ class MeasurementOperationsTest {
     @CsvSource({"WT,in kg,81.5,after breakfast", "PEFR,litres per minute,410,"})
     void shouldStoreConfiguredReading_forUnrelatedUses(String type, String instruction, String value, String comment) throws Exception {
         var configured = type(3, type, instruction, null);
-        when(measurements.addMeasurementUnlessStored(any(), any())).thenReturn(new Measurement(12));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(12));
         var input = new HashMap<String, Object>(Map.of("type", type, "instruction", instruction, "value", value, "date", LocalDate.of(2026, 3, 1)));
         input.put("comments", comment);
 
@@ -233,7 +239,7 @@ class MeasurementOperationsTest {
         var stored = ArgumentCaptor.forClass(Measurement.class);
         var order = inOrder(types, measurements);
         order.verify(types).lockForMeasurementEntry(configured.getId());
-        order.verify(measurements).addMeasurementUnlessStored(eq(fixture.user), stored.capture());
+        order.verify(measurements).addMeasurement(eq(fixture.user), stored.capture());
         var reading = stored.getValue();
         assertThat(List.of(reading.getType(), reading.getMeasuringInstruction(), reading.getDataField(), reading.getComments(), reading.getProviderNo()))
                 .containsExactly(type, instruction, value, comment == null ? "" : comment, OperationFixture.USER);
@@ -255,12 +261,223 @@ class MeasurementOperationsTest {
         verifyNoInteractions(measurements);
     }
 
-    @Test
-    void shouldTellClinician_whenSameReadingWasRemoved() {
-        type(3, "WT", "in kg", null);
-        when(measurements.addMeasurementUnlessStored(any(), any())).thenThrow(new MeasurementManager.ArchivedReadingConflict());
+    /** A save that only repeats what the record already said. */
+    private OperationResult repeat(Map<String, Object> input) throws Exception {
+        return OperationFixture.inTransaction(() -> append.execute(fixture.saved().entered(false), input));
+    }
 
-        assertThatThrownBy(() -> save("WT", "80")).isInstanceOf(OperationFailure.class).hasMessageContaining("removed");
+    private static void assertLeftOut(String name, OperationResult result) {
+        assertThat(result.state()).isEqualTo(OperationResult.State.OK);
+        assertThat(result.rows()).containsExactly(Map.of("leftOut", name));
+        assertThat(result.remark()).isEqualTo(new OperationResult.Remark("measurementRemoved", List.of(name, "2026-02-14")));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"WT,80", "PEFR,410"})
+    void shouldLeaveOutRemovedReading_whenTheFormOnlyRepeatsIt(String type, String value) throws Exception {
+        type(3, type, "", null);
+        var input = Map.<String, Object>of("type", type, "value", value, "date", LocalDate.of(2026, 2, 14));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        assertThat(repeat(input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "99"))));
+
+        when(removed.isRemoved(any())).thenReturn(true);
+        assertLeftOut("FAKE " + type, repeat(input));
+        verify(measurements, times(1)).addMeasurement(any(), any());
+    }
+
+    @Test
+    void shouldAddReading_whenTheClinicianEnteredWhatWasRemovedBefore() throws Exception {
+        type(3, "WT", "in kg", null);
+        when(removed.isRemoved(any())).thenReturn(true);
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+
+        assertThat(save("WT", "80")).isEqualTo(OperationResult.ok(List.of(Map.of("id", "99"))));
+        verify(measurements).addMeasurement(eq(fixture.user), any());
+    }
+
+    @Test
+    void shouldKeepActiveReading_whenAnEqualOneWasRemoved() throws Exception {
+        type(3, "WT", "", null);
+        when(removed.isRemoved(any())).thenReturn(true);
+        when(readings.find(any(SearchCriteria.class))).thenReturn(List.of(reading(31, "WT", "80", "", "2026-02-14", "2026-02-14")));
+
+        var input = Map.<String, Object>of("type", "WT", "value", "80", "date", LocalDate.of(2026, 2, 14));
+        assertThat(repeat(input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "31"))));
+        assertThat(fixture.write(append, input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "31"))));
+        verify(measurements, never()).addMeasurement(any(), any());
+    }
+
+    /** The definitions of an older cardiology form and of an invented exercise programme. */
+    private static final List<Map<String, Object>> DEFINITIONS = List.of(
+            Map.of("type", "BG", "instruction", "in mmol/L", "name", "FAKE glucose", "description", "FAKE blood glucose", "rule", "Numeric Value: 1.5 to 30.0",
+                    "least", new BigDecimal("1.5"), "most", new BigDecimal("30.0")),
+            Map.of("type", "BP", "instruction", "at rest", "name", "FAKE pressure", "rule", "FAKE rest pressure", "pressure", true),
+            Map.of("type", "WALK", "instruction", "without a stick", "name", "FAKE walking", "rule", "Yes/No", "words", "yes|no"),
+            Map.of("type", "START", "name", "FAKE first day", "rule", "Date", "date", true),
+            Map.of("type", "STEP", "name", "FAKE steps", "rule", "FAKE from 0", "least", BigDecimal.ZERO),
+            Map.of("type", "MOOD", "name", "FAKE mood", "rule", "FAKE any text"));
+
+    private OperationResult saveDefined(String type, String value) throws Exception {
+        return saveDefined(DEFINITIONS, type, value);
+    }
+
+    private OperationResult saveDefined(List<Map<String, Object>> definitions, String type, String value) throws Exception {
+        var input = new HashMap<String, Object>(Map.of("type", type, "value", value, "date", OperationFixture.TODAY, "definitions", definitions));
+        DEFINITIONS.stream().filter(each -> each.get("type").equals(type) && each.containsKey("instruction")).forEach(each -> input.put("instruction", each.get("instruction")));
+        return fixture.write(append, input);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BG,5.5,true", "BG,30,true", "BG,30.01,false", "BG,1.4,false", "BG,yes,false", "BP,120/80,true", "BP,80/120,false", "BP,1200/80,false", "BP,120,false",
+            "WALK,yes,true", "WALK,Yes,false", "WALK,yes|no,false", "START,2026-02-28,true", "START,2026-02-30,false", "STEP,0,true", "STEP,90000,true", "STEP,-1,false",
+            "MOOD,anything at all,true"})
+    void shouldCheckValue_byTheDefinitionThatReplacesTheRuleOfTheClinic(String type, String value, boolean accepted) throws Exception {
+        clinicWithOtherRules();
+        var replacing = DEFINITIONS.stream().map(each -> {
+            var definition = new HashMap<>(each);
+            definition.put("replaces", true);
+            return (Map<String, Object>) definition;
+        }).toList();
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+
+        if (accepted) {
+            assertThat(saveDefined(replacing, type, value).rows()).containsExactly(Map.of("id", "99"));
+        } else {
+            assertThatThrownBy(() -> saveDefined(replacing, type, value)).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE ");
+            verifyNoInteractions(measurements);
+        }
+        verify(types, never()).persist(any());
+        verify(rules, never()).persist(any());
+    }
+
+    /** The clinic has the same measurements with another rule, as the seed data has for glucose. */
+    private void clinicWithOtherRules() {
+        rule(7, "Yes/No/NA", "YES|yes|Yes|Y|NO|no|No|N|NotApplicable|NA", null, null, null, null, null);
+        DEFINITIONS.forEach(each -> type(7, (String) each.get("type"), (String) each.getOrDefault("instruction", ""), "7"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"BG,5.5", "WALK,maybe"})
+    void shouldKeepTheRuleOfTheClinic_unlessTheDefinitionReplacesIt(String type, String value) throws Exception {
+        clinicWithOtherRules();
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+
+        assertThatThrownBy(() -> saveDefined(type, value)).isInstanceOf(OperationFailure.class).hasMessageContaining("Yes/No/NA");
+        assertThat(saveDefined(type, "NA").rows()).containsExactly(Map.of("id", "99"));
+        verify(types, times(2)).lockForMeasurementEntry(7);
+    }
+
+    @Test
+    void shouldGiveClinicTheMeasurement_whenItHasNone() throws Exception {
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        doAnswer(call -> {
+            call.<Validations>getArgument(0).setId(40);
+            return null;
+        }).when(rules).persist(any());
+
+        saveDefined("BG", "5.5");
+
+        var rule = ArgumentCaptor.forClass(Validations.class);
+        verify(rules).persist(rule.capture());
+        assertThat(rule.getValue()).returns("Numeric Value: 1.5 to 30.0", Validations::getName).returns(1.5, Validations::getMinValue).returns(30.0, Validations::getMaxValue)
+                .returns(true, Validations::isNumeric).returns(null, Validations::getRegularExp).returns(null, Validations::isDate);
+        var added = ArgumentCaptor.forClass(MeasurementType.class);
+        verify(types).persist(added.capture());
+        assertThat(added.getValue()).returns("BG", MeasurementType::getType).returns("in mmol/L", MeasurementType::getMeasuringInstruction)
+                .returns("FAKE glucose", MeasurementType::getTypeDisplayName).returns("FAKE blood glucose", MeasurementType::getTypeDescription)
+                .returns("40", MeasurementType::getValidation);
+        verify(refresh).run();
+    }
+
+    @Test
+    void shouldRefreshTheListOfMeasurementsOnce_howeverManyOneSaveAdds() throws Exception {
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        doAnswer(call -> {
+            call.<Validations>getArgument(0).setId(40);
+            return null;
+        }).when(rules).persist(any());
+
+        OperationFixture.inTransaction(() -> {
+            for (var type : List.of("STEP", "MOOD")) {
+                append.execute(fixture.saved(), Map.of("type", type, "value", "7", "date", OperationFixture.TODAY, "definitions", DEFINITIONS));
+            }
+            verifyNoInteractions(refresh);
+            return null;
+        });
+
+        verify(types, times(2)).persist(any());
+        verify(refresh).run();
+    }
+
+    @Test
+    void shouldUseEqualRuleAgain_andOnlyAddWhenTheReadingIsAdded() throws Exception {
+        var equal = rule(6, "Blood Pressure", "[0-9]{2,3}/{1}[0-9]{2,3}", null, null, 0, null, null);
+        when(rules.findByDefinition(any())).thenReturn(List.of(equal));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        when(removed.isRemoved(any())).thenReturn(true);
+        assertLeftOut("FAKE pressure", repeat(Map.of("type", "BP", "instruction", "at rest", "value", "120/80", "date", LocalDate.of(2026, 2, 14), "definitions", DEFINITIONS)));
+        verify(types, never()).persist(any());
+
+        saveDefined("BP", "120/80");
+        var added = ArgumentCaptor.forClass(MeasurementType.class);
+        verify(types).persist(added.capture());
+        assertThat(added.getValue()).returns("6", MeasurementType::getValidation).returns("FAKE pressure", MeasurementType::getTypeDescription);
+        verify(rules, never()).persist(any());
+    }
+
+    @Test
+    void shouldUseRuleOfTheClinic_forMeasurementsThatThePackageDoesNotDefine() {
+        clinicRules();
+        type(1, "WT", "in kg", "4");
+        assertThatThrownBy(() -> saveDefined("WT", "101")).isInstanceOf(OperationFailure.class).hasMessageContaining("from 0 to 100");
+        assertThatThrownBy(() -> saveDefined("GONE", "1")).isInstanceOf(OperationFailure.class).hasMessageContaining("no measurement GONE");
+        // Another instruction is another measurement.
+        assertThatThrownBy(() -> fixture.write(append, Map.of("type", "BG", "instruction", "in mg/dL", "value", "5", "date", OperationFixture.TODAY, "definitions", DEFINITIONS)))
+                .isInstanceOf(OperationFailure.class).hasMessageContaining("no measurement BG");
+    }
+
+    @Test
+    void shouldKeepReadingOnce_whoeverSavesTheFormAgain() throws Exception {
+        type(3, "WT", "in kg", null);
+        type(4, "MOOD", "", null);
+        var other = reading(31, "WT", "80", "in kg", "2026-03-09", "2026-03-09");
+        other.setProviderNo("202");
+        when(readings.find(any(SearchCriteria.class))).thenReturn(List.of(other));
+
+        assertThat(save("WT", "80").rows()).containsExactly(Map.of("id", "31"));
+        verify(measurements, never()).addMeasurement(any(), any());
+        var asked = ArgumentCaptor.forClass(SearchCriteria.class);
+        verify(readings).find(asked.capture());
+        assertThat(asked.getValue()).returns(OperationFixture.PATIENT, SearchCriteria::getDemographicNo).returns("WT", SearchCriteria::getType)
+                .returns("80", SearchCriteria::getDataField).returns("in kg", SearchCriteria::getMeasuringInstrc)
+                .returns(OperationFixture.TODAY, criteria -> Row.day(criteria.getDateObserved()));
+
+        // The database finds "Calm" for "calm", and a reading with another comment is another reading.
+        var similar = reading(32, "MOOD", "Calm", "", "2026-03-09", "2026-03-09");
+        var commented = reading(33, "MOOD", "calm", "", "2026-03-09", "2026-03-09");
+        commented.setComments("FAKE after lunch");
+        when(readings.find(any(SearchCriteria.class))).thenReturn(List.of(similar, commented));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(34));
+        assertThat(save("MOOD", "calm").rows()).containsExactly(Map.of("id", "34"));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {"rule; ; no rule", "name; ; no name", "type; ; no type", "words; yes|(a+)+$; separated", "words; yes||no; separated", "replaces; yes; another type", "gone; x; unknown field",
+            "least; 1; another type", "words; yes|no; more than one kind", "most; 1; leave no value", "most; 1.5; leave no value"})
+    void shouldRefuseDefinition_thatCannotBeUsed(String field, String value, String message) {
+        var definition = new HashMap<>(DEFINITIONS.get(message.equals("separated") ? 2 : 0));
+        if (value == null) definition.remove(field);
+        else definition.put(field, field.equals("most") ? new BigDecimal(value) : value);
+        assertThatThrownBy(() -> append.checkFixed(Map.of("definitions", List.of(definition)))).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageStartingWith("definitions has ").hasMessageContaining(message);
+    }
+
+    @Test
+    void shouldRefuseTwoDefinitions_ofOneMeasurement() {
+        append.checkFixed(Map.of("definitions", DEFINITIONS));
+        assertThatThrownBy(() -> append.checkFixed(Map.of("definitions", List.of(DEFINITIONS.get(3), DEFINITIONS.get(3))))).hasMessageContaining("twice");
+        assertThatThrownBy(() -> append.checkFixed(Map.of("definitions", List.of(Map.of("type", "X", "name", "X", "rule", "X", "most", BigDecimal.ZERO)))))
+                .hasMessageContaining("leave no value");
     }
 
     @Test

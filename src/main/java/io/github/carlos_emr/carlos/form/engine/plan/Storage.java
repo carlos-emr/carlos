@@ -51,8 +51,13 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * one when its page has none. A record opens on the page of its code; another text in the column names no page.
      *
      * @param codes code by page id; no code occurs twice
+     * @param item  question that reads the stored code and cannot be edited, null when none does
      */
-    public record SavedPage(String column, Map<String, String> codes) { }
+    public record SavedPage(String column, Map<String, String> codes, String item) {
+        public SavedPage(String column, Map<String, String> codes) {
+            this(column, codes, null);
+        }
+    }
 
     public record Moment(String column, String codec, boolean perRevision, boolean oncePerSecond, String item) { }
 
@@ -76,20 +81,33 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
         public enum Kind { FLAGS, CELLS, ROWS, LIST }
     }
 
-    /** Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it. */
+    /**
+     * Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it.
+     *
+     * @param readAsYes further stored texts that are read as chosen; what is written is always {@code yes}
+     */
     public record Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
-                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable) { }
+                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable, Set<String> readAsYes) {
+        /** Field with one stored text for a chosen answer. */
+        public Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
+                     String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable) {
+            this(linkId, column, child, key, codec, yes, no, cleared, unset, format, ignoreCase, sources, immutable, Set.of());
+        }
+    }
 
     /** Conversion between a column and an answer. */
     public enum Codec { TEXT, FLAG, INTEGER, DECIMAL, DATE, TIMESTAMP, TIME, DATE_TEXT, CODE, FLAG_TEXT, OPAQUE }
 
-    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec) { }
+    /** @param longest greatest number of characters of a text value, 0 for any other. The column of a site has to hold as many */
+    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest) { }
 
     /**
-     * Column without a question. A recorded value that differs from {@code defaultValue} is always shown to the clinician.
+     * Column without a question, also one that a save sets by itself. A recorded value that differs from {@code defaultValue} is
+     * always shown to the clinician.
      *
      * @param group list in which it is shown
-     * @param defaultValue text that means that nothing was recorded, or null
+     * @param defaultValue text that means that nothing was recorded, or null. It is written into a new record, but not into a
+     *                     column that the save sets by itself: there it is the constant of the package, or only decides what is shown
      */
     public record Retained(String column, Message label, KeptGroup group, Set<String> sources, String defaultValue) { }
 }

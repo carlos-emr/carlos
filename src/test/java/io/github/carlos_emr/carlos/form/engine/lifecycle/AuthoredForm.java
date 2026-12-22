@@ -82,9 +82,9 @@ final class AuthoredForm {
         companion(companions.putObject("storage"), "storage", source.has("storage") ? part("storage") : part("storage").put("backend", "generic"));
         if (source.has("reports")) companion(companions.putObject("reports"), "reports", reports());
         if (source.has("messages")) {
-            var locale = JSON.createObjectNode().put("format", 1).put("language", "en");
-            locale.set("messages", source.get("messages"));
-            companion(companions.putObject("locales").putObject("en"), "locale/en", locale);
+            var locales = companions.putObject("locales");
+            words(locales, "en", source.get("messages"));
+            if (source.has("french")) words(locales, "fr", source.get("french"));
         }
         files.edit(SamplePackage.QUESTIONNAIRE, root -> {
             var attachment = JSON.createObjectNode().put("format", 1);
@@ -110,9 +110,16 @@ final class AuthoredForm {
         files.write(directory);
     }
 
+    private void words(ObjectNode locales, String language, JsonNode messages) {
+        var locale = JSON.createObjectNode().put("format", 1).put("language", language);
+        locale.set("messages", messages);
+        companion(locales.putObject(language), "locale/" + language, locale);
+    }
+
     private static ObjectNode question(JsonNode authored, String form) {
         var item = JSON.createObjectNode().put("linkId", authored.path("id").textValue());
         for (String name : List.of("type", "text", "required", "readOnly", "maxLength")) if (authored.has(name)) item.set(name, authored.get(name));
+        if ("group".equals(authored.path("type").asText()) && !authored.has("text")) item.put("text", "FAKE rows");
         if (authored.has("max")) {
             item.putArray("extension").addObject().put("url", "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs").put("valueInteger", authored.get("max").intValue());
         }

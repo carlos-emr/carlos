@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Function;
 import org.springframework.stereotype.Component;
 
 /**
@@ -50,40 +51,37 @@ class EpisodeCurrentOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        var type = input.needed("type");
         var id = input.text("id");
-        var found = id == null ? episodes.findActiveByWorkflowTypeAndDemographicNo(input.text("type"), Integer.toString(context.demographicNo()))
-                : List.of(find(episodes, context, input.text("type"), id));
+        var found = id == null ? episodes.findActiveByWorkflowTypeAndDemographicNo(type, Integer.toString(context.demographicNo()))
+                : List.of(find(episodes::find, context, type, id));
         if (found.size() > 1) throw new OperationFailure("More than one episode of this kind is open. Close the ones that have ended first.");
-        return found.stream().map(episode -> new Row().text("id", episode.getId().toString()).text("state", episode.getCurrentState())
-                .put("closed", CLOSED.equals(episode.getCurrentState())).text("providerNumber", episode.getProviderNo())
-                .put("startDate", usable(Row.day(episode.getCreateDateTime()))).put("dueDate", usable(Row.day(episode.getCompletionDate()))).map()).toList();
+        return found.stream().map(episode -> describe(episode).put("closed", Row.blankToNull(episode.getCurrentState()) == null ? null : CLOSED.equals(episode.getCurrentState())).map()).toList();
     }
 
-    static WorkFlow find(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
-        var episode = id.matches("[1-9]\\d{0,8}") ? episodes.find(Integer.valueOf(id)) : null;
+    static Row describe(WorkFlow episode) {
+        return new Row().text("id", episode.getId().toString()).text("state", episode.getCurrentState()).text("providerNumber", episode.getProviderNo())
+                .put("startDate", usable(Row.day(episode.getCreateDateTime()))).put("dueDate", usable(Row.day(episode.getCompletionDate())));
+    }
+
+    private static WorkFlow find(Function<Integer, WorkFlow> episodes, OperationContext context, String type, String id) throws OperationFailure {
+        var episode = id.matches("[1-9]\\d{0,8}") ? episodes.apply(Integer.valueOf(id)) : null;
         if (episode == null || !Objects.equals(episode.getWorkflowType(), type) || !Integer.toString(context.demographicNo()).equals(episode.getDemographicNo())) {
             throw new OperationFailure("The episode of this record is not in the chart.");
         }
         return episode;
     }
 
-    /** The episode that a change belongs to. One that ended meanwhile takes no more changes. */
-    static WorkFlow open(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
-        var episode = find(episodes, context, type, id);
-        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
-        return episode;
+    /** The episode that a correction belongs to, open or closed. Until the correction is committed nobody else can change it. */
+    static WorkFlow locked(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        return find(episodes::findFreshForUpdate, context, type, id);
     }
 
-    /**
-     * For a change that names its episode in a detail: with {@code episodeType} the detail that {@code withExtension} names is
-     * an episode of this patient, which must still be open.
-     */
-    static void requireOpen(WorkFlowDao episodes, OperationContext context, Input input, Map<String, String> details) throws OperationFailure {
-        var type = input.text("episodeType");
-        if (type == null) return;
-        var name = input.text("withExtension");
-        if (name == null) throw new IllegalArgumentException("episodeType needs withExtension");
-        open(episodes, context, type, details.get(name));
+    /** The same for a change that an episode takes only while it is open. */
+    static WorkFlow open(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        var episode = locked(episodes, context, type, id);
+        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
+        return episode;
     }
 
     /** The day, or null when its year cannot be meant. */

@@ -126,6 +126,11 @@ final class ExpressionFixtures {
         }
 
         @Override
+        public String written(String question) {
+            return given.path("written").path(question).textValue();
+        }
+
+        @Override
         public Object stored(String question) {
             return value("item", "stored", question);
         }

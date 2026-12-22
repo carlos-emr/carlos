@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import io.github.carlos_emr.carlos.form.engine.spec.StrictJson;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -39,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 
@@ -175,8 +177,30 @@ final class PackageFiles {
         if (type == null || content.length < signature.length || !Arrays.equals(signature, 0, signature.length, content, 0, signature.length)) {
             throw refused(path, "is not a PNG, JPEG or PDF file with the right extension");
         }
-        if (type.startsWith("image/")) requireSize(path, content, type);
+        if (type.startsWith("image/")) {
+            requireSize(path, content, type);
+            if (!isWhole(content, type)) throw refused(path, "is a damaged picture, or has something behind it");
+        }
         return new Asset(path, sha256, type, directory.resolve(path));
+    }
+
+    /** The digest only proves that the picture is the one of the author. It can have been cut off before. */
+    private static boolean isWhole(byte[] content, String type) {
+        var bytes = ByteBuffer.wrap(content);
+        if (type.equals("image/jpeg")) return bytes.getShort(content.length - 2) == (short) 0xFFD9;
+        // A PNG file is a row of chunks: length, name, data, checksum of name and data. The last one is IEND.
+        int at = SIGNATURES.get(type).length;
+        while (content.length - at >= 12) {
+            int length = bytes.getInt(at);
+            if (length < 0 || length > content.length - at - 12) return false;
+            var checksum = new CRC32();
+            checksum.update(content, at + 4, length + 4);
+            if (bytes.getInt(at + 8 + length) != (int) checksum.getValue()) return false;
+            boolean last = bytes.getInt(at + 4) == 0x49454E44;
+            at += length + 12;
+            if (last) return at == content.length;
+        }
+        return false;
     }
 
     /** A small file can declare an enormous picture. Only its header is read here. */

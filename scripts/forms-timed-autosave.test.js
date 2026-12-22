@@ -195,7 +195,7 @@ test('mouse paste stays unsaved when a response arrives before the field blurs',
 function legacyVisit(year, id) {
   const web = path.join(__dirname, '../src/main/webapp');
   const jsp = fs.readFileSync(path.join(web, 'WEB-INF/jsp/form', 'formrourke' + year + 'complete.jsp'), 'utf8');
-  const tools = fs.readFileSync(path.join(web, 'js/native-forms/tools.js'), 'utf8');
+  const revision = fs.readFileSync(path.join(web, 'share/javascript/forms/form-saved-revision.js'), 'utf8');
   const shared = name => fs.readFileSync(path.join(web, 'share/javascript/forms', name + '.js'), 'utf8');
   const section = (start, end) => jsp.slice(jsp.indexOf(start), jsp.indexOf(end, jsp.indexOf(start)));
   const setup = section('function init() {', '\n        }').replaceAll(/<%=.*?%>/g, '') + '\n}';
@@ -308,7 +308,7 @@ function legacyVisit(year, id) {
     clearInterval(callback) { intervals.delete(callback); },
     FormData: Snapshot, URL, URLSearchParams, XMLHttpRequest: Request,
   });
-  const saver = vm.runInContext([tools, shared('forms-timed-autosave'), revisionComponent, shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
+  const saver = vm.runInContext([revision, shared('forms-timed-autosave'), revisionComponent, shared('form-choice-history'), actions, 'formsTimedAutosaver'].join('\n'), ctx);
   ctx.init();
   const warns = () => {
     const event = new Event('beforeunload', {cancelable: true});
@@ -876,9 +876,9 @@ test('a measurement changed during a confirmed manual save stays editable on the
 test('both legacy editors load the pinned revision component after the shared timer and before use', () => {
   const assets = [
     ['form/form-completion.js', '?v=3'],
-    ['js/native-forms/tools.js', '?v=3'],
+    ['share/javascript/forms/form-saved-revision.js', '?v=1'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
-    ['share/javascript/forms/form-revision-autosave.js', '?v=5'],
+    ['share/javascript/forms/form-revision-autosave.js', '?v=6'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],
   ];
   for (const year of [2017, 2020]) {

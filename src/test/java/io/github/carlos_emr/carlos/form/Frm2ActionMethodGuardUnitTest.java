@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -74,6 +75,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final FrmRecord record = mock(FrmRecord.class);
+    private final RemovedForms removedForms = mock(RemovedForms.class);
     private MockedStatic<ServletActionContext> servlet;
     private MockedStatic<LoggedInInfo> loggedIn;
     private MockedConstruction<FrmRecordFactory> factories;
@@ -81,6 +83,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() throws Exception {
         security = createAndRegisterMock(SecurityInfoManager.class);
+        registerMock(RemovedForms.class, removedForms);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("1373"))).thenReturn(true);
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("w"), eq("1373"))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(true);
@@ -211,6 +214,23 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(new Frm2Action()::execute).isSameAs(denied);
         }
         assertThat(response.isCommitted()).isFalse();
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldExplainInsteadOfSaving_whenTheFormThatTookThePageOverWasRemoved() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.previousView(record)).thenReturn("formrourke2017p1.jsp");
+            registry.when(() -> NativeFormRegistry.resolve("formrourke2017p1.jsp", 1373, 0))
+                    .thenThrow(new IOException("Package unavailable"));
+
+            assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        }
+        assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
         verifyNoInteractions(record);
         logActionMock.verifyNoInteractions();
     }

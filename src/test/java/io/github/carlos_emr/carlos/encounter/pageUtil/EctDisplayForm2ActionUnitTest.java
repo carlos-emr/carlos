@@ -305,6 +305,24 @@ class EctDisplayForm2ActionUnitTest {
         return panel;
     }
 
+    /** No empty box for somebody whom no form of this chart is for. */
+    @Test
+    void shouldShowOnlyFormsOfBilling_toAUserWithoutTheUsualRight() {
+        when(site.security.hasPrivilege(site.user, "_form", "r", null)).thenReturn(false);
+        when(site.security.hasPrivilegeReadOnly(site.user, "_billing", "r", null)).thenReturn(true);
+        site.grants.remove("_form:r");
+        site.grants.add("_billing:r");
+        site.install("note");
+        site.saved("note", "m-note", 1, "2025-01-01");
+        assertThat(render().getLeftHeading()).isNullOrEmpty();
+
+        site.installFor("_billing", "bill", null);
+        site.saved("bill", "m-bill", 2, "2025-01-02");
+        NavBarDisplayDAO panel = render();
+        assertThat(panel.getLeftHeading()).isEqualTo("Forms");
+        assertThat(titles(panel)).containsExactly("FAKE bill");
+    }
+
     /** Visible text, without the warning sign. */
     private static List<String> titles(NavBarDisplayDAO panel) {
         return IntStream.range(0, panel.numItems()).mapToObj(index -> Jsoup.parseBodyFragment(panel.getItem(index).getTitle()).text()).toList();

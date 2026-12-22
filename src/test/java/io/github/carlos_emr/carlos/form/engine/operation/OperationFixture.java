@@ -59,6 +59,15 @@ final class OperationFixture {
         when(security.hasPrivilege(user, object, right, PATIENT)).thenReturn(false);
     }
 
+    void allowOnly(String object) {
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenAnswer(call -> call.getArgument(1).equals(object));
+    }
+
+    /** A form that is opened with this right. */
+    OperationContext reading(String right) {
+        return new OperationContext(user, "example", PATIENT, null, TODAY, ZoneId.systemDefault(), null, null, true, right);
+    }
+
     OperationContext reading() {
         return new OperationContext(user, "example", PATIENT, null, TODAY, ZoneId.systemDefault(), null, null);
     }

@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionScope;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.JsonControl;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
@@ -41,6 +43,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -49,6 +52,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** A small form plan written in JSON, with the real expression compiler, and a context that reads the given answers. */
 final class ReportFixture {
@@ -120,11 +124,33 @@ final class ReportFixture {
                 found.put(entry.getKey(), new Reports.Report(entry.getKey(), message(entry.getValue().path("title")), "file",
                         "current".equals(entry.getValue().path("shows").asText()), entry.getValue(), selections));
             });
+            var choices = new ArrayList<Behaviour.Choice>();
+            for (JsonNode choice : source.path("choices")) choices.add(new Behaviour.Choice(choice.path("members").valueStream().map(JsonNode::asText).toList(), choice.path("mirror").asBoolean(), false, null));
+            var behaviour = choices.isEmpty() ? null : new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), choices, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of(), null, Map.of(), List.of(), null);
             plan = new FormPlan("fake", "1", "1.0.0", "1", "FAKE form", "en", "CA", "0".repeat(64), known, groups, List.copyOf(pages.values()), JSON.createObjectNode(),
-                    Map.of(), null, null, null, new Reports(found, source.path("plots"), expressions), locales, Map.of(), Set.of(), assets);
+                    Map.of(), null, behaviour, null, new Reports(found, source.path("plots"), expressions), locales, Map.of(), Set.of(), assets);
         } catch (IOException | java.security.NoSuchAlgorithmException | SpecException error) {
             throw new IllegalStateException(error);
         }
+    }
+
+    /** A compiled package. Facts that a test does not name have an ordinary value of their type. */
+    ReportFixture(FormPlan plan) {
+        this.plan = plan;
+        var types = DeclaredOperations.facts();
+        for (var read : Stream.concat(plan.reports().expressions().values().stream(), plan.behaviour().derived().values().stream()).flatMap(rule -> rule.references().stream()).toList()) {
+            if (read.kind() == Expression.Reference.Kind.FACT) facts.put(read.name(), usual(types.type(read.name())));
+        }
+    }
+
+    private static Object usual(ValueType type) {
+        return switch (type) {
+            case DATE -> LocalDate.of(1992, 3, 14);
+            case DECIMAL -> BigDecimal.TEN;
+            case BOOLEAN -> true;
+            case TEXT -> "FAKE-fact";
+            default -> List.of("FAKE-fact");
+        };
     }
 
     private static Message message(JsonNode node) {
@@ -175,17 +201,27 @@ final class ReportFixture {
 
         private Object value(String linkId, Answer answer) {
             if (answer == null || answer.state() != Answer.State.VALUE) return null;
-            return switch (plan.questions().get(linkId).type()) {
-                case BOOLEAN -> Boolean.valueOf(answer.text());
-                case DATE -> LocalDate.parse(answer.text());
-                case DECIMAL -> new BigDecimal(answer.text());
-                default -> answer.text();
-            };
+            try {
+                return switch (plan.questions().get(linkId).valueType()) {
+                    case BOOLEAN -> Boolean.valueOf(answer.text());
+                    case DATE -> LocalDate.parse(answer.text());
+                    case DECIMAL -> new BigDecimal(answer.text());
+                    default -> answer.text();
+                };
+            } catch (DateTimeParseException | NumberFormatException _) {
+                return null; // a text column with other words than the number or date that it normally holds
+            }
         }
 
         @Override
         public Object item(String linkId) {
             return row != null && row.containsKey(linkId) ? row.get(linkId) : value(linkId, answers.values().get(linkId));
+        }
+
+        @Override
+        public String written(String linkId) {
+            Answer answer = answers.values().get(linkId);
+            return answer != null && answer.isRecorded() ? answer.text() : null;
         }
 
         @Override
@@ -205,12 +241,13 @@ final class ReportFixture {
 
         @Override
         public Object derived(String name) {
-            return null;
+            return plan.behaviour().derived().get(name).evaluate(this);
         }
 
         @Override
         public Object result(String operation, String field) {
-            return unavailable.containsKey(operation) ? null : results.get(operation);
+            var found = unavailable.containsKey(operation) ? null : results.get(operation);
+            return field == null || found == null ? found : found.isEmpty() ? null : found.getFirst().get(field);
         }
 
         @Override
