@@ -190,9 +190,19 @@ The readings of these types. `types`, `instructions`, `units` and `wordings` are
 ### `lab.results@1` (read, `_lab` r)
 
 In: `=codes: texts`, `since?: date`, `until?: date`, `=origin?: text`, `=numeric?: boolean`, `=onePerDay?: boolean`, `=limit?: decimal`.
-Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue`; date `date`; boolean `more`.
+Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue` `reason` `reported`; date `date`; boolean `more`.
 
-Finished results of the named tests, oldest first. `status` is `final`, `corrected` or `unknown`. Results that are pending, preliminary, not verified, partial, cancelled or wrong are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
+Finished results of the named tests, oldest first. `status` is `final`, `corrected`, `unknown` or `withdrawn`. Results that are pending, preliminary, not verified or partial are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
+
+A laboratory can correct a result or take it back in another report. Then the last word of the laboratory counts, by the same rules as for `measurement.latest@1`, among the results of one code and one time. The others have no value, but an `issue`:
+
+| `issue` | Meaning | `reason`, a part of a sentence |
+|---|---|---|
+| `replaced` | A corrected or a new result counts instead. It has a row of its own | `the laboratory has corrected it to "3.1"` |
+| `withdrawn` | The laboratory took it back, and there is no other | `the laboratory later marked it as "wrong"`, or `the laboratory marked it as "wrong"` when no result was sent before it |
+| `unclear` | Nobody can tell which one counts. Every one of them has this issue | `a report has "3.1" for the same time, marked as "corrected", and it is not clear which one counts` |
+
+These rows have the number as it was `reported`, only to be shown: `The INR of 2026-02-03 (2.4) is not on the sheet, because the laboratory has corrected it to "3.1".` Only a result that is itself marked as deleted, wrong or not obtainable has none, because its number can be the one of another patient. A package that reads `reported` also has to read `reason`. With `onePerDay`, a replaced result gives way to the one that replaced it.
 
 ### `medication.list@1` (read, `_rx` r)
 

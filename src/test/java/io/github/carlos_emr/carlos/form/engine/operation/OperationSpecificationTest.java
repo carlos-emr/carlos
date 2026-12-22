@@ -68,7 +68,7 @@ class OperationSpecificationTest {
               clinic.name clinic.address clinic.city clinic.province clinic.postal appointment.reason appointment.location site.province
             measurement.latest@1: value otherUnit reading unit instruction status remark comments id time
             measurement.history@1: value otherUnit reading unit instruction status remark comments id time
-            lab.results@1: id value unit range abnormal status statusText labId origin issue
+            lab.results@1: id value unit range abnormal status statusText labId origin issue reason reported
             medication.list@1: id name summary instructions dose schedule frequency route startText provider product directions reason minimumOnly maximumOnly
               writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion duration quantity repeats
             medication.writtenRepeats@1: prescription repeats written
