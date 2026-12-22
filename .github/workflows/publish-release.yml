@@ -76,17 +76,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Set up JDK 25
-        if: steps.release-state.outputs.skip != 'true'
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
-        with:
-          distribution: temurin
-          java-version: '25'
-
-      - name: Verify Maven toolchain
-        if: steps.release-state.outputs.skip != 'true'
-        run: mvn --version
-
       - name: Validate CalVer, annotation, source branch, and Maven metadata
         if: steps.release-state.outputs.skip != 'true'
         id: metadata
@@ -118,8 +107,12 @@ jobs:
             exit 1
           fi
 
-          project_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
-          scm_tag=$(mvn help:evaluate -Dexpression=project.scm.tag -q -DforceStdout)
+          # Read both values from pom.xml, not through Maven: help:evaluate made this first
+          # check wait on Maven Central, and a Central 429 failed the tag before anything was
+          # built, with no message (the output was captured). The script refuses any value it
+          # cannot read literally (a parent POM, a ${property}, a missing element).
+          project_version=$(python3 scripts/ci/release_pom_metadata.py --field version)
+          scm_tag=$(python3 scripts/ci/release_pom_metadata.py --field scm-tag)
           if [ "$project_version" != "$RELEASE_TAG" ] || [ "$scm_tag" != "$RELEASE_TAG" ]; then
             echo "::error::Tag, project.version, and project.scm.tag must be identical."
             echo "tag=$RELEASE_TAG project.version=$project_version project.scm.tag=$scm_tag"
