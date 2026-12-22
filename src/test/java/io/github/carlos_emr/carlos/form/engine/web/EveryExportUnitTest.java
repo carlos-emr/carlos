@@ -135,7 +135,8 @@ class EveryExportUnitTest {
 
     private static String fitting(Question question) {
         return switch (question.type()) {
-            case BOOLEAN -> "false";
+            // A box without its tick is no answer, so only a question with a No can be answered with it.
+            case BOOLEAN -> question.isTick() ? "true" : "false";
             case DATE -> "2026-12-31";
             case DECIMAL -> "102.50";
             case CHOICE -> question.options().getLast().code();
