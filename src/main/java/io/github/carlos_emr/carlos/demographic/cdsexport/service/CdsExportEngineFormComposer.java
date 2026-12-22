@@ -41,7 +41,8 @@ import org.springframework.stereotype.Service;
  * ledger names for the revision, and checks the rights of the reader itself. Nothing here knows a form.
  *
  * <p>A revision of a release that is no longer installed is refused by name. Another edition has other questions, so its
- * paper would show the answers beside the wrong words.
+ * paper would show the answers beside the wrong words. A revision that an earlier CARLOS saved names a package that was never
+ * installed here. As in the chart, the package that reads its table prints it, with the words for a record of unknown origin.
  */
 @Service
 public class CdsExportEngineFormComposer {
@@ -71,14 +72,19 @@ public class CdsExportEngineFormComposer {
         return directory != null && revision.digest() != null && directory.savedReleases().containsKey(revision.digest());
     }
 
-    /** @param reader the effective provider of the export */
+    /** The package that prints a revision, and its name for the table of the revision. */
+    private record Presenter(FormPlan plan, String source) { }
+
+    /**
+     * @param reader the effective provider of the export
+     * @param revision one whose release the ledger names
+     */
     byte[] print(LoggedInInfo reader, ReportRevision revision) throws PrintRefusal {
-        FormCatalog catalog = catalogs.getObject();
-        // As in the chart: the release itself, or the one with which the site opens its records.
-        FormPlan plan = catalog.presenter(revision.digest()).or(() -> catalog.release(revision.digest())).filter(found -> found.id().equals(revision.form()))
-                .orElseThrow(() -> new PrintRefusal(RELEASE_MISSING));
+        if (!isRunning()) throw new PrintRefusal(ENGINE_NOT_RUNNING);
+        Presenter presenter = presenter(revision);
+        FormPlan plan = presenter.plan();
         try {
-            return forms.getObject().report(reader, null, new ReportCommand(plan.id(), revision.patient(), Integer.toString(revision.record()), source(plan, revision.table()),
+            return forms.getObject().report(reader, null, new ReportCommand(plan.id(), revision.patient(), Integer.toString(revision.record()), presenter.source(),
                     null, null, report(plan), null));
         } catch (FormRefusal refused) {
             throw new PrintRefusal(switch (refused.code()) {
@@ -90,12 +96,31 @@ public class CdsExportEngineFormComposer {
         }
     }
 
-    /** Source of the release that keeps its records in this relation. */
-    private String source(FormPlan plan, String table) throws PrintRefusal {
-        RecordDirectory directory = directories.getObject();
-        List<String> found = Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::numbering).distinct()
-                .filter(key -> directory.source(key).map(HistorySource::relations).flatMap(relations -> Optional.ofNullable(relations.get("record")))
-                        .filter(record -> record.table().equalsIgnoreCase(table)).isPresent()).toList();
+    /** As in the chart: the release itself, the one with which the site opens its records, or for an earlier CARLOS the one that reads the table. */
+    private Presenter presenter(ReportRevision revision) throws PrintRefusal {
+        FormCatalog catalog = catalogs.getObject();
+        Optional<FormPlan> release = catalog.presenter(revision.digest()).or(() -> catalog.release(revision.digest()));
+        if (release.isPresent() || saved(revision)) {
+            FormPlan plan = release.filter(found -> found.id().equals(revision.form())).orElseThrow(() -> new PrintRefusal(RELEASE_MISSING));
+            RecordDirectory directory = directories.getObject();
+            return only(Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::numbering).distinct()
+                    .filter(key -> directory.source(key).filter(source -> isKeptIn(source, revision.table())).isPresent())
+                    .map(key -> new Presenter(plan, key)).toList());
+        }
+        List<String> sources = directories.getObject().sources().stream().filter(source -> isKeptIn(source, revision.table())).map(HistorySource::key).toList();
+        List<Presenter> readers = sources.stream().flatMap(key -> catalog.reader(key).map(plan -> new Presenter(plan, key)).stream()).toList();
+        if (readers.isEmpty()) {
+            throw new PrintRefusal(sources.stream().anyMatch(key -> catalog.sourceProblem(key).isPresent()) ? RELEASE_UNAVAILABLE : RELEASE_MISSING);
+        }
+        return only(readers);
+    }
+
+    private static boolean isKeptIn(HistorySource source, String table) {
+        HistorySource.Relation records = source.relations().get("record");
+        return records != null && records.table().equalsIgnoreCase(table);
+    }
+
+    private static Presenter only(List<Presenter> found) throws PrintRefusal {
         if (found.size() != 1) throw new PrintRefusal(CdsExportRourkeChartComposer.MAPPING_MISMATCH);
         return found.getFirst();
     }
