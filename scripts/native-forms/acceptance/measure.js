@@ -101,7 +101,7 @@ const LISTED = 400;
  */
 function comparePages(one, other) {
     // An answer with a double quote ends the original markup early; what follows it stands on the page as text.
-    const isMarkup = word => /^(?:\/>|@oscar\.formDB|[^\s"]*")$/.test(word);
+    const isMarkup = word => /^(?:\/?>|@oscar\.formDB|[^\s"]*")$/.test(word);
     const [before, after] = [one, other].map(({questions, words}) => {
         const broken = words.some(word => word.startsWith('/>')), text = broken ? words.filter(word => !isMarkup(word)).map(word => word.replace(/^\/>/, '')) : words;
         return {questions, words: joined(parts(text)), markup: broken ? words.filter(isMarkup) : []};
