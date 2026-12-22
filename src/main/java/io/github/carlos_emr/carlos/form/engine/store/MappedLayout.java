@@ -53,7 +53,7 @@ import java.util.Set;
  * @param unavailable questions whose relation or column does not exist in this source, so that an answer can neither be shown nor stored
  * @param lost relations that the site has granted and that do not exist any more. Their answers are missing, not empty
  * @param unstored questions that the package does not map at all
- * @param technical columns of the record that hold no answer
+ * @param technical columns that place the record, or say who saved it, when and on which page. The record shows that in another way
  */
 record MappedLayout(HistorySource source, Storage storage, Scope record, Map<String, AnswerColumn> answers, Map<String, CellAnswer> cells,
                     Map<String, RowGroup> groups, Map<String, ListColumn> lists, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> lost, Set<String> unstored,
@@ -360,7 +360,6 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             for (Moment moment : moments()) names.add(column(table, moment.column()).name());
             if (record.readOnlyColumn() != null) names.add(column(table, record.readOnlyColumn()).name());
             if (record.page() != null) names.add(column(table, record.page().column()).name());
-            for (String name : storage.columns().keySet()) names.add(column(table, name).name());
             Relation granted = source.relations().get("record");
             names.addAll(granted.match().keySet());
             for (String name : new String[] {granted.created(), granted.edited(), granted.author()}) if (name != null) names.add(name);

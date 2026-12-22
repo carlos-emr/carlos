@@ -78,6 +78,7 @@ class MappedRowPersister {
     /** Columns that a new row needs although nothing gives them a value. The first one without an obvious value is a mismatch. */
     static void verifyDefaults(MappedLayout layout) throws StorageMismatch {
         var known = new HashSet<>(layout.technical());
+        known.addAll(layout.fixed().keySet());
         layout.answers().values().forEach(answer -> known.add(answer.column().name()));
         layout.retained().stream().filter(column -> column.defaultValue() != null).forEach(column -> known.add(column.column()));
         verifyDefaults(layout.record().table(), known);

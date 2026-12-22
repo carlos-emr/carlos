@@ -101,7 +101,8 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
     public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec) { }
 
     /**
-     * Column without a question. A recorded value that differs from {@code defaultValue} is always shown to the clinician.
+     * Column without a question, also one that a save sets by itself. A recorded value that differs from {@code defaultValue} is
+     * always shown to the clinician.
      *
      * @param group list in which it is shown
      * @param defaultValue text that means that nothing was recorded, or null
