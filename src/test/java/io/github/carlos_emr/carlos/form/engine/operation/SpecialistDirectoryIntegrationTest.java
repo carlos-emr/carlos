@@ -66,7 +66,12 @@ class SpecialistDirectoryIntegrationTest {
             assertThat(names(directory.execute(fixture.reading(), Map.of("query", "fakex 1234")))).containsExactly("FAKEX-Ada, Li", "FAKEX-Li, Wei", "FAKEX-Li, Wei");
             assertThat(names(directory.execute(fixture.reading(), Map.of("query", "fakex, li")))).containsExactly("FAKEX-Ada, Li");
             assertThat(names(directory.execute(fixture.reading(), Map.of("query", "X_1 0%")))).containsExactly("FAKEX_100%");
-            assertThat(names(directory.execute(fixture.reading(), Map.of()))).contains("FAKEX-Ada, Li", "FAKEX_100%").doesNotContain("FAKEX-Li, Old");
+
+            // Ontario begins with an empty directory, British Columbia with thousands of entries.
+            int visible = chart.sql.queryForObject("SELECT COUNT(*) FROM professionalSpecialists WHERE hideFromView = 0 AND deleted = 0", Integer.class);
+            var whole = directory.execute(fixture.reading(), Map.of());
+            assertThat(names(whole)).hasSize(Math.min(200, visible)).doesNotContain("FAKEX-Li, Old");
+            assertThat(whole.rows()).allSatisfy(row -> assertThat(row.get("more")).isEqualTo(visible > 200 ? true : null));
         }
     }
 }
