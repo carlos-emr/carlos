@@ -57,7 +57,7 @@ class AutosaveDefaultUnitTest {
         Lifecycle old = rules.lifecycle();
         var lifecycle = new Lifecycle("off", old.autosaveSeconds(), old.saveAlways(), old.readOnlyAfterSave(), old.encounterText());
         var behaviour = new Behaviour(rules.prefill(), rules.live(), rules.chartRefresh(), rules.derived(), rules.calculations(), rules.choices(), rules.dependencies(), rules.copies(),
-                rules.checks(), rules.operations(), rules.effects(), rules.submissions(), lifecycle, rules.links(), rules.order(), withoutAutosave(rules));
+                rules.checks(), rules.operations(), rules.effects(), rules.submissions(), lifecycle, rules.links(), rules.order(), withoutAutosave(rules), rules.lookups());
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), plan.questions(), plan.groups(),
                 plan.pages(), plan.layout(), plan.layoutExpressions(), plan.registration(), behaviour, plan.storage(), plan.reports(), plan.locales(), plan.alternates(), plan.operations(),
                 plan.settings(), plan.assets());

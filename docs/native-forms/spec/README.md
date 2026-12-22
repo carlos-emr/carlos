@@ -134,7 +134,7 @@ A text of the page is literal or `{"text": key}` with a key of the package local
 
 The button Print and the built-in command `print` print the pages as the browser shows them. A report of `reports.json` is a PDF that the server makes from the recorded answers. Its sheets have one of three contents:
 
-* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record.
+* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record. A tick box is printed there as its mark; one that nobody ticked is not listed, and the last line says so.
 * `body`, a document sheet: a page tree like a page of the layout, printed with the recorded answers over as many pages as it needs.
 * `marks` on a `background`: texts, ticks and lines at coordinates of an original paper.
 
@@ -154,7 +154,12 @@ The button Print and the built-in command `print` print the pages as the browser
 
 **How an answer looks in `body`.** `field` and `mirror` print the same: a tick box as an empty or a crossed square, without its wording, so write that beside it; `yesno` and radio buttons as one circle for each option with its word, the chosen one filled; a text, number, date or list as a framed box with the answer; a `textarea` as a larger box. No answer gives an empty box, an empty square or only empty circles. `value` prints the value itself, for a choice its code.
 
-**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and `size` cannot change that; a sheet with `marks` can have any size. `thead` is repeated on every page, and a row is not split between two pages.
+**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and another `size`, a `background` or a `foot` is refused; a sheet with `marks` can have any size.
+
+* `thead` and `tfoot` are repeated on every page. A row stays on one page unless it is longer than about 25 lines; a longer one goes on behind the page, between two lines of text.
+* A box or circle stays on one line with the word beside it. The rest of a long wording can continue on the next line.
+* Tables are the safe way to put things side by side. An element with `display: inline-block` is never divided, so a high one moves to the next page as a whole, and it loses lines when it is higher than a page. Rules with `"media": "screen"` do not count on paper.
+* A character that no font of CARLOS has is printed as �, and the foot line of that page explains it.
 
 **Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
 
@@ -230,6 +235,8 @@ The step `help` shows its content in a dialog. With `window` it opens in a windo
 A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
 
 A command can change answers of every page, also of one that is not open. Nobody sees such a change, so let the command open that page with a step `page`, or say it with `alert`.
+
+When a command fills questions that nobody can type from a row that was chosen, for example the address of a letterhead, assign all of them in one step without `when`, `ifEmpty` and `confirmReplace`, and let nothing else change them. The server then compares them with the rows that it has read itself and refuses every other value.
 
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
