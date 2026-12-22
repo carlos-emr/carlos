@@ -237,7 +237,7 @@
                 ocean-host="${carlos:forUriComponent(oceanHost)}"></script>
         <% } %>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <fmt:message key="encounter.quickChart.msg" var="enc_quickChartMsg"/>
         <fmt:message key="encounter.fullChart.msg" var="enc_fullChartMsg"/>
         <fmt:message key="encounter.templateError.msg" var="enc_insertTemplateError"/>
@@ -362,7 +362,7 @@
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-YcVNUIil03dQHCW7t3WDp7yP5lJwDohyu5a9ZZFK8xEAlV9wYZpgxRdE+nd3AazA"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-ZdfA4eObSGHvRiZWyq5MjlKNDoaxFR883HjiDfmUdvSzHfpvOjE6N2OP6to+9FVt"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-eG8P3zoALCgylxR5yiY4Dc1XUiSl3Vm1MRvXrIv5P3lYGhXr2tDI/LKSndrkcWUr"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,

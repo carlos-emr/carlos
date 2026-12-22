@@ -53,6 +53,10 @@ public class BillingCorrectionRefusedException extends BillingValidationExceptio
         ITEM_FEE_UNAVAILABLE("billing.billingCorrection.refused.itemFeeUnavailable"),
         /** The submitted row is incomplete or its original tuple matches no active line. */
         INCOMPLETE_ROW("billing.billingCorrection.refused.incompleteRow"),
+        /** The submitted quantity is invalid for the destination payment program. */
+        INVALID_UNITS("billing.billingCorrection.refused.invalidUnits"),
+        /** Ministry claims cannot contain a negative line amount. */
+        NEGATIVE_MINISTRY_FEE("billing.billingCorrection.refused.negativeMinistryFee"),
         /** The submitted form contains duplicate controls or a slot outside the rendered range. */
         UNSUPPORTED_ROWS("billing.billingCorrection.refused.unsupportedRows"),
         /** Settling would leave the payments recorded on the bill above its total. */

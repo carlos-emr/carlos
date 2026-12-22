@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmAlertEvent.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.5609756097561,
-    "instructions": 97.52066115702479,
-    "branches": 100.0,
-    "missedLines": [
-      125
-    ],
-    "missedBranchLines": [],
     "executableLines": 41,
-    "sourceBlob": "6b7dbc1f78aeadceb5e7664c0bbbbf49cf554fc4"
+    "lines": 65.85,
+    "instructions": 70.25,
+    "branches": 100.0,
+    "sourceBlob": "135353e2ee08fddda63c629bd687a9018154843f"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

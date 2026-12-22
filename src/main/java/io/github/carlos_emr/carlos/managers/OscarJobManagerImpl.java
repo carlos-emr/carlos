@@ -121,21 +121,6 @@ public class OscarJobManagerImpl implements OscarJobManager {
         return job;
     }
 
-    public OscarJobType addIfNotLoaded(LoggedInInfo loggedInInfo, OscarJobType jobType) {
-        List<OscarJobType> allJobs = getAllJobTypes();
-        boolean loaded = false;
-        for (OscarJobType ojt : allJobs) {
-            if (ojt.getName().equals(jobType.getName()) && ojt.getClassName().equals(jobType.getClassName())) {
-                return ojt;
-            }
-        }
-        if (!loaded) {
-            saveJobType(loggedInInfo, jobType);
-            return jobType;
-        }
-        return null;
-    }
-
     public OscarJobType getJobType(LoggedInInfo loggedInInfo, Integer id) {
 
         OscarJobType jobType = oscarJobTypeDao.find(id);

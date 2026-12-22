@@ -1,0 +1,111 @@
+<flowsheet name="hyptension" display_name="Hypertension Flowsheet" warning_colour="#E00000" recommendation_colour="yellow" ds_rules="hypertension.drl" dxcode_triggers="icd9:401" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="FBS" display_name="Fasting Plasma Glucose" guideline="Target: %lt;=6 mmol/L" graphable="yes" value_name="Value">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="FBS" value="&gt;6" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="LDL" display_name="LDL" guideline="LDL &lt; 3.5 mmol/L" graphable="yes" value_name="LDL">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="LDL" value="&gt;3.5" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="TCHD" display_name="Ratio (TC/HDL)" guideline="Ratio &lt; 5.0" graphable="yes" value_name="TC/HDL">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="TCHD" value="&gt;=5" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="TG" display_name="Triglycerides" guideline="" graphable="yes" value_name="TG" />
+  <item measurement_type="EGFR" display_name="eGFR" guideline="" graphable="yes" value_name="eGFR">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="EGFR" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="EGFR" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="BP" display_name="BP" guideline="Target &lt; 140/90 mmHg" graphable="yes" value_name="BP">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getNumberFromSplit" param="BP" value="&gt;140/" />
+      </rule>
+      <rule indicationColor="HIGH">
+        <condition type="getNumberFromSplit" param="BP" value="/&gt;90" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="HT" display_name="Height" guideline="" graphable="yes" value_name="Height" />
+  <item measurement_type="WT" display_name="Weight" guideline="" graphable="no" value_name="Kg" />
+  <item measurement_type="BMI" display_name="BMI" guideline="Target: 18.5 - 24.9 (kg/m&lt;sup&gt;2&lt;/sup&gt;)" graphable="yes" value_name="BMI">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="BMI" value="&gt;24.9" />
+      </rule>
+      <rule indicationColor="LOW">
+        <condition type="getDataAsDouble" param="BMI" value="&lt;18.5" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="WAIS" display_name="Waist Circumference" guideline="Target &lt;100cm M; &lt;90cm F" graphable="yes" value_name="cm">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="isMale" value="true" />
+        <condition type="getDataAsDouble" param="WAIS" value="&gt;=100" />
+      </rule>
+      <rule indicationColor="HIGH">
+        <condition type="isFemale" value="true" />
+        <condition type="getDataAsDouble" param="WAIS" value="&gt;=90" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="SKST" display_name="Smoking Status" guideline="" graphable="no" value_name="Smoker" />
+  <item measurement_type="POSK" display_name="Smoking Packs Per Day" guideline="" graphable="yes" value_name="Packs per day" />
+  <item measurement_type="DRPW" display_name="Drinks per Week" guideline="M &lt;14 drinks per week; F &lt;8 drinks per week" graphable="no" value_name="# drinks per week">
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="isMale" value="true" />
+        <condition type="getDataAsDouble" param="DRPW" value="&gt;=14" />
+      </rule>
+      <rule indicationColor="HIGH">
+        <condition type="isFemale" value="true" />
+        <condition type="getDataAsDouble" param="DRPW" value="&gt;=8" />
+      </rule>
+    </ruleset>
+  </item>
+  <item measurement_type="FRAM" display_name="Framingham 10 year CAD" guideline="" graphable="no" value_name="Risk" />
+  <item measurement_type="HRMS" display_name="Review med use and side effects" guideline="" graphable="no" value_name="Reviewed" />
+  <item measurement_type="DIER" display_name="Diet/ Exercise" guideline="Proper diet; activity 2.5 hrs/wk" graphable="no" value_name="Reviewed" />
+  <item measurement_type="HSMG" display_name="Self Management Goal" guideline="" graphable="no" value_name="Goal" />
+  <item measurement_type="HSMC" display_name="Self Management Challenges" guideline="" graphable="no" value_name="Challenges" />
+  <item measurement_type="SODI" display_name="Salt Intake" guideline="" graphable="no" value_name="On Low Sodium Diet" />
+  <item measurement_type="UMS" display_name="Urinary Microalbumin Screen" guideline="Male&lt;2.0 Female&lt;2.8 Biennial" graphable="yes" value_name="UMS">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="UMS" value="&gt;24" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" param="UMS" value="-1" />
+      </recommendation>
+    </rules>
+    <ruleset>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="UMS" value="&gt;=2.0" />
+        <condition type="isMale" value="true" />
+      </rule>
+      <rule indicationColor="HIGH">
+        <condition type="getDataAsDouble" param="UMS" value="&gt;=2.8" />
+        <condition type="isFemale" value="true" />
+      </rule>
+    </ruleset>
+  </item>
+</flowsheet>

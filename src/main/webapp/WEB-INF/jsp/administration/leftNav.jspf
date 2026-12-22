@@ -362,6 +362,9 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<form id="ageSexForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex" target="myFrame" class="visually-hidden"></form>
 					</li>
 					
+					<%
+						if (oscarVariables.getProperty("billregion", "").equals("ON")) {
+					%>
 					<li><a href="${ctx}/oscarReport/ViewOscarReportVisitControl" class="contentLink defaultvisitreport">
 						<fmt:message key="admin.admin.btnVisitReport"/>
 						</a>
@@ -371,6 +374,9 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href="${ctx}/oscarReport/FluBilling?orderby="
 						class="contentLink"><fmt:message key="admin.admin.btnFluBillingReport"/></a></li>
 					<li><a href="${ctx}/oscarReport/obec" class="contentLink"><fmt:message key="admin.admin.overnightBatch"/></a></li>
+					<%
+						}
+					%>
 								
 					<li><a href="${ctx}/oscarReport/ViewPatientlist"
 						class="contentLink"><fmt:message key="admin.admin.exportPatientbyAppt"/></a></li>

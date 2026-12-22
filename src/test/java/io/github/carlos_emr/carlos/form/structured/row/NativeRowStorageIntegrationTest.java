@@ -178,6 +178,35 @@ class NativeRowStorageIntegrationTest {
         }
     }
 
+    /** The OSCAR 19 import keeps a column that CARLOS has no place for beside the live ones. */
+    @Test
+    void shouldSaveWithoutTheImportedColumn_whenTheImportKeptOne() throws SQLException {
+        var form = NativeRowForm.MENTAL_1;
+        try (var db = database()) {
+            install(db, form);
+            var store = new NativeRowStore(db, form);
+            int old = store.append(22, 0, imported(form));
+            var original = store.read(22, old, false);
+            try (var query = db.createStatement()) {
+                query.execute("ALTER TABLE " + form.table + " ADD import_archived_extra VARCHAR(9)");
+                query.execute("UPDATE " + form.table + " SET import_archived_extra='FAKE'");
+            }
+
+            store.verify();
+            assertEquals(original, store.read(22, old, false));
+            int next = store.append(22, old, original);
+
+            try (var query = db.createStatement();
+                 var rows = query.executeQuery("SELECT import_archived_extra FROM " + form.table + " ORDER BY " + form.primary)) {
+                assertTrue(rows.next());
+                assertEquals("FAKE", rows.getString(1));
+                assertTrue(rows.next());
+                assertEquals(null, rows.getString(1));
+            }
+            assertTrue(next > old);
+        }
+    }
+
     @Test
     void shouldAcceptLongerColumn_ofTheSameTypeOnly() {
         assertTrue(NativeRowStore.compatibleType("varchar(10)", "varchar(20)"));

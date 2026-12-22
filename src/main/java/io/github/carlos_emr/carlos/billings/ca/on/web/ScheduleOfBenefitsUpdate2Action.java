@@ -99,7 +99,7 @@ public class ScheduleOfBenefitsUpdate2Action extends ActionSupport {
                 for (int i = 0; i < changes.length; i++) {
                     try {
                         selectedChanges.add(FeeScheduleSelectedChange.fromSubmittedValue(changes[i], today));
-                    } catch (IllegalArgumentException e) {
+                    } catch (IllegalArgumentException | io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException e) {
                         String error = "Invalid selected fee schedule change at row " + (i + 1);
                         parseErrors.add(error);
                         invalidChanges.add(invalidChangeView(changes[i], i + 1));

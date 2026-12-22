@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
@@ -48,13 +49,17 @@ import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -70,14 +75,15 @@ class MeasurementOperationsTest {
     private final OperationFixture fixture = new OperationFixture();
     private final MeasurementManager measurements = mock(MeasurementManager.class);
     private final MeasurementsExtDao details = mock(MeasurementsExtDao.class);
+    private final ReportedLabResults reports = mock(ReportedLabResults.class);
     private final MeasurementTypeDao types = mock(MeasurementTypeDao.class);
     private final MeasurementDao readings = mock(MeasurementDao.class);
     private final ChartDetailLoader removed = mock(ChartDetailLoader.class);
     private final ValidationsDao rules = mock(ValidationsDao.class);
     private final Runnable refresh = mock(Runnable.class);
     private final DemographicDao patients = mock(DemographicDao.class);
-    private final FormOperation latest = new MeasurementLatestOperation(fixture.security, measurements, details);
-    private final FormOperation history = new MeasurementHistoryOperation(fixture.security, measurements, details);
+    private final FormOperation latest = new MeasurementLatestOperation(fixture.security, measurements, details, reports);
+    private final FormOperation history = new MeasurementHistoryOperation(fixture.security, measurements, details, reports);
     private final FormOperation lookup = new MeasurementTypeOperation(fixture.security, types, rules);
     private final FormOperation append = new MeasurementAppendOperation(fixture.security, measurements, readings, types, new MeasurementRules(types, rules, refresh), removed, patients);
 
@@ -106,7 +112,7 @@ class MeasurementOperationsTest {
                 reading(3, "HT", "170", "in cm", "2020-01-01", "2026-03-01"), reading(4, "WT", "82", "in kg", null, "2026-03-05"));
         var unit = new MeasurementsExt(2);
         unit.setVal("kg");
-        when(details.findByMeasurementIdsAndKey(List.of(3, 2), "unit")).thenReturn(List.of(unit));
+        when(details.findByMeasurementIdsAndKey(List.of(1, 2, 3, 4), "unit")).thenReturn(List.of(unit));
 
         var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT", "WT", "BP"), "instructions", List.of("in cm", "any", "any"), "units", List.of("", "kg", "")));
 
@@ -259,6 +265,7 @@ class MeasurementOperationsTest {
         var complete = history.execute(fixture.reading(), Map.of("types", types, "instructions", instructions, "since", LocalDate.of(2025, 1, 1), "until", LocalDate.of(2025, 2, 1)));
         assertThat(values(complete)).containsExactly("38", "50");
         assertThat(complete.rows()).noneMatch(row -> row.containsKey("more"));
+        assertThat(complete.message()).isEqualTo("1 reading without a date is not listed.");
         assertThatThrownBy(() -> history.execute(fixture.reading(), Map.of("types", types, "instructions", instructions, "limit", BigDecimal.valueOf(1001))))
                 .isInstanceOf(OperationFailure.class);
     }
@@ -450,12 +457,16 @@ class MeasurementOperationsTest {
     @Test
     void shouldAskForTheInstructionBesideTheValue_unlessThePackageSettlesTheUnit() {
         for (var operation : List.of(latest, history)) {
-            assertThat(operation.explained(Map.of("types", List.of("WT"), "instructions", List.of("in kg")))).isEmpty();
-            assertThat(operation.explained(Map.of("types", List.of("BLDT"), "instructions", List.of("unitless")))).isEmpty();
-            assertThat(operation.explained(Map.of("types", List.of("WT", "HT"), "instructions", List.of("in kg", "any"), "units", List.of("", "")))).isEqualTo(Map.of("value", "reading"));
-            assertThat(operation.explained(Map.of())).as("calculated").isEqualTo(Map.of("value", "reading"));
+            // A list lets the clinician choose one of several readings, so what is said about one stands beside it.
+            var always = operation == history ? Map.of("reading", "remark") : Map.<String, String>of();
+            var open = new HashMap<>(always);
+            open.put("value", "reading");
+            assertThat(operation.explained(Map.of("types", List.of("WT"), "instructions", List.of("in kg")))).isEqualTo(always);
+            assertThat(operation.explained(Map.of("types", List.of("BLDT"), "instructions", List.of("unitless")))).isEqualTo(always);
+            assertThat(operation.explained(Map.of("types", List.of("WT", "HT"), "instructions", List.of("in kg", "any"), "units", List.of("", "")))).isEqualTo(open);
+            assertThat(operation.explained(Map.of())).as("calculated").isEqualTo(open);
             var inUnits = Map.<String, Object>of("types", List.of("WT", "HT"), "instructions", List.of("in kg", "any"), "units", List.of("", "cm"));
-            assertThat(operation.explained(inUnits)).isEmpty();
+            assertThat(operation.explained(inUnits)).isEqualTo(always);
             assertThat(operation.reasons(inUnits)).isEqualTo(Map.of("value", "otherUnit"));
             assertThat(operation.reasons(Map.of("types", List.of("WT"), "instructions", List.of("in kg")))).isEmpty();
         }
@@ -512,6 +523,125 @@ class MeasurementOperationsTest {
             assertThatThrownBy(() -> operation.checkFixed(Map.of("types", asked, "instructions", List.of("any", "any"), "units", List.of("in kg", ""))))
                     .hasMessage("units has \"in kg\", which CARLOS cannot compare. An empty text leaves it open");
         }
+    }
+
+    /** The driver gives a zero date as this one. */
+    @ParameterizedTest
+    @CsvSource({"newest, '2 1 4 3'", "oldest, '1 2 3 4'"})
+    @DisplayName("should list readings without a date at the end, whatever the order")
+    void shouldListReadingsLast_whenTheirDateIsNotRecorded(String order, String expected) throws Exception {
+        var zero = reading(4, "WT", "9", "in kg", null, "2025-09-01");
+        zero.setDateObserved(Timestamp.valueOf("0001-01-01 00:00:00"));
+        chart(reading(1, "WT", "8", "in kg", "2025-06-01", "2025-06-01"), reading(2, "WT", "10", "in kg", "2025-12-01", "2025-12-01"),
+                reading(3, "WT", "7", "in kg", null, "2025-08-01"), zero);
+        var weight = Map.<String, Object>of("types", List.of("WT"), "instructions", List.of("in kg"));
+
+        var listed = history.execute(fixture.reading(), with(weight, "order", order));
+
+        assertThat(listed.rows()).extracting(row -> row.get("id")).containsExactly((Object[]) expected.split(" "));
+        assertThat(listed.rows().subList(2, 4)).allSatisfy(row -> assertThat(row).doesNotContainKeys("date", "time").containsKeys("value", "entered"));
+        assertThat(listed.message()).isNull();
+        assertThat(history.execute(fixture.reading(), with(weight, "since", LocalDate.of(2025, 7, 1))).message()).isEqualTo("2 readings without a date are not listed.");
+        assertThat(values(latest.execute(fixture.reading(), with(weight, "onOrBefore", LocalDate.of(2025, 11, 30))))).containsExactly("8");
+    }
+
+    private static Map<String, Object> with(Map<String, Object> input, String name, Object value) {
+        var more = new HashMap<>(input);
+        more.put(name, value);
+        return more;
+    }
+
+    private static MeasurementsExt detail(int id, String value) {
+        var detail = new MeasurementsExt(id);
+        detail.setVal(value);
+        return detail;
+    }
+
+    /** @param results identifier, value, time, status, number of the report and the day in February on which it was sent. A dash stands for none */
+    private void laboratory(String... results) {
+        var statuses = new ArrayList<MeasurementsExt>();
+        var numbers = new ArrayList<MeasurementsExt>();
+        var sent = new HashMap<String, LocalDateTime>();
+        chart(Stream.of(results).map(result -> {
+            var parts = result.split(" ");
+            int id = Integer.parseInt(parts[0]);
+            var reading = reading(id, "LDL", parts[1], "", null, "2026-02-0" + id);
+            if (!parts[2].equals("-")) reading.setDateObserved(Timestamp.valueOf(LocalDateTime.parse(parts[2])));
+            if (!parts[3].equals("-")) statuses.add(detail(id, parts[3]));
+            if (!parts[4].equals("-")) numbers.add(detail(id, parts[4]));
+            if (!parts[5].equals("-")) sent.put(parts[4], LocalDateTime.of(2026, 2, Integer.parseInt(parts[5]), 9, 30));
+            return reading;
+        }).toArray(Measurement[]::new));
+        when(details.findByMeasurementIdsAndKey(anyList(), eq("olis_status"))).thenReturn(statuses);
+        when(details.findByMeasurementIdsAndKey(anyList(), eq("lab_no"))).thenReturn(numbers);
+        when(reports.messages(anySet())).thenReturn(sent);
+    }
+
+    private static final Map<String, Object> LDL = Map.of("types", List.of("LDL"), "instructions", List.of(""));
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "F|final|4.1|-", "c|corrected|4.1|LDL 4.1 of 2026-02-03: This is a corrected result.", "-|-|4.1|-",
+            "P|unfinished|4.1|LDL 4.1 of 2026-02-03: This laboratory result is not final (\"preliminary\").",
+            "A|unknown|4.1|LDL 4.1 of 2026-02-03: The laboratory gave this result the status \"A\".",
+            "D|withdrawn|-|LDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"deleted\".",
+            "W|withdrawn|-|LDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"wrong\".",
+            "X|withdrawn|-|LDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"not obtainable\"."})
+    @DisplayName("COR-199: should not offer a result that its laboratory has taken back")
+    void shouldTellTheStatusOfAResult_andOfferNoneThatWasTakenBack(String stored, String status, String value, String notice) throws Exception {
+        laboratory("1 4.1 2026-02-03T08:00 " + (stored == null ? "-" : stored) + " 500 4");
+        for (var operation : List.of(latest, history)) {
+            var result = operation.execute(fixture.reading(), LDL);
+            assertThat(result.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("reading", "4.1").returns(status, one -> one.get("status")).returns(value, one -> one.get("value")));
+            assertThat(result.message()).isEqualTo(notice);
+        }
+    }
+
+    /** Two reports that CARLOS did not recognise as versions of one, so that both results are in the chart. {@code ResultVersionsTest} has the other orders. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "wrong, sent later|F 500 4|4.1 2026-02-03T08:00 W 501 5|1|-|LDL 4.1 of 2026-02-03: This result is not offered, because the laboratory later marked it as \"wrong\".",
+            "wrong, in an unknown order|F 500 4|4.1 2026-02-03T08:00 W 501 -|1|-|LDL 4.1 of 2026-02-03: This result is not offered, because another report marks it as \"wrong\", and it is not clear which one counts.",
+            "corrected, sent later|F 500 4|3.1 2026-02-03T08:00 C 501 5|2|3.1|LDL 3.1 of 2026-02-03: This is a corrected result. Not offered: 4.1 of 2026-02-03 (the laboratory has corrected it to \"3.1\").",
+            "corrected, arrived first|C 500 5|4.0 2026-02-03T08:00 F 501 4|1|4.1|LDL 4.1 of 2026-02-03: This is a corrected result. Not offered: 4.0 of 2026-02-03 (the laboratory has corrected it to \"4.1\").",
+            "corrected, in an unknown order|F 500 4|3.1 2026-02-03T08:00 C 501 -|2|-|LDL 3.1 of 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
+            "another time of the day|F 500 4|4.1 2026-02-03T07:00 D 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-03 (the laboratory marked it as \"deleted\").",
+            "a later day|F 500 4|4.1 2026-02-05T08:00 X 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-05 (the laboratory marked it as \"not obtainable\").",
+            "an earlier day|F 500 4|4.1 2026-02-01T08:00 W 501 5|1|4.1|-",
+            "measured by the clinic|- - -|4.1 2026-02-03T08:00 W 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-03 (the laboratory marked it as \"wrong\")."})
+    @DisplayName("COR-199: should let the last word of the laboratory count and name the other result")
+    void shouldNameTheOtherResult_besideTheOneThatCounts(String when, String first, String second, String shown, String value, String notice) throws Exception {
+        laboratory("1 4.1 2026-02-03T08:00 " + first, "2 " + second);
+
+        var newest = latest.execute(fixture.reading(), LDL);
+
+        assertThat(newest.rows()).as(when).singleElement().satisfies(row -> assertThat(row).containsEntry("id", shown).returns(value, one -> one.get("value")));
+        assertThat(newest.message()).as(when).isEqualTo(notice);
+        var listed = history.execute(fixture.reading(), LDL).rows();
+        assertThat(listed).as(when).hasSize(2).allMatch(row -> row.containsKey("reading")).filteredOn(row -> row.containsKey("value")).hasSize(value == null ? 0 : 1);
+        assertThat(listed).filteredOn(row -> !row.containsKey("value")).allMatch(row -> row.get("remark").toString().startsWith("This result is not offered, because "));
+    }
+
+    @Test
+    @DisplayName("COR-199: should offer the last result that nothing speaks against")
+    void shouldOfferAnEarlierResult_whenLaterOnesWereTakenBack() throws Exception {
+        laboratory("1 3.0 2026-01-03T08:00 P 400 1", "2 4.1 2026-02-03T08:00 F 500 4", "3 4.1 2026-02-03T08:00 W 501 5", "4 5.0 2026-02-04T08:00 D 502 6", "5 9.9 - D 503 7");
+        assertThat(latest.execute(fixture.reading(), LDL)).satisfies(result -> {
+            assertThat(values(result)).containsExactly("3.0");
+            assertThat(result.message()).isEqualTo("LDL 3.0 of 2026-01-03: This laboratory result is not final (\"preliminary\"). Not offered: a result of 2026-02-04 (the laboratory marked it as"
+                    + " \"deleted\"), a result of 2026-02-03 (the laboratory marked it as \"wrong\"), 4.1 of 2026-02-03 (the laboratory later marked it as \"wrong\").");
+        });
+        laboratory("1 9.9 - D 503 7");
+        assertThat(latest.execute(fixture.reading(), LDL).message()).isEqualTo("LDL: This result is not offered, because the laboratory marked it as \"deleted\".");
+    }
+
+    @Test
+    @DisplayName("COR-199: should tell five remarks and the number of the others")
+    void shouldTellFiveRemarks_whenThereAreMany() throws Exception {
+        laboratory(IntStream.rangeClosed(1, 8).mapToObj(id -> id + " 4.1 2026-01-0" + id + "T08:00 S " + id + " -").toArray(String[]::new));
+        assertThat(history.execute(fixture.reading(), LDL).message()).startsWith("LDL 4.1 of 2026-01-08: ").contains("LDL 4.1 of 2026-01-04: ").doesNotContain("2026-01-03")
+                .endsWith("More laboratory results with a remark: 3.");
+        verify(reports, never()).messages(anySet());
     }
 
     /** A save that only repeats what the record already said. */

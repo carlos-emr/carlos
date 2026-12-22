@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Real MariaDB regression tests for schema forward migrations.
 
 Uses unique disposable databases only. MYSQL_HOST/USER/PWD select the test
@@ -18,6 +18,8 @@ INDEXES = (ROOT / "database/mysql/migration/common/V1.0.59.7__reconcile_managed_
 ROSTER_INDEX = (ROOT / "database/mysql/migration/common/V1.0.59.50.2__ensure_historical_roster_lookup.sql").read_text()
 OHIP_FILE_INDEXES = (ROOT / "database/mysql/migration/on/V1.0.59.50.3__index_ohip_billing_file_owners.sql").read_text()
 FORM_DETAILS = (ROOT / "database/mysql/migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql").read_text()
+PROVIDER_IDS = (ROOT / "database/mysql/migration/common/V1.0.59.81__fix_hibernate_schema_drift.sql").read_text()
+WCB_PROVIDER_ID = (ROOT / "database/mysql/migration/bc/V1.0.59.92__align_wcb_provider_no.sql").read_text()
 CONNECTION = ["--no-defaults", "-h", os.environ.get("MYSQL_HOST", "localhost"), "-u", os.environ.get("MYSQL_USER", "root")]
 
 
@@ -35,6 +37,117 @@ class DatabaseTest(unittest.TestCase):
 
     def sql(self, statement, check=True):
         return execute(statement, self.database, check)
+
+
+class TestProviderIds(DatabaseTest):
+    columns = (("billing_preferences", "providerNo", "bp", PROVIDER_IDS),
+               ("program_functional_user", "provider_no", "pfu", PROVIDER_IDS),
+               ("wcb", "provider_no", "wcb", WCB_PROVIDER_ID))
+
+    def setUp(self):
+        super().setUp()
+        self.sql("""
+            CREATE TABLE provider(provider_no VARCHAR(6) PRIMARY KEY);
+            INSERT INTO provider VALUES ('00047'), ('48'), ('00048'), ('049'), ('00049'), ('DR01');
+            CREATE TABLE billing_preferences(id INT PRIMARY KEY, providerNo INT UNSIGNED NOT NULL DEFAULT 0);
+            CREATE TABLE program_functional_user(id INT PRIMARY KEY, provider_no BIGINT DEFAULT NULL);
+            CREATE TABLE wcb(id INT PRIMARY KEY, provider_no INT UNSIGNED NOT NULL DEFAULT 0);
+            INSERT INTO program_functional_user VALUES (0, NULL);
+        """)
+        for table, _, _, _ in self.columns:
+            self.sql(f"INSERT INTO {table} VALUES (1,47),(2,48),(3,49),(4,50)")
+
+    def check_conversion(self, table, column):
+        # 47 has one padded match, 48 an exact match, 49 two possible matches and 50 none.
+        values = self.sql(f"SELECT {column} FROM {table} WHERE id > 0 ORDER BY id").stdout.splitlines()
+        self.assertEqual(values, ["00047", "48", "49", "50"])
+        self.assertEqual(self.sql(f"""SELECT column_type, LENGTH(column_comment) FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = '{table}' AND column_name = '{column}'""").stdout,
+                         "varchar(6)\t0\n")
+
+    def check_interrupted_conversion(self, table, column, tag, script):
+        # End the session after DDL, before the recovery UPDATE. A new session knows only the schema.
+        marker = f"EXECUTE {tag}_provider_no_stmt;"
+        before, found, _ = script.partition(marker)
+        self.assertEqual(found, marker)
+        self.sql(before + found)
+        self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id = 1").stdout, "47\n")
+        self.assertEqual(self.sql(f"""SELECT column_type FROM information_schema.columns
+            WHERE table_schema = DATABASE() AND table_name = '{table}' AND column_name = '{column}'""").stdout,
+                         "varchar(6)\n")
+        self.sql(script)
+        self.check_conversion(table, column)
+
+    def test_preserves_ambiguous_numeric_prefix_and_zero(self):
+        self.sql("INSERT INTO provider VALUES ('47A'),('00000')")
+        for table, _, _, _ in self.columns:
+            self.sql(f"INSERT INTO {table} VALUES (5,0)")
+        self.sql(PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id IN (1,5) ORDER BY id")
+                             .stdout.splitlines(), ["47", "0"])
+
+    def test_preserves_collisions_from_legacy_integer_assignment(self):
+        # Insert real IDs into the old columns. CAST AS UNSIGNED and a digit prefix
+        # both miss the exponent and the rounding performed during assignment.
+        self.sql("INSERT INTO provider VALUES ('4E2'),('00400'),('51.8'),('00052')")
+        for table, column, _, _ in self.columns:
+            self.sql(f"SET sql_mode=''; INSERT INTO {table} VALUES (5,'4E2'),(6,'51.8')")
+            self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id >= 5 ORDER BY id")
+                             .stdout.splitlines(), ["400", "52"])
+
+        self.sql("SET sql_mode='STRICT_TRANS_TABLES';" + PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            with self.subTest(table=table):
+                self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id IN (1,5,6) ORDER BY id")
+                                 .stdout.splitlines(), ["00047", "400", "52"])
+
+    def test_oversized_ids_stop_before_narrowing_even_in_permissive_mode(self):
+        for table, column, _, script in self.columns:
+            self.sql(f"INSERT INTO {table} VALUES (5,1234567)")
+            result = self.sql("SET sql_mode='';" + script, check=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(f"{table}.{column} exceeds six characters: 1234567", result.stderr)
+            self.assertEqual(self.sql(f"SELECT {column} FROM {table} WHERE id=5").stdout, "1234567\n")
+            self.sql(f"DELETE FROM {table} WHERE id=5")
+
+    def test_oversized_program_id_leaves_billing_schema_and_values_unchanged(self):
+        self.sql("INSERT INTO program_functional_user VALUES (5,1234567)")
+        billing_schema = self.sql("SHOW CREATE TABLE billing_preferences").stdout
+
+        result = self.sql("SET sql_mode='';" + PROVIDER_IDS, check=False)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("program_functional_user.provider_no exceeds six characters: 1234567", result.stderr)
+        self.assertEqual(self.sql("SHOW CREATE TABLE billing_preferences").stdout, billing_schema)
+        self.assertEqual(self.sql("SELECT providerNo FROM billing_preferences WHERE id = 1").stdout, "47\n")
+
+    def test_new_search_has_database_managed_audit_values(self):
+        self.sql(PROVIDER_IDS)
+        self.sql("INSERT INTO AppointmentSearch (providerNo) VALUES ('DR01')")
+        self.assertEqual(self.sql("SELECT lastUpdateUser, lastUpdateDate IS NOT NULL FROM AppointmentSearch")
+                         .stdout, "system\t1\n")
+
+    def test_repair_after_billing_alter_resumes_reconciliation(self):
+        self.check_interrupted_conversion(*self.columns[0])
+
+    def test_repair_after_program_alter_resumes_reconciliation(self):
+        self.check_interrupted_conversion(*self.columns[1])
+
+    def test_repair_after_wcb_alter_resumes_reconciliation(self):
+        self.check_interrupted_conversion(*self.columns[2])
+
+    def test_rerun_preserves_text_ids_and_nullable_references(self):
+        self.sql(PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            self.check_conversion(table, column)
+            self.sql(f"INSERT INTO {table} VALUES (5,'DR01'),(6,'47'),(7,'0047')")
+        self.sql(PROVIDER_IDS + WCB_PROVIDER_ID)
+        for table, column, _, _ in self.columns:
+            values = self.sql(f"SELECT {column} FROM {table} WHERE id >= 5 ORDER BY id").stdout.splitlines()
+            self.assertEqual(values, ["DR01", "47", "0047"])
+        self.assertEqual(self.sql("SELECT provider_no IS NULL FROM program_functional_user WHERE id = 0").stdout,
+                         "1\n")
 
 
 class TestClinicalCollations(DatabaseTest):
@@ -123,19 +236,58 @@ class TestLegacyFormPatientDetails(DatabaseTest):
         rows = self.sql("SELECT c_surname,c_givenName FROM formImmunAllergy").stdout.splitlines()
         self.assertCountEqual(rows, ["X" * 125 + "\tJosé", "a" * 50 + "\t" + "b" * 50])
 
-    def test_stops_before_overwriting_a_custom_column_definition(self):
-        self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) COMMENT 'clinic field'")
+    def test_preserves_custom_column_definitions_when_widening(self):
+        self.sql("UPDATE formAnnual SET age = '0' WHERE age IS NULL;"
+                 "ALTER TABLE formAnnual MODIFY age CHAR(3) NOT NULL DEFAULT '0' COMMENT 'clinic field'")
+        self.sql(FORM_DETAILS)
+        row = self.sql("SELECT column_type,is_nullable,column_default,column_comment "
+                       "FROM information_schema.columns WHERE table_schema=DATABASE() "
+                       "AND table_name='formAnnual' AND column_name='age'").stdout.strip()
+        self.assertEqual(row, "varchar(32)\tNO\t'0'\tclinic field")
+
+    def test_stops_before_widening_a_non_string_column(self):
+        self.sql("ALTER TABLE formAnnual MODIFY age INT NULL")
         failed = self.sql(FORM_DETAILS, check=False)
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("formAnnual.age", failed.stderr)
-        self.assertIn("clinic field", self.sql("SHOW CREATE TABLE formAnnual").stdout)
 
-    def test_refuses_to_remove_an_inline_age_check(self):
+    def test_preserves_inline_age_check_when_widening(self):
         self.sql("ALTER TABLE formAnnual MODIFY age CHAR(3) CHECK (CHAR_LENGTH(age) > 0)")
-        failed = self.sql(FORM_DETAILS, check=False)
-        self.assertNotEqual(failed.returncode, 0)
-        self.assertIn("column CHECK before widening formAnnual.age", failed.stderr)
+        self.sql(FORM_DETAILS)
+        self.assertEqual(
+            self.sql("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='formAnnual' AND column_name='age'").stdout.strip(),
+            "varchar(32)",
+        )
         self.assertNotEqual(self.sql("INSERT INTO formAnnual(age) VALUES ('')", check=False).returncode, 0)
+        self.sql("INSERT INTO formAnnual(age) VALUES ('10 semaines')")
+
+    def test_skips_missing_legacy_form_tables_and_views(self):
+        self.sql("DROP TABLE formPeriMenopausal;"
+                 "DROP TABLE formMMSE;"
+                 "CREATE VIEW formMMSE AS SELECT 'Ana' AS pName, '10' AS age;")
+        self.sql(FORM_DETAILS)
+        self.assertEqual(
+            self.sql("SELECT column_type FROM information_schema.columns WHERE table_schema=DATABASE() "
+                     "AND table_name='formAnnual' AND column_name='age'").stdout.strip(),
+            "varchar(32)",
+        )
+        self.assertEqual(
+            self.sql("SELECT table_type FROM information_schema.tables WHERE table_schema=DATABASE() "
+                     "AND LOWER(table_name)='formmmse'").stdout.strip(),
+            "VIEW",
+        )
+
+    def test_widens_lowercase_adopted_legacy_form_table(self):
+        self.sql("DROP TABLE formAnnual;"
+                 "CREATE TABLE formannual(pName VARCHAR(50), age CHAR(3));"
+                 "INSERT INTO formannual VALUES ('García, Ana', '104');")
+        self.sql(FORM_DETAILS)
+        rows = self.sql("SELECT column_name,column_type FROM information_schema.columns "
+                        "WHERE table_schema=DATABASE() AND LOWER(table_name)='formannual' "
+                        "ORDER BY column_name").stdout.splitlines()
+        self.assertEqual(rows, ["age\tvarchar(32)", "pName\tvarchar(102)"])
+        self.assertEqual(self.sql("SELECT pName,age FROM formannual").stdout.strip(), "García, Ana\t104")
 
 
 class TestHistoricalRosterIndex(DatabaseTest):

@@ -56,68 +56,6 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
             "roleusergroup", "objectname_code", "privilege_code", "priority", "providerNo");
 
     @Override
-    public void save(Secobjprivilege secobjprivilege) {
-        if (secobjprivilege == null) {
-            throw new IllegalArgumentException();
-        }
-
-        if (secobjprivilege.getRoleusergroup() == null || secobjprivilege.getObjectname_code() == null) {
-            entityManager().persist(secobjprivilege);
-        } else {
-            entityManager().merge(secobjprivilege);
-        }
-
-        if (logger.isDebugEnabled()) {
-            logger.debug("SecobjprivilegeDao : save: " + secobjprivilege.getRoleusergroup() + ":"
-                    + secobjprivilege.getObjectname_desc());
-        }
-
-    }
-
-    @Override
-    public void saveAll(List list) {
-        logger.debug("saving ALL Secobjprivilege instances");
-        try {
-            for (int i = 0; i < list.size(); i++) {
-                Secobjprivilege obj = (Secobjprivilege) list.get(i);
-
-                int rowcount = update(obj);
-
-                if (rowcount <= 0) {
-                    save(obj);
-                }
-
-            }
-
-            logger.debug("save ALL successful");
-        } catch (RuntimeException re) {
-            logger.error("save ALL failed", re);
-            throw re;
-        }
-    }
-
-    @Override
-    public int update(Secobjprivilege instance) {
-        logger.debug("update Secobjprivilege instance");
-        // providerNo is nullable in the SET clause; null means new record — fall through to save()
-        if (instance.getProviderNo() == null) {
-            logger.debug("update Secobjprivilege: providerNo is null, routing to save()");
-            return 0;
-        }
-        try {
-            String queryString = "update Secobjprivilege as model set model.providerNo = ?1 where model.objectname_code = ?2 and model.privilege_code = ?3 and model.roleusergroup = ?4";
-
-            return JpqlQueryHelper.bulkUpdate(entityManager(), queryString,
-                    instance.getProviderNo(), instance.getObjectname_code(),
-                    instance.getPrivilege_code(), instance.getRoleusergroup());
-
-        } catch (RuntimeException re) {
-            logger.error("Update failed", re);
-            throw re;
-        }
-    }
-
-    @Override
     public int deleteByRoleName(String roleName) {
         logger.debug("deleting Secobjprivilege by roleName");
         try {
@@ -125,24 +63,6 @@ public class SecobjprivilegeDaoImpl extends AbstractJpaDao implements Secobjpriv
             return JpqlQueryHelper.bulkUpdate(entityManager(), "delete Secobjprivilege as model where model.roleusergroup =?1",
                     roleName);
 
-        } catch (RuntimeException re) {
-            logger.error("delete failed", re);
-            throw re;
-        }
-    }
-
-    @Override
-    public void delete(Secobjprivilege persistentInstance) {
-        logger.debug("deleting Secobjprivilege instance");
-        try {
-            // Pre-migration Hibernate Session.delete() accepted detached entities. JPA
-            // EntityManager.remove() requires a managed instance, so reattach via merge()
-            // when the caller passes a detached entity (mirrors SecProviderDaoImpl.delete).
-            Secobjprivilege managed = entityManager().contains(persistentInstance)
-                    ? persistentInstance
-                    : entityManager().merge(persistentInstance);
-            entityManager().remove(managed);
-            logger.debug("delete successful");
         } catch (RuntimeException re) {
             logger.error("delete failed", re);
             throw re;

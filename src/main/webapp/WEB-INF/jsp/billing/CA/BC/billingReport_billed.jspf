@@ -90,18 +90,18 @@
 %>
 	<tr bgcolor="<%=bodd?"#EEEEFF":"white"%>">
 		<TD align="center" width="20%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=apptDate%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= apptDate %>"/></font></b></TD>
 		<TD align="center" width="10%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=apptTime==null?"00:00:00":apptTime%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value='<%= apptTime == null ? "00:00:00" : apptTime %>'/></font></b></TD>
 		<TD align="center" width="10%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=demoName%></font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= demoName %>"/></font></b></TD>
 		<TD align="center" width="20%"><b><font size="2"
-			face="Arial, Helvetica, sans-serif"><%=reason%>(<%=note%>) </font></b></TD>
+			face="Arial, Helvetica, sans-serif"><carlos:encode value="<%= reason %>"/>(<carlos:encode value="<%= note %>"/>) </font></b></TD>
 		<TD align="center" width="10%"><b> <font size="2"
 			face="Arial, Helvetica, sans-serif"><a
 			href="javascript: function myFunction() {return false; }"
 			onClick='popupPage(700,720, "<%= request.getContextPath() %>/billing/CA/BC/billingView?billing_no=<%=b.getId()%>&dboperation=search_bill&hotclick=0")'
-			title="<%=reason%>"> <%=b.getId()%></a></font></b></TD>
+			title="<carlos:encode value="<%= reason %>" context="htmlAttribute"/>"> <%=b.getId()%></a></font></b></TD>
 	</tr>
 	<%  rowCount = rowCount + 1;
     }

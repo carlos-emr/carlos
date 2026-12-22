@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 0,
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "0f3ab47308921c09be761d02d3dac68751a52278"
+    "sourceBlob": "1a7f86572b065a0f34ce2d65f95cd26da444c815"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

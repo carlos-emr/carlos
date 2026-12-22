@@ -37,15 +37,7 @@ import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 
 public interface SecobjprivilegeDao {
 
-    public void save(Secobjprivilege secobjprivilege);
-
-    public void saveAll(List list);
-
-    public int update(Secobjprivilege instance);
-
     public int deleteByRoleName(String roleName);
-
-    public void delete(Secobjprivilege persistentInstance);
 
     public String getFunctionDesc(String function_code);
 

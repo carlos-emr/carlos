@@ -58,8 +58,9 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -158,7 +159,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldWriteRulesFileName_whenExportingFlowsheet() {
         MeasurementFlowSheet base = parse(diabetesDefinition());
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
 
         assertThat(exported.getAttributeValue("ds_rules")).isEqualTo("diab.drl");
     }
@@ -263,10 +264,10 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<condition type='monthrange' param='' value='-1'/></recommendation></rules></item>"
                 + "</flowsheet>");
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
-        Element flu = exported.getChildren("item").stream()
+        XmlElement flu = exported.getChildren("item").stream()
                 .filter(e -> "Flu".equals(e.getAttributeValue("prevention_type"))).findFirst().orElseThrow();
         assertThat(flu.getChild("rules")).as("the prevention item's rules are exported").isNotNull();
         assertThat(copy.getMessages(new MeasurementInfo("1")).getWarnings())
@@ -308,7 +309,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
         MeasurementFlowSheet base = parse("<flowsheet name='issue4433' display_name='No rules'>"
                 + "<item measurement_type='WT' display_name='Weight'/></flowsheet>");
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
 
         assertThat(exported.getAttribute("ds_rules")).isNull();
         assertThat(configuration.makeNewFlowsheet(base).getDsRulesFileName()).isNull();
@@ -335,7 +336,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
                 + "<item measurement_type='INR' display_name='INR'/></flowsheet>");
         assertThat(base.getTopHTMLStream()).as("fixture: inr.html ships on the classpath").isNotEmpty();
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
         assertThat(exported.getAttributeValue("top_HTML")).isEqualTo("inr.html");
@@ -350,7 +351,7 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldKeepDefaultFlags_whenFlowsheetSetsNone() throws Exception {
         MeasurementFlowSheet base = parse(diabetesDefinition());
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
         MeasurementFlowSheet copy = configuration.makeNewFlowsheet(base);
 
         assertThat(exported.getAttribute("is_universal")).isNull();
@@ -722,10 +723,10 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     @DisplayName("should export every rule a shipped flowsheet declares, so its customized copies keep them")
     void shouldExportEveryDeclaredRule_forShippedFlowsheet(String resource) throws Exception {
         String xml = readShippedFlowsheet(resource);
-        Element declared = XmlUtils.createSecureSAXBuilder().build(new StringReader(xml)).getRootElement();
+        XmlElement declared = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xml)).getRootElement();
         MeasurementFlowSheet base = parse(xml);
 
-        Element exported = configuration.getExportFlowsheet(base);
+        XmlElement exported = configuration.getExportFlowsheet(base);
 
         assertThat(exported.getAttributeValue("ds_rules"))
                 .isEqualTo(StringUtils.trimToNull(declared.getAttributeValue("ds_rules")));
@@ -790,12 +791,12 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
     void shouldRoundTripClinicianText_whenRecommendationRunsInDrools() throws Exception {
         String measurement = "Clinic$\\A1C";
         String message = "Patient's A1C \"high\" — recheck (≥ 9%)\r\n\tPath: C:\\results. Last: $NUMMONTHS.";
-        Element item = new Element("item").setAttribute("measurement_type", measurement);
-        item.addContent(new Element("rules").addContent(new Element("recommendation")
+        XmlElement item = new XmlElement("item").setAttribute("measurement_type", measurement);
+        item.addContent(new XmlElement("rules").addContent(new XmlElement("recommendation")
                 .setAttribute("strength", "warning").setAttribute("message", message)
-                .addContent(new Element("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"))));
-        Element root = new Element("flowsheet").setAttribute("name", "synthetic").addContent(item);
-        MeasurementFlowSheet flowsheet = parse(new org.jdom2.output.XMLOutputter().outputString(root));
+                .addContent(new XmlElement("condition").setAttribute("type", "monthrange").setAttribute("value", "-1"))));
+        XmlElement root = new XmlElement("flowsheet").setAttribute("name", "synthetic").addContent(item);
+        MeasurementFlowSheet flowsheet = parse(root.toXml(XmlFormat.raw()));
 
         assertThat(flowsheet.getMessages(new MeasurementInfo("1")).getWarnings())
                 .containsExactly(message.replace("$NUMMONTHS", "-1"));
@@ -898,20 +899,20 @@ class FlowsheetCopyRuleRetentionUnitTest extends CarlosUnitTestBase {
      * the DRL they compile to. Compiling fills in a blank {@code param}, so the export spells some
      * conditions differently from the shipped file; comparing the DRL compares what actually runs.
      */
-    private static Map<String, List<String>> itemRules(Element flowsheet) {
+    private static Map<String, List<String>> itemRules(XmlElement flowsheet) {
         Map<String, List<String>> rules = new HashMap<>();
-        for (Element item : flowsheet.getDescendants(Filters.element("item"))) {
+        for (XmlElement item : flowsheet.getDescendants("item", XmlNamespace.NONE)) {
             String type = item.getAttributeValue("measurement_type", item.getAttributeValue("prevention_type"));
             List<String> itemRules = new ArrayList<>();
-            Element recommendations = item.getChild("rules");
+            XmlElement recommendations = item.getChild("rules");
             if (recommendations != null) {
-                for (Element recommendation : recommendations.getChildren("recommendation")) {
+                for (XmlElement recommendation : recommendations.getChildren("recommendation")) {
                     itemRules.add(new Recommendation(recommendation, "rule", type).getRuleBaseElement());
                 }
             }
-            Element colours = item.getChild("ruleset");
+            XmlElement colours = item.getChild("ruleset");
             if (colours != null) {
-                for (Element colour : colours.getChildren("rule")) {
+                for (XmlElement colour : colours.getChildren("rule")) {
                     itemRules.add(new TargetColour(colour).getRuleBaseElement("rule"));
                 }
             }

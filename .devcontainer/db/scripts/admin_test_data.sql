@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: GPL-3.0-or-later
+-- Copyright (C) 2026 CARLOS Contributors
+
 -- CARLOS EMR demo/development fixtures for the Administration panel.
 --
 -- The demo snapshot already supplies the large clinical dataset. This file

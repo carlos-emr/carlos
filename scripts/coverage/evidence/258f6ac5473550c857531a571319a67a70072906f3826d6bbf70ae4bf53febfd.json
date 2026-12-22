@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "02effbaf57598bbbdacb62cd47c26bd65dc26e5a",
+  "comparisonSha256": "aba889f5b844c0e45aaa16354417052881d796e55bccabf0347a215a6262d1b2",
+  "baselineCommit": "bc05283ee91d5201948486e38a78d5c388863a7d",
+  "baselineSourceTree": "02effbaf57598bbbdacb62cd47c26bd65dc26e5a",
+  "baselineReportSha256": "de516d4468389da9bd9ee9bcb7b71915f6c412597670c4d8d5583d4e291bf299",
+  "baselineLane": "Focused Java 25 Maven Surefire run with JaCoCo 0.8.16 for the BC private billing recipient ownership fix carried on PR #7446: BcPrivateBillingStatement2ActionUnitTest, BcPrivateBillingCleanRoomUnitTest and BcPrivateBillingRecipientOwnershipIntegrationTest (15 tests, 0 failures) at the recorded HEAD. Each floor is the lower of the whole-file and changed-line (against the reviewed base) figure, truncated to 0.01. Higher existing thresholds are retained.",
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": {
+      "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The rules it documents are exercised by the package's unit tests.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserSecurityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/JdomRemovalPolicyUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": "d96508dac1d896d78ae1cd445a483e625698101c"
+  },
+  "refusalLineMappings": {},
+  "note": "BC private billing statement recipient ownership fix carried on PR #7446: the two sources it changes, measured on the PR revision",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatement2Action.java": {
+      "executableLines": 206,
+      "lines": 86.89,
+      "instructions": 88.63,
+      "branches": 58.55,
+      "sourceBlob": "5ede33e4a17e3aae91b862620099525ce4f81ef3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java": {
+      "executableLines": 81,
+      "lines": 79.01,
+      "instructions": 81.4,
+      "branches": 46.55,
+      "sourceBlob": "8ddc425969130fa29b897e2ae860b7ea8d84f47c"
+    }
+  }
+}

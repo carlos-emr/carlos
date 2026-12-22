@@ -56,7 +56,6 @@ final class CdsRuntimeIdentity {
     private static Class<?>[] dependencies() {
         return new Class<?>[] {
             // JDK XML implementation bytes are covered by java.runtime.module-image below.
-            org.jdom2.input.SAXBuilder.class,
             com.fasterxml.jackson.core.JsonFactory.class,
             com.fasterxml.jackson.databind.ObjectMapper.class,
             com.fasterxml.jackson.annotation.JsonCreator.class,

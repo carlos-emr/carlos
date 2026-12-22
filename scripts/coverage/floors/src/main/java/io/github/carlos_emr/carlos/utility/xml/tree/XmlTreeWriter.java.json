@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 214,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 98.68,
+    "sourceBlob": "90ad89f5a23ee581c581e169fa25cb7fb78887d7"
+  },
+  "evidenceSha256": "410024b5151ad1087133aa82bdf797a92795de60c44baa4fd03542cad0858490"
+}

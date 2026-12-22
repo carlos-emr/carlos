@@ -1,0 +1,286 @@
+<flowsheet name="hiv" display_name="HIV Flowsheet" warning_colour="#E00000" recommendation_colour="yellow" ds_rules="hiv.drl" dxcode_triggers="icd9:042" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="CD4" display_name="CD4" guideline="Every 3 months" graphable="yes" value_name="CD4">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;3" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="2-3" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="CD4P" display_name="CD4 Percent" guideline="Every 3 months" graphable="yes" value_name="Percent">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;3" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="2-3" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="VLOA" display_name="Viral Load" guideline="Every 3 months" graphable="yes" value_name="Viral Load">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;3" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="2-3" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="Hb" display_name="Hb" guideline="Every 3 months" graphable="yes" value_name="Hb">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;3" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="2-3" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="ALT" display_name="ALT" guideline="every 3 months if on ART, otherwise every 12 months" graphable="yes" value_name="ALT">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="10-12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="SCR" display_name="Creatinine" guideline="Every 3 months if on ART,otherwise every 12 months" graphable="yes" value_name="Creatinine">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="10-12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="FBS" display_name="FBS" guideline="Every 12 months" graphable="yes" value_name="FBS">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="10-12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="TCHD" display_name="Ratio (TC/HDL)" guideline="Every 12 Months" graphable="yes" value_name="TC/HDL">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="10-12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="LDL" display_name="LDL" guideline="Every 12 months; LDL &lt; 2.5" graphable="yes" value_name="LDL">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="10-12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="WT" display_name="Weight" guideline="Every 3 months" graphable="no" value_name="Kg">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;3" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="2-3" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="IART" display_name="Currently On ART" guideline="" graphable="no" value_name="On ART">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="5DAA" display_name="5 Day ART Adherence" guideline="Every 3 months" graphable="yes" value_name="Percent">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;3" />
+      </recommendation>
+      <recommendation strength="recommendation">
+        <condition type="monthrange" value="2-3" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HLA" display_name="HLA B5701" guideline="Baseline prior to starting ART" graphable="yes" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HIVG" display_name="HIV genotype" guideline="Baseline prior to starting ART" graphable="no" value_name="Completed">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HpBS" display_name="Hep BS Ag" guideline="At Baseline" graphable="no" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HpBA" display_name="Hep BS Ab" guideline="At Baseline" graphable="no" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HPBC" display_name="Hep B CAb" guideline="At Baseline" graphable="yes" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HPBP" display_name="Hep B PCR" guideline="If Hep B SAg or Hep B CAb  positive" graphable="yes" value_name="Hep B PCR" />
+  <item measurement_type="HpCA" display_name="Hep C serology" guideline="Baseline" graphable="no" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HPCP" display_name="Hep C PCR" guideline="If Hep C Serology positive" graphable="yes" value_name="Postive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="HPCG" display_name="Hep C Genotype" guideline="If Hep C PCR positive" graphable="yes" value_name="Hep C Genotype" />
+  <item measurement_type="HpAI" display_name="Hep A serology" guideline="" graphable="no" value_name="Positive" />
+  <item measurement_type="VDRL" display_name="RPR or VDRL" guideline="baseline and every 12 months if on going risk factors" graphable="yes" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="TOXP" display_name="Toxoplasma IgG" guideline="At baseline" graphable="no" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="PPD" display_name="PPD" guideline="At baseline and every 12 months (if no prior history of TB and ongoing TB risk factors)" graphable="yes" value_name="Positive">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item measurement_type="CXR" display_name="CXR" guideline="every 12 months if positive PPD or previous history of TB" graphable="yes" value_name="Completed" />
+  <item measurement_type="MACC" display_name="MAC Blood Culture" guideline="Baseline If CD4 &lt;50" graphable="yes" value_name="Positive" />
+  <item measurement_type="CMVI" display_name="CMV IgG" guideline="" graphable="no" value_name="Positive" />
+  <item measurement_type="G6PD" display_name="G6PD" guideline="" graphable="no" value_name="Positive" />
+  <item prevention_type="PAP" display_name="PAP" guideline="In all women every 12 months" graphable="no">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item prevention_type="Flu" display_name="Flu Vaccine" guideline="Annually" graphable="no">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;12" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item prevention_type="Pneumovax" display_name="Pneumococcal vaccine" guideline="At base line and again in 5 years" graphable="no" />
+  <item prevention_type="Td" display_name="Td" guideline="Every 10 years" graphable="no">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="&gt;120" />
+      </recommendation>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item prevention_type="HepA" display_name="Hep A" guideline="If not immune.  Regular dose at  0,1 and 6 months" graphable="no">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item prevention_type="HepB" display_name="Hep B" guideline="If not immune.  Regular dose at  0,1 and 6 months" graphable="no">
+    <rules>
+      <recommendation strength="warning">
+        <condition type="monthrange" value="-1" />
+      </recommendation>
+    </rules>
+  </item>
+  <item prevention_type="MMR" display_name="MMR" guideline="" graphable="no" />
+  <item measurement_type="URBH" display_name="Update Risk Behaviours" guideline="" graphable="no" value_name="Changed" />
+  <item measurement_type="PIDU" display_name="Previous Intravenous Drug Use" guideline="At Baseline" graphable="no" value_name="Previous Intravenous Drug Use" />
+  <item measurement_type="AIDU" display_name="Active Intravenous Drug Use" guideline="At Baseline" graphable="no" value_name="Active Intravenous Drug Use" />
+  <item measurement_type="SSEX" display_name="Practicing Safe Sex" guideline="At Baseline" graphable="no" value_name="Practicing Safe Sex" />
+  <item measurement_type="USSH" display_name="Update Sexual Identity in Social History" guideline="" graphable="no" value_name="Changed" />
+  <item measurement_type="UDUS" display_name="Update Drug Use" guideline="Annually" graphable="no" value_name="Changed" />
+  <item measurement_type="UAIP" display_name="Update AIDS defining illness in PMH" guideline="" graphable="no" value_name="Changed" />
+  <item measurement_type="UHTP" display_name="Update HIV Test History in PMH" guideline="" graphable="no" value_name="Changed" />
+</flowsheet>

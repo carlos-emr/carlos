@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # build-demo-additive.sh — convert the dev demo snapshot into an ADDITIVE,
 # per-province demo artifact for the deb installer (carlos-ctl demo-data).

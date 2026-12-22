@@ -26,6 +26,7 @@ import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -231,6 +232,16 @@ class NativeNewbornUnitTest {
         }
         assertEquals(expected, actual.stream().sorted().toList());
         assertEquals(original, raw);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,ProblemsrequiringFollowup", "3,ProblemsrequiringFollowupPg3"})
+    void shouldPrintFiveProblems_whenTheirBoxHasFiveLines(int page, String name) throws IOException {
+        var row = fresh(REVISED);
+        row.put(name, "NoteOne\nNoteTwo\nNoteThree\nNoteFour\nNoteFive");
+        try (var pdf = Loader.loadPDF(NativeRowPdf.render(open(REVISED, row, page)))) {
+            assertTrue(new PDFTextStripper().getText(pdf).replaceAll("\\s+", " ").contains("NoteOne NoteTwo NoteThree NoteFour NoteFive"));
+        }
     }
 
     @ParameterizedTest

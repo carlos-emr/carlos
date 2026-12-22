@@ -1,3 +1,30 @@
+<!--
+  Copyright (c) 2024. Magenta Health. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  This software was written for
+  Magenta Health
+  Toronto, Ontario, Canada
+
+  Modifications by CARLOS Contributors, 2026.
+
+  SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 # CARLOS EMR DEVCONTAINER Environment Setup
 
 This document outlines the steps for setting up your development environment for the CARLOS EMR project using Docker
@@ -87,8 +114,8 @@ minutes on Windows, as we'll have managed to cache a bunch of Maven compilation 
    make install
    ```
 
-Once the compilation is successful, a `target/oscar` directory full of artifacts will be created. This is a so-called "
-Exploded WAR".
+Once the compilation is successful, a `target/carlos-<version>` directory full of artifacts will be created. This is a
+so-called "Exploded WAR", and `make` copies it into Tomcat as `/carlos`.
 
 ## Access the application
 
@@ -130,44 +157,38 @@ Hot Reload Functionality:
 The make script supports various test execution options:
 
    ```zsh
-   # Run all tests (modern JUnit 5 + legacy JUnit 4)
+   # Run all tests
    make install --run-tests
 
-   # Run only modern tests (JUnit 5)
-   make install --run-modern-tests
-
-   # Run only legacy tests (JUnit 4)
-   make install --run-legacy-tests
-
-   # Run only modern unit tests (fast, mocked dependencies)
+   # Run only unit tests (fast, mocked dependencies)
    make install --run-unit-tests
 
-   # Run only modern integration tests (slower, real database)
+   # Run only integration tests (slower, in-memory H2 database)
    make install --run-integration-tests
    ```
 
-**Note:** Running tests adds time to the build process. Modern unit tests execute in < 4 seconds, while legacy tests may take 5-15 minutes.
+**Note:** Running tests adds time to the build process.
+
+### Debugging
+
+`server start` runs Tomcat with the Java debugger listening on port 8000. In VS Code, start the **Attach to Tomcat**
+configuration (`.vscode/launch.json`) to use breakpoints.
 
 ### View CARLOS application logs
 
-CARLOS logs are sent to the console and can be viewed using Docker commands. The development environment is configured with DEBUG level logging by default for comprehensive troubleshooting.
+Tomcat writes the CARLOS log to `/usr/local/tomcat/logs/catalina.out` inside the application container, so
+`docker logs` does not show it.
 
-**View real-time logs:**
+**View real-time logs** (inside the container):
    ```bash
-   docker logs -f <container_name>
-   ```
-
-**Find your container:**
-   ```bash
-   docker ps
+   server log
    ```
 
 **Log Configuration:**
 - **Default Level**: INFO (configured in `local.env`)
-- **Output**: Console only (viewable via `docker logs`)
+- **Output**: `catalina.out`, shown by `server log`
 - **Coverage**: Application flow, authentication, errors, and important events
 - **DEBUG Level**: Available but commented out (very verbose, useful for deep troubleshooting)  
-- **SQL Logging**: Available but commented out by default (can be enabled in `local.env`)
 - **Hot Reload Logging**: Console only (viewable via `/tmp/webapp-watcher.log`)
 
 ## Manual Container Management (Without VS Code)
@@ -182,7 +203,7 @@ docker-compose up -d
 ```bash
 docker ps
 # or use predictable names:
-docker logs -f carlos-tomcat-dev
+docker exec carlos-tomcat-dev tail -f /usr/local/tomcat/logs/catalina.out
 docker logs -f carlos-mariadb-dev
 ```
 
@@ -395,13 +416,6 @@ LOG_VERBOSITY=DEBUG
 LOG_VERBOSITY=WARN
 ```
 
-### **Enable SQL Query Logging:**
-Uncomment in `local.env` for database debugging:
-```bash
-HIBERNATE_SHOW_SQL=true
-HIBERNATE_FORMAT_SQL=true
-```
-
 **Note:** Changes require container restart: `docker-compose restart`
 
 ## Additional Notes
@@ -433,7 +447,6 @@ HIBERNATE_FORMAT_SQL=true
   images to use, ports to forward, and user settings.
 * **`.devcontainer/development/Dockerfile`:** Defines the Docker image for the CARLOS application.
 * **`.devcontainer/db/Dockerfile`:** Defines the Docker image for the CARLOS database.
-* **`.devcontainer/development/setup/setup.sh`:** Automates the setup process for the development environment.
 * **` .devcontainer/development/setup/seed_data.sh`:** Automates the setup process for the needed test data files, that will be added into the test database when building the container.
 * **` .devcontainer/development/setup/setup-hot-reload.sh`:** Automates the setup process for the hot reload functionality in the development environment when building the project.
 * **`.devcontainer/docker-compose.yml`:** Defines the Docker Compose configuration for the development environment,
@@ -461,7 +474,7 @@ This script checks that:
 
 ### Quick Reference
 
-- **Playwright Version**: `1.60.0`, defined in `.devcontainer/development/Dockerfile`
+- **Playwright Version**: `1.61.1`, defined in `.devcontainer/development/Dockerfile`
 - **Configuration File**: `.mcp.json` in repository root
 - **Verification Script**: `.devcontainer/scripts/verify-playwright-path.sh`
 
@@ -520,100 +533,5 @@ When updating a library, the integrity value needs to be updated to correspond w
 Keeping these locks in sync ensures reproducible builds and guards against tampered artifacts.
 Only update when you trust the signature of the libraries. 
 mvn se.vandmo:dependency-lock-maven-plugin:lock
-
-### Debugging in Tomcat. Setup steps and usage
-
-Download Community Server Connectors in extensions.
- Ensure its set to version - v0.26.19
-
-Add new server. 
-    use on disk - /usr/local/tomact/
-
-add make2 file in .devcontainer/development/scripts/make2 
-
-paste in.
-
-#!/usr/bin/env sh
-
-command=$1
-skip_tests=true
-
-if [ "$command" = "test" ]; then
-  skip_tests=false
-fi
-
-case $command in
-  clean)
-    mvn clean
-    ;;
-  lock)
-    mvn se.vandmo:dependency-lock-maven-plugin:lock
-    ;;
-  *)
-    mvn clean -Dmaven.test.skip=$skip_tests prepare-package war:exploded
-
-    # Assuming the pom.xml file is in the current directory
-    pom_file="pom.xml"
-
-    # This version number is the deployable war version from here: https://bitbucket.org/MagentaHealth/oscar/src/master/pom.xml
-    # <artifactId>oscar</artifactId>
-	  # <packaging>war</packaging>
-	  # <version>v24.02.0</version>
-	  # <name>OpenOSCAR</name>
-    # Extract the first occurrence of version from pom.xml
-    version=$(grep -oPm 1 '<version>\K[^<]+' "$pom_file")
-
-    # It *should* be possible to deploy that `oscar-0.0.0-SNAPSHOT` directory to Tomcat using the `oscar-0.0.0-SNAPSHOT` name,
-    # but unknown bugs prevent the app from starting up if that name is used. :man_shrugging:
-    # So, let's rename it to `carlos`. Then, our properties file in the home directory can also be called `carlos.properties`
-    # (it's already been symlinked by the setup scripts).
-    # We'll also create a symlink so that we can continue to compile into `oscar-0.0.0-SNAPSHOT`,
-    # which is where Maven expects to deposit its artifacts.
-    snapshot_src_dir='oscar-'$version
-    snapshot_dest_dir='oscar'
-
-    # Only make the link if it hasn't already been linked yet
-    if [ -d "target/$snapshot_src_dir" ] && [ ! -L "target/$snapshot_src_dir" ]; then
-      mv target/$snapshot_src_dir target/$snapshot_dest_dir
-      ln -s $snapshot_dest_dir target/$snapshot_src_dir
-    fi
-    ;;
-esac
-
-run the following commands 
-
-chmod +x ./devcontainer/development/scripts/make2 
-
-run the script. 
-
-./devcontainer/development/scripts/make2
-
-if you encounter an error 
-"/usr/bin/env: ‘sh\r’: No such file or directory
-/usr/bin/env: use -[v]S to pass options in shebang lines" 
-
-run: 
-apt-get update && apt-get install -y dos2unix
-dos2unix .devcontainer/development/scripts/make2
-
-then re-run the script. 
-
-right click the tomcat server 
-
-"add deployment" 
-
-Click: exploded
-
-Path: /workspace/target/oscar
-
-Click: select exploded deployment
-
-Right click tomcat server
-
-Publish Server 
-
-Run Debug Mode
-
-You should now be able to use breakpoints within vscode! 
 
 ## Enjoy developing with CARLOS!

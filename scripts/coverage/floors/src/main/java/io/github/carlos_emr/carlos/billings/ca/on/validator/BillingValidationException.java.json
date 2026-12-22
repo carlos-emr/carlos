@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/BillingValidationException.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 16,
+    "executableLines": 17,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "94c4d647b1dd4f6cc80bc280bc071e907dd4a903"
+    "sourceBlob": "d6fcc858813eeaf6bf4e7eac9a0757d28afe4690"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

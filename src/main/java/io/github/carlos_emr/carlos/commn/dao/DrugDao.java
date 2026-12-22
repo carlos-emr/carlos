@@ -151,8 +151,6 @@ public interface DrugDao extends AbstractDao<Drug>, CdsExportPatientTableReadDao
 
     public List<Integer> findDemographicIdsUpdatedAfterDate(Date updatedAfterThisDate);
 
-    public List<Integer> findNewDrugsSinceDemoKey(String keyName);
-
     public List<Drug> findLongTermDrugsByDemographic(Integer demographicId);
 
     /**

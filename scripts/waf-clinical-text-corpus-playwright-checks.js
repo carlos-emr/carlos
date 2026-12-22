@@ -698,7 +698,9 @@ function rows(s, ctx) {
     // only (saveCustomName); what Save Only then stores is the next row's business, so this one stops after the name is saved.
     fields: [{ name: 'name', limit: 60, joiner: ' ' }],
     async drive_(values, ui) {
-      await ui.stage(values.name, '1 tab PO BID x 14 days');
+      // The name box saves on change (#6424), so the drug is staged under another name and the corpus is the rename;
+      // staged under the corpus itself the box would not change and nothing would be posted.
+      await ui.stage(`${marker}-RX-RENAME`, '1 tab PO BID x 14 days');
       return ui.rename(values.name);
     },
   });
@@ -781,11 +783,16 @@ function rows(s, ctx) {
       const record = s.sql.rows('SELECT HEX(note), HEX(drugs) FROM formBPMH WHERE demographic_no='
         + patient + ' AND id=' + lastId);
       if (record.length !== 1) return 'the saved history could not be read back';
-      if (Buffer.from(record[0][0], 'hex').toString('utf8') !== values['form.note']) return 'the saved note changed';
+      // A browser submits a textarea's line breaks as CRLF (the HTML form-submission rule) and BPMH stores the note,
+      // the patient's wording and the instructions as submitted since #6424, so only that pairing is set aside; any
+      // other change still fails the row.
+      const lf = text => (typeof text === 'string' ? text.replace(/\r\n/g, '\n') : text);
+      const note = lf(Buffer.from(record[0][0], 'hex').toString('utf8'));
+      if (note !== values['form.note']) return 'the saved note changed';
       const history = JSON.parse(Buffer.from(record[0][1], 'hex').toString('utf8'));
       const rows = Array.isArray(history) ? history : history.drugs;
       return rows.some(row => row.reportedMedication === values.bpmhReportedMedication
-        && row.patientReportedUse === values.bpmhReportedUse && row.instruction === values.bpmhInstruction)
+        && lf(row.patientReportedUse) === values.bpmhReportedUse && lf(row.instruction) === values.bpmhInstruction)
         ? null : 'the stored medication, patient wording or instructions changed';
     }
     return {
@@ -1251,6 +1258,19 @@ function rows(s, ctx) {
           h.assert(captured.status > 0 && captured.status < 400, `the correction page's own Save answered HTTP ${captured.status}`);
           await rep.expectCount(s.sql, 'billing_on_cheader1', `id=${bill.headerId} AND comment1=${q(`${marker}-BC-UI`)}`, 1, 'the correction page\'s own note did not land');
           return captured;
+        } finally { await closeAll([popup, history]); }
+      },
+      // The control's own Save moved the bill to a new correctionVersion, and the application refuses a form rendered
+      // from an older one with 409 (#7175), so the replay carries the version of a fresh rendering, as a reload would.
+      async aim() {
+        let history;
+        let popup;
+        try {
+          history = await billing.openHistory(s);
+          popup = await billing.openCorrection(s, history, bill.headerId);
+          const correctionVersion = await popup.locator('form[action$="/billing/CA/ON/UpdateBillingONCorrection"] input[name="correctionVersion"]').inputValue();
+          h.assert(correctionVersion, 'The reloaded correction page carries no correctionVersion');
+          return { overrides: { correctionVersion } };
         } finally { await closeAll([popup, history]); }
       },
       landing: tableLanding(s, { table: 'billing_on_cheader1', idColumn: 'id', scope: () => `id=${bill.headerId}`, fields }),

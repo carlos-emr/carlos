@@ -25,7 +25,21 @@ import java.util.Set;
 
 /** Storage checks shared by the native ledger and legacy multi-table form writers. */
 public final class TransactionalFormTables {
+    private static final String IMPORT_ARCHIVE = "import_archived_";
+
     private TransactionalFormTables() {}
+
+    /**
+     * The OSCAR 19 import keeps a source column without a place in CARLOS beside the live columns of the same table. Such a
+     * column belongs to no form: it is neither read nor written here, so a new revision leaves it NULL.
+     *
+     * @param column name of a live column
+     * @param nullable whether a row may leave it out
+     * @return true when a form's storage check has to pass over it
+     */
+    public static boolean isImportArchive(String column, boolean nullable) {
+        return nullable && column.regionMatches(true, 0, IMPORT_ARCHIVE, 0, IMPORT_ARCHIVE.length());
+    }
 
     /**
      * Check each participant on the connection that will perform the write.

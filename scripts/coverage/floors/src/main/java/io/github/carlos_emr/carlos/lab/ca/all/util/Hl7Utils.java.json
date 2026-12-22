@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Hl7Utils.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 27,
     "lines": 100.0,
     "instructions": 98.78048780487805,
-    "branches": 66.66666666666667,
-    "missedLines": [],
-    "missedBranchLines": [
-      55,
-      56,
-      60,
-      61
-    ],
-    "executableLines": 11,
+    "branches": 81.82,
     "sourceBlob": "5dfb6a8126c8fb5910bd8c1e357c271f857d1431"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

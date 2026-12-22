@@ -49,6 +49,23 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages the script shows in alert() and confirm() boxes. Each is captured here (var= writes
+     nothing) and encoded for the JavaScript string it is used in, never written raw into one: a
+     translation may contain a quote (French "Nom d'utilisateur"), which ended the string and
+     stopped the whole script from parsing, so every check on the page was silently skipped in
+     that language. --%>
+<fmt:message key="admin.securityrecord.formUserName" var="userNameLabel"/>
+<fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
+<fmt:message key="admin.securityrecord.msgAtMost" var="atMostMessage"/>
+<fmt:message key="admin.securityrecord.msgAlphaNumeric" var="alphaNumericMessage"/>
+<fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
+<fmt:message key="admin.securityupdate.msgPasswordEncodingTooLong" var="passwordEncodingTooLongMessage"/>
+<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
+<fmt:message key="admin.securityrecord.formDate" var="dateLabel"/>
+<fmt:message key="admin.securityrecord.formPIN" var="pinLabel"/>
+<fmt:message key="admin.securityrecord.msgPinNotConfirmed" var="pinNotConfirmedMessage"/>
+<fmt:message key="admin.securityAddRecord.mfa.reset.confirm" var="mfaResetConfirmMessage"/>
+<fmt:message key="admin.securityupdate.msgPasswordTooLong" var="passwordTooLongMessage"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message>
 
 <%@ page import="java.lang.*, java.util.*, io.github.carlos_emr.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -98,28 +115,28 @@
 
             function onsub() {
                 if (document.updatearecord.user_name.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formUserName"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(userNameLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('user_name');
                     return false;
                 }
                 if (document.updatearecord.user_name.value.length > 30) {
-                    alert('<fmt:message key="admin.securityrecord.formUserName"/>: <fmt:message key="admin.securityrecord.msgAtMost"/> 30 <fmt:message key="admin.securityrecord.msgAlphaNumeric"/>');
+                    alert('${carlos:forJavaScript(userNameLabel)}: ${carlos:forJavaScript(atMostMessage)} 30 ${carlos:forJavaScript(alphaNumericMessage)}');
                     setfocus('user_name');
                     return false;
                 }
                 if (document.updatearecord.password.value == "") {
-                    alert('<fmt:message key="admin.securityrecord.formPassword"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(passwordLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('password');
                     return false;
                 }
                 // Keep the full entered value; report the limit instead of silently truncating it.
                 if (document.updatearecord.password.value.length > <%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>) {
-                    alert('<fmt:message key="admin.securityupdate.msgPasswordTooLong"><fmt:param value="<%=SecurityUpdatePasswordValidator.MAX_PASSWORD_LENGTH%>"/></fmt:message>');
+                    alert('${carlos:forJavaScript(passwordTooLongMessage)}');
                     setfocus('password');
                     return false;
                 }
                 if (new TextEncoder().encode(document.updatearecord.password.value).length > <%=SecurityUpdatePasswordValidator.MAX_PASSWORD_BYTES%>) {
-                    alert('<fmt:message key="admin.securityupdate.msgPasswordEncodingTooLong"/>');
+                    alert('${carlos:forJavaScript(passwordEncodingTooLongMessage)}');
                     setfocus('password');
                     return false;
                 }
@@ -128,7 +145,7 @@
                     return false;
                 }
                 if (document.forms[0].password.value != document.forms[0].conPassword.value) {
-                    alert('<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed"/>');
+                    alert('${carlos:forJavaScript(passwordNotConfirmedMessage)}');
                     setfocus('conPassword');
                     return false;
                 }
@@ -136,14 +153,14 @@
                     return false;
                 }
                 if (document.forms[0].b_ExpireSet.checked && document.forms[0].date_ExpireDate.value.length < 10) {
-                    alert('<fmt:message key="admin.securityrecord.formDate"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                    alert('${carlos:forJavaScript(dateLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                     setfocus('date_ExpireDate');
                     return false;
                 }
                 <% if (MfaManager.isOscarLegacyPinEnabled()) { %>
                 if (document.forms[0].b_RemoteLockSet.checked || document.forms[0].b_LocalLockSet.checked) {
                     if (document.forms[0].pin.value == "") {
-                        alert('<fmt:message key="admin.securityrecord.formPIN"/> <fmt:message key="admin.securityrecord.msgIsRequired"/>');
+                        alert('${carlos:forJavaScript(pinLabel)} ${carlos:forJavaScript(isRequiredMessage)}');
                         setfocus('pin');
                         return false;
                     }
@@ -153,7 +170,7 @@
                     return false;
                 }
                 if (document.forms[0].pin.value != document.forms[0].conPin.value) {
-                    alert('<fmt:message key="admin.securityrecord.msgPinNotConfirmed"/>');
+                    alert('${carlos:forJavaScript(pinNotConfirmedMessage)}');
                     setfocus('conPin');
                     return false;
                 }
@@ -209,7 +226,7 @@
 	 * @param {number} securityId - The ID of the sec record.
 	 */
 	function handleResetMfa(securityId) {
-		if (confirm("<fmt:message key="admin.securityAddRecord.mfa.reset.confirm"/>")) {
+		if (confirm("${carlos:forJavaScript(mfaResetConfirmMessage)}")) {
 			var url = "${pageContext.request.contextPath}/securityRecord/mfa";
 			var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
 			var csrfToken = csrfEl ? csrfEl.value : '';

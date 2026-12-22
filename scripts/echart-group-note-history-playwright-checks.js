@@ -1,9 +1,10 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
-// Native group-note Rev plus adversarial requests. Every patient, login, facility and link is owned.
+// Native group-note Rev plus adversarial requests. Every patient, login and link is owned.
 const {randomBytes} = require('node:crypto');
 const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
+const {enableGroupNotes} = require('./lib/group-note-settings');
 const {runWorkflow} = require('./lib/workflow-session');
 const {authzReadFixture, cleanupAll} = require('./lib/authz-read-fixture');
 const {signIn} = require('./lib/authz-read-probe');
@@ -127,13 +128,12 @@ async function workflow(s) {
   let readerMaster;
   let readerSession;
   const recorder = h.createRecorder();
-  await s.step('owned group facility and reciprocal chart permissions are isolated from other staff', async () => {
+  await s.step('enable group notes and isolate reciprocal chart permissions from other staff', async () => {
     owner = sql.value(`INSERT INTO demographic
       (last_name,first_name,year_of_birth,month_of_birth,date_of_birth,sex,patient_status,provider_no,hc_type,province,roster_status,lastUpdateDate)
       VALUES (${q(ownerName)},'GroupOwner','1980','01','02','F','AC',${q(provider)},'ON','ON','NR',NOW()); SELECT LAST_INSERT_ID()`);
     h.assert(/^[1-9]\d*$/.test(owner), 'The owned group-note patient was not created');
-    const facility = fixture.addFacility('GRP');
-    sql.execute(`UPDATE Facility SET enableGroupNotes=1 WHERE id=${facility.id} AND name=${q(facility.name)} AND description=${q(marker)}`);
+    enableGroupNotes(s);
     reader = fixture.addLogin('doctor');
     denied = fixture.addLogin('doctor');
     const chartReadRights = {_demographic: 'r', _eChart: 'r', _appointment: 'r'};
@@ -147,7 +147,6 @@ async function workflow(s) {
       AND ((role_name='doctor' AND activeyn=0) OR (role_name=${q(noNoteReadRole)} AND activeyn=1))`) === '2',
       'The denied login must have no active note-read grant despite its inactive doctor assignment');
     for (const login of [reader, denied, crossRoleReader, roleDenied]) {
-      fixture.joinFacility(login, facility);
       fixture.joinTestLoginPrograms(login);
     }
     // The sharing grant is scoped to the recipient, even though the owner chart is unavailable.

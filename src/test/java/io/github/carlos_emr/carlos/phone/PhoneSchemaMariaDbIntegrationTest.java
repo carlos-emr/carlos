@@ -185,6 +185,65 @@ class PhoneSchemaMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldConvertLowercaseMyIsamContactTable_andSkipViewsWhenApplyingMigration() throws Exception {
+        withFixture(connection -> {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("DROP TABLE Contact");
+                statement.execute("CREATE TABLE contact (id INT NOT NULL PRIMARY KEY,"
+                        + " residencePhone VARCHAR(20) NULL, cellPhone VARCHAR(20) NULL,"
+                        + " workPhone VARCHAR(20) NULL, fax VARCHAR(20) NULL, workPhoneExtension VARCHAR(5) NULL)"
+                        + " ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+                statement.execute("INSERT INTO contact (id, residencePhone, cellPhone, workPhone, fax, workPhoneExtension)"
+                        + " VALUES (1, '519-555-0101', '519-555-0102', '519-555-0106', '519-555-0107', '123')");
+                statement.execute("CREATE VIEW Facility AS SELECT 1 AS id, '519-555-0108' AS contactPhone");
+            }
+
+            applyMigration(connection);
+
+            assertThat(scalar(connection, "SELECT ENGINE FROM information_schema.TABLES"
+                    + " WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'contact'"
+                    + " AND TABLE_TYPE = 'BASE TABLE'")).isEqualTo("InnoDB");
+            assertThat(column(connection, "contact", "workPhone")).containsEntry("COLUMN_TYPE", "varchar(32)");
+            assertThat(column(connection, "contact", "fax")).containsEntry("COLUMN_TYPE", "varchar(32)");
+            assertThat(scalar(connection, "SELECT TABLE_TYPE FROM information_schema.TABLES"
+                    + " WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'facility'")).isEqualTo("VIEW");
+
+            applyMigration(connection, ADOPTED);
+
+            assertThat(column(connection, "contact", "residencePhone")).containsEntry("COLUMN_TYPE", "varchar(32)");
+            assertThat(column(connection, "contact", "cellPhone")).containsEntry("COLUMN_TYPE", "varchar(32)");
+            assertThat(column(connection, "contact", "workPhoneExtension")).containsEntry("COLUMN_TYPE", "varchar(10)");
+            assertThat(scalar(connection, "SELECT COUNT(*) FROM contact WHERE workPhone = '519-555-0106'"
+                    + " AND fax = '519-555-0107' AND workPhoneExtension = '123'")).isEqualTo("1");
+            assertThat(scalar(connection, "SELECT TABLE_TYPE FROM information_schema.TABLES"
+                    + " WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = 'facility'")).isEqualTo("VIEW");
+        });
+    }
+
+    @Test
+    void shouldWidenAdoptedProgramFax_whenApplyingAdoptedColumnsMigration() throws Exception {
+        withFixture(connection -> {
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("CREATE TABLE program (id INT NOT NULL PRIMARY KEY,"
+                        + " phone VARCHAR(20) NULL, fax VARCHAR(20) NULL)"
+                        + " ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+                statement.execute("INSERT INTO program (id, phone, fax) VALUES (1, '519-555-0108', '519-555-0109')");
+            }
+
+            applyMigration(connection);
+            applyMigration(connection, ADOPTED);
+
+            assertThat(scalar(connection, "SELECT ENGINE FROM information_schema.TABLES"
+                    + " WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'program'"
+                    + " AND TABLE_TYPE = 'BASE TABLE'")).isEqualTo("InnoDB");
+            assertThat(column(connection, "program", "phone")).containsEntry("COLUMN_TYPE", "varchar(32)");
+            assertThat(column(connection, "program", "fax")).containsEntry("COLUMN_TYPE", "varchar(32)");
+            assertThat(scalar(connection, "SELECT COUNT(*) FROM program WHERE phone = '519-555-0108'"
+                    + " AND fax = '519-555-0109'")).isEqualTo("1");
+        });
+    }
+
+    @Test
     void shouldChangeNothing_whenAppliedTwice() throws Exception {
         // The context's schema: Flyway has applied the migration once to the province's tables.
         String database = (String) em.createNativeQuery("SELECT DATABASE()").getSingleResult();

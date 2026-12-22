@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6bd4659d512bc1dbbccb6967644fc83de50d4991",
+  "comparisonSha256": "00f407a5eac1112de37285da8e9ace0175fc79dce4649dec36ffa8908490f11d",
+  "baselineCommit": "dbc1d495f10df06eca735a0d0555020c769b2b04",
+  "baselineSourceTree": "6bd4659d512bc1dbbccb6967644fc83de50d4991",
+  "baselineReportSha256": "ceed352a7164dd38fd89aec84ea0c7fe6d989b5078243cb36b9faaba3cda8db2",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for OSCAR 19 eForm subfolders and imported signatures after merging #7333 into #7334. 709 tests passed across 17 classes, no failures, errors or skips. This is a focused measurement only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 171,
+      "sourceBlob": "c194d53b40d25fac57e94891195b804611e38bf6"
+    }
+  }
+}
