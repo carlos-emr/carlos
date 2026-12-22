@@ -13,12 +13,15 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import java.net.URI;
 import jakarta.servlet.RequestDispatcher;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.structured.WalkFixture;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
@@ -41,6 +44,7 @@ import org.mockito.MockitoAnnotations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
@@ -70,12 +74,16 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
     private HttpServletResponse mockResponse;
     @Mock
     private RequestDispatcher mockDispatcher;
+    @Mock
+    private ServletContext servletContext;
+    @Mock
+    private RemovedForms removedForms;
 
     private FormForwardNamed2Action action;
     private final NativeFormLedger ledger = mock(NativeFormLedger.class);
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         mocks = MockitoAnnotations.openMocks(this);
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         registerMock(NativeFormLedger.class, ledger);
@@ -94,6 +102,11 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         when(mockRequest.getParameter("demographic_no")).thenReturn("123");
         when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formannual.jsp?demographic_no=123"))
                 .thenReturn(mockDispatcher);
+
+        when(mockRequest.getServletContext()).thenReturn(servletContext);
+        when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(URI.create("file:/FAKE/formannual.jsp").toURL());
+        when(servletContext.getResource("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(URI.create("file:/FAKE/formSF36.jsp").toURL());
+        registerMock(RemovedForms.class, removedForms);
 
         action = new FormForwardNamed2Action();
     }
@@ -144,6 +157,27 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         verify(mockResponse).setContentType("text/html;charset=UTF-8");
         verify(mockDispatcher).forward(mockRequest, mockResponse);
         verify(mockDispatcher, never()).include(any(), any());
+    }
+
+    @Test
+    void shouldExplainARemovedPage_insteadOfForwardingToIt() throws Exception {
+        when(servletContext.getResource("/WEB-INF/jsp/form/formannual.jsp")).thenReturn(null);
+        when(removedForms.explainPage(mockRequest, mockResponse, "/form/formannual", true)).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(mockDispatcher, never()).forward(any(), any());
+        verify(mockResponse, never()).sendError(anyInt());
+    }
+
+    @Test
+    void shouldAnswerNotFound_forAPageThatNeverExisted() throws Exception {
+        when(mockRequest.getParameter("form_link")).thenReturn("FAKEpage.jsp");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(removedForms).explainPage(mockRequest, mockResponse, "/form/FAKEpage", false);
+        verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
     }
 
     @Test

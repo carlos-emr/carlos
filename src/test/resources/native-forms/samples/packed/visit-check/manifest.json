@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "specification": "1.0.0",
+  "id": "visit-check",
+  "edition": "2026",
+  "release": "1.0.0",
+  "title": "FAKE visit check",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-only",
+  "questionnaire": "assets/questionnaire.json",
+  "requires": {"operations": []},
+  "sha256": {
+    "LICENSE.md": "89b77b1baa61a820c4c2c83c411a4ca0ec10c002f3087371d0659f8006c5f0ca",
+    "assets/behaviour.json": "13aecd26ff35156dadb459c8da32a33cccb23a1798c8aab213e3e55a6da500d3",
+    "assets/locale/en.json": "662beda16fb19ce9af42fb9efd31d64f57c7f054b38301e4dd231841235a0c58",
+    "assets/locale/fr.json": "2768c35bdbd02bee35a4750166d2c4229f1394a9ddaa78a254b069dbd815e010",
+    "assets/questionnaire.json": "a3ba96b10f486610f0f738b00d31400273460e7a98dc1f079f2553e16b4e5526",
+    "assets/registration.json": "e2e2798555097caee43457788382197f0efff13851ab896ec922b6bf3ae9613b",
+    "assets/reports.json": "1f91974f10457e6634f4e79fe8f550f8f4149c8626bb02cb0d8bb50f4a25269a",
+    "assets/storage.json": "e5bb91303ce5443ae4323331e294e512258a9f75614b5100345dbf93a1607810"
+  }
+}

@@ -38,6 +38,7 @@ public class FormListTo1 {
 
     private String name;
     private List<FormTo1> list = new ArrayList<FormTo1>();
+    private final List<String> problems = new ArrayList<>();
 
     public void add(FormTo1 formTo1) {
         list.add(formTo1);
@@ -57,6 +58,11 @@ public class FormListTo1 {
 
     public void setList(List<FormTo1> list) {
         this.list = list;
+    }
+
+    /** What could not be read. With a problem, {@link #getList()} is not the whole history. */
+    public List<String> getProblems() {
+        return problems;
     }
 
 }

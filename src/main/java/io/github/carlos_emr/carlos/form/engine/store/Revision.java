@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 /**
  * A complete new revision to write.
@@ -29,6 +30,6 @@ import java.time.LocalDateTime;
  * @param patch the part that the clinician changed; a backend may write only this part over the copied base
  * @param values computed values of {@code storage.columns} by column name, already formatted as text or null
  */
-public record Revision(int demographicNo, StoredRecord base, Answers answers, AnswerPatch patch, java.util.Map<String, String> values,
+public record Revision(int demographicNo, StoredRecord base, Answers answers, AnswerPatch patch, Map<String, String> values,
                        String providerNo, int securityNo, Integer appointmentNo, LocalDateTime recorded, String submission, boolean complete,
                        String language) { }

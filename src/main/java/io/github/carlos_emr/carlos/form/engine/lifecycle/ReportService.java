@@ -1,0 +1,112 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRefused;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+
+/** Prints a saved record, or the answers of an open editor when the report allows that. Printing never saves. */
+@Service
+public class ReportService {
+    private static final Set<String> PRINT = Set.of("print");
+    private final RecordOpener opener;
+    private final RecordLoader records;
+    private final EditResolver edits;
+    private final PlanEvaluator evaluator;
+    private final ReportRenderer renderer;
+    private final MessageComposer messages;
+
+    public ReportService(RecordOpener opener, RecordLoader records, EditResolver edits, PlanEvaluator evaluator, ReportRenderer renderer, MessageComposer messages) {
+        this.opener = opener;
+        this.records = records;
+        this.edits = edits;
+        this.evaluator = evaluator;
+        this.renderer = renderer;
+        this.messages = messages;
+    }
+
+    byte[] saved(LoggedInInfo user, ReportCommand command) throws FormRefusal {
+        Opening opening = opener.open(user, new OpenRequest(command.formId(), command.demographicNo(), command.record(), command.source(), null, null, null,
+                Map.of(), true)).opening();
+        if (opening.record() == null) throw records.notFound(user);
+        Reports.Report report = report(opening, command);
+        return render(opening, report, command.selection(), new FormContext(opening.known(null, null, new WorkLimit()), new AnswerState(opening.stored())), false);
+    }
+
+    byte[] unsaved(LoggedInInfo user, Editor editor, ReportCommand command) throws FormRefusal {
+        Opening opening = editor.opening();
+        // The address and the editor must be the same form and patient.
+        if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
+        records.requireAccess(user, opening.demographicNo(), "r");
+        Reports.Report report = report(opening, command);
+        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null, null);
+        var answers = resolved.work().current().answers().answers();
+        boolean unsaved = opening.record() == null || !answers.equals(opening.stored());
+        if (unsaved && !report.showsUnsaved()) throw refusal(opening, "refusal.reportUnsaved", List.of());
+        var issues = new ArrayList<>(resolved.issues());
+        issues.addAll(evaluator.verifyValues(resolved.work(), opening.stored(), answers));
+        issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT));
+        issues.addAll(evaluator.check(resolved.work(), PRINT).errors());
+        // Paper cannot show that a result does not belong to the answers beside it.
+        evaluator.unresolved(resolved.work()).forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
+        if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
+        return render(opening, report, command.selection(), resolved.work().current(), unsaved);
+    }
+
+    private byte[] render(Opening opening, Reports.Report report, String selection, FormContext context, boolean unsaved) throws FormRefusal {
+        StoredRecord record = opening.record();
+        List<String> undisplayed = record == null ? List.of()
+                : record.undisplayed().stream().map(each -> (each.label() == null ? each.column() : each.label()) + ": " + each.text()).toList();
+        FormPlan plan = opening.plan();
+        try {
+            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unsaved, opening.language()));
+        } catch (ReportRefused refused) {
+            throw new FormRefusal(Code.REPORT, refused.getMessage(), refused.items().stream()
+                    .map(item -> new Issue(item, null, messages.question(plan, opening.language(), item, 0), false)).toList());
+        }
+    }
+
+    private Reports.Report report(Opening opening, ReportCommand command) throws FormRefusal {
+        Reports reports = opening.plan().reports();
+        Reports.Report report = reports == null || command.report() == null ? null : reports.reports().get(command.report());
+        if (report == null || command.selection() != null && !report.selections().containsKey(command.selection())) {
+            throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
+        }
+        return report;
+    }
+
+    private FormRefusal refusal(Opening opening, String key, List<Issue> issues) {
+        return new FormRefusal(Code.REPORT, messages.engine(opening.language(), key), issues);
+    }
+}

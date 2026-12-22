@@ -1,0 +1,559 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.history;
+
+import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.CHART;
+import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.FREE;
+import static io.github.carlos_emr.carlos.form.engine.history.FakeForms.entry;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.PrivilegeRow;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+@Tag("unit")
+@DisplayName("Saved forms of a chart")
+class ChartHistoryUnitTest {
+    private final FakeForms site = new FakeForms();
+
+    private static List<String> refs(ChartForms forms) {
+        return forms.records().stream().map(entry -> entry.ref().source() + ' ' + entry.ref().id()).toList();
+    }
+
+    private static List<HandlerState> states(ChartForms forms) {
+        return forms.records().stream().map(entry -> entry.problem() == null ? HandlerState.AVAILABLE : entry.problem().state()).toList();
+    }
+
+    private static List<String> labels(ChartForms forms) {
+        return forms.offered().stream().map(ChartForms.Offer::label).toList();
+    }
+
+    @Nested
+    @DisplayName("Forms that nothing opens")
+    class Missing {
+        @Test
+        void shouldShowNothing_whenNoFormAndNoRecordExists() {
+            site.describe("a");
+
+            assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+        }
+
+        @Test
+        void shouldKeepRecordsVisible_whenNoFormWasEverInstalled() {
+            site.describe("a");
+            site.row("a", 3, "2020-01-03");
+            site.row("a", 5, "2020-02-03");
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("a 5", "a 3");
+            assertThat(states(chart)).containsExactly(HandlerState.MISSING, HandlerState.MISSING);
+            assertThat(chart.records()).extracting(HistoryEntry::latest).containsExactly(true, false);
+            assertThat(chart.records().getFirst()).satisfies(entry -> {
+                assertThat(entry.formId()).isNull();
+                assertThat(entry.label()).isEqualTo("FAKE history a");
+                assertThat(entry.url()).isEqualTo("/form/native?source=a&demographic_no=7&formId=5");
+                assertThat(entry.problem().clinical()).contains("The saved record is kept");
+                assertThat(entry.problem().label()).isEqualTo("FAKE history a");
+            });
+            assertThat(chart.problems()).isEmpty();
+            assertThat(chart.offered()).isEmpty();
+        }
+
+        @Test
+        void shouldUseReaderLanguage_forTheExplanation() {
+            site.describe("a");
+            site.row("a", 3, "2020-01-03");
+            site.user.setLocale(Locale.CANADA_FRENCH);
+
+            assertThat(site.chart().records().getFirst().problem().clinical()).contains("Le dossier enregistr\u00e9 est conserv\u00e9");
+        }
+
+        @Test
+        void shouldUseBuiltInReader_whenCarlosStillHasOne() {
+            site.describe("a");
+            site.register("FAKE & name", "../form/formalpha.jsp?demographic_no=", "form_a", 0);
+            site.row("a", 3, "2020-01-03");
+
+            HistoryEntry record = site.chart().records().getFirst();
+
+            assertThat(record.problem()).isNull();
+            assertThat(record.label()).isEqualTo("FAKE & name");
+            assertThat(record.url()).isEqualTo("/form/forwardshortcutname?formname=FAKE+%26+name&demographic_no=7&formId=3");
+        }
+
+        @Test
+        void shouldNotFallBackToBuiltInReader_whenTheInstalledFormIsDamaged() {
+            site.describe("a");
+            site.register("FAKE name", "../form/formalpha.jsp?demographic_no=", "form_a", 4);
+            site.sourceProblems.put("a", HandlerProblem.of(HandlerState.UNREADABLE, "map", "FAKE map", "layout.json"));
+            site.row("a", 3, "2020-01-03");
+
+            ChartForms chart = site.chart();
+
+            assertThat(states(chart)).containsExactly(HandlerState.UNREADABLE);
+            assertThat(chart.offered()).isEmpty();
+            assertThat(chart.problems()).extracting(HandlerProblem::state, HandlerProblem::label).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple(HandlerState.UNREADABLE, "FAKE name"));
+        }
+
+        @Test
+        void shouldListRegisteredRelation_whenTheInventoryDoesNotDescribeIt() {
+            site.register("FAKE name", "../form/none.jsp?demographic_no=", "formUndescribed", 0);
+            site.row("formUndescribed", 3, "2020-01-03");
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("formUndescribed 3");
+            assertThat(chart.records().getFirst().label()).isEqualTo("FAKE name");
+        }
+
+        @Test
+        void shouldKeepRecords_whenTheRegisteredNameWasRemoved() {
+            site.describe("a");
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.row("a", 3, "2020-01-03");
+            site.register("FAKE own name", "/form/map?demographic_no=", "form_a", 1);
+            assertThat(site.chart().records().getFirst().label()).isEqualTo("FAKE own name");
+
+            site.registered.clear();
+
+            assertThat(site.chart().records().getFirst()).satisfies(entry -> {
+                assertThat(entry.label()).isEqualTo("FAKE map");
+                assertThat(entry.problem()).isNull();
+            });
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = HandlerState.class, names = {"AVAILABLE", "STORAGE_MISMATCH", "STORAGE_UNAVAILABLE"}, mode = EnumSource.Mode.EXCLUDE)
+        void shouldTellTheExactState_ofTheFormOfARecord(HandlerState state) {
+            site.describe("a");
+            site.sourceProblems.put("a", HandlerProblem.of(state, "map", "FAKE map", "x"));
+            site.formProblems.put("note", HandlerProblem.of(state, "note", "FAKE note", "x"));
+            site.labels.put("note", "FAKE stored note");
+            site.row("a", 1, "2020-01-01");
+            site.saved("note", "m-note", 1, "2020-01-02");
+            site.install("other");
+            site.saved("other", "m-other", 1, "2020-01-03");
+
+            ChartForms chart = site.chart();
+
+            assertThat(states(chart)).containsExactly(HandlerState.AVAILABLE, state, state);
+            assertThat(chart.records()).extracting(HistoryEntry::label).containsExactly("FAKE other", "FAKE stored note", "FAKE history a");
+            assertThat(labels(chart)).containsExactly("FAKE other");
+        }
+    }
+
+    @Nested
+    @DisplayName("Releases")
+    class Releases {
+        @Test
+        void shouldBlockOnlyTheMissingRelease_whenOthersAreInstalled() {
+            site.install("note");
+            site.releases.put("m-1", FakeForms.plan("note", "m-1", null, FREE, entry("note", "FAKE note", true, 1)));
+            site.saved("note", "m-1", 1, "2020-01-01");
+            site.saved("note", "m-2", 2, "2020-01-02");
+            site.saved("note", "m-note", 3, "2020-01-03");
+
+            assertThat(states(site.chart())).containsExactly(HandlerState.AVAILABLE, HandlerState.RELEASE_MISSING, HandlerState.AVAILABLE);
+        }
+
+        @Test
+        void shouldMarkTheUnavailableRecordAsLatest_whenOnlyTheNewestReleaseIsMissing() {
+            site.install("note");
+            site.saved("note", "m-note", 1, "2020-01-01");
+            site.saved("note", "m-new", 2, "2020-01-02");
+
+            ChartForms chart = site.chart();
+
+            assertThat(chart.records()).extracting(entry -> entry.ref().id(), HistoryEntry::latest).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple(2, true), org.assertj.core.groups.Tuple.tuple(1, false));
+            assertThat(chart.records().getFirst().url()).isEqualTo("/form/native?form=note&source=note&demographic_no=7&formId=2");
+        }
+
+        @Test
+        void shouldAddressTheSource_whenItIsNotTheOwnNumberingOfTheForm() {
+            site.describe("a");
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.row("a", 1, "2020-01-01");
+            site.saved("map", "m-map", 1, "2020-01-02");
+
+            assertThat(site.chart().records()).extracting(HistoryEntry::url).containsExactly(
+                    "/form/native?form=map&demographic_no=7&formId=1", "/form/native?form=map&source=a&demographic_no=7&formId=1");
+        }
+
+        @Test
+        void shouldListARecordOnce_whenBothBackendsReportIt() {
+            site.describe("a");
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.row("a", 9, "2020-01-01");
+            site.saved(new RecordRef("a", 9), "map", "m-map", "2020-01-01", "101");
+
+            assertThat(refs(site.chart())).containsExactly("a 9");
+        }
+
+        /** The catalogue takes a refused package out of the active ones and names the reason for its sources. */
+        @Test
+        void shouldExplainTheRefusal_whenTheSiteDidNotApproveTheForm() {
+            site.describe("a");
+            site.sourceProblems.put("a", HandlerProblem.of(HandlerState.NOT_APPROVED, "map", "FAKE map", "FAKE operation"));
+            site.row("a", 9, "2020-01-01");
+
+            assertThat(states(site.chart())).containsExactly(HandlerState.NOT_APPROVED);
+        }
+
+        @Test
+        void shouldNotUseAForm_whenItsSourceIsNotGranted() {
+            site.describe("a");
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.granted.clear();
+            site.row("a", 9, "2020-01-01");
+
+            assertThat(states(site.chart())).containsExactly(HandlerState.MISSING);
+            assertThat(site.chart().records().getFirst().formId()).isNull();
+        }
+    }
+
+    @Nested
+    @DisplayName("Order")
+    class Order {
+        @Test
+        void shouldGiveOneOrder_forEveryOrderOfTheInput() {
+            site.describe("a");
+            site.describe("b");
+            site.row("a", 1, "2020-01-01");
+            site.row("a", 2, "2020-01-01");
+            site.row("a", 3, null);
+            site.row("a", 4, null);
+            site.row("b", 1, "2020-01-01");
+            site.row("b", 2, "2021-01-01");
+            Random random = new Random(3);
+            for (int run = 0; run < 20; run++) {
+                site.rows.values().forEach(rows -> Collections.shuffle(rows, random));
+                Collections.shuffle(site.inventory, random);
+                assertThat(refs(site.chart())).containsExactly("b 2", "a 2", "a 1", "b 1", "a 4", "a 3");
+            }
+        }
+
+        @Test
+        void shouldAskForAllSourcesAtOnce_whenTheSiteHasMany() {
+            for (int i = 0; i < 150; i++) site.describe("s" + i);
+            site.row("s149", 1, "2020-01-01");
+
+            assertThat(refs(site.chart())).containsExactly("s149 1");
+            assertThat(site.asked).hasSize(1);
+            assertThat(site.asked.getFirst()).hasSize(150);
+        }
+    }
+
+    @Nested
+    @DisplayName("Failures")
+    class Failures {
+        @Test
+        void shouldKeepOtherSources_whenOneCannotBeRead() {
+            site.describe("a");
+            site.describe("b");
+            site.row("b", 1, "2020-01-01");
+            site.failures.put("a", new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "formEdited"));
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("b 1");
+            assertThat(chart.problems()).singleElement().satisfies(problem -> {
+                assertThat(problem.state()).isEqualTo(HandlerState.STORAGE_MISMATCH);
+                assertThat(problem.label()).isEqualTo("FAKE history a");
+                assertThat(problem.detail()).isEqualTo("a: COLUMN_MISSING formEdited");
+                assertThat(problem.clinical()).contains("may not be listed").doesNotContain("formEdited");
+            });
+        }
+
+        @Test
+        void shouldThrow_whenRecordsOfAnUnreadableSourceAreAskedFor() {
+            site.describe("a");
+            site.failures.put("a", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "timeout"));
+
+            HistoryUnavailable refused = catchThrowableOfType(HistoryUnavailable.class, () -> site.history().records(site.user, CHART, "a"));
+
+            assertThat(refused.problem().state()).isEqualTo(HandlerState.STORAGE_UNAVAILABLE);
+        }
+
+        @Test
+        void shouldReadNoRelation_whenTheInventoryIsUnavailable() {
+            site.register("FAKE name", "../form/formalpha.jsp?demographic_no=", "formUndescribed", 0);
+            site.row("formUndescribed", 1, "2020-01-01");
+            site.install("note");
+            site.saved("note", "m-note", 1, "2020-01-01");
+            site.saved(new RecordRef("a", 4), "map", "m-map", "2020-01-01", "101");
+            site.inventoryFails = true;
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("note 1");
+            assertThat(chart.problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.STORAGE_UNAVAILABLE);
+        }
+
+        @Test
+        void shouldKeepRelations_whenTheEngineTablesAreUnavailable() {
+            site.describe("a");
+            site.row("a", 1, "2020-01-01");
+            site.engineFails = true;
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("a 1");
+            assertThat(chart.problems()).extracting(HandlerProblem::detail).containsExactly("engine records");
+        }
+
+        @Test
+        void shouldMentionAMissingRelation_onlyWhenTheSiteUsesIt() {
+            site.describe("a");
+            site.failures.put("a", new StorageMismatch(StorageMismatch.Reason.RELATION_MISSING, "form_a"));
+            assertThat(site.chart().problems()).isEmpty();
+
+            site.register("FAKE name", "../form/none.jsp", "form_a", 0);
+
+            assertThat(site.chart().problems()).extracting(HandlerProblem::label).containsExactly("FAKE name");
+        }
+
+        @Test
+        void shouldNotOfferTheForm_whenItsStorageDoesNotMatch() {
+            site.install("note");
+            site.install("other");
+            site.unverified.put("note", new StorageMismatch(StorageMismatch.Reason.ENGINE, "MyISAM"));
+            site.saved("note", "m-note", 1, "2020-01-01");
+
+            ChartForms chart = site.chart();
+
+            assertThat(labels(chart)).containsExactly("FAKE other");
+            assertThat(chart.problems()).extracting(HandlerProblem::label, HandlerProblem::state).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple("FAKE note", HandlerState.STORAGE_MISMATCH));
+            assertThat(states(chart)).containsExactly(HandlerState.STORAGE_MISMATCH);
+        }
+    }
+
+    @Nested
+    @DisplayName("Access")
+    class Access {
+        @ParameterizedTest
+        @ValueSource(strings = {"_form:r", "_demographic:r"})
+        void shouldRefuse_withoutAHostPrivilege(String missing) {
+            site.grants.remove(missing);
+
+            assertThatThrownBy(site::chart).isInstanceOf(SecurityException.class);
+            assertThat(site.asked).isEmpty();
+        }
+
+        @Test
+        void shouldRefuse_whenThePatientIsLocked() {
+            site.locked.add(CHART);
+
+            assertThatThrownBy(() -> site.history().records(site.user, CHART, "a")).isInstanceOf(SecurityException.class);
+        }
+
+        @Test
+        void shouldNeitherReadNorMentionASource_whenItsPrivilegeIsMissing() {
+            site.describe("a", new HistorySource.Access(List.of("_fakeExtra"), Set.of(), false), HistorySource.Listing.LISTED);
+            site.register("FAKE secret", "../form/formalpha.jsp?demographic_no=", "form_a", 3);
+            site.row("a", 1, "2020-01-01");
+            site.saved(new RecordRef("a", 2), "map", "m-map", "2020-01-02", "101");
+            site.failures.put("a", new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "x"));
+
+            assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+            assertThat(site.history().form(site.user, CHART, "a").records()).isEmpty();
+            assertThat(site.asked).allMatch(Set::isEmpty);
+
+            site.grants.add("_fakeExtra:r");
+            site.failures.clear();
+
+            assertThat(refs(site.chart())).containsExactly("a 2", "a 1");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"101", "FAKE role"})
+        void shouldHideTheForm_whenTheUserIsExcluded(String identity) {
+            Registration.Access excluded = new Registration.Access(List.of(), Set.of("_fakeBlock"), false);
+            site.describe("a");
+            site.install("map", "a", excluded, entry("map", "FAKE map", true, 1));
+            site.row("a", 1, "2020-01-01");
+            assertThat(refs(site.chart())).containsExactly("a 1");
+
+            var role = new io.github.carlos_emr.carlos.model.security.Secuserrole();
+            role.setRoleName("FAKE role");
+            org.mockito.Mockito.when(site.security.getRoles(site.user)).thenReturn(List.of(role));
+            site.privileges.add(new PrivilegeRow("_fakeBlock", identity, "o", 0));
+
+            assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+        }
+
+        @Test
+        void shouldShowOwnRecordsOnly_whenTheSourceBelongsToItsAuthor() {
+            site.describe("a", new HistorySource.Access(List.of(), Set.of(), true), HistorySource.Listing.LISTED);
+            site.user.setLoggedInProvider(new io.github.carlos_emr.carlos.commn.model.Provider("000101"));
+            site.row(CHART, "a", 1, "2020-01-01", "000101", null);
+            site.row(CHART, "a", 2, "2020-01-02", "101", null);
+            site.row(CHART, "a", 3, "2020-01-03", "999", null);
+            site.row(CHART, "a", 4, "2020-01-04", null, null);
+            site.row(CHART, "a", 5, "2020-01-05", "1010", null);
+
+            assertThat(refs(site.chart())).containsExactly("a 2", "a 1");
+        }
+
+        @Test
+        void shouldApplyTheStoredRestriction_whenThePackageWasRemoved() {
+            site.releaseAccess.put("note", new HistorySource.Access(List.of(), Set.of(), true));
+            site.saved(new RecordRef("note", 1), "note", "m-gone", "2020-01-01", "101");
+            site.saved(new RecordRef("note", 2), "note", "m-gone", "2020-01-02", "999");
+
+            assertThat(refs(site.chart())).containsExactly("note 1");
+        }
+
+        @Test
+        void shouldApplyTheRestriction_whenTheFormHasAFault() {
+            site.install("note", null, new Registration.Access(List.of(), Set.of(), true), entry("note", "FAKE note", true, 1));
+            site.unverified.put("note", new StorageMismatch(StorageMismatch.Reason.ENGINE, "x"));
+            site.saved(new RecordRef("note", 2), "note", "m-note", "2020-01-02", "999");
+
+            assertThat(site.chart().records()).isEmpty();
+        }
+
+        @Test
+        void shouldListDirectAndSuppressedSources_onlyWhenAskedForByName() {
+            site.describe("direct", FakeForms.OPEN, HistorySource.Listing.DIRECT);
+            site.describe("suppressed", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.row("direct", 1, "2020-01-01");
+            site.row("suppressed", 1, "2020-01-01");
+            site.saved(new RecordRef("direct", 2), "map", "m-map", "2020-01-02", "101");
+
+            assertThat(site.chart().records()).isEmpty();
+            assertThat(refs(site.history().form(site.user, CHART, "direct"))).containsExactly("direct 2", "direct 1");
+            assertThat(refs(site.history().form(site.user, CHART, "name-suppressed"))).containsExactly("suppressed 1");
+        }
+    }
+
+    @Nested
+    @DisplayName("Records of one form")
+    class OneForm {
+        @ParameterizedTest
+        @ValueSource(strings = {"map", "map-alias", "FAKE own name"})
+        void shouldFindAllItsRecords_byEveryName(String name) {
+            site.describe("a");
+            site.describe("b");
+            site.register("FAKE own name", "/form/map?demographic_no=", "form_a", 1);
+            site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+            site.row("a", 1, "2020-01-01");
+            site.row("b", 1, "2020-01-03");
+
+            assertThat(site.history().records(site.user, CHART, name)).extracting(HistoryEntry::ref).containsExactly(new RecordRef("a", 1));
+        }
+
+        @Test
+        void shouldBeEmpty_forAnUnknownName() {
+            site.describe("a");
+            site.row("a", 1, "2020-01-01");
+
+            assertThat(site.history().records(site.user, CHART, "nothing")).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("Forms that can be started")
+    class Offers {
+        @Test
+        void shouldFollowProvinceAndOrder_ofTheEntries() {
+            Registration.Entry everywhere = new Registration.Entry("one", "FAKE one", Set.of(), new Registration.Menu(true, 20), Map.of(), null, Map.of());
+            Registration.Entry western = new Registration.Entry("two", "FAKE two", Set.of("BC"), new Registration.Menu(true, 5), Map.of(), null, Map.of());
+            Registration.Entry perProvince = new Registration.Entry("three", "FAKE three", Set.of(), new Registration.Menu(false, 1),
+                    Map.of("BC", new Registration.Menu(true, 1)), null, Map.of());
+            site.install("note", null, FREE, everywhere, western, perProvince);
+
+            assertThat(labels(site.chart())).containsExactly("FAKE one");
+            site.province = "BC";
+            assertThat(labels(site.chart())).containsExactly("FAKE three", "FAKE two", "FAKE one");
+            assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=new");
+        }
+
+        @Test
+        void shouldFollowSelectForms_whenTheSiteChangedTheMenu() {
+            site.install("note", null, FREE, entry("one", "FAKE one", true, 1), entry("two", "FAKE two", false, 2));
+            site.register("FAKE hidden", "../form/one?demographic_no=", null, 0);
+            site.register("FAKE shown", "../form/two?x=1&demographic_no=", null, 8);
+
+            assertThat(site.chart().offered()).containsExactly(
+                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=new"));
+        }
+
+        @Test
+        void shouldKeepOtherSiteEntries_withoutOfferingDeadAddresses() {
+            site.register("FAKE built in", "../form/formalpha.jsp?demographic_no=", "form_a", 2);
+            site.register("FAKE elsewhere", "../eform/fake?fid=1&demographic_no=", null, 1);
+            site.register("FAKE gone", "../form/none.jsp?demographic_no=", "form_b", 3);
+
+            assertThat(site.chart().offered()).extracting(ChartForms.Offer::url).containsExactly(
+                    "/eform/fake?fid=1&demographic_no=7&formId=0", "/form/formalpha?demographic_no=7&formId=0");
+        }
+    }
+
+    @Nested
+    @DisplayName("Merged charts")
+    class Merged {
+        @Test
+        void shouldListRecordsOfMergedCharts_underTheirOwnNumber() {
+            site.describe("a");
+            site.row("a", 1, "2020-01-01");
+            site.row(8, "a", 2, "2020-01-02", "101", null);
+            site.row(9, "a", 3, "2020-01-03", "101", null);
+            site.merged.put(CHART, List.of(8, 9));
+
+            assertThat(site.chart().records()).extracting(entry -> entry.ref().id(), HistoryEntry::demographicNo, HistoryEntry::latest).containsExactly(
+                    org.assertj.core.groups.Tuple.tuple(3, 9, true), org.assertj.core.groups.Tuple.tuple(2, 8, false),
+                    org.assertj.core.groups.Tuple.tuple(1, CHART, false));
+            assertThat(site.chart().records().getFirst().url()).contains("demographic_no=9&formId=3");
+        }
+
+        @Test
+        void shouldLeaveOutAMergedChart_whenTheUserMayNotReadIt() {
+            site.describe("a");
+            site.row(8, "a", 2, "2020-01-02", "101", null);
+            site.merged.put(CHART, List.of(8));
+            site.locked.add(8);
+
+            assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+        }
+    }
+}

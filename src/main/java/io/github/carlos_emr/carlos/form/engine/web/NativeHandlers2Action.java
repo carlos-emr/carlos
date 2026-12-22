@@ -1,0 +1,76 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import io.github.carlos_emr.carlos.form.engine.availability.AvailabilityReportLoader;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/**
+ * {@code form/nativeHandlers}: the administration report on installed forms and saved records, as a page or a CSV file. It
+ * changes nothing. The rights are those of its link in the administration menu.
+ */
+public class NativeHandlers2Action extends ActionSupport {
+    static final String ATTRIBUTE = "availability";
+    private final transient AvailabilityReportLoader reports;
+    private final transient SecurityInfoManager security;
+
+    public NativeHandlers2Action(AvailabilityReportLoader reports, SecurityInfoManager security) {
+        this.reports = reports;
+        this.security = security;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        if (!FormRouteAction.reads(request)) {
+            JsonReply.allowOnly(response, "GET, HEAD");
+            return NONE;
+        }
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (user == null || !security.hasPrivilege(user, "_admin", SecurityInfoManager.READ, null)
+                && !security.hasPrivilege(user, "_admin.eform", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_admin.eform)");
+        }
+        response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, NativeForm2Action.POLICY);
+        JsonReply.noStore(response);
+        Locale locale = PageTexts.locale(user, request);
+        AvailabilityPage page = AvailabilityPage.of(reports.load("true".equals(request.getParameter("again"))), AvailabilityPage.Choice.of(request), locale);
+        if (!"csv".equals(request.getParameter("format"))) {
+            request.setAttribute(ATTRIBUTE, page);
+            return SUCCESS;
+        }
+        byte[] file = page.csv(PageTexts.bundle(locale)).getBytes(StandardCharsets.UTF_8);
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"forms-" + page.report().created().toLocalDate() + ".csv\"");
+        response.setContentLength(file.length);
+        response.getOutputStream().write(file);
+        return NONE;
+    }
+}

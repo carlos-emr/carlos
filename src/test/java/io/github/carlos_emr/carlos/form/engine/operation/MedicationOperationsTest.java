@@ -1,0 +1,284 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.dao.DrugDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.managers.AllergyManager;
+import io.github.carlos_emr.carlos.managers.PrescriptionManager;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+@Tag("unit")
+@DisplayName("Medication and allergy operations")
+class MedicationOperationsTest {
+    private final OperationFixture fixture = new OperationFixture();
+    private final PrescriptionManager prescriptions = mock(PrescriptionManager.class);
+    private final ChartDetailLoader details = mock(ChartDetailLoader.class);
+    private final AllergyManager allergies = mock(AllergyManager.class);
+    private final MedicationReader medications = new MedicationReader(prescriptions, mock(DrugDao.class), details);
+    private final AllergyReader allergyReader = new AllergyReader(allergies, details);
+    private final FormOperation list = new MedicationListOperation(fixture.security, medications);
+    private final FormOperation allergyList = new AllergyListOperation(fixture.security, allergyReader);
+    private final FormOperation review = new MedicationReviewOperation(fixture.security, medications, allergyReader);
+
+    private static Drug drug(int id, Integer position, String brand, String special) {
+        var drug = new Drug();
+        drug.setId(id);
+        drug.setDemographicId(OperationFixture.PATIENT);
+        drug.setProviderNo("101");
+        drug.setBrandName(brand);
+        drug.setSpecial(special);
+        if (position != null) drug.setPosition(position);
+        drug.setRxDate(Row.stored(LocalDate.of(2026, 1, id)));
+        drug.setCreateDate(Row.stored(LocalDate.of(2026, 1, 31 - id)));
+        drug.setEndDate(Row.stored(LocalDate.now().plusDays(30)));
+        return drug;
+    }
+
+    private void chart(Drug... drugs) {
+        when(prescriptions.getActiveMedications(any(), anyInt())).thenReturn(List.of(drugs));
+    }
+
+    private List<Map<String, Object>> read(Map<String, Object> input) throws Exception {
+        var result = list.execute(fixture.reading(), input);
+        assertThat(result.state()).isEqualTo(OperationResult.State.OK);
+        return result.rows();
+    }
+
+    private static List<Object> column(List<Map<String, Object>> rows, String name) {
+        return rows.stream().map(row -> row.get(name)).toList();
+    }
+
+    @Test
+    void shouldOrderMedications_asRequested() throws Exception {
+        chart(drug(1, 2, "FAKE-one", ""), drug(2, 1, "FAKE-two", ""), drug(3, 1, "FAKE-three", ""));
+
+        assertThat(column(read(Map.of("scope", "current")), "id")).containsExactly("2", "3", "1");
+        assertThat(column(read(Map.of("scope", "current", "order", "positionDescending")), "id")).containsExactly("1", "3", "2");
+        assertThat(column(read(Map.of("scope", "current", "order", "newest")), "id")).containsExactly("1", "2", "3");
+    }
+
+    @Test
+    void shouldDescribeMedication_withoutInventingValues() throws Exception {
+        var drug = drug(1, 1, null, "FAKE-statin 10 mg\nTake 1 tablet daily\r\nQty:30");
+        drug.setCustomName("FAKE-statin");
+        drug.setTakeMin(1);
+        drug.setTakeMax(2);
+        drug.setFreqCode("OD");
+        drug.setPrn(true);
+        drug.setLongTerm(true);
+        drug.setAtc("C10AA00");
+        drug.setEndDate(Row.stored(LocalDate.of(2026, 2, 1)));
+        chart(drug);
+
+        assertThat(read(Map.of("scope", "current"))).containsExactly(Map.ofEntries(Map.entry("id", "1"), Map.entry("name", "FAKE-statin"),
+                Map.entry("instructions", "FAKE-statin 10 mg\nTake 1 tablet daily\r\nQty:30"),
+                Map.entry("summary", "FAKE-statin 10 mg Take 1 tablet daily Qty:30"), Map.entry("dose", "1-2"), Map.entry("schedule", "1-2 OD PRN"),
+                Map.entry("frequency", "OD"), Map.entry("startDate", LocalDate.of(2026, 1, 1)), Map.entry("startText", "2026-01-01"),
+                Map.entry("endDate", LocalDate.of(2026, 2, 1)), Map.entry("longTerm", true), Map.entry("prn", true), Map.entry("inEffect", false),
+                Map.entry("atc", "C10AA00"), Map.entry("provider", "101")));
+        assertThat(column(read(Map.of("scope", "current", "capitals", true)), "summary")).containsExactly("Fake-statin 10 Mg Take 1 Tablet Daily Qty:30");
+        assertThat(read(Map.of("scope", "current", "inEffect", true))).isEmpty();
+    }
+
+    @Test
+    void shouldShowKnownPartOfStartDate_whenDayIsUnknown() throws Exception {
+        var imported = drug(1, 1, "FAKE-one", "");
+        imported.setCdsCurrentness("CURRENT");
+        var other = drug(2, 2, "null", "");
+        other.setRxDate(null);
+        chart(imported, other);
+        when(details.partialDates(PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, List.of(1))).thenReturn(Map.of(1, PartialDate.YEARMONTH));
+
+        var rows = read(Map.of("scope", "current"));
+
+        assertThat(column(rows, "startText")).containsExactly("2026-01", null);
+        assertThat(column(rows, "startDate")).containsOnlyNulls();
+        assertThat(column(rows, "name")).containsExactly("FAKE-one", null);
+    }
+
+    @Test
+    void shouldReadTheListOfTheScope_only() throws Exception {
+        when(prescriptions.getLongTermDrugs(any(), anyInt())).thenReturn(List.of(drug(4, 1, "FAKE-long", "")));
+        when(prescriptions.getUniqueDrugsByPatient(any(), anyInt())).thenReturn(List.of(drug(5, 1, "FAKE-ever", "")));
+
+        assertThat(column(read(Map.of("scope", "longTerm")), "name")).containsExactly("FAKE-long");
+        assertThat(column(read(Map.of("scope", "all")), "name")).containsExactly("FAKE-ever");
+        verify(prescriptions, never()).getActiveMedications(any(), anyInt());
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "everything")).state()).isEqualTo(OperationResult.State.FAILED);
+    }
+
+    @Test
+    void shouldGiveNoMedication_whenReadIsRefusedOrWrong() throws Exception {
+        when(prescriptions.getActiveMedications(any(), anyInt())).thenReturn(null);
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "current")).state()).isEqualTo(OperationResult.State.DENIED);
+
+        var foreign = drug(1, 1, "FAKE-one", "");
+        foreign.setDemographicId(1);
+        chart(foreign);
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "current")).state()).isEqualTo(OperationResult.State.FAILED);
+
+        fixture.deny("_rx", "r");
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "current"))).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null));
+        fixture.deny("_allergy", "r");
+        assertThat(allergyList.execute(fixture.reading(), Map.of()).state()).isEqualTo(OperationResult.State.DENIED);
+        verifyNoInteractions(allergies);
+    }
+
+    private static Allergy allergy(int id, String description, String reaction, String severity) {
+        var allergy = new Allergy();
+        allergy.setId(id);
+        allergy.setDescription(description);
+        allergy.setReaction(reaction);
+        allergy.setSeverityOfReaction(severity);
+        allergy.setTypeCode(13);
+        allergy.setStartDate(Row.stored(LocalDate.of(2010, 1, 1)));
+        allergy.setEntryDate(Row.stored(LocalDate.of(2026, 1, 2)));
+        return allergy;
+    }
+
+    @Test
+    void shouldDescribeAllergies_byName() throws Exception {
+        when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of(allergy(2, "FAKE PENICILLIN", "rash\nand fever", "3"), allergy(1, "fake latex", null, null)));
+        when(details.partialDates(PartialDate.ALLERGIES, PartialDate.ALLERGIES_STARTDATE, List.of(2, 1))).thenReturn(Map.of(2, PartialDate.YEARONLY));
+
+        var rows = allergyList.execute(fixture.reading(), Map.of("capitals", true)).rows();
+
+        assertThat(column(rows, "summary")).containsExactly("Fake Latex", "Fake Penicillin Reaction: rash and fever");
+        assertThat(column(rows, "severity")).containsExactly(null, "Severe");
+        assertThat(column(rows, "type")).containsExactly("Brand Name", "Brand Name");
+        assertThat(column(rows, "startText")).containsExactly("2010-01-01", "2010");
+        assertThat(column(rows, "startDate")).containsExactly(LocalDate.of(2010, 1, 1), null);
+        assertThat(column(rows, "listVersion")).doesNotContainNull();
+    }
+
+    /** What a review form keeps: the rows of the chart and one that the patient reported. */
+    private Map<String, Object> reviewed(List<Map<String, Object>> rows) {
+        var input = new HashMap<String, Object>();
+        for (var column : Map.of("versions", "version", "products", "product", "directions", "directions", "reasons", "reason").entrySet()) {
+            var values = new ArrayList<String>();
+            rows.forEach(row -> values.add((String) row.get(column.getValue())));
+            values.add(column.getKey().equals("versions") ? null : "FAKE vitamin");
+            input.put(column.getKey(), values);
+        }
+        if (!rows.isEmpty()) input.put("listVersion", rows.getFirst().get("listVersion"));
+        return input;
+    }
+
+    private Drug structured(int id, String freq) {
+        var drug = drug(id, id, "FAKE-drug" + id, "");
+        drug.setGenericName("FAKE-generic" + id);
+        drug.setTakeMin(1);
+        drug.setTakeMax(1);
+        drug.setUnit("tab");
+        drug.setDrugForm("tab");
+        drug.setFreqCode(freq);
+        return drug;
+    }
+
+    @Test
+    void shouldAcceptReview_whenChartIsUnchanged() throws Exception {
+        chart(structured(1, "OD"), structured(2, "BID"));
+        when(details.medicationReasons(anyCollection())).thenReturn(Map.of(1, "FAKE high blood pressure"));
+
+        var rows = read(Map.of("scope", "current", "review", true));
+        assertThat(column(rows, "directions")).containsExactly("1 tab OD", "1 tab BID");
+        assertThat(column(rows, "reason")).containsExactly("FAKE high blood pressure", null);
+        assertThat(column(rows, "product")).allSatisfy(product -> assertThat(product).asString().startsWith("FAKE-generic"));
+
+        var result = fixture.write(review, reviewed(rows));
+        assertThat(result.rows()).containsExactly(Map.of("id", rows.getFirst().get("listVersion"), "medications", BigDecimal.TWO));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"dose", "added", "stopped", "reason", "rowMissing", "rowTwice", "text", "staleVersion"})
+    void shouldRefuseReview_whenAnythingDiffersFromTheChart(String change) throws Exception {
+        chart(structured(1, "OD"), structured(2, "BID"));
+        var input = reviewed(read(Map.of("scope", "current", "review", true)));
+        @SuppressWarnings("unchecked") var versions = (List<String>) input.get("versions");
+        switch (change) {
+            case "dose" -> chart(structured(1, "OD"), structured(2, "TID"));
+            case "added" -> chart(structured(1, "OD"), structured(2, "BID"), structured(3, "OD"));
+            case "stopped" -> chart(structured(1, "OD"));
+            case "reason" -> when(details.medicationReasons(anyCollection())).thenReturn(Map.of(2, "FAKE pain"));
+            case "rowMissing" -> versions.set(0, null);
+            case "rowTwice" -> versions.set(2, versions.get(0));
+            case "text" -> input.put("directions", Arrays.asList("1 tab OD", "2 tab BID", null));
+            case "staleVersion" -> input.put("listVersion", "0".repeat(64));
+            default -> throw new IllegalStateException(change);
+        }
+
+        assertThatThrownBy(() -> fixture.write(review, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("medications")
+                .hasMessageNotContaining("FAKE");
+    }
+
+    @Test
+    void shouldReviewEmptyList_withoutVersion() throws Exception {
+        chart();
+        assertThat(fixture.write(review, Map.of()).rows()).containsExactly(Map.of("id", "none", "medications", BigDecimal.ZERO));
+
+        chart(structured(1, "OD"));
+        assertThatThrownBy(() -> fixture.write(review, Map.of())).isInstanceOf(OperationFailure.class);
+    }
+
+    @Test
+    void shouldIncludeAllergies_whenTheyArePartOfTheReview() throws Exception {
+        chart();
+        when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of(allergy(1, "FAKE PENICILLIN", null, null)));
+        var version = allergyList.execute(fixture.reading(), Map.of()).rows().getFirst().get("listVersion");
+
+        assertThat(fixture.write(review, Map.of("withAllergies", true, "allergyVersion", version)).state()).isEqualTo(OperationResult.State.OK);
+        assertThatThrownBy(() -> fixture.write(review, Map.of("withAllergies", true))).hasMessageContaining("allergies");
+        when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of(allergy(1, "FAKE PENICILLIN", "hives", null)));
+        assertThatThrownBy(() -> fixture.write(review, Map.of("withAllergies", true, "allergyVersion", version))).isInstanceOf(OperationFailure.class);
+        assertThat(fixture.write(review, Map.of()).state()).isEqualTo(OperationResult.State.OK);
+    }
+
+    @Test
+    void shouldTellListsApart_byLengthOfValues() {
+        assertThat(Digest.of("a", "bc")).isNotEqualTo(Digest.of("ab", "c"));
+        assertThat(Digest.of("a", null)).isNotEqualTo(Digest.of("a", "-")).isNotEqualTo(Digest.of("a"));
+        assertThat(Digest.of("abc")).hasSize(64).isEqualTo(Digest.of("abc"));
+    }
+}

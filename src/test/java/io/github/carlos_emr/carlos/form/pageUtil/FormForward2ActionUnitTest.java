@@ -7,6 +7,7 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import io.github.carlos_emr.carlos.form.data.FrmData;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -41,6 +42,7 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
+        registerMock(RemovedForms.class, mock(RemovedForms.class));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forward");
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.setContextPath("/carlos");
@@ -67,6 +69,7 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
+        registerMock(RemovedForms.class, mock(RemovedForms.class));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forward");
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.setContextPath("/carlos");
@@ -94,6 +97,7 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
+        registerMock(RemovedForms.class, mock(RemovedForms.class));
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forward");
         MockHttpServletResponse response = new MockHttpServletResponse();
         request.setContextPath("/carlos");
@@ -121,6 +125,38 @@ class FormForward2ActionUnitTest extends CarlosUnitTestBase {
                     .orElseThrow();
             assertThat(logged).doesNotContain("\r").doesNotContain("\n");
             assertThat(logged).doesNotContain("bad\r\nform", "bad\\r\\nform");
+        }
+    }
+
+    @Test
+    @DisplayName("should explain a known form that nothing opens any more")
+    void shouldExplainTheForm_whenOnlyItsNameIsStillKnown() throws Exception {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
+        RemovedForms removed = mock(RemovedForms.class);
+        registerMock(RemovedForms.class, removed);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forwardshortcutname");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.addParameter("demographic_no", "123");
+        request.addParameter("formname", "FAKE+old+form");
+        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123"))).thenReturn(true);
+        when(removed.explainName(request, response, "FAKE+old+form")).thenAnswer(call -> {
+            response.setStatus(503);
+            return true;
+        });
+
+        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+             MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
+                     (frmData, context) -> when(frmData.getShortcutFormValue("123", "FAKE old form")).thenReturn(new String[] {"", "0"}))) {
+            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+
+            assertThat(new FormForward2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+            assertThat(frmDataConstruction.constructed()).hasSize(1);
+            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(response.getErrorMessage()).isNull();
         }
     }
 }

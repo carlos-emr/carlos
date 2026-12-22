@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "names": {"en": "FAKE shape map"},
+  "entries": [
+    {"id": "shape-map", "label": "FAKE shape map", "provinces": ["ON", "BC"]},
+    {"id": "shape-map-large", "label": "FAKE shape map, large", "menu": {"offerNew": false, "order": 200}, "parameters": {"preset": "large"}}
+  ],
+  "aliases": {
+    "names": ["FakeShapes"],
+    "classes": ["FakeShapes"],
+    "paths": [
+      {"path": "/form/fakeshapes", "patient": "demographic_no", "record": "formId"},
+      {"path": "/form/fakeshapes", "query": {"preset": "large"}, "entry": "shape-map-large"},
+      {"path": "/form/fakeshapesprint", "view": "print"}
+    ]
+  },
+  "parameters": {"preset": {"type": "text", "values": ["large"]}},
+  "window": {"width": 800, "height": 600},
+  "history": {"sources": ["fakeShapes"]}
+}

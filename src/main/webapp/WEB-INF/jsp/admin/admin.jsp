@@ -425,6 +425,8 @@
             <ul>
                 <li><a href="#"
                        onclick='popupPage(500,1000,"${pageContext.request.contextPath}/form/setupSelect");return false;'><fmt:message key="admin.admin.btnSelectForm"/></a></li>
+                <li><a href="#"
+                       onclick='popupPage(700,1200,"${pageContext.request.contextPath}/form/nativeHandlers");return false;'><fmt:message key="form.engine.report.title"/></a></li>
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
                     <li><a href="#"
                            onclick='popupPage(500,1000,"${pageContext.request.contextPath}/form/formXmlUpload");return false;'><fmt:message key="admin.admin.btnImportFormData"/></a></li>

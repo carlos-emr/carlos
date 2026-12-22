@@ -1,0 +1,338 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.history;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability.Handler;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Saved forms of a chart from the engine tables, the site inventory and the registered relations, whether or not a package
+ * is installed. A source that fails is reported and does not hide the others. A source or form that the user may not see
+ * is neither shown nor mentioned.
+ */
+@Service
+public class ChartHistory implements FormHistory {
+    /** Newest edit first. Within one source this is also the order that decides which record {@code latest} opens. */
+    private static final Comparator<HistoryEntry> NEWEST_FIRST = Comparator
+            .comparing(HistoryEntry::edited, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(HistoryEntry::label, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(entry -> entry.ref().source())
+            .thenComparing(entry -> entry.ref().id(), Comparator.reverseOrder());
+
+    private final FormCatalog catalog;
+    private final FormAvailability availability;
+    private final RecordDirectory directory;
+    private final FormAccess access;
+    private final EncounterFormDao registry;
+    private final DemographicMergeResolver merges;
+    private final Supplier<String> province;
+
+    @Autowired
+    public ChartHistory(FormCatalog catalog, FormAvailability availability, RecordDirectory directory, FormAccess access,
+                        EncounterFormDao registry, DemographicMergeResolver merges) {
+        this(catalog, availability, directory, access, registry, merges,
+                () -> CarlosProperties.getInstance().getProperty("billregion", "").trim().toUpperCase(Locale.ROOT));
+    }
+
+    ChartHistory(FormCatalog catalog, FormAvailability availability, RecordDirectory directory, FormAccess access,
+                 EncounterFormDao registry, DemographicMergeResolver merges, Supplier<String> province) {
+        this.catalog = catalog;
+        this.availability = availability;
+        this.directory = directory;
+        this.access = access;
+        this.registry = registry;
+        this.merges = merges;
+        this.province = province;
+    }
+
+    @Override
+    public ChartForms chart(LoggedInInfo user, int demographicNo) {
+        Reading reading = new Reading(user, demographicNo);
+        reading.read(null);
+        return new ChartForms(reading.offers(), reading.records(), reading.problems);
+    }
+
+    @Override
+    public ChartForms form(LoggedInInfo user, int demographicNo, String formOrSource) {
+        Reading reading = new Reading(user, demographicNo);
+        reading.read(reading.selection(formOrSource));
+        return new ChartForms(List.of(), reading.records(), reading.problems);
+    }
+
+    /** Forms and sources that a request names. */
+    private record Selection(Set<String> forms, Set<String> sources) { }
+
+    /** One request: every list is read once. */
+    private final class Reading {
+        private final int demographicNo;
+        private final Locale locale;
+        private final LoggedInInfo user;
+        private final FormAccess.Chart rights;
+        private final SiteForms site;
+        private final Map<String, HistorySource> sources = new LinkedHashMap<>();
+        private final Map<String, Handler> handlers = new HashMap<>();
+        private final Map<RecordRef, HistoryEntry> found = new LinkedHashMap<>();
+        private final List<HandlerProblem> problems = new ArrayList<>();
+
+        private Reading(LoggedInInfo user, int demographicNo) {
+            this.user = user;
+            this.demographicNo = demographicNo;
+            this.rights = access.chart(user, demographicNo);
+            if (!rights.readable()) throw new SecurityException("missing required sec object (_form)");
+            this.locale = user.getLocale();
+            this.site = new SiteForms(attempt("registered forms", registry::findAll, List.of()));
+            // Without the inventory nobody knows which relations are restricted, so then none of them is read.
+            List<HistorySource> inventory = attempt("history inventory", directory::sources, null);
+            if (inventory != null) {
+                inventory.forEach(source -> sources.put(source.key(), source));
+                site.undescribed(inventory).forEach(source -> sources.putIfAbsent(source.key(), source));
+            }
+        }
+
+        private <T> T attempt(String what, Supplier<T> query, T otherwise) {
+            try {
+                return query.get();
+            } catch (RuntimeException failure) {
+                MiscUtils.getLogger().error("Saved forms: {} could not be read: {}", what, LogSafe.exceptionTrace(failure));
+                report(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, what).in(locale, null));
+                return otherwise;
+            }
+        }
+
+        private void report(HandlerProblem problem) {
+            if (!problems.contains(problem)) problems.add(problem);
+        }
+
+        private Selection selection(String name) {
+            Set<String> forms = new HashSet<>();
+            Set<String> keys = new HashSet<>();
+            if (sources.containsKey(name)) {
+                keys.add(name);
+                return new Selection(forms, keys);
+            }
+            forms.add(name);
+            if (catalog.active(name).isEmpty()) {
+                catalog.byName(name).ifPresent(plan -> forms.add(plan.id()));
+                String table = site.named(name).map(SiteForms.Row::table).orElse(name);
+                sources.values().stream().filter(source -> SiteForms.covers(source, table) || source.names().stream().anyMatch(name::equalsIgnoreCase))
+                        .forEach(source -> keys.add(source.key()));
+            }
+            for (HistorySource source : sources.values()) {
+                if (forms.contains(formOf(handler(source)))) keys.add(source.key());
+            }
+            return new Selection(forms, keys);
+        }
+
+        /** Reads the chart and the charts merged into it, as the other lists of a merged chart do. */
+        private void read(Selection only) {
+            read(demographicNo, rights, only);
+            for (String merged : attempt("merged charts", () -> merges.getTail(demographicNo), new ArrayList<String>())) {
+                int other = Integer.parseInt(merged);
+                FormAccess.Chart otherRights = access.chart(user, other);
+                if (otherRights.readable()) read(other, otherRights, only);
+            }
+        }
+
+        private void read(int chart, FormAccess.Chart chartRights, Selection only) {
+            List<HistorySource> readable = sources.values().stream()
+                    .filter(source -> only == null ? listed(source) : only.sources().contains(source.key()))
+                    .filter(source -> chartRights.mayList(source.access()))
+                    .filter(source -> handler(source).plan() == null || chartRights.mayList(handler(source).plan().registration().access()))
+                    .toList();
+            attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
+                HistorySource source = sources.get(key);
+                records.records().forEach(record -> add(record, source, chart, chartRights));
+                if (records.failure() != null && matters(records.failure(), source, only)) {
+                    FormPlan plan = handler(source).plan();
+                    report(FormAvailability.failure(records.failure(), formOf(handler(source)), label(source, plan), key).in(locale, null));
+                }
+            });
+            for (RecordSummary record : attempt("engine records", () -> directory.engineRecords(chart), List.<RecordSummary>of())) {
+                String key = record.ref().source();
+                HistorySource source = key.equals(record.formKey()) ? null : sources.get(key);
+                // Without its source nobody knows who may see it. The missing inventory is already reported.
+                if (source == null && !key.equals(record.formKey()) || only == null && source != null && !listed(source)) continue;
+                if (only == null || only.sources().contains(key) || only.forms().contains(record.formKey())) add(record, source, chart, chartRights);
+            }
+        }
+
+        private boolean listed(HistorySource source) {
+            return source.listing() == HistorySource.Listing.LISTED
+                    && (source.names().isEmpty() || !source.names().stream().allMatch(EctFormData::isRemovedCaisiForm));
+        }
+
+        /**
+         * A relation that this site does not have holds no records. It is a fault only when the site registered it, an
+         * installed form needs it or somebody asks for it. The administration report lists every one.
+         */
+        private boolean matters(StorageMismatch failure, HistorySource source, Selection only) {
+            return failure.reason() != StorageMismatch.Reason.RELATION_MISSING || only != null || handler(source).plan() != null
+                    || registered(source).isPresent();
+        }
+
+        private Optional<SiteForms.Row> registered(HistorySource source) {
+            return site.ofTable(source.relations().get("record").table());
+        }
+
+        private Handler handler(HistorySource source) {
+            Handler known = handlers.get(source.key());
+            if (known == null) handlers.put(source.key(), known = availability.toRead(source.key(), null));
+            return known;
+        }
+
+        private Handler handler(RecordSummary record, HistorySource source) {
+            if (record.manifest() == null && source != null) return handler(source);
+            String key = record.ref().source() + '/' + record.manifest();
+            Handler known = handlers.get(key);
+            if (known == null) handlers.put(key, known = availability.toRead(record.ref(), record.formKey(), record.manifest()));
+            return known;
+        }
+
+        private void add(RecordSummary record, HistorySource source, int chart, FormAccess.Chart chartRights) {
+            RecordRef ref = record.ref();
+            if (found.containsKey(ref) && record.manifest() == null) return;
+            Handler handler = handler(record, source);
+            FormPlan plan = handler.plan();
+            if (source != null && !chartRights.mayRead(source.access(), record.author())) return;
+            if (plan != null) {
+                if (!chartRights.mayRead(plan.registration().access(), record.author())) return;
+            } else if (record.formKey() != null && !directory.releaseAccess(record.formKey())
+                    .map(rule -> chartRights.mayRead(rule, record.author())).orElse(true)) {
+                return;
+            }
+            String label = source != null ? label(source, plan) : plan != null ? title(plan) : directory.releaseLabel(record.formKey()).orElse(record.formKey());
+            HandlerProblem problem = handler.problem();
+            // CARLOS itself still has a reader for some registered relations.
+            Optional<SiteForms.Row> builtIn = problem != null && problem.state() == HandlerState.MISSING && record.manifest() == null && source != null
+                    ? registered(source).filter(row -> row.builtIn() != null) : Optional.empty();
+            if (builtIn.isPresent()) problem = null;
+            String url = builtIn.map(row -> "/form/forwardshortcutname?formname=" + encoded(row.name()) + "&demographic_no=" + chart + "&formId=" + ref.id())
+                    .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart, handler.problem() != null));
+            found.put(ref, new HistoryEntry(ref, chart, problem == null && plan != null ? plan.id() : null, label, record.created(), record.edited(),
+                    record.author(), false, record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
+        }
+
+        /** The site's own name first, because clinicians know it from the menu. */
+        private String label(HistorySource source, FormPlan plan) {
+            return registered(source).map(SiteForms.Row::name)
+                    .orElseGet(() -> plan != null && source.key().equals(plan.storage().source()) ? title(plan) : source.label());
+        }
+
+        private String title(FormPlan plan) {
+            Map<String, String> names = plan.registration().names();
+            String own = locale == null ? null : names.get(locale.getLanguage());
+            return own != null ? own : names.getOrDefault(plan.language(), plan.title());
+        }
+
+        /** In order, with the newest record of each form marked. */
+        private List<HistoryEntry> records() {
+            Set<String> seen = new HashSet<>();
+            return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(entry.form()) ? entry
+                    : new HistoryEntry(entry.ref(), entry.demographicNo(), entry.formId(), entry.label(), entry.created(), entry.edited(), entry.author(),
+                            true, entry.complete(), entry.problem(), entry.url(), entry.manifest())).toList();
+        }
+
+        private List<ChartForms.Offer> offers() {
+            List<ChartForms.Offer> offers = new ArrayList<>();
+            Map<String, SiteForms.Row> placed = site.placed(catalog);
+            String here = province.get();
+            for (FormPlan plan : catalog.active().values()) {
+                Registration registration = plan.registration();
+                if (!rights.mayList(registration.access())) continue;
+                List<ChartForms.Offer> entries = new ArrayList<>();
+                for (Registration.Entry entry : registration.entries()) {
+                    if (!entry.provinces().isEmpty() && !entry.provinces().contains(here)) continue;
+                    SiteForms.Row row = placed.get(SiteForms.key(plan.id(), entry.id()));
+                    Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
+                    if (menu != null && !menu.offerNew()) continue;
+                    entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
+                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new"));
+                }
+                HandlerProblem problem = entries.isEmpty() ? null : availability.toStart(plan.id()).problem();
+                if (problem == null) offers.addAll(entries);
+                else report(problem.in(locale, title(plan)));
+            }
+            Set<SiteForms.Row> installed = new HashSet<>(placed.values());
+            for (SiteForms.Row row : site.rows()) {
+                if (row.order() <= 0 || installed.contains(row)) continue;
+                Optional<HistorySource> source = row.table() == null ? Optional.empty()
+                        : sources.values().stream().filter(candidate -> SiteForms.covers(candidate, row.table())).findFirst();
+                if (source.isPresent() && !rights.mayList(source.get().access())) continue;
+                HandlerProblem problem = source.map(found -> handler(found).problem()).orElse(null);
+                if (problem != null && problem.state() != HandlerState.MISSING) {
+                    report(problem.in(locale, row.name()));
+                } else if (row.builtIn() != null || row.external()) {
+                    String address = row.builtIn() != null ? row.builtIn() : row.address();
+                    offers.add(new ChartForms.Offer(null, null, row.name(), row.order(), address + demographicNo + "&formId=0"));
+                }
+            }
+            offers.sort(Comparator.comparingInt(ChartForms.Offer::order).thenComparing(ChartForms.Offer::label, String.CASE_INSENSITIVE_ORDER)
+                    .thenComparing(ChartForms.Offer::url));
+            return offers;
+        }
+    }
+
+    private static String formOf(Handler handler) {
+        return handler.plan() != null ? handler.plan().id() : handler.problem().formId();
+    }
+
+    private static String address(RecordRef ref, String formId, int demographicNo, boolean unavailable) {
+        boolean own = !unavailable && ref.source().equals(formId);
+        return "/form/native?" + (formId == null ? "" : "form=" + encoded(formId) + "&") + (own ? "" : "source=" + encoded(ref.source()) + "&")
+                + "demographic_no=" + demographicNo + "&formId=" + ref.id();
+    }
+
+    private static String encoded(String text) {
+        return URLEncoder.encode(text, StandardCharsets.UTF_8);
+    }
+}
