@@ -194,6 +194,24 @@ class UnfinishedAnswersUnitTest {
         assertThat(site.open(FORM, id).initial()).isEqualTo(values("dose", "100", "twice", "200"));
     }
 
+    /** The dose waits for its button and is the recorded one, so nobody is asked about the total that reads it. */
+    @Test
+    void shouldNotAskAboutAResult_thatReadsASuggestionThroughAButton() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-unfinished", "pages": [{"items": [{"id": "dose", "type": "decimal", "text": "FAKE dose"}, {"id": "total", "type": "decimal", "text": "FAKE total"}]},
+                  {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}]}],
+                 "behaviour": {
+                  "prefill": [{"item": "perKilo", "value": 2, "record": "page"}],
+                  "calculations": [{"item": "dose", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "perKilo"}, 40]}},
+                    {"item": "total", "value": {"mul": [{"item": "dose"}, {"result": "weight", "field": "kilo"}]}}],
+                  "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
+                """);
+        site.existing(plan, values("dose", "90"), Map.of());
+        fails();
+
+        assertThat(site.save(edit(site.open(FORM, "1").token()).page("page-2")).record().answers().values()).containsAllEntriesOf(values("dose", "90", "perKilo", "2")).doesNotContainKey("total");
+    }
+
     private String token(StoredRecord record) throws FormRefusal {
         return site.open(FORM, Integer.toString(record.ref().id())).token();
     }

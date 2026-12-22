@@ -97,6 +97,9 @@ const nameIn = key => key.slice(key.indexOf(':') + 1);
 const itemsIn = sources => [...sources].filter(source => IS_ITEM.test(source)).map(nameIn);
 
 /** Whether two answers are one result. No result can be recorded in several ways. */
+/** An answer of one line has a blank for every line break. */
+export const oneLine = text => text.replace(/\r\n?|\n/g, ' ');
+
 const sameResult = (one, other) => same(one, other) || !isRecorded(one) && !isRecorded(other);
 
 /** Whether a dependency that ends takes the answers away. */
@@ -792,8 +795,8 @@ export class FormModel {
         if (this.unavailable.has(cell.id)) return;
         // Taking an edit back restores the untouched answer exactly, also an unusual empty one.
         const {base} = cell;
-        let next = given;
-        if (given === NULL && !isRecorded(base) || same(given, base)) next = base;
+        let next = given.state === 'VALUE' && cell.question.control.newline === 'blank' ? answer(oneLine(given.text)) : given;
+        if (given === NULL && !isRecorded(base) || same(given, base) || same(next, base)) next = base;
         if (same(cell.answer, next) && cell.answer.problem === next.problem) return;
         const {value: before, answer: old} = cell;
         cell.set(next);
@@ -1204,9 +1207,10 @@ export class FormModel {
             if (this.#rowsChanged(id) || this.rows(id).some(row => [...row.cells.values()].some(cell => cell.isEdited))) yield group.page;
     }
 
-    /** Questions that a result or a copy is made of. */
+    /** Questions that a result or a copy is made of. One that waits for a command does not follow its own. */
     #madeOf(id) {
-        return [...itemsIn(list(this.calculations.get(id)?.sources)), ...list(this.copies.get(id)).flatMap(({from}) => [from, ...this.#madeOf(from)])];
+        const node = this.calculations.get(id);
+        return [...node?.automatic ? itemsIn(node.sources) : [], ...list(this.copies.get(id)).flatMap(({from}) => [from, ...this.#madeOf(from)])];
     }
 
     /**
@@ -1644,6 +1648,8 @@ function inOrder(nodes) {
             if (/^(item|written|column|group|result):/.test(key)) node.sources.add(key);
             for (const maker of list(makers.get(key.replace(/^(written|column):/, 'item:')))) {
                 visit(maker);
+                // One that waits for a command stays as it is when its own answers change, and so does what is made of it.
+                if (maker.kind === 'calculation' && !maker.automatic) continue;
                 // Behind the results of all rows are the answers of all rows.
                 maker.sources.forEach(source => node.sources.add(key.startsWith('column:') ? source.replace(/^item:/, 'column:') : source));
             }

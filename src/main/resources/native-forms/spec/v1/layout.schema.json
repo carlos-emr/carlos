@@ -70,7 +70,7 @@
           "group": {"$comment": "Only for the control hidden.", "$ref": "common.schema.json#/$defs/keptGroup"},
           "default": {"$comment": "Only for the control hidden: the answer that means nothing was recorded, such as the false of a tick box that every old record holds. It is not listed.", "type": ["boolean", "string"], "maxLength": 255},
           "autoGrow": {"type": "boolean"},
-          "newline": {"$comment": "How to start a new line where Enter does something else.", "enum": ["enter", "shift-enter"]},
+          "newline": {"$comment": "How to start a new line where Enter does something else. blank: the answer is one line, so every line break becomes a blank.", "enum": ["enter", "shift-enter", "blank"]},
           "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "$ref": "common.schema.json#/$defs/words"},
           "choices": {"$comment": "Words for the options of a choice on the page, by code. Without an entry the page shows the display of the option, which marks on a paper, exports and the stored copy always have.",
             "type": "object", "minProperties": 1, "maxProperties": 2000, "additionalProperties": {"$ref": "common.schema.json#/$defs/words"}},

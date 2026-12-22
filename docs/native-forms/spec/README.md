@@ -85,6 +85,7 @@ This is a complete form: a page with all questions, a table for the naps, the us
 * A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
 * A date in a text column has the codec `dateText` and a `format`. A stored text in any other spelling is shown as it is and has no value. `"oneDigit": true` is for a question whose original page took a day or a month with one digit in the order of `format`: with `dd/MM/yyyy`, `1/6/2026` is then read as 2026-06-01, calculated with and printed in its box. The page shows the stored text beside the date, and it stays in the record until the question is edited. What is written has two digits. An impossible date and a year with two digits stay unread. The option needs the backend `mapped` and a question outside repeating groups.
 * `maxLength` belongs to the question, not to its control, and counts characters. A TEXT column holds 65,535 bytes, and a character takes up to four of them: with a `maxLength` of 16383 every text fits. With a higher number a long text with accents can be refused at the save. `counter` only shows how much room the paper has.
+* `"newline": "blank"` of a `textarea` makes the answer one line, for a column or a claim that cannot have a line break. Each line break (CR LF, LF or CR) becomes one blank, and nothing else changes: no blank is taken away. This holds for everything that is written, before its length is counted and before checks and calculations read it: what the clinician types or pastes, a prefilled answer, a result, a copy, and what a command or a draft gives. The box shows the lines while somebody types and the one line once it is left. A recorded answer that nobody edits keeps its line breaks.
 
 ## Layout
 
@@ -366,6 +367,8 @@ A locale file cannot use a name below `form.engine.`: those messages belong to C
 A part is one JSON value of an expression: an object, a list, a text or a number. In a file the depth of the JSON is reached first, because each operator takes two levels: a calculation can have 28 nested operators. A long ladder of conditions belongs in `cases` or `bands`, which do not nest. A file with 20,000 parts can be evaluated several times within the limit of a request.
 
 `LargePackageUnitTest`, `StrictJsonUnitTest` and `ExpressionFixtureUnitTest` check these numbers at the limit and one above.
+
+A result of a calculation with `"mode": "command"` stays as it is when an answer or a chart value behind it changes, such as an age after a corrected date of birth, and the page does not mark it: as on the original pages, the clinician presses the button again.
 
 ## Author tools
 
