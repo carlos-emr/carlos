@@ -13,11 +13,13 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Saves each BC-AR 2020 version, including both field tables, in one transaction. */
@@ -61,7 +63,7 @@ public class BCAR2020FormSaveService {
      * @throws SecurityException if write rights are missing or a requested source version is
      *         missing or belongs to another patient
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public FormBCAR2020 saveVersion(LoggedInInfo info, int formId, int demographicNo, int page,
             Map<String, String> values) {
         return appendVersion(info, formId, demographicNo, page, values, false);
@@ -82,12 +84,15 @@ public class BCAR2020FormSaveService {
      * @throws RehabSubmission.Stale if the opened version has been superseded
      * @throws SecurityException if access or chart ownership cannot be verified
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
     public FormBCAR2020 saveVersion(LoggedInInfo info, int formId, int demographicNo, int page,
             Map<String, String> values, boolean installed) {
         return appendVersion(info, formId, demographicNo, page, values, installed);
     }
 
+    // Both entries read committed data. With the index on the patient, the search for the newest version then locks the
+    // records of this patient only, and other charts can be saved at the same time. The lock on the chart keeps the saves
+    // of one patient in order.
     private FormBCAR2020 appendVersion(LoggedInInfo info, int formId, int demographicNo, int page,
             Map<String, String> values, boolean installed) {
         if (!securityInfoManager.hasPrivilege(info, "_form", "w", demographicNo)) {
@@ -113,6 +118,7 @@ public class BCAR2020FormSaveService {
         Set<String> keys = values.keySet();
 
         originals.requireWritable("formBCAR2020");
+        int source = formId;
         FormBCAR2020 formBCAR2020 = new FormBCAR2020();
         formBCAR2020.setDemographicNo(demographicNo);
         formBCAR2020.setProviderNo(providerNo);
@@ -121,8 +127,10 @@ public class BCAR2020FormSaveService {
         bcar2020Dao.persist(formBCAR2020);
         formId = formBCAR2020.getId();
 
-        copyPageData(formId, page, values, currentRecords, addRecords);
-        copyPageText(formId, page, values, currentTextRecords, addTextRecords);
+        Map<FormBCAR2020Data, String> undated = new IdentityHashMap<>();
+        Map<FormBCAR2020Text, String> undatedText = new IdentityHashMap<>();
+        copyPageData(formId, page, values, currentRecords, addRecords, undated);
+        copyPageText(formId, page, values, currentTextRecords, addTextRecords, undatedText);
         for (String key : keys) {
             if (key.contains("mt_")) {
                 applyText(formId, providerNo, page, key, values, currentValues, addTextRecords);
@@ -131,28 +139,51 @@ public class BCAR2020FormSaveService {
             }
         }
 
+        // The database copies the unchanged ones itself. A changed one is written as an answer of today.
+        undated.entrySet().removeIf(copy -> !copy.getValue().equals(copy.getKey().getValue()));
+        undatedText.entrySet().removeIf(copy -> !copy.getValue().equals(copy.getKey().getValue()));
+        addRecords.removeAll(undated.keySet());
+        addTextRecords.removeAll(undatedText.keySet());
         bcar2020DataDao.batchPersistAtomically(addRecords, 50);
         bcar2020TextDao.batchPersistAtomically(addTextRecords, 50);
+        for (FormBCAR2020Data copy : undated.keySet()) {
+            bcar2020Dao.copyUndatedField(demographicNo, source, formId, copy.getPageNo(), copy.getField(), false);
+        }
+        for (FormBCAR2020Text copy : undatedText.keySet()) {
+            bcar2020Dao.copyUndatedField(demographicNo, source, formId, copy.getPageNo(), copy.getField(), true);
+        }
         return formBCAR2020;
     }
 
+    /**
+     * OSCAR 19 data can have the zero date. Depending on its settings the driver gives no date for it or one in year 1.
+     * Neither can be written back: the first would become today, the second is refused by a strict server.
+     */
+    private static boolean isUndated(Date edited) {
+        return edited == null || edited.getTime() < 0;
+    }
+
     private static void copyPageData(int formId, int page, Map<String, String> values,
-                                     List<FormBCAR2020Data> currentRecords, List<FormBCAR2020Data> addRecords) {
+                                     List<FormBCAR2020Data> currentRecords, List<FormBCAR2020Data> addRecords,
+                                     Map<FormBCAR2020Data, String> undated) {
         for (FormBCAR2020Data rec : currentRecords) {
             if ((rec.getPageNo() == null || !rec.getPageNo().equals(page)) || StringUtils.trimToNull(values.get(rec.getField())) != null) {
                 FormBCAR2020Data copy = new FormBCAR2020Data(formId, rec.getProviderNo(), rec.getPageNo(), rec.getField(), rec.getValue());
-                copy.setFieldEdited(rec.getFieldEdited());
+                if (isUndated(rec.getFieldEdited())) undated.put(copy, rec.getValue());
+                else copy.setFieldEdited(rec.getFieldEdited());
                 addRecords.add(copy);
             }
         }
     }
 
     private static void copyPageText(int formId, int page, Map<String, String> values,
-                                     List<FormBCAR2020Text> currentTextRecords, List<FormBCAR2020Text> addTextRecords) {
+                                     List<FormBCAR2020Text> currentTextRecords, List<FormBCAR2020Text> addTextRecords,
+                                     Map<FormBCAR2020Text, String> undated) {
         for (FormBCAR2020Text rec : currentTextRecords) {
             if ((rec.getPageNo() == null || !rec.getPageNo().equals(page)) || StringUtils.trimToNull(values.get(rec.getField())) != null) {
                 FormBCAR2020Text copy = new FormBCAR2020Text(formId, rec.getProviderNo(), rec.getPageNo(), rec.getField(), rec.getValue());
-                copy.setFieldEdited(rec.getFieldEdited());
+                if (isUndated(rec.getFieldEdited())) undated.put(copy, rec.getValue());
+                else copy.setFieldEdited(rec.getFieldEdited());
                 addTextRecords.add(copy);
             }
         }
