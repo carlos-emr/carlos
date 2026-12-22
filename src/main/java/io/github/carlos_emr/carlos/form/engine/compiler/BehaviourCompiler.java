@@ -155,9 +155,11 @@ final class BehaviourCompiler {
             var overflow = entry.at("overflow");
             boolean isText = question.type() == Type.STRING || question.type() == Type.TEXT;
             if (overflow.exists() && !isText) throw overflow.error(Code.TYPE, "belongs to a text");
+            var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
             if (isText && entry.text("overflow", "refuse").equals("refuse") && !question.isEditable() && !isWithin(entry.at("value"), question.maxLength())) {
                 // The clinician could neither save the form nor shorten the text, so a long name in the chart would block the form for that patient.
-                throw entry.error(Code.COVERAGE, "needs \"overflow\" with \"cut\", \"ellipsis\" or \"blank\", because nobody can shorten the text of \"" + question.linkId() + '"');
+                throw entry.error(Code.COVERAGE, "needs \"overflow\" with " + (value.readsNumber() ? "" : "\"cut\", \"ellipsis\" or ") + "\"blank\", because nobody can shorten the text of \""
+                        + question.linkId() + '"');
             }
             if ("page".equals(entry.text("record", "always"))) {
                 for (var reader : inputs.keySet()) {
@@ -166,9 +168,8 @@ final class BehaviourCompiler {
                     }
                 }
             }
-            var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
             if (Set.of("cut", "ellipsis").contains(entry.text("overflow", "refuse")) && value.readsNumber()) {
-                throw overflow.error(Code.COVERAGE, "must be \"blank\" or \"refuse\" here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
+                throw overflow.error(Code.COVERAGE, "must be " + (question.isEditable() ? "\"blank\" or \"refuse\"" : "\"blank\"") + " here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
             }
             result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
