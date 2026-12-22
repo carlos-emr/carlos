@@ -2446,6 +2446,15 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoStatusFilterIntegrationTest": {
+          "check": "java-native-generated",
+          "cases": [
+            {
+              "name": "shouldReturnVisit_fromNativeReports",
+              "container": "OscarAppointmentDao status filters"
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAOIntegrationTest": {
           "check": "java-native-flyway",
           "cases": [
@@ -5896,6 +5905,7 @@
         "DrugDaoIntegrationTest": 1,
         "TicklerPatientAccessMariaDbIntegrationTest": 12,
         "AppointmentUpdateDaoIntegrationTest": 19,
+        "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
         "AppointmentFieldAuditTransactionIntegrationTest": 3,
         "ReportingPatientListAuditMariaDbIntegrationTest": 4,
         "ReportConnectionLeaseIntegrationTest": 4,

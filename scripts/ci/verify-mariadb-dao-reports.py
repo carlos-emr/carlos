@@ -34,6 +34,8 @@ BOUND_FAMILIES = {
     "DrugDaoIntegrationTest": "io.github.carlos_emr.carlos.commn.dao.DrugDaoIntegrationTest",
     "BilledProviderReportDaoIntegrationTest":
         "io.github.carlos_emr.carlos.commn.dao.BilledProviderReportDaoIntegrationTest",
+    "OscarAppointmentDaoStatusFilterIntegrationTest":
+        "io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDaoStatusFilterIntegrationTest",
     "ReportConnectionLeaseIntegrationTest":
         "io.github.carlos_emr.carlos.report.reportByTemplate.ReportConnectionLeaseIntegrationTest",
     "BillingOnOutputFilenamesIntegrationTest":
@@ -116,6 +118,9 @@ REQUIRED_CASES = {
     "BilledProviderReportDaoIntegrationTest": {
         "shouldPreserveProviderDateDeletionAndDistinctCounts_forPhysicalMariaDb",
         "shouldPreserveDuplicateRolesAndNameOrdering_forProviderReport",
+    },
+    "OscarAppointmentDaoStatusFilterIntegrationTest": {
+        "shouldReturnVisit_fromNativeReports",
     },
     "ReportConnectionLeaseIntegrationTest": {
         "shouldUseConfiguredStatementLimit_whenOpeningTemplateReportingConnection",
@@ -449,6 +454,7 @@ REQUIRED_CASES = {
 REQUIRED = {"generated": {TIMELINE_FAMILY: len(REQUIRED_CASES[TIMELINE_FAMILY]),
                          "AppointmentFieldAuditTransactionIntegrationTest": 3, "AuditLogPurgeMariaDbIntegrationTest": 7,
                           "BilledProviderReportDaoIntegrationTest": 2,
+                          "OscarAppointmentDaoStatusFilterIntegrationTest": 9,
                           "ReportConnectionLeaseIntegrationTest": len(REQUIRED_CASES["ReportConnectionLeaseIntegrationTest"]),
                           "AppointmentUpdateDaoIntegrationTest": 19,**CRITICAL, "FixedJasperReportDaoIntegrationTest": 2, "PatientEndYearStatementIntegrationTest": 5, "PatientEndYearStatementTransactionIntegrationTest": 2, "LegacyLabUploadDaoIntegrationTest": 8, "LabRoutingLookupDaoIntegrationTest": 6, "MeasurementPatientMatchMariaDbIntegrationTest": 10,
                           "JdbcConnectorMariaDbIntegrationTest": 47,
