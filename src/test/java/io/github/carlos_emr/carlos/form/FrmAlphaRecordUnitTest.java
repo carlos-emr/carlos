@@ -14,6 +14,7 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -36,6 +37,8 @@ class FrmAlphaRecordUnitTest {
     void setUp() {
         spring = mockStatic(SpringUtils.class);
         jdbc = mockStatic(LegacyJdbcQuery.class);
+        var records = mock(RecordDirectory.class);
+        spring.when(() -> SpringUtils.getBean(RecordDirectory.class)).thenReturn(records);
         record = new FrmAlphaRecord();
     }
 
