@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
 import io.github.carlos_emr.carlos.form.RehabStudyForms;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.rehab.FormCESD;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
@@ -132,7 +133,7 @@ class NativeRehabWorkflowIntegrationTest {
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true);
         when(demographics.getDemographic(actor, 42)).thenReturn(new Demographic());
-        var service = new RehabStudyFormService(forms, demographics, security);
+        var service = new RehabStudyFormService(forms, demographics, security, mock(RecordDirectory.class));
         var opening = service.openStructured(actor, form, 42, 0);
         var fields = new HashMap<>(Map.of("studyID", opening.studyId(), "formCreated", opening.created(),
                 "submit", "save", "confirmedIncomplete", "", "Q1Most", "on", "Q4Rare", "on", "score", "5"));

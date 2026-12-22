@@ -24,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.util.Comparator;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -42,11 +43,11 @@ class ChartFormsUnitTest {
     }
 
     @Test
-    void shouldGroupRecordsByForm_inMenuOrder() {
-        ChartForms forms = forms(entry(9, "note", GONE), entry(8, "map", null), entry(7, "BC map", null), entry(6, "note", null));
+    void shouldGroupRecordsByForm_inTheWantedOrder() {
+        ChartForms forms = forms(entry(9, "note", GONE), entry(8, "map", null), entry(7, "zone", null), entry(6, "note", null));
 
-        assertThat(forms.byForm()).extracting(records -> records.stream().map(record -> record.ref().id()).toList())
-                .containsExactly(List.of(7), List.of(8), List.of(9, 6));
+        assertThat(forms.byForm(Comparator.reverseOrder())).extracting(records -> records.stream().map(record -> record.ref().id()).toList())
+                .containsExactly(List.of(7), List.of(9, 6), List.of(8));
     }
 
     @Test

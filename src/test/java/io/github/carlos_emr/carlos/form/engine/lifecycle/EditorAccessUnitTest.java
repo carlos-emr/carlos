@@ -31,6 +31,9 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +54,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
 
@@ -182,7 +186,7 @@ class EditorAccessUnitTest {
         install("{\"require\": [{\"object\": \"_fakeCare\", \"read\": true, \"write\": true}]}");
         site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
         site.writes("fake.tell@1", Map.of());
-        assertThat(refusal(() -> site.open(FORM, "new")).code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "new")));
 
         site.forms.grants.addAll(Set.of("_fakeCare:r", "_fakeCare:w"));
         String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
@@ -191,7 +195,65 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").token()).isNull();
 
         site.forms.grants.remove("_fakeCare:r");
-        assertThat(refusal(() -> site.open(FORM, "1")).code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "1")));
+    }
+
+    /** Nobody learns from the answer that there is something to hide. Only the audit gets to know it. */
+    private void assertHidden(FormRefusal refusal) {
+        FormRefusal unknown = refusal(() -> site.open(FORM, "987"));
+        assertThat(unknown.isHidden()).isFalse();
+        assertThat(refusal.isHidden()).isTrue();
+        assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND).isEqualTo(unknown.code());
+        assertThat(refusal).hasMessage(unknown.getMessage());
+        assertThat(refusal.issues()).isEmpty();
+    }
+
+    @Test
+    void shouldCompareTheAddress_withTheEditor() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+
+        site.lifecycle.requireSame(site.user, site.session, token, FORM, FakeClinic.PATIENT);
+        assertThat(refusal(() -> site.lifecycle.requireSame(site.user, site.session, token, "fake-other", FakeClinic.PATIENT)).code()).isEqualTo(Code.NOT_FOUND);
+        assertThat(refusal(() -> site.lifecycle.requireSame(site.user, site.session, token, FORM, FakeClinic.PATIENT + 1)).code()).isEqualTo(Code.NOT_FOUND);
+        // The request itself says what is wrong with a token that nobody knows.
+        site.lifecycle.requireSame(site.user, site.session, "FAKE", FORM, FakeClinic.PATIENT);
+    }
+
+    /** A right can be withdrawn while a window is open. */
+    @Test
+    void shouldAskForTheRightsAgain_withEveryRequestOfAnEditor() throws FormRefusal {
+        install("{\"require\": [{\"object\": \"_fakeSecret\", \"write\": true}]}");
+        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
+        site.writes("fake.tell@1", Map.of());
+        site.forms.grants.addAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
+        String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
+        site.forms.grants.removeAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
+
+        assertHidden(refusal(() -> site.open(FORM, "1")));
+        for (ThrowingCallable request : List.<ThrowingCallable>of(
+                () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token, null, "print", null)),
+                () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
+                () -> site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE two"), Map.of())))) {
+            assertThat(refusal(request).code()).isEqualTo(Code.DENIED);
+        }
+        assertThat(site.refused(edit(token).set("note", "FAKE two")).code()).isEqualTo(Code.DENIED);
+        assertThat(site.printed).isEmpty();
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    /** The site restricts the source of a form, whatever its package says. */
+    @Test
+    void shouldFollowTheRuleOfTheSite_alsoForANewRecord() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.forms.describe(FORM, new HistorySource.Access(List.of("_fakeSecret"), Set.of(), false), HistorySource.Listing.LISTED);
+
+        assertHidden(refusal(() -> site.open(FORM, "new")));
+        assertThat(site.refused(edit(token).set("note", "FAKE")).code()).isEqualTo(Code.DENIED);
+        site.forms.grants.add("_fakeSecret:r");
+        assertThat(site.save(edit(token).set("note", "FAKE")).record()).isNotNull();
+        assertThat(site.open(FORM, "1").token()).isNotNull();
     }
 
     @Test
@@ -203,8 +265,7 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").token()).isNotNull();
 
         site.user = FakeClinic.user("202", 22);
-        FormRefusal refusal = refusal(() -> site.open(FORM, "1"));
-        assertThat(refusal.code()).isEqualTo(Code.DENIED);
+        assertHidden(refusal(() -> site.open(FORM, "1")));
         assertThat(site.open(FORM, "new").token()).isNotNull();
     }
 
@@ -220,10 +281,11 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").plan().questions()).containsKey("count");
     }
 
-    private static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
+    static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
         Registration from = plan.registration();
         var registration = new Registration(from.names(), from.entries(), from.aliasNames(), from.aliasClasses(), from.aliasPaths(), from.parameters(),
-                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)), from.historySources(),
+                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)),
+                alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
                 from.badgeOperation(), from.attachableReport());
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),
                 plan.questions(), plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(),
@@ -231,6 +293,22 @@ class EditorAccessUnitTest {
     }
 
     // What a failure tells
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"FAKE one,FAKE two", "FAKE one,none", "none,FAKE two"})
+    void shouldUndoTheSave_whenAnAnswerIsReadBackDifferently(String sent, String stored) throws FormRefusal {
+        install();
+        site.readBack = record -> new StoredRecord(record.ref(), record.demographicNo(), record.author(), record.created(), record.edited(), record.manifest(),
+                record.origin(), new Answers(stored == null ? Map.of() : values("note", stored), Map.of()), record.undisplayed(), record.fingerprint(),
+                record.latest(), record.readOnly(), record.complete());
+        FakeClinic.Edit edit = edit(site.open(FORM, "new").token());
+
+        FormRefusal refusal = site.refused(sent == null ? edit : edit.set("note", sent));
+
+        assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(refusal.getMessage()).doesNotContain("FAKE");
+        assertThat(site.records()).isEmpty();
+    }
 
     @Test
     void shouldNotRepeatAnswers_inTheLogOrTheRefusal() throws FormRefusal {

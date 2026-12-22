@@ -174,13 +174,15 @@ class DefaultOperationCatalogueTest {
     @CsvSource(nullValues = "none", delimiter = '|', value = {
             "https://example.org/care/|PalliativeCare/Pain|https://example.org/care/PalliativeCare/Pain",
             "https://example.org/care|none|https://example.org/care",
-            "http://example.org/care|none|none",
+            "http://example.org/care|Rourke/s_burns|http://example.org/care/Rourke/s_burns",
+            "ftp://example.org/care|none|none",
+            "//example.org/care|none|none",
             "https://example.org/care?patient=1|none|none",
             "https://user@example.org/|none|none",
             "https://example.org/a/../b|none|none",
             "javascript:alert(1)|none|none",
             "https://example.org/care|../other|none"})
-    void shouldLeadOnlyToPlainAddresses_overHttps(String stored, String topic, String expected) {
+    void shouldLeadOnlyToPlainAddresses_ofTheWeb(String stored, String topic, String expected) {
         var row = new Property();
         row.setValue(stored);
         when(table.findByName(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of(row));

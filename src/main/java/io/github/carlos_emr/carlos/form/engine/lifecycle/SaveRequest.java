@@ -22,6 +22,9 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import java.util.Set;
 
-/** @param receipt UUID of this attempt; a retry repeats it */
+/**
+ * @param receipt UUID of this attempt; a retry repeats it
+ * @param keepDraft the clinician has not decided about an offered draft, so this save must not remove it
+ */
 public record SaveRequest(String token, String receipt, String submission, String page, AnswerPatch patch, Set<String> acceptedChecks,
-                          Set<String> refreshItems, boolean timed) { }
+                          Set<String> refreshItems, boolean timed, boolean keepDraft) { }

@@ -39,6 +39,10 @@ public record AvailabilityReport(String generation, LocalDateTime created, List<
     public static final String BUILT_IN = "BUILT_IN";
     /** Registered by the clinic, but nobody described how its records are read or who may see them. */
     public static final String UNDESCRIBED = "UNDESCRIBED";
+    /** Kept, but a setting of the source leaves the records out of the chart, and no installed form opens them. */
+    public static final String NOT_LISTED = "NOT_LISTED";
+    /** A setting of the source leaves the records out of the chart, but an installed form opens them, so the chart shows them. */
+    public static final String SHOWN_AGAIN = "SHOWN_AGAIN";
     /** A relation that this clinic does not have and does not need. */
     public static final String NOT_PRESENT = "NOT_PRESENT";
 

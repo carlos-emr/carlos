@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Undisplayed;
 
 /**
@@ -30,11 +31,13 @@ import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Undisplayed;
  * @param binary {@code text} is the content as hexadecimal digits
  * @param noDate a date column holds something that is no date, for example 0000-00-00
  * @param disclosed whether it says something that the clinician has to see
+ * @param list where the clinician sees it
  * @param group repeating group and {@code row} key it belongs to, null for the record itself
  */
-record KeptValue(String column, String label, String text, boolean binary, boolean noDate, boolean disclosed, String group, String row) {
+record KeptValue(String column, String label, String text, boolean binary, boolean noDate, boolean disclosed, KeptGroup list,
+                 String group, String row) {
     Undisplayed shown() {
-        return new Undisplayed(column, label, binary ? "[" + text.length() / 2 + " bytes]" : text, noDate);
+        return new Undisplayed(column, label, binary ? "[" + text.length() / 2 + " bytes]" : text, noDate, list);
     }
 
     @Override

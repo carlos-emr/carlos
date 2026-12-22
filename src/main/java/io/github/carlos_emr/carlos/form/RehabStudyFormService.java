@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormType.Prefill;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.form.structured.service.RehabAdapter;
@@ -42,17 +43,20 @@ public class RehabStudyFormService {
     private final RehabStudyFormDao forms;
     private final DemographicManager demographics;
     private final SecurityInfoManager security;
+    private final RecordDirectory records;
 
     /**
      * @param forms the patient-bound questionnaire DAO
      * @param demographics reads the master record a new form copies from
      * @param security checks form and patient-record access
+     * @param records tells whether the forms engine keeps the table of a questionnaire
      */
     public RehabStudyFormService(RehabStudyFormDao forms, DemographicManager demographics,
-            SecurityInfoManager security) {
+            SecurityInfoManager security, RecordDirectory records) {
         this.forms = forms;
         this.demographics = demographics;
         this.security = security;
+        this.records = records;
     }
 
     /**
@@ -197,6 +201,7 @@ public class RehabStudyFormService {
 
     private int persist(LoggedInInfo actor, RehabStudyFormType<?> type, int patient,
             RehabStudyAssessment form, Date edited) {
+        OriginalFormTable.requireWritable(records, type.table());
         form.setDemographicNo(patient);
         form.setProviderNo(Integer.valueOf(actor.getLoggedInProviderNo()));
         forms.persist(form);

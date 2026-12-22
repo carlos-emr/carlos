@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -41,9 +42,16 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
- * The queries of this package on MariaDB. The system property names a database with the schema of either province, for example
- * {@code jdbc:mariadb://127.0.0.1:3306/fake_bc?user=root}. Laboratory reports of this kind exist only in British Columbia, and each
- * province has its own billing relations. Everything is rolled back. Never name a database with real charts.
+ * The queries of this package on MariaDB. The system property names a database that CARLOS has migrated for one province, for
+ * example {@code jdbc:mariadb://127.0.0.1:3306/fake_bc?user=root}. Everything is rolled back. Never name a database with real charts.
+ *
+ * <p>Every test has to run in at least one province, so the class needs one run on each:</p>
+ * <ul>
+ *   <li>only Ontario: {@code shouldFindFluShots_ofOldAndNewClaims}</li>
+ *   <li>only British Columbia: {@code shouldReadFinalResults_ofThisPatientOnly}, {@code shouldMarkReport_thatIsAlsoInAnotherChart}</li>
+ *   <li>both: all others. {@code shouldReadBilledServices_ofEveryBillingModule} also reads the claims of its province.</li>
+ * </ul>
+ * <p>The history of the migrations tells the province, not the relations: when one is missing where it has to be, the test fails.</p>
  */
 @Tag("integration")
 @DisplayName("Chart loaders on MariaDB")
@@ -66,8 +74,13 @@ class ChartLoadersIntegrationTest {
         details = new ChartDetailLoader(source);
     }
 
-    private boolean has(String table) {
-        return sql.queryForObject("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?", Integer.class, table) == 1;
+    private boolean isOntario() {
+        var script = sql.queryForObject("SELECT script FROM flyway_schema_history WHERE version = '1.0.1' AND success = 1", String.class);
+        return switch (script) {
+            case "V1.0.1__on_schema.sql" -> true;
+            case "V1.0.1__bc_schema.sql" -> false;
+            default -> throw new IllegalStateException("Unknown province: " + script);
+        };
     }
 
     @AfterEach
@@ -121,7 +134,7 @@ class ChartLoadersIntegrationTest {
 
     @Test
     void shouldReadFinalResults_ofThisPatientOnly() {
-        assumeTrue(has("hl7_obx"), "Only the schema of British Columbia has these reports");
+        assumeFalse(isOntario(), "Only British Columbia has these reports");
         report(987_001, PATIENT, "6301-6^INR^LN", "F", "2026-01-02 08:15:00", "2.4");
         report(987_002, PATIENT, "inr", "F", "2026-01-01 08:00:00", "2.1");
         report(987_003, PATIENT, "X^INR", "P", "2026-01-03 08:00:00", "2.2");
@@ -143,7 +156,7 @@ class ChartLoadersIntegrationTest {
 
     @Test
     void shouldMarkReport_thatIsAlsoInAnotherChart() {
-        assumeTrue(has("hl7_obx"), "Only the schema of British Columbia has these reports");
+        assumeFalse(isOntario(), "Only British Columbia has these reports");
         report(987_001, PATIENT, "X^INR", "F", "2026-01-02 08:15:00", "2.4");
         report(987_001, OTHER, null, null, null, null);
         report(987_002, PATIENT, "X^INR", "F", "2026-01-03 08:15:00", "2.5");
@@ -166,12 +179,12 @@ class ChartLoadersIntegrationTest {
                 + "(987104, ?, '2022-11-03', 'O')", PATIENT, PATIENT, PATIENT, OTHER);
         sql.update("INSERT INTO billingdetail (billing_no, service_code, status) VALUES (987101, 'FAK1A', 'O'), (987101, 'FAK2A', 'D'), (987102, 'FAK1A', 'O'), (987103, 'FAK1A', NULL), (987104, 'FAK1A', 'O')");
         var expected = new ArrayList<>(List.of(new Billed("FAK1A", LocalDate.of(2020, 11, 3)), new Billed("FAK1A", null)));
-        if (has("billingmaster")) {
+        if (!isOntario()) {
             sql.update("INSERT INTO billingmaster (billing_no, demographic_no, billing_code, service_date, billingstatus) VALUES (987101, ?, 'FAK2A', '20230405', 'S'), "
                     + "(987101, ?, 'FAK2A', '20230406', 'D'), (987101, ?, 'FAK3A', '20230407', 'S'), (987101, ?, 'FAK1A', '00000000', 'S')", PATIENT, PATIENT, PATIENT, PATIENT);
             expected.addAll(List.of(new Billed("FAK2A", LocalDate.of(2023, 4, 5)), new Billed("FAK1A", null)));
         }
-        if (has("billing_on_item")) {
+        if (isOntario()) {
             sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (987201, 0, ?, '101', '2024-10-01', 'B'), (987202, 0, ?, '101', '2024-10-02', 'D')",
                     PATIENT, PATIENT);
             sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (987201, 'FAK1A', '2024-09-30', 'B'), (987201, 'FAK2A', NULL, 'B'), (987201, 'FAK1A', '2024-09-29', 'D'), "
@@ -205,7 +218,7 @@ class ChartLoadersIntegrationTest {
     /** The original page reads only the old relations. The page for flu shots still writes there, every other claim of Ontario is in the new ones. */
     @Test
     void shouldFindFluShots_ofOldAndNewClaims() throws Exception {
-        assumeTrue(has("billing_on_item"), "Only the schema of Ontario has the new claims");
+        assumeTrue(isOntario(), "Only Ontario has the new claims");
         newClaim(987_301, OTHER, "G590A", "2026-12-01", "B", "B");
         newClaim(987_302, PATIENT, "A007A", "2026-12-02", "B", "B");
         assertThat(fluShots()).as("nothing billed for this patient").isEmpty();

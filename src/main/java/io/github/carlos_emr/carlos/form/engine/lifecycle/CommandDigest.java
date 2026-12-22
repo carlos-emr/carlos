@@ -50,7 +50,7 @@ final class CommandDigest {
 
     static String of(Opening opening, SaveRequest request) {
         var digest = new CommandDigest().editor("save", opening);
-        digest.add(request.submission()).add(request.page()).add(request.timed()).add(new TreeSet<>(request.acceptedChecks()))
+        digest.add(request.submission()).add(request.page()).add(request.timed()).add(request.keepDraft()).add(new TreeSet<>(request.acceptedChecks()))
                 .add(new TreeSet<>(request.refreshItems())).add(new TreeMap<>(request.patch().values())).add(new TreeMap<>(request.patch().rows()));
         return digest.hex();
     }

@@ -6,7 +6,7 @@ The corrections are listed in [Corrections for clinical review](corrections-for-
 
 Line numbers: original CARLOS is `d09ece3da`, OSCAR 19 is Stable 2026 build 5040, OSCAR Pro is the reference
 copy used for this work. “Lines opened” means that the lines were read in the source for this page. “Replayed” means that a small copy
-of the routine was run in node or Python. No server, database or browser was used.
+of the routine was run in node or Python. Where a running program, a browser or a database was used, the entry says so.
 
 ### COR-06 · INR record (`bc-inr`)
 
@@ -59,7 +59,7 @@ of the routine was run in node or Python. No server, database or browser was use
 * Dates are then read leniently: OSCAR 19 `UtilDateUtilities.java` 53–61 with `FrmRecordHelp.java` 169–182; original CARLOS `CachedDateFormats.java` (its comment says “lenient parsing”).
 * Related, not corrected here: the 2008 newborn record has the same check switched off in its “Save” button (OSCAR 19 `formBCNewBorn2008pg1.jsp` 131–137, page 2 132–138, page 3 133–139). The native form refuses such dates as well.
 * Source: The form's own check: it says “Invalid … in field …” and page 1 stops the save.
-* How it was checked: Lines opened in all three; not run.
+* How it was checked: Lines opened in all three. Run in OSCAR 19 Stable 2026 build 5040 (BC, made-up patient) for the first ultrasound date of the 2012 record: for 30/02/2026 the page said “Invalid day in field ar2_1USoundDate”, asked “Are you sure you want to save this form?” and stored 2026-03-02. In the same way 02/14/2026 was stored as 2027-02-02. The other pages, CARLOS and OSCAR Pro were not run.
 
 ### COR-13 · BC antenatal record 2020: due date from the last menstrual period
 
@@ -110,6 +110,140 @@ of the routine was run in node or Python. No server, database or browser was use
 * `drugReasonCode` and `dxCodeTranslations` are declared before the loop and never cleared: OSCAR 19 `BpmhFormHandler.java` 586–625, OSCAR Pro 440–466. Original CARLOS 654–686.
 * Source: The stored reasons themselves.
 * How it was checked: Lines opened in all three; not run.
+
+### COR-89 · Text longer than its column
+
+* The boxes have no `maxlength`. Laboratory requisition, oldest edition: `orn` (column of 12 characters), `paymentProgram` (4), `v_hepA`, `v_hepB`, `h_other`, `i_other` and `m_other` (20 each): original CARLOS `formlabreq.jsp` 472, 492, 627, 634, 713, 778 and 829, OSCAR 19 455, 475, 610, 617, 696, 759 and 807. ALPHA has the limit in original CARLOS, not in OSCAR 19.
+* The CARLOS package sets `sql_mode = ""` (`debian/assets/mariadb/60-carlos-emr.cnf` 43). MariaDB then cuts the text and gives only a warning.
+* Source: The form contradicts itself: the saved record and the text on the screen differ, and nobody is told.
+* How it was checked: In original CARLOS, Ontario, with that setting, the boxes got a text 15 characters longer than the column in a browser. The save answered normally, without a message, and the stored text was cut. In OSCAR 19 Stable 2026 build 5040, Ontario, also run in a browser, the save again without a message. Internet access, hours a day (2 characters): 2.5 was stored as “2.”, 10.5 as 10. Hours a week (3 characters): 17.5 was stored as “17.”. Laboratory requisition, oldest edition: of three test names with 35 characters the first 20 were stored. In a second run “FAKE antibodies against measles” was stored as “FAKE antibodies agai”. Large text boxes: palliative care in OSCAR 19 and perimenopausal in original CARLOS got 270 characters in their large boxes and stored 255.
+* Some of the boxes have a `maxlength`, but a longer one than the column. The list was made by a program from the pages and the schemas of both programs and checked by a second program: for each box the width in the schema, the limit on the page, and whether anybody can type into it. Boxes that are read-only, or that stand in a part of the page that is switched off, are not counted. CARLOS has 605 such boxes in 31 forms, OSCAR 19 has 779 in 34. Most hold 60 characters or more. The difference: palliative care, half of the BC newborn record 2008, ALPHA, and telephone numbers of the INR record and the letterhead, where CARLOS has wider columns or a limit on the page.
+* Lines opened for the narrowest: TSH of the BC antenatal record 2007: `maxlength` 255 on the page, original CARLOS `formbcar2007pg2.jsp` 1523–1526, OSCAR 19 1298, column of 3 characters, `oscarinit_bc.sql` 2015. (The edition 2012 has a column of 10.) Annual health review, second edition: no limit on the page, OSCAR 19 `formannualfemaleV2.jsp` 341–361 and `formannualmaleV2.jsp` 336–351, original CARLOS 355–375 and 352–367, columns of 4 and 7 characters, `oscarinit.sql` 4736–4740.
+* Annual health review, second edition, women and men, in a browser in original CARLOS, Ontario, with made-up patients: weight 102.5 was stored as “102.”, height 170.5 as “170.” and waist 101.5 as “101.”. The save gave no message. The form that was opened again and the printed page showed the cut numbers too. Whole numbers (72, 168, 84) and blood pressures (180/110, 120/100) were stored completely. OSCAR 19 was not run with this form.
+* The cut of a TSH of 10.5 follows from the width of the column. It was not run.
+
+| Form | Boxes in CARLOS | Boxes in OSCAR 19 | Boxes of 30 characters or less |
+| --- | --- | --- | --- |
+| `2minwalk` | 6 | 6 | from 255 characters |
+| `alpha` | 0 | 4 | `other1Name` 30, `other2Name` 30, `other3Name` 30, `other4Name` 30 |
+| `annual` | 23 | 23 | `head` 30, `resp` 30, `cardio` 30, `gi` 30, `gu` 30, `skin` 30, `msk` 30, `endocrin` 30, `papSmears` 30, `smoking` 30, `alcohol` 30, `otc` 30 and 7 more |
+| `annual-v2` | 59 | 59 | `weight` 4, `height` 4, `waist` 4, `BP` 7 |
+| `bc-ar` | 6 | 6 | `pg1_disOtherSpec` 30 |
+| `bc-ar-2007` | 7 | 7 | `ar2_labOtherTSH` 3 |
+| `bc-ar-2012` | 6 | 6 | `ar2_labOtherTSH` 10 |
+| `bc-birth-sum-2008` | 6 | 6 | `pg1_EDD` 10, `delDecisionMaternalPosition` 20 |
+| `bc-inr` | 0 | 3 | `c_phone1` 20, `c_phone2` 20, `c_phone3` 20 |
+| `bc-labourbirth` | 3 | 3 | from 255 characters |
+| `bc-newborn` | 17 | 17 | from 200 characters |
+| `bc-newborn-2008` | 93 | 173 | from 70 characters |
+| `caregiver` | 4 | 4 | `dobYear` 4, `dobMonth` 2, `dobDay` 2 |
+| `caregiver-sf36` | 37 | 37 | from 255 characters |
+| `chf` | 2 | 2 | `spironolactone2` 10, `spironolactone3` 10 |
+| `cost-questionnaire` | 6 | 6 | from 255 characters |
+| `counseling` | 6 | 6 | `p_phone` 16, `p_birthdate` 30, `p_healthcard` 20 |
+| `grip-strength` | 6 | 6 | `dom1` 5, `nonDom1` 5, `dom2` 5, `nonDom2` 5, `dom3` 5, `nonDom3` 5 |
+| `intake-information` | 6 | 6 | `contact` 20, `howLongSmk` 20, `didHowLongSmk` 20, `weight` 10, `height` 10 |
+| `internet-access` | 3 | 3 | `timeDaily` 2, `timeWeekly` 3 |
+| `lab-req` | 7 | 7 | `orn` 12, `paymentProgram` 4, `v_hepA` 20, `v_hepB` 20, `h_other` 20, `i_other` 20, `m_other` 20 |
+| `lab-req-2007` | 30 | 30 | `b_childsAgeDays` 20, `b_childsAgeHours` 20, `b_timeCollected1` 20, `b_timeCollected2` 20, `b_timeLastDose1` 20, `b_timeLastDose2` 20, `b_timeNextDose1` 20, `b_timeNextDose2` 20, `m_specimenCollectionTime` 15 |
+| `lab-req-2010` | 32 | 32 | `b_childsAgeDays` 20, `b_childsAgeHours` 20, `b_timeCollected1` 20, `b_timeCollected2` 20, `b_timeLastDose1` 20, `b_timeLastDose2` 20, `b_timeNextDose1` 20, `b_timeNextDose2` 20, `m_specimenCollectionTime` 15 |
+| `letterhead` | 8 | 10 | `p_phone` 16, `p_birthdate` 30, `p_healthcard` 20, `t_phone` 16, `t_fax` 16 |
+| `mental-health` | 56 | 56 | `c_referredBy` 30, `a_specialist` 30, `a_aps1` 2, `a_aps2` 2, `a_aps3` 2, `a_apsOther` 30, `a_api1` 2, `a_api2` 2, `a_api3` 2, `a_apiOther` 30, `a_ampi1` 2, `a_ampi2` 2 and 43 more |
+| `mental-health-form1` | 1 | 1 | from 255 characters |
+| `mental-health-form14` | 1 | 1 | from 60 characters |
+| `mmse` | 12 | 12 | `o_date` 1, `o_place` 1, `r_objects` 1, `a_serial` 1, `re_name` 1, `l_name` 1, `l_repeat` 1, `l_follow` 1, `l_read` 1, `l_write` 1, `l_copy` 1, `total` 2 |
+| `pall-care` | 0 | 85 | from 50 characters |
+| `perimenopausal` | 99 | 99 | `ageMenopause` 2, `ageHysterectomy` 2, `cm_cs` 30, `cm_vds` 30, `cm_other1` 30, `cm_o1` 30, `cm_other2` 30, `cm_o2` 30, `whenHrt` 20, `other1` 30, `other2` 30, `other3` 30 |
+| `position-hazard` | 18 | 18 | from 500 characters |
+| `self-assessment` | 3 | 3 | from 255 characters |
+| `self-management` | 5 | 5 | `mentalStressScore` 10, `communicate1` 1, `communicate2` 1, `communicate3` 1 |
+| `sf36` | 37 | 37 | from 255 characters |
+
+### COR-100 · WorkSafeBC report (`bc-wcb`): empty date of injury
+
+* A new report without a date of injury gets the date of the day when it is saved, `BillingmasterDAO.java`, `save(WCB)`: OSCAR 19 111–116, OSCAR Pro 113–114, original CARLOS 283–288 (there only for a new report). The column does not take an empty date, OSCAR 19 `oscarinit_bc.sql` 4356.
+* The date goes into the claim, `WCBTeleplanSubmission.java`: OSCAR 19 333, original CARLOS 319.
+* Source: The program contradicts itself. It has a message for this case, “Please enter a date of injury”, and two checks that would show it: OSCAR 19 `WCBForm.java` 996–997 and `WCB.java` 623–624, 775 and 874. The first check is never called. The others belong to the billing pages and see the report only after the date was filled in.
+* How it was checked: Lines opened. Nothing was run, and the new behaviour was not tested, because it is not built yet.
+
+### COR-97 · SF-36, patient and caregiver: “Bathing and dressing yourself”
+
+* The box of the page is called `Q3jesLot`, the column and the reading of the record `Q3jYesLot`. The program stores only what has the name of a column. OSCAR 19 `formSF36.jsp` 538–539 and `formSF36caregiver.jsp` 536–537, column in `oscarinit.sql` 10089 and 10308; original CARLOS 574–575 and 595–596, column in `V1__baseline_schema.sql` 8022 and 8239; OSCAR Pro 538–539 and 537–538, column in `oscarinit.sql` 5189 and 5407. No other file of these programs uses the wrong name. The other two boxes of the question have the right names.
+* The differences register has this as S02.
+* Source: The form contradicts itself: it shows the box from another name than the one it sends.
+* How it was checked: Lines opened in the three programs, so it happens in all three. The save was not run in the original programs.
+
+### COR-95 · A calendar that changes the typed date
+
+* The cause: in original CARLOS `share/calendar/calendar-setup.js` starts a ready-made calendar (flatpickr 4.6.13) on the date box and lets people type into it (`allowInput: true`, 161). When one leaves the box, the calendar reads the text again and writes its own result into the box. It reads leniently: it takes the parts that fit its pattern and counts on for a day such as 30 February. For the parts that it does not find it takes this year, January and the first day. When nothing fits, it empties the box.
+* In OSCAR 19 the calendar writes into the box only when somebody chooses a date in it, `share/calendar/calendar-setup.js` 106–112. So the change came with the new calendar of CARLOS. A note in `calendar.js` (12) gives 8 April 2026 as its date.
+* Source: The program contradicts itself. The date in the box is not the date that was typed, and nobody is told. OSCAR 19 keeps the typed text.
+* How it was checked, original CARLOS: only the consultation date of the letterhead was run, in a browser, Ontario, with a made-up patient. Nine texts were typed, and the box was read after leaving it:
+
+| Typed | In the box after leaving it |
+| --- | --- |
+| 2026/02/14 | 2026/02/14 |
+| 2026-02-14 | 2026/02/14 |
+| 2026/2/4 | 2026/02/04 |
+| 14/02/2026 | 2026/01/01 |
+| 02/14/2026 | 2026/01/01 |
+| 05/2026 | 2026/01/01 |
+| 2026 | 2026/01/01 |
+| 2026/02/30 | 2026/03/02 |
+| unknown | empty |
+
+* Two of these were also saved, and the stored row was read. 2026/02/14 was stored correctly, and 14/02/2026 was stored as 2026-01-01. There was no message, only the usual question before saving.
+* The calendar code of original CARLOS was also run outside a browser, with a stand-in page. It gave the same nine results. It also changed a text that was already in the box when somebody only entered and left it. That was not seen in a browser yet.
+* How it was checked, OSCAR 19 Stable 2026 build 5040, in a browser: letterhead, consultation date, and BC antenatal record 2012, last menstrual period and due date by ultrasound. Nine texts were typed into each box. In every case the typed text was still there when “Save” was pressed. The two boxes of the antenatal record have a check: 14/02/2026 and 4/2/2026 were stored correctly, and 02/14/2026, 30/02/2026, 2026/02/14, 2026-02-14, 05/2026, 2026 and “unknown” were refused with a message, with nothing stored. For the letterhead see COR-91.
+* Not stated here: what original CARLOS does in a box where the day comes first. This is being run now.
+* Which forms: only a first reading of the source, not a test. It found typed date boxes with this calendar in the letterhead and in `bc-ar`, `bc-ar-2007`, `bc-ar-2012`, `bc-birth-sum-2008`, `bc-labourbirth`, `bc-newborn`, `bc-newborn-2008`, `bc-inr`, `chart-checklist`, `chf`, `growth-0-36m`, `health-passport` and `rh-immune-globulin`. A reading can miss boxes that the page writes in a loop. A list of the boxes is being made from the running pages.
+* The new form: its page code was run outside a browser with the same nine texts for a date with the year first. The first three were accepted as 14 and 4 February 2026. The other six were refused with “Enter a valid date as YYYY/MM/DD.”, and the typed text stayed.
+
+### COR-91 · Date boxes without a check
+
+* The record class turns the text of a date column into a date with a lenient `SimpleDateFormat`, which accepts a month 14 or a day 30 February and counts on. A text that it cannot read is stored as empty. OSCAR 19 `FrmRecordHelp.java` 169–184 and `UtilDateUtilities.java` 53–61, original CARLOS `FrmRecordHelp.java` 345–360 with `CachedDateFormats`, which keeps the lenient reading on purpose. `FrmBCINRRecord` and `FrmBCAR2012Record` read the day first (`dd/MM/yyyy`) in both programs.
+* Most pages check their dates first. The boxes meant here are those that no page checks and into which one can type:
+
+| Form | Boxes | Order | CARLOS | OSCAR 19 |
+| --- | --- | --- | --- | --- |
+| `bc-ar-2012` | `ar2_2USoundDate`, `ar2_3USoundDate`, `ar2_4USoundDate` (pages 2 and 3) | day first | not checked | not checked |
+| `bc-birth-sum-2008` | `pg1_formDate` | day first | not checked | not checked |
+| `bc-newborn-2008` | the 12 dates of the notes in section 13, pages 2 and 3 | day first | see below | see below |
+| `counseling` | `formCreated`, a visible box with the remark “do not change formatting” | day first | not checked | not checked |
+| `letterhead` | `consultTime` | year first | not checked | not checked |
+| `mental-health` | `c_referralDate`, `a_formDate` | year first | not checked | not checked |
+| `bc-inr` | `dateStart`, `repeat1` to `repeat20` | day first | checked | not checked |
+| `chart-checklist` | all 107 dates | day first | checked | not checked |
+
+* `bc-inr`: only `date1` to `date20` are read-only in OSCAR 19 (`formbcinr.jsp` 598–601). `repeat1` to `repeat20` can be typed (613–616). The check names boxes that are not on the page (335–351), stops with an error at the first one, and the form is saved. Original CARLOS checks both groups, 358–369.
+* `chart-checklist`: the same foreign names in OSCAR 19 `formbcclientchartchecklist.jsp` 288–294. Original CARLOS checks all its dates, 312.
+* `bc-newborn-2008`: “Save” checks no date on any page; the check is switched off (page 3: OSCAR 19 `formBCNewBorn2008pg3.jsp` 133–147). “Save and Exit” checks the dates of the three notes on page 2 and of note 1 on page 3. The other eight are not checked: the check of page 3 names `Section13Note2DatePg2` instead of `Section13Note2DatePg3` and stops there (OSCAR 19 338–350, OSCAR Pro 340–352, original CARLOS 358–370). So note 2 **and note 3** of page 3 are not checked. “Date resolved” of the notes is named by no check.
+* Nothing to correct in `growth-0-36m`, `growth-charts`, `intake-information`, `invoice`, `lab-req`, `lab-req-2007`, `lab-req-2010`, `mmse` and `risk-assessment`: no page checks their dates either, but nobody can type into them. They are read-only or hidden, and are filled by the program or by the calendar. The calendars of the growth charts and the invoice write the order that the record reads.
+* How the additions were checked: lines opened in OSCAR 19 and original CARLOS, in OSCAR Pro only for the newborn record, the INR record and the checklist. The page's own functions of the newborn record, page 3, were run outside a browser with made-up values, in the three programs with the same result: 31/02/2026 in note 1 is refused by “Save and Exit” and accepted by “Save”; in notes 2 and 3 it is accepted by both. The conversion with the year first was run in Java as in the record class: 14/02/2026 gives 0019-08-19, 2026/02/30 gives 2026-03-02, 2026/2 gives empty. Three of these forms were later saved in a browser, see the last point.
+* Source: The stored date is not the date that was typed.
+* How it was checked: Typed in a browser into OSCAR 19 Stable 2026 build 5040 (BC, made-up patient), then the stored row was read. “Date Started”: 14/02/2026 was stored correctly, 30/02/2026 as 2026-03-02, 2026/02/14 as 0019-08-19, 02/14/2026 as 2027-02-02, 05/2026 as empty, with no message. Second ultrasound date: the same first four results, with only the usual question before saving. OSCAR Pro was not run.
+* Later runs in a browser, Ontario, with made-up patients. Letterhead, OSCAR 19, nine texts: 2026/02/14, 2026-02-14 and 2026/2/4 were stored correctly, 14/02/2026 as 0019-08-19, 02/14/2026 as 0008-08-18, 2026/02/30 as 2026-03-02, and 05/2026, 2026 and “unknown” as empty, all without a message. Original CARLOS: referral date of the mental health form, 14/02/2026 as 0019-08-19; date of the counselling note, where the day comes first, 14/02/2026 correctly and 2026/02/14 as 0019-08-19. These two boxes have no calendar. In the letterhead of original CARLOS 14/02/2026 was stored as 2026-01-01, because the calendar had already changed the text, see COR-95. The other boxes of the table were read in original CARLOS, not run.
+
+### COR-93 · BC newborn record 2008, page 3
+
+* “Print” sets the target of the form to `createpdf` in a new window (`onPrint`), and only `reset()` sets it back. “Save and Exit” calls the date check first, which stops with the error above before `reset()`. The browser sends the form anyway, to `createpdf`, which only writes a PDF. The question before saving does not appear either. OSCAR 19 `formBCNewBorn2008pg3.jsp` 118–161, original CARLOS `formBCNewBorn2008pg3.jsp` 122–166; address of the print: OSCAR 19 `web.xml` 457–460.
+* Source: The button says “Save and Exit”, and by their code pages 1 and 2 of the same form do save.
+* How it was checked: The page's own functions were run outside a browser in the three programs, with the same result: after “Print”, “Save and Exit” sends the form to the print and not to the save; “Save” sends it to the save. Not seen in a browser and not with a database.
+* No other of the forms has this: only here do both parts meet, a check that stops with an error and a print button that changes the target. In `bc-inr` of OSCAR 19 the print button is switched off (640).
+
+### COR-92 · BC antenatal record 2012: chart of the symphysis–fundus height
+
+* `bcar2PrintGraphCfgPg1_2012.txt` lines 34–37 place 16 to 40 weeks on 129 points from x 63, and 11 to 40 cm on 139 points from y 745. OSCAR 19 and original CARLOS have the same lines.
+* On the printed sheet (October 2011) week 16 is at x 67.3 and week 40 at 178.1; 15 cm is at y 729.7 and 40 cm at 616.5, measured at 600 dpi. The scales of the 2003 and 2007 editions fit their charts.
+* Calculated from these numbers: 34 weeks and 34 cm is drawn at 36.0 weeks and 36.0 cm, 20 and 20 at 19.7 weeks and 21.1 cm, 40 and 40 at 43.0 weeks and 42.3 cm. The correct scale is x 67.3 with 110.8 points and y 747.8 with 131.3 points.
+* Source: The printed grid of the form itself.
+* How it was checked: A PDF was printed with OSCAR 19 Stable 2026 build 5040 and made-up visits; the point of 34 weeks and 34 cm lies on the grid line of 36 weeks. The calculation was made twice, independently. Original CARLOS was read, not printed. OSCAR Pro was not compared.
+
+### COR-90 · Grip strength: average of a hand
+
+* `calScore` adds the three boxes and divides by three. An empty box makes the sum “NaN”, and the check before saving refuses a text that is not a number. Each box calls the function only for its own hand, so the average of a hand that nobody touches stays empty. OSCAR 19 `formgripstrength.jsp` 87–94, the same function in original CARLOS (96) and OSCAR Pro (88).
+* Source: The form contradicts itself: it shows an average that is not a number and then refuses to save because of it.
+* How it was checked: The original function was run in node: 30, 31, 33 gives 31.333…; 30, 31 and an empty box gives NaN; three empty boxes give NaN. In OSCAR 19 Stable 2026 build 5040, Ontario, the form was filled with the keyboard in five ways. One hand with three trials was saved, with the averages 31.66 and empty. One hand with two trials, both hands with two trials in the second, three trials and then a value typed and deleted in the other hand, and a single trial typed and deleted: each was refused with “Only numeric value is valid in the highlighted field(s)”, and nothing was stored. Original CARLOS, filled in the same five ways, gave the same averages, the same messages and the same stored values. The new form has not been run yet. OSCAR Pro was only read. An earlier version of this entry said that a patient with only one usable hand could not be recorded. That was wrong.
 
 ### COR-88 · BC labour and birth summary: elapsed times
 
@@ -352,6 +486,19 @@ of the routine was run in node or Python. No server, database or browser was use
 * Source: The next lines of the same script show it with a space.
 * How it was checked: Lines opened in all three.
 
+### COR-94 · All forms: confidentiality statement and page numbers on paper
+
+* Pages printed from the browser. A filter adds the statement at the end of a page. In original CARLOS, `web.xml`, it is mapped at 362–365, after `struts2-execute` at 337–343. Struts answers the request of every form page itself, so the filter behind it is never reached; two comments in the same file say this of such filters, 177 and 283. In OSCAR 19 the filter is mapped to `*.jsp`, `*.do`, `*.html` and `*.htm`, `web.xml` 79–97, and form pages have such addresses there.
+* PDFs. `FrmPDFServlet` makes the PDFs of most forms. In original CARLOS it takes a plain writer, `PdfWriter.getInstance`, 349. OSCAR 19 (238) and OSCAR Pro (254) take `PdfWriterFactory.newInstance`, which writes the statement and “Page n of m” on every page. Original CARLOS still has this factory and uses it for other PDFs, for example the chart print and the laboratory results.
+* Source: The setting itself says “added to all printed materials (PDFs, page printouts, etc)”, original CARLOS `carlos.properties` 25.
+* Further than OSCAR 19: the correction is meant for every paper copy. The PDFs of the BC antenatal record 2020 (`bc-ar-2020`), the medication history (`bpmh`) and the Rourke record 2017 are made by other programs. By the source they have no clinic statement in OSCAR 19 either. The Rourke record 2020 does not exist in OSCAR 19. OSCAR Pro has it, also without a statement.
+* How it was checked, pages: Five addresses of the running original CARLOS were read with a signed-in session. Two fixed pages had the statement and the words that mark the end of the print. ALPHA, the falls history and a page of the provider's schedule had neither. For OSCAR 19 this half was only read in the source.
+* How it was checked, PDFs: The PDF of the laboratory requisition, oldest edition, was printed from both programs and laid side by side. OSCAR 19 has “Page 1 of 1” and “Personal Health Information: CONFIDENTIAL” at the foot; original CARLOS has nothing there. **Only this PDF was seen.** For the others the source was read: they use the same program.
+* The new behaviour was not tested, because it is not built yet.
+* Decided for the building: the statement is broken into lines. OSCAR 19 writes it in one line. The statement that CARLOS is delivered with has 531 characters. In the 6 point type of the footer it is about 1,380 points long, and a Letter page is 612 points wide, so in one line more than half of it would be lost. CARLOS already breaks it for laboratory results, `LabPDFCreator.java` 200, but there the page leaves room for the footer.
+* Still open: sheets without enough room at the foot, because their boxes have fixed positions. A list of them is being made.
+* The date of printing stands in the line of the page number, for example “Page 1 of 2 · printed …”. OSCAR 19 has this date in a third line, together with a text of the product (“Created by …”). The text of the product does not come back.
+
 ### COR-55 · Heart failure (`chf`): creatinine
 
 * OSCAR 19 `formchf.jsp` 989, 994 and 999 (“mmol/L”) against 983 (“umol/L”); original CARLOS 1022, 1028 and 1034 against 1016; OSCAR Pro 990, 995 and 1000 against 984.
@@ -409,6 +556,7 @@ of the routine was run in node or Python. No server, database or browser was use
 
 * OSCAR 19 `formannualfemaleV2.jsp` 1189, `formannualmaleV2.jsp` 1143; OSCAR Pro 1190 and 1144; original CARLOS 1240 (`oscarResources_en.properties` 11861) and 1205.
 * Source: [Osteoporosis in menopause, table 11.3](https://pmc.ncbi.nlm.nih.gov/articles/PMC5110318/): major “Primary hyperparathyroidism”, minor “Past history of clinical hyperthyroidism”.
+* Languages: the French, Polish and Portuguese message files of original CARLOS name the thyroid disease too, for example “Hyperthyroïdie primitive” (`oscarResources_fr.properties` 11979, pl 10583, pt_BR 10844). Nobody translates anything new for these forms, so the corrected words are in English there: corrected, not translated. The Spanish file has only the English words.
 * How it was checked: Lines opened; the table read.
 
 ### COR-64 · Perimenopausal: definition of osteoporosis
@@ -426,8 +574,17 @@ of the routine was run in node or Python. No server, database or browser was use
 ### COR-66 · Antenatal psychosocial assessment (`alpha`): two repeated captions
 
 * One text key is used twice: OSCAR 19 `formalpha.jsp` 156 and 271, and 180 and 401; original CARLOS 157 and 243, and 176 and 348; OSCAR Pro 157 and 272, and 181 and 402. Older pages: OSCAR 19 `provider/formALPHA.jsp` 290 and 416, `provider/formALPHAprint1.jsp` 89 and 189; original CARLOS `provider/formALPHAprint1.jsp` 99 and 199.
+* Languages: Portuguese had the same mistake as English. The two corrected captions are in English there: corrected, not translated. French, Spanish and Polish have the opposite mistake, see COR-96.
 * Source: The form's own older pages: “What was your parents' relationship like?” and “Prenatal education services”. The published ALPHA guide could not be opened.
 * How it was checked: Lines opened.
+
+### COR-96 · Antenatal psychosocial assessment (`alpha`) in French, Spanish and Polish: two captions of the risks
+
+* The same two text keys as in COR-66, used in two places each: OSCAR 19 `formalpha.jsp` 156 and 271 (relationship), 180 and 401 (prenatal education); original CARLOS 157 and 243, 176 and 348. In English and Portuguese the words fit the first place, and COR-66 corrects the second. In French, Spanish and Polish they fit the second place: “Comment était la relation entre vos parents?” and “Services d'éducation prénatale”.
+* The Spanish and Polish files name each key twice, and the program uses the last one. The words for the first place are there, but they never appear. Spanish: OSCAR 19 2917 and 2946, 2922 and 2978; original CARLOS 3628 and 3657, 3633 and 3689. Polish: OSCAR 19 2463 and 2492, 2468 and 2524; original CARLOS 3166 and 3195, 3171 and 3227. The French file has each key once: OSCAR 19 3527 and 3532, original CARLOS 3159 and 3164.
+* Source: The form contradicts itself. The question about the parents stands under the heading “La relation de couple”.
+* Words for the correction that need no new translation: the older print page of the same form in original CARLOS has both captions in all three languages, `provider.formALPHAprint.coupleRelationship.q1` and `provider.formALPHAprint.prenatalEducation`. French 2604 and 2609: “Comment décririez-vous votre relation avec votre partenaire ?” and “Éducation prénatale (refus ou abandon)”. Spanish 3066 and 3071, Polish 2605 and 2610.
+* How it was checked: Lines opened in the message files of the three programs. The pages were not run in these languages. Nobody who speaks them has read the words for this page.
 
 ### COR-67 · WorkSafeBC report (`bc-wcb`): estimated time off work
 
@@ -457,6 +614,7 @@ of the routine was run in node or Python. No server, database or browser was use
 ### COR-71 · Annual exam V2, both sexes: two notes on osteoporosis
 
 * OSCAR 19 `formannualfemaleV2.jsp` 1161 and 1248, `formannualmaleV2.jsp` 1115 and 1199; OSCAR Pro 1162, 1249, 1116 and 1200; original CARLOS `oscarResources_en.properties` 11854, female 1299, male 1176 and 1261.
+* Languages: the French, Polish and Portuguese message files of original CARLOS translate the wrong “yes”, for example “65 ans oui ou 1 FR majeur” (`oscarResources_fr.properties` 11971, pl 10575, pt_BR 10836). The whole note is in English there now: corrected, not translated.
 * Source: Other lines of the same pages, for example “annual FOB age 50 yrs”.
 * How it was checked: Lines opened.
 
@@ -538,6 +696,18 @@ of the routine was run in node or Python. No server, database or browser was use
 * Source: Only one reading is possible.
 * How it was checked: Lines opened in OSCAR 19 and OSCAR Pro; not found in original CARLOS.
 
+### COR-98 · SF-36, spelling
+
+* Caregiver: OSCAR 19 `formSF36caregiver.jsp` 974 and 1218 (“Some the Time”), 1378 (“Some what”), 694 (problmes), 518 (“one blocks”); original CARLOS 1095, 1399, 1593, 785 and 572; OSCAR Pro 975, 1219, 1379, 695 and 519. Patient: OSCAR 19 and OSCAR Pro `formSF36.jsp` 976, 1220, 1380, 696 and 520. Original CARLOS has the patient page right.
+* Source: The patient page of original CARLOS has the same questions with the right words, `oscarResources_en.properties` 13032, 12974 and 12998.
+* How it was checked: Lines opened. No points or totals change.
+
+### COR-99 · Self-assessment, spelling
+
+* OSCAR 19 `formSelfAssessment.jsp` 303 and 304, OSCAR Pro 304 and 305, original CARLOS `oscarResources_en.properties` 12926 and 12927.
+* Source: The intake form of original CARLOS asks the same with “do you have”, the same file 5525 and 5526.
+* How it was checked: Lines opened.
+
 ## Open questions
 
 **Q-05.** OSCAR 19 `WorkFlowInfo.java` 135 and `WorkFlowList.jsp` 159 call `calculateGestationAge`, which is one too high. The rules file `Rh_workflow.drl` tests <24, ≥24, ≥27, ≤28, >28 and >42.
@@ -604,7 +774,7 @@ of the routine was run in node or Python. No server, database or browser was use
 
 **Q-36.** Lines opened in OSCAR 19 `formcaregiver.jsp` 133–146 (runs only when a “Yes” box is clicked) and 475–479.
 
-**Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314.
+**Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314. Tangible help: `tangibleScore`, OSCAR 19 273–280, original CARLOS 280–287, OSCAR Pro 274–281. It counts the ticked “Yes” boxes and asks for no lowest number of answers. The three functions were run in node: one “Yes” and six empty rows give 1, seven times “No” gives 0. The page asks for “Yes or No for each category” (716) and gives a range of 0 to 7. The score for cognitive symptoms of the same form does refuse more than two missing answers (257–271).
 
 **Q-38.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 289–300 and 303–314, replayed for 5.5 and 18.5 (score 1).
 
@@ -635,6 +805,21 @@ of the routine was run in node or Python. No server, database or browser was use
 **Q-51.** Text of `bpmh_template_marked.pdf` read; `CounselingNoteForm.pdf` holds one picture, the crest was seen by an earlier search.
 
 **Q-52.** Lines opened in OSCAR 19 `formbcbirthsummo.jsp` 979.
+
+**Q-53.** The form was filled with the keyboard in the running programs, original CARLOS and OSCAR 19 Stable 2026 build 5040, with the same results. Two trials in one hand, two trials in the second hand, and one trial typed and deleted: the average shows “NaN”, the save is refused with “Only numeric value is valid in the highlighted field(s)”, and nothing is stored. One hand with three trials is saved. A hand with exactly one trial left in it was not tried; by the source it gives the same result. See also COR-90.
+
+**Q-55.** See COR-94. Of the pages outside the forms, one was looked at in the running original CARLOS, a page of the provider's schedule: no statement. The rest follows from the order in `web.xml`.
+
+**Q-56.** The boxes were counted in the new forms and compared with the source of OSCAR 19 and original CARLOS. All of them can be typed, no page names them in a date check, and their columns hold text of 10 to 70 characters. No form was run for this.
+
+* Dates of the five earlier pregnancies, `pg1_obHistDate1` to `pg1_obHistDate5`, in `bc-ar`, `bc-ar-2007` and `bc-ar-2012`. Their calendar writes only a month and a year.
+* `bc-ar` also: when contraception was stopped, `pg1_stopDate`. The editions 2007 and 2012 check this date.
+* `bc-birth-sum-2008`: due date `pg1_EDD` and date of the decision `delDecisionDate`.
+* `bc-newborn-2008`: due date `EDD`, form date `pg1_formDate`, birth date `Section4Birthdate`, and the dates of examinations, screenings and progress notes on the three pages, 30 in all.
+* `growth-0-36m`: due date `edc`, OSCAR 19 `formGrowth0_36.jsp` 361–362, original CARLOS 382–383. The original page calculates the age from this text without a check. So the new form already asks for a date, a month or a year here.
+* In original CARLOS these boxes have the calendar of COR-95. By the source it can change or empty the text there, so there a year alone may not survive. That was not seen in a browser. OSCAR 19 keeps the text.
+
+**Q-57.** The files of original CARLOS that load `calendar-setup.js` were counted: 85 JSP files, 41 of them in the folder of the forms. Some eForms load it too, for example the Ontario laboratory form in `release/ontarioLab.sql`. Only the letterhead was run, see COR-95.
 
 ## Additions to earlier rows
 

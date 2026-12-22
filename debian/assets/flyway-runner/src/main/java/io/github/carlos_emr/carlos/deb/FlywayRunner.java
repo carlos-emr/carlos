@@ -322,7 +322,8 @@ public final class FlywayRunner {
                 + "|carlos_widen_prescription_method_61|carlos_widen_o19_text_63|carlos_widen_phone_71"
                 + "|carlos_contact_engine_711|carlos_widen_phone_711|carlos_widen_form_76"
                 + "|carlos_check_invoice_88|carlos_check_antenatal_89"
-                + "|carlos_patient_alert_text_1_0_59_84) does not exist "
+                + "|carlos_patient_alert_text_1_0_59_84"
+                + "|carlos_check_native_form_store|carlos_seed_native_form_source|carlos_index_form_patients) does not exist "
                 + "\\(SQL State: (?:42000)? - Error Code: 1305\\)");
         private final LogCreator delegate;
         private int indexes;

@@ -69,12 +69,18 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, HandlerProblem> releaseProblems = new HashMap<>();
     public final Map<String, HandlerProblem> sourceProblems = new HashMap<>();
     public final Map<String, Set<String>> granted = new HashMap<>();
+    /** Sources that a form claims without storing in them. */
+    public final Map<String, FormPlan> readers = new HashMap<>();
     public final List<Installed> installed = new ArrayList<>();
     public String generation = "one";
 
     public final List<HistorySource> inventory = new ArrayList<>();
+    /** Sources that the site has described itself. */
+    public final Set<String> siteSources = new HashSet<>();
     public final Map<String, List<RecordSummary>> rows = new HashMap<>();
     public final Map<Integer, List<RecordSummary>> engine = new HashMap<>();
+    /** What the ledger knows as the latest revisions. Records of a source without any have only their dates. */
+    public final Set<RecordRef> latest = new HashSet<>();
     public final Map<String, StorageMismatch> failures = new HashMap<>();
     public final Map<String, HistorySource.Access> releaseAccess = new HashMap<>();
     public final Map<String, String> labels = new HashMap<>();
@@ -270,6 +276,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     @Override
+    public Optional<FormPlan> reader(String source) {
+        return Optional.ofNullable(readers.get(source)).or(() -> FormCatalog.super.reader(source));
+    }
+
+    @Override
     public Optional<HandlerProblem> sourceProblem(String source) {
         return Optional.ofNullable(sourceProblems.get(source));
     }
@@ -315,15 +326,25 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     @Override
+    public Set<String> siteSources() {
+        return siteSources;
+    }
+
+    @Override
     public List<RecordSummary> engineRecords(int demographicNo) {
         if (engineFails) throw new IllegalStateException("FAKE engine failure");
-        return engine.getOrDefault(demographicNo, List.of());
+        return known(engine.getOrDefault(demographicNo, List.of()));
     }
 
     @Override
     public List<RecordSummary> sourceRecords(HistorySource source, int demographicNo) throws StorageMismatch {
         if (failures.containsKey(source.key())) throw failures.get(source.key());
-        return rows.getOrDefault(source.key() + '/' + demographicNo, List.of());
+        return known(rows.getOrDefault(source.key() + '/' + demographicNo, List.of()));
+    }
+
+    private List<RecordSummary> known(List<RecordSummary> records) {
+        return records.stream().map(record -> new RecordSummary(record.ref(), record.formKey(), record.created(), record.edited(), record.author(),
+                record.manifest(), record.origin(), record.complete(), latest.contains(record.ref()))).toList();
     }
 
     @Override

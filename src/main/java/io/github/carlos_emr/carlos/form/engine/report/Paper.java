@@ -53,6 +53,7 @@ final class Paper extends PdfPageEventHelper {
     static final int MAX_PAGES = 300;
     private static final float MARGIN = 36;
     private static final float FOOT = 14;
+    private static final float DESCENT = 4;
 
     /** More pages than one report may have. */
     static final class TooLong extends RuntimeException {
@@ -63,7 +64,10 @@ final class Paper extends PdfPageEventHelper {
         }
     }
 
-    private record Foot(PdfTemplate area, boolean numbered) { }
+    /** Where the page number and the notes of a page stand: the point of alignment on the baseline. */
+    record FootLine(float x, float y, int align) { }
+
+    private record Foot(PdfTemplate area, boolean numbered, FootLine line) { }
 
     private final ReportValues values;
     private final String title;
@@ -75,6 +79,7 @@ final class Paper extends PdfPageEventHelper {
     private final List<Foot> feet = new ArrayList<>();
     private PdfPTable heading;
     private boolean numbered;
+    private FootLine line;
     private int continuation;
 
     Paper(ReportValues values, String title, List<String> watermarks) {
@@ -84,9 +89,10 @@ final class Paper extends PdfPageEventHelper {
         writer.setPageEvent(this);
     }
 
-    /** Starts one page for drawing by coordinates. */
-    PdfContentByte sheet(float width, float height, boolean number) {
+    /** Starts one page for drawing by coordinates. @param place of the line at the foot, null for the middle of the lower edge */
+    PdfContentByte sheet(float width, float height, boolean number, FootLine place) {
         begin(width, height, null, 0, number);
+        line = place;
         writer.setPageEmpty(false);
         return canvas();
     }
@@ -111,6 +117,7 @@ final class Paper extends PdfPageEventHelper {
         // The previous page ends inside newPage(), with its own heading and foot.
         heading = repeated;
         numbered = number;
+        line = null;
     }
 
     void add(Element element) {
@@ -160,9 +167,10 @@ final class Paper extends PdfPageEventHelper {
                     width / 2, height / 2 - i * 60, 30);
             canvas.restoreState();
         }
+        var place = line == null ? new FootLine(width / 2, 7, Element.ALIGN_CENTER) : line;
         PdfTemplate foot = canvas.createTemplate(width, FOOT);
-        canvas.addTemplate(foot, 0, 3);
-        feet.add(new Foot(foot, numbered));
+        canvas.addTemplate(foot, 0, place.y() - DESCENT);
+        feet.add(new Foot(foot, numbered, place));
     }
 
     @Override
@@ -174,7 +182,7 @@ final class Paper extends PdfPageEventHelper {
             if (foot.numbered() || continuation > 0) notes.add(values.word("page", i + 1, feet.size()));
             if (continuation > i + 1) notes.add(values.word("continued", continuation));
             Font font = PdfFonts.getFont(BaseFont.HELVETICA, 6.5f);
-            PdfFonts.showTextAligned(foot.area(), Element.ALIGN_CENTER, String.join(" \u00b7 ", notes), font, foot.area().getWidth() / 2, 4, 0);
+            PdfFonts.showTextAligned(foot.area(), foot.line().align(), String.join(" \u00b7 ", notes), font, foot.line().x(), DESCENT, 0);
         }
         // One reader after the other, so that the objects always have the same order in the file.
         readers.forEach(this::release);

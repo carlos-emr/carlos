@@ -1,0 +1,228 @@
+{
+  "resourceType": "Questionnaire",
+  "meta": {"profile": ["https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0"]},
+  "implicitRules": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
+  "language": "en",
+  "extension": [
+    {
+      "url": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout",
+      "valueAttachment": {
+        "contentType": "application/json",
+        "data": "eyJmb3JtYXQiOjEsImxheW91dCI6eyJwYWdlcyI6W3siaWQiOiJwYWdlLTEiLCJsYWJlbCI6IlBhZ2UgMCJ9LHsiaWQiOiJwYWdlLTIiLCJsYWJlbCI6IlBhZ2UgMSJ9LHsiaWQiOiJwYWdlLTMiLCJsYWJlbCI6IlBhZ2UgMiJ9LHsiaWQiOiJwYWdlLTQiLCJsYWJlbCI6IlBhZ2UgMyJ9LHsiaWQiOiJwYWdlLTUiLCJsYWJlbCI6IlBhZ2UgNCJ9LHsiaWQiOiJwYWdlLTYiLCJsYWJlbCI6IlBhZ2UgNSJ9LHsiaWQiOiJwYWdlLTciLCJsYWJlbCI6IlBhZ2UgNiJ9XX0sImNvbXBhbmlvbnMiOnsicmVnaXN0cmF0aW9uIjp7InBhdGgiOiJhc3NldHMvcmVnaXN0cmF0aW9uLmpzb24iLCJzaGEyNTYiOiJiZGUwYzBiOWExZDg4MTgzNjdmOWZjODQ1MjZmNTE3OGFmYzMyOTAyNjhmZGQyZWNkYTgyZjE0NGUwYTViZDEwIn0sImJlaGF2aW91ciI6eyJwYXRoIjoiYXNzZXRzL2JlaGF2aW91ci5qc29uIiwic2hhMjU2IjoiZGJkNTdkYjg1MTlmODQyMTUwNTA3ODI2MDM3MjMwNTYzYTE3YjA1YzJkYzFkNzVlYjg0MjY2OWU0Njg3Y2JmNiJ9LCJzdG9yYWdlIjp7InBhdGgiOiJhc3NldHMvc3RvcmFnZS5qc29uIiwic2hhMjU2IjoiNzc1YjY5ZTZjNDRjMTExZmUwYzE3MzZiMWIyZjUyOWQ1ZTU3M2NkMmNiNTA1Yzc2NGRhZmUyYTBiZTJhODMwYyJ9fX0="
+      }
+    },
+    {
+      "url": "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm",
+      "valueCoding": {"system": "http://hl7.org/fhir/version-algorithm", "code": "semver"}
+    }
+  ],
+  "modifierExtension": [
+    {
+      "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
+      "valueCanonical": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout"
+    }
+  ],
+  "url": "https://carlos-emr.github.io/native-forms/Questionnaire/partly-stored",
+  "version": "1.0.0",
+  "title": "FAKE partly stored record",
+  "status": "draft",
+  "experimental": true,
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "item": [
+    {
+      "linkId": "page-1",
+      "text": "Page 0",
+      "type": "group",
+      "item": [
+        {"linkId": "t_patientSurname", "type": "string", "text": "FAKE question t_patientSurname", "maxLength": 100},
+        {"linkId": "t_patientGivenName", "type": "string", "text": "FAKE question t_patientGivenName", "maxLength": 100},
+        {"linkId": "t_patientAddress", "type": "string", "text": "FAKE question t_patientAddress", "maxLength": 100},
+        {"linkId": "t_patientCity", "type": "string", "text": "FAKE question t_patientCity", "maxLength": 50},
+        {"linkId": "t_patientProvince", "type": "string", "text": "FAKE question t_patientProvince", "maxLength": 80},
+        {"linkId": "t_patientPostal", "type": "string", "text": "FAKE question t_patientPostal", "maxLength": 10},
+        {"linkId": "t_patientPhone", "type": "string", "text": "FAKE question t_patientPhone", "maxLength": 15},
+        {"linkId": "t_patientPhoneWork", "type": "string", "text": "FAKE question t_patientPhoneWork", "maxLength": 15},
+        {"linkId": "t_patientPhoneCell", "type": "string", "text": "FAKE question t_patientPhoneCell", "maxLength": 15},
+        {"linkId": "t_patientHIN", "type": "string", "text": "FAKE question t_patientHIN", "maxLength": 10}
+      ]
+    },
+    {
+      "linkId": "page-2",
+      "text": "Page 1",
+      "type": "group",
+      "item": [
+        {"linkId": "t_primaryCareProvider", "type": "string", "text": "FAKE question t_primaryCareProvider", "maxLength": 100},
+        {"linkId": "t_familyPhysician", "type": "string", "text": "FAKE question t_familyPhysician", "maxLength": 100},
+        {"linkId": "t_patientDOB", "type": "date", "text": "FAKE question t_patientDOB"},
+        {"linkId": "t_ageAtEDD", "type": "string", "text": "FAKE question t_ageAtEDD", "maxLength": 10},
+        {"linkId": "t_patientSurnameAtBirth", "type": "string", "text": "FAKE question t_patientSurnameAtBirth", "maxLength": 100},
+        {"linkId": "t_patientPreferredName", "type": "string", "text": "FAKE question t_patientPreferredName", "maxLength": 100},
+        {
+          "linkId": "s_languagePreferred",
+          "type": "choice",
+          "text": "FAKE question s_languagePreferred",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/partly-stored/s_languagePreferred",
+                "code": "ENG",
+                "display": "FAKE ENG"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/partly-stored/s_languagePreferred",
+                "code": "other",
+                "display": "FAKE other"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "s_relationshipStatus",
+          "type": "choice",
+          "text": "FAKE question s_relationshipStatus",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/partly-stored/s_relationshipStatus",
+                "code": "MA",
+                "display": "FAKE MA"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/partly-stored/s_relationshipStatus",
+                "code": "other",
+                "display": "FAKE other"
+              }
+            }
+          ]
+        },
+        {
+          "linkId": "s_highestEducation",
+          "type": "choice",
+          "text": "FAKE question s_highestEducation",
+          "answerOption": [
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/partly-stored/s_highestEducation",
+                "code": "LH",
+                "display": "FAKE LH"
+              }
+            },
+            {
+              "valueCoding": {
+                "system": "https://carlos-emr.github.io/native-forms/CodeSystem/partly-stored/s_highestEducation",
+                "code": "other",
+                "display": "FAKE other"
+              }
+            }
+          ]
+        },
+        {"linkId": "t_occupation", "type": "string", "text": "FAKE question t_occupation", "maxLength": 100},
+        {"linkId": "c_indIdentFirstNations", "type": "boolean", "text": "FAKE question c_indIdentFirstNations"},
+        {"linkId": "c_indIdentInuk", "type": "boolean", "text": "FAKE question c_indIdentInuk"},
+        {"linkId": "t_ethnicity", "type": "text", "text": "FAKE question t_ethnicity", "maxLength": 200},
+        {"linkId": "t_partnerName", "type": "string", "text": "FAKE question t_partnerName", "maxLength": 80},
+        {"linkId": "t_partnerOccupation", "type": "string", "text": "FAKE question t_partnerOccupation", "maxLength": 80},
+        {"linkId": "t_biologicalFatherAge", "type": "string", "text": "FAKE question t_biologicalFatherAge", "maxLength": 80},
+        {"linkId": "t_biologicalFatherEthnicity", "type": "string", "text": "FAKE question t_biologicalFatherEthnicity", "maxLength": 80},
+        {"linkId": "t_allergies", "type": "string", "text": "FAKE question t_allergies", "maxLength": 37},
+        {"linkId": "t_medications", "type": "string", "text": "FAKE question t_medications", "maxLength": 40},
+        {"linkId": "c_preconceptionFolicAcid", "type": "boolean", "text": "FAKE question c_preconceptionFolicAcid"},
+        {"linkId": "t_beliefs", "type": "string", "text": "FAKE question t_beliefs", "maxLength": 150},
+        {"linkId": "t_contraceptiveType", "type": "string", "text": "FAKE question t_contraceptiveType", "maxLength": 150},
+        {"linkId": "d_contraceptiveLastUsed", "type": "date", "text": "FAKE question d_contraceptiveLastUsed"},
+        {"linkId": "d_LMP", "type": "date", "text": "FAKE question d_LMP"},
+        {"linkId": "d_EDDByLMP", "type": "date", "text": "FAKE question d_EDDByLMP"},
+        {"linkId": "d_datingUS", "type": "date", "text": "FAKE question d_datingUS"},
+        {"linkId": "t_GAByUS", "type": "string", "text": "FAKE question t_GAByUS", "maxLength": 150},
+        {"linkId": "d_EDDByUS", "type": "date", "text": "FAKE question d_EDDByUS"},
+        {"linkId": "t_gravida", "type": "string", "text": "FAKE question t_gravida", "maxLength": 150},
+        {"linkId": "t_term", "type": "string", "text": "FAKE question t_term", "maxLength": 150},
+        {"linkId": "t_preterm", "type": "string", "text": "FAKE question t_preterm", "maxLength": 150},
+        {"linkId": "t_abortusInduced", "type": "string", "text": "FAKE question t_abortusInduced", "maxLength": 150},
+        {"linkId": "t_abortusSpontaneous", "type": "string", "text": "FAKE question t_abortusSpontaneous", "maxLength": 150},
+        {"linkId": "t_living", "type": "string", "text": "FAKE question t_living", "maxLength": 150},
+        {"linkId": "d_obHistoryDate1", "type": "date", "text": "FAKE question d_obHistoryDate1"},
+        {"linkId": "t_obHistoryBirthPlace1", "type": "string", "text": "FAKE question t_obHistoryBirthPlace1", "maxLength": 150},
+        {"linkId": "t_obHistoryGA1", "type": "string", "text": "FAKE question t_obHistoryGA1", "maxLength": 150},
+        {"linkId": "t_obHistoryLabourDuration1", "type": "string", "text": "FAKE question t_obHistoryLabourDuration1", "maxLength": 150},
+        {"linkId": "t_obHistoryBirthMode1", "type": "string", "text": "FAKE question t_obHistoryBirthMode1"},
+        {"linkId": "savedBy1", "type": "string", "text": "FAKE question savedBy1", "maxLength": 255}
+      ]
+    },
+    {
+      "linkId": "page-3",
+      "text": "Page 2",
+      "type": "group",
+      "item": [{"linkId": "t_plannedBirthAt20Wks", "type": "string", "text": "FAKE question t_plannedBirthAt20Wks", "maxLength": 100}]
+    },
+    {
+      "linkId": "page-4",
+      "text": "Page 3",
+      "type": "group",
+      "item": [
+        {
+          "linkId": "t_considerationsContdLifestyle",
+          "type": "string",
+          "text": "FAKE question t_considerationsContdLifestyle",
+          "maxLength": 150
+        }
+      ]
+    },
+    {
+      "linkId": "page-5",
+      "text": "Page 4",
+      "type": "group",
+      "item": [
+        {"linkId": "c_1st3rdTrimesterNutrition", "type": "boolean", "text": "FAKE question c_1st3rdTrimesterNutrition"},
+        {"linkId": "c_1st3rdTrimesterPersonalSafety", "type": "boolean", "text": "FAKE question c_1st3rdTrimesterPersonalSafety"},
+        {"linkId": "c_1st3rdTrimesterSexualActivity", "type": "boolean", "text": "FAKE question c_1st3rdTrimesterSexualActivity"},
+        {"linkId": "c_1stTrimesterSafety", "type": "boolean", "text": "FAKE question c_1stTrimesterSafety"},
+        {"linkId": "c_1stTrimesterGeneticScreening", "type": "boolean", "text": "FAKE question c_1stTrimesterGeneticScreening"},
+        {"linkId": "c_1stTrimesterQualityEducation", "type": "boolean", "text": "FAKE question c_1stTrimesterQualityEducation"},
+        {"linkId": "c_2ndTrimesterPROM", "type": "boolean", "text": "FAKE question c_2ndTrimesterPROM"},
+        {"linkId": "c_2ndTrimesterBirthOptions", "type": "boolean", "text": "FAKE question c_2ndTrimesterBirthOptions"},
+        {"linkId": "c_3rdTrimesterFetalMovement", "type": "boolean", "text": "FAKE question c_3rdTrimesterFetalMovement"},
+        {"linkId": "c_3rdTrimesterSignsLabour", "type": "boolean", "text": "FAKE question c_3rdTrimesterSignsLabour"},
+        {"linkId": "c_3rdTrimesterGBSScreening", "type": "boolean", "text": "FAKE question c_3rdTrimesterGBSScreening"},
+        {"linkId": "c_3rdTrimesterNewbornCare", "type": "boolean", "text": "FAKE question c_3rdTrimesterNewbornCare"},
+        {"linkId": "c_3rdTrimesterDischargePlanning", "type": "boolean", "text": "FAKE question c_3rdTrimesterDischargePlanning"},
+        {"linkId": "savedBy4", "type": "string", "text": "FAKE question savedBy4", "maxLength": 255}
+      ]
+    },
+    {
+      "linkId": "page-6",
+      "text": "Page 5",
+      "type": "group",
+      "item": [
+        {"linkId": "c_1st3rdTrimesterNutrition_2", "type": "boolean", "text": "FAKE question c_1st3rdTrimesterNutrition_2"},
+        {"linkId": "c_1st3rdTrimesterPersonalSafety_2", "type": "boolean", "text": "FAKE question c_1st3rdTrimesterPersonalSafety_2"},
+        {"linkId": "c_1st3rdTrimesterSexualActivity_2", "type": "boolean", "text": "FAKE question c_1st3rdTrimesterSexualActivity_2"},
+        {"linkId": "c_1stTrimesterSafety_2", "type": "boolean", "text": "FAKE question c_1stTrimesterSafety_2"},
+        {"linkId": "c_1stTrimesterGeneticScreening_2", "type": "boolean", "text": "FAKE question c_1stTrimesterGeneticScreening_2"},
+        {"linkId": "c_1stTrimesterQualityEducation_2", "type": "boolean", "text": "FAKE question c_1stTrimesterQualityEducation_2"},
+        {"linkId": "c_2ndTrimesterPROM_2", "type": "boolean", "text": "FAKE question c_2ndTrimesterPROM_2"},
+        {"linkId": "c_2ndTrimesterBirthOptions_2", "type": "boolean", "text": "FAKE question c_2ndTrimesterBirthOptions_2"},
+        {"linkId": "c_3rdTrimesterFetalMovement_2", "type": "boolean", "text": "FAKE question c_3rdTrimesterFetalMovement_2"},
+        {"linkId": "c_3rdTrimesterSignsLabour_2", "type": "boolean", "text": "FAKE question c_3rdTrimesterSignsLabour_2"},
+        {"linkId": "c_3rdTrimesterGBSScreening_2", "type": "boolean", "text": "FAKE question c_3rdTrimesterGBSScreening_2"},
+        {"linkId": "c_3rdTrimesterNewbornCare_2", "type": "boolean", "text": "FAKE question c_3rdTrimesterNewbornCare_2"},
+        {"linkId": "c_3rdTrimesterDischargePlanning_2", "type": "boolean", "text": "FAKE question c_3rdTrimesterDischargePlanning_2"},
+        {"linkId": "savedBy5", "type": "string", "text": "FAKE question savedBy5", "maxLength": 255}
+      ]
+    },
+    {
+      "linkId": "page-7",
+      "text": "Page 6",
+      "type": "group",
+      "item": [
+        {"linkId": "mt_attMedications", "type": "text", "text": "FAKE question mt_attMedications", "maxLength": 65535},
+        {"linkId": "c_attMedications", "type": "boolean", "text": "FAKE question c_attMedications"},
+        {"linkId": "savedBy6", "type": "string", "text": "FAKE question savedBy6", "maxLength": 255}
+      ]
+    }
+  ]
+}

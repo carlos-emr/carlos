@@ -528,6 +528,8 @@
         <context:include-filter type="annotation" expression="org.springframework.stereotype.Repository"/>
         <!-- Physical advisory-lock coordination requires the production data source and MariaDB native tier. -->
         <context:exclude-filter type="assignable" expression="io.github.carlos_emr.carlos.commn.dao.CdsImportCoordinatorDao"/>
+        <!-- The storage of the native forms engine needs MariaDB and the rest of the engine; its own integration tests build it there. -->
+        <context:exclude-filter type="regex" expression="io\.github\.carlos_emr\.carlos\.form\.engine\..*"/>
     </context:component-scan>
 
     <!--

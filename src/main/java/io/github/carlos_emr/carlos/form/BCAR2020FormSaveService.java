@@ -4,6 +4,7 @@ package io.github.carlos_emr.carlos.form;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
@@ -27,6 +28,7 @@ public class BCAR2020FormSaveService {
     private final FormBCAR2020DataDao bcar2020DataDao;
     private final FormBCAR2020TextDao bcar2020TextDao;
     private final SecurityInfoManager securityInfoManager;
+    private final RecordDirectory records;
 
     /**
      * Creates the save boundary with Spring-managed DAOs that participate in its transaction.
@@ -35,13 +37,15 @@ public class BCAR2020FormSaveService {
      * @param bcar2020DataDao FormBCAR2020DataDao ordinary field DAO
      * @param bcar2020TextDao FormBCAR2020TextDao large text field DAO
      * @param securityInfoManager SecurityInfoManager patient and form privilege checker
+     * @param records RecordDirectory tells whether the forms engine keeps this form
      */
     public BCAR2020FormSaveService(FormBCAR2020Dao bcar2020Dao, FormBCAR2020DataDao bcar2020DataDao,
-            FormBCAR2020TextDao bcar2020TextDao, SecurityInfoManager securityInfoManager) {
+            FormBCAR2020TextDao bcar2020TextDao, SecurityInfoManager securityInfoManager, RecordDirectory records) {
         this.bcar2020Dao = bcar2020Dao;
         this.bcar2020DataDao = bcar2020DataDao;
         this.bcar2020TextDao = bcar2020TextDao;
         this.securityInfoManager = securityInfoManager;
+        this.records = records;
     }
 
     /**
@@ -109,6 +113,7 @@ public class BCAR2020FormSaveService {
 
         Set<String> keys = values.keySet();
 
+        OriginalFormTable.requireWritable(records, "formBCAR2020");
         FormBCAR2020 formBCAR2020 = new FormBCAR2020();
         formBCAR2020.setDemographicNo(demographicNo);
         formBCAR2020.setProviderNo(providerNo);

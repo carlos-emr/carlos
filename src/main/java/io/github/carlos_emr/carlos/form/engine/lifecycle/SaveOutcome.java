@@ -21,12 +21,30 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * @param token next editor token, null when the record can no longer be edited
  * @param then {@code stay}, {@code exit} or {@code continue}
+ * @param effects what this save did in other parts of the chart, and everything that still has to be done there
+ * @param waiting suggested answers that this save left out, as in {@link OpenedForm#waiting}
+ * @param rowKeys keys of all rows of every repeating group as they are stored, in their order; an empty list for a group
+ *        without rows
  * @param replayed the receipt had already been saved; nothing was written now
  */
-public record SaveOutcome(StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices, boolean replayed) {
-    public record EffectState(String id, String state) { }
+public record SaveOutcome(StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
+                          Map<String, String> waiting, Map<String, List<String>> rowKeys, boolean replayed) {
+    /**
+     * @param state {@code done}; {@code pending} for work that another system has to finish; {@code skipped} after the
+     *        clinician confirmed it; {@code waiting} when these answers belong into the chart, but only another submission
+     *        writes them. The list always has every waiting one
+     * @param on submissions that write a waiting one, empty otherwise
+     * @param items edited questions that a waiting one is about, empty otherwise
+     */
+    public record EffectState(String id, String state, Set<String> on, List<String> items) {
+        public EffectState(String id, String state) {
+            this(id, state, Set.of(), List.of());
+        }
+    }
 }
