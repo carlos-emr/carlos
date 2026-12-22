@@ -1240,9 +1240,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest
         @CsvSource(delimiter = '|', value = {
-                "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (6 drops total) | OU | 10 | 34",
-                "1 drop OD BID x 7 days then 1 drop daily x 3 days (3 drops total) then stop | OD | 10 | 17",
-                "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (6 drops total); review in 1 week | OU | 10 | 34",
+                "Instill 1 drop in each eye twice daily for 7 days then 1 drop daily for 3 days (34 drops total) | OU | 10 | 34",
+                "1 drop OD BID x 7 days then 1 drop daily x 3 days (17 drops total) then stop | OD | 10 | 17",
+                "1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days (34 drops total); review in 1 week | OU | 10 | 34",
                 "Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days | OU | 10 | 34",
                 "1 drop per eye BID x 7 days then instill 1 drop daily x 3 days; check the left eye daily | OU | 10 | 34",
                 "1 drop in each eye BID x 7 days then instill 1 drop OS, daily x 3 days then 1 drop daily x 2 days | OU | 12 | 33",

@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -42,6 +43,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -258,6 +261,7 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({
+            "document,_edoc,", "document,_edoc,42",
             "consultRequest,_con,42", "tickler,_tickler,", "tickler,_tickler,42",
             "prevention,_prevention,", "prevention,_prevention,42", "message,_msg,", "EncounterNote,_eChart,42",
             "EncounterNote,_casemgmt.notes,42", "SocialHistory,_casemgmt.issues,42"
@@ -294,6 +298,60 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(EFormInstanceService.ConsultationScopeRequiredException.class);
         verifyNoInteractions(eformDataManager);
         assertThat(source.isCurrent()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "document,document.write",
+            "consultRequest,consultation.write",
+            "tickler,tickler.write",
+            "prevention,prevention.write",
+            "message,messaging.write",
+            "EncounterNote,note.write",
+            "SocialHistory,note.write"
+    })
+    void shouldRefuseChartWriteDirectives_whenRequiredOAuthScopeMissing(String tag, String requiredScope) {
+        useChartTemplate("<" + tag + ">chart entry</" + tag + ">");
+        EFormData source = instance(5, true);
+        when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(source);
+        Set<String> allOtherScopes = new java.util.HashSet<>(
+                io.github.carlos_emr.carlos.webserv.oauth.OAuthScopes.EFORM_CHART_WRITE_SCOPES);
+        allOtherScopes.remove(requiredScope);
+        Map<String, String> values = Map.of("answer", "FAKE value");
+
+        Class<? extends Throwable> expectedType = "consultation.write".equals(requiredScope)
+                ? EFormInstanceService.ConsultationScopeRequiredException.class
+                : EFormInstanceService.ChartWriteScopeRequiredException.class;
+
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, values, CONTEXT, allOtherScopes))
+                .isInstanceOf(expectedType);
+        assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT, allOtherScopes))
+                .isInstanceOf(expectedType);
+        verifyNoInteractions(eformDataManager);
+        assertThat(source.isCurrent()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "document,document.write",
+            "consultRequest,consultation.write",
+            "tickler,tickler.write",
+            "prevention,prevention.write",
+            "message,messaging.write",
+            "EncounterNote,note.write",
+            "SocialHistory,note.write"
+    })
+    void shouldAllowChartWriteDirectives_whenMatchingOAuthScopeGranted(String tag, String requiredScope) {
+        useChartTemplate("<" + tag + ">chart entry</" + tag + ">");
+        try (var writer = mockStatic(EFormUtil.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
+            writer.when(() -> EFormUtil.writeInstanceTemplate(any(), any(), any(), any(), anyString(), any(), any()))
+                    .thenAnswer(invocation -> null);
+
+            EFormData created = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                    Map.of("answer", "FAKE value"), CONTEXT, Set.of(requiredScope));
+
+            assertThat(created.getId()).isEqualTo(SAVED_FDID);
+        }
     }
 
     private void useChartTemplate(String actions) {
@@ -393,14 +451,17 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         var messages = createAndRegisterMock(MessagingManager.class);
         var contacts = createAndRegisterMock(MessengerGroupManager.class);
         when(contacts.getMemberData(eq(loggedInInfo), any(ContactIdentifier.class))).thenReturn(new MsgProviderData());
+        when(messages.sendSystemMessageToEveryRecipient(eq(loggedInInfo), any(MessengerSystemMessage.class))).thenReturn(7);
         createAndRegisterMock(ProviderDao.class);
         useChartTemplate("<message><sendto>222, 333</sendto><subject>$te{eform.name} $te{eform.patient}</subject>"
                 + "<content>$te{eform.subject} $t{answer} $te{eform.link}</content></message>");
 
         service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, "Review <today>", Map.of("answer", "<b>result</b>"), CONTEXT);
 
+        // A form filed through this service needs every recipient: the send that may leave one out is never used.
         ArgumentCaptor<MessengerSystemMessage> message = ArgumentCaptor.captor();
-        verify(messages).sendSystemMessage(eq(loggedInInfo), message.capture());
+        verify(messages).sendSystemMessageToEveryRecipient(eq(loggedInInfo), message.capture());
+        verify(messages, never()).sendSystemMessage(any(), any());
         assertThat(message.getValue().getRecipients()).containsExactly("222", "333");
         assertThat(message.getValue().getSubject()).isEqualTo("Vitals 42");
         assertThat(message.getValue().getSentByNo()).isEqualTo("999998");
@@ -409,6 +470,29 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         assertThat(Jsoup.parse(body).text()).contains("Review <today> <b>result</b>");
         assertThat(Jsoup.parse(body).select("a").attr("href"))
                 .isEqualTo(CONTEXT + "/eform/efmshowform_data?fdid=" + SAVED_FDID);
+    }
+
+    /**
+     * The recipient check and the send read the providers separately, and a revision reads committed
+     * rows: a provider deactivated between them made the send leave that provider out while the form
+     * was filed. The send now writes nothing then, and the form is refused as the check refuses it.
+     */
+    @Test
+    void shouldRefuseTheForm_whenAMessageRecipientIsDeactivatedBeforeTheSend() {
+        var messages = createAndRegisterMock(MessagingManager.class);
+        var contacts = createAndRegisterMock(MessengerGroupManager.class);
+        when(contacts.getMemberData(eq(loggedInInfo), any(ContactIdentifier.class))).thenReturn(new MsgProviderData());
+        when(messages.sendSystemMessageToEveryRecipient(eq(loggedInInfo), any(MessengerSystemMessage.class)))
+                .thenReturn(null);
+        createAndRegisterMock(ProviderDao.class);
+        useChartTemplate("<message><sendto>222, 333</sendto><subject>Results</subject>"
+                + "<content>$t{answer}</content></message>");
+
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null,
+                Map.of("answer", "Review"), CONTEXT)).isInstanceOf(EFormInstanceException.class)
+                .extracting(e -> ((EFormInstanceException) e).getReason()).isEqualTo(Reason.CHART_WRITE_FAILED);
+        verify(messages).sendSystemMessageToEveryRecipient(eq(loggedInInfo), any(MessengerSystemMessage.class));
+        verify(messages, never()).sendSystemMessage(any(), any());
     }
 
     private void useDocumentTemplate() {
@@ -425,7 +509,9 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
             documents.when(() -> EDocUtil.addDocumentSQL(any(EDoc.class))).thenReturn("42");
             EFormData created = service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, null, CONTEXT);
             assertThat(created.getId()).isEqualTo(SAVED_FDID);
-            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "");
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null);
+            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE,
+                    String.valueOf(DEMOGRAPHIC_NO));
             documents.verify(() -> EDocUtil.addDocumentSQL(any(EDoc.class)));
         }
     }
@@ -433,10 +519,28 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseDocumentTemplateBeforeSaving_whenTheWriterLacksDocumentAccess() {
         useDocumentTemplate();
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "")).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null))
+                .thenReturn(false);
         assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, null, CONTEXT))
                 .isInstanceOf(SecurityException.class);
-        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, "");
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null);
+        verifyNoInteractions(eformDataManager, eFormValueDao);
+    }
+
+    @Test
+    void shouldRefuseDocumentTemplateBeforeSaving_whenPatientScopedEdocAccessDenied() {
+        useDocumentTemplate();
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null))
+                .thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE,
+                String.valueOf(DEMOGRAPHIC_NO))).thenReturn(false);
+
+        assertThatThrownBy(() -> service.create(loggedInInfo, FID, DEMOGRAPHIC_NO, null, null, CONTEXT))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("Chart write access denied");
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE, null);
+        verify(securityInfoManager).hasPrivilege(loggedInInfo, "_edoc", SecurityInfoManager.WRITE,
+                String.valueOf(DEMOGRAPHIC_NO));
         verifyNoInteractions(eformDataManager, eFormValueDao);
     }
 
@@ -1721,6 +1825,20 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        @DisplayName("should propagate the original error when a non-lab attachment copy fails")
+        void shouldPropagateCopyFailure_whenDocumentLinkRejectedByDao() {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, true));
+            var document = new io.github.carlos_emr.carlos.commn.model.EFormDocs(5, 302, "D", "111");
+            when(eFormDocsDao.findByFdidForUpdate(5)).thenReturn(List.of(document));
+            var failure = new IllegalArgumentException("Invalid document link");
+            doThrow(failure).when(eFormDocsDao).persist(any(io.github.carlos_emr.carlos.commn.model.EFormDocs.class));
+
+            Map<String, String> values = Map.of("bp", "1");
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, null, values, CONTEXT))
+                    .isSameAs(failure);
+        }
+
+        @Test
         @DisplayName("should refuse as an instance-level denial, not a 409, when a retired row's patient is closed to the caller")
         void shouldRefuseAsInstanceDenial_whenRetiredRowDenied() {
             EFormData previous = instance(5, false);
@@ -2217,6 +2335,141 @@ class EFormInstanceServiceUnitTest extends CarlosUnitTestBase {
 
             assertThatThrownBy(() -> service.delete(loggedInInfo, 5)).isInstanceOf(InstanceAccessDeniedException.class);
             verify(eFormDataDao, never()).merge(any());
+        }
+
+        @Test
+        @DisplayName("should allow deleting a patient-independent form when demographicId is zero")
+        void shouldAllowPatientIndependentDelete_whenDemographicIdIsZero() {
+            EFormData independent = instance(5, true);
+            independent.setPatientIndependent(true);
+            independent.setDemographicId(0);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(independent);
+            when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(0))).thenReturn(false);
+
+            service.delete(loggedInInfo, 5);
+
+            assertThat(independent.isCurrent()).isFalse();
+            verify(eFormDataDao).merge(independent);
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.DELETE,
+                    EFormInstanceService.AUDIT_CONTENT, "5", null, null));
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(ints = 0)
+        @DisplayName("should audit null demographicNo when reading a patient-independent form with null or zero demographicId")
+        void shouldAuditNullDemographicNo_whenReadingPatientIndependentForm(Integer demographicId) {
+            EFormData independent = instance(5, true);
+            independent.setPatientIndependent(true);
+            independent.setDemographicId(demographicId);
+            when(eFormDataDao.find(5)).thenReturn(independent);
+
+            service.get(loggedInInfo, 5);
+
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.READ,
+                    EFormInstanceService.AUDIT_CONTENT, "5", null, null));
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(ints = 0)
+        @DisplayName("should refuse revising a patient-independent form whose demographicId is null or zero")
+        void shouldRefuseRevision_whenPatientIndependentFormHasNoPositiveDemographicId(Integer demographicId) {
+            EFormData independent = instance(5, true);
+            independent.setPatientIndependent(true);
+            independent.setDemographicId(demographicId);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(independent);
+
+            assertThatThrownBy(() -> service.revise(loggedInInfo, 5, "subject", Map.of(), "/carlos", Set.of()))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(ex -> ((EFormInstanceException) ex).getReason())
+                    .isEqualTo(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
+            verify(eFormDataDao, never()).merge(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("restore")
+    class Restore {
+
+        @Test
+        @DisplayName("should restore a soft-deleted instance and audit when authorized")
+        void shouldRestoreDeletedInstance_whenAuthorized() {
+            EFormData deleted = instance(5, false);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(deleted);
+            when(eFormDataDao.restoreDeleted(5)).thenReturn(true);
+
+            service.restore(loggedInInfo, 5);
+
+            verify(eFormDataDao).lockPatientForRevision(5);
+            verify(eFormDataDao).lockForAttachmentSync(5);
+            verify(eFormDataDao).restoreDeleted(5);
+            logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE,
+                    EFormInstanceService.AUDIT_CONTENT, "5", String.valueOf(DEMOGRAPHIC_NO), "Restored eform data 5"));
+        }
+
+        @Test
+        @DisplayName("should refuse restore before state checks when patient-scoped write is denied")
+        void shouldRefuseRestore_whenPatientScopedWriteDenied() {
+            EFormData deleted = instance(5, false);
+            deleted.retireForRevision(99);
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(deleted);
+            denyPatientScoped(SecurityInfoManager.WRITE);
+
+            assertThatThrownBy(() -> service.restore(loggedInInfo, 5))
+                    .isInstanceOf(InstanceAccessDeniedException.class);
+            verify(eFormDataDao, never()).restoreDeleted(anyInt());
+            logActionMock.verifyNoInteractions();
+        }
+
+        @Test
+        @DisplayName("should refuse restore when patient record is restricted")
+        void shouldRefuseRestore_whenPatientRecordRestricted() {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, false));
+            when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
+
+            assertThatThrownBy(() -> service.restore(loggedInInfo, 5))
+                    .isInstanceOf(InstanceAccessDeniedException.class);
+            verify(eFormDataDao, never()).restoreDeleted(anyInt());
+        }
+
+        @Test
+        @DisplayName("should refuse restore when template role privilege is missing")
+        void shouldRefuseRestore_whenRoleTypeDenied() {
+            EFormData deleted = instance(5, false);
+            deleted.setRoleType("doctor");
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(deleted);
+            when(securityInfoManager.hasPrivilege(any(), eq("_eform.doctor"), anyString(), nullable(String.class)))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> service.restore(loggedInInfo, 5))
+                    .isInstanceOf(InstanceAccessDeniedException.class);
+            verify(eFormDataDao, never()).restoreDeleted(anyInt());
+        }
+
+        @Test
+        @DisplayName("should report not found when instance does not exist")
+        void shouldReportNotFound_whenRestoreInstanceMissing() {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(null);
+
+            assertThatThrownBy(() -> service.restore(loggedInInfo, 5))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason())
+                    .isEqualTo(Reason.NOT_FOUND);
+            verify(eFormDataDao, never()).restoreDeleted(anyInt());
+        }
+
+        @Test
+        @DisplayName("should refuse with RETIRED when row cannot be restored")
+        void shouldRefuseWithRetired_whenInstanceNotRestorable() {
+            when(eFormDataDao.lockForAttachmentSync(5)).thenReturn(instance(5, false));
+            when(eFormDataDao.restoreDeleted(5)).thenReturn(false);
+
+            assertThatThrownBy(() -> service.restore(loggedInInfo, 5))
+                    .isInstanceOf(EFormInstanceException.class)
+                    .extracting(e -> ((EFormInstanceException) e).getReason())
+                    .isEqualTo(Reason.RETIRED);
+            logActionMock.verifyNoInteractions();
         }
     }
 

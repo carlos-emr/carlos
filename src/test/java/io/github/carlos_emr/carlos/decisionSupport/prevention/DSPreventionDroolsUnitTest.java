@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
  * generated rule text.</p>
  *
  * <p>No Spring context is required because all methods under test are static utilities
- * with no external dependencies beyond JDOM2 and the Drools KIE runtime.</p>
+ * with no external dependencies beyond the CARLOS XML tree and the Drools KIE runtime.</p>
  *
  * @see DSPreventionDrools
  * @see DSCondition

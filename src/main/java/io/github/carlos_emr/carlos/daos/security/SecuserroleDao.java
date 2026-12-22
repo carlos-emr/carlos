@@ -80,8 +80,6 @@ public interface SecuserroleDao {
 
     public List findByRoleName(Object roleName);
 
-    public List findByOrgcd(Object orgcd, boolean activeOnly);
-
     public List findByActiveyn(Object activeyn);
 
     public List findAll();

@@ -822,6 +822,19 @@ class MappedStoreIntegrationTest {
         assertThat(read(plan, id).answers().values()).containsEntry("w_word", kept("x"));
     }
 
+    /** The import can keep the number of the record in OSCAR 19. It is no answer; what a form lost is one. */
+    @Test
+    void shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo() {
+        FormPlan plan = wide();
+        int id = legacyWideRow();
+        database.sql("ALTER TABLE formFakeWide ADD COLUMN import_archived_ID int(10) NULL, ADD COLUMN import_archived_extra varchar(20) NULL");
+        database.sql("UPDATE formFakeWide SET formEdited = formEdited, import_archived_ID = ID, import_archived_extra = 'FAKE lost' WHERE ID = ?", id);
+        database.tables.forget();
+
+        assertThat(read(plan, id).undisplayed()).contains(new StoredRecord.Undisplayed("import_archived_extra", null, "FAKE lost"))
+                .extracting(StoredRecord.Undisplayed::column).doesNotContain("import_archived_ID");
+    }
+
     /** The names of a live relation are the only ones that become part of a statement. One has everything that could end it, the other is a number without quotes. */
     @Test
     void shouldReadAndCopy_whenLiveNameHoldsSql() {

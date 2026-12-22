@@ -17,7 +17,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
+import io.github.carlos_emr.carlos.consultations.ConsultationRequestSearchFilter;
+import io.github.carlos_emr.carlos.consultations.ConsultationResponseSearchFilter;
 import io.github.carlos_emr.carlos.commn.exception.PatientDirectiveException;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
@@ -306,5 +310,36 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
 
         verify(plain, times(2)).hasPrivilegeReadOnly(info, "_lab", "r", "10");
         verify(plain, times(1)).isAllowedAccessToPatientRecord(info, 10);
+    }
+
+    @Test
+    void shouldBatchConsultationVisibility_whenMorePatientsMatchTheSamePageSize() {
+        var manager = new ConsultationManagerImpl();
+        injectDependency(manager, "securityInfoManager", security);
+        var requests = mock(ConsultRequestDao.class);
+        var responses = mock(ConsultResponseDao.class);
+        manager.consultationRequestDao = requests;
+        manager.consultationResponseDao = responses;
+        var request = new ConsultationRequestSearchFilter();
+        var response = new ConsultationResponseSearchFilter();
+        request.setNumToReturn(1);
+        response.setNumToReturn(1);
+        grant("_con", "doctor", "r", 0);
+        grant("_con$2", "doctor", "o", 1);
+        grant("_eChart$3", "doctor", "o", 1);
+
+        for (int size : List.of(1, 100)) {
+            var groups = new ArrayList<Object[]>();
+            for (int id = 1; id <= size; id++) groups.add(new Object[]{id, 1L});
+            when(requests.countsByPatient(request)).thenReturn(groups);
+            when(responses.countsByPatient(response)).thenReturn(groups);
+            clearInvocations(roles, privileges);
+            int visible = size == 1 ? 1 : size - 2;
+            assertThat(manager.searchPage(info, request).total()).isEqualTo(visible);
+            assertThat(manager.searchPage(info, response).total()).isEqualTo(visible);
+            // One general grant check and one batch per operation, including patient overrides.
+            verify(roles, times(4)).findActiveByProviderNo("900001");
+            verify(privileges, times(4)).findByObjectNames(any());
+        }
     }
 }

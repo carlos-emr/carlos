@@ -180,10 +180,13 @@
                 <table border="1" width="50%" bordercolorlight="#99A005"
                        bordercolordark="#FFFFFF">
 
-                    <%-- Calculation HTML is pre-rendered by the assembler. The
-                         JSP previously built the same string inline as it walked
-                         the per-line and percent-code vectors. Output unescaped
-                         to preserve the legacy table markup. --%>
+                    <%-- Calculation HTML is pre-rendered by the assembler, with
+                         every request value encoded there: one block per service
+                         date, at that date's fees, and the bill's total when there
+                         are several dates (#7283). The JSP previously built the
+                         first date's block inline as it walked the per-line and
+                         percent-code vectors. Output unescaped to preserve the
+                         legacy table markup. --%>
                     ${shortcutPg2Model.calculationHtml}
 
                     <tr>
@@ -191,10 +194,15 @@
                         <td colspan='2' align='center' bgcolor="silver">
                             <input type="submit" name="button" value="Back to Edit"
                                    onclick="document.forms[0].submitType.value='Back to Edit'" style="width: 120px;"/>
+                            <%-- No Save while the page names an error (a service date a code has no
+                                 fee on, a missing date, a unit Ministry claims cannot carry): the save
+                                 would be refused, and Back to Edit keeps the entries (#7300). --%>
+                            <c:if test="${not shortcutPg2Model.saveRefused}">
                             <input type="submit" name="button" value="Save"
                                    onclick="document.forms[0].submitType.value='Save'" style="width: 120px;"/>
                             <input type="submit" name="button" value="Save and Back"
                                    onclick="document.forms[0].submitType.value='Save and Back'" style="width: 120px;"/>
+                            </c:if>
                         </td>
                     </tr>
                 </table>

@@ -119,6 +119,12 @@ public interface ProgramManager {
 
     void saveProgramTeam(ProgramTeam team);
 
+    /**
+     * Deletes a team only when it has no provider or admission references.
+     *
+     * @param id team identifier
+     * @throws org.springframework.dao.DataIntegrityViolationException if the team is still in use
+     */
     void deleteProgramTeam(String id);
 
     boolean teamNameExists(Integer programId, String teamName);
@@ -138,6 +144,16 @@ public interface ProgramManager {
     List<ProgramProvider> getAllProvidersInTeam(Integer programId, Integer teamId);
 
     List<Admission> getAllClientsInTeam(Integer programId, Integer teamId);
+
+    /**
+     * Returns whether any admission (current or discharged) in the given program references the team.
+     *
+     * @param programId Integer program identifier
+     * @param teamId Integer team identifier
+     * @return boolean {@code true} if at least one admission references the team
+     * @throws IllegalArgumentException if either identifier is null or non-positive
+     */
+    boolean hasAnyAdmissionsInTeam(Integer programId, Integer teamId);
 
     List<Program> search(Program criteria);
 
@@ -162,8 +178,6 @@ public interface ProgramManager {
     void saveDefaultRoleAccess(DefaultRoleAccess dra);
 
     void deleteDefaultRoleAccess(String id);
-
-    DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId);
 
     List<Program> getAllProgramsByRole(String providerNo, int roleId);
 }

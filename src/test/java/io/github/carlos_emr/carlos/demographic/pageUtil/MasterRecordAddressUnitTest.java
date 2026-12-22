@@ -138,4 +138,26 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
         assertThat(mockResponse.getContentAsString()).isEqualTo(
                 "[{\"address\":\"1234A RUE ÉCOLE O\",\"city\":\"QUÉBEC\",\"province\":\"QC\",\"postal\":\"G1A 1A1\"}]");
     }
+
+    @Test
+    void shouldCloseZipHandleAndClearIndex_whenClosedOrValidationFails() throws IOException {
+        create(Map.of("G1A", "missing version"));
+        try (var managed = new MasterRecordAddressDirectory(archive)) {
+            assertThatThrownBy(() -> managed.search("G1A1A1", null))
+                    .isInstanceOf(IOException.class)
+                    .hasMessageContaining("Unsupported Canadian address index");
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(managed, "index")).isNull();
+        }
+
+        sample();
+        MasterRecordAddressDirectory closedDirectory;
+        try (var managed = new MasterRecordAddressDirectory(archive)) {
+            closedDirectory = managed;
+            assertThat(managed.search("G1A1A1", null)).hasSize(1);
+            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(managed, "index")).isNotNull();
+        }
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(closedDirectory, "index")).isNull();
+        closedDirectory.close();
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(closedDirectory, "index")).isNull();
+    }
 }

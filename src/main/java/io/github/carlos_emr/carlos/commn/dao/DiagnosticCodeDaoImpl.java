@@ -68,7 +68,7 @@ public class DiagnosticCodeDaoImpl extends AbstractDaoImpl<DiagnosticCode> imple
     }
 
     public List<DiagnosticCode> search(String searchString) {
-        String sql = "select x from DiagnosticCode x where x.status like 'A' and x.diagnosticCode like ?1 or x.description like ?2 order by x.diagnosticCode";
+        String sql = "select x from DiagnosticCode x where x.status = 'A' and (x.diagnosticCode like ?1 or x.description like ?2) order by x.diagnosticCode";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, "%" + searchString + "%");
         query.setParameter(2, "%" + searchString + "%");

@@ -208,22 +208,6 @@ public class OscarLogDaoImpl extends AbstractDaoImpl<OscarLog> implements OscarL
     }
 
     @Override
-    public List<OscarLog> findByActionContentAndDemographicId(String action, String content, Integer demographicId) {
-
-        String sqlCommand = "select x from " + modelClass.getSimpleName() + " x where x.action=?1 and x.content = ?2 and x.demographicId=?3 order by x.created desc";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, action);
-        query.setParameter(2, content);
-        query.setParameter(3, demographicId);
-
-        @SuppressWarnings("unchecked")
-        List<OscarLog> results = query.getResultList();
-
-        return (results);
-    }
-
-    @Override
     public List<Integer> getDemographicIdsOpenedSinceTime(Date value) {
         String sqlCommand = "select distinct x.demographicId from " + modelClass.getSimpleName() + " x where x.created >= ?1";
 

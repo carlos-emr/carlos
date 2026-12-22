@@ -310,7 +310,7 @@ public class TeleplanFileWriter {
             TeleplanClaimFields.officeFolio(bm.getBillingmasterNo());
             TeleplanClaimFields.roundedClaimUnits(bm.getBillingUnit());
             amount = TeleplanClaimFields.claimAmount(bm.getBillAmount());
-            boolean includeNotes = bm.getBillingCode().equals(wcbForm.getW_feeitem()) && WCBTeleplanSubmission.isFormNeeded(bm);
+            boolean includeNotes = WCBTeleplanSubmission.isFormNeeded(bm);
             if (!preview && deferInvoice(includeNotes ? 8 : 1)) return new Claims();
             // A legacy form can lack fields used by notes 1, 2 and 4. An explicit empty
             // problem still selects the existing "Intentionally left blank" note.

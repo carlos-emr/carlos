@@ -63,8 +63,6 @@ public interface SecurityDao extends AbstractDao<Security> {
 
     List<Security> findByOneIdKey(String ssoKey);
 
-    void updateOneIdKey(Security securityRecord);
-
     List<Security> findByLikeUserName(String userName);
 
     Security getByProviderNo(String providerNo);

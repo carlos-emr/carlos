@@ -30,7 +30,7 @@
 <%@ page
         import="java.util.*, io.github.carlos_emr.carlos.prevention.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.*, io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.*" %>
 <%@ page
-        import="org.jdom2.Element, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.*, org.jdom2.output.Format, org.jdom2.output.XMLOutputter, io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
+        import="io.github.carlos_emr.carlos.utility.xml.tree.XmlElement, io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.*, io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat, io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.*" %>
 <%@ page import="org.springframework.web.context.support.WebApplicationContextUtils" %>
 <%@ page import="org.springframework.web.context.WebApplicationContext" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.*,io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization" %>
@@ -260,9 +260,6 @@
     if (hasDemographic && demographicIsNumeric) {
         demographicStr = "&demographic=" + SafeEncode.forUriComponent(demographic);
     }
-
-    XMLOutputter outp = new XMLOutputter();
-    outp.setFormat(Format.getPrettyFormat());
 
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
     Demographic demo = null;
@@ -522,7 +519,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 		<tbody>
 		            <%
 		            MeasurementFlowSheet mFlowsheet = templateConfig.getFlowSheet(temp,custList);
-		            Element va = templateConfig.getExportFlowsheet(mFlowsheet);
+		            XmlElement va = templateConfig.getExportFlowsheet(mFlowsheet);
 
 		            List<String> measurements = mFlowsheet.getMeasurementList();
 
@@ -828,7 +825,7 @@ Flowsheet: <span style="font-weight:normal"><carlos:encode value='<%= displayNam
 
     <!-- flowsheet xml output -->
     <textarea style="display:none;" cols="200" rows="200">
-            <carlos:encode value='<%= outp.outputString(va) %>' context="html"/>
+            <carlos:encode value='<%= va.toXml(XmlFormat.pretty()) %>' context="html"/>
         </textarea><!-- flowsheet xml output END-->
 </div>
     <script src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js"></script>

@@ -1796,7 +1796,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "LabMeasurementFilingConcurrencyIntegrationTest": 5,
         "TeleplanExportMariaDbIntegrationTest": 36,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 5,
+        "CdsExportDataSummaryMariaDbIntegrationTest": 7,
         "BcarAdapterTest": 16,
         "RourkeStorageIntegrationTest": 4,
         "NativeRowPackageIntegrationTest": 1,
@@ -1972,6 +1972,10 @@
               "container": ""
             },
             {
+              "name": "shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee",
+              "container": ""
+            },
+            {
               "name": "shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation",
               "container": ""
             },
@@ -2001,6 +2005,18 @@
             },
             {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed",
               "container": ""
             },
             {
@@ -4917,6 +4933,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldCaptureOnlyNativeVaccineFields_afterAnOscarStableImport",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldServeEachTableItsOwnStructure_fromOneCompleteReadPerTransaction",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -5032,6 +5053,14 @@
             },
             {
               "name": "shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision",
+              "container": ""
+            },
+            {
+              "name": "shouldExportAContinuedVisitAsOneHistory_withoutTheOtherChart",
+              "container": ""
+            },
+            {
+              "name": "shouldReadEveryAnswerOnce_whenAPageEndsOutsideARepeatedGroup",
               "container": ""
             }
           ]
@@ -5719,6 +5748,14 @@
             },
             {
               "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
+              "container": ""
+            },
+            {
+              "name": "shouldConvertLowercaseMyIsamContactTable_andSkipViewsWhenApplyingMigration",
+              "container": ""
+            },
+            {
+              "name": "shouldWidenAdoptedProgramFax_whenApplyingAdoptedColumnsMigration",
               "container": ""
             }
           ]
@@ -6977,6 +7014,53 @@
             {
               "name": "shouldFindEntries_asTheClinicWroteThem",
               "container": "Referral directory on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]",
+              "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]",
+              "check": "java-native-form-store-bc"
             }
           ]
         },
@@ -8655,6 +8739,18 @@
             {
               "name": "shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
             }
           ]
         },
@@ -9428,7 +9524,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7,
@@ -9478,8 +9574,8 @@
         "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 50,
-        "BcBillingDaoTransactionIntegrationTest": 4,
+        "BcBillingNativeMariaDbIntegrationTest": 54,
+        "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
         "ConsultationArchiveDaoIntegrationTest": 1,
@@ -9520,7 +9616,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7
@@ -9586,6 +9682,35 @@
             {
               "name": "shouldReadResultsWithTheirStatus_ofThisPatientOnly",
               "container": "Chart loaders on MariaDB"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest": {
+          "check": "java-native-form-store-bc",
+          "cases": [
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldHoldTheLongestChoice_inEveryEditionOfBritishColumbia()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTakeAFullRow_afterTheRealTableWasWidened()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.BirthTypeColumnsIntegrationTest[3]"
             }
           ]
         },
@@ -12929,9 +13054,9 @@
         "CdsExportRetainedMergedChartRecordsUnitTest": 2,
         "CdsExportMergedChartMariaDbIntegrationTest": 3,
         "CdsExportChartAdoptionUnitTest": 10,
-        "CdsExportDataSummaryMariaDbIntegrationTest": 5
+        "CdsExportDataSummaryMariaDbIntegrationTest": 7
       },
-      "minimumCases": 2362,
+      "minimumCases": 2364,
       "requireCoverage": true,
       "requireClassIdentity": true,
       "runtimeConstraints": {
@@ -23464,9 +23589,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java": {
-      "reason": "The appointment mailer test covers message assembly and header handling. Null clinic phone substitution still needs an explicit mail delivery fixture.",
+      "reason": "Remove the unregistered AppointmentMailer and its template header parser. Cover the surviving mail subject and outbox paths. No legacy parser or delivery behavior is claimed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/appt/AppointmentMailerHeaderUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSenderSubjectUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/EmailManagerOutboxUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -29974,6 +30100,60 @@
       ],
       "workstreams": [
         "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/ShownTicks.java": {
+      "reason": "On the original BC forms a tick that was taken away does not return from the last saved record, neither at a save nor on a print. A tick of another page, or of a page that does not name its shown boxes, stays, and the identity of the record can never be cleared.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/ShownTicksUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/OriginalBcFormSaveIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletWholeAnswersUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pdfservlet/PrintedAnswers.java": {
+      "reason": "A print of an original form keeps the size and place of an answer that fits, uses smaller letters for one that almost fits, and otherwise refers to an added page with the whole answer. No added page appears when every answer fits.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletWholeAnswersUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/webapp/js/formTicks.js": {
+      "reason": "The original BC pages name the tick boxes that they have shown when the browser collects a form. Disabled boxes and radio buttons are left out. Each of the 18 pages loads the script once and shows the saved answer of every box.",
+      "tests": [
+        "scripts/form-shown-ticks.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/js/carlosTextCounter.js": {
+      "reason": "The four Rourke 2006 guides keep a stored remark beyond the limit when it is opened, visited or saved, and send it without the line breaks of the screen. The limit stops only further typing.",
+      "tests": [
+        "scripts/rourke2006-text-counter.test.js"
+      ],
+      "checks": [
+        "node-all"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
       ]
     }
   },

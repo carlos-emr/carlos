@@ -41,10 +41,9 @@ import java.util.Iterator;
 import java.util.List;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.filter.ElementFilter;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.commn.dao.ResourceStorageDao;
 import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -82,7 +81,7 @@ public class LimitedUseLookup {
         return luLookup.get(din);
     }
 
-    static public LimitedUseCode makeLUNote(Element e) {
+    static public LimitedUseCode makeLUNote(XmlElement e) {
         LimitedUseCode lu = new LimitedUseCode();
         lu.setSeq(getVal(e, "seq"));
         lu.setUseId(getVal(e, "reasonForUseId"));
@@ -91,7 +90,7 @@ public class LimitedUseLookup {
         return lu;
     }
 
-    static public String getVal(Element e, String name) {
+    static public String getVal(XmlElement e, String name) {
         if (e.getAttribute(name) != null) {
             return e.getAttribute(name).getValue();
         }
@@ -130,28 +129,28 @@ public class LimitedUseLookup {
                     }
                 }
 
-                SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-                Document doc = parser.build(is);
-                Element root = doc.getRootElement();
-                Element formulary = root.getChild("formulary");
+                XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+                XmlDocument doc = parser.parse(is);
+                XmlElement root = doc.getRootElement();
+                XmlElement formulary = root.getChild("formulary");
                 @SuppressWarnings("unchecked")
-                Iterator<Element> items = formulary.getDescendants(new ElementFilter("pcgGroup"));
+                Iterator<XmlElement> items = formulary.getDescendants("pcgGroup").iterator();
 
                 while (items.hasNext()) {
-                    Element pcgGroup = items.next();
+                    XmlElement pcgGroup = items.next();
                     @SuppressWarnings("unchecked")
-                    List<Element> lccNoteList = pcgGroup.getChildren("lccNote");
+                    List<XmlElement> lccNoteList = pcgGroup.getChildren("lccNote");
 
                     if (lccNoteList.size() > 0) {
                         ArrayList<LimitedUseCode> luList = new ArrayList<LimitedUseCode>();
-                        for (Element lccNo : lccNoteList) {
+                        for (XmlElement lccNo : lccNoteList) {
                             luList.add(makeLUNote(lccNo));
                         }
 
                         @SuppressWarnings("unchecked")
-                        Iterator<Element> drugs = pcgGroup.getDescendants(new ElementFilter("drug"));
+                        Iterator<XmlElement> drugs = pcgGroup.getDescendants("drug").iterator();
                         while (drugs.hasNext()) {
-                            Element drug = drugs.next();
+                            XmlElement drug = drugs.next();
                             String din = drug.getAttribute("id").getValue();
                             luLookup.put(din, luList);
                         }

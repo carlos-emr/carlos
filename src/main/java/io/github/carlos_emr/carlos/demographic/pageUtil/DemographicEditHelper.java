@@ -96,18 +96,6 @@ public final class DemographicEditHelper {
     }
 
     /**
-     * Converts a time string in {@code HH:mm:ss} format to elapsed minutes
-     * from midnight.
-     *
-     * @param timeStr String the time in {@code HH:mm:ss} format
-     * @return int the elapsed minutes from 00:00:00
-     */
-    public static int timeStrToMins(String timeStr) {
-        String[] temp = timeStr.split(":");
-        return Integer.parseInt(temp[0]) * 60 + Integer.parseInt(temp[1]);
-    }
-
-    /**
      * Maps the stored sex code to the shared demographic gender i18n key.
      *
      * @param sexCode String the stored sex code (for example "M", "F", "X", "O")

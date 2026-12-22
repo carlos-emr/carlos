@@ -124,6 +124,7 @@ public final class EFormAssetReferences {
     static final String IMAGE_PATH_MARKER = "${oscar_image_path}";
 
     /** Classic-script {@code type} values: the browser executes these. */
+    private static final String SCRIPT = "script";
     private static final String EXECUTABLE_SCRIPT_TYPE = "(?i)(?:text|application)/(?:x-)?(?:java|ecma)script";
 
     /** The literal {@code ${oscar_image_path}/}, followed by anything but a second slash. */
@@ -139,7 +140,7 @@ public final class EFormAssetReferences {
             "/(?:eform/displayImage(?:\\.do)?|EFormImageViewForPdfGenerationServlet)\\?imagefile=([^&#]+)$");
 
     private static final Set<String> SRC_ELEMENTS = Set.of(
-            "script", "img", "iframe", "frame", "embed", "audio", "video", "source", "track");
+            SCRIPT, "img", "iframe", "frame", "embed", "audio", "video", "source", "track");
     private static final Set<String> SCRIPT_ATTRIBUTES = Set.of(
             "onload", "onerror", "onclick", "onchange", "oninput", "onmouseover", "onmouseout",
             "onmouseenter", "onmouseleave", "onfocus", "onblur", "onkeydown", "onkeyup", "onkeypress",
@@ -209,7 +210,7 @@ public final class EFormAssetReferences {
             // The bare twin of a script the document already loads through the marker keeps its
             // authored src: see "Marker twins stay as authored" above. Rewriting it would execute
             // the file twice.
-            boolean markerTwin = "script".equals(tag) && isExecutableScript(element)
+            boolean markerTwin = SCRIPT.equals(tag) && isExecutableScript(element)
                     && markerLoadedScripts.contains(element.attr("src"));
             if (!markerTwin && (SRC_ELEMENTS.contains(tag)
                     || ("input".equals(tag) && Ascii.equalsIgnoreCase("image", element.attr("type"))))) {
@@ -218,7 +219,7 @@ public final class EFormAssetReferences {
             if ("link".equals(tag) && isStylesheetRelation(element.attr("rel"))) {
                 collectAttribute(html, element, "href", insertions, resolved, assetExists);
             }
-            if ("script".equals(tag) && !element.hasAttr("src")
+            if (SCRIPT.equals(tag) && !element.hasAttr("src")
                     && (element.attr("type").isBlank()
                         || element.attr("type").matches(EXECUTABLE_SCRIPT_TYPE))) {
                 for (DataNode data : element.dataNodes()) {
@@ -261,30 +262,38 @@ public final class EFormAssetReferences {
     private static Set<String> markerLoadedScriptNames(Elements elements) {
         Set<String> names = new HashSet<>();
         for (Element element : elements) {
-            // An inert copy (type="text/template", a JSON block, ...) loads nothing, so it cannot
-            // make an executable bare twin redundant.
-            if (!"script".equals(element.normalName()) || !isExecutableScript(element)) {
-                continue;
-            }
-            String src = element.attr("src").trim();
-            if (src.regionMatches(true, 0, IMAGE_PATH_MARKER, 0, IMAGE_PATH_MARKER.length())
-                    && src.length() > IMAGE_PATH_MARKER.length()) {
-                String name = src.substring(IMAGE_PATH_MARKER.length());
-                // OSCAR 19 joined "${oscar_image_path}/name" onto the image directory (#7050).
-                addAssetName(names, name.startsWith("/") ? name.substring(1) : name);
-                continue;
-            }
-            // Only this webapp's own routes: a root- or page-relative path, never another origin
-            // whose URL merely contains the same route text.
-            if (src.startsWith("//") || src.indexOf(':') >= 0) {
-                continue;
-            }
-            Matcher route = ASSET_ROUTE_SCRIPT.matcher(src);
-            if (route.find()) {
-                addAssetName(names, route.group(1));
+            String reference = assetScriptReference(element);
+            if (reference != null) {
+                addAssetName(names, reference);
             }
         }
         return names;
+    }
+
+    /**
+     * The eForm asset an executable script element loads, as its marker or route spells it, or
+     * {@code null} when it loads none.
+     */
+    private static String assetScriptReference(Element element) {
+        // An inert copy (type="text/template", a JSON block, ...) loads nothing, so it cannot
+        // make an executable bare twin redundant.
+        if (!SCRIPT.equals(element.normalName()) || !isExecutableScript(element)) {
+            return null;
+        }
+        String src = element.attr("src").trim();
+        if (src.regionMatches(true, 0, IMAGE_PATH_MARKER, 0, IMAGE_PATH_MARKER.length())
+                && src.length() > IMAGE_PATH_MARKER.length()) {
+            String name = src.substring(IMAGE_PATH_MARKER.length());
+            // OSCAR 19 joined "${oscar_image_path}/name" onto the image directory (#7050).
+            return name.startsWith("/") ? name.substring(1) : name;
+        }
+        // Only this webapp's own routes: a root- or page-relative path, never another origin
+        // whose URL merely contains the same route text.
+        if (src.startsWith("//") || src.indexOf(':') >= 0) {
+            return null;
+        }
+        Matcher route = ASSET_ROUTE_SCRIPT.matcher(src);
+        return route.find() ? route.group(1) : null;
     }
 
     /**
@@ -297,7 +306,7 @@ public final class EFormAssetReferences {
         String name = fragment >= 0 ? reference.substring(0, fragment) : reference;
         try {
             name = URLDecoder.decode(name.replace("+", "%2B"), StandardCharsets.UTF_8);
-        } catch (IllegalArgumentException malformed) {
+        } catch (IllegalArgumentException _) {
             // A malformed escape is compared as written; no bare twin spells it that way.
         }
         if (!name.isEmpty()) {

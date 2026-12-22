@@ -89,7 +89,9 @@ public class BookingWs extends AbstractWs {
     public BookingType[] getAppointmentTypesByProvider(String providerNo) {
         requirePrivilege(APPOINTMENT_OBJECT, "r");
         SearchConfig config = appointmentSearchManager.getProviderSearchConfig(this.getLoggedInInfo().getLoggedInProviderNo());
-        if (config == null) return null;
+        if (config == null) {
+            return new BookingType[0];
+        }
         List<AppointmentType> list = appointmentSearchManager.getAppointmentTypes(config, providerNo);
 
         BookingType[] result = new BookingType[list.size()];

@@ -34,11 +34,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.model.ISO36612;
 
 public interface ISO36612Dao extends AbstractDao<ISO36612> {
-    ISO36612 findByCode(String code);
-
-    String findProvinceByCode(String code);
-
-    String findCountryByCode(String code);
 
     boolean reloadTable();
 }

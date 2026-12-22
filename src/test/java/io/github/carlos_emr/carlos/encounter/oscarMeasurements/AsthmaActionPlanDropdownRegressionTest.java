@@ -26,8 +26,8 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementDropdownOptions;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -63,15 +63,15 @@ class AsthmaActionPlanDropdownRegressionTest {
     @Test
     @DisplayName("should label the AACP value as Plan and declare the Provided/Revised/Reviewed rule")
     void shouldDeclarePlanLabelAndRule_forAacpFlowsheetItem() throws Exception {
-        Element root;
+        XmlElement root;
         try (InputStream in = getClass().getResourceAsStream(ASTHMA_FLOWSHEET)) {
             assertThat(in).isNotNull();
-            root = XmlUtils.createSecureSAXBuilder().build(in).getRootElement();
+            root = XmlUtils.createSecureXmlTreeParser().parse(in).getRootElement();
         }
 
         // Items may sit under <header> groups, so search the whole document.
-        Element item = null;
-        for (Element candidate : root.getDescendants(Filters.element("item"))) {
+        XmlElement item = null;
+        for (XmlElement candidate : root.getDescendants("item", XmlNamespace.NONE)) {
             if ("AACP".equals(candidate.getAttributeValue("measurement_type"))) {
                 item = candidate;
                 break;
@@ -80,7 +80,7 @@ class AsthmaActionPlanDropdownRegressionTest {
         assertThat(item).as("AACP flowsheet item").isNotNull();
         assertThat(item.getAttributeValue("value_name")).isEqualTo("Plan");
 
-        Element rule = root.getChildren("measurement").stream()
+        XmlElement rule = root.getChildren("measurement").stream()
                 .filter(e -> "AACP".equals(e.getAttributeValue("type")))
                 .findFirst()
                 .orElseThrow()

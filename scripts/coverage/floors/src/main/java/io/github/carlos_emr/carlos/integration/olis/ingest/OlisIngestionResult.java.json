@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/ingest/OlisIngestionResult.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 91.42857142857143,
-    "branches": 50.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      66,
-      67,
-      68
-    ],
     "executableLines": 9,
+    "lines": 100.0,
+    "instructions": 91.43,
+    "branches": 50.0,
     "sourceBlob": "ce72c79f5b3e0db3652cca2b884f6c63dfbc2bd1"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

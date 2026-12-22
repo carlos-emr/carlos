@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
@@ -46,12 +47,7 @@ import java.util.Map;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.Logger;
 import org.kie.api.KieBase;
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.JDOMParseException;
-import org.jdom2.input.SAXBuilder;
-import org.jdom2.output.XMLOutputter;
+import org.xml.sax.SAXParseException;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
@@ -60,6 +56,11 @@ import io.github.carlos_emr.carlos.commn.model.Flowsheet;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.springframework.beans.factory.InitializingBean;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
@@ -715,19 +716,19 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      *   </li>
      * </ul>
      *
-     * @param elements List&lt;Element&gt; the XML child elements to process
+     * @param elements List&lt;XmlElement&gt; the XML child elements to process
      * @param aLevels List&lt;Node&gt; the output list of nodes at the current level of the hierarchy
      * @param parent Node the parent node (null for top-level elements)
      * @param mFlowSheet MeasurementFlowSheet the flowsheet being populated with items
      */
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private void processItems(List<Element> elements, List<Node> aLevels, Node parent, MeasurementFlowSheet mFlowSheet) {
-        for (Element e : elements) {
+    private void processItems(List<XmlElement> elements, List<Node> aLevels, Node parent, MeasurementFlowSheet mFlowSheet) {
+        for (XmlElement e : elements) {
             // Extract all XML attributes into a properties map for the FlowSheetItem
             Hashtable<String, String> h = new Hashtable<String, String>();
-            List<Attribute> attr = e.getAttributes();
-            for (Attribute att : attr) {
+            List<XmlAttribute> attr = e.getAttributes();
+            for (XmlAttribute att : attr) {
                 h.put(att.getName(), att.getValue());
             }
             FlowSheetItem item = new FlowSheetItem(h);
@@ -736,7 +737,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             node.parent = parent;
             if (e.getName().equalsIgnoreCase("header")) {
                 // Header elements are grouping containers -- recurse into their children
-                List<Element> children = e.getChildren();
+                List<XmlElement> children = e.getChildren();
                 node.children = new ArrayList<Node>();
                 aLevels.add(node);
                 processItems(children, node.children, node, mFlowSheet);
@@ -757,11 +758,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     //     <recommendation gt="6m">Warning text</recommendation>
                     //   </rules>
                     int ruleCount = 0;
-                    Element rules = e.getChild("rules");
+                    XmlElement rules = e.getChild("rules");
                     if (rules != null) {
-                        List<Element> recomends = rules.getChildren("recommendation");
+                        List<XmlElement> recomends = rules.getChildren("recommendation");
                         List<Recommendation> ds = new ArrayList<Recommendation>();
-                        for (Element reco : recomends) {
+                        for (XmlElement reco : recomends) {
                             ruleCount++;
                             // Each recommendation gets a unique rule name: itemType + sequential number
                             ds.add(new Recommendation(reco, item_type + ruleCount, item_type));
@@ -782,12 +783,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                     //       <condition type="getDataAsDouble" value="&gt;= 7" />
                     //     </rule>
                     //   </ruleset>
-                    Element rulesets = e.getChild("ruleset");
+                    XmlElement rulesets = e.getChild("ruleset");
                     List<TargetColour> rs = new ArrayList<TargetColour>();
                     if (rulesets != null) {
-                        List<Element> rulez = rulesets.getChildren("rule");
+                        List<XmlElement> rulez = rulesets.getChildren("rule");
                         if (rulez != null) {
-                            for (Element r : rulez) {
+                            for (XmlElement r : rulez) {
                                 rs.add(new TargetColour(r));
                             }
                         }
@@ -920,11 +921,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         MeasurementFlowSheet d = new MeasurementFlowSheet();
 
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
-
-            XMLOutputter outp = new XMLOutputter();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
 
             // Ensure all measurement types referenced in this flowsheet exist in the database.
             // This auto-creates any missing measurement type definitions.
@@ -934,13 +933,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             // Parse indicator colour mappings (e.g., key="LOW" colour="blue")
             List indi = root.getChildren("indicator");
             for (int i = 0; i < indi.size(); i++) {
-                Element e = (Element) indi.get(i);
+                XmlElement e = (XmlElement) indi.get(i);
                 d.AddIndicator(e.getAttributeValue("key"), e.getAttributeValue("colour"));
             }
 
             // Build the hierarchical item tree from all child elements
-            List<Element> elements = root.getChildren();
-            List<Element> items = root.getChildren("item");
+            List<XmlElement> elements = root.getChildren();
+            List<XmlElement> items = root.getChildren("item");
             List<Node> aItems = new ArrayList<Node>();
 
             processItems(elements, aItems, null, d);
@@ -997,7 +996,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         return d;
     }
 
-    private static boolean isNamedFlowsheet(Element root) {
+    private static boolean isNamedFlowsheet(XmlElement root) {
         String name = root.getAttributeValue("name");
         return "flowsheet".equals(root.getName()) && root.getNamespaceURI().isEmpty()
                 && name != null && !name.isBlank();
@@ -1031,9 +1030,9 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         MeasurementFlowSheet d = new MeasurementFlowSheet();
 
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
             // Reject unrelated XML before importing any measurement types or modifying registries.
             if (!isNamedFlowsheet(root)) return null;
 
@@ -1041,13 +1040,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             // Parse indicator colour mappings
             List indi = root.getChildren("indicator");
             for (int i = 0; i < indi.size(); i++) {
-                Element e = (Element) indi.get(i);
+                XmlElement e = (XmlElement) indi.get(i);
                 d.AddIndicator(e.getAttributeValue("key"), e.getAttributeValue("colour"));
             }
 
             // Build the hierarchical item tree
-            List<Element> elements = root.getChildren();
-            List<Element> items = root.getChildren("item");
+            List<XmlElement> elements = root.getChildren();
+            List<XmlElement> items = root.getChildren("item");
             List<Node> aItems = new ArrayList<Node>();
 
             processItems(elements, aItems, null, d);
@@ -1094,7 +1093,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
             new ImportMeasurementTypes().importMeasurements(root);
             return d;
-        } catch (JDOMParseException e) {
+        } catch (SAXParseException e) {
             log.warn("Unable to parse uploaded flowsheet XML at line {} column {}",
                     e.getLineNumber(), e.getColumnNumber());
             return null;
@@ -1397,15 +1396,14 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * @throws Exception if XML serialization or parsing fails
      */
     public MeasurementFlowSheet makeNewFlowsheet(MeasurementFlowSheet mFlowsheet) throws Exception {
-        XMLOutputter outp = new XMLOutputter();
-        Element va = getExportFlowsheet(mFlowsheet);
+        XmlElement va = getExportFlowsheet(mFlowsheet);
         // The copy takes the base's compiled ds_rules below instead of loading the file again, so
         // it runs exactly the rules its base runs and a page view never reads or compiles DRL.
         va.removeAttribute("ds_rules");
 
         // Serialize to XML bytes and re-parse to create an independent copy
         ByteArrayOutputStream byteArrayout = new ByteArrayOutputStream();
-        outp.output(va, byteArrayout);
+        byteArrayout.write(va.toXml(XmlFormat.raw()).getBytes(StandardCharsets.UTF_8));
 
         InputStream is = new ByteArrayInputStream(byteArrayout.toByteArray());
 
@@ -1436,26 +1434,26 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
     public FlowSheetItem getItemFromString(String s) {
         FlowSheetItem item = null;
         try {
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(new StringReader(s));
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(new StringReader(s));
+            XmlElement root = doc.getRootElement();
 
             // Extract all XML attributes into a properties map
-            List<Attribute> attr = root.getAttributes();
+            List<XmlAttribute> attr = root.getAttributes();
             Hashtable<String, String> h = new Hashtable<String, String>();
-            for (Attribute att : attr) {
+            for (XmlAttribute att : attr) {
                 h.put(att.getName(), att.getValue());
             }
             item = new FlowSheetItem(h);
 
             // Parse time-based recommendation rules
             int ruleCount = 0;
-            Element rules = root.getChild("rules");
+            XmlElement rules = root.getChild("rules");
 
             if (rules != null) {
-                List<Element> recomends = rules.getChildren("recommendation");
+                List<XmlElement> recomends = rules.getChildren("recommendation");
                 List<Recommendation> ds = new ArrayList<Recommendation>();
-                for (Element reco : recomends) {
+                for (XmlElement reco : recomends) {
                     ruleCount++;
                     ds.add(new Recommendation(reco, "" + h.get("measurement_type") + ruleCount, "" + h.get("measurement_type")));
                 }
@@ -1463,12 +1461,12 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             }
 
             // Parse value-based threshold rules (colour-coding for clinical ranges)
-            Element rulesets = root.getChild("ruleset");
+            XmlElement rulesets = root.getChild("ruleset");
             List<TargetColour> rs = new ArrayList<TargetColour>();
             if (rulesets != null) {
-                List<Element> rulez = rulesets.getChildren("rule");
+                List<XmlElement> rulez = rulesets.getChildren("rule");
                 if (rulez != null) {
-                    for (Element r : rulez) {
+                    for (XmlElement r : rulez) {
                         rs.add(new TargetColour(r));
                     }
                 }
@@ -1491,7 +1489,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
 
     /**
-     * Serializes a {@link FlowSheetItem} into a JDOM2 XML {@link Element} for export.
+     * Serializes a {@link FlowSheetItem} into an XML {@link XmlElement} for export.
      *
      * <p>This is the inverse of {@link #getItemFromString(String)}. It converts a runtime
      * {@link FlowSheetItem} back into XML format suitable for storage in the database
@@ -1499,11 +1497,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * recommendation rules, and value-based threshold rules are serialized.</p>
      *
      * @param fsi FlowSheetItem the item to serialize
-     * @return Element the JDOM2 XML element representing the item
+     * @return XmlElement the XML element representing the item
      * @see #getItemFromString(String)
      */
-    public Element getItemFromObject(FlowSheetItem fsi) {
-        Element item = new Element("item");
+    public XmlElement getItemFromObject(FlowSheetItem fsi) {
+        XmlElement item = new XmlElement("item");
 
         Map h2 = fsi.getAllFields();
 
@@ -1523,7 +1521,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             // Serialize time-based recommendations into <rules> element
             List<Recommendation> dsR = fsi.getRecommendations();
             if (dsR != null) {
-                Element rules = new Element("rules");
+                XmlElement rules = new XmlElement("rules");
                 for (Recommendation e : dsR) {
                     log.debug("BEFORE ADDING ");
                     rules.addContent(e.getFlowsheetXML());
@@ -1535,7 +1533,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
             List<TargetColour> targetColour = fsi.getTargetColour();
 
             if (targetColour != null) {
-                Element ruleset = new Element("ruleset");
+                XmlElement ruleset = new XmlElement("ruleset");
 
                 for (TargetColour t : targetColour) {
                     ruleset.addContent(t.getFlowsheetXML());
@@ -1548,7 +1546,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
 
     /**
-     * Exports an entire flowsheet to a JDOM2 XML {@link Element} for serialization.
+     * Exports an entire flowsheet to an XML {@link XmlElement} for serialization.
      *
      * <p>This method produces a complete XML representation of a {@link MeasurementFlowSheet},
      * including:</p>
@@ -1565,11 +1563,11 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * copying and can also be used for flowsheet export/backup functionality.</p>
      *
      * @param mFlowsheet MeasurementFlowSheet the flowsheet to export
-     * @return Element the root JDOM2 {@code <flowsheet>} element containing the full definition
+     * @return XmlElement the root {@code <flowsheet>} element containing the full definition
      */
-    public Element getExportFlowsheet(MeasurementFlowSheet mFlowsheet) {
+    public XmlElement getExportFlowsheet(MeasurementFlowSheet mFlowsheet) {
         EctMeasurementTypeBeanHandler mType = new EctMeasurementTypeBeanHandler();
-        Element va = new Element("flowsheet");
+        XmlElement va = new XmlElement("flowsheet");
 
 
         // Serialize flowsheet-level attributes. makeNewFlowsheet re-parses this element to copy a
@@ -1598,7 +1596,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
         Enumeration enu = indicatorHash.keys();
         while (enu.hasMoreElements()) {
             String key = (String) enu.nextElement();
-            Element ind = new Element("indicator");
+            XmlElement ind = new XmlElement("indicator");
             addAttributeifValueNotNull(ind, "key", key);
             addAttributeifValueNotNull(ind, "colour", (String) indicatorHash.get(key));
             va.addContent(ind);
@@ -1616,7 +1614,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
 
                 Map h2 = mFlowsheet.getMeasurementFlowSheetInfo(mstring);
 
-                Element item = new Element("item");
+                XmlElement item = new XmlElement("item");
 
 
                 addAttributeifValueNotNull(item, "prevention_type", (String) h2.get("prevention_type"));
@@ -1635,7 +1633,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // Serialize time-based recommendations into <rules> child element
                 List<Recommendation> dsR = mFlowsheet.getDSElements(mstring);
                 if (dsR != null) {
-                    Element rules = new Element("rules");
+                    XmlElement rules = new XmlElement("rules");
                     for (Recommendation e : dsR) {
                         rules.addContent(e.getFlowsheetXML());
                     }
@@ -1647,7 +1645,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 List<TargetColour> targetColour = fsi.getTargetColour();
 
                 if (targetColour != null) {
-                    Element ruleset = new Element("ruleset");
+                    XmlElement ruleset = new XmlElement("ruleset");
 
                     for (TargetColour t : targetColour) {
                         ruleset.addContent(t.getFlowsheetXML());
@@ -1662,7 +1660,7 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
                 // Include the measurement type definition for self-contained export
                 if (measurementTypesBean != null) {
                     ExportMeasurementType emt = new ExportMeasurementType();
-                    Element export = emt.exportElement(measurementTypesBean);
+                    XmlElement export = emt.exportElement(measurementTypesBean);
                     va.addContent(export);
                 } else {
                     log.debug("--- not loaded --- " + mstring);
@@ -1676,13 +1674,13 @@ public class MeasurementTemplateFlowSheetConfig implements InitializingBean {
      * Conditionally sets an XML attribute on an element, skipping null values.
      *
      * <p>Helper method to avoid setting attributes with null values, which would
-     * cause a JDOM2 {@link org.jdom2.IllegalDataException}.</p>
+     * throw a {@link NullPointerException}.</p>
      *
-     * @param element Element the JDOM2 element to set the attribute on
+     * @param element XmlElement the element to set the attribute on
      * @param attr String the attribute name
      * @param value String the attribute value, or {@code null} to skip
      */
-    private void addAttributeifValueNotNull(Element element, String attr, String value) {
+    private void addAttributeifValueNotNull(XmlElement element, String attr, String value) {
         if (value != null) {
             element.setAttribute(attr, value);
         }

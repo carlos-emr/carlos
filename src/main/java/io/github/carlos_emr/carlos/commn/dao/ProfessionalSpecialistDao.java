@@ -95,6 +95,15 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
      */
     List<ProfessionalSpecialist> searchDirectory(String lastName, String firstName, String specialty, List<String> words, int limit);
 
+    /**
+     * Finds non-deleted specialists whose referral number starts with the supplied literal prefix
+     * (with LIKE metacharacters escaped).
+     *
+     * @param referralNoPrefix String literal referral number prefix
+     * @return List&lt;ProfessionalSpecialist&gt; matching specialists ordered by last name and first name
+     */
+    List<ProfessionalSpecialist> findByReferralNoPrefix(String referralNoPrefix);
+
     ProfessionalSpecialist getByReferralNo(String referralNo);
 
     List<ProfessionalSpecialist> search(String keyword);

@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
 import io.github.carlos_emr.carlos.phone.StoredPhoneNumberConverter;
-import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -120,7 +119,7 @@ public class Site extends AbstractModel<Integer> implements java.io.Serializable
      * Key column: site_id. Many-to-many: column="provider_no", class="Provider".
      */
 
-    @ManyToMany(cascade = CascadeType.ALL, fetch = FetchType.EAGER)
+    @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "providersite",
             joinColumns = {
                     @JoinColumn(name = "site_id")

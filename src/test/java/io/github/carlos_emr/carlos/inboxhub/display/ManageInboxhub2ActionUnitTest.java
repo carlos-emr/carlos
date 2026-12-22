@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.inboxhub.display;
 
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;

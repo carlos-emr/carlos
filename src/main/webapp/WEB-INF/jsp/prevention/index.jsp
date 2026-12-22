@@ -57,7 +57,6 @@
 
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Consent" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.CVCMapping" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
@@ -73,8 +72,6 @@
 
 <%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
 <%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.CVCMapping" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.CVCMappingDao" %>
 <%@page import="org.apache.commons.lang3.StringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DHIRSubmissionLog" %>
 <%@page import="io.github.carlos_emr.carlos.managers.DHIRSubmissionManager" %>
@@ -173,6 +170,17 @@
     PreventionDS pf = SpringUtils.getBean(PreventionDS.class);
 
     CVCMappingDao cvcMappingDao = SpringUtils.getBean(CVCMappingDao.class);
+    // Use the same choice in the sidebar and both chart views. Existing records open by ID.
+    Map<String, String> addRoutes = new HashMap<>();
+    java.util.function.Function<String, String> addRoute = type -> addRoutes.computeIfAbsent(type,
+            key -> cvcMappingDao.findMultipleByOscarName(key).size() > 1
+                    ? "ViewAddPreventionDataDisambiguate" : "ViewAddPreventionData");
+
+    // Several picklist labels may represent the same configured type and code.
+    java.util.function.Function<Map<String, String>, String> vaccineLabelQuery = row -> {
+        String label = row.get("name");
+        return label.equals(row.getOrDefault("addType", label)) ? "" : "&vaccineLabel=" + SafeEncode.forUriComponent(label);
+    };
 
     boolean dsProblems = false;
     try {
@@ -314,6 +322,16 @@
                     elements[idx].style.display = 'block';
             }
 
+            // The same history may appear in more than one classic set. A type
+            // is printed once, so all its checkboxes must reflect the same choice.
+            function syncPrintSelection(source) {
+                for (var box of document.getElementsByName("printHP")) {
+                    if (box.value === source.value) {
+                        box.checked = source.checked;
+                    }
+                }
+            }
+
             function EnablePrint(button) {
                 if (button.value == "Enable Print") {
                     button.value = "Print";
@@ -451,7 +469,8 @@
                 position: relative;
                 float: left;
                 width: 8.4em;
-                height: 2.5em;
+                min-height: 2.5em;
+                overflow-wrap: anywhere;
             }
 
             div.headPrevention p {
@@ -460,8 +479,8 @@
                 margin: 0;
                 padding: 4px 5px;
                 line-height: 1.3;
-                text-align: justify
-                height: 2em;
+                text-align: left;
+                min-height: 2em;
                 font-family: sans-serif;
                 border-left: 0px;
             }
@@ -703,30 +722,23 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
+                                    String addType = h.getOrDefault("addType", prevName);
+                                    if (!pdc.isOffered(prevName)) {
+                                        continue;
+                                    }
                                     String displayName = StringUtils.isNotBlank(h.get("displayName")) ? h.get("displayName") : prevName;
                                     String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                     String hcType = h.get("healthCanadaType");
                                     if (hcType == null) {
                                         if (!preventionManager.hideItem(prevName) && !OTHERS.contains(prevName)) {
-                                            List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevName);
-                                            if (mappings != null && mappings.size() > 1) {
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionDataDisambiguate?<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
-                                    title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
-                                <carlos:encode value='<%= displayName %>' context="html"/>
-                            </a></li>
-                            <% } else {
-                            %>
-                            <li class="py-0"><a
-                                    href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
+                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/><carlos:encode value='<%= vaccineLabelQuery.apply(h) %>' context="htmlAttribute"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
                                     title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
                                 <carlos:encode value='<%= displayName %>' context="html"/>
                             </a></li>
                             <%
-                                            }
                                         }
                                     }
                                 }
@@ -739,6 +751,10 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
+                                    String addType = h.getOrDefault("addType", prevName);
+                                    if (!pdc.isOffered(prevName)) {
+                                        continue;
+                                    }
                                     String displayName = StringUtils.isNotBlank(h.get("displayName")) ? h.get("displayName") : prevName;
                                     String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                     String hcType = h.get("healthCanadaType");
@@ -751,25 +767,14 @@
 
                                     if (hcType != null) {
                                         if (!preventionManager.hideItem(prevName) && !OTHERS.contains(prevName)) {
-                                            List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevName);
-                                            if (mappings != null && mappings.size() > 1) {
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionDataDisambiguate?<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
-                                    title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
-                                <carlos:encode value='<%= displayName %>' context="html"/><%=ispa1 %>
-                            </a></li>
-                            <% } else {
-                            %>
-                            <li class="py-0"><a
-                                    href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
+                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/><carlos:encode value='<%= vaccineLabelQuery.apply(h) %>' context="htmlAttribute"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
                                     title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
                                 <carlos:encode value='<%= displayName %>' context="html"/><%=ispa1 %>
                             </a></li>
                             <%
-                                            }
                                         }
                                     }
                                 }
@@ -781,6 +786,10 @@
                                 for (int i = 0; i < prevList.size(); i++) {
                                     HashMap<String, String> h = prevList.get(i);
                                     String prevName = h.get("name");
+                                    String addType = h.getOrDefault("addType", prevName);
+                                    if (!pdc.isOffered(prevName)) {
+                                        continue;
+                                    }
                                     String displayName = StringUtils.isNotBlank(h.get("displayName")) ? h.get("displayName") : prevName;
                                     String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                     String hcType = h.get("healthCanadaType");
@@ -789,24 +798,14 @@
 
                                         if (OTHERS.contains(prevName)) {
 
-                                            List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevName);
-                                            if (mappings != null && mappings.size() > 1) {%>
-                            <li class="py-0"><a
-                                    href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionDataDisambiguate?<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
-                                    title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
-                                <carlos:encode value='<%= displayName %>' context="html"/>
-                            </a></li>
-                            <% } else {
                             %>
                             <li class="py-0"><a
                                     href="javascript: function myFunction() {return false; }"
-                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= prevName %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
+                                    onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?4=4&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/><carlos:encode value='<%= vaccineLabelQuery.apply(h) %>' context="htmlAttribute"/>','addPreventionData<%=Math.abs(prevName.hashCode()) %>')"
                                     title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>">
                                 <carlos:encode value='<%= displayName %>' context="html"/>
                             </a></li>
                             <%
-                                            }
                                         }
                                     }
                                 }
@@ -961,7 +960,12 @@
                   for (int i = 0 ; i < prevList.size(); i++){
                   		HashMap<String,String> h = prevList.get(i);
                         String prevName = h.get("name");
+                        String addType = h.getOrDefault("addType", prevName);
                         ArrayList<Map<String,Object>> alist = pageData.getPreventionData(prevName);
+                        boolean offered = pdc.isOffered(prevName);
+                        if (alist.isEmpty() && !offered) {
+                            continue;
+                        }
 
                         boolean show = pdc.display(h, demo, alist.size());
                         if(!show){
@@ -973,6 +977,9 @@
                %>
 
                         <div class="preventionSection">
+                            <% if ("true".equals(h.get("catalogueUncertain"))) { %>
+                            <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                            <% } %>
                             <%
                                 String snomedId = h.get("snomedConceptCode") != null ? h.get("snomedConceptCode") : null;
                                 boolean ispa = h.get("ispa") != null ? Boolean.valueOf(h.get("ispa")) : false;
@@ -995,21 +1002,13 @@
                                 </div>
                                 <div class="headPrevention">
                                     <p>
-                                        <%
-                                            List<CVCMapping> mappings = cvcMappingDao.findMultipleByOscarName(prevName);
-                                            if (mappings != null && mappings.size() > 1) {%>
+                                        <% if (offered) { %>
                                         <a href="javascript: function myFunction() {return false; }"
-                                           onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionDataDisambiguate?1=1&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
-                                            <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
-                                                  style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1%></span>
-                                        </a>
-                                        <% } else { %>
-                                        <a href="javascript: function myFunction() {return false; }"
-                                           onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?1=1&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                           onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?1=1&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/><carlos:encode value='<%= vaccineLabelQuery.apply(h) %>' context="htmlAttribute"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                        <% } %>
                                             <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                   style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1 %></span>
-                                        </a>
-                                        <% } %>
+                                        <% if (offered) { %></a><% } %>
                                         <br/>
                                     </p>
                                 </div>
@@ -1075,9 +1074,14 @@
                                         Map<String, Object> h2 = hiddenlist.get(i);
                                         HashMap<String, String> h = (HashMap<String, String>) h2.get("prev");
                                         String prevName = h.get("name");
+                                        String addType = h.getOrDefault("addType", prevName);
+                                        boolean offered = pdc.isOffered(prevName);
                                         ArrayList<HashMap<String, String>> alist = (ArrayList<HashMap<String, String>>) h2.get("list");
                                 %>
                                 <div class="preventionSection">
+                                    <% if ("true".equals(h.get("catalogueUncertain"))) { %>
+                                    <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                                    <% } %>
                                     <%
                                         if (alist.size() > 0) {
 
@@ -1099,11 +1103,13 @@
                                         %>
                                         </div>
                                         <div class="headPrevention">
-                                            <p><a href="javascript: function myFunction() {return false; }"
-                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?2=2&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                            <p><% if (offered) { %>
+                                                <a href="javascript: function myFunction() {return false; }"
+                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?2=2&<%=snomedId != null ? "snomedId=" + SafeEncode.forJavaScriptAttribute(snomedId) + "&" : ""%>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/><carlos:encode value='<%= vaccineLabelQuery.apply(h) %>' context="htmlAttribute"/>','addPreventionData<%=Math.abs( ( h.get("name")).hashCode() ) %>')">
+                                                <% } %>
                                                 <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                       style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/><%=ispa1 %></span>
-                                            </a>
+                                                <% if (offered) { %></a><% } %>
 
                                                 <br/>
                                             </p>
@@ -1164,9 +1170,19 @@
                                     for (int setNum = 0; setNum < configSets.size(); setNum++) {
                                         Map<String, Object> setHash = configSets.get(setNum);
                                         String[] prevs = (String[]) setHash.get("prevList");
+                                        boolean catalogueReview = Boolean.TRUE.equals(setHash.get("catalogueReview"));
+                                        if (catalogueReview && Arrays.stream(prevs)
+                                                .allMatch(key -> pageData.getPreventionData(key).isEmpty())) {
+                                            continue;
+                                        }
                                 %>
                                 <div class="immSet">
-                                    <h2 style="display: block;"><carlos:encode value='<%= setHash.get("title") != null ? String.valueOf(setHash.get("title")) : "" %>' context="html"/>
+                                    <h2 style="display: block;">
+                                        <% if (catalogueReview) { %>
+                                        <fmt:message key="prevention.cvc.reviewHeading"/>
+                                        <% } else { %>
+                                        <carlos:encode value='<%= setHash.get("title") != null ? String.valueOf(setHash.get("title")) : "" %>' context="html"/>
+                                        <% } %>
                                         <span><carlos:encode value='<%= setHash.get("effective") != null ? String.valueOf(setHash.get("effective")) : "" %>' context="html"/></span></h2>
                                     <!--a style="font-size:xx-small;" onclick="javascript:showHideItem('<%="prev"+setNum%>')" href="javascript: function myFunction() {return false; }" >show/hide</a-->
                                     <a href="#"
@@ -1178,24 +1194,38 @@
                                     <%
                                         for (int i = 0; i < prevs.length; i++) {
                                             HashMap<String, String> h = pdc.getPrevention(prevs[i]);
-                                    %>
-                                    if(h == null) { //this happens with private entries
-                                    continue;
-                                    }
+                                            if (h == null) {
+                                                continue;
+                                            }
+                                            String prevType = h.get("name");
+                                            String addType = h.getOrDefault("addType", prevType);
+                                            ArrayList<Map<String, Object>> alist = pageData.getPreventionData(prevType);
+                                            boolean offered = pdc.isOffered(prevType);
+                                            if (alist.isEmpty() && !offered) {
+                                                continue;
+                                            }
                                     %>
                                     <div class="preventionSection">
+                                        <% if ("true".equals(h.get("catalogueUncertain"))) { %>
+                                        <div class="alert alert-warning"><fmt:message key="prevention.cvc.catalogueUncertain"/></div>
+                                        <% } %>
+                                        <% if (!alist.isEmpty()) { %>
+                                        <div style="float: left; padding-right: 10px;">
+                                            <input style="display: none;" type="checkbox" onchange="syncPrintSelection(this)"
+                                                   name="printHP" value="<carlos:encode value='<%= prevType %>' context="htmlAttribute"/>" checked/>
+                                        </div>
+                                        <% } %>
                                         <div class="headPrevention">
-                                            <p><a href="javascript: function myFunction() {return false; }"
-                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/ViewAddPreventionData?3=3&prevention=<carlos:encode value='<%= h.get("name") %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/>','addPreventionData<%=Math.abs(h.get("name").hashCode())%>')">
+                                            <p><% if (offered) { %>
+                                                <a href="javascript: function myFunction() {return false; }"
+                                                  onclick="javascript:popup(600,900,'<%=request.getContextPath()%>/prevention/<carlos:encode value='<%= addRoute.apply(addType) %>' context="uriComponent"/>?3=3&amp;<% if (h.get("snomedConceptCode") != null) { %>snomedId=<carlos:encode value='<%= h.get("snomedConceptCode") %>' context="uriComponent"/>&amp;<% } %>prevention=<carlos:encode value='<%= addType %>' context="uriComponent"/>&amp;demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>&amp;prevResultDesc=<carlos:encode value='<%= h.get("resultDesc") %>' context="uriComponent"/><carlos:encode value='<%= vaccineLabelQuery.apply(h) %>' context="htmlAttribute"/>','addPreventionData<%=Math.abs(h.get("name").hashCode())%>')">
+                                                <% } %>
                                                 <span title="<carlos:encode value='<%= h.get("desc") %>' context="htmlAttribute"/>"
                                                       style="font-weight: bold;"><carlos:encode value='<%= h.get("name") %>' context="html"/></span>
-                                            </a> <br/>
+                                                <% if (offered) { %></a><% } %> <br/>
                                             </p>
                                         </div>
                                         <%
-                                            String prevType = h.get("name");
-                                            ArrayList<Map<String, Object>> alist = pageData.getPreventionData(prevType);
-
                                             String result;
                                             for (int k = 0; k < alist.size(); k++) {
                                                 Map<String, Object> hdata = alist.get(k);

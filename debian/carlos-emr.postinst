@@ -2091,15 +2091,19 @@ OAUTH_ACCESS_DEFAULTS
             # Through the keeper: carlos-ctl's property writer renames a new file over carlos.properties,
             # and the keeper puts back what the path was (see with_kept_properties).
             with_kept_properties carlos-ctl init-config || {
-                echo "carlos-emr: WARNING: init-config reported a problem applying the front-door" >&2
-                echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
-                echo "carlos-emr: WARNING: cause and re-run 'carlos-ctl init-config'." >&2
                 mark_incomplete "the configuration could not be applied"
                 CHART_DEFAULTS_CONFIGURE_FAILED=1
             }
-            if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 1 ] \
-                && [ ! -e "${STATE}/.legacy-chart-filters-disabled" ]; then
-                exit 1
+            if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 1 ]; then
+                if [ ! -e "${STATE}/.legacy-chart-filters-disabled" ]; then
+                    echo "carlos-emr: ERROR: init-config reported a problem applying the front-door" >&2
+                    echo "carlos-emr: ERROR: configuration (see above). Fix the cause and run" >&2
+                    echo "carlos-emr: ERROR: 'sudo dpkg --configure -a' to finish configuration." >&2
+                    exit 1
+                fi
+                echo "carlos-emr: WARNING: init-config reported a problem applying the front-door" >&2
+                echo "carlos-emr: WARNING: configuration (see above). The install continues; fix the" >&2
+                echo "carlos-emr: WARNING: cause and re-run 'carlos-ctl init-config'." >&2
             fi
             if [ "${CHART_DEFAULTS_CONFIGURE_FAILED}" = 0 ]; then
                 python3 "${SHARE}/disable-legacy-chart-filters.py" "${PROPERTIES}" \

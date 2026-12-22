@@ -76,7 +76,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <c:if test="${not requestScope.carlosLinkedScripts}">
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-M0ITzpe2V9UVukHcw1pT9wjYGlZgZdZiCvzokQh7mVHmTgKD5OqHwwhV+v1xVmFY"></script>
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-Mr2o2Hdke8nRzZ7jbXmOhCly/9mDUuhu3W/dJVb3s8kwEkkkA7z9UXLxks1AM5b1"></script>
 </c:if>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/dobSearchKeyword.js" integrity="sha384-e69J63H+lTdsPVKM+EiILwge+uz7TEJBbdiAKA40WUw3FN38nQPsnfU002l8TuJ6"></script>
 <fmt:message key="demographic.zdemographicfulltitlesearch.msgDobFormat" var="dobFormatMessage"/>
@@ -186,7 +186,7 @@
                        VALUE="<fmt:message key="demographic.search.OutOfDomain"/>">
             </security:oscarSec>
 
-            
+
         </div>
 
     </form>

@@ -3,34 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/ViewOlisConsentReport2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 81.25,
-    "instructions": 83.9622641509434,
-    "branches": 66.66666666666667,
-    "missedLines": [
-      97,
-      101,
-      102,
-      103,
-      106,
-      107,
-      118,
-      126,
-      147
-    ],
-    "missedBranchLines": [
-      96,
-      100,
-      105,
-      111,
-      117,
-      121,
-      125,
-      129,
-      146,
-      150
-    ],
-    "executableLines": 48,
-    "sourceBlob": "cbd9c0148e4559795ba88992e59f0d4e0da88a26"
+    "executableLines": 58,
+    "lines": 70.69,
+    "instructions": 72.62,
+    "branches": 54.55,
+    "sourceBlob": "dc61fdccf14ea7f0d46f8d06a7afe735597b1579"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }
