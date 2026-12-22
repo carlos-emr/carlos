@@ -67,6 +67,10 @@ class AssignedAnswerUnitTest {
             return one("id", "17");
         };
         tell = site.writes("fake.tell@1", Map.of("text", port(ValueType.TEXT, true), "hint", port(ValueType.TEXT, false)));
+        install("");
+    }
+
+    private void install(String storage) {
         plan = site.install("""
                 {"id": "fake-episode", "pages": [{"items": [{"id": "due", "type": "date", "text": "FAKE due"}, {"id": "note", "type": "string", "text": "FAKE note"},
                     {"id": "episode", "type": "integer", "text": "FAKE episode", "readOnly": true}]}],
@@ -79,8 +83,8 @@ class AssignedAnswerUnitTest {
                      {"id": "openEpisode", "operation": "fake.advance@1", "on": ["save"], "when": {"missing": {"result": "current", "field": "id"}},
                       "input": {"due": {"item": "due"}}, "assign": {"episode": {"number": {"var": "row", "field": "id"}}}}],
                    "links": {"bill": {"to": "fakeOrders", "with": {"name": {"record": "id"}}}},
-                   "lifecycle": {"submissions": {"sign": {"complete": true, "then": "stay", "readOnlyAfter": true}}}}}
-                """);
+                   "lifecycle": {"submissions": {"sign": {"complete": true, "then": "stay", "readOnlyAfter": true}}}}%s}
+                """.formatted(storage));
     }
 
     private Edit first() throws FormRefusal {
@@ -99,6 +103,19 @@ class AssignedAnswerUnitTest {
         assertThat(advance.calls).extracting(OperationContext::record, OperationContext::receipt).containsExactly(tuple(null, RECEIPT));
         assertThat(tell.calls).extracting(OperationContext::record).containsExactly(saved.record().ref());
         assertThat(tell.inputs).containsExactly(Map.of("text", "17", "hint", "FAKE hint"));
+    }
+
+    /** The original table keeps the number a second time, in a column that belongs to no question. */
+    @Test
+    void shouldStoreWhatTheWriteGave_inAColumnOfTheRevision() throws FormRefusal {
+        install("""
+                , "storage": {"backend": "mapped", "source": "fakeEpisodes", "record": {"id": "ID", "patient": "demographic_no"},
+                  "fields": {"due": {"column": "due"}, "note": {"column": "note"}, "episode": {"column": "episode"}},
+                  "columns": {"episodeText": {"set": "revision", "value": {"text": {"item": "episode"}}}}}""");
+
+        site.save(first());
+
+        assertThat(site.revisions).singleElement().satisfies(revision -> assertThat(revision.values()).containsEntry("episodeText", "17"));
     }
 
     @Test
