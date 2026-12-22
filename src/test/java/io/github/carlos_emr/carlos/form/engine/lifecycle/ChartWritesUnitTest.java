@@ -149,7 +149,8 @@ class ChartWritesUnitTest {
                 + " (FAKE pulse). Only this entry is left out: confirm to save the form without it.", true));
         assertThat(site.save(start().set("remind", "FAKE other")).record().answers().values()).containsKey("remind");
 
-        SaveOutcome saved = site.save(edit.accept("effect:pulse"));
+        // The other record was saved while this window was open, which is asked too.
+        SaveOutcome saved = site.save(edit.accept("effect:pulse").accept("newer:1"));
         var expected = List.of(new EffectState("pulse", "FAKE pulse", "skipped"), new EffectState("reminder", "FAKE reminder", "done"));
         assertThat(saved.record().answers().values()).containsEntry("pulse", Answer.of("72"));
         assertThat(saved.effects()).isEqualTo(expected);

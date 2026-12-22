@@ -625,7 +625,7 @@ class RecordOpenerUnitTest {
 
         // The first window goes on with its own draft, and its save removes it.
         draft(first, "note", "FAKE first and more");
-        site.save(edit(first).set("note", "FAKE first and more"));
+        site.save(edit(first).set("note", "FAKE first and more").accept("newer:1"));
         assertThat(site.drafts()).isEmpty();
         assertThat(site.records()).hasSize(2);
     }

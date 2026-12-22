@@ -257,7 +257,7 @@ public class PlanEvaluator {
     /**
      * Whether one entry of a directory gives all of these answers. Nobody can type them, so anything else was not made by the
      * page: the name of one clinic with the address of another would send results to the wrong place. A directory that could
-     * not be read proves nothing.
+     * not be read proves nothing. An answer that the clinician has taken from the chart since is not from the entry.
      */
     private static boolean isFromOneRow(Evaluation work, Behaviour.Lookup lookup) {
         FormContext.Known known = work.current().known();
@@ -268,7 +268,8 @@ public class PlanEvaluator {
             return lookup.values().entrySet().stream().allMatch(each -> {
                 var place = new Place(each.getKey(), null);
                 Answer listed = AnswerValues.answer(work.question(place), each.getValue().evaluate(scope));
-                return work.decided().containsKey(place) || AnswerValues.unchanged(listed, work.now(place)) || AnswerValues.sameValue(work.question(place), listed, work.now(place));
+                boolean isFromChart = work.isChanged(place) && !work.submitted().containsKey(place);
+                return isFromChart || work.decided().containsKey(place) || AnswerValues.unchanged(listed, work.now(place)) || AnswerValues.sameValue(work.question(place), listed, work.now(place));
             });
         });
     }
