@@ -302,17 +302,80 @@ describe('rules', () => {
     });
 
     it('clears a dependent answer only when the clinician turns the condition off', () => {
-        const behaviour = {dependencies: [{items: ['b'], when: {item: 'a'}, effect: 'enable', otherwise: 'clear'}, {items: ['c'], when: {item: 'a'}, effect: 'show'}]};
-        const contradictory = open({questions: {a: 'boolean', b: 'string', c: 'string', d: 'string'}, values: {b: VALUE('kept')}, behaviour});
+        const behaviour = {dependencies: [{items: ['b', 'e'], when: {item: 'a'}, effect: 'enable', otherwise: 'clear'}, {items: ['c'], when: {item: 'a'}, effect: 'show'}]};
+        const contradictory = open({questions: {a: 'boolean', b: 'string', c: 'string', d: 'string', e: 'string'}, values: {b: VALUE('kept'), e: VALUE('kept')}, behaviour});
         assert.equal(contradictory.gate(contradictory.cell('b')).enabled, false);
         enter(contradictory, 'd', 'x');
         assert.equal(shown(contradictory, 'b'), 'kept');
         enter(contradictory, 'a', 'true');
         assert.equal(contradictory.gate(contradictory.cell('b')).enabled, true);
         enter(contradictory, 'c', 'also kept');
+        enter(contradictory, 'e', 'edited');
         enter(contradictory, 'a', 'false');
-        assert.deepEqual(contradictory.patch().set, {a: false, b: null, c: 'also kept', d: 'x'});
+        assert.deepEqual(contradictory.patch().set, {a: false, c: 'also kept', d: 'x', e: null}, 'b is as in the record again, with the condition');
+        contradictory.saved(contradictory.snapshot(), {rowKeys: {}, waiting: {}});
+        enter(contradictory, 'a', 'true');
+        contradictory.saved(contradictory.snapshot(), {rowKeys: {}, waiting: {}});
+        enter(contradictory, 'a', 'false');
+        assert.deepEqual(contradictory.patch().set, {a: false, b: null, e: null}, 'now the record has it under a condition that holds');
         assert.equal(contradictory.gate(contradictory.cell('c')).shown, false);
+    });
+
+    describe('when a condition that has cleared answers holds again', () => {
+        const clears = (when, ...items) => ({items, when, effect: 'enable', otherwise: 'clear'});
+        const start = (dependencies, more = {}) => open({questions: {a: 'boolean', b: 'string', c: 'string', d: 'decimal', e: 'boolean', f: 'boolean'},
+            values: {a: VALUE('true'), b: VALUE('FAKE stored'), d: ['UNREPRESENTED', 'x'], f: VALUE('false')}, behaviour: {dependencies, ...more}});
+
+        it('gives back exactly what was there, and counts the opened answers as no edit', () => {
+            const form = start([clears({item: 'a'}, 'b', 'c', 'd', 'e')]);
+            enter(form, 'c', 'FAKE typed');
+            enter(form, 'a', 'false');
+            assert.deepEqual(form.patch().set, {a: false, b: null, d: null});
+            enter(form, 'a', 'true');
+            assert.deepEqual([shown(form, 'b'), shown(form, 'c'), form.cell('d').answer.state, form.cell('d').answer.text], ['FAKE stored', 'FAKE typed', 'UNREPRESENTED', 'x']);
+            assert.deepEqual(form.patch().set, {c: 'FAKE typed'});
+            assert.equal(form.cell('e').answer.state, 'ABSENT', 'what was not answered is not answered');
+        });
+
+        it('leaves alone what was entered in between, also when that was taken away again', () => {
+            const form = start([clears({item: 'a'}, 'b', 'c')]);
+            enter(form, 'c', 'FAKE typed');
+            enter(form, 'a', 'false');
+            enter(form, 'b', 'FAKE newer');
+            enter(form, 'c', 'FAKE newer');
+            enter(form, 'c', null);
+            enter(form, 'a', 'true');
+            assert.deepEqual([shown(form, 'b'), form.cell('c').answer.text], ['FAKE newer', null]);
+        });
+
+        it('waits until every condition that clears the answer holds', () => {
+            const form = start([clears({item: 'a'}, 'b'), clears({not: {item: 'e'}}, 'b')]);
+            enter(form, 'a', 'false');
+            enter(form, 'e', 'true');
+            enter(form, 'a', 'true');
+            assert.equal(form.cell('b').value, null);
+            enter(form, 'e', 'false');
+            assert.equal(shown(form, 'b'), 'FAKE stored');
+        });
+
+        it('gives nothing back in place of a newer choice', () => {
+            const form = start([clears({item: 'a'}, 'e')], {choices: [{members: ['e', 'f'], relation: 'exclusive'}]});
+            enter(form, 'e', 'true');
+            enter(form, 'a', 'false');
+            enter(form, 'f', 'true');
+            enter(form, 'a', 'true');
+            assert.deepEqual([form.cell('e').value, form.cell('f').value], [null, true]);
+        });
+
+        it('still knows it after a save, and then it is something to save', () => {
+            const form = start([clears({item: 'a'}, 'b', 'd')]);
+            enter(form, 'a', 'false');
+            form.saved(form.snapshot(), {rowKeys: {}, waiting: {}});
+            assert.equal(form.isDirty, false);
+            enter(form, 'a', 'true');
+            assert.deepEqual(form.patch().set, {a: true, b: 'FAKE stored'});
+            assert.equal(form.cell('d').answer.text, null, 'nobody could save it, so the page does not show it');
+        });
     });
 
     it('requires answers at the declared events, but not where the question cannot be answered', () => {

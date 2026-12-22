@@ -205,6 +205,23 @@ describe('questions and controls', () => {
         assert.notEqual(await errorOf(page, 'startTime'), null);
     });
 
+    it('gives back what a condition cleared, also what was typed and is no answer yet', async () => {
+        const data = pageData(directory('river-walk'), {answers: {values: {wet: ['VALUE', 'true'], guide: ['VALUE', 'FAKE A']}, rows: {}}});
+        data.behaviour.dependencies = [{items: ['guide', 'hours', 'startTime'], when: {item: 'wet'}, effect: 'enable', otherwise: 'clear'}];
+        const page = await openData(data, {assets: directory('river-walk')});
+        const values = () => Promise.all(['guide', 'hours', 'startTime'].map(item => field(page, item).inputValue()));
+        await fill(page, {guide: 'FAKE typed', hours: '1.5', startTime: '99:99'});
+        await field(page, 'startTime').blur();
+        await page.getByRole('radio', {name: 'No', exact: true}).check();
+        await eventually(async () => assert.deepEqual(await values(), ['', '', '']));
+        assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), null);
+        assert.equal(await page.locator('.nf-error').count(), 0);
+        await page.getByRole('radio', {name: 'Yes', exact: true}).check();
+        await eventually(async () => assert.deepEqual(await values(), ['FAKE typed', '1.5', '99:99']));
+        assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), 'true', 'it is still no time');
+        assert.equal(await page.locator('.nf-error').count(), 1);
+    });
+
     it('follows conditions, choices, mirrored answers and copies', async () => {
         const page = await openWalk();
         assert.equal(await field(page, 'rain').isDisabled(), true);

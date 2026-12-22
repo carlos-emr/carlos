@@ -64,7 +64,7 @@
         "properties": {"items": {"type": "array", "minItems": 1, "maxItems": 2000, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "effect": {"enum": ["enable", "show", "require", "lock"]},
-          "otherwise": {"$comment": "What the clinician's own change does to answers that no longer apply. History is never cleared by opening it.", "enum": ["keep", "clear"]},
+          "otherwise": {"$comment": "What the clinician's own change does to answers that no longer apply. History is never cleared by opening it, nor by turning a condition on and off again. The window keeps what it clears and gives it back when the condition holds again, unless the clinician has answered there since.", "enum": ["keep", "clear"]},
           "on": {"$comment": "When a requirement is checked. leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage", "nextPage"]}},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },

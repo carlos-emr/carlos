@@ -86,6 +86,9 @@ export function received(pair, id) {
     return state === 'NULL' ? NULL : state === 'BLANK' ? BLANK : answerOf(state, String(text));
 }
 
+/** Whether a dependency that ends takes the answers away. */
+const isClearing = rule => rule.otherwise === 'clear' && rule.effect !== 'lock';
+
 /** One question at one place: the only owner of its answer. */
 class Cell {
     constructor(question, row, opened, initial) {
@@ -105,6 +108,8 @@ class Cell {
         this.waiting = null;
         /** The clinician has taken over the prefilled answer, so it is sent although nothing is different. */
         this.isConfirmed = false;
+        /** The answer that a dependency has cleared, as long as nothing else has changed this place since. */
+        this.cleared = null;
         this.reset(initial ?? opened);
         /** What this window showed at its opening. A save does not move it. */
         this.atOpening = this.base;
@@ -299,7 +304,10 @@ export class FormModel {
             node.lack = this.#lackOf(node.keys);
             node.lackOfResult = this.#lackOf(node.keys, null, true);
         }
-        for (const rule of this.dependencies) this.#activate(rule);
+        for (const rule of this.dependencies) {
+            this.#activate(rule);
+            rule.based = rule.active;
+        }
         this.#openPages();
         // A new record starts with its results. One that needs missing chart information is empty, and that has to be seen.
         if (record.isNew) for (const node of this.order) {
@@ -518,7 +526,7 @@ export class FormModel {
         this.rulesOf = new Map();
         this.dependencies = list(behaviour.dependencies).map(source => {
             if (!['enable', 'show', 'require', 'lock'].includes(source.effect)) throw new Error('Unknown effect ' + source.effect);
-            const rule = {...source, keys: expression(source.when).keys, active: new Map(), unknown: new Set(), on: source.on ?? ['save'],
+            const rule = {...source, keys: expression(source.when).keys, active: new Map(), based: new Map(), unknown: new Set(), on: source.on ?? ['save'],
                 groups: new Set(source.items.map(item => this.question(item).group ?? null))};
             for (const item of rule.items) this.rulesOf.set(item, [...list(this.rulesOf.get(item)), rule]);
             return rule;
@@ -684,6 +692,7 @@ export class FormModel {
         if (same(cell.answer, next) && cell.answer.problem === next.problem) return;
         const {value: before, answer: old} = cell;
         cell.set(next);
+        cell.cleared = null;
         this.#turn.cells.add(cell);
         const isSame = sameValue(before, cell.value);
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
@@ -692,7 +701,11 @@ export class FormModel {
         for (const choice of list(this.choices.get(cell.id))) {
             const others = choice.members.filter(member => member !== cell.id).map(member => this.cell(member, cell.row)).filter(Boolean);
             if (choice.relation === 'mirror') others.forEach(other => this.#write(other, isRecorded(next) ? next : NULL, seen));
-            else if (cell.value === true) others.filter(other => other.value === true).forEach(other => this.#write(other, this.unset(other), seen));
+            else if (cell.value === true) for (const other of others) {
+                // This is the newer decision of the two, so what was cleared there does not come back.
+                other.cleared = null;
+                if (other.value === true) this.#write(other, this.unset(other), seen);
+            }
         }
     }
 
@@ -714,19 +727,38 @@ export class FormModel {
             }
         }
         const next = new Set();
+        const turnedOn = [];
         for (const rule of this.dependencies) {
             if (!concerns(rule.keys) && ![...rule.groups].some(group => seen.has('group:' + group))) continue;
-            for (const {row, hasEnded} of this.#activate(rule)) {
+            for (const {row, now, hasEnded} of this.#activate(rule)) {
                 rule.items.forEach(item => this.#turn.gates.add(item));
-                // Only the clinician's own change clears an answer, never what was already contradictory in the record.
-                if (!hasEnded || rule.otherwise !== 'clear' || rule.effect === 'lock') continue;
-                for (const cell of this.#cellsAt(rule, row)) this.#write(cell, NULL, next);
+                if (!isClearing(rule)) continue;
+                // Only the clinician's own change clears an answer. What the record holds although the condition does not hold
+                // there is history: to turn the condition on and off again changes nothing.
+                const isHistory = cell => rule.based.get(row) === false && !cell.isChanged;
+                if (hasEnded) this.#cellsAt(rule, row).filter(cell => !isHistory(cell)).forEach(cell => this.#clear(cell, next));
+                else if (now) turnedOn.push(...this.#cellsAt(rule, row));
             }
         }
+        for (const cell of turnedOn) this.#giveBack(cell, next);
         const turned = new Set(this.#openPages(concerns));
         if (turned.size) for (const {id, page} of this.questions.values()) if (turned.has(page)) this.#turn.gates.add(id);
         for (const [id, copies] of this.copies) if (copies.some(({keys}) => concerns(keys))) this.#turn.gates.add(id);
         return next;
+    }
+
+    /** A wrong click must not cost what was entered, so the window remembers what it takes away. A result follows its own answers. */
+    #clear(cell, seen) {
+        const {answer: old} = cell;
+        this.#write(cell, NULL, seen);
+        if (cell.answer !== old && !this.calculations.has(cell.id)) cell.cleared = old;
+    }
+
+    /** Once every condition of a cleared answer holds again, it is there again as it was. */
+    #giveBack(cell, seen) {
+        const isOpen = list(this.rulesOf.get(cell.id)).every(rule => !isClearing(rule) || rule.active.get(cell.row ?? undefined) === true);
+        // What no answer can express cannot be saved again, so it comes back only where it is still stored.
+        if (cell.cleared && isOpen && (!isUnreadable(cell.cleared) || same(cell.cleared, cell.base))) this.#write(cell, cell.cleared, seen);
     }
 
     #copy(node, row, seen) {
@@ -1121,7 +1153,7 @@ export class FormModel {
         const cells = [...this.everyCell()];
         return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale), suggested: new Set(this.#suggested),
             replaced: cells.filter(cell => cell.replaced !== null).map(cell => [cell, cell.replaced]),
-            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now]))};
+            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now])), conditions: this.dependencies.map(({active}) => active)};
     }
 
     /**
@@ -1160,6 +1192,7 @@ export class FormModel {
             this.occurrences.get(id).base = rows;
         }
         this.#renewed.clear();
+        this.dependencies.forEach((rule, index) => { rule.based = snapshot.conditions[index]; });
         this.#during(seen => {
             // The save has settled what took the place of a typed value before it, not what did so while it was under way.
             for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {

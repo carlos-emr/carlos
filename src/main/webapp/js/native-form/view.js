@@ -794,7 +794,8 @@ export class FormView {
     }
 
     #showError(cell) {
-        const text = this.#errors.get(cell) ?? this.#issues.get(cell);
+        // A condition can take away what was wrong, and give it back.
+        const text = (this.#errors.has(cell) && this.model.problem(cell) ? this.#errors.get(cell) : undefined) ?? this.#issues.get(cell);
         const controls = this.controlsOf(cell);
         const first = controls.find(control => !control.isMirror) ?? controls[0];
         if (!first) return;
