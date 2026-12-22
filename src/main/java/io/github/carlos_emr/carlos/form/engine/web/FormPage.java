@@ -22,9 +22,10 @@ package io.github.carlos_emr.carlos.form.engine.web;
 /**
  * What {@code form.jsp} prints.
  *
+ * @param noScript text for a browser that does not run scripts
  * @param json page data; every character that could end the script element or start markup is escaped in it
  */
-public record FormPage(String title, String language, int patient, String json) {
+public record FormPage(String title, String language, int patient, String noScript, String json) {
     @Override
     public String toString() {
         return "FormPage[" + title + "]";

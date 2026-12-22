@@ -22,6 +22,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.form.gate.FormViewVersionValidator;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
@@ -131,6 +132,14 @@ public class FormForwardNamed2Action extends ActionSupport {
                 request.getRequestDispatcher(NativeFormController.VIEW).forward(request, response);
                 return NONE;
             }
+        }
+        if (request.getServletContext().getResource(internalView) == null) {
+            // The page can be gone because an installed form replaced it. The records are not.
+            String action = "form/" + internalView.substring(internalView.lastIndexOf('/') + 1, internalView.lastIndexOf('.'));
+            if (!SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + action, FormViewRoutes.isOriginalView(action))) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            }
+            return NONE;
         }
         request.getRequestDispatcher(internalView + "?demographic_no=" + demographicNo)
                 .forward(request, response);

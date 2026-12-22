@@ -39,7 +39,6 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
-import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import java.io.Serial;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -49,7 +48,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.MissingResourceException;
 import java.util.ResourceBundle;
 import org.springframework.stereotype.Component;
 
@@ -57,7 +55,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class FormPageAssembler {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
-    private static final String MESSAGES = "form.engine.";
     private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final ObjectMapper SCRIPT = new ObjectMapper(new JsonFactory().setCharacterEscapes(new ScriptEscapes()));
 
@@ -75,7 +72,9 @@ public class FormPageAssembler {
      */
     public FormPage page(OpenedForm opened, String context, String view) {
         FormPlan plan = opened.plan();
-        return new FormPage(title(plan, opened.language()), opened.language(), opened.demographicNo(), script(data(opened, context, view)));
+        ResourceBundle texts = PageTexts.bundle(Locale.forLanguageTag(opened.language()));
+        return new FormPage(title(plan, opened.language()), opened.language(), opened.demographicNo(), texts.getString("form.engine.page.noscript"),
+                script(data(opened, context, view)));
     }
 
     ObjectNode data(OpenedForm opened, String context, String view) {
@@ -285,19 +284,10 @@ public class FormPageAssembler {
 
     /** Wording of the engine, then of the package in its own language, then in the language of this page. */
     private static void messages(FormPlan plan, String language, ObjectNode target) {
-        ResourceBundle bundle = bundle(language);
-        bundle.keySet().stream().filter(key -> key.startsWith(MESSAGES)).sorted().forEach(key -> target.put(key, bundle.getString(key)));
+        ResourceBundle bundle = PageTexts.bundle(Locale.forLanguageTag(language));
+        bundle.keySet().stream().filter(key -> key.startsWith(PageTexts.PREFIX)).sorted().forEach(key -> target.put(key, bundle.getString(key)));
         plan.locales().getOrDefault(plan.language(), Map.of()).forEach(target::put);
         plan.locales().getOrDefault(language, Map.of()).forEach(target::put);
-    }
-
-    private static ResourceBundle bundle(String language) {
-        var exact = ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
-        try {
-            return ResourceBundle.getBundle(LocaleUtils.BASE_NAME, Locale.forLanguageTag(language), exact);
-        } catch (MissingResourceException unknown) {
-            return ResourceBundle.getBundle(LocaleUtils.BASE_NAME, Locale.ENGLISH, exact);
-        }
     }
 
     static String script(JsonNode data) {

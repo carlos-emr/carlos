@@ -69,7 +69,9 @@ public class NativeFormAsset2Action extends FormRouteAction {
         immutable(response, tag);
         response.setContentType(asset.contentType());
         response.setContentLength(content.length);
-        response.addHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, "script-src 'none'");
+        // A picture can be a document with script in it. The PDF viewer of the browser does not work in a sandbox.
+        response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER,
+                asset.contentType().equals("application/pdf") ? "script-src 'none'" : "sandbox; default-src 'none'; style-src 'unsafe-inline'");
         response.getOutputStream().write(content);
     }
 

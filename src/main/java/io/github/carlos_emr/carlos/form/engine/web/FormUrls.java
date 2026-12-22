@@ -21,8 +21,10 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /** Addresses of the engine's own routes. */
 final class FormUrls {
@@ -30,7 +32,29 @@ final class FormUrls {
     static final String HISTORY = "/form/nativeHistory";
     static final String PATIENT_FORMS = "/encounter/ViewFormlist";
 
+    /** Spellings of the original addresses. Everything in CARLOS is without an extension now. */
+    static final List<String> EXTENSIONS = List.of(".do", ".jsp", ".html");
+
     private FormUrls() { }
+
+    static String withoutExtension(String path) {
+        return EXTENSIONS.stream().filter(path::endsWith).findFirst().map(end -> path.substring(0, path.length() - end.length())).orElse(path);
+    }
+
+    static String withoutQuery(String address) {
+        int query = address.indexOf('?');
+        return query < 0 ? address : address.substring(0, query);
+    }
+
+    /** Menus and old bookmarks encode the registered name twice. A name with a plain percent sign stays as it is. */
+    static String decoded(String text) {
+        if (text == null) return null;
+        try {
+            return URLDecoder.decode(text, StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException notEncoded) {
+            return text;
+        }
+    }
 
     /** {@code path?form=…&source=…&demographic_no=…&formId=…}; a part that is null or 0 is left out. */
     static String address(String path, String form, String source, int patient, String record) {
