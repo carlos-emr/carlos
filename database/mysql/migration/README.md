@@ -314,6 +314,10 @@ the form writes; the header of the file explains the lengths. These columns stay
 - `formWCB`, `formBCClientChartChecklist.patientName`, and `doc_name` and `t_name` of
   `formCounseling`: no program fills them.
 
+A server with `innodb_strict_mode` refuses to rebuild some of the tables of 110 and 111, because a row with
+every column full would not fit into a page. Both migrations switch it off for their own `ALTER TABLE` statement
+only. The rows that are stored fit as before.
+
 The next available version is `V1.0.59.112`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.

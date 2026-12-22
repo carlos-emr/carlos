@@ -21,12 +21,14 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
+import java.sql.DriverManager;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -34,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -228,6 +231,43 @@ class ChartCopyColumnsIntegrationTest {
                 }
             }
         }
+    }
+
+    /**
+     * A strict InnoDB refuses to rebuild a table whose full row does not fit into a page, whatever is changed. The migration needs the
+     * other setting for its own statement; the session has the value it began with afterwards, also when the server refuses the change.
+     */
+    @Test
+    void shouldKeepStrictModeOfTheSession_afterSuccessAndFailure() throws Exception {
+        String setting = "SELECT @@SESSION.innodb_strict_mode";
+        for (var column : Map.of("formLabReq10", "patientName", "formConsult", "p_name").entrySet()) {
+            for (String strict : List.of("1", "0")) {
+                String as = column.getKey() + ", session began with " + strict;
+                database.sql("SET SESSION innodb_strict_mode = 0");
+                database.table("CREATE TABLE " + FAKE + " (ID int AUTO_INCREMENT PRIMARY KEY, " + column.getValue() + " varchar(60) CHARACTER SET utf8mb4, other varchar(60), "
+                        + String.join(", ", IntStream.range(0, 40).mapToObj(i -> "text" + i + " varchar(700)").toList()) + ") ENGINE=InnoDB ROW_FORMAT=COMPACT DEFAULT CHARSET=latin1");
+                database.sql("INSERT INTO " + FAKE + " (" + column.getValue() + ") VALUES ('FAKE-Name')");
+                database.sql("SET SESSION innodb_strict_mode = " + strict);
+                String migration = migration(column.getKey());
+                if (strict.equals("1")) assertThatThrownBy(() -> database.sql("ALTER TABLE " + FAKE + " MODIFY COLUMN other varchar(300)")).as("the reason for the setting").rootCause().hasMessageContaining("Row size too large");
+                try (var other = DriverManager.getConnection(System.getProperty(StoreDatabase.PROPERTY)); var lock = other.createStatement()) {
+                    lock.execute("LOCK TABLES " + FAKE + " READ");
+                    database.sql("SET SESSION lock_wait_timeout = 1");
+                    assertThatThrownBy(() -> database.migrate(migration)).as(as).rootCause().hasMessageContaining("Lock wait timeout");
+                } finally {
+                    database.sql("SET SESSION lock_wait_timeout = DEFAULT");
+                }
+                assertThat(database.one(setting)).as(as + ", refused").isEqualTo(strict);
+                assertThat(columns(FAKE, "COLUMN_TYPE")).containsEntry(column.getValue(), "varchar(60)");
+
+                database.migrate(migration);
+
+                assertThat(database.one(setting)).as(as + ", done").isEqualTo(strict);
+                assertThat(columns(FAKE, "COLUMN_TYPE")).containsEntry(column.getValue(), "varchar(102)").containsEntry("other", "varchar(60)");
+                assertThat(database.one("SELECT " + column.getValue() + " FROM " + FAKE)).isEqualTo("FAKE-Name");
+            }
+        }
+        database.sql("SET SESSION innodb_strict_mode = DEFAULT");
     }
 
     private void old(String table) {
