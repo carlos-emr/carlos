@@ -87,7 +87,8 @@ class BpmhForm2HandlerUnitTest {
         var dao = mock(FormBPMHDao.class);
         var handler = new BpmhForm2Handler();
         handler.setFormBPMHDao(dao);
-        org.mockito.Mockito.doThrow(new RehabSubmission.Stale()).when(originals()).requireWritable("formBPMH");
+        var originals = originals();
+        org.mockito.Mockito.doThrow(new RehabSubmission.Stale()).when(originals).requireWritable("formBPMH");
 
         assertThatThrownBy(() -> handler.savePreparedHistory(new FormBPMH())).isInstanceOf(RehabSubmission.Stale.class);
 
