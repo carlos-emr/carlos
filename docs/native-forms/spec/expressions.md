@@ -47,7 +47,7 @@ A result that is an empty text is missing. The literal `""` stays a text: use it
 
 **Arithmetic.** Decimal, not binary. `add`, `sub`, `mul`, `idiv` and `mod` are exact, and every result is then rounded half even to 34 significant digits and 40 decimals; a result of 10^30 or more is missing. `pow` with a whole exponent from 0 to 64 is exact. Any other exponent needs a positive base and gives 12 significant digits; both interpreters calculate it with the same decimal steps, not with `Math.pow`. A calculated number has no trailing zeros unless `fixed` made it a text.
 
-Exact arithmetic can differ from a legacy page by one unit of the last digit where the exact value lies halfway: a body mass index of exactly 18.75 is 18.8 here, and a page that multiplied and divided binary numbers showed 18.7.
+Exact arithmetic can differ from binary arithmetic by one unit of the last digit where the exact value lies halfway: a body mass index of exactly 18.75 is 18.8 here, as on the original pages, while the first native version of the forms squared the height and showed 18.7. Compare a converted calculation with the original page's own formula, not with a later copy of it.
 
 **Order.** Calculations, derived values and copies form one graph. It must not contain a cycle and is evaluated in dependency order, then in file order. A command's assignments are applied together before anything is recalculated. One edit triggers one evaluation of what depends on it.
 
