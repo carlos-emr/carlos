@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {before, describe, it} = require('node:test');
@@ -103,6 +104,16 @@ describe('appearance of a package', () => {
                 assert.equal(isAccepted, !/url|src|image|cross|element|paint|var|env|attr|expression|xcalc|calc-x/.test(value), value);
             }
         }
+    });
+});
+
+describe('the page of native forms', () => {
+    it('names the digest of every file of the runtime, because the browser refuses one that has changed', () => {
+        const webapp = path.join(__dirname, '../src/main/webapp/');
+        const page = fs.readFileSync(webapp + 'WEB-INF/jsp/form/engine/form.jsp', 'utf8');
+        const pinned = Object.fromEntries([...page.matchAll(/(?:src|href)="[^"]*?\}\/((?:js|css)\/native-form\/[\w.-]+)" integrity="([^"]*)"/g)].map(([, file, digest]) => [file, digest]));
+        const files = ['js', 'css'].flatMap(type => fs.readdirSync(webapp + type + '/native-form').map(name => type + '/native-form/' + name)).filter(name => /\.(?:js|css)$/.test(name));
+        assert.deepEqual(pinned, Object.fromEntries(files.map(file => [file, 'sha384-' + createHash('sha384').update(fs.readFileSync(webapp + file)).digest('base64')])));
     });
 });
 
