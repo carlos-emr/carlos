@@ -1034,12 +1034,22 @@ export class FormModel {
 
     #hasPrefills = false;
     #suggested = new Set();
+    /** Pages with an answer that the next save adds or changes. What such a page suggests belongs to these answers. */
+    #changedPages = new Set();
 
     /** Finds them again after an edit; {@code changed} receives those that became or are no longer one. */
     #findSuggested(changed) {
         const now = new Set(this.#hasPrefills ? [...this.single.values()].filter(cell => isRecorded(cell.answer) && this.#waits(cell, () => true)) : []);
         for (const cell of new Set([...now, ...this.#suggested])) if (now.has(cell) !== this.#suggested.has(cell)) changed?.add(cell);
         this.#suggested = now;
+        this.#changedPages = new Set(now.size ? this.#pagesWithChanges() : []);
+    }
+
+    /** What the form shows by itself since the opening is no change, also when it is not in the record. */
+    *#pagesWithChanges() {
+        for (const cell of this.single.values()) if (cell.isEdited) yield cell.question.page;
+        for (const [id, group] of this.groups)
+            if (this.#rowsChanged(id) || this.rows(id).some(row => [...row.cells.values()].some(cell => cell.isEdited))) yield group.page;
     }
 
     /**
@@ -1061,12 +1071,15 @@ export class FormModel {
 
     get suggested() { return [...this.#suggested]; }
 
-    /** Whether a save of the open page would leave this answer out. */
+    /**
+     * Whether a save would leave this answer out: its page is not the open one, and nothing else of that page is saved with
+     * it. The server decides in the same way (SaveService.stillWaiting).
+     */
     isHeld(cell) {
-        return this.isSuggested(cell) && this.#waits(cell, page => page === '' || Boolean(this.page) && page !== this.page);
+        return this.isSuggested(cell) && this.#waits(cell, page => page === '' || Boolean(this.page) && page !== this.page && !this.#changedPages.has(page));
     }
 
-    /** Whether the open page has suggested answers that its save turns into recorded ones. */
+    /** Whether a save turns suggested answers into recorded ones. */
     get hasPageToSave() { return this.suggested.some(cell => !this.isHeld(cell)); }
 
     /** A suggested answer about which the clinician has not decided. */
