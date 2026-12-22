@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import io.github.carlos_emr.carlos.form.engine.spec.StrictJson;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,6 +71,7 @@ final class QuestionnaireReader {
 
     private final Set<String> known = new HashSet<>();
     private final Map<String, Question> questions = new LinkedHashMap<>();
+    private final Map<String, Cursor> places = new HashMap<>();
     private final Map<String, Group> groups = new LinkedHashMap<>();
     /** Choices whose options the layout places one by one. */
     private final Set<String> buttons = new HashSet<>();
@@ -80,8 +82,11 @@ final class QuestionnaireReader {
         this.findings = findings;
     }
 
-    /** @param attachment decoded payload with the layout and the links to the companion files */
-    record Definition(String title, String language, Map<String, Question> questions, Map<String, Group> groups, Cursor attachment) { }
+    /**
+     * @param places where the file has each question
+     * @param attachment decoded payload with the layout and the links to the companion files
+     */
+    record Definition(String title, String language, Map<String, Question> questions, Map<String, Cursor> places, Map<String, Group> groups, Cursor attachment) { }
 
     /**
      * @param name part of the address after the CARLOS Questionnaire namespace
@@ -114,7 +119,7 @@ final class QuestionnaireReader {
         if (findings.isEmpty()) {
             for (var control : layout().at("controls").entries()) if (!questions.containsKey(control.key())) findings.add(control.unknown("question"));
         }
-        return new Definition(form.text("title", null), form.text("language", null), questions, groups, attachment);
+        return new Definition(form.text("title", null), form.text("language", null), questions, places, groups, attachment);
     }
 
     private void buttons(JsonNode node) {
@@ -241,6 +246,7 @@ final class QuestionnaireReader {
         } else if (!control.source().has("label") && !control.control().equals("hidden")) {
             findings.hint(item, "has neither \"text\" nor a label, so messages can only call it \"" + linkId + '"');
         }
+        places.put(linkId, item);
         var options = type == Type.CHOICE ? options(item.at("answerOption")) : List.<Option>of();
         for (var words : layout().at("controls").at(linkId).at("choices").entries()) {
             if (options.stream().noneMatch(option -> option.code().equals(words.key()))) throw words.error(Code.REFERENCE, "is not an option of \"" + linkId + '"');

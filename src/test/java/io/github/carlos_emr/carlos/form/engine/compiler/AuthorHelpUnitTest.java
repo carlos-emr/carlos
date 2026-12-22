@@ -106,6 +106,29 @@ class AuthorHelpUnitTest {
                         "questionnaire.json#/item/1/item/3: has neither \"text\" nor a label, so messages can only call it \"comments\"");
     }
 
+    /** On the added page of a report the reader has nothing but "name: yes". */
+    @Test
+    @DisplayName("should refuse two options that exclude each other and have one name")
+    void shouldRefuseOneName_forTwoOptions() {
+        assertThat(problems(SamplePackage.of("visit-check").set("questionnaire", "/item/0/item/5/text", "' never  used Tobacco'"))).containsExactly("REFERENCE behaviour.json#/choices/0/members/2");
+        var translated = SamplePackage.of("visit-check");
+        for (var question : List.of("tobaccoNever 3 Jamais", "tobaccoFormer 4 Avant", "tobaccoCurrent 5 AVANT")) {
+            var part = question.split(" ");
+            translated.edit("assets/questionnaire.json", form -> ((ObjectNode) form.at("/item/0/item/" + part[1])).remove("text")).set("layout", "/controls/" + part[0] + "/label", "{'text': '" + part[0] + "'}")
+                    .set("assets/locale/en.json", "/messages/" + part[0], "'FAKE " + part[0] + "'").set("assets/locale/fr.json", "/messages/" + part[0], "'" + part[2] + "'");
+        }
+        assertThat(problems(translated)).containsExactly("REFERENCE behaviour.json#/choices/0/members/2");
+    }
+
+    @Test
+    @DisplayName("should give one hint for all other questions with one name")
+    void shouldGiveOneHint_forQuestionsWithOneName() throws SpecException {
+        assertThat(hints(SamplePackage.of("visit-check").set("questionnaire", "/item/0/item/10/text", "'Comments'").set("questionnaire", "/item/1/item/0/item/1/text", "'Comments '")
+                .set("behaviour", "/choices/0/relation", "'mirror'").set("questionnaire", "/item/0/item/4/text", "'Uses tobacco now'")))
+                .containsExactlyInAnyOrder("questionnaire.json#/item/0/item/10: has the name \"Comments\" like 2 more: \"medicineDose\", \"comments\". A message or the history does not say which one it means",
+                        "questionnaire.json#/item/0/item/4: has the name \"Uses tobacco now\" like 1 more: \"tobaccoCurrent\". A message or the history does not say which one it means");
+    }
+
     /** A translation that was only begun lacks hundreds of texts. */
     @Test
     @DisplayName("should name the first missing texts of a translation in one hint")

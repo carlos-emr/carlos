@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
@@ -246,12 +247,24 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             commands.finish(nodes);
             registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
             findings.stop();
+            hintNames(definition, layoutCheck);
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules,
                     storage, reports, source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()));
+        }
+
+        /** A form may ask for a comment in several places. But then a message, the history and a list of answers do not say which one they mean. */
+        private void hintNames(Definition definition, Checker check) {
+            var named = new LinkedHashMap<String, List<String>>();
+            definition.questions().values().forEach(question -> named.computeIfAbsent(check.name(question, check.language()), _ -> new ArrayList<>()).add(question.linkId()));
+            named.forEach((name, questions) -> {
+                if (questions.size() == 1) return;
+                findings.hint(definition.places().get(questions.getFirst()), "has the name \"" + name + "\" like " + (questions.size() - 1) + " more: "
+                        + questions.stream().skip(1).limit(Findings.NAMED).collect(Collectors.joining("\", \"", "\"", "\"")) + ". A message or the history does not say which one it means");
+            });
         }
 
         /** Operations by the name that the package gives them. */

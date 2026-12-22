@@ -344,10 +344,25 @@ final class BehaviourCompiler {
                     && !prefill.at("when").exists() && entry.texts("members").contains(prefill.text("item", null))).count() > 1) {
                 throw entry.at("members").error(Code.REFERENCE, "has two answers in every new record, and they exclude each other");
             }
+            if (!isMirror) requireOwnNames(entry.at("members"));
             result.add(new Choice(check.questions(entry.at("members")), isMirror, entry.flag("required", false),
                     check.message(entry.at("label"), scope)));
         });
         return List.copyOf(result);
+    }
+
+    /** The history, a message and the added page of a report say "name: yes". With one name for two options nobody can tell which one was chosen. */
+    private void requireOwnNames(Cursor options) throws SpecException {
+        for (var language : check.languages()) {
+            var said = new HashMap<String, String>();
+            for (var option : options.entries()) {
+                String name = check.name(check.question(option), language);
+                String other = said.putIfAbsent(name.toLowerCase(Locale.ROOT), option.text());
+                if (other != null) {
+                    throw option.error(Code.REFERENCE, "has the same name as \"" + other + "\", \"" + name + "\" in " + language + ", and only one of them can be chosen. Let each name say its option");
+                }
+            }
+        }
     }
 
     private List<Dependency> dependencies() throws SpecException {
