@@ -75,6 +75,25 @@
       "series": [{"points": {"from": {"rows": "visits"}, "x": {"item": "age"}, "y": {"item": "weight"}, "when": {"not": {"gt": [{"item": "age"}, 4]}}}}],
       "answers": {"visits": [{"age": "2", "weight": "5"}, {"age": "8", "weight": "10"}, {"weight": "15"}, {"age": "4", "weight": "20"}]},
       "places": [[[140, 380], null, [180, 320]]], "notDrawn": 1
+    },
+    {
+      "name": "a text in a field of an operation is named, an empty one and a missing one interrupt the line",
+      "series": [{"join": true, "points": [{"x": 0, "y": {"number": {"result": "list", "field": "one"}}}, {"x": 5, "y": {"number": {"result": "list", "field": "two"}}}, {"x": 5, "y": {"number": {"result": "list", "field": "three"}}}, {"x": 10, "y": {"number": {"result": "list", "field": "four"}}}, {"x": 10, "y": {"number": {"result": "readings", "field": "one"}}}]}],
+      "answers": {}, "results": {"list": [{"one": "25", "two": "12 lb", "three": "", "four": "  "}], "readings": []},
+      "places": [[[100, 300], null, null, null, null]], "notDrawn": 1
+    },
+    {
+      "name": "a text in a row of an operation is named",
+      "series": [{"points": {"from": {"result": "readings"}, "x": 5, "y": {"number": {"var": "row", "field": "value"}}}}],
+      "answers": {}, "results": {"readings": [{"value": "10"}, {"value": "5,2"}, {"other": "12"}]},
+      "places": [[[200, 360], null, null]], "notDrawn": 1
+    },
+    {
+      "name": "a derived value that cannot be calculated is named when everything behind it is recorded",
+      "derived": {"alone": {"value": {"number": {"result": "list", "field": "one"}}}, "both": {"value": {"add": [{"derived": "alone"}, {"item": "first"}]}}, "other": {"value": {"add": [{"derived": "alone"}, {"item": "second"}]}}},
+      "series": [{"points": [{"x": 0, "y": {"derived": "alone"}}, {"x": 5, "y": {"derived": "both"}}, {"x": 10, "y": {"derived": "other"}}]}],
+      "answers": {"first": "5"}, "results": {"list": [{"one": "12 lb"}]},
+      "places": [[null, null, null]], "notDrawn": 2
     }
   ]
 }
