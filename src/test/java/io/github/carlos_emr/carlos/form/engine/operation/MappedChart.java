@@ -23,7 +23,9 @@ import io.github.carlos_emr.carlos.commn.dao.AbstractDaoImpl;
 import io.github.carlos_emr.carlos.utility.MariaDbCompatibilityDriver;
 import jakarta.persistence.EntityManager;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.Properties;
 import org.hibernate.SessionFactory;
 import org.hibernate.cfg.Configuration;
@@ -32,8 +34,8 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
- * One transaction on a disposable MariaDB, with the driver, the options and the mapped classes that CARLOS uses. It is
- * rolled back at the end unless the test commits it.
+ * One transaction on a disposable MariaDB, with the driver, the options and the mapped classes that CARLOS uses, or on a
+ * database in memory that has only the tables of these classes. It is rolled back at the end unless the test commits it.
  */
 final class MappedChart implements AutoCloseable {
     private static final String OPTIONS = "&zeroDateTimeBehavior=round&useOldAliasMetadataBehavior=true&jdbcCompliantTruncation=false";
@@ -44,7 +46,18 @@ final class MappedChart implements AutoCloseable {
     private final SessionFactory factory;
 
     MappedChart(Class<?>... mapped) throws SQLException {
-        var connection = new MariaDbCompatibilityDriver().connect(System.getProperty(ChartLoadersIntegrationTest.PROPERTY) + OPTIONS, new Properties());
+        this(new MariaDbCompatibilityDriver().connect(System.getProperty(ChartLoadersIntegrationTest.PROPERTY) + OPTIONS, new Properties()), Map.of(), mapped);
+        // The server of a clinic is not strict.
+        sql.execute("SET SESSION sql_mode = '', innodb_lock_wait_timeout = 1");
+    }
+
+    /** @param name charts with the same name share their database */
+    static MappedChart inMemory(String name, Class<?>... mapped) throws SQLException {
+        var connection = DriverManager.getConnection("jdbc:h2:mem:" + name + ";MODE=MySQL;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=1000");
+        return new MappedChart(connection, Map.of("hibernate.hbm2ddl.auto", "update", "hibernate.globally_quoted_identifiers", "true"), mapped);
+    }
+
+    private MappedChart(Connection connection, Map<String, String> settings, Class<?>... mapped) throws SQLException {
         connection.setAutoCommit(false);
         // As the save of a form.
         connection.setTransactionIsolation(Connection.TRANSACTION_READ_COMMITTED);
@@ -53,11 +66,10 @@ final class MappedChart implements AutoCloseable {
         var configuration = new Configuration();
         for (var one : mapped) configuration.addAnnotatedClass(one);
         configuration.getProperties().put("hibernate.connection.datasource", source);
+        configuration.getProperties().putAll(settings);
         factory = configuration.buildSessionFactory();
         entities = factory.createEntityManager();
         entities.getTransaction().begin();
-        // The server of a clinic is not strict.
-        sql.execute("SET SESSION sql_mode = '', innodb_lock_wait_timeout = 1");
     }
 
     <D extends AbstractDaoImpl<?>> D connect(D dao) {

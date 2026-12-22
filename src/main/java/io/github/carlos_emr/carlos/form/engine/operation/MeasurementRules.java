@@ -27,7 +27,10 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +44,7 @@ class MeasurementRules {
     private static final Pattern DECIMAL = Pattern.compile("[-+]?(?:[0-9]+(?:[.][0-9]+)?|[.][0-9]+)");
     private static final Pattern PRESSURE = Pattern.compile("([0-9]{1,3})/([0-9]{1,3})");
     private static final int LONGEST = 255;
+    private static final String ID = "[0-9]{1,9}";
 
     private final MeasurementTypeDao types;
     private final ValidationsDao rules;
@@ -69,13 +73,32 @@ class MeasurementRules {
         var matching = found.stream().filter(each -> type.equalsIgnoreCase(each.getType())
                 && (instruction == null || instruction.equalsIgnoreCase(each.getMeasuringInstruction()))).toList();
         if (matching.isEmpty()) throw new OperationFailure("The clinic has no measurement " + type + ". Nothing was saved.");
-        if (matching.stream().map(each -> Objects.requireNonNullElse(each.getMeasuringInstruction(), "") + "\n" + each.getValidation()).distinct().count() > 1) {
+        var instructions = matching.stream().map(each -> Objects.requireNonNullElse(each.getMeasuringInstruction(), "")).distinct().count();
+        var used = matching.stream().map(MeasurementType::getValidation).distinct().toList();
+        if (instructions > 1 || used.size() > 1 && used.stream().map(this::content).distinct().count() > 1) {
             throw new OperationFailure("The clinic has more than one measurement " + type + ". Nothing was saved.");
         }
         return matching.stream().min(Comparator.comparing(MeasurementType::getId)).orElseThrow();
     }
 
-    boolean has(MeasurementType measurement) {
+    /** What a rule asks for. Two rows with the same content are the same rule, as when two saves of an earlier release added it at once. */
+    private List<Object> content(String validation) {
+        var rule = validation != null && validation.matches(ID) ? rules.find(Integer.valueOf(validation)) : null;
+        // A rule that is missing is only equal to itself.
+        if (rule == null) return Collections.singletonList(validation);
+        return Arrays.asList(rule.getRegularExp(), rule.getMinValue(), rule.getMaxValue(), rule.getMinLength(), rule.getMaxLength(), rule.isNumeric(), rule.isTrue(),
+                rule.isDate(), isNamedPressure(rule));
+    }
+
+    /** Whether the clinic does not have this measurement. Then nobody else can add it before this save has ended. */
+    boolean isMissing(MeasurementType measurement) {
+        if (has(measurement)) return false;
+        types.lockForAddition();
+        // Another save can have added it while this one waited.
+        return !has(measurement);
+    }
+
+    private boolean has(MeasurementType measurement) {
         return !types.findByTypeAndMeasuringInstruction(measurement.getType(), measurement.getMeasuringInstruction()).isEmpty();
     }
 
@@ -94,7 +117,7 @@ class MeasurementRules {
     Validations rule(MeasurementType type) throws OperationFailure {
         var id = Row.blankToNull(type.getValidation());
         if (id == null) return null;
-        var rule = id.matches("[0-9]{1,9}") ? rules.find(Integer.valueOf(id)) : null;
+        var rule = id.matches(ID) ? rules.find(Integer.valueOf(id)) : null;
         if (rule == null) throw new OperationFailure("The rule of the measurement " + type.getType() + " is missing. Nothing was saved.");
         return rule;
     }
@@ -153,7 +176,11 @@ class MeasurementRules {
 
     private static boolean isPressure(MeasurementType type, Validations rule) {
         return "BP".equalsIgnoreCase(type.getType()) || rule != null
-                && ("Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName())) || MeasurementDefinition.PRESSURE.equals(rule.getRegularExp()));
+                && (isNamedPressure(rule) || MeasurementDefinition.PRESSURE.equals(rule.getRegularExp()));
+    }
+
+    private static boolean isNamedPressure(Validations rule) {
+        return "Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName()));
     }
 
     private static boolean validPressure(String value) {

@@ -68,7 +68,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var value = input.needed("value");
         var definition = MeasurementDefinition.find(input, input.needed("type"), input.text("instruction"));
-        boolean isMissing = definition != null && !rules.has(definition.measurement());
+        boolean isMissing = definition != null && rules.isMissing(definition.measurement());
         if (!isMissing && definition != null && !definition.replaces()) definition = null;
         var type = definition == null ? rules.type(input.needed("type"), input.text("instruction")) : definition.measurement();
         // The clinic's rule must not change between the check and the reading that it allowed.

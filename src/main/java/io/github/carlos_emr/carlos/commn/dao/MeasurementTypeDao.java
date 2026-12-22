@@ -76,6 +76,12 @@ public interface MeasurementTypeDao extends AbstractDao<MeasurementType>, CdsExp
     /** Hold a shared lock until a timestamped REST write commits or rolls back. */
     void lockForMeasurementEntry(Integer typeId);
 
+    /**
+     * Waits until no other transaction holds this lock, and keeps it until the end of the caller's transaction. Whoever adds a
+     * type that is missing takes it first and then looks again, because the table itself does not refuse a second equal type.
+     */
+    void lockForAddition();
+
     /** Existence-only bounded admission check; never loads an unbounded duplicate type list. */
     boolean hasCdsImportType(String type, String expectedInstruction);
 
