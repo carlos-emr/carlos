@@ -116,7 +116,7 @@ of the routine was run in node or Python. No server, database or browser was use
 * The boxes have no `maxlength`. Laboratory requisition, oldest edition: `orn` (column of 12 characters), `paymentProgram` (4), `v_hepA`, `v_hepB`, `h_other`, `i_other` and `m_other` (20 each): original CARLOS `formlabreq.jsp` 472, 492, 627, 634, 713, 778 and 829, OSCAR 19 455, 475, 610, 617, 696, 759 and 807. ALPHA has the limit in original CARLOS, not in OSCAR 19.
 * The CARLOS package sets `sql_mode = ""` (`debian/assets/mariadb/60-carlos-emr.cnf` 43). MariaDB then cuts the text and gives only a warning.
 * Source: The form contradicts itself: the saved record and the text on the screen differ, and nobody is told.
-* How it was checked: In original CARLOS, Ontario, with that setting, the boxes got a text 15 characters longer than the column in a browser. The save answered normally, without a message, and the stored text was cut. In OSCAR 19 only the source of the laboratory requisition was read so far.
+* How it was checked: In original CARLOS, Ontario, with that setting, the boxes got a text 15 characters longer than the column in a browser. The save answered normally, without a message, and the stored text was cut. In OSCAR 19 Stable 2026 build 5040, Ontario, also run in a browser, the save again without a message. Internet access, hours a day (2 characters): 2.5 was stored as “2.”, 10.5 as 10. Hours a week (3 characters): 17.5 was stored as “17.”. Laboratory requisition, oldest edition: of three test names with 35 characters the first 20 were stored.
 
 ### COR-91 · Date boxes without a check
 
@@ -135,9 +135,9 @@ of the routine was run in node or Python. No server, database or browser was use
 
 ### COR-90 · Grip strength: average of a hand
 
-* `calScore` adds the three boxes and divides by three. An empty box makes the sum “NaN”, and the check before saving refuses a text that is not a number. OSCAR 19 `formgripstrength.jsp` 87–94, the same function in original CARLOS (96) and OSCAR Pro (88).
-* Source: The form contradicts itself: it asks for each hand separately and gives no way to leave one out.
-* How it was checked: The original function was run in node: 30, 31, 33 gives 31.333…; 30, 31 and an empty box gives NaN; three empty boxes give NaN. With one hand only, original CARLOS and OSCAR 19 refused to save in a browser: “Only numeric value is valid in the highlighted field(s)”. OSCAR Pro was only read.
+* `calScore` adds the three boxes and divides by three. An empty box makes the sum “NaN”, and the check before saving refuses a text that is not a number. Each box calls the function only for its own hand, so the average of a hand that nobody touches stays empty. OSCAR 19 `formgripstrength.jsp` 87–94, the same function in original CARLOS (96) and OSCAR Pro (88).
+* Source: The form contradicts itself: it shows an average that is not a number and then refuses to save because of it.
+* How it was checked: The original function was run in node: 30, 31, 33 gives 31.333…; 30, 31 and an empty box gives NaN; three empty boxes give NaN. In OSCAR 19 Stable 2026 build 5040, Ontario, the form was filled with the keyboard in five ways. One hand with three trials was saved, with the averages 31.66 and empty. One hand with two trials, both hands with two trials in the second, three trials and then a value typed and deleted in the other hand, and a single trial typed and deleted: each was refused with “Only numeric value is valid in the highlighted field(s)”, and nothing was stored. In original CARLOS the function was read, not run. The new form has not been run yet. OSCAR Pro was only read. An earlier version of this entry said that a patient with only one usable hand could not be recorded. That was wrong.
 
 ### COR-88 · BC labour and birth summary: elapsed times
 
