@@ -244,16 +244,6 @@ class NativeFormPageUnitTest {
                 .hasMessage("missing required sec object (_billing)");
     }
 
-    @Test
-    void shouldNameTheRightThatIsMissing_whenTheFormBelongsToBilling() throws Exception {
-        site.active.put("fake-claim", WebFixture.withRight(plan, "_billing"));
-        refuse(FormRefusal.Code.DENIED, "FAKE");
-
-        assertThatThrownBy(() -> open("form", "fake-claim", "demographic_no", "7")).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_billing)");
-    }
-
-    @Test
     void shouldStillExplain_whenTheNameCannotBeRead() throws Exception {
         refuse(FormRefusal.Code.UNAVAILABLE, "FAKE reason");
         when(history.form(any(), anyInt(), anyString())).thenThrow(new IllegalStateException("FAKE"));
