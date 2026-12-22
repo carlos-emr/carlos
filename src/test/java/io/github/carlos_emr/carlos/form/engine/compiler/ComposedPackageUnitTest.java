@@ -313,7 +313,7 @@ class ComposedPackageUnitTest {
     }
 
     @Test
-    @DisplayName("should keep a rule for a later page apart from one for any other page")
+    @DisplayName("should keep a rule for Next apart from one for any other page")
     void shouldKeepMoments_ofChecksAndRequirements() throws SpecException {
         var behaviour = compile(SamplePackage.of("visit-check")
                 .set("behaviour", "/checks", "[{'id': 'forward', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['nextPage'], 'message': 'Save?'},"
@@ -321,5 +321,14 @@ class ComposedPackageUnitTest {
                 .set("behaviour", "/dependencies", "[{'items': ['comments'], 'when': {'missing': {'item': 'visitDate'}}, 'effect': 'require', 'on': ['nextPage']}]")).behaviour();
         assertThat(behaviour.checks()).extracting(check -> check.on()).containsExactly(Set.of("nextPage"), Set.of("leavePage", "save"));
         assertThat(behaviour.dependencies()).singleElement().satisfies(rule -> assertThat(rule.on()).containsExactly("nextPage"));
+    }
+
+    @Test
+    @DisplayName("should let help open beside a form that is only being read")
+    void shouldAcceptHelp_inWindowOfItsOwn() throws SpecException {
+        assertThat(compile(SamplePackage.of("visit-check")
+                .set("behaviour", "/commands", "{'beside': {'readOnly': true, 'steps': ["
+                        + "{'do': 'help', 'title': 'Pictures', 'items': ['Pictures'], 'window': {'width': 640, 'height': 768}}]}}")
+                .set("behaviour", "/events", "[{'on': 'doubleClick', 'items': ['comments'], 'command': 'beside'}]"))).isNotNull();
     }
 }

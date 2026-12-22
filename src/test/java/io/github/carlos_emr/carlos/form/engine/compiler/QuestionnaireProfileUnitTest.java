@@ -43,6 +43,7 @@ import org.hl7.fhir.r4.context.IWorkerContext;
 import org.hl7.fhir.r4.fhirpath.FHIRPathEngine;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.Questionnaire;
+import org.hl7.fhir.r4.model.Resource;
 import org.hl7.fhir.r4.model.StructureDefinition;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -76,7 +77,7 @@ class QuestionnaireProfileUnitTest {
         // The rules use no terminology and no other profile, only the data types of FHIR R4.
         var context = mock(IWorkerContext.class);
         when(context.fetchTypeDefinition(anyString())).thenAnswer(call -> TYPES.get(call.<String>getArgument(0)));
-        when(context.fetchResource(eq(StructureDefinition.class), anyString(), any())).thenAnswer(call -> TYPES.get(call.<String>getArgument(1).replaceFirst("^.*/", "")));
+        when(context.fetchResource(eq(StructureDefinition.class), anyString(), any(Resource.class))).thenAnswer(call -> TYPES.get(call.<String>getArgument(1).replaceFirst("^.*/", "")));
         var paths = new FHIRPathEngine(context, null);
         var form = FhirContext.forR4Cached().newJsonParser().parseResource(Questionnaire.class, questionnaire);
         var result = new ArrayList<String>();
