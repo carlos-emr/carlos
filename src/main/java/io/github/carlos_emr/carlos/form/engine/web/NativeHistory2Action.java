@@ -65,6 +65,7 @@ public class NativeHistory2Action extends ActionSupport {
             }
             Integer page = FormAddress.positive(request, "page");
             request.setAttribute(ATTRIBUTE, pages.page(user, locale, address.patient(), address.form(), page == null ? 1 : page));
+            request.setAttribute(PageTexts.CONFIDENTIALITY, PageTexts.confidentiality());
             return SUCCESS;
         } catch (RequestRefused refusal) {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");

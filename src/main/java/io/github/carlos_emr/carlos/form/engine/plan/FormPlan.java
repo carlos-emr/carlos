@@ -67,5 +67,8 @@ public record FormPlan(String id, String edition, String release, String specifi
 
     public record Page(String id, Message label, Expression when) { }
 
-    public record Asset(String path, String sha256, String contentType, Path file) { }
+    public record Asset(String path, String sha256, String contentType, Path file) {
+        /** Most pixels of a picture, for the installation and for the paper: a Letter page at 600 dpi. */
+        public static final long MAX_PIXELS = 34_000_000;
+    }
 }

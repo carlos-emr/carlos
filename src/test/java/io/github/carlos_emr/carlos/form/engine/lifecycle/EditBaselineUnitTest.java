@@ -50,11 +50,15 @@ class EditBaselineUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        var write = new FormOperation.Privilege("_fakeMeasure", "w");
+        site.writes("fake.measure@1", Map.of("value", port(ValueType.DECIMAL, true)), write);
+        site.writes("fake.task@1", Map.of("text", port(ValueType.TEXT, true)), write);
+        site.forms.grants.add("_fakeMeasure:w");
+        plan = site.install("""
                 {"id": "fake-baseline", "pages": [{"items": [
-                   {"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "score", "type": "integer", "text": "FAKE score"},
+                   {"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "score", "type": "decimal", "text": "FAKE score"},
                    {"id": "note", "type": "text", "text": "FAKE note"}, {"id": "stop", "type": "string", "text": "FAKE stop"},
-                   {"id": "tests", "type": "group", "items": [{"id": "test", "type": "string", "text": "FAKE test"}, {"id": "comment", "type": "string"}]}]}],
+                   {"id": "tests", "type": "group", "text": "FAKE tests", "items": [{"id": "test", "type": "string", "text": "FAKE test"}, {"id": "comment", "type": "string"}]}]}],
                  "behaviour": {
                    "checks": [
                      {"id": "score-range", "items": ["score"], "valid": {"lt": [{"item": "score"}, 28]}, "scope": "edited", "severity": "error",
@@ -68,14 +72,10 @@ class EditBaselineUnitTest {
                    "effects": [
                      {"id": "pulse", "operation": "fake.measure@1", "on": ["saveExit"], "edited": ["pulse"], "when": {"answered": {"item": "pulse"}},
                       "input": {"value": {"item": "pulse"}}},
-                     {"id": "tests", "operation": "fake.task@1", "on": ["saveExit"], "row": "tests", "edited": ["test"], "when": {"answered": {"item": "test"}},
+                     {"id": "tests", "operation": "fake.task@1", "on": ["saveExit"], "edited": ["test"], "when": {"answered": {"item": "test"}},
                       "input": {"text": {"item": "test"}}}],
                    "lifecycle": {"autosave": {"mode": "revision"}}}}
-                """, "8".repeat(64)));
-        var write = new FormOperation.Privilege("_fakeMeasure", "w");
-        site.writes("fake.measure@1", Map.of("value", port(ValueType.DECIMAL, true)), write);
-        site.writes("fake.task@1", Map.of("text", port(ValueType.TEXT, true)), write);
-        site.forms.grants.add("_fakeMeasure:w");
+                """);
     }
 
     private String window() throws FormRefusal {

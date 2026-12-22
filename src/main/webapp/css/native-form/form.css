@@ -67,10 +67,8 @@
     background: #fff;
 }
 
-.nf-notice,
-.nf-problems,
-#native-form .nf-page {
-    scroll-margin-top: 3rem;
+.nf-header.nf-tall {
+    position: static;
 }
 
 /* A box of a package can lie outside the sheet. It must never cover whose form this is, or what CARLOS says about it. */
@@ -153,6 +151,13 @@
 
 #native-form .nf-pressable {
     cursor: pointer;
+}
+
+/* A reference without an address, whatever the package gives it to look like a link. */
+#native-form .nf-no-link {
+    color: inherit !important;
+    cursor: inherit !important;
+    text-decoration: none !important;
 }
 
 .nf-error {
@@ -244,7 +249,7 @@
 }
 
 #native-form .nf-plain i.nf-own {
-    font-family: "Font Awesome 6 Free";
+    font-family: "Font Awesome 6 Free", sans-serif;
 }
 
 /* Defaults inside the sheet have the weight of one id, so that every rule of a package, which also has a class, wins. */

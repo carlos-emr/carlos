@@ -47,7 +47,7 @@ class SamplePackagesUnitTest {
         assertThat(VISIT.id()).isEqualTo("visit-check");
         assertThat(VISIT.release()).isEqualTo("1.0.0");
         assertThat(VISIT.title()).isEqualTo("FAKE visit check");
-        assertThat(VISIT.manifest()).isEqualTo("adb52e0df31ccb7cd12f26f62a19e03584ee01deed610014ff2cace524fdf0eb");
+        assertThat(VISIT.manifest()).isEqualTo("7fc5e0e58576b82d09dd6d5f6bd3130f08a86a9157f43ae9f637546bc7150c27");
         assertThat(SHAPES.manifest()).isEqualTo("90c82e6928cae21bcc7dacd99492ec6688daf9342c61a1d3ca6a0826a2212398");
         assertThat(SHAPES.operations()).containsExactlyInAnyOrder("measurement.history@1", "measurement.append@1");
         assertThat(SHAPES.assets()).containsOnlyKeys("assets/grid.png");

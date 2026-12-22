@@ -28,9 +28,11 @@ reports     as in reports.json. A sheet has instead of its marks a "layout": {"f
 settings    edge: greatest x of a line of text; line: {"within", "gap"}: text also ends before the next text on the same line; minSize, overflow;
             offset: added to the number at the end of a name; page: number of the page of questions that the names of the sheet belong to: a question
             that another page has as well carries "_2" and so on behind its name
-rules       {"match": regular expression, ...}, later rules win: omit, id, right, left, width, minSize, overflow, dx, dy, box, single, value, when, code, item, symbol, font
+rules       {"match": regular expression, ...}, later rules win: omit, id, right, left, width, minSize, overflow, dx, dy, box, single, value, when, code, item, symbol, font,
+            words: print the words of the chosen option. A choice prints its code, so every other choice has to be named in "codes".
+codes       regular expression of the choices whose code is what the paper shows, like the number of a score
 labels      {"regular expression": "label" or {"label", "sheets", "print", "reason"}} for questions without a place; "$1" is a group of the expression
-plots       as in reports.json, with "graph" (the axis file), "points" as a template with "$x", "$y" and "$n", and "outside" in points of the page
+plots       as in reports.json, with "graph" (the axis file; without one, the plot is taken as it is), "points" as a template with "$x", "$y" and "$n", and "outside" in points of the page
 """
 import collections
 import json
@@ -52,11 +54,12 @@ class Conversion:
         self.folder = profile.parent
         self.profile = read(profile)
         self.types = dict(self.profile.get('extra', {}))
-        self.pages = {}
+        self.pages, self.words = {}, {}
         for file in self.profile['questions']:
             source = read(self.folder / file)
             for number, page in enumerate(source.get('pages') or source.get('item'), 1):
                 self.collect([page], number)
+        self.codes = re.compile(self.profile.get('codes', '(?!)'))
         self.folded = {name.lower(): name for name in self.types}
         self.copies, self.findings = {}, []
 
@@ -67,6 +70,8 @@ class Conversion:
                 self.collect(children, page)
             elif item.get('type') != 'display' and (item.get('id') or item.get('linkId')):
                 self.types[item.get('id') or item['linkId']] = item['type']
+                if item['type'] == 'choice':
+                    self.words[item.get('id') or item['linkId']] = {option['code']: option.get('display', option['code']) for option in item.get('options', [])}
                 self.pages.setdefault(page, []).append(item.get('id') or item['linkId'])
 
     def result(self):
@@ -99,7 +104,7 @@ class Conversion:
             elif extra:
                 sheet['marks'] = extra
         self.common_font(source)
-        self.unplaced(name, source, labels)
+        self.unplaced(name, source, labels, source.pop('unplacedSheets', None))
         order = ('title', 'file', 'shows', 'unit', 'origin', 'font', 'checks', 'sheets', 'selections', 'continuation', 'unplaced', 'sampleMark')
         return {key: source[key] for key in order if key in source}
 
@@ -160,6 +165,11 @@ class Conversion:
         value = rule.get('value')
         if value is None:
             value = self.named(place, stamp['value'], settings) if 'value' in stamp else {'item': name}
+        words = self.words.get(value.get('item')) if isinstance(value, dict) and isinstance(value.get('item'), str) else None
+        if rule.get('words'):
+            value = {'map': [value, words, value]}
+        elif words and any(code != word for code, word in words.items()) and not self.codes.fullmatch(value['item']):
+            self.finding(f'{place}: {value["item"]} prints the code of a choice')
         mark = {'kind': 'text', 'value': value, 'x': x, 'y': y, **base}
         if 'item' in rule:
             mark['item'] = rule['item']
@@ -264,8 +274,11 @@ class Conversion:
                     if differs:
                         mark['font'] = {name: differs[name] for name in ('family', 'size', 'bold', 'italic') if name in differs}
 
-    def unplaced(self, name, report, labels):
-        """Lists every question that no sheet shows, so that the package says it and a reviewer sees it."""
+    def unplaced(self, name, report, labels, sheets):
+        """
+        Lists every question that no sheet shows, so that the package says it and a reviewer sees it. With sheets, they are
+        listed only when one of these is printed, not with a chart that has a print of its own.
+        """
         if any('marks' not in sheet for sheet in report['sheets']):
             return
         placed = set()
@@ -288,12 +301,17 @@ class Conversion:
                   if isinstance(mark.get('value'), dict) and isinstance(mark['value'].get('item'), str) and 'when' not in mark}
         for question in always & set(listed):
             self.finding(f'{name}: {question} has a place and is listed as unplaced')
+        for entry in listed.values() if sheets else ():
+            if entry.get('print', 'list') != 'omit':
+                entry.setdefault('sheets', sheets)
         if listed:
             report['unplaced'] = list(listed.values())
 
     # ---- plots
 
     def plot(self, source):
+        if 'graph' not in source:  # the scale was measured on the picture
+            return source
         graph = properties(self.folder / source.pop('graph'))
         value = lambda key: number(graph['__' + key].strip())  # noqa: E731
         axes = {'x': {'min': value('fStartX'), 'max': value('fEndX'), 'from': value('origX'), 'to': value('origX') + value('nMaxPixX')},

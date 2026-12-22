@@ -33,6 +33,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
@@ -55,6 +56,14 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
         query.setMaxResults(1);
         List<?> rows = query.getResultList();
         return rows.isEmpty() ? null : ((Number) rows.get(0)).intValue();
+    }
+
+    @Override
+    public WorkFlow findForUpdate(int workflowId) {
+        WorkFlow workflow = entityManager.find(WorkFlow.class, workflowId, LockModeType.PESSIMISTIC_WRITE);
+        // An instance that this transaction has read before keeps its earlier values without this.
+        if (workflow != null) entityManager.refresh(workflow, LockModeType.PESSIMISTIC_WRITE);
+        return workflow;
     }
 
     public List<WorkFlow> findByWorkflowType(String type) {

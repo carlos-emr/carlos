@@ -20,7 +20,10 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockStatic;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -35,7 +38,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockFilterConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.w3c.dom.Element;
 
 /** The pages, their pinned files, the routes and the texts of the engine as they are delivered. */
@@ -44,7 +51,8 @@ class NativeFormViewsUnitTest {
     private static final Path WEBAPP = webapp();
     private static final Path VIEWS = WEBAPP.resolve("WEB-INF/jsp/form/engine");
     private static final String CONTEXT = "${carlos:forHtmlAttribute(pageContext.request.contextPath)}";
-    private static final Pattern IMPORT = Pattern.compile("(?m)^\\s*(?:import|export)\\s+(?:[^;'\"()=]*?\\sfrom\\s+)?['\"]([^'\"]+)['\"]");
+    /** An import or export that starts a line, up to its first text. It names a file when nothing or "from" stands between, see {@link #imports}. */
+    private static final Pattern IMPORT = Pattern.compile("(?m)^[ \\t]*+(?:import|export)\\b([^;'\"()=]*+)['\"]([^'\"]+)['\"]");
     private static final Pattern PINNED = Pattern.compile("(?:href|src)=\"" + Pattern.quote(CONTEXT) + "(/[^\"?]+)(?:\\?[^\"]*)?\"(?: integrity=\"([^\"]*)\")?");
 
     private static Path webapp() {
@@ -62,13 +70,40 @@ class NativeFormViewsUnitTest {
     }
 
     /** All modules that the entry needs, except the entry itself. Anything but a file beside it would not be pinned. */
+    private static List<String> imports(String text) {
+        return IMPORT.matcher(text).results().filter(match -> match.group(1).isBlank() || match.group(1).stripTrailing().endsWith("from")).map(match -> match.group(2)).toList();
+    }
+
+    @Test
+    void shouldFindEveryImport_whateverItsForm() {
+        String text = """
+                import './a.js'
+                  import {one, two} from './b.js'
+                import {
+                    three,
+                    four
+                }
+                    from "./c.js"
+                import * as all from './d.js'
+                import whole, {part}from'./e.js'
+                import{five} from './f.js'
+                export {six} from './g.js'
+                export * from './h.js'
+                export const from = './no.js'
+                export default './no.js'
+                // import './no.js'
+                """ + "import" + " ".repeat(20_000);
+
+        assertThat(imports(text)).containsExactly("./a.js", "./b.js", "./c.js", "./d.js", "./e.js", "./f.js", "./g.js", "./h.js");
+    }
+
     private static Set<String> modules() throws Exception {
         var found = new TreeSet<String>();
         var open = new ArrayDeque<>(List.of("runtime.js"));
         while (!open.isEmpty()) {
             String text = Files.readString(WEBAPP.resolve("js/native-form").resolve(open.pop()));
             assertThat(text).as("a module that is loaded later is not pinned").doesNotContainPattern("\\bimport\\s*\\(");
-            for (String name : IMPORT.matcher(text).results().map(match -> match.group(1)).toList()) {
+            for (String name : imports(text)) {
                 assertThat(name).matches("[.]/[\\w-]+[.]js");
                 if (!name.equals("./runtime.js") && found.add(name.substring(2))) open.push(name.substring(2));
             }
@@ -107,7 +142,7 @@ class NativeFormViewsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp"})
+    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp", "printed-end.jspf"})
     void shouldHaveNoInlineScriptOrStyle_inAnyView(String name) throws Exception {
         String page = Files.readString(VIEWS.resolve(name));
 
@@ -140,7 +175,7 @@ class NativeFormViewsUnitTest {
         assertThat(found).containsExactly("form/native NativeForm2Action", "form/nativeAsset NativeFormAsset2Action", "form/nativeDraft NativeFormDraft2Action",
                 "form/nativeExport NativeFormExport2Action", "form/nativeHandlers NativeHandlers2Action",
                 "form/nativeHistory NativeHistory2Action", "form/nativeInvoke NativeFormInvoke2Action", "form/nativeReport NativeFormReport2Action",
-                "form/nativeSave NativeFormSave2Action");
+                "form/nativeSave NativeFormSave2Action", "form/nativeWindow NativeFormWindow2Action");
     }
 
     /** The router must run for a signed-in user only, and before Struts picks an old page. */
@@ -154,6 +189,33 @@ class NativeFormViewsUnitTest {
         assertThat(order.indexOf("nativeFormAddresses")).isGreaterThan(order.indexOf("LoginFilter")).isLessThan(order.indexOf("struts2-prepare"));
         assertThat(order.indexOf("LoginFilter")).isNotNegative();
         assertThat(order).filteredOn("nativeFormAddresses"::equals).hasSize(1);
+    }
+
+    /** The filter follows Struts today and sees no page of the engine. If it is ever moved, the paper must still say it once. */
+    @ParameterizedTest
+    @CsvSource({"/form/native, form.jsp", "/form/nativeHistory, history.jsp"})
+    void shouldLeaveTheStatementToThePage_whereverTheFilterStands(String address, String view) throws Exception {
+        String web = Files.readString(WEBAPP.resolve("WEB-INF/web.xml"));
+        String filter = web.substring(web.indexOf("<filter-name>PrivacyStatementAppendingFilter"));
+        var configuration = new MockFilterConfig();
+        configuration.addInitParameter("exclusions", filter.substring(filter.indexOf("<param-value>") + 13, filter.indexOf("</param-value>")));
+        var statement = new PrivacyStatementAppendingFilter();
+        statement.init(configuration);
+        var request = new MockHttpServletRequest("GET", "/carlos" + address);
+        request.setContextPath("/carlos");
+        request.setServletPath(address);
+        var response = new MockHttpServletResponse();
+
+        try (var site = mockStatic(CarlosProperties.class)) {
+            site.when(CarlosProperties::getConfidentialityStatement).thenReturn("FAKE statement");
+            statement.doFilter(request, response, (_, page) -> {
+                page.setContentType("text/html;charset=UTF-8");
+                page.getWriter().write("FAKE page");
+            });
+        }
+
+        assertThat(response.getContentAsString()).isEqualTo("FAKE page");
+        assertThat(Files.readString(VIEWS.resolve(view))).containsOnlyOnce("<%@ include file=\"/WEB-INF/jsp/form/engine/printed-end.jspf\" %>");
     }
 
     @Test

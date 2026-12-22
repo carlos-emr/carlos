@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
@@ -73,7 +74,7 @@ final class QuestionnaireResponseComposer {
 
     /** @param alternate id of the alternate that presents this record, null for the primary definition */
     static String json(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
-        return FHIR.newJsonParser().encodeResourceToString(compose(plan, alternate, record, zone));
+        return FhirJsonCompatibility.encode(FHIR, compose(plan, alternate, record, zone));
     }
 
     static QuestionnaireResponse compose(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
@@ -96,7 +97,7 @@ final class QuestionnaireResponseComposer {
         for (StoredRecord.Undisplayed kept : record.undisplayed()) {
             var disclosed = new Extension(UNDISPLAYED_VALUE);
             disclosed.addExtension(new Extension("field", new StringType(kept.column())));
-            if (kept.label() != null) disclosed.addExtension(new Extension("label", new StringType(kept.label())));
+            if (kept.label() != null && !kept.label().isBlank()) disclosed.addExtension(new Extension("label", new StringType(kept.label())));
             disclosed.addExtension(new Extension("value", stored(kept.text())));
             response.addExtension(disclosed);
         }
@@ -144,9 +145,10 @@ final class QuestionnaireResponseComposer {
 
     /** Null when the text is not a value of the question type, so that nothing is ever converted silently. */
     private static Type value(Question question, String text) {
+        if (text.isBlank()) return null;
         return switch (question.type()) {
             case BOOLEAN -> Map.<String, Type>of("true", new BooleanType(true), "false", new BooleanType(false)).get(text);
-            case STRING, TEXT -> text.isBlank() ? null : new StringType(text);
+            case STRING, TEXT -> new StringType(text);
             case DATE -> date(text);
             case DECIMAL -> decimal(text);
             case CHOICE -> question.options().stream().filter(option -> option.code().equals(text)).findFirst()
@@ -154,7 +156,7 @@ final class QuestionnaireResponseComposer {
         };
     }
 
-    /** The FHIR library leaves a text of spaces out without a word, so such a text is given as its UTF-8 bytes. */
+    /** The encoder of CARLOS leaves a text of spaces out without a word, so such a text is given as its UTF-8 bytes. */
     private static Type stored(String text) {
         return text.isBlank() ? new Base64BinaryType(text.getBytes(StandardCharsets.UTF_8)) : new StringType(text);
     }

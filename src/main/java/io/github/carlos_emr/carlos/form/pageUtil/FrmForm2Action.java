@@ -79,6 +79,7 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -590,6 +591,9 @@ public class FrmForm2Action extends ActionSupport {
                                         String providerNo, List<PendingMeasurement> measurements,
                                         ObservationForms.Edit edit) throws SQLException {
         TransactionTemplate transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
+        // The patient's row is locked after the rights were read. Without this level the checks for a newer revision and
+        // for a measurement that exists already would still see the time before the lock, and miss what another save did.
+        transaction.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         // The callback's result is nullable in TransactionTemplate's signature; carrying the id out
         // of a void callback keeps the int contract without a null check that can never fire.
         int[] savedFormId = new int[1];
