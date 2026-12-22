@@ -74,12 +74,14 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
-**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record on the page, on paper and in the export when it holds something: it is not NULL or blank and differs from the `default` that the package declares for the column. A package gives a column its label and default under `storage.retained`, and chooses the list:
+**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for the column. A package gives a column its label and default under `storage.retained`, and chooses the list:
 
-| `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Shown |
+| `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Listed |
 |---|---|
-| `answers`, also when the key is missing | With the record |
-| `details` | Folded on the page and last on paper: values that only repeat patient, clinic, clinician or technical details |
+| `answers`, also when the key is missing | On the page, in history, in the export and on paper |
+| `details` | Folded on the page, in history and in the export, but not on paper |
+
+`details` is only for a value that the original never printed and that nobody could type: a copy of patient, clinic, clinician or technical details. A letter that leaves the clinic does not carry them. A value that somebody could have typed is one of the `answers`. A report prints a value of either group in its own place when it names it.
 
 A column that the package does not name at all is in `answers` under its own name.
 
