@@ -197,12 +197,13 @@ final class CommandCompiler {
                 else hidden.forEach(entry -> others.add(entry.at("item").text()));
             }
         }
-        // A step that is left out is one more source for the answers of the steps that are still here.
-        while (found.removeIf(lookup -> {
-            boolean isShared = !Collections.disjoint(lookup.values().keySet(), others);
-            if (isShared) others.addAll(lookup.values().keySet());
-            return isShared;
-        })) { }
+        // Two steps that share only some answers can leave a mixture of two rows. A step that is left out is one more source for the others.
+        List<Lookup> mixed;
+        do {
+            mixed = found.stream().filter(lookup -> !Collections.disjoint(lookup.values().keySet(), others)
+                    || found.stream().map(other -> other.values().keySet()).anyMatch(items -> !items.equals(lookup.values().keySet()) && !Collections.disjoint(items, lookup.values().keySet()))).toList();
+            mixed.forEach(lookup -> others.addAll(lookup.values().keySet()));
+        } while (found.removeAll(mixed));
         return List.copyOf(found);
     }
 
