@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.awt.Dimension;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -294,6 +295,11 @@ final class Checker {
         return asset;
     }
 
+    /** @see PackageFiles#size */
+    Dimension size(Cursor asset, int page) throws SpecException {
+        return files.size(asset(asset, false), page);
+    }
+
     // ---- inputs of operations and links
 
     /**
@@ -317,15 +323,18 @@ final class Checker {
 
     /** The options of the package have to make sense together, or the operation would refuse every call. */
     static void requireAgreement(Cursor at, FormOperation operation, Map<String, Object> given) throws SpecException {
-        var fixed = new LinkedHashMap<String, Object>();
-        given.forEach((name, value) -> {
-            if (FormOperation.named(operation.input(), name).fixed()) fixed.put(name, value);
-        });
         try {
-            operation.checkFixed(fixed);
+            operation.checkFixed(plain(given));
         } catch (IllegalArgumentException wrong) {
             throw at.at("input").error(Code.TYPE, wrong.getMessage());
         }
+    }
+
+    /** Inputs that the package writes as plain JSON. Any other one is an expression, also a constant text. */
+    static Map<String, Object> plain(Map<String, Object> given) {
+        var plain = new LinkedHashMap<>(given);
+        plain.values().removeIf(Expression.class::isInstance);
+        return plain;
     }
 
     private static Object fixed(Cursor at, JsonNode node, ValueType type) throws SpecException {

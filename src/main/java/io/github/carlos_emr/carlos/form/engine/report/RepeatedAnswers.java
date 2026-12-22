@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.MissingNode;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Collection;
@@ -111,7 +112,7 @@ public final class RepeatedAnswers {
 
     /** For a node that is an answer or the text of one. */
     private void answer(JsonNode node, Set<Part> parts) {
-        if (scope == null || read(node) != null) found.accept(question(node), parts);
+        if (scope == null || isAnswered(node)) found.accept(question(node), parts);
     }
 
     /** The question whose answer or text a node is, null when it is anything else. */
@@ -120,10 +121,13 @@ public final class RepeatedAnswers {
         return question.isTextual() ? question.asText() : null;
     }
 
-    /** White space is no answer, for conditions and for paper. */
+    /** Whether a node is an answer by the rule of the conditions: white space is none. */
+    private boolean isAnswered(JsonNode node) {
+        return Values.isAnswer(read(node));
+    }
+
     private Object read(JsonNode node) {
-        Object value = node.has("written") ? scope.written(question(node)) : scope.item(question(node));
-        return value instanceof String text && ReportValues.trimmed(text).isEmpty() ? null : value;
+        return node.has("written") ? scope.written(question(node)) : scope.item(question(node));
     }
 
     private static List<JsonNode> arguments(JsonNode operand) {
@@ -148,7 +152,7 @@ public final class RepeatedAnswers {
 
     /** Whether a value is missing, which one that only words an answer is together with the answer. Null when only the expression can tell. */
     private Boolean isMissing(JsonNode node) {
-        if (question(node) != null) return (node.has("written") ? scope.written(question(node)) : scope.item(question(node))) == null;
+        if (question(node) != null) return read(node) == null;
         if (!node.isObject() || node.isEmpty()) return null;
         String operator = node.fieldNames().next();
         return Set.of("text", "trim", "format", "fixed", "round").contains(operator) ? isMissing(arguments(node.get(operator)).getFirst()) : null;
@@ -172,8 +176,8 @@ public final class RepeatedAnswers {
         JsonNode first = parts.isEmpty() ? MissingNode.getInstance() : parts.getFirst();
         return switch (operator) {
             case "item" -> scope.item(first.asText()) instanceof Boolean answer ? answer : scope.item(first.asText()) == null ? false : null;
-            case "answered" -> question(first) == null ? null : (Boolean) (read(first) != null);
-            case "missing" -> question(first) == null ? null : (Boolean) (read(first) == null);
+            case "answered" -> question(first) == null ? null : (Boolean) isAnswered(first);
+            case "missing" -> question(first) == null ? null : (Boolean) !isAnswered(first);
             case "not" -> opposite(holds(first));
             case "and" -> every(parts, true);
             case "or" -> every(parts, false);

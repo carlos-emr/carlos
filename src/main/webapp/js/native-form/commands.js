@@ -17,8 +17,8 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {confirm, inform, showDialog} from './dialogs.js';
-import {button, el, freeId, isKey, isTextEntry} from './dom.js';
+import {confirm, inform, showDialog, tickButtons} from './dialogs.js';
+import {button, el, freeId, isKey, isTextEntry, withWords} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
@@ -54,11 +54,15 @@ export class Commands {
     #queue = Promise.resolve();
     #local = Promise.resolve();
     #running = new Set();
+    /** Actions that have been started and have not ended, whether or not they have begun. */
+    #count = 0;
     /** Help that stays open in a window of its own, by its step. */
     #beside = new Map();
     #events = new Map();
     /** The open window for entries. */
     #entries = null;
+    /** Results that have changed since the clinician has last finished with a question. */
+    #calculated = new Set();
 
     constructor(data, model, view, session) {
         this.data = data;
@@ -82,6 +86,7 @@ export class Commands {
                 this.#events.set(key, [...this.#events.get(key) ?? [], event]);
             }
         }
+        model.subscribe(turn => this.#follow(turn));
     }
 
     // ---- what is offered
@@ -163,7 +168,12 @@ export class Commands {
     start(source, action, isLocal = false) {
         if (source && this.#running.has(source)) return this.#queue;
         if (source) this.#running.add(source);
-        const run = earlier => earlier.then(action).catch(error => this.session.fail(error)).finally(() => this.#running.delete(source));
+        this.#count++;
+        const run = earlier => earlier.then(action).catch(error => this.session.fail(error)).finally(() => {
+            this.#running.delete(source);
+            this.#count--;
+            if (!this.#count) this.session.allDone();
+        });
         return isLocal ? this.#local = run(this.#local) : this.#queue = run(Promise.all([this.#queue, this.#local]));
     }
 
@@ -184,7 +194,10 @@ export class Commands {
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {
         const {cell, node} = control;
-        if (type === 'change') this.#check(cell);
+        if (type === 'change') {
+            this.#check([cell, ...this.#calculated]);
+            this.#calculated.clear();
+        }
         const wanted = [node.commands?.[type], ...(this.#events.get(type + ' ' + cell.id) ?? []).map(({command}) => command)];
         this.#runAll(wanted, {...control.place, items: {item: cell}}, event);
     }
@@ -242,14 +255,29 @@ export class Commands {
         for (const command of this.#waitingFor(operations)) await this.execute(command, {isOpening: true});
     }
 
-    #check(cell) {
+    /**
+     * Results follow every key that is typed. What a check says about them waits until the clinician has finished with the
+     * question, as it does for the question itself. Nobody finishes with a question that a command has changed.
+     */
+    #follow({cells, typed}) {
+        for (const cell of cells) if (cell !== typed && this.model.calculations.has(cell.id)) this.#calculated.add(cell);
+        if (typed || !this.#calculated.size) return;
+        this.#check([...this.#calculated]);
+        this.#calculated.clear();
+    }
+
+    /** Runs the checks of a change at these questions, and shows what they say at the first of them that the check names. */
+    #check(cells) {
         const {model, view} = this;
-        const checks = model.checks.filter(check => check.on.includes('change') && check.items.includes(cell.id));
-        for (const item of new Set(checks.flatMap(check => check.items))) for (const other of model.question(item).group === cell.question.group ? [model.cell(item, cell.row)] : model.cells(item)) view.setIssue(other);
-        for (const finding of model.findings(['change'], {counts: other => other === cell})) {
+        const isFollowed = check => check.on.includes('change');
+        const changed = cells.filter(({id}) => model.checks.some(check => isFollowed(check) && check.items.includes(id)));
+        if (!changed.length) return;
+        for (const {id, row, question: {group}} of changed) for (const item of new Set(model.checks.filter(check => isFollowed(check) && check.items.includes(id)).flatMap(check => check.items)))
+            for (const other of model.question(item).group === group ? [model.cell(item, row)] : model.cells(item)) if (other) view.setIssue(other);
+        for (const finding of model.findings(['change'], {counts: cell => changed.includes(cell)})) {
             if (finding.kind !== 'check' && finding.kind !== 'unchecked') continue;
             const text = view.textOf(finding);
-            view.setIssue(cell, text);
+            view.setIssue(changed.find(cell => finding.cells.includes(cell)), text, finding.severity !== 'error');
             view.announce(text);
         }
     }
@@ -323,14 +351,38 @@ export class Commands {
         return {cell, value: this.model.value(json, scope), lack: this.model.lackOfResult(json, scope), isTold: this.#isTold(json, scope)};
     }
 
+    /** An answer with this value, as somebody would type it. */
+    #answerOf(cell, value) {
+        const text = textOf(cell.question, value);
+        return text === null ? NULL : canonicalAnswer(cell, text);
+    }
+
+    /**
+     * Asks once before a step takes the place of other answers. Where one of its questions is locked, the step changes nothing:
+     * half of it would look like the whole.
+     */
+    async #mayReplace(changes, message, scope) {
+        const {model, view} = this;
+        const effects = changes.filter(({lack}) => !lack).map(({cell, value}) => model.effectOf(cell, this.#answerOf(cell, value)));
+        const names = (cells, nameOf) => el('ul', {}, ...[...cells].map(cell => el('li', {text: nameOf(cell)})));
+        const locked = new Set(effects.flatMap(effect => effect.locked));
+        if (locked.size) {
+            await inform([say('replace.locked'), names(locked, cell => view.nameOf(cell))]);
+            return false;
+        }
+        const isAnswer = cell => !model.isDefault(cell) && (cell.value !== false || !model.isOption(cell) && !view.isUnticked(cell));
+        const replaced = new Set(effects.flatMap(effect => effect.replaced).filter(isAnswer));
+        return !replaced.size || await confirm([view.wording(message, scope), say('replace.answers', {count: replaced.size}), names(replaced, cell => view.sentenceOf(cell))],
+            {accept: say('answer.yes'), refuse: say('answer.no')});
+    }
+
     /** Applies values that a command calculated as one edit of the clinician. */
     #assign(changes, {isOpening} = {}) {
         const {model, view} = this;
         const edits = [];
         const locked = [];
         for (const {cell, value} of changes.filter(({lack}) => !lack)) {
-            const text = textOf(cell.question, value);
-            const next = text === null ? NULL : canonicalAnswer(cell, text);
+            const next = this.#answerOf(cell, value);
             // To choose again what is there ends a contradiction of the record, and that takes a clinician.
             if (isOpening && same(next, cell.answer)) continue;
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
@@ -347,9 +399,8 @@ export class Commands {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
             .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
-            .filter(({cell, ifEmpty}) => !ifEmpty || !isAnswered(cell.answer));
-        const replaces = ({cell, value, lack}) => !lack && isAnswered(cell.answer) && cell.answer.text !== textOf(cell.question, value);
-        if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
+            .filter(({cell, ifEmpty}) => !ifEmpty || cell.answer.state !== 'INVALID' && !isAnswered(cell.answer));
+        if (confirmReplace !== undefined && !await this.#mayReplace(changes, confirmReplace, scope)) return false;
         await this.#assign(changes, scope);
         return true;
     }
@@ -441,10 +492,10 @@ export class Commands {
         const isNow = ({value}) => now.some(entry => equal(entry, value));
         let close;
         const list = el('ul', {class: 'nf-choice-list'}, ...choices.map((choice, index) => el('li', {}, multiple
-            ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), ' ' + choice.label)
+            ? el('label', {}, ...withWords(el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), choice.label))
             : button(choice.label, () => close({value: choice.value}), 'btn btn-sm btn-outline-secondary nf-choice-button' + (isNow(choice) ? ' active' : ''),
                 {'aria-current': isNow(choice) ? 'true' : null, disabled: choice.isLacking}))));
-        const body = [list, ...remarks.map(text => el('p', {text}))];
+        const body = [tickButtons([...list.querySelectorAll('input')]), list, ...remarks.map(text => el('p', {text}))].filter(Boolean);
         if (choices.length > LONG_LIST) {
             const filter = el('input', {type: 'search', class: 'form-control form-control-sm', 'aria-label': say('dialog.search'), placeholder: say('dialog.search')});
             filter.addEventListener('input', () => [...list.children].forEach(item => { item.hidden = !item.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()); }));
@@ -459,7 +510,7 @@ export class Commands {
         else if (text) buttons.push({label: say('dialog.ok'), primary: true, accept: () => typed().length ? {value: typed()[0]} : (text.focus(), false)});
         const result = await showDialog({title: heading, body, buttons, opened: (dialog, finish) => {
             close = finish;
-            (dialog.querySelector('.active') ?? dialog.querySelector('.nf-dialog-body input, .nf-dialog-body button'))?.focus();
+            (dialog.querySelector('.active') ?? dialog.querySelector('.nf-dialog-body input, .nf-choice-button'))?.focus();
         }});
         if (!result) return false;
         scope.variables[as] = Array.isArray(result.value) && from !== undefined ? asVariable(result.value) : result.value;
@@ -600,19 +651,20 @@ export class Commands {
         return true;
     }
 
-    /** The browser's own print of the pages. @param isAsked the clinician knows already which answers cannot be saved */
+    /** The browser's own print of the pages. @param isAsked everything was checked, and the clinician knows which answers cannot be saved */
     async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;
-        if (!model.readOnly) {
-            const wrong = model.problems();
+        if (!model.readOnly && !isAsked) {
+            const isDue = save === 'always' || save === 'changed' && model.isDirty;
             // CARLOS would refuse to save them, and the paper would wait for it in vain.
-            const isDeclared = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const wrong = session.refusals(isDue);
+            const isDeclared = !wrong.length && isDue;
             const wanted = isDeclared || wrong.length ? null : await session.askToSave(say('action.print'));
             if (wanted === undefined) return false;
             const isSaving = isDeclared || wanted === 'save';
             const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
-            if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
-            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already})) return false;
+            if (!already || wrong.length && !await session.askToPrint(wrong, say('action.print'))) return false;
+            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already}) && !await session.askAfterRefusal(say('action.print'))) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
@@ -630,7 +682,10 @@ export class Commands {
         const body = view.render(items ?? [], {...scope, owner});
         if (asset) {
             const address = view.asset(asset);
-            body.push(/\.pdf$/i.test(asset) ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading}));
+            const isDocument = /\.pdf$/i.test(asset);
+            const page = isDocument ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading});
+            if (!isDocument) view.needPicture(page, heading, owner);
+            body.push(page);
         }
         const earlier = this.#beside.get(step);
         const isOpen = earlier !== undefined && !earlier.window.closed;

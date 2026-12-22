@@ -56,6 +56,11 @@ public interface FormBackend {
 
     Optional<StoredRecord> latest(FormPlan plan, int demographicNo);
 
+    /** Which record {@link #latest} is, also when its content cannot be read. */
+    default Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+        return latest(plan, demographicNo).map(StoredRecord::ref);
+    }
+
     /** Empty when the record does not exist or belongs to another patient. */
     Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref);
 

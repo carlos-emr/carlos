@@ -141,15 +141,19 @@ final class AnswerValues {
         if (!control.has("date")) return null;
         JsonNode date = control.path("date");
         String accept = date.path("accept").asText("date");
-        if ("text".equals(accept) || "partial".equals(accept) && PARTIAL_DATE.matcher(text).matches()) return null;
+        if ("text".equals(accept)) return null;
+        if ("partial".equals(accept) && PARTIAL_DATE.matcher(text).matches()) return yearRange(date, Integer.parseInt(text, 0, 4, 10));
         return dateRange(date, Values.date(text, order(question)));
     }
 
     private static Broken dateRange(JsonNode limits, LocalDate date) {
-        if (date == null) return new Broken("date");
+        return date == null ? new Broken("date") : yearRange(limits, date.getYear());
+    }
+
+    private static Broken yearRange(JsonNode limits, int year) {
         int first = limits.path("minYear").asInt(FIRST_YEAR);
         int last = limits.path("maxYear").asInt(LAST_YEAR);
-        return date.getYear() < first || date.getYear() > last ? new Broken("year", Integer.toString(first), Integer.toString(last)) : null;
+        return year < first || year > last ? new Broken("year", Integer.toString(first), Integer.toString(last)) : null;
     }
 
     private static Broken number(JsonNode limits, String text) {
@@ -159,7 +163,8 @@ final class AnswerValues {
         if (value.signum() < 0 && limits.has("signed") && !limits.path("signed").asBoolean()) return new Broken("negative");
         int whole = Math.max(1, value.precision() - value.scale());
         if (whole > limits.path("integerDigits").asInt(Integer.MAX_VALUE)) return new Broken("wholeDigits", limits.path("integerDigits").asInt());
-        if (value.scale() > limits.path("fractionDigits").asInt(Integer.MAX_VALUE)) {
+        // 82.50 has one place: a zero at the end says nothing new. The answer keeps it as it was written.
+        if (value.stripTrailingZeros().scale() > limits.path("fractionDigits").asInt(Integer.MAX_VALUE)) {
             return limits.path("fractionDigits").asInt() == 0 ? new Broken("whole") : new Broken("decimals", limits.path("fractionDigits").asInt());
         }
         if (limits.has("min")) {

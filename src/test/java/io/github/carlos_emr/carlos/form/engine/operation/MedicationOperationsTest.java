@@ -64,6 +64,7 @@ class MedicationOperationsTest {
     private final AllergyReader allergyReader = new AllergyReader(allergies, details);
     private final FormOperation list = new MedicationListOperation(fixture.security, medications);
     private final FormOperation allergyList = new AllergyListOperation(fixture.security, allergyReader);
+    private final FormOperation writtenRepeats = new WrittenRepeatsOperation(fixture.security);
     private final FormOperation review = new MedicationReviewOperation(fixture.security, medications, allergyReader);
 
     private static Drug drug(int id, Integer position, String brand, String special) {
@@ -122,9 +123,65 @@ class MedicationOperationsTest {
                 Map.entry("summary", "FAKE-statin 10 mg Take 1 tablet daily Qty:30"), Map.entry("dose", "1-2"), Map.entry("schedule", "1-2 OD PRN"),
                 Map.entry("frequency", "OD"), Map.entry("startDate", LocalDate.of(2026, 1, 1)), Map.entry("startText", "2026-01-01"),
                 Map.entry("endDate", LocalDate.of(2026, 2, 1)), Map.entry("longTerm", true), Map.entry("prn", true), Map.entry("inEffect", false),
+                Map.entry("repeats", "0"), Map.entry("noSubs", false), Map.entry("imported", false),
                 Map.entry("atc", "C10AA00"), Map.entry("provider", "101")));
         assertThat(column(read(Map.of("scope", "current", "capitals", true)), "summary")).containsExactly("Fake-statin 10 Mg Take 1 Tablet Daily Qty:30");
         assertThat(read(Map.of("scope", "current", "inEffect", true))).isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheOrder_asItIsStored() throws Exception {
+        var ordered = drug(1, 1, "FAKE-one", "");
+        ordered.setDuration("10");
+        ordered.setDurUnit("D");
+        ordered.setQuantity("2.5");
+        ordered.setRepeat(3);
+        ordered.setNoSubs(true);
+        var imported = drug(2, 2, "FAKE-two", "");
+        imported.setCdsCurrentness("CURRENT");
+        imported.setRepeat(null);
+        imported.setNoSubs((Boolean) null);
+        chart(ordered, imported);
+
+        var rows = read(Map.of("scope", "current"));
+
+        assertThat(rows.getFirst()).containsAllEntriesOf(Map.of("duration", "10", "durationUnit", "D", "quantity", "2.5", "repeats", "3", "noSubs", true, "imported", false));
+        assertThat(rows.getLast()).containsEntry("imported", true).doesNotContainKeys("duration", "durationUnit", "quantity", "repeats", "noSubs");
+    }
+
+    private List<Map<String, Object>> compared(List<String> prescriptions, List<String> repeats) throws Exception {
+        var result = writtenRepeats.execute(fixture.reading(), Map.of("prescriptions", prescriptions, "repeats", repeats));
+        assertThat(result.state()).isEqualTo(OperationResult.State.OK);
+        return result.rows();
+    }
+
+    /** A saved list of medications, with entries that the patient reported and that have no text or number. */
+    @Test
+    void shouldNameWrittenRepeats_thatDifferFromTheSavedNumber() throws Exception {
+        var same = "FAKE-one\nTake 1 tablet daily\nQty:30 Repeats:2";
+        var other = "FAKE-two\nTake 1 tablet daily\nQty:30 Repeats:2\n";
+        var none = "FAKE-three\nQTY:30 REPEATS:none";
+        var french = "FAKE-four\nQt\u00e9/Mitte:30 R\u00e9p\u00e9titions:4";
+
+        assertThat(compared(Arrays.asList(same, other, none, null, french, other, other), Arrays.asList("2", "3", "1", "5", "0", null, "as needed"))).containsExactly(
+                Map.of("prescription", other, "repeats", "3", "written", "2"), Map.of("prescription", none, "repeats", "1", "written", "none"),
+                Map.of("prescription", french, "repeats", "0", "written", "4"));
+        assertThat(compared(List.of(), List.of())).isEmpty();
+    }
+
+    /** A referral letter that asks a pharmacy about one prescription. Only the right to its own form is needed. */
+    @Test
+    void shouldCompareOnePrescription_ofALetter() throws Exception {
+        fixture.deny("_rx", "r");
+        assertThat(compared(List.of("Qty:10 Repeats:0"), List.of("1"))).extracting(row -> row.get("written")).containsExactly("0");
+        fixture.deny("_form", "r");
+        assertThat(writtenRepeats.execute(fixture.reading(), Map.of("prescriptions", List.of(), "repeats", List.of())).state()).isEqualTo(OperationResult.State.DENIED);
+    }
+
+    /** A number beside the wrong prescription would be a false statement. */
+    @Test
+    void shouldCompareNothing_whenTheListsDoNotBelongTogether() throws Exception {
+        assertThat(writtenRepeats.execute(fixture.reading(), Map.of("prescriptions", List.of("Qty:10 Repeats:0"), "repeats", List.of("1", "2"))).state()).isEqualTo(OperationResult.State.FAILED);
     }
 
     /** Read as "take none", a missing dose would be dangerous. */

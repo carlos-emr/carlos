@@ -24,14 +24,17 @@
  *
  *   node run.js case F03 --program oscar19-5040 [--region ON] [--scenario first,second] [--no-print]
  *   node run.js wave A   --program oscar19-5040 [--region ON]
+ *   node run.js plan F03|A|all --program stock-carlos [--region ON]   fixes the answers of the cases before any program runs them
  *   node run.js compare F03|A|all --first oscar19-5040 --second stock-carlos [--region ON] [--allow-setting sqlMode]
  *   node run.js source F03|A|all --first oscar19-5040 --program oscar-pro
  *   node run.js validate [--programs oscar19-5040,stock-carlos] [--wave A | --only F03,F53] [--partial]
  *   node run.js server start|stop|reset --program oscar19-5040 --region ON
+ *   node run.js classify                       after a change of intended.json or of the two documents
  *   node run.js summary
  *
  * NF_ACCEPTANCE_CONFIG names a JSON file outside the repository with the addresses, databases and commands of the
- * programs and the evidence folder. The evidence holds licensed wording and stays outside the repository too.
+ * programs and the evidence folder. The evidence holds licensed wording and stays outside the repository too. Its entry
+ * "register" may name {"documents": [...], "rules": "..."} of forms whose corrections are kept elsewhere, like the Rourke records.
  * Exit status: 0 nothing unexplained, 1 a failed or missing case, 2 wrong use.
  */
 const fs = require('node:fs');
@@ -40,13 +43,17 @@ const {parseArgs} = require('node:util');
 const {execFileSync} = require('node:child_process');
 const evidence = require('./evidence');
 const {SCENARIOS} = require('./inputs');
-const {workflows, differenceIds} = require('./worklist');
+const ALWAYS = [...SCENARIOS, 'untouched', 'history'];
+const {entriesFor} = require('./typed');
+const {visitsFor} = require('./visits');
+const {workflows, addRegister, differenceIds, applyIntended} = require('./worklist');
 
 function configuration() {
     const file = process.env.NF_ACCEPTANCE_CONFIG;
     if (!file) throw new Error('NF_ACCEPTANCE_CONFIG does not name a configuration file');
     const config = JSON.parse(fs.readFileSync(file, 'utf8')), repository = path.resolve(__dirname, '../../..');
     if (path.resolve(config.evidence).startsWith(repository + path.sep)) throw new Error('The evidence folder must be outside the repository');
+    addRegister(config.register);
     return config;
 }
 
@@ -69,7 +76,7 @@ function expectedCases(chosen, programs, region, known) {
         if (known.has(evidence.caseKey({...base, scenario: 'source'}))) { cases.push({...base, scenario: 'source'}); continue; }
         cases.push({...base, scenario: 'inventory'});
         if (inventory && (inventory.status === 'absent' || inventory.status === 'blocked')) continue;
-        for (const scenario of [...SCENARIOS, 'history']) cases.push({...base, scenario});
+        for (const scenario of [...ALWAYS, ...entriesFor(workflow, r).map(e => `typed-${e.name}`), ...visitsFor(workflow, r).map(v => `visit-${v.name}`)]) cases.push({...base, scenario});
     }
     return cases;
 }
@@ -105,6 +112,8 @@ async function execute(config, chosen, options) {
             const runner = new Runner({program, root: config.evidence, tables, harness, only: options.scenario ? options.scenario.split(',') : null, print: !options['no-print']});
             for (const workflow of forms) for (const [variant, patient] of variantsOf(workflow)) {
                 const start = Date.now();
+                if (!program.browser.isConnected()) await program.signIn();   // one crashed page must not end the other forms
+                if (options.planOnly) { failed += await runner.plan(workflow, variant, program.site.patients[patient]); continue; }
                 try { failed += (await runner.run(workflow, variant, program.site.patients[patient])).filter(r => r.status === 'fail' || r.status === 'blocked').length; }
                 catch (error) { failed++; console.log(`stopped ${workflow.id}/${region}/${variant}: ${error.stack}`); }
                 console.log(`        ${workflow.id} ${workflow.label} ${region} ${variant}: ${((Date.now() - start) / 1000).toFixed(0)} s`);
@@ -156,6 +165,7 @@ async function main() {
         ...['program', 'region', 'scenario', 'first', 'second', 'programs', 'wave', 'only', 'allow-setting'].map(n => [n, {type: 'string'}]), ...['no-print', 'partial'].map(n => [n, {type: 'boolean'}])])});
     const config = configuration();
     if (verb === 'case' || verb === 'wave') return execute(config, select(what), options);
+    if (verb === 'plan') return execute(config, select(what), {...options, planOnly: true});
     if (verb === 'compare') {
         const {compare} = require('./compare');
         let failed = 0;
@@ -166,9 +176,10 @@ async function main() {
     }
     if (verb === 'source') return readSources(config, select(what), options);
     if (verb === 'validate') return validate(config, options);
+    if (verb === 'classify') { console.log(`${evidence.classify(config.evidence, applyIntended)} files changed`); return 0; }
     if (verb === 'summary') return summary(config);
     if (verb === 'server') { if (what === 'prepare') prepare(config, options.program, options.region); else serve(config, options.program, options.region, what); return 0; }
-    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 38).join('\n'));
+    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 41).join('\n'));
     process.exitCode = 2;
     return 0;
 }

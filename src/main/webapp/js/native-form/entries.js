@@ -20,7 +20,7 @@
 import {calendarButton, monthNamed, typedAnswer} from './controls.js';
 import {pickDate} from './date-picker.js';
 import {confirm, showDialog} from './dialogs.js';
-import {el, freeId} from './dom.js';
+import {el, freeId, withWords} from './dom.js';
 import {equal, formatValue, parseValue, references} from './expression.js';
 import {say, show} from './messages.js';
 import {expression, isRecorded, lengthOf, NULL} from './model.js';
@@ -81,12 +81,12 @@ class Field {
         if (type === 'boolean') {
             this.main = el('input', {type: 'checkbox', checked: given === true, id});
             this.inputs = [this.main];
-            this.root = el('div', {class: 'nf-entry'}, el('label', {}, this.main, ' ' + name), ...about);
+            this.root = el('div', {class: 'nf-entry'}, el('label', {}, ...withWords(this.main, name)), ...about);
         } else if (type === 'choice' && control === 'radio') {
             const group = freeId('nf-entry-choice');
             this.inputs = this.choices.map((choice, index) => el('input', {type: 'radio', name: group, value: index, checked: isGiven(choice), disabled: choice.value === null}));
             this.main = el('span', {class: 'nf-choices', role: 'radiogroup', 'aria-labelledby': id, 'aria-required': required ? 'true' : null},
-                ...this.inputs.map((input, index) => el('label', {class: 'nf-choice'}, input, ' ' + this.choices[index].label)));
+                ...this.inputs.map((input, index) => el('label', {class: 'nf-choice'}, ...withWords(input, this.choices[index].label))));
             this.#chosen = this.inputs.find(input => input.checked) ?? null;
             if (!required) this.inputs.forEach(input => this.#clearWith(input));
             this.root = el('div', {class: 'nf-entry'}, label('span'), this.main, ...about);

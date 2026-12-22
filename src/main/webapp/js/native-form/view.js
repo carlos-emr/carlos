@@ -112,6 +112,8 @@ export class FormView {
     #issues = new Map();
     #errors = new Map();
     #counters = new Map();
+    /** Pictures that the form needs and that could not be loaded. */
+    #missing = new Map();
     #growing = new Set();
     #toGrow = new Set();
     #aligned = new Map();
@@ -123,10 +125,15 @@ export class FormView {
     #isPlanned = false;
     #hiddenAtOpening = new Set();
     #hiddenNow = new Set();
+    /** The browser makes a print of this page at the moment. */
+    isPrinting = false;
     #isPressing = false;
     #waiting = new Set();
+    #placedRemarks = new WeakSet();
     /** Selectors of what the package leaves out on paper. */
     #paperless = [];
+    /** Selectors of the print styles that show something on paper. */
+    #forPaper = [];
     #stale = new Set();
     #replaced = new Map();
     /** Calendar buttons of each question. */
@@ -182,6 +189,7 @@ export class FormView {
         const styles = [paperStyles(sheetOptions.print), packageStyles(layout.styles)];
         this.#paperless = (layout.styles ?? []).filter(({media, set}) => media === 'print' && (/^\s*none/i.test(set.display ?? '') || /^\s*(hidden|collapse)/i.test(set.visibility ?? '')))
             .map(({select}) => scopedSelector(select));
+        this.#forPaper = (layout.styles ?? []).filter(({media, set}) => media === 'print' && set.display !== undefined && !/^\s*none/i.test(set.display)).map(({select}) => scopedSelector(select));
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, ...styles];
         this.sheet.classList.add('nf-print-' + (sheetOptions.print?.pages ?? 'all'));
         main.replaceChildren(this.header, this.notices, this.problems,
@@ -266,7 +274,7 @@ export class FormView {
             if (cell.replaced === null) this.#replaced.delete(cell);
             else this.#replaced.set(cell, cell.replaced);
         }
-        const text = cell => this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + ' (' + this.replacedText(cell) + ')';
+        const text = cell => this.nameOf(cell) + ': ' + (this.wordsOf(cell) || say('answer.none')) + ' (' + this.replacedText(cell) + ')';
         if (fresh.length) this.announce(fresh.map(text).join(' '));
         const isAway = cell => !this.controlsOf(cell).some(({root}) => root.getClientRects().length > 0);
         if (fresh.some(isAway)) this.notice('replaced', {severity: 'warning', text: [...this.#replaced.keys()].filter(isAway).map(text).join(' ')});
@@ -285,12 +293,41 @@ export class FormView {
 
     #afterwards() {
         // Measuring all growing fields after each key press would make a large page slow.
+        this.#placeRemarks();
         this.#grow([...this.#growing].filter(area => this.#isMoved || this.#isResized || this.#toGrow.has(area)));
         this.#toGrow.clear();
         this.#isResized = false;
         this.#align();
         this.#placeErrors();
         if (this.#isMoved) this.#listHidden();
+    }
+
+    /**
+     * The words about an answer stand below its line, where they take no width from a field: neither between a number and its unit, nor
+     * in a container that shares its width among its boxes.
+     */
+    #placeRemarks() {
+        const fresh = [...this.sheet.querySelectorAll('.nf-remark')].filter(remark => !this.#placedRemarks.has(remark));
+        const displayOf = element => getComputedStyle(element).display;
+        // What is not shown, or lies elsewhere, does not end the line.
+        const isOnLine = node => node.nodeType !== Node.ELEMENT_NODE || node.classList.contains('nf-remark') || /^inline|^contents|^none/.test(displayOf(node))
+            || /absolute|fixed/.test(getComputedStyle(node).position);
+        const ends = fresh.map(remark => {
+            let end = remark.previousSibling;
+            for (let around = remark.parentElement; around !== this.sheet && /^inline|^contents|flex|grid/.test(displayOf(around)); around = around.parentElement) end = around;
+            for (let next = end.nextSibling; next; next = next.nextSibling) {
+                const isLast = next.localName === 'br';
+                if (!isLast && !isOnLine(next)) break;
+                if (!fresh.includes(next)) end = next;
+                if (isLast) break;
+            }
+            return end;
+        });
+        // The last one first, so that they stand in the order of their questions.
+        for (const [index, remark] of [...fresh.entries()].reverse()) {
+            this.#placedRemarks.add(remark);
+            if (ends[index].nextSibling !== remark) ends[index].after(remark);
+        }
     }
 
     /** On a designed page a message lies on top of the page, at its question, whatever the package does with positions. */
@@ -414,8 +451,9 @@ export class FormView {
         const button = isText ? el('span') : el('button', {type: 'button', accesskey: key});
         const name = typeof command === 'string' ? command : command.name;
         if (isText) button.classList.add('nf-no-link');
-        else if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
-        else if (this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : /^row[A-Z]/.test(name) ? 'btn-outline-secondary' : 'btn-secondary');
+        // What looks like the other words of the page stays on paper with them. Nobody can press a button there.
+        else button.classList.add(appearance === 'button' ? 'nf-command' : 'nf-as-' + appearance);
+        if (!isText && appearance === 'button' && this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : /^row[A-Z]/.test(name) ? 'btn-outline-secondary' : 'btn-secondary');
         dress(button, node);
         const words = document.createTextNode('');
         const picture = node.icon ? icon(node.icon) : null;
@@ -474,9 +512,68 @@ export class FormView {
 
     drawImage(node, place) {
         const image = dress(el('img', {src: this.asset(node.asset), alt: this.wording(node.alt, place)}), node);
-        this.#shape(image, {when: node.when}, place);
+        // An image without words is a decoration, and nobody misses it.
+        const words = image.alt ? [this.needPicture(image, image.alt, place.owner)] : [];
+        this.#shape(image, {when: node.when}, place, [image, ...words]);
         if (node.command) this.#makeButton(image, node.command, place);
         return image;
+    }
+
+    /**
+     * Watches over a picture that belongs to the content of the form, because a page without its scale or its curves can look
+     * complete. While it cannot be loaded, words stand in its place, on the screen and on paper, and a notice names it. Both have
+     * a button that asks for it again. The answers have nothing to do with it and can be saved.
+     *
+     * @param owner of what the picture is a part of
+     * @param area what cannot be used without the picture
+     * @param tell receives at each change whether the picture is missing
+     * @return the words, which stand after the area when they are needed
+     */
+    needPicture(image, name, owner, {area = image, tell = () => {}} = {}) {
+        const address = image.src;
+        let attempt = null;
+        let isOver = false;
+        const load = () => {
+            if (!attempt) {
+                attempt = {};
+                attempt.promise = new Promise(resolve => { attempt.resolve = resolve; });
+            }
+            image.src = address;
+            return attempt.promise;
+        };
+        const words = el('span', {class: 'nf-own nf-lack nf-no-picture'}, el('span', {text: say('picture.missing')}), ' ', el('button', {
+            type: 'button', class: 'nf-link', text: say('picture.again'), 'aria-label': say('answer.option', {question: name, option: say('picture.again')}), on: {click: load}
+        }));
+        const settle = isMissing => {
+            attempt?.resolve();
+            attempt = null;
+            if (isOver || !isMissing && !this.#missing.has(image)) return;
+            if (isMissing && this.#missing.has(image)) return this.announce(say('picture.missing'));
+            if (isMissing) this.#missing.set(image, {name, load});
+            else this.#missing.delete(image);
+            if (!words.parentNode) area.after(words);
+            this.hide(area, 'picture', isMissing);
+            this.hide(words, 'picture', !isMissing);
+            tell(isMissing);
+            this.#tellPictures();
+        };
+        image.addEventListener('error', () => settle(true));
+        image.addEventListener('load', () => settle(false));
+        owner.add(() => {
+            isOver = true;
+            attempt?.resolve();
+            if (this.#missing.delete(image)) this.#tellPictures();
+        });
+        return words;
+    }
+
+    #tellPictures() {
+        const missing = [...this.#missing.values()];
+        this.notice('pictures', missing.length ? {severity: 'warning', canClose: false, text: say('picture.missing'), more: [listOf([...new Set(missing.map(({name}) => name))])],
+            actions: [{label: say('picture.again'), run: async () => {
+                await Promise.all(missing.map(({load}) => load()));
+                return false;
+            }}]} : undefined);
     }
 
     drawRepeat({group, items, empty}, place) {
@@ -581,7 +678,7 @@ export class FormView {
     #lackWords(conditions, place, make) {
         const known = conditions.filter(json => json !== undefined);
         // Most conditions only read answers.
-        if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(5))))) return null;
+        if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(key.indexOf(':') + 1))))) return null;
         const mark = make();
         this.#watchExpressions(known, () => { mark.hidden = !known.some(json => this.model.lack(json, place)); }, place.owner);
         return mark;
@@ -701,17 +798,46 @@ export class FormView {
 
     controlsOf(cell) { return this.#controls.get(cell) ?? []; }
 
-    /** Name of a question for people, with the number of its row. */
-    nameOf(cell) {
-        const {text, control} = cell.question;
-        const name = control.label === undefined ? text || cell.id : this.wording(control.label, {row: cell.row});
-        return cell.row ? say('answer.row', {question: name, row: this.model.rows(cell.row.group).indexOf(cell.row) + 1}) : name;
+    /**
+     * Name of a question in a message, the same that the server uses: its wording, or the label of its control when it has none.
+     * A question that the form no longer has is called by its id.
+     */
+    nameOfItem(id, row = null) {
+        const question = this.model.questions.get(id);
+        const {label} = question?.control ?? {};
+        return question?.text || (label === undefined ? id : this.wording(label, {row}));
     }
+
+    /** That name with the number of the row. */
+    nameOf(cell) { return this.#inRow(this.nameOfItem(cell.id, cell.row), cell.row); }
+
+    #inRow(text, row) { return row ? say('answer.row', {question: text, row: this.model.rows(row.group).indexOf(row) + 1}) : text; }
+
+    /** What to call questions: a group that is unavailable as a whole has one name. */
+    namesOf(ids) {
+        return [...new Set([...ids].map(id => {
+            const {group} = this.model.question(id);
+            return group && !this.model.isGroupAvailable(group) && this.model.group(group).text || this.nameOfItem(id);
+        }))];
+    }
+
+    /**
+     * An answer beside the name of its question. A box is ticked or not, as on the paper of a report: "Hips, 2 weeks: No" would be a
+     * finding that nobody has recorded, and "Smoker: No: Yes" would say both. "Yes" and "No" belong to a question that offers these words.
+     */
+    wordsOf(cell, given = cell.answer) {
+        const {type, control: {control = 'yesno'}} = cell.question;
+        const isBox = type === 'boolean' && control !== 'yesno' && control !== 'readout';
+        return given.state === 'VALUE' && isBox ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
+    }
+
+    /** Whether nobody can see an answer there: a box without its tick. */
+    isUnticked(cell) { return isUnticked(cell, this.controlsOf(cell)); }
 
     /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
     sentenceOf(cell) {
         const state = this.model.resultState(cell) === 'stale' ? staleText(this.model, cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
-        return this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + (state && ' (' + state + ')');
+        return this.nameOf(cell) + ': ' + (this.wordsOf(cell) || say('answer.none')) + (state && ' (' + state + ')');
     }
 
     /** Names, first values and first states of new controls, when all their neighbours are drawn. */
@@ -748,7 +874,7 @@ export class FormView {
             else if (!label.contains(main) && inputs[0] && !control.isMirror) label.htmlFor ||= inputs[0].id;
         }
         const target = kind === 'yesno' && option === undefined || inputs.length > 1 ? control.root : main;
-        const outside = labels.filter(label => !label.contains(main));
+        const outside = labels.filter(label => !label.contains(main) && hasWords(label));
         target.removeAttribute('aria-label');
         target.removeAttribute('aria-labelledby');
         if (own !== undefined) target.setAttribute('aria-label', this.wording(own, control.place));
@@ -759,7 +885,7 @@ export class FormView {
             if (!around?.closest('fieldset')?.querySelector('legend')) target.setAttribute('aria-label', say('answer.option', {question: this.nameOf(cell), option: words}));
         } else if (outside.length && (target !== inputs[0] || control.isMirror || outside.some(label => label.localName !== 'label')))
             target.setAttribute('aria-labelledby', outside.map(label => label.id ||= freeId('nf-label')).join(' '));
-        else if (cell.row || !around && !labels.length) target.setAttribute('aria-label', this.nameOf(cell));
+        else if (cell.row || ![...labels, around].some(label => label && hasWords(label))) target.setAttribute('aria-label', this.nameOf(cell));
         control.labels = [...labels, around].filter(Boolean);
     }
 
@@ -823,7 +949,7 @@ export class FormView {
         if (kind === 'invalid') return text;
         if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission, moment});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
-            {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
+            {question: this.nameOf(cells[0]), value: this.wordsOf(cells[0])});
         if (kind === 'unknown' || kind === 'unchecked') {
             const names = [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
             const why = reason === 'unreadable' ? 'Unreadable' : '';
@@ -832,10 +958,33 @@ export class FormView {
         return say('problem.' + kind, params);
     }
 
-    /** Marks one question with a message until it is edited; without a message the mark goes. */
-    setIssue(cell, message) {
+    /**
+     * A finding for a list, where its question is not beside it. Name and text are told apart only where the text does not name
+     * the question itself. The sentence of a package stands as its author wrote it, with the number of its row, as in a refusal
+     * of the server.
+     */
+    entryOf(finding) {
+        const {kind, label, group, cells, message, row} = finding;
+        const text = this.textOf(finding);
+        if (kind !== 'invalid' && message !== undefined) return {cells, text: this.#inRow(text, kind === 'check' ? row : cells[0].row), beside: text};
+        if (['stale', 'unknown', 'unchecked'].includes(kind)) return {cells, text};
+        if (label !== undefined) {
+            const own = this.wording(label, {row: cells[0].row});
+            return {cells, name: this.#inRow(own, cells[0].row), text, beside: own + ': ' + text};
+        }
+        return {cells, name: group ? this.model.group(group).text : [...new Set(cells.map(cell => this.nameOf(cell)))].join(', '), text};
+    }
+
+    /** The same as one sentence. */
+    sentenceOfFinding(finding) {
+        const {name, text} = this.entryOf(finding);
+        return name === undefined ? text : name + ': ' + text;
+    }
+
+    /** Marks one question with a message until it is edited; without a message the mark goes. A warning does not look like an error. */
+    setIssue(cell, message, isWarning = false) {
         if (message === undefined) this.#issues.delete(cell);
-        else this.#issues.set(cell, message);
+        else this.#issues.set(cell, {text: message, isWarning});
         this.#showError(cell);
     }
 
@@ -849,7 +998,8 @@ export class FormView {
 
     #showError(cell) {
         // A condition can take away what was wrong, and give it back.
-        const text = (this.#errors.has(cell) && this.model.problem(cell) ? this.#errors.get(cell) : undefined) ?? this.#issues.get(cell);
+        const isWrong = this.#errors.has(cell) && this.model.problem(cell);
+        const {text, isWarning} = isWrong ? {text: this.#errors.get(cell), isWarning: false} : this.#issues.get(cell) ?? {isWarning: false};
         const controls = this.controlsOf(cell);
         const first = controls.find(control => !control.isMirror) ?? controls[0];
         if (!first) return;
@@ -862,12 +1012,15 @@ export class FormView {
             first.error = null;
         } else {
             first.error ??= el('span', {class: 'nf-own nf-error', id: freeId('nf-error')});
-            if (first.error.textContent !== text) first.error.replaceChildren(icon('circle-exclamation'), el('span', {class: 'nf-error-text', text}));
+            if (first.error.textContent !== text || first.error.classList.contains('nf-caution') !== isWarning)
+                first.error.replaceChildren(icon(isWarning ? 'triangle-exclamation' : 'circle-exclamation'), el('span', {class: 'nf-error-text', text}));
+            first.error.classList.toggle('nf-caution', isWarning);
             if (!first.error.isConnected && first.root.parentNode) (first.root.closest('label') ?? first.parts.at(-1)).after(first.error);
             this.#plan();
         }
         for (const control of controls) for (const input of control.inputs) {
-            if (text === undefined) input.removeAttribute('aria-invalid');
+            input.classList.toggle('nf-doubtful', text !== undefined && isWarning);
+            if (text === undefined || isWarning) input.removeAttribute('aria-invalid');
             else input.setAttribute('aria-invalid', 'true');
             const described = [first.error?.id, control.counter?.id, first.remark?.id].filter(Boolean).join(' ');
             if (described) input.setAttribute('aria-describedby', described);
@@ -964,13 +1117,13 @@ export class FormView {
         return notice;
     }
 
-    /** Lists what has to be looked at, with a way to each question, and moves the focus there. */
+    /** Lists what has to be looked at, as {@link entryOf} gives it, with a way to each question, and moves the focus there. */
     showProblems(title, entries, actions = []) {
-        const list = entries.map(({name, text, cells = []}) => {
-            const cell = cells.find(other => this.controlsOf(other).length);
-            if (cell) this.setIssue(cell, name ? name + ': ' + text : text);
-            const words = name || (cell ? this.nameOf(cell) : '');
-            return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, (words ? ': ' : '') + text);
+        const list = entries.map(({name, text, cells = [], beside = text}) => {
+            const cell = cells.find(other => this.controlsOf(other).some(({kind}) => kind !== 'hidden'));
+            if (cell) this.setIssue(cell, beside);
+            const words = name ?? text;
+            return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, name === undefined ? '' : ': ' + text);
         });
         this.problems.replaceChildren(el('p', {text: title}), ...list.length ? [el('ul', {}, ...list)] : [],
             ...actions.map(({label, run}) => el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: run}})));
@@ -1102,8 +1255,14 @@ export class FormView {
         });
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.remeasure());
-        addEventListener('beforeprint', () => this.#preparePrint());
-        addEventListener('afterprint', () => this.#endPrint());
+        addEventListener('beforeprint', () => {
+            this.isPrinting = true;
+            this.#preparePrint();
+        });
+        addEventListener('afterprint', () => {
+            this.isPrinting = false;
+            this.#endPrint();
+        });
     }
 
     /** Shows nodes in an empty window of their own, dressed as in the sheet. They keep following the answers. */
@@ -1136,6 +1295,7 @@ export class FormView {
     #preparePrint() {
         this.#endPrint();
         const {sheet} = this;
+        for (const button of sheet.querySelectorAll('.nf-command')) button.classList.toggle('nf-on-paper', this.#forPaper.some(selector => button.matches(selector)));
         const {style} = sheet;
         // Everything is measured where it will be printed: with all printed pages open, and not wider than the paper.
         const own = style.getPropertyValue('max-width');
@@ -1229,3 +1389,10 @@ function hasNeighbours(element) {
 
 /** Whether a field shows only a part of its text. */
 const isCut = input => input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2;
+
+/** Whether a label says something. Some only make the place beside a box react to a click, and what the control in it shows is no name. */
+function hasWords(label) {
+    const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) if (texts.currentNode.data.trim() && !texts.currentNode.parentElement.closest('select, textarea, button, output, [role=radiogroup], .nf-own')) return true;
+    return label.querySelector('img[alt]:not([alt=""])') !== null;
+}

@@ -37,6 +37,7 @@ import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -45,7 +46,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,8 +61,6 @@ import org.springframework.stereotype.Service;
 public class PdfReportRenderer implements ReportRenderer {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final int NAMED_QUESTIONS = 5;
-    /** What a database returns for a date column that holds no date. */
-    private static final Pattern NO_DATE = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
     private static final int KNOWN_PAGES = 256;
     private final HtmlPdfRenderService documents;
     private final Supplier<String> statement;
@@ -88,7 +86,6 @@ public class PdfReportRenderer implements ReportRenderer {
         if (report == null) throw new IllegalArgumentException("Unknown report");
         var values = new ReportValues(request);
         var source = new Located(report.source(), "/reports/" + report.id());
-        if (request.unsaved() && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
         requireRead(source.at("requires").items().stream().map(name -> request.unavailable().get(name.node().asText())).filter(Objects::nonNull).distinct().toList(), values);
         for (Located check : source.at("checks").items()) {
             switch (values.holds(check, "refuseWhen", values.context())) {
@@ -100,17 +97,21 @@ public class PdfReportRenderer implements ReportRenderer {
         }
         List<Located> all = source.at("sheets").items();
         List<Located> chosen = chosen(report, request, all, values);
+        Set<String> elsewhere = elsewhere(values, source, chosen);
+        // Beside a suggestion stands that it is one. That is not enough for a report of saved records.
+        boolean unsaved = isUnsaved(values, source, chosen, elsewhere, request.unsaved(), report.showsUnsaved() ? request.suggested() : Set.of());
+        if (unsaved && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
         var printed = new PrintedAnswers(plan, request.answers(), Contradictions.remarks(values, request));
         var watermarks = new ArrayList<String>();
-        if (request.unsaved()) watermarks.add(values.word("unsaved"));
+        if (unsaved) watermarks.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
         String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
         try (var paper = new Paper(values, values.message(report.title()), watermarks, confidential, LocalDate.now(clock.withZone(values.context().zone())))) {
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen, request);
-            finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request);
+            finish(values, printed, paper, continuation, source, elsewhere, request);
             byte[] pdf = paper.finish(edited(values));
-            if (!paper.crowded().isEmpty()) LOGGER.warn("reports.json {} of {} has no room for the confidentiality statement or the page number at the foot of the sheets {}", source.pointer(), plan.id(), paper.crowded());
+            if (!paper.crowded().isEmpty()) LOGGER.warn("reports.json {} of {} has no room for a sentence of the confidentiality statement, or for the page number, at the foot of the sheets {}", source.pointer(), plan.id(), paper.crowded());
             return pdf;
         } catch (Paper.TooLong error) {
             throw new ReportRefused(values.word("tooLong", Paper.MAX_PAGES), List.of());
@@ -147,8 +148,8 @@ public class PdfReportRenderer implements ReportRenderer {
             if (sheet.has("marks")) {
                 new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
             } else if (sheet.has("body")) {
-                var document = new DocumentSheet(values, printed, artwork);
-                append(paper, sheet.text("id", ""), document.render(documents, sheet), AnswerTables.whose(values, source));
+                var document = new DocumentSheet(values, printed, artwork, documents);
+                append(paper, sheet.text("id", ""), document.render(sheet), document.pages(), AnswerTables.whose(values, source));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
                     new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).plot(plot, values.context());
@@ -165,15 +166,25 @@ public class PdfReportRenderer implements ReportRenderer {
     }
 
     /** @param whose stands on every page after the first, which begins somewhere in the document */
-    private static void append(Paper paper, String id, byte[] pdf, String whose) {
+    private static void append(Paper paper, String id, byte[] pdf, List<String> text, String whose) {
         try {
-            PageInk[] inks = PageInk.ofPages(pdf);
+            var inks = new EnumMap<PageInk.Edge, PageInk[]>(PageInk.Edge.class);
             var reader = paper.reader(pdf);
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                 var size = reader.getPageSize(page);
-                paper.sheet(id, size.getWidth(), size.getHeight(), true, inks[page - 1], null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                int index = page - 1;
+                paper.sheet(id, size.getWidth(), size.getHeight(), true, edge -> inks.computeIfAbsent(edge, own -> inks(pdf, own))[index], null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                if (text.get(page - 1).indexOf(Paper.REPLACEMENT) >= 0) paper.replaced();
                 if (page > 1) paper.head(whose);
             }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    private static PageInk[] inks(byte[] pdf, PageInk.Edge edge) {
+        try {
+            return PageInk.ofPages(pdf, edge);
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
@@ -182,23 +193,17 @@ public class PdfReportRenderer implements ReportRenderer {
     /** Lists what is not on the sheets, or refuses. */
     private static void finish(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source,
                                Set<String> elsewhere, ReportRequest request) throws ReportRefused {
-        Map<String, Located> unplaced = new HashMap<>();
-        source.at("unplaced").items().forEach(entry -> unplaced.put(entry.text("item", ""), entry));
+        Map<String, Located> unplaced = unplaced(source);
         var missing = new ArrayList<Continuation.Entry>();
         var kept = new ArrayList<Continuation.Entry>();
         for (Place place : printed.missing()) {
             Question question = place.question();
             Located rule = unplaced.get(question.linkId());
-            boolean hidden = question.isHidden();
-            // Details that nobody typed and that the original did not print stay off the paper unless the package asks for them.
-            boolean details = hidden && question.keptGroup() == KeptGroup.DETAILS;
-            String usual = details ? "omit" : "list";
-            String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? usual : rule.text("print", "list");
-            // A package can leave out an answer that the page shows, but not one that nobody would know of.
-            if ("omit".equals(print) && (!hidden || details) || elsewhere.contains(question.linkId())) continue;
+            String print = leftover(values, rule, question);
+            if ("omit".equals(print) || elsewhere.contains(question.linkId())) continue;
             if ("refuse".equals(print)) continuation.refused.add(question.linkId());
             String label = rule != null && rule.has("label") ? values.message(rule.at("label"), values.context()) : values.label(question);
-            (hidden ? kept : missing).add(entry(values, printed, label, place));
+            (question.isHidden() ? kept : missing).add(entry(values, printed, label, place));
         }
         if (!continuation.refused.isEmpty()) {
             String named = continuation.refused.stream().map(id -> values.plan().questions().get(id)).filter(Objects::nonNull)
@@ -207,17 +212,19 @@ public class PdfReportRenderer implements ReportRenderer {
         }
         for (ReportRequest.Kept value : request.undisplayed()) {
             String text = ReportValues.trimmed(value.text());
-            if (!value.details() && !text.isEmpty()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(text).matches() ? values.word("noDate") : text));
+            if (!value.details() && !text.isEmpty()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), values.stored(text)));
         }
         var remarks = new ArrayList<>(continuation.notes.stream().map(note -> new Continuation.Entry("", "", note)).toList());
         printed.openRemarks().forEach((cell, words) -> {
             Question question = values.plan().questions().get(cell.item());
             if (elsewhere.contains(cell.item())) return;
+            ReportContext.Unread unread = values.context().unread();
             // A list that cannot be read has one line for all its questions.
-            if (question.group() != null && cell.row() == null && values.context().unread().isAsked(ReportRequest.stored(question.group()))) return;
+            if (question.group() != null && cell.row() == null && unread.isAsked(ReportRequest.stored(question.group()))) return;
             Row row = cell.row() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
             // A remark about a question in every row has no single answer beside it.
-            String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
+            String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.listed(question, place.answer())).findFirst().orElse("");
+            if (text.isBlank() && cell.row() == null && unread.isAsked(ReportRequest.stored(cell.item()))) return;
             remarks.add(new Continuation.Entry("", label(values, values.label(question), row), text.isBlank() ? words : text + " \u2013 " + words));
         });
         if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && kept.isEmpty() && remarks.isEmpty()
@@ -235,8 +242,47 @@ public class PdfReportRenderer implements ReportRenderer {
         tables.entries(values.word("undisplayed"), kept);
     }
 
+    private static Map<String, Located> unplaced(Located source) {
+        var unplaced = new HashMap<String, Located>();
+        source.at("unplaced").items().forEach(entry -> unplaced.put(entry.text("item", ""), entry));
+        return unplaced;
+    }
+
+    /** What happens to an answer that is not on the sheets: "list", "omit" or "refuse". {@code rule} is null when the package says nothing. */
+    private static String leftover(ReportValues values, Located rule, Question question) {
+        boolean hidden = question.isHidden();
+        // Details that nobody typed and that the original did not print stay off the paper unless the package asks for them.
+        boolean details = hidden && question.keptGroup() == KeptGroup.DETAILS;
+        String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? details ? "omit" : "list" : rule.text("print", "list");
+        // A package can leave out an answer that the page shows, but not one that nobody would know of.
+        return "omit".equals(print) && hidden && !details ? "list" : print;
+    }
+
+    /**
+     * Whether something on this paper is not saved: an answer on a sheet or on the additional page, or a value that is made of one.
+     *
+     * @param remarked those of {@code unsaved} of which the paper says in words that they are not saved, where it has them or a value that is made of them
+     */
+    private static boolean isUnsaved(ReportValues values, Located source, List<Located> chosen, Set<String> elsewhere, Set<String> unsaved, Set<String> remarked) {
+        if (unsaved.isEmpty()) return false;
+        // The words about a question stand on the additional page, but not when the question belongs to a sheet that was not chosen.
+        Set<String> silent = unsaved.stream().filter(item -> !remarked.contains(item) || elsewhere.contains(item)).collect(Collectors.toSet());
+        var own = new HashSet<String>();
+        chosen.forEach(sheet -> own.addAll(named(values, sheet)));
+        Map<String, Located> unplaced = unplaced(source);
+        for (String item : silent) {
+            if (own.contains(item)) return true;
+            if (elsewhere.contains(item)) continue;
+            Located rule = unplaced.get(item);
+            // A rule with a condition can depend on the answers, so the mark stands in both cases.
+            boolean certain = rule == null || !rule.has("when");
+            if (!certain || !"omit".equals(leftover(values, rule, values.plan().questions().get(item)))) return true;
+        }
+        return new UnsavedValues(values.plan(), silent).areOn(source, chosen);
+    }
+
     private static Continuation.Entry entry(ReportValues values, PrintedAnswers printed, String label, Place place) {
-        return new Continuation.Entry("", label(values, label, place.row()), values.shown(place.question(), place.answer()) + printed.remark(place.question(), place.row()));
+        return new Continuation.Entry("", label(values, label, place.row()), values.listed(place.question(), place.answer()) + printed.remark(place.question(), place.row()));
     }
 
     private static String label(ReportValues values, String label, Row row) {

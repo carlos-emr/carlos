@@ -130,6 +130,7 @@ class ContinuedStoreIntegrationTest {
         assertThat(read(last + 2)).isEqualTo(second);
         assertThat(database.continued.newest(plan, PATIENT, base.ref())).isEqualTo(second.ref());
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(second);
+        assertThat(database.continued.latestRef(plan, PATIENT)).contains(second.ref());
         assertThat(database.rows("SELECT native_table, record_id, source_id, form_key FROM native_form_ledger WHERE demographic_no = ? ORDER BY record_id", PATIENT).toString())
                 .isEqualTo("[{native_table=formFakeShapes, record_id=%d, source_id=%d, form_key=shape-map}, {native_table=formFakeShapes, record_id=%d, source_id=%d, form_key=shape-map}]"
                         .formatted(last + 1, old, last + 2, last + 1));
@@ -279,10 +280,12 @@ class ContinuedStoreIntegrationTest {
     void shouldFindNewestSave_acrossSourceAndContinuation() throws Exception {
         // The other row has the higher number, but this one was edited later.
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
+        assertThat(database.continued.latestRef(plan, PATIENT)).contains(database.continued.latest(plan, PATIENT).orElseThrow().ref());
 
         // The source takes no more rows, so this save came after both of them, although the date in the other row says something else.
         var continued = save(read(last), Map.of("remark", Answer.of("early")), LocalDateTime.of(2014, 5, 5, 0, 0));
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(continued);
+        assertThat(database.continued.latestRef(plan, PATIENT)).contains(continued.ref());
         assertThat(continued.latest()).isTrue();
         assertThat(database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT)).first()
                 .satisfies(record -> assertThat(record.ref()).isEqualTo(continued.ref()), record -> assertThat(record.latest()).isTrue());

@@ -24,19 +24,20 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
 
 /** What a reader sees in a finished PDF, read back with a library that did not write it. */
-final class PrintedPdf {
+public final class PrintedPdf {
     /** One run of text with the start of its baseline, measured in points from the bottom left corner. */
     record Run(int page, String text, float x, float y, float size, float width) { }
 
     private PrintedPdf() { }
 
-    static List<String> pages(byte[] pdf) {
+    public static List<String> pages(byte[] pdf) {
         try (var document = Loader.loadPDF(pdf)) {
             var pages = new ArrayList<String>();
             for (int page = 1; page <= document.getNumberOfPages(); page++) {
@@ -72,6 +73,14 @@ final class PrintedPdf {
 
     /** Every word with the start of its baseline from the top left corner, as a person measures on the paper. */
     static List<Run> words(byte[] pdf) {
+        return words(pdf, _ -> true);
+    }
+
+    static List<Run> boldWords(byte[] pdf) {
+        return words(pdf, place -> place.getFont().getName().contains("Bold"));
+    }
+
+    private static List<Run> words(byte[] pdf, Predicate<TextPosition> wanted) {
         try (var document = Loader.loadPDF(pdf)) {
             var words = new ArrayList<Run>();
             var stripper = new PDFTextStripper() {
@@ -79,20 +88,23 @@ final class PrintedPdf {
                 protected void writeString(String text, List<TextPosition> places) {
                     var word = new StringBuilder();
                     TextPosition first = null;
+                    TextPosition last = null;
                     for (TextPosition place : places) {
-                        if (place.getUnicode().isBlank()) {
-                            end(word, first);
+                        if (place.getUnicode().isBlank() || !wanted.test(place)) {
+                            end(word, first, last);
                             first = null;
                         } else {
                             if (first == null) first = place;
+                            last = place;
                             word.append(place.getUnicode());
                         }
                     }
-                    end(word, first);
+                    end(word, first, last);
                 }
 
-                private void end(StringBuilder word, TextPosition first) {
-                    if (first != null) words.add(new Run(getCurrentPageNo(), word.toString(), first.getXDirAdj(), first.getYDirAdj(), first.getFontSizeInPt(), 0));
+                private void end(StringBuilder word, TextPosition first, TextPosition last) {
+                    if (first != null) words.add(new Run(getCurrentPageNo(), word.toString(), first.getXDirAdj(), first.getYDirAdj(), first.getFontSizeInPt(),
+                            last.getXDirAdj() + last.getWidthDirAdj() - first.getXDirAdj()));
                     word.setLength(0);
                 }
             };
@@ -114,8 +126,12 @@ final class PrintedPdf {
 
     /** One pixel per point. */
     static BufferedImage image(byte[] pdf, int page) {
+        return image(pdf, page, 1);
+    }
+
+    static BufferedImage image(byte[] pdf, int page, int pixelsPerPoint) {
         try (var document = Loader.loadPDF(pdf)) {
-            return new PDFRenderer(document).renderImage(page - 1, 1);
+            return new PDFRenderer(document).renderImage(page - 1, pixelsPerPoint);
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }

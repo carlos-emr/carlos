@@ -95,12 +95,13 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
      *
      * @param assign answers that take what the write gave, with {@code row} as the variable for its result. An effect that has any
      *               is carried out before the revision is written, so that the revision holds them
+     * @param label what the entry is called in a message, null when the questions that it is made of are named
      */
     public record Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input,
-                         Map<String, Expression> assign) {
+                         Map<String, Expression> assign, Message label) {
         /** Write whose result stays outside the record. */
         public Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input) {
-            this(id, operation, submissions, when, edited, input, Map.of());
+            this(id, operation, submissions, when, edited, input, Map.of(), null);
         }
     }
 

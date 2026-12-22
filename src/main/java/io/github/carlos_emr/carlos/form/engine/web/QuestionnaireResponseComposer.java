@@ -137,7 +137,9 @@ final class QuestionnaireResponseComposer {
         if (answer == null || !answer.isRecorded()) return null;
         var item = new QuestionnaireResponseItemComponent().setLinkId(question.linkId());
         if (question.text() != null && !question.text().isBlank()) item.setText(question.text());
-        Type value = answer.state() == Answer.State.VALUE ? value(question, answer.text()) : null;
+        // A box without its tick was never answered, so its stored zero must not reach another system as a No.
+        boolean isAnswer = answer.state() == Answer.State.VALUE && !(question.isTick() && answer.equals(Answer.NO));
+        Type value = isAnswer ? value(question, answer.text()) : null;
         if (value == null) item.addExtension(new Extension(STORED_VALUE, stored(answer.text())));
         else item.addAnswer().setValue(value);
         return item;

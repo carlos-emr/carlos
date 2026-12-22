@@ -23,7 +23,7 @@ import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.form.engine.report.FootLines.Area;
 import io.github.carlos_emr.carlos.form.engine.report.FootLines.Block;
 import io.github.carlos_emr.carlos.form.engine.report.FootLines.Point;
-import java.awt.Color;
+import io.github.carlos_emr.carlos.form.engine.report.PageInk.Edge;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -33,14 +33,20 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.openpdf.text.Chunk;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
 import org.openpdf.text.Font;
+import org.openpdf.text.Phrase;
 import org.openpdf.text.Rectangle;
 import org.openpdf.text.pdf.BaseFont;
+import org.openpdf.text.pdf.ColumnText;
 import org.openpdf.text.pdf.PdfContentByte;
-import org.openpdf.text.pdf.PdfGState;
 import org.openpdf.text.pdf.PdfImportedPage;
 import org.openpdf.text.pdf.PdfName;
 import org.openpdf.text.pdf.PdfPTable;
@@ -53,7 +59,7 @@ import org.openpdf.text.pdf.PdfWriter;
 /**
  * The document that is being printed. A sheet is one page drawn by coordinates; a flow is as many pages as its tables need,
  * each with the same heading. Every page has the confidentiality statement of the site and its number at the foot, where
- * nothing else is printed. The numbers are written last, when the number of pages is known.
+ * nothing else is printed, and says at the foot and at the upper edge when its answers are not saved. The numbers are written last, when the number of pages is known.
  */
 final class Paper extends PdfPageEventHelper implements AutoCloseable {
     static final int MAX_PAGES = 300;
@@ -63,7 +69,6 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     private static final float HEAD_ROOM = 16;
     private static final float HEAD = 8;
     private static final float SMALLEST_HEAD = 5;
-    private static final Area MIDDLE = new Area(0, MARGIN, Float.MAX_VALUE, Float.MAX_VALUE);
 
     /** More pages than one report may have. */
     static final class TooLong extends RuntimeException {
@@ -74,12 +79,19 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         }
     }
 
+    /** What the fonts draw for a character that none of them has. */
+    static final char REPLACEMENT = '\ufffd';
+
+    /** Between two sentences. A short word with a full stop can be an abbreviation, and half a sentence says something else. */
+    private static final Pattern SENTENCES = Pattern.compile("(?<=\\p{L}{5}[.!?])\\s+(?=\\p{Lu})");
+
     /** What is known of a page when it ends. Its lines are written when the number of pages is known. */
-    private record Foot(String name, PdfTemplate page, boolean titled, PageInk ink, List<Area> taken, Point wanted) { }
+    private record Foot(String name, PdfTemplate page, boolean titled, Function<Edge, PageInk> ink, List<Area> taken, Point wanted, boolean replaced) { }
 
     private final ReportValues values;
     private final String title;
-    private final List<String> watermarks;
+    /** What the reader has to know of the whole paper, empty when there is nothing. */
+    private final String warning;
     private final String statement;
     private final String printed;
     private final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -94,18 +106,23 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     private PdfPTable heading;
     private boolean titled;
     private String name;
-    private PageInk ink;
+    private Function<Edge, PageInk> ink;
     private Point wanted;
+    private boolean replaced;
     private int continuation;
+    /** Page at whose foot the whole statement stands for the sheets that have no room for it, 0 without one. */
+    private int whole;
 
     /**
+     * @param warnings what the reader has to know of the whole paper, such as that its answers are not saved. These words never stand
+     *        across the form: the sheet can be an official one, and a fax turns pale grey into dots over the answers
      * @param statement confidentiality statement of the site, empty without one
      * @param today day of printing
      */
-    Paper(ReportValues values, String title, List<String> watermarks, String statement, LocalDate today) {
+    Paper(ReportValues values, String title, List<String> warnings, String statement, LocalDate today) {
         this.values = values;
         this.title = title;
-        this.watermarks = watermarks;
+        warning = String.join(FootLines.SEPARATOR, warnings);
         this.statement = statement;
         printed = values.word("printed", today.toString());
         writer.setPageEvent(this);
@@ -114,10 +131,10 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     /**
      * Starts one page for drawing by coordinates.
      *
-     * @param art what its background prints at the lower edge
+     * @param art what its background prints at an edge
      * @param place of the line with the number, null for the first free one
      */
-    PdfContentByte sheet(String id, float width, float height, boolean title, PageInk art, Point place) {
+    PdfContentByte sheet(String id, float width, float height, boolean title, Function<Edge, PageInk> art, Point place) {
         begin(width, height, null, 0, title);
         name = id;
         ink = art;
@@ -126,24 +143,44 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         return canvas();
     }
 
+    /** Text for any place on this paper. Its page explains the sign for a character that no font has. */
+    static Phrase phrase(String text, Font font) {
+        Phrase phrase = PdfFonts.phrase(text, font);
+        for (Element part : phrase.getChunks()) if (part instanceof Chunk chunk && chunk.getContent().indexOf(REPLACEMENT) >= 0) chunk.setGenericTag(String.valueOf(REPLACEMENT));
+        return phrase;
+    }
+
+    @Override
+    public void onGenericTag(PdfWriter target, Document source, Rectangle place, String tag) {
+        replaced();
+    }
+
+    /** The current page has the sign for a character that no font has. */
+    void replaced() {
+        replaced = true;
+    }
+
     /** Writes into the upper margin of a page of a document, which {@code HtmlPdfRenderService} keeps free. */
     void head(String line) {
         ReportFont font = ReportFont.plain(HEAD);
         float points = HEAD;
-        List<String> lines = font.wrap(line, (width() - 2 * MARGIN) / points);
-        while (lines.size() * points > HEAD_ROOM && points > SMALLEST_HEAD) lines = font.wrap(line, (width() - 2 * MARGIN) / (points -= 0.5f));
+        // The warning stands beside it.
+        float room = width() - 2 * MARGIN - ReportFont.bold(1).width(warning) * FootLines.LARGEST_HEAD;
+        List<String> lines = font.wrap(line, room / points);
+        while (lines.size() * points > HEAD_ROOM && points > SMALLEST_HEAD) lines = font.wrap(line, room / (points -= 0.5f));
+        taken(new Area(MARGIN, height() - HEAD_TOP - HEAD_ROOM, MARGIN + (float) lines.stream().mapToDouble(font::width).max().orElse(0) * points, height() - HEAD_TOP));
         for (int i = 0; i < lines.size() && (i + 1) * points <= HEAD_ROOM; i++) {
             boolean cut = i + 1 < lines.size() && (i + 2) * points > HEAD_ROOM;
-            PdfFonts.showTextAligned(canvas(), Element.ALIGN_LEFT, cut ? lines.get(i) + " \u2026" : lines.get(i), font.at(points), MARGIN, height() - HEAD_TOP - (i + 1) * points, 0);
+            ColumnText.showTextAligned(canvas(), Element.ALIGN_LEFT, phrase(cut ? lines.get(i) + " \u2026" : lines.get(i), font.at(points)), MARGIN, height() - HEAD_TOP - (i + 1) * points, 0);
         }
     }
 
     /** Something was drawn on the current page. */
     void taken(Area area) {
-        if (area.bottom() < PageInk.STRIP) taken.add(area);
+        if (area.bottom() < PageInk.STRIP || area.top() > height() - PageInk.STRIP) taken.add(area);
     }
 
-    /** Sheets that have no room for the statement or the number. */
+    /** Sheets that have no room for a sentence of the statement, or none for the number. */
     List<String> crowded() {
         return crowded;
     }
@@ -152,7 +189,7 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     void flow(float width, float height, PdfPTable repeated) {
         repeated.setTotalWidth(width - 2 * MARGIN);
         begin(width, height, repeated, repeated.getTotalHeight() + 8, true);
-        taken.add(MIDDLE);
+        taken(new Area(0, MARGIN, width, height - MARGIN));
     }
 
     /** From here on the pages belong to the continuation, which the sheets refer to. */
@@ -171,8 +208,9 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         heading = repeated;
         titled = title;
         name = "";
-        ink = PageInk.none();
+        ink = _ -> PageInk.none();
         wanted = null;
+        replaced = false;
         taken.clear();
     }
 
@@ -219,37 +257,84 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         float width = width();
         float height = height();
         if (heading != null) heading.writeSelectedRows(0, -1, MARGIN, height - MARGIN, canvas);
-        for (int i = 0; i < watermarks.size(); i++) {
-            canvas.saveState();
-            var pale = new PdfGState();
-            pale.setFillOpacity(0.25f);
-            canvas.setGState(pale);
-            float points = Math.min(48, width / (0.75f * watermarks.get(i).length())); // bold capitals are up to 0.77 wide
-            PdfFonts.showTextAligned(canvas, Element.ALIGN_CENTER, watermarks.get(i), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, points, Font.NORMAL, Color.GRAY),
-                    width / 2, height / 2 - i * 60, 30);
-            canvas.restoreState();
-        }
         PdfTemplate foot = canvas.createTemplate(width, height);
         canvas.addTemplate(foot, 0, 0);
-        feet.add(new Foot(name, foot, titled, ink, List.copyOf(taken), wanted));
+        feet.add(new Foot(name, foot, titled, ink, List.copyOf(taken), wanted, replaced));
     }
 
     private void write(Foot foot, int page) {
-        var notes = new ArrayList<String>(watermarks);
+        var notes = new ArrayList<String>();
+        if (!warning.isEmpty()) notes.add(warning);
         if (foot.titled()) notes.add(title);
         notes.add(values.word("page", page, feet.size()));
         if (continuation > page) notes.add(values.word("continued", continuation));
         notes.add(printed);
-        FootLines.Result lines = new FootLines(foot.ink(), foot.taken(), foot.page().getWidth(), foot.wanted()).place(statement, String.join(FootLines.SEPARATOR, notes));
-        for (Block block : lines.blocks()) {
-            Font font = PdfFonts.getFont(BaseFont.HELVETICA, block.size());
-            for (int i = 0; i < block.lines().size(); i++) PdfFonts.showTextAligned(foot.page(), block.first().align(), block.lines().get(i), font, block.first().x(), block.y(i), 0);
+        String sign = foot.replaced() ? values.word("unprintable") : "";
+        String number = String.join(FootLines.SEPARATOR, notes);
+        String elsewhere = whole > page ? values.word("statement", whole) : "";
+        FootLines.Result lines = best(foot, sign, statements(elsewhere), number);
+        if (lines == null) {
+            crowded.add(foot.name());
+            String word = values.word("confidential");
+            lines = best(foot, sign, statement.isEmpty() ? List.of() : List.of(joined(word, elsewhere), word, ""), number);
         }
-        if (!lines.complete()) crowded.add(foot.name());
+        if (lines == null) lines = place(foot, "", number);
+        lines.blocks().forEach(block -> draw(foot.page(), block));
+        if (warning.isEmpty()) return;
+        Block head = FootLines.head(foot.ink().apply(Edge.UPPER), foot.taken(), foot.page().getWidth(), foot.page().getHeight(), warning);
+        // Better over the edge of the form than a paper that anybody takes for the record.
+        if (head == null && lines.blocks().isEmpty()) head = FootLines.edge(foot.page().getWidth(), foot.page().getHeight(), warning);
+        if (head != null) draw(foot.page(), head);
+    }
+
+    private FootLines.Result place(Foot foot, String words, String number) {
+        return new FootLines(foot.ink().apply(Edge.LOWER), foot.taken(), foot.page().getWidth(), foot.wanted(), warning).place(words, number);
+    }
+
+    private void draw(PdfTemplate page, Block block) {
+        Font plain = PdfFonts.getFont(BaseFont.HELVETICA, block.size());
+        for (int i = 0; i < block.lines().size(); i++) {
+            String line = block.lines().get(i);
+            int strong = warning.isEmpty() ? -1 : line.lastIndexOf(warning);
+            Phrase words = PdfFonts.phrase(strong < 0 ? line : line.substring(0, strong), plain);
+            if (strong >= 0) {
+                PdfFonts.addText(words, warning, PdfFonts.getFont(BaseFont.HELVETICA_BOLD, block.size()));
+                PdfFonts.addText(words, line.substring(strong + warning.length()), plain);
+            }
+            ColumnText.showTextAligned(page, block.first().align(), words, block.first().x(), block.y(i), 0);
+        }
+    }
+
+    /** The first of these statements that has room together with the number, or null. */
+    private FootLines.Result best(Foot foot, String sign, List<String> statements, String number) {
+        for (String words : statements) {
+            FootLines.Result lines = place(foot, joined(sign, words), number);
+            if (lines.complete()) return lines;
+        }
+        return null;
+    }
+
+    private static String joined(String... parts) {
+        return Stream.of(parts).filter(part -> !part.isEmpty()).collect(Collectors.joining(FootLines.SEPARATOR));
+    }
+
+    /**
+     * The whole statement, then as many whole sentences from its beginning as there may be room for. No page is added for the statement
+     * alone, because an order has to stay one page.
+     *
+     * @param elsewhere names the page that has the whole statement, empty without one
+     */
+    private List<String> statements(String elsewhere) {
+        var found = new ArrayList<>(List.of(statement));
+        List<String> sentences = SENTENCES.splitAsStream(statement).toList();
+        for (int count = sentences.size() - 1; count > 0; count--) found.add(joined(String.join(" ", sentences.subList(0, count)), elsewhere));
+        if (sentences.size() > 1 && !elsewhere.isEmpty()) found.add(sentences.getFirst());
+        return found;
     }
 
     @Override
     public void onCloseDocument(PdfWriter target, Document source) {
+        if (continuation > 0 && best(feet.get(continuation - 1), "", List.of(statement), printed) != null) whole = continuation;
         for (int i = 0; i < feet.size(); i++) {
             write(feet.get(i), i + 1);
         }

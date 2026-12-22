@@ -7,8 +7,8 @@
   ],
   "checks": [{"id": "gustOverWind", "valid": {"ge": [{"item": "gust"}, {"item": "wind"}]}, "items": ["gust", "wind"], "severity": "confirm", "on": ["save", "print"], "message": "The gust is lower than the wind."}],
   "operations": {
-    "earlier": {"operation": "measurement.history@1", "input": {"types": ["FAKEWIND"]}, "load": "open", "unavailable": "Earlier flights cannot be shown."},
-    "drag": {"operation": "measurement.latest@1", "input": {"types": ["FAKEDRAG"]}, "load": "open", "unavailable": "The drag cannot be read."},
+    "earlier": {"operation": "measurement.history@1", "input": {"types": ["FAKEWIND"], "instructions": ["in km/h"]}, "load": "open", "unavailable": "Earlier flights cannot be shown."},
+    "drag": {"operation": "measurement.latest@1", "input": {"types": ["FAKEDRAG"], "instructions": ["unitless"]}, "load": "open", "unavailable": "The drag cannot be read."},
     "judges": {"operation": "directory.specialist@1", "input": {"query": {"item": "judge"}}, "load": "demand"}
   },
   "commands": {

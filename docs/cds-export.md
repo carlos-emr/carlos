@@ -2782,7 +2782,9 @@ digest is the absent descriptor; `formRourke2009` (Aria on ON, MyISAM on BC) is 
 number of rows or fields holds a patient (see
 [Size: stored rows and record parts](#size-stored-rows-and-record-parts)); a row identity that
 proves not unique does (`CDS_EXPORT_DATA_SUMMARY_ROW_IDENTITY_NOT_UNIQUE`, an integrity check: keyed
-paging could skip a row). `CdsExportListedSourceReader` captures, as
+paging could skip a row), and so does a form that continues a visit in the chart of another patient
+(`CDS_EXPORT_DATA_SUMMARY_FORM_CONTINUES_ANOTHER_CHART`: only a change of the database by hand can do
+that, and its answers may belong to either patient). The export of the other patient is not affected. `CdsExportListedSourceReader` captures, as
 the synthetic `listed_sources` scope of every export, only each listed table's name and the
 patient's row count.
 

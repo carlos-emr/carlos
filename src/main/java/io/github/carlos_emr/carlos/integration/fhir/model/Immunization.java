@@ -33,6 +33,7 @@ import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.hl7.fhir.dstu3.model.BooleanType;
+import org.hl7.fhir.dstu3.model.CodeType;
 import org.hl7.fhir.dstu3.model.Immunization.ImmunizationStatus;
 import org.hl7.fhir.dstu3.model.Reference;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
@@ -101,6 +102,8 @@ public class Immunization<T extends AbstractModel<Integer> & ImmunizationInterfa
         extends AbstractOscarFhirResource<org.hl7.fhir.dstu3.model.Immunization, T> {
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** How FHIR says that a mandatory element has no value. */
+    private static final String DATA_ABSENT_REASON = "http://hl7.org/fhir/StructureDefinition/data-absent-reason";
     private static final Pattern measurementValuePattern = Pattern.compile("^([0-9])*(\\.)*([0-9])*");
     private boolean isHistorical;
 
@@ -293,7 +296,12 @@ public class Immunization<T extends AbstractModel<Integer> & ImmunizationInterfa
 
 
     private void setRefused(org.hl7.fhir.dstu3.model.Immunization immunization) {
-        immunization.setNotGiven(getOscarResource().getImmunizationRefused());
+        if (getOscarResource().lacksOutcome()) {
+            // The element is mandatory, and either value would be a statement that the chart does not make.
+            immunization.getNotGivenElement().addExtension(DATA_ABSENT_REASON, new CodeType("unknown"));
+        } else {
+            immunization.setNotGiven(getOscarResource().getImmunizationRefused());
+        }
     }
 
     private void setRefused(ImmunizationInterface immunization) {

@@ -19,6 +19,7 @@ Inputs are written as follows. The type is after the colon; `texts` is a list of
 | `name: text` | Required |
 | `name?: text` | Can be left out of the package. When it is bound, it must have a value |
 | `name~: text` | Can be left out or be empty: a detail that is stored or shown as it is |
+| `name!: text` | Must be written in the package, but can be empty, because empty says something too |
 | `=name: text`, `=name?: text` | A constant in the package, never an answer |
 
 `limit` is a whole number. When there is more than the limit, the rows say `more`.
@@ -76,7 +77,7 @@ These facts and results are the number of a person, a practice, a claim or a tel
 | `measurement.history@1` | `type` |
 | `measurement.type@1` | `type` |
 | `lab.results@1` | `code` |
-| `medication.list@1` | `atc` |
+| `medication.list@1` | `atc`, `durationUnit` |
 | `allergy.list@1` | `typeCode`, `severityCode` |
 | `issue.list@1` | `code` |
 | `note.byIssue@1` | `issue` |
@@ -100,17 +101,59 @@ These facts and results are the number of a person, a practice, a claim or a tel
 
 ### `measurement.latest@1` (read, `_measurement` r)
 
-In: `types: texts`, `instructions?: texts`, `onOrBefore?: date`, `=by?: text`.
-Rows: text `type` `value` `unit` `instruction` `comments` `id`; date `date` `entered`.
+In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=units?: texts`, `=by?: text`, `=wordings?: rows`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`.
 
-The latest reading of each type, in the order of `types`. `instructions` is empty or has one entry for each type; an empty text means any instruction. The same type can be named several times with different instructions. `by` is `observed` (default) or `entered`.
+The latest reading of each type, in the order of `types`. `by` is `observed` (default) or `entered`.
+
+`date` and `time` say when it was measured, `entered` on which day it was entered. `time` is `HH:MM:SS`, and `00:00:00` when only the day is known: `measurement.append@1` files a reading so.
+
+Small and capital letters, accents and blanks at the end make no other type, as in the tables of measurements: `"WT"` also reads what an earlier program filed as `Wt`. `type` is always written as in the package.
+
+**The unit of a value is in its measuring instruction**, for example `in kg`. Only results of a laboratory have a `unit` as well. A clinic can measure weight `in lbs`, and older readings can have another instruction than new ones, so `instructions` has one entry for each type:
+
+| Entry | Readings |
+|---|---|
+| `"in kg"` | Only those with this instruction. Capital letters, blanks and a full stop at the end make no difference, so `In  KG.` is the same |
+| `""` | Only those that have none |
+| `"any"` | All. The package says in `units` in which unit its question is, and a reading in another unit is given without a `value` |
+| `"unitless"` | All, for values that have no unit, for example a blood group or yes and no |
+
+A type can be named several times, with a different instruction each time. A value is never converted.
+
+**The number of a reading in another unit cannot be taken over.** With `any`, `units` has one entry for each type: the unit of the question, such as `kg`, or an empty text when it has none or the instruction of the type is not `any`. A weight of `154` that was filed `in lbs` then has these fields for a question in kg:
+
+| Field | Here | Content |
+|---|---|---|
+| `value` | missing | The number, when the reading names no unit or the one of the question |
+| `otherUnit` | `lbs` | The unit that the reading names, only when it is another one |
+| `reading` | `154 in lbs` | Value and unit as they were filed, for a list or a text beside the question. Always present |
+
+So a list, a button, a suggestion, a calculation or a point of a plot cannot use the number, and the clinician types the value. A reading whose instruction names no unit, such as `without shoes`, is given as before. `measurement.latest@1` also says it itself: `WT: This reading is in lbs. This box is in kg.` The compiler asks for the other field: a package that reads `value` also has to read `otherUnit`, or `reading` for a type with an empty unit. The same is true of each command by itself, because a step that assigns a missing `value` empties the answer:
+
+```json
+[{"do": "choose", "from": {"result": "weights"}, "label": {"join": [": ", {"text": {"var": "row", "field": "date"}}, {"var": "row", "field": "reading"}]}, "as": "chosen"},
+ {"do": "alert", "when": {"answered": {"var": "chosen", "field": "otherUnit"}}, "stop": true,
+  "message": {"value": {"concat": ["This reading is in ", {"var": "chosen", "field": "otherUnit"}, ". This box is in kg."]}}},
+ {"do": "assign", "assign": [{"item": "weight", "value": {"number": {"var": "chosen", "field": "value"}}}]}]
+```
+
+CARLOS knows the units of weight (`kg`, `g`, `mg`, `µg`, pounds, ounces, stone), of length (`mm`, `cm`, `m`, inches, feet), of temperature (`°C`, `°F`) and the usual ones of laboratories (such as `mmol/L`, `mg/dL`, `%`), each with its common spellings. It compares only units of the same quantity: the `cm` in `at 2 cm above navel` is no other unit for a weight. An instruction that names two of them, such as `kg or lbs`, does not settle the unit, so its number is not given either.
+
+**A clinic can have its own words for the same unit.** `wordings` lists those that the form accepts: `[{"type": "WT", "instruction": "kg"}]` takes a weight whose instruction is `kg` for one `in kg`. List only what means the same unit: nothing else is guessed, and `in lbs` never belongs there. An empty `instruction` accepts readings that name none, for a value that can only have one unit, such as a heart rate.
+
+**A reading in another unit is not left out silently.** When the chart has a type only with other instructions, the form opens and the clinician reads both: `The chart has WT only "in lbs", but this form reads it "in kg". It is not shown.` When the operation reads several types, the others are given and this stands beside them. When it reads only this type, the result is `failed` with that text, so that nothing is calculated as if there were no reading.
 
 ### `measurement.history@1` (read, `_measurement` r)
 
-In: `types: texts`, `instructions?: texts`, `since?: date`, `until?: date`, `=limit?: decimal`, `=order?: text`.
-Rows: text `type` `value` `unit` `instruction` `comments` `id`; date `date` `entered`; boolean `more`.
+In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=units?: texts`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`; boolean `more`.
 
-Dated readings. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+Dated readings. `types`, `instructions`, `units` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+
+**Readings that belong together**, such as the height and the weight of one visit, have the same `date` and the same `time`. The same day alone is not enough: a child can be weighed twice on it.
+
+**The age at a reading** is a calculation of the package, for example `{"age": [{"fact": "patient.birthDate"}, {"var": "row", "field": "date"}, "months"]}` in the label of a list. It is missing when the birth date of the chart is not complete.
 
 ### `lab.results@1` (read, `_lab` r)
 
@@ -122,9 +165,9 @@ Finished results of the named tests, oldest first. `status` is `final`, `correct
 ### `medication.list@1` (read, `_rx` r)
 
 In: `=scope: text`, `=order?: text`, `=inEffect?: boolean`, `=capitals?: boolean`, `=review?: boolean`.
-Rows: text `id` `name` `summary` `instructions` `dose` `schedule` `frequency` `route` `startText` `atc` `provider` `product` `directions` `reason` `minimumOnly` `maximumOnly` `writtenQuantity` `chartQuantity` `writtenRepeats` `chartRepeats` `version` `listVersion`; date `startDate` `endDate`; boolean `longTerm` `prn` `inEffect` `unitUnconfirmed`.
+Rows: text `id` `name` `summary` `instructions` `dose` `schedule` `frequency` `route` `startText` `atc` `provider` `duration` `durationUnit` `quantity` `repeats` `product` `directions` `reason` `minimumOnly` `maximumOnly` `writtenQuantity` `chartQuantity` `writtenRepeats` `chartRepeats` `version` `listVersion`; date `startDate` `endDate`; boolean `longTerm` `prn` `noSubs` `imported` `inEffect` `unitUnconfirmed`.
 
-`scope` is `current`, `longTerm` or `all`. `order` is `position` (default), `positionDescending` or `newest`. `inEffect` is false for a stopped medication, and missing when an imported one says that it is not known. With `review`, each row has the texts and versions that `medication.review@1` asks for.
+`scope` is `current`, `longTerm` or `all`. `order` is `position` (default), `positionDescending` or `newest`. `inEffect` is false for a stopped medication, and missing when an imported one says that it is not known. `duration`, `durationUnit` (`D`, `W` or `M`), `quantity` and `repeats` are as they are stored, and missing when nothing is. `noSubs` says that the pharmacy may not substitute, and is missing when an import did not say. `imported` medications come from a transfer; their fields can be incomplete, so a form shows `instructions` for them. With `review`, each row has the texts and versions that `medication.review@1` asks for.
 
 ### `allergy.list@1` (read, `_allergy` r)
 
@@ -243,10 +286,10 @@ Different employers of earlier injury claims. British Columbia only.
 
 ### `measurement.type@1` (lookup, `_measurement` r)
 
-In: `types: texts`, `instructions?: texts`.
+In: `types: texts`, `instructions: texts`, `=wordings?: rows`.
 Rows: text `type` `name` `description` `instruction` `rule`; decimal `least` `most` `longest`; boolean `numeric`.
 
-Wording and limits that the clinic configured for measurement types.
+Wording and limits that the clinic configured for measurement types, one row for each definition that fits. `instructions` and `wordings` are the same as for `measurement.latest@1`: with `any` a package that reads `least` or `most` also has to read `instruction`.
 
 ### `directory.provider@1` (lookup, right of the open form r)
 
@@ -285,20 +328,38 @@ Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
 
 Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered. Texts that all mean ticked, or all mean not ticked, are no contradiction: `checked` says it, and `value` is the first of them.
 
+### `medication.writtenRepeats@1` (lookup, right of the open form r)
+
+In: `prescriptions!: texts`, `repeats!: texts`.
+Rows: text `prescription` `repeats` `written`.
+
+Compares the repeats that are written in the text of a prescription (`Qty:30 Repeats:2`, also in the other languages, `none` or `no refills`) with the recorded number, by the rule of the prescription module. The two lists are columns of one group, and entries can be missing. Each entry whose text says something else gives a row with its two texts, unchanged, and what is `written`. An entry without a recorded number gives none. It is for medications that a form has saved: with `review`, `medication.list` says the same of those in the chart.
+
 ## Write operations
 
 A write in `behaviour.operations` needs `"load": "demand"`, and the command that invokes it needs a `confirm` step before it.
 
 A write is executed inside the transaction that saves the revision and is recorded in the same receipt, so a repeated request returns the first result and never writes twice. A write that belongs to another system is queued in the delivery table and shown as pending until it is confirmed.
 
+`Changes` names the reads whose earlier results can be out of date after the write. When a save has made such a write, the engine reads again what its effects need for the next save (see `runtime.md`). A package does not have to ask for it.
+
 ### `measurement.append@1` (write, `_measurement` w)
 
-In: `type: text`, `value: text`, `date: date`, `instruction?: text`, `comments~: text`, `=definitions?: rows`.
+In: `type: text`, `value: text`, `date: date`, `instruction!: text`, `comments~: text`, `=wordings?: rows`, `=definitions?: rows`.
 One row: text `id` `leftOut`.
+Changes: `measurement.history@1` `measurement.latest@1` `measurement.type@1`.
+
+`instruction` tells the unit, so it is the one in which the form asks for the value, for example `in kg`, or empty when the measurement has none. The reading is filed only under a measurement of the clinic with this instruction. When the clinic has the type only with another one, for example `in lbs`, nothing is saved, and the clinician reads both instructions. The value is never converted, and never filed under another instruction.
+
+`wordings` lists other instructions of clinics that mean the same unit, as for `measurement.latest@1`. The one of the form comes first, then these in their order, and the reading gets the words of the clinic. With `"instruction": "in kg"` and `"wordings": [{"type": "WT", "instruction": "kg"}]` a clinic whose weight says `Kg` files it as `Kg`.
+
+`date` is the day of the measurement, for example one that the clinician has chosen, and is kept as the day of observation. The time of entry is always now. A day in the future and one before the birth of the patient are refused, and the clinician reads which measurement it is.
 
 The clinic's own rule for the type decides what is accepted. The chart keeps the same reading of a day once, whoever saves the form again. A reading that was removed from the chart does not come back because the form is saved again: `leftOut` is then the name of the measurement, the clinician is told, and the form is saved. A reading that the clinician enters or changes in this window is added, also when an equal one was removed before.
 
-`definitions` is for a package that brings its own measurements. A clinic that does not have the measurement with the `type` and `instruction` of an entry gets it with the first reading, and the rule of the entry decides. Where the clinic has the measurement, its own rule decides, unless the entry says `replaces`.
+A form only adds readings. It never changes or removes one, so a value that is corrected after it was filed is in the chart twice, and a value that is removed from the form stays in the chart. Such a reading is corrected or removed in the measurements of the chart. When an effect has filed the earlier value of this record and the chart still has it, the clinician reads after the save that it is still there, with its value and its day. After a reading that a command files, and after a change that was first saved by the timer and in another window by the clinician, nobody is told.
+
+`definitions` is for a package that brings its own measurements. A clinic that has the `type` of an entry neither with its `instruction` nor with one of the `wordings` gets it with the first reading, and the rule of the entry decides. Where the clinic has the measurement, its own rule decides, unless the entry says `replaces`.
 
 | Field | Meaning |
 |---|---|
@@ -328,8 +389,9 @@ To file a value only when somebody entered it here, offer the reading of the cha
 
 In: `=type: text`, `status: text`, `provider: text`, `date?: date`, `dateText?: text`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
 One row: text `id`.
+Changes: `prevention.list@1`.
 
-`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
+`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` for somebody else, with the name in `extension.providerName`. Without a name the prevention is stored as the screens of the chart store it, and nobody can tell from it who gave it. A form that does not ask for the name therefore says so to the clinician. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
 
 Each prevention has either a `date` or a `dateText`. The compiler does not check this: a package that gives neither of them, or both, is refused when it writes, so its tests have to add a prevention once. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
 
@@ -339,6 +401,7 @@ Each prevention has either a `date` or a `dateText`. The compiler does not check
 
 In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`, `=episodeType?: text`.
 One row: text `id`.
+Changes: `prevention.list@1`.
 
 Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type and of this patient. It can be closed, so that a mistake can still be corrected. A form whose preventions belong to an episode gives all three.
 
@@ -346,6 +409,7 @@ Marks one prevention of the named types as deleted. With `withExtension` it must
 
 In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `readState~: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
 One row: text `id` `state`.
+Changes: `episode.current@1` `episode.list@1`.
 
 Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good, also for a save that is under way in another window. Other screens change the state too: give in `readState` the state that the page has read. When another one is stored by now, it stays if the page did not change the state, and the clinician is told; otherwise the save is refused. `state` in the row is the one that the episode has afterwards. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 changes nothing, and the clinician is told; a new episode then has none. Give the question a range, so that the user sees the mistake earlier.
 
@@ -367,6 +431,7 @@ Confirms that the chart still has exactly the medications, and with `withAllergi
 
 In: `report: text`, `requested: date`.
 One row: text `id`.
+Changes: `document.linked@1`.
 
 Links the saved request to the laboratory report that answers it. A report answers one request. It needs the number of the saved request, so no answer can take its result.
 
@@ -374,6 +439,7 @@ Links the saved request to the laboratory report that answers it. A report answe
 
 In: `=kind: text`, `provider: text`, `serviceDate: date`, `injuryDate: date`, `returnDate~: date`, `estimateDate~: date`, `needed~: boolean`, `field.*~: text`.
 One row: text `id`.
+Changes: `billing.claims@1` `billing.employers@1`.
 
 Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` are the field names of the insurer; the billing module checks them.
 

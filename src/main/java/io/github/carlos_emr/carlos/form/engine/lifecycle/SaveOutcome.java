@@ -19,8 +19,10 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.util.List;
 import java.util.Map;
@@ -35,22 +37,27 @@ import java.util.Set;
  * @param rowKeys keys of all rows of every repeating group as they are stored, in their order; an empty list for a group
  *        without rows
  * @param assigned answers that writes of this save have given, as they are stored now
+ * @param stored what the record holds in another form than it was sent, because a column cannot tell the two apart. A row has its
+ *        stored key, and only the rows and answers that differ are there
+ * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
+ *        of the earlier ones, and everything that is made of them is calculated again
  * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
  * @param replayed the receipt had already been saved; nothing was written now
  */
 public record SaveOutcome(FormPlan plan, StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
-                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned,
+                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored, Map<String, OperationResult> results,
                           Map<String, String> links, boolean replayed) {
     /**
+     * @param text what the entry is called, in the language of the form
      * @param state {@code done}; {@code pending} for work that another system has to finish; {@code skipped} after the
      *        clinician confirmed it; {@code waiting} when these answers belong into the chart, but only another submission
      *        writes them. The list always has every waiting one
      * @param on submissions that write a waiting one, empty otherwise
      * @param items edited questions that a waiting one is about, empty otherwise
      */
-    public record EffectState(String id, String state, Set<String> on, List<String> items) {
-        public EffectState(String id, String state) {
-            this(id, state, Set.of(), List.of());
+    public record EffectState(String id, String text, String state, Set<String> on, List<String> items) {
+        public EffectState(String id, String text, String state) {
+            this(id, text, state, Set.of(), List.of());
         }
     }
 }

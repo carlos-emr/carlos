@@ -4,7 +4,7 @@
 
 A native form is a directory of JSON files. CARLOS checks it, compiles it to an immutable plan and interprets that plan. No class, page, script, stylesheet, route, table or setting in CARLOS belongs to one form. The schemas in `src/main/resources/native-forms/spec/v1` are the contract: the same files validate a package at installation and an author's draft on a desk. Each key that is not explained here has a `$comment` in its schema.
 
-This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordinary-wishes), [questions](#questions), [layout](#layout), [paper](#paper), [commands](#commands), [copies](#copies), [what a missing key means](#what-a-missing-key-means), [registration](#registration), [a second release](#a-second-release), [compilation](#compilation) and [tools](#author-tools). `src/…` and `scripts/…` are files in the source of CARLOS.
+This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordinary-wishes), [questions](#questions), [layout](#layout), [paper](#paper), [commands](#commands), [copies](#copies), [what a missing key means](#what-a-missing-key-means), [registration](#registration), [a second release](#a-second-release), [later versions of CARLOS](#later-versions-of-carlos), [compilation](#compilation) and [tools](#author-tools). `src/…` and `scripts/…` are files in the source of CARLOS.
 
 ## Files of a package
 
@@ -95,6 +95,8 @@ In a page of your own every question is placed by exactly one `field` node (one 
 `controls.<linkId>` chooses the control of a question and its limits, words and size. `readout` shows an answer as plain text without a field, for a question that nobody types. `label` is the name for a screen reader; without it the `text` of the question is used.
 
 **Shown for some answers only.** The effect `show` of a dependency hides the field, its message, and the `label` element whose `for` names the question. An element around them stays, so give it a `when` with the same condition. `when` alone changes only what is seen: it neither clears nor locks an answer. A recorded answer that is not shown is announced above the form.
+
+An `image` with an empty `alt` is a decoration. Any other belongs to the content, and so does the background of a `plot`: when it cannot be loaded, the page says so in its place, in a notice and on its own paper, and draws no points of the plot. So write in `alt` what the picture is, not "image".
 
 `layout.styles` is the form's own appearance. A selector is made of element names, class names, `[type=…]`, `:is() :not() :has() :first-child :last-child :nth-child() :checked :disabled :focus :hover`, and the combinators ` `, `>`, `+`, `~`. It is always applied inside the sheet, so it cannot reach the CARLOS page around it.
 
@@ -247,6 +249,8 @@ The window lists every selection whose `when` is true. The one that has the id o
 
 `save` says what the step does with answers that are not saved: `changed` saves them first, `always` saves in every case, `never` saves nothing by itself. What the page asks before it prints an answer that is not saved, and what stands on such a paper, is in [Paper](runtime.md#paper).
 
+With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. An answer that equals the constant with which `prefill` begins every new record, such as "not discussed", does not count, in a saved record either. After "No", or when one of the questions is locked, the step changes nothing and the command ends.
+
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ## Copies
@@ -321,6 +325,18 @@ A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an en
 A new release has the same `id` and `edition`, a higher `release`, and any other wording, options, pages, questions and rules. It takes the new records. **A saved record opens, prints and is edited with the release that wrote it**, which stays installed, so an old answer never stands under new words, and a new question cannot be answered in an old record. Nothing has to be done for this.
 
 Two kinds of records have no release of their own and open with the new one: rows that the earlier program wrote into the source of a mapped form, and records whose release the policy of the site names under `opens` of the new one. For them the new release has to keep every old question with its type, every option and every column. `{"record": "savedBefore", "release": "1.1.0"}` chooses the old words of a single sentence, as a derived value that the page and the paper show; messages, history and export use the `text` of the question, which has no such choice, so a question whose meaning has changed is a new question. A form whose old records need other pages has an alternate ([Registration](#registration)).
+
+## Later versions of CARLOS
+
+**From the first CARLOS release that contains this engine, every later engine of the specification v1 opens every installed package that the engine of an earlier CARLOS release accepted.** A saved record opens with the release that wrote it, so an update that refused this release would close the records of its patients.
+
+* A new rule can refuse a package when it is packed or checked (`pack.py`, `VerifyFormsMain check`) or installed for the first time. For a package that is installed already, the same fault is a hint.
+* What an accepted package uses stays: its keys, operators, facts, the version of each operation, and the [limits](#limits), which can only grow.
+* A change that cannot keep this needs a new version of the specification.
+
+**Packages made before that first release have no such promise.** An engine of that time can refuse a package that the engine of the day before accepted. The records of such a release are kept, and they open again when a corrected release of the form is installed that names the refused one under `opens`.
+
+`src/test/resources/native-forms/accepted/<SHA-256 of manifest.json>/` holds packages that a released engine accepted, byte for byte, and `AcceptedPackagesUnitTest` compiles each of them as an installed one. The folder comes with the first release; until then the test is skipped. With each CARLOS release, add the packages that use something that no package there uses yet. Never change one and never take one away: when the test refuses one, the engine has to change.
 
 ## Compilation
 

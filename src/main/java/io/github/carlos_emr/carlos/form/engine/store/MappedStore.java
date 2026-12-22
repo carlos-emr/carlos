@@ -143,6 +143,14 @@ class MappedStore implements FormBackend {
         });
     }
 
+    @Override
+    public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            return latestId(layout, demographicNo).map(id -> new RecordRef(layout.source().key(), id));
+        });
+    }
+
     /** The record that was edited last. A revision that the engine has continued is never the latest, whatever its clock said. */
     Optional<Integer> latestId(MappedLayout layout, int demographicNo) {
         var table = layout.record().table();

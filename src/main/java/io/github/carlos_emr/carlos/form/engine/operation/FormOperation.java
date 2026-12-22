@@ -59,9 +59,48 @@ public interface FormOperation {
      */
     default void checkFixed(Map<String, Object> fixed) { }
 
+    /**
+     * Output fields that say too little alone, each with the field that a package has to read as well when it reads the first
+     * one, for example a measured value of which the package does not know the unit.
+     *
+     * @param fixed the inputs that the package writes as plain JSON
+     */
+    default Map<String, String> explained(Map<String, Object> fixed) {
+        return Map.of();
+    }
+
+    /**
+     * Output fields that a row can lack for a reason, each with the field that gives the reason, for example a measured value in
+     * another unit than the question. A package that reads the first one also has to read the second, and so has each of its
+     * commands: it would otherwise empty an answer without a word.
+     *
+     * @param fixed the inputs that the package writes as plain JSON
+     */
+    default Map<String, String> reasons(Map<String, Object> fixed) {
+        return Map.of();
+    }
+
     /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
     default boolean needsRecord() {
         return false;
+    }
+
+    /** Reads and lookups whose earlier results can be out of date after this write has run in the same chart. */
+    default Set<String> changes() {
+        return Set.of();
+    }
+
+    /**
+     * What the clinician has to know about the entry of an earlier save of the same record, after the answers behind it were
+     * changed or removed. It is asked in the transaction of the save that changes them, after its writes. An operation that says
+     * something here must accept that the same entry is made again.
+     *
+     * @param before input for the earlier answers
+     * @param now input of this save, null when it makes no entry in the place of the earlier one
+     * @return null when nothing has to be said, for example because the chart does not have such an entry
+     */
+    default OperationResult.Remark leftBehind(OperationContext context, Map<String, Object> before, Map<String, Object> now) {
+        return null;
     }
 
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */

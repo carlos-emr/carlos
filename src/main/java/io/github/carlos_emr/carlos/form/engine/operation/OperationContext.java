@@ -29,7 +29,8 @@ import java.time.ZoneId;
  * Patient, user and record of one call. Built by the server from the editor or the opened record.
  *
  * @param record saved revision that a write belongs to, null for a read before the first save
- * @param receipt identity of the save request; a write is recorded under it
+ * @param receipt identity of the save request; a write is recorded under it. A read has one only when it runs in the transaction of
+ *                that save. An error of the database must then pass, because the save cannot be committed any more
  * @param isEntered whether the clinician entered or changed in this window what a write consists of, since it was last carried
  *                  out. False when the form only repeats what its record already said
  * @param right security object that opens the form

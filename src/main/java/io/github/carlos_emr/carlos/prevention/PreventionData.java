@@ -299,6 +299,12 @@ public class PreventionData {
         }
     }
 
+    /** Whether nobody recorded if prevention {@code id} was given. */
+    public static boolean lacksOutcome(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention != null && prevention.lacksOutcome();
+    }
+
     public static ArrayList<Map<String, Object>> getPreventionDataFromExt(String extKey, String extVal) {
         ArrayList<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
 
@@ -513,7 +519,7 @@ public class PreventionData {
 
                 Map<String, Object> h = new HashMap<String, Object>();
                 h.put("id", prevention.getId().toString());
-                h.put("refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+                h.put("refused", outcome(prevention));
                 h.put("type", prevention.getPreventionType());
                 h.put("provider_no", prevention.getProviderNo());
                 if (!StringUtils.isEmpty(prevention.getProviderNo())) {
@@ -679,7 +685,7 @@ public class PreventionData {
                 h.put("cds_imported", imported);
                 addToHashIfNotNull(h, "preventionType", prevention.getPreventionType());
                 addToHashIfNotNull(h, "deleted", prevention.isDeleted() ? "1" : "0");
-                addToHashIfNotNull(h, "refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+                addToHashIfNotNull(h, "refused", outcome(prevention));
                 addToHashIfNotNull(h, "next_date", UtilDateUtilities.DateToString(prevention.getNextDate(), "yyyy-MM-dd"));
                 addToHashIfNotNull(h, "never", prevention.isNever() ? "1" : "0");
                 addToHashIfNotNull(h, "creator", prevention.getCreatorProviderNo());
@@ -758,6 +764,12 @@ public class PreventionData {
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    /** The code that lists, reports and the edit screen read, or an empty text when it is not known whether it was given. */
+    private static String outcome(Prevention prevention) {
+        if (prevention.lacksOutcome()) return "";
+        return prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0";
+    }
+
     private static void addToHashIfNotNull(Map<String, Object> h, String key, String val) {
         if (val != null && !val.equalsIgnoreCase("null")) {
             h.put(key, val);

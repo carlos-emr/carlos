@@ -56,6 +56,8 @@ import java.util.Set;
  */
 final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceReader {
     static final String KEY_NOT_UNIQUE = "CDS_EXPORT_DATA_SUMMARY_ROW_IDENTITY_NOT_UNIQUE";
+    /** A form of this chart continues a visit of another patient, so nobody can say whose answers it holds. */
+    static final String OTHER_CHART = "CDS_EXPORT_DATA_SUMMARY_FORM_CONTINUES_ANOTHER_CHART";
 
     private final CdsExportDataSummaryReadDao source;
     private final CdsExportDataSummaryReadDao.Plan plan;
@@ -161,6 +163,7 @@ final class CdsExportDataSummarySourceReader implements CdsExportNativeSourceRea
     @Override
     public void capture(int patient, CdsExportNativeCaptureComposer.Writer output)
             throws IOException {
+        if (source.continuesAnotherChart(plan, patient)) throw new CdsExportMappingReviewException(OTHER_CHART);
         long expected = count(patient);
         if (expected < 0) throw new IOException("CDS_EXPORT_CAPTURE_COUNT_INVALID");
         int limit = Math.max(1, Math.min(256, 4096 / plan.columns().size()));

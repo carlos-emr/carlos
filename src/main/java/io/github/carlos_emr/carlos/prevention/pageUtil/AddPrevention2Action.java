@@ -335,7 +335,7 @@ public class AddPrevention2Action extends ActionSupport {
         }
 
         //let's do some validation
-        List<String> valid = validate(preventionType, demographicNo, id, deleting);
+        List<String> valid = validate(preventionType, demographicNo, id, given, deleting);
         if (valid != null && valid.size() > 0) {
             closeClaim(claim);
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -550,7 +550,7 @@ public class AddPrevention2Action extends ActionSupport {
                 .anyMatch(merged -> String.valueOf(merged).equals(patient));
     }
 
-    private List<String> validate(String preventionType, String demographicNo, String id, boolean deleting) {
+    private List<String> validate(String preventionType, String demographicNo, String id, String given, boolean deleting) {
         List<String> result = new ArrayList<String>();
 
         if (deleting) {
@@ -573,6 +573,10 @@ public class AddPrevention2Action extends ActionSupport {
                     // The RH type is accepted without a Preventions-page item, so an RH edit or delete
                     // must name an RH record: it may not reach another type's record in the chart.
                     PreventionData.requirePreventionType(Integer.parseInt(id), RH_INJECTION_TYPE);
+                }
+                if (!deleting && given == null && PreventionData.lacksOutcome(Integer.parseInt(id))) {
+                    // A request without an answer is stored as given, which nobody has said here.
+                    result.add("Missing status of the prevention");
                 }
             }
         } catch (IllegalArgumentException invalidRecord) {

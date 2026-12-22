@@ -100,7 +100,7 @@ class AssignedAnswerUnitTest {
         assertThat(saved.record().answers().values()).isEqualTo(values("due", "2026-05-01", "episode", "17"));
         assertThat(saved.assigned()).isEqualTo(values("episode", "17"));
         assertThat(site.records()).containsExactly(saved.record());
-        assertThat(saved.effects()).containsExactlyInAnyOrder(new EffectState("openEpisode", "done"), new EffectState("tell", "done"));
+        assertThat(saved.effects()).containsExactlyInAnyOrder(new EffectState("openEpisode", "FAKE due", "done"), new EffectState("tell", "FAKE episode", "done"));
         // There is no revision yet that the first write could name. The other one names it, and says the new number.
         assertThat(advance.calls).extracting(OperationContext::record, OperationContext::receipt).containsExactly(tuple(null, RECEIPT));
         assertThat(tell.calls).extracting(OperationContext::record).containsExactly(saved.record().ref());
@@ -192,7 +192,7 @@ class AssignedAnswerUnitTest {
         assertThat(site.chart()).isEmpty();
 
         SaveOutcome saved = site.save(edit.accept("effect:tell"));
-        assertThat(saved.effects()).containsExactlyInAnyOrder(new EffectState("openEpisode", "done"), new EffectState("tell", "skipped"));
+        assertThat(saved.effects()).containsExactlyInAnyOrder(new EffectState("openEpisode", "FAKE due", "done"), new EffectState("tell", "FAKE episode", "skipped"));
         assertThat(saved.assigned()).isEqualTo(values("episode", "17"));
         assertThat(site.deliveries()).anySatisfy(kept -> assertThat(kept.result()).contains("effect:tell"));
         assertThat(tell.calls).isEmpty();
