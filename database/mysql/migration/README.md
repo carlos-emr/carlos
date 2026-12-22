@@ -224,7 +224,7 @@ only for a unique, nonzero numeric match. Review zero and ambiguous references m
 For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
 exist, the migration leaves the reference as `400` for manual reconciliation.
 
-The ten unreleased native form migrations are `V1.0.59.100` to `V1.0.59.109` (109 for BC only). Discard and rebuild
+The twelve unreleased native form migrations are `V1.0.59.100` to `V1.0.59.111` (109 for BC only). Discard and rebuild
 disposable trial databases that used an earlier draft numbering, and those that ran `V1.0.59.100`
 before `common/V1.0.59.81` and `bc/V1.0.59.92` arrived from the release line. Never repair a live
 migration history to accept a different script at an existing version.

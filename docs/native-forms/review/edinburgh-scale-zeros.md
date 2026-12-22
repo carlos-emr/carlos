@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Notice for clinics: Edinburgh depression scale in the BC antenatal records 2007 and 2012
 
