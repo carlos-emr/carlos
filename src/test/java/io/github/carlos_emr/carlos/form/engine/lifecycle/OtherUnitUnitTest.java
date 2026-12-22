@@ -91,7 +91,7 @@ class OtherUnitUnitTest {
             install(instruction, "70", filledIn("always"));
             OpenedForm opened = site.open(FORM, "new");
             assertThat(opened.initial()).as(instruction).containsEntry("weight", Answer.of("70"));
-            assertThat(opened.notices()).as(instruction).isEmpty();
+            assertThat(opened.results().get("weight").message()).as(instruction).isNull();
         }
     }
 
