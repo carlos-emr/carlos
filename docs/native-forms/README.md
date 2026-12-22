@@ -1,10 +1,11 @@
 # Configurable native forms in CARLOS
 
+**Next implementation — [form-independent engine handoff](engine-handoff.md).** Follow the [acceptance protocol](engine-acceptance.md) and [61-workflow worklist](engine-workflows.md). The current host still requires compiled form bindings. JSON-only installation, generic storage and eChart notices for inaccessible history are planned work.
 **[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The [Rourke 2009 Ontario and BC pilot](../../scripts/native-forms-pilot/README.md) runs in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
 
 See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and six alternate presentations. None is cleared for retirement.
 
-Start with the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
+For the existing candidate, see the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
 
 The [earlier qualification report](qualification.md) covers the first twelve forms. The [earlier verification report](verification.md) records the initial three-form baseline.
 
@@ -30,14 +31,16 @@ Public distribution of a package grants no additional rights to use its clinical
 
 ## Runtime and compatibility contract
 
+This section describes the adapter-based candidate. The [new handoff](engine-handoff.md) supersedes the adapter requirement and earlier migration order for the next implementation.
+
 Use the existing session and the [CARLOS MVC standard](../architecture/mvc.md), [typed persistence migration](../form-persistence-migration.md), [submission guard](../form-submission-guard.md) and [layout guidance](../oscar-to-carlos-bootstrap-conversion.md). There is no second service, cross-application session, activation code or clinician configuration screen.
 
 1. Keep the chart URI, existing launch parameters, eligibility, item order, quick links, appointment context and window dimensions. Resolve both the initial gated GET and the post-save forward. Retain the normal chart-refresh interstitial. Recheck the authenticated actor, provider, patient, access to the requested version and operation on the server.
-2. Require the [CARLOS v1 Questionnaire profile](standards.md#carlos-specification-v1) on every active primary and alternate layout. Host policy binds the original view to a trusted full manifest digest, a registered Java adapter and its native storage. Keep the policy outside the package root. A required missing package, mismatched digest, unsupported binding or missing referenced release fails explicitly. A new form using an existing supported family needs data and an independent catalogue entry. See [installation and preflight](implementation.md#installation-historical-access-and-rollback).
+2. Require the [CARLOS v1 Questionnaire profile](standards.md#carlos-specification-v1) on every active primary and alternate layout. Host policy binds the original view to a trusted full manifest digest, a registered Java adapter and its native storage. Keep the policy outside the package root. A required missing package, mismatched digest, unsupported binding or missing referenced release fails explicitly. In this build, even an existing family requires a compiled route and compatible field contract. An independent catalogue entry alone cannot authorize an unfamiliar form. See [installation and preflight](implementation.md#installation-historical-access-and-rollback).
 3. Verify the full package inventory, strict schemas, translation keys, bounded layout options and field interactions. The first rule profile uses strict typed JSON Logic expressions for conditional completion. Explicit scoring and approved clinical operations are separate reusable components. A data file cannot install JavaScript, select a Java class or construct a query.
 4. The service loads a new-record prefill or the exact historical version. Its assembler creates an immutable page model. The JSP uses shared Bootstrap and Font Awesome, escaped data attributes and integrity-pinned same-origin JavaScript. Keep shared chrome outside the legacy sheet. Implement exact original keyboard order, spacing, colour, print geometry and accessible labels for each form. No migration badge, licence prompt, extra button or alternate menu path should appear.
 5. Check every operation, patient, source and editable field again when saving. Pin the reviewed release and opening fingerprint across multiple windows and live package replacement. For sparse inputs distinguish a missing edit from an explicit false flag or cleared text. Preserve untouched source values, including SQL NULL and absent flags.
-6. The durable ledger appends the clinical revision, children, extension notes and receipt within a single transaction. An exact replay recovers the saved result. A modified replay or stale editor fails with a conflict. A verified import can add provenance without rewriting the original record. The [future v2 store](v2/README.md) remains a separate proposal.
+6. The durable ledger appends the clinical revision, children, extension notes and receipt within a single transaction. An exact replay recovers the saved result. A modified replay or stale editor fails with a conflict. A verified import can add provenance without rewriting the original record. The [v2 store](v2/README.md) is currently a proposal. Implementing generic storage for new forms is part of the next phase.
 
 ## Execution order
 
