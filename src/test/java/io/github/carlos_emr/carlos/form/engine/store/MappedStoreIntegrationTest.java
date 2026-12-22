@@ -614,7 +614,7 @@ class MappedStoreIntegrationTest {
                 // A wrong date is not followed, and it does not hide the newer revision.
                 var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), Map.of());
                 assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:51");
-                assertThat(database.mapped.latest(plan, PATIENT)).contains(afterWrongDate.ref());
+                assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(afterWrongDate.ref());
                 assertThat(editedOf(afterClock)).isEqualTo("2031-01-01 00:00:00");
             });
         }
