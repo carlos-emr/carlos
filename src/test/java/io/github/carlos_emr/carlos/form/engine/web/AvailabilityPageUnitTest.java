@@ -218,7 +218,7 @@ class AvailabilityPageUnitTest {
     void shouldHaveATextInEveryLanguage_forEveryStateAndColumn(String language) throws Exception {
         var texts = PageTexts.bundle(Locale.forLanguageTag(language));
         assertThat(texts.getLocale().toLanguageTag()).isEqualTo(language);
-        var states = new ArrayList<>(List.of("UNUSED", "EMPTY", "BUILT_IN", "UNDESCRIBED", "NOT_PRESENT", "NOT_LISTED", "PENDING", "SENT", "FAILED"));
+        var states = new ArrayList<>(List.of("UNUSED", "EMPTY", "BUILT_IN", "UNDESCRIBED", "NOT_PRESENT", "NOT_LISTED", "SHOWN_AGAIN", "PENDING", "SENT", "FAILED"));
         for (HandlerState state : HandlerState.values()) states.add(state.name());
         var lines = new ArrayList<Line>();
         for (String state : states) lines.add(new Line(Kind.SOURCE, "a", "a", null, "active", false, state, true, 1L, null, null, null));

@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -95,12 +96,14 @@ public class AvailabilityReportLoader {
         private final Map<String, Usage> releases = attempt("the records of each release", directory::releaseUsage, null);
         private final Map<String, SavedRelease> saved = attempt("the releases that saved records", directory::savedReleases, Map.of());
         private final Map<String, Usage> sources = new HashMap<>();
+        private Set<String> siteSources = Set.of();
 
         private AvailabilityReport report() {
             String generation = catalog.generation();
             SiteForms site = new SiteForms(attempt("the registered forms", registry::findAll, List.of()));
             List<HistorySource> inventory = attempt("the inventory of saved forms", directory::sources, null);
             if (inventory != null) {
+                siteSources = attempt("the site inventory", directory::siteSources, Set.of());
                 inventory.forEach(source -> source(source, site, true));
                 site.undescribed(inventory).forEach(source -> source(source, site, false));
             }
@@ -163,6 +166,10 @@ public class AvailabilityReportLoader {
             } else if (source.listing() == HistorySource.Listing.SUPPRESSED && handler.plan() == null) {
                 state = AvailabilityReport.NOT_LISTED;
                 attention = false;
+            } else if (source.listing() == HistorySource.Listing.SUPPRESSED && usage.records() > 0) {
+                // What CARLOS had left out itself is meant to come back this way. The clinic must hear that its own choice did not hold.
+                state = AvailabilityReport.SHOWN_AGAIN;
+                attention = siteSources.contains(source.key());
             } else if (problem == null) {
                 attention = false;
             } else if (problem.state() == HandlerState.MISSING && registered.map(SiteForms.Row::builtIn).isPresent()) {
@@ -176,7 +183,8 @@ public class AvailabilityReportLoader {
                 state = problem.state().name();
             }
             if (described && source.listing() != HistorySource.Listing.LISTED) {
-                detail = (detail == null ? "" : detail + "; ") + "listed = '" + source.listing().name().toLowerCase(Locale.ROOT) + "'";
+                detail = (detail == null ? "" : detail + "; ") + "listed = '" + source.listing().name().toLowerCase(Locale.ROOT) + "'"
+                        + (siteSources.contains(source.key()) ? " by the site inventory" : "");
             }
             lines.add(new Line(Kind.SOURCE, registered.map(SiteForms.Row::name).orElse(source.label()), source.key(), null, null, false, state, attention,
                     usage == null ? null : usage.records(), usage == null ? null : usage.lastSaved(), problem == null ? handler.plan().id() : null, detail));

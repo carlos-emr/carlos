@@ -75,6 +75,8 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public String generation = "one";
 
     public final List<HistorySource> inventory = new ArrayList<>();
+    /** Sources that the site has described itself. */
+    public final Set<String> siteSources = new HashSet<>();
     public final Map<String, List<RecordSummary>> rows = new HashMap<>();
     public final Map<Integer, List<RecordSummary>> engine = new HashMap<>();
     /** What the ledger knows as the latest revisions. Records of a source without any have only their dates. */
@@ -321,6 +323,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     @Override
     public Optional<HistorySource> source(String key) {
         return inventory.stream().filter(source -> source.key().equals(key)).findFirst();
+    }
+
+    @Override
+    public Set<String> siteSources() {
+        return siteSources;
     }
 
     @Override

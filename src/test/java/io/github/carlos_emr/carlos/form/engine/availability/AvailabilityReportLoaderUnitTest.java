@@ -228,7 +228,34 @@ class AvailabilityReportLoaderUnitTest {
             assertThat(line(Kind.SOURCE).detail()).endsWith("listed = 'suppressed'");
 
             site.install("note", "a", FREE, entry("note", "FAKE note", true, 1));
-            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::opener).containsExactly("AVAILABLE", false, "note");
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::opener).containsExactly("SHOWN_AGAIN", false, "note");
+        }
+
+        /** The chart shows what an installed form opens, so a clinic that had decided otherwise has to be told. */
+        @Test
+        void shouldAskForAttention_whenAFormReopensWhatTheClinicHadSuppressed() {
+            site.describe("a", OPEN, HistorySource.Listing.SUPPRESSED);
+            site.siteSources.add("a");
+            site.usage.put("a", SEVEN);
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention).containsExactly("NOT_LISTED", false);
+
+            site.install("note", "a", FREE, entry("note", "FAKE note", true, 1));
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::records, Line::opener, Line::detail)
+                    .containsExactly("SHOWN_AGAIN", true, 7L, "note", "listed = 'suppressed' by the site inventory");
+
+            site.usage.put("a", new Usage(0, null));
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention).containsExactly("AVAILABLE", false);
+        }
+
+        /** What the page tells the clinic to do about the line above. */
+        @Test
+        void shouldBeContent_whenTheClinicConfirmsAReopenedSource() {
+            site.describe("a");
+            site.siteSources.add("a");
+            site.usage.put("a", SEVEN);
+            site.install("note", "a", FREE, entry("note", "FAKE note", true, 1));
+
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention).containsExactly("AVAILABLE", false);
         }
 
         @Test
