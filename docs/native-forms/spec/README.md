@@ -62,6 +62,8 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `lifecycle.autosave.mode` is `off`, `draft` (private until somebody saves) or `revision`. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it: the clock cannot say that a form is complete.
 
+`lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that another step needs, such as printing.
+
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
 
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose` or `ask` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
