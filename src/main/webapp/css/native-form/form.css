@@ -153,6 +153,13 @@
     cursor: pointer;
 }
 
+/* A reference without an address, whatever the package gives it to look like a link. */
+#native-form .nf-no-link {
+    color: inherit !important;
+    cursor: inherit !important;
+    text-decoration: none !important;
+}
+
 .nf-error {
     display: block;
     width: fit-content;

@@ -379,9 +379,11 @@ export class FormView {
     drawButton(node, place) {
         const {command, label, items, key, enabledWhen, appearance = 'button'} = node;
         if (!['button', 'link', 'plain'].includes(appearance)) throw new Error('Unknown appearance ' + appearance);
-        const button = el('button', {type: 'button', accesskey: key});
+        const isText = this.commands.leadsNowhere(command);
+        const button = isText ? el('span') : el('button', {type: 'button', accesskey: key});
         const name = typeof command === 'string' ? command : command.name;
-        if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
+        if (isText) button.classList.add('nf-no-link');
+        else if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
         else if (this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : /^row[A-Z]/.test(name) ? 'btn-outline-secondary' : 'btn-secondary');
         dress(button, node);
         const words = document.createTextNode('');
@@ -394,6 +396,7 @@ export class FormView {
         else if (standard && !button.textContent.trim()) button.setAttribute('aria-label', standard);
         if (words.data || label !== undefined) button.append(words);
         this.#shape(button, {when: node.when}, place);
+        if (isText) return button;
         const offer = this.commands.offer(command, place);
         this.hide(button, 'offer', !offer.isOffered);
         this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
@@ -565,6 +568,12 @@ export class FormView {
     #makeButton(element, command, place) {
         const offer = this.commands.offer(command, place);
         if (!offer.isOffered) return;
+        if (this.commands.leadsNowhere(command)) {
+            // The package can call the element a button itself, and dress it as a link.
+            for (const name of ['role', 'tabindex']) element.removeAttribute(name);
+            element.classList.add('nf-no-link');
+            return;
+        }
         element.setAttribute('role', 'button');
         element.tabIndex = 0;
         element.classList.add('nf-pressable');

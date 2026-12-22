@@ -612,6 +612,41 @@ describe('commands of a package', () => {
         await eventualValue(page, 'crewRole', 'Flyer/Cook');
     });
 
+    it('shows a reference without an address as plain text, and everything else that has none as a button that says so', async () => {
+        const looks = {'FAKE Rules': 'element', 'FAKE Handbook': 'link', 'FAKE Guide': 'button'};
+        const make = async (to, links) => {
+            const data = pageData(directory('kite-club'), {...KITE, links});
+            data.behaviour.links = {...data.behaviour.links, rules: {to}};
+            data.behaviour.commands.read = {readOnly: true, steps: [{do: 'open', link: 'rules'}]};
+            data.layout.pages[0].items.unshift(...Object.entries(looks).map(([name, look]) => look === 'element'
+                ? {kind: 'element', tag: 'span', attributes: {role: 'button', tabindex: '0'}, command: 'read', classes: ['rules'], items: [name]}
+                : {kind: 'button', appearance: look, command: 'read', label: name}));
+            data.layout.styles = [...data.layout.styles ?? [], {select: '.rules', set: {color: '#0000ee', cursor: 'pointer', 'text-decoration': 'underline'}}];
+            return openData(data, {assets: directory('kite-club')});
+        };
+        const isButton = (page, name) => page.getByRole('button', {name, exact: true}).count();
+        const page = await make('reference', {});
+        for (const name of Object.keys(looks)) {
+            assert.equal(await isButton(page, name), 0, name);
+            const place = page.getByText(name, {exact: true});
+            const {own, around, index, tag} = await place.evaluate(node => {
+                const look = element => { const {color, textDecorationLine: line} = getComputedStyle(element); return {color, line}; };
+                return {own: {...look(node), cursor: getComputedStyle(node).cursor}, around: look(node.parentElement), index: node.tabIndex, tag: node.localName};
+            });
+            assert.deepEqual({own, index, tag}, {own: {color: around.color, line: 'none', cursor: 'auto'}, index: -1, tag: 'span'}, name);
+            await place.click();
+            assert.equal(await dialog(page).count(), 0, name);
+        }
+        const linked = await make('reference', {rules: {url: '/carlos/lookup'}});
+        for (const name of Object.keys(looks)) assert.equal(await isButton(linked, name), 1, name);
+        const denied = await make('lab.results', {});
+        for (const name of Object.keys(looks)) {
+            await denied.getByRole('button', {name, exact: true}).click();
+            await dialog(denied).getByText('This is not available for this record.').waitFor();
+            await answer(denied, 'OK');
+        }
+    });
+
     it('takes a value from another window', async () => {
         const data = pageData(directory('kite-club'), {...KITE, links: {clubList: {url: '/carlos/lookup', width: 500, height: 400}}});
         const page = await openData(data, {assets: directory('kite-club')});

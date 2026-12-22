@@ -117,6 +117,13 @@ export class Commands {
         return {isOffered, isEnabled, keys: ['group:' + group.id]};
     }
 
+    /** Whether a command only opens references for which this site has no address. Its caption is then nothing but text. */
+    leadsNowhere(command) {
+        const {links, behaviour} = this.data;
+        const steps = this.#definition(command)?.steps ?? [];
+        return steps.length > 0 && steps.every(({do: name, link}) => name === 'open' && behaviour.links?.[link]?.to === 'reference' && !links?.[link]?.url);
+    }
+
     /** Wording of a built-in command for a button without its own. */
     wordingOf(name) {
         return Object.hasOwn(BUILT_IN, name) && !Object.hasOwn(this.definitions, name) && name !== 'page' ? say('action.' + name) : '';
