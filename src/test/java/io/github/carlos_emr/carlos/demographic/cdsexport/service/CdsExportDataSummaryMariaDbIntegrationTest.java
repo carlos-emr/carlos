@@ -347,6 +347,10 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
 
     /** The same steps as the native capture, on the actual database, read back from the sealed bytes. */
     private Captured capture() {
+        return capture(patient);
+    }
+
+    private Captured capture(int chart) {
         var result = new Captured[1];
         stableLegacy(
                 () ->
@@ -356,8 +360,8 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                                             try {
                                                 catalogue.readSourceSchema();
                                                 // The chart is no longer refused at the source gate.
-                                                catalogue.requireUnclassifiedSourcesEmpty(patient, () -> {});
-                                                return captureInside(patient);
+                                                catalogue.requireUnclassifiedSourcesEmpty(chart, () -> {});
+                                                return captureInside(chart);
                                             } catch (java.io.IOException failed) {
                                                 throw new java.io.UncheckedIOException(failed);
                                             }
@@ -544,6 +548,15 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(groups.subList(1, 4)).extracting(group -> group.rows().getLast().text("value_text")).containsExactly("second version", "third version", "own record");
             assertThat(emit(groups)).isEqualTo(4L);
 
+            // The record of this chart now continues the visit of the other chart. Nobody can say whose answers it holds.
+            sql.update("insert into formRourke2006(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-08','2023-06-08 09:00:00','other visit')",
+                    2_000_000_004, other);
+            sql.update("update native_form_instance set source_record_id=2000000004 where demographic_no=? and form_key='fake-visits'", patient);
+            assertThatThrownBy(() -> capture(patient)).hasStackTraceContaining("CDS_EXPORT_DATA_SUMMARY_FORM_CONTINUES_ANOTHER_CHART").hasMessageNotContaining("other visit");
+            assertThat(CdsExportDataSummaryPlanner.plan(capture(other).rows(), ZoneId.of("America/Toronto"))).filteredOn(group -> group.table().equals("formRourke2006"))
+                    .extracting(Group::subClass).containsExactly("formRourke2006 revision 1 of 2");
+            sql.update("update native_form_instance set source_record_id=? where demographic_no=? and form_key='fake-visits'", patient, patient);
+
             // The database itself refuses a version that points into the record of another patient.
             assertThatThrownBy(() -> sql.update("update native_form_revision set demographic_no=? where demographic_no=? and source_record_id=2000000003", other, patient))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
@@ -553,7 +566,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 sql.update("delete from native_form_revision where demographic_no=? order by revision_id desc", chart);
                 sql.update("delete from native_form_instance where demographic_no=?", chart);
             }
-            sql.update("delete from formRourke2006 where demographic_no=?", patient);
+            sql.update("delete from formRourke2006 where demographic_no in (?,?)", patient, other);
             sql.update("delete from native_form_release where form_key=?", "fake-" + patient);
         }
     }
