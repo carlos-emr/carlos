@@ -155,6 +155,10 @@ public final class ScheduleParser {
             "(?<![\\w.,/])(" + COUNT + "\\b(?:/[0-9]++)?)(?:\\h++([0-9]++/[0-9]++))?\\h*+" + UNIT_WORD + "?",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
+    /** A solid unit counted in whole or part units, the only one a mass can be restated in unchecked. */
+    private static final Pattern COUNTED_SOLID = Pattern.compile(
+            "(?:tab(?:let)?s?|caps?(?:ules?)?|caplets?|pills?|lozenges?)", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern NON_SCHEDULE_DAY = Pattern.compile(
             "\\b(?:(?:start(?:s|ing)?|begin(?:s|ning)?)(?:\\h++on)?\\h++" + WEEKDAY
                     + "|(?:avoid|the)\\h++sun|sun\\h++exposure)\\b", Pattern.CASE_INSENSITIVE);
@@ -241,8 +245,8 @@ public final class ScheduleParser {
     public ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
         String instructions = step.text();
         String dosing = step.scheduleDosing(eyeContext);
-        if (doseConditions.hasDoseHold(instructions, 0, instructions.length())
-                || doseConditions.hasDoseModification(instructions, 0, instructions.length())) {
+        if (doseConditions.hasDoseModification(instructions, 0, instructions.length())
+                || doseConditions.hasHoldOnNamedDays(instructions)) {
             return ScheduleResult.withheld(eyeContext ? SigClarification.FREQUENCY : null,
                     readWrittenSchedule(step, dosing, eyeContext));
         }
@@ -705,17 +709,39 @@ public final class ScheduleParser {
         if (!inner.find() || ProductContext.StrengthMeasure.of(inner.group(3)) != null) {
             return false;
         }
+        ExactAmount restated = countInParenthesis(inner);
+        if (restated == null) {
+            return false;
+        }
         ProductContext.ProductStrength strength = product.singleStrength();
         if (strength == null || !strength.measure().measure().equals(stated.measure())) {
-            return true;
-        }
-        String count = inner.group(1);
-        ExactAmount restated = ExactAmount.parse(WORD_NUMBERS.getOrDefault(count.toLowerCase(Locale.ROOT), count));
-        if (inner.group(2) != null) {
-            restated = restated.plus(ExactAmount.parse(inner.group(2)));
+            // Nothing says how the two amounts compare. Only a mass beside a counted solid unit is
+            // read as one dose; "30 g (1 pump BID)" is a supply or a package beside its dose.
+            return inner.group(3) != null && COUNTED_SOLID.matcher(inner.group(3)).matches();
         }
         ExactAmount converted = ExactAmount.parse(product.unitsPerDose(outer.group(1), outer.group(1), outer.group(2))[0]);
         return !converted.isZero() && converted.compareValueTo(restated) == 0;
+    }
+
+    /**
+     * Returns the count a parenthesis writes ({@code 1}, {@code 1/2}, {@code 1 1/2}), or {@code null}
+     * when it is not an amount: a zero numerator or denominator, or a whole number beside a fraction
+     * that is not below one ({@code 1 3/2}).
+     */
+    private static ExactAmount countInParenthesis(Matcher inner) {
+        String count = inner.group(1);
+        ExactAmount whole = ExactAmount.parse(WORD_NUMBERS.getOrDefault(count.toLowerCase(Locale.ROOT), count));
+        if (whole.isZero()) {
+            return null;
+        }
+        if (inner.group(2) == null) {
+            return whole;
+        }
+        ExactAmount part = ExactAmount.parse(inner.group(2));
+        if (count.indexOf('/') >= 0 || part.isZero() || part.compareValueTo(ExactAmount.parse("1")) >= 0) {
+            return null;
+        }
+        return whole.plus(part);
     }
 
     private static String intervalCode(Matcher interval) {

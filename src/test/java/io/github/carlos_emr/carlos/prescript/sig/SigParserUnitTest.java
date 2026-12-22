@@ -136,11 +136,14 @@ class SigParserUnitTest {
     }
 
     @Test
-    void shouldWithholdQuantityOnHoldModificationAndDispenseConflict() {
+    void shouldSupplyTheWrittenCourse_whenAVitalSignHoldsADose() {
         ParsedSig hold = parser.parse("Take 1 tab daily x 30 days. Hold if SBP < 100.", ProductContext.EMPTY);
-        assertThat(hold.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
-        assertThat(hold.suggestedQuantity()).isNull();
+        assertThat(hold.eligibility()).isEqualTo(QuantityEligibility.CALCULABLE);
+        assertThat(hold.suggestedQuantity()).isEqualTo(30);
+    }
 
+    @Test
+    void shouldWithholdQuantity_whenTheWrittenDispenseCountDisagrees() {
         ParsedSig conflict = parser.parse("Take 1 tab daily x 30 days. Dispense 15 tablets.", ProductContext.EMPTY);
         assertThat(conflict.eligibility()).isEqualTo(QuantityEligibility.CLARIFY_REQUIRED);
         assertThat(conflict.suggestedQuantity()).isZero();
@@ -647,9 +650,9 @@ class SigParserUnitTest {
     }
 
     @Test
-    @DisplayName("should read the dose against the written route and frequency when a hold withholds the schedule")
-    void shouldKeepTheWrittenDose_whenAHoldWithholdsTheSchedule() {
-        String sig = "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60";
+    @DisplayName("should read the dose against the written route and frequency when a dose change withholds the schedule")
+    void shouldKeepTheWrittenDose_whenADoseChangeWithholdsTheSchedule() {
+        String sig = "take 0.25 international units in each eye q8h when needed x 3 days, increase to 1 if needed";
         SigStep step = step(sig, new LexContext(true, true, false));
         ScheduleParser.ScheduleResult schedule = ScheduleParser.DEFAULT.readSchedule(step, true);
         ParsedSig parsed = parser.parse(sig, ProductContext.ofForm("OPHTHALMIC SOLUTION"));

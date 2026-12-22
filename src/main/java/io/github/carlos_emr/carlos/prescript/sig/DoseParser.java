@@ -216,7 +216,7 @@ public final class DoseParser {
                     amountFrequencySpan = spanOf(frequencyAmount);
                 } else if (fractionBeforeFrequency == null) {
                     NumberToken word = findWordAmountBefore(instructions, frequencyStart);
-                    if (word != null) {
+                    if (word != null && !restatesFrequencyCount(instructions, frequencyStart, word)) {
                         amountFrequency = word.value();
                         amountFrequencySpan = spanOf(word);
                     }
@@ -1001,6 +1001,19 @@ public final class DoseParser {
         }
         String numeric = WORD_NUMBERS.get(lowerCase(word));
         return numeric == null ? null : new NumberToken(amountStart, wordEnd, numeric, false);
+    }
+
+    /**
+     * Returns {@code true} when {@code word} is the frequency's own count, written in words before the
+     * same count in brackets: the {@code two} of {@code 1 tablet two (2) times daily} is not a dose.
+     */
+    private static boolean restatesFrequencyCount(String instructions, int frequencyStart, NumberToken word) {
+        int open = instructions.indexOf('(', word.end());
+        if (open < 0 || open > frequencyStart || !instructions.substring(word.end(), open).isBlank()) {
+            return false;
+        }
+        int close = instructions.indexOf(')', open);
+        return close > open && word.value().equals(instructions.substring(open + 1, close).trim());
     }
 
     private static NumberToken findWordAmountBefore(String instructions, int frequencyStart) {

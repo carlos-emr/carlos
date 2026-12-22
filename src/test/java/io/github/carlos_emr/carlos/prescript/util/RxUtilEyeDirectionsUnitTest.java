@@ -354,15 +354,14 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.eyeDirectionClarification(sig, FORM)).isEqualTo(TAPER_QUESTION);
     }
 
-    // A hold or a dose change withholds the route, frequency and quantity, but the dose written
-    // before it stays the dose, read where it is written as the base parser read it.
+    // A dose change withholds the route, frequency and quantity, but the dose written before it
+    // stays the dose, read where it is written as the base parser read it.
     @ParameterizedTest(name = "{0} [{1}] keeps the dose {3}")
     @CsvSource(delimiter = '|', value = {
             "Inhale 1 every 6 hours in the left eye. Increase to 2 tabs if needed                   | SOLUTION            | 100.0unit/ml | 1.0",
-            "take 0.25 international units in each eye q8h when needed x 3 days, hold if HR < 60     | OPHTHALMIC SOLUTION | ''           | 0.25",
             "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed        | TABLET              | 1000.0iu     | 2.0"
     })
-    void shouldKeepTheWrittenDose_whenAHoldOrDoseChangeWithholdsAnEyeSchedule(
+    void shouldKeepTheWrittenDose_whenADoseChangeWithholdsAnEyeSchedule(
             String sig, String form, String dosage, float dose) {
         Prescription rx = prescription(sig, form, dosage);
         RxUtil.instrucParser(rx);

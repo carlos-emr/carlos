@@ -126,7 +126,7 @@ highalert_mtx_weekly_weekday_manual|Take 6 tablets PO once weekly on Mondays x 4
 highalert_doac_apixaban_load|Take 10 mg PO BID x 7 days, then 5 mg PO BID x 23 days|TABLET|5.0mg|||2|2|BID|PO|30|D|74|CALCULABLE
 highalert_doac_rivaroxaban_load|Take 1 tablet PO BID x 21 days, then 1 tablet PO daily x 9 days|TABLET|15.0mg|||1|1|BID|PO|30|D|51|CALCULABLE
 highalert_warfarin_inr_note|Take 1 tablet PO daily x 30 days; check INR weekly|TABLET|5.0mg|||1|1|OD|PO|30|D|30|CALCULABLE
-highalert_warfarin_inr_hold|Take 1 tablet PO daily x 30 days. Hold if INR > 3.5.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
+highalert_warfarin_inr_hold|Take 1 tablet PO daily x 30 days. Hold if INR > 3.5.|TABLET|5.0mg|||1|1|OD|PO|30|D|30|CALCULABLE
 highalert_warfarin_inr_range_aside|Take 1 tablet PO daily (INR 2.0-3.0 twice weekly) x 30 days|TABLET|5.0mg|||1|1|OD|PO|30|D|30|CALCULABLE
 highalert_bisphosphonate_timing|Take 30 min before breakfast 1 tablet PO once weekly x 4 weeks|TABLET|70.0mg|||1|1|Q1Week|PO|4|W|4|CALCULABLE
 highalert_bisphosphonate_post_timing|Take 1 tablet PO once weekly x 4 weeks, stay upright for 30 minutes|TABLET|70.0mg|||1|1|Q1Week|PO|4|W|4|CALCULABLE
@@ -266,22 +266,22 @@ non_schedule_avoid_sun|Take 1 tab BID x 10 days; avoid sun exposure|TABLET|100.0
 # ============================================================================
 # 9. Holds, dose modifications, vital thresholds, and negated counseling
 # ============================================================================
-hold_vital_sbp|Take 1 tab daily x 30 days. Hold if SBP < 100.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_vital_dbp|Take 1 tab daily x 30 days. Hold if DBP < 60.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_vital_hr|Take 1 tab BID x 30 days. Hold dose if HR < 55.|TABLET|25.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_vital_pulse|Take 1 tab daily x 30 days. Hold if pulse < 60.|TABLET|25.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_qualified_bp|Take 1 tab daily x 30 days. Hold if BP sitting < 90.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_vital_bg|Take 1 tab daily x 30 days. Hold if BG < 4.|TABLET|500.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_vital_spo2|Take 1 tab daily x 30 days. Hold if SpO2 < 92.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_surgery|Take 1 tab daily x 30 days; withhold for surgery.|TABLET|81.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_skip_morning|Take 1 tab BID x 30 days; skip morning dose before lab work.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_omit_bedtime|Take 1 tab BID x 30 days; omit bedtime dose if dizzy.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_for_sbp|Take 1 tab daily x 30 days. Hold for SBP < 90|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_for_diastolic|Take 1 tab daily x 30 days. Hold for diastolic BP < 50.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_tablet_until_checked|Take 1 tab daily x 30 days. Hold tablet until INR is checked.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
-hold_placed_until_review|Take 1 tab SL daily x 30 days. Hold tablet under the tongue until seen by the doctor.|TABLET|0.3mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_vital_sbp|Take 1 tab daily x 30 days. Hold if SBP < 100.|TABLET|5.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_vital_dbp|Take 1 tab daily x 30 days. Hold if DBP < 60.|TABLET|5.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_vital_hr|Take 1 tab BID x 30 days. Hold dose if HR < 55.|TABLET|25.0mg|||1|1|BID||30|D|60|CALCULABLE
+hold_vital_pulse|Take 1 tab daily x 30 days. Hold if pulse < 60.|TABLET|25.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_qualified_bp|Take 1 tab daily x 30 days. Hold if BP sitting < 90.|TABLET|5.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_vital_bg|Take 1 tab daily x 30 days. Hold if BG < 4.|TABLET|500.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_vital_spo2|Take 1 tab daily x 30 days. Hold if SpO2 < 92.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_surgery|Take 1 tab daily x 30 days; withhold for surgery.|TABLET|81.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_skip_morning|Take 1 tab BID x 30 days; skip morning dose before lab work.|TABLET|5.0mg|||1|1|BID||30|D|60|CALCULABLE
+hold_omit_bedtime|Take 1 tab BID x 30 days; omit bedtime dose if dizzy.|TABLET|5.0mg|||1|1|BID||30|D|60|CALCULABLE
+hold_for_sbp|Take 1 tab daily x 30 days. Hold for SBP < 90|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_for_diastolic|Take 1 tab daily x 30 days. Hold for diastolic BP < 50.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_tablet_until_checked|Take 1 tab daily x 30 days. Hold tablet until INR is checked.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
+hold_placed_until_review|Take 1 tab SL daily x 30 days. Hold tablet under the tongue until seen by the doctor.|TABLET|0.3mg|||1|1|OD|SL|30|D|30|CALCULABLE
 hold_drops_in_eye_if|Instill 1 drop in each eye BID x 7 days. Hold drops in both eyes if redness occurs.|DROPS|0.5%|||1|1|||7|D|0|CLARIFY_REQUIRED
-hold_after_missed_dose_sentence|Take 1 tab daily x 30 days. If you miss a dose, skip it. Hold the next dose.|TABLET|10.0mg|||1|1|||30|D|0|MANUAL_ONLY
+hold_after_missed_dose_sentence|Take 1 tab daily x 30 days. If you miss a dose, skip it. Hold the next dose.|TABLET|10.0mg|||1|1|OD||30|D|30|CALCULABLE
 mod_increase_to|Take 1 tab daily x 30 days; increase dose to 2 tabs if needed.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY
 mod_reduce_by|Take 2 tabs daily x 30 days; reduce dose by 1 tab if dizzy.|TABLET|5.0mg|||2|2|||30|D|0|MANUAL_ONLY
 mod_double_dose|Take 1 tab daily x 30 days; double the dose if fever occurs.|TABLET|5.0mg|||1|1|||30|D|0|MANUAL_ONLY

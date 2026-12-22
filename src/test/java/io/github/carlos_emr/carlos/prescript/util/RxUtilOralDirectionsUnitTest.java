@@ -145,13 +145,59 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
     }
 
-    // A hold or a dose change in a later sentence keeps the first sentence's dose, as before.
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "1 tab BID x 7 days. Hold if SBP < 100",
-            "1 tab BID x 7 days. Increase to 2 tabs BID after 1 week"})
-    void shouldSaveTheFirstDose_whenALaterSentenceHoldsOrChangesTheDose(String sig) {
+    // The count of a frequency written twice, in words and in brackets, is one count and not a dose.
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet two (2) times daily for 10 days               | 20",
+            "Take 1 tablet by mouth two (2) times daily for 10 days      | 20",
+            "Take 1 tablet three (3) times a day for 10 days             | 30",
+            "Take 1 tablet (2) times daily for 10 days                   | 20"})
+    void shouldReadOneDose_whenTheFrequencyCountIsWrittenTwice(String sig, String quantity) {
         Prescription rx = prescriptionOfProduct(sig, "TABLET", "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+        assertThat(rx.getTakeMax()).isEqualTo(1.0f);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // "30 g" is a package and "1 pump" the dose, so the mass is not the dose of the schedule in the
+    // bracket; and a fraction that is not below one, or has a zero in it, is not an amount.
+    @ParameterizedTest(name = "{0} [{1} {2}] suggests no quantity")
+    @CsvSource(delimiter = '|', value = {
+            "Apply 30 g (1 pump BID) x 7 days            | CREAM    | ''",
+            "Apply 30 g (1 application BID) x 7 days     | OINTMENT | ''",
+            "Apply 60 g (2 pumps daily) for 2 weeks      | GEL      | 1%",
+            "Apply 500 mg (2 pumps BID) x 7 days         | CREAM    | ''",
+            "Apply 30 g (1 FTU BID) x 7 days             | CREAM    | 1%",
+            "Take 30 g (1 scoop daily) x 7 days          | POWDER   | ''",
+            "Take 10 mg (1 1/0 tablet PO BID) x 7 days   | TABLET   | 10.0mg",
+            "Take 10 mg (1 0/2 tablet PO BID) x 7 days   | TABLET   | 10.0mg",
+            "Take 25 mg (1 3/2 tablets PO BID) x 7 days  | TABLET   | 10.0mg"})
+    void shouldSuggestNoQuantity_whenABracketDoesNotRestateTheDose(String sig, String form, String strength) {
+        Prescription rx = prescriptionOfProduct(sig, form, strength);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getQuantity()).isEqualTo("0");
+    }
+
+    @ParameterizedTest(name = "{0} [{1} {2}] -> {3}")
+    @CsvSource(delimiter = '|', value = {
+            "Take 15 mg (1 1/2 tablets PO BID) x 7 days  | TABLET   | 10.0mg | 21",
+            "Take 5 mg (1/2 tablet PO BID) x 7 days      | TABLET   | 10.0mg | 7",
+            "Take 1000 mg (2 tablets BID) x 7 days       | TABLET   | ''     | 28",
+            "Take 500 mg (1 capsule BID) x 7 days        | CAPSULE  | ''     | 14"})
+    void shouldCountTheBracketedUnits_whenTheyRestateTheMass(String sig, String form, String strength, String quantity) {
+        Prescription rx = prescriptionOfProduct(sig, form, strength);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // A dose change in a later sentence keeps the first sentence's dose, as before.
+    @Test
+    void shouldSaveTheFirstDose_whenALaterSentenceChangesTheDose() {
+        Prescription rx = prescriptionOfProduct(
+                "1 tab BID x 7 days. Increase to 2 tabs BID after 1 week", "TABLET", "");
         RxUtil.instrucParser(rx);
         assertThat(rx.getTakeMin()).isEqualTo(1.0f);
         assertThat(rx.getTakeMax()).isEqualTo(1.0f);

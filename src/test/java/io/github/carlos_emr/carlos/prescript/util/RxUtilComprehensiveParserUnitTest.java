@@ -294,14 +294,49 @@ class RxUtilComprehensiveParserUnitTest extends CarlosUnitTestBase {
                 "Take 1 tablet daily for 7 days. Hold the dose in the morning.",
                 "Take 1 tablet daily for 7 days. Hold it for 2 days.",
                 "Take 1 tablet daily for 7 days. Hold the dose under 60 bpm.",
-                "Take 1 tablet daily for 7 days. Hold dose between 10 pm and 6 am.",
                 "Take 1 tablet daily for 7 days. Hold tablet under the tongue until seen by the doctor.",
                 "Take 1 tablet daily for 7 days. Hold tablets in the mouth if dizzy.",
                 "Take 1 tablet daily for 7 days. Skip it on dialysis days.",
                 "Take 1 tablet daily for 7 days. If you miss a dose, skip it. Hold the next dose."
         })
-        void shouldWithholdQuantity_whenDirectionsContainHeldOrSkippedDose(String directions) {
+        void shouldSupplyTheWrittenCourse_whenDirectionsHoldOrSkipADose(String directions) {
+            // A held dose stays in the bottle: the course is supplied as written and never short, and
+            // the hold is saved with the directions, as OSCAR 19 and CARLOS 2026.08 do.
+            assertOneTabletDailyForAWeek(directions);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 1 tablet daily for 7 days. Hold dose between 10 pm and 6 am.",
+                "Take 1 tablet daily for 7 days. BP every morning. Skip on weekends.",
+                "Take 1 tablet daily for 7 days. Hold the dose on Sundays."
+        })
+        void shouldWithholdQuantity_whenAHoldNamesTimesOrDaysOfTheSchedule(String directions) {
             assertNoFrequencyOrQuantity(directions);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "Take 1 tablet daily for 7 days. Do not take any extra doses.",
+                "Take 1 tablet daily for 7 days. Do not take an extra dose.",
+                "Take 1 tablet daily for 7 days. Do not take a double dose.",
+                "Take 1 tablet daily for 7 days. Do not double the dose.",
+                "Take 1 tablet daily for 7 days. Never take a double dose if you miss one.",
+                "Take 1 tablet daily for 7 days. No extra doses.",
+                "Take 1 tablet daily for 7 days. Do not skip any doses."
+        })
+        void shouldSupplyTheWrittenCourse_whenAdviceForbidsAnotherDose(String directions) {
+            assertOneTabletDailyForAWeek(directions);
+        }
+
+        private void assertOneTabletDailyForAWeek(String directions) {
+            var rx = parse(directions);
+            assertThat(rx.getFrequencyCode()).isEqualTo("OD");
+            assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(1.0f);
+            assertThat(rx.getDuration()).isEqualTo("7");
+            assertThat(rx.getQuantity()).isEqualTo("7");
+            assertThat(RxUtil.quantitySuggestionSites(rx)).isEqualTo(1);
         }
 
         @ParameterizedTest(name = "{0}")

@@ -239,9 +239,10 @@ ROUTE_WORD = {code: words(r'(?<![\w.])' + pattern + r'(?![\w])') for code, patte
     ('PO', r'(?:po|p\.o\.|per\s+os|orally|by\s+mouth)'), ('SL', 'sl'), ('IM', 'im'), ('SC', 'sc'), ('PATCH', 'patch'),
     ('TOP.', r'top\.'), ('INH', 'inh'), ('SUPP', 'supp'), ('OD', r'o\.?d\.?'), ('OS', r'o\.?s\.?'),
     ('OU', r'o\.?u\.?'))}
-HOLD_OR_CHANGE = words(r'\b(?:withhold|hold|skip|omit)\b|\b(?:increase|decrease|reduce|change|switch|titrate)\b'
+DOSE_CHANGE = words(r'\b(?:increase|decrease|reduce|change|switch|titrate)\b'
                        r'|\b(?:double|halve)\s+(?:the\s+)?dose\b|\b(?:cut|split)\s+(?:the\s+)?dose\s+in\s+half\b'
                        r'|\b(?:extra|additional)\b|\bplus\s+' + COUNT + r'\s*(?:tab|cap|puff|drop|unit|mg|ml)')
+HOLD_AFTER_SUPPLY = words(r'\b(?:mitte|disp(?:ense)?|qty)\.?\s*\d+\s*\.\s+(?:hold|withhold|skip|omit)\b')
 CYCLE = words(r'\b(?:days?|weeks?|wks?)\s+on\b|\bon\s*/\s*off\b|\b(?:every\s+other|alternate)\s+weeks?\b'
               r'|\b\d+\s*(?:days?|x|times?)\s*(?:/|per|a)\s*(?:week|wk)\b|(?<![\d/])\d/7\b'
               r'|\b(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?\b')
@@ -1247,11 +1248,11 @@ rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or
 rule('R2', 'A note in a later sentence with a number and a unit ("Max. 2 tablets per 24 hours", '
      '"Total: 14 tablets", "Strength: 500 mg") is read as a second dose: the route, frequency and '
      'quantity are dropped, or an eye product gets the frequency clarification',
-     'Regression: the note limits or describes the course; it is not a dose. Fixed. A hold or '
+     'Regression: the note limits or describes the course; it is not a dose. Fixed. A '
      'dose change written beside the note still withholds the schedule (B07); a supply line with a '
      'count ("Qty:30-60 tablets") is N13.',
      '#7327 (fixed)',
-     lambda row: bool(LATER_SENTENCE_NOTE.search(row.sig)) and not HOLD_OR_CHANGE.search(row.sig)
+     lambda row: bool(LATER_SENTENCE_NOTE.search(row.sig)) and not DOSE_CHANGE.search(row.sig)
      and not eye_code_read_as_a_word(row),
      lambda row: frequency_dropped(row) or route_dropped(row)
      or (row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE),
@@ -1308,17 +1309,17 @@ rule('N03', 'Defect: on an eye product, "Take 1000 IU po daily x 7 days then 20 
      merge(DOSE_READ, each(('meth', 'dur', 'durSpec', 'findDur'), read),
            messages(adds=(STEP_MESSAGE,), removes=(TAPER_MESSAGE,))))
 
-rule('N04', 'Defect: in an eye direction with a hold or dose change, the dose is dropped as well as the '
+rule('N04', 'Defect: in an eye direction with a dose change, the dose is dropped as well as the '
      'route and frequency',
-     'Not intended. The hold withholds the schedule (B07) but the written dose stays the dose, as it '
-     'does for "Instill 1 drop in each eye BID. Hold drops ...". Fixed for one dosing step: '
+     'Not intended. The dose change withholds the schedule (B07) but the written dose stays the dose. '
+     'Fixed for one dosing step: '
      'the dose is read against the written route and frequency, as the base parser read it. Left for a '
-     'taper with a held step (the rows below): an eye taper is refused at the step clarification before '
+     'taper with a changed step (the rows below): an eye taper is refused at the step clarification before '
      'any step is read (SigParser.readInstructions), and without eye wording the same taper is refused '
      'with the taper question and no dose; whether a taper with a withheld step keeps its first step\'s '
      'dose is not yet decided.',
      '#7327 (taper rows to be scheduled)',
-     lambda row: bool(HOLD_OR_CHANGE.search(row.sig)) and has_eye_wording(row)
+     lambda row: bool(DOSE_CHANGE.search(row.sig)) and has_eye_wording(row)
      and not units_without_method(row) and not STRENGTH_AMOUNT.search(row.sig),
      dose_dropped,
      merge(NO_DOSE, WITHHELD))
@@ -1329,7 +1330,7 @@ rule('N05', 'Defect: "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase
      'amount or none. Fixed with N04, its cause: the withheld schedule dropped the eye route '
      'the 2 mEq is read against, so the mass was counted as one unit.',
      '#7327 (fixed)',
-     lambda row: bool(HOLD_OR_CHANGE.search(row.sig)) and has_eye_wording(row),
+     lambda row: bool(DOSE_CHANGE.search(row.sig)) and has_eye_wording(row),
      lambda row: row.dose_read(row.now) and row.dose_read(row.base)
      and row.now['min'] != row.base['min'] and row.now['min'] not in written_numbers(row),
      merge(each(DOSE, lambda name: now_equals(name, lambda row: 1.0)), WITHHELD))
@@ -1618,28 +1619,37 @@ rule('B04', 'Days per week, on/off cycles, alternate or every other week: no sit
             'qty': now_equals('qty', cycle_quantity),
             'findDur': lambda row: cycle_course_read(row) and row.now['findDur'] == row.now['dur'][:-1]}))
 
-rule('B32', 'A hold or dose change (B07) with an `OU` or `OS` on a named product that is not an eye '
+rule('B32', 'A dose change (B07) with an `OU` or `OS` on a named product that is not an eye '
      'product, and no eye wording: no route, and no step clarification; no frequency or quantity either way',
      'Intended with R1, N01 and B07: on such a product the abbreviation is not an eye site, and B07 '
      'withholds the route and frequency of a direction that is not an eye direction without asking. The '
      'base parser asked for one frequency per step only because it saved the abbreviation as an eye route.',
      '#7327',
-     lambda row: eye_code_on_other_product(row) and bool(HOLD_OR_CHANGE.search(row.sig)),
+     lambda row: eye_code_on_other_product(row) and bool(DOSE_CHANGE.search(row.sig)),
      lambda row: route_dropped(row) and row.base['route'].upper().replace('.', '') in ('OU', 'OS')
      and clarification_removed((STEP_MESSAGE,))(row) and blank(row.now['clar'])
      and row.base['freq'] == row.now['freq'] == '' and blank(row.base['qty']) and blank(row.now['qty']),
      merge({'route': gone('route')}, messages(removes=(STEP_MESSAGE,))))
 
-rule('B07', 'A hold, a dose change or an extra dose anywhere in the directions: no route or frequency',
-     'Intended: "Hold if INR > 3.5", "Increase to 2 tabs" and "1 additional puff before sports" make '
+rule('B07', 'A dose change or an extra dose anywhere in the directions: no route or frequency',
+     'Intended: "Increase to 2 tabs" and "1 additional puff before sports" make '
      'the schedule conditional, so no single frequency can be multiplied; eye directions get the '
-     'step clarification instead of any check that needed the schedule.',
+     'step clarification instead of any check that needed the schedule. A hold ("Hold if INR > 3.5") is '
+     'not a change: the course is supplied as written, as the base parser read it.',
      '#7223',
-     has(HOLD_OR_CHANGE),
+     has(DOSE_CHANGE),
      lambda row: frequency_dropped(row) or route_dropped(row)
      or (OD_MESSAGE in row.base['viol'] and OD_MESSAGE not in row.now['viol'])
      or (row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE),
      WITHHELD)
+
+rule('B37', 'A hold after a written supply ("mitte 30. Hold if SBP < 100"): the frequency is read',
+     'Intended: the base parser read the number that ends the sentence before the hold as part of the '
+     'schedule and saved no frequency; the schedule is the one written before the supply.',
+     '#7327',
+     has(HOLD_AFTER_SUPPLY),
+     lambda row: read('freq')(row),
+     merge(each(('freq', 'sites'), read), COUNT_READ))
 
 rule('B10', 'A dose restated in parentheses ("10 mg (2 tablets PO BID)") is one dose: the dose, '
      'frequency and sites are read from it',

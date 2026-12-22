@@ -374,7 +374,6 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Take 1 tablet every 6 hours from 8 AM to 8 PM for 7 days | 21 | ''",
             "Take 1 tablet every 6 hours as needed for 7 days. Do not exceed 2 tablets per day. | 14 | Q6H",
             "Take 1 tablet once only, use test strips for glucose daily for 7 days | 1 | ''",
-            "Take 1 tablet daily for 7 days. Hold for two days. | 5 | ''",
             "Take 1 tablet daily for 7 days. BP at home >100, take 2 tablets. | 10 | ''"})
     void shouldKeepManualDispensing_whenAnOralScheduleCannotSupplyAQuantity(
             String directions, String quantity, String frequency) throws Exception {
@@ -398,6 +397,27 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         saveStagedQuantity(quantity);
         assertThat(card.getQuantity()).isEqualTo(quantity);
         assertThat(card.getSpecial()).contains(directions);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "Take 1 tablet daily for 7 days. Hold for two days. | 7",
+            "Take 1 tablet BID x 7 days. Hold if HR < 60 | 14",
+            "Take 1 tablet daily for 7 days. Do not take any extra doses. | 7",
+            "Take 1 tablet two (2) times daily for 10 days | 20"})
+    void shouldSaveTheCalculatedQuantity_whenAdviceOrAHoldFollowsTheCourse(String directions, String quantity) throws Exception {
+        request.setParameter("action", "parseInstructions");
+        request.setParameter("randomId", "1");
+        request.setParameter("instruction", directions);
+
+        action.updateDrug();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var json = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(json.path("calQuantity").asText()).isEqualTo(quantity);
+        assertThat(card.getQuantity()).isEqualTo(quantity);
+        assertThat(card.getSpecial()).isEqualTo(directions);
+        assertThat(card.getFrequencyCode()).isNotEmpty();
     }
 
     @ParameterizedTest

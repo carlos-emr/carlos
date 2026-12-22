@@ -63,11 +63,13 @@ public final class DoseConditionParser {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern HOLD_VERB = Pattern.compile("\\b(?:withhold|hold|skip|omit)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Set<String> HOLD_NEGATION_WORDS = Set.of("not", "never", "avoid", "don't", "dont", "can't", "cant", "cannot");
+    private static final Set<String> HOLD_NEGATION_WORDS = Set.of("not", "no", "never", "avoid", "don't", "dont", "can't", "cant", "cannot");
     /** Joins that keep a list of verbs under one negation: {@code do not crush, chew or split}. */
     private static final Set<String> NEGATION_COORDINATORS = Set.of("or", "nor");
     private static final int MAX_COORDINATED_VERBS = 6;
     private static final Set<String> MODIFICATION_BRIDGE_VERBS = Set.of("take", "use", "give", "administer");
+    /** Words between a negated verb and its dose: {@code do not take any extra doses}. */
+    private static final Set<String> NEGATED_OBJECT_ARTICLES = Set.of("a", "an", "any", "the");
     private static final Pattern HOLD_TERMINAL = Pattern.compile("\\h*+(?:[.,;!)\\r\\n]|\\z)");
     private static final Pattern HOLD_NON_DOSE_OBJECT = Pattern.compile(
             "\\h++(?:(?:your\\h++)?breath|bottle|inhaler|dropper|pressure|under|in\\h++mouth|upright|meals?|breakfast|lunch|dinner|food)\\b",
@@ -126,6 +128,10 @@ public final class DoseConditionParser {
                     + "|in\\h++(?:the\\h++)?(?:morning|evening|afternoon)\\b|at\\h++(?:night|bedtime|noon)\\b"
                     + "|(?:on|if|when|unless|before|after|during|until|today|tomorrow|tonight|weekends?|weekdays?|every|alternate|" + WEEKDAY + "s?)\\b)",
             Pattern.CASE_INSENSITIVE);
+    /** Days a hold names: the schedule is not the same every day ({@code skip on weekends}). */
+    private static final Pattern HOLD_NAMED_DAYS = Pattern.compile(
+            "\\h++(?:" + HOLD_DOSE_OBJECT + "\\h++)?+(?:on\\h++)?+(?:weekends?|weekdays?|" + WEEKDAY + "s?)\\b",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * An extra dose after an administration verb: {@code an extra tablet}, {@code an extra 5 mg},
@@ -173,6 +179,24 @@ public final class DoseConditionParser {
     }
 
     /**
+     * Returns {@code true} when {@code text} holds the dose on named days ({@code skip on weekends}),
+     * so the schedule is not the same every day.
+     *
+     * @param text String text to inspect
+     * @return boolean {@code true} when an un-negated hold names days
+     */
+    public boolean hasHoldOnNamedDays(String text) {
+        Matcher verb = HOLD_VERB.matcher(text);
+        Matcher days = HOLD_NAMED_DAYS.matcher(text);
+        while (verb.find()) {
+            if (days.region(verb.end(), text.length()).lookingAt() && !isNegatedClausePrefix(text, verb.start(), false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Returns {@code true} when {@code text[start..end)} contains an un-negated dose modification
      * or extra-dose instruction.
      *
@@ -217,7 +241,8 @@ public final class DoseConditionParser {
     }
 
     /**
-     * Finds an additional dose, active hold, or dose modification in {@code text[start..end)}.
+     * Finds an additional dose or a dose modification in {@code text[start..end)}. A hold is neither:
+     * the course is supplied as written and the prescriber's hold is saved with the directions.
      *
      * @param text  String text to inspect
      * @param start int inclusive start offset
@@ -236,7 +261,6 @@ public final class DoseConditionParser {
             earliest = new TextSpan(additional.start(), additional.end());
             break;
         }
-        earliest = earlierSpan(earliest, findDoseHold(text, start, end));
         return earlierSpan(earliest, findDoseModification(text, start, end));
     }
 
@@ -333,6 +357,9 @@ public final class DoseConditionParser {
         }
         if (NEGATION_COORDINATORS.contains(prev)) {
             return isCoordinatedUnderNegation(text, wordStart);
+        }
+        if (allowBridgeVerb && NEGATED_OBJECT_ARTICLES.contains(prev)) {
+            return isNegatedClausePrefix(text, wordStart, true);
         }
         if (!allowBridgeVerb || !MODIFICATION_BRIDGE_VERBS.contains(prev)) {
             return false;

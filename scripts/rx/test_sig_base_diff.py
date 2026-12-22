@@ -140,12 +140,12 @@ class SigBaseDiffTest(unittest.TestCase):
         self.assertEqual(self.classify_one(sig, base, dropped), ({}, 1))
 
     def test_withheld_schedule_keeps_a_written_month_course(self):
-        sig = 'Take 1 tab daily x 3 mo. Hold if BG < 4.'
+        sig = 'Take 1 tab daily x 3 mo. Increase to 2 tabs if needed.'
         base = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='3M',
                     durSpec='true', qty='90', sites='1', findDur='3', whole='30')
         now = dict(base, freq='', qty='0', sites='0', whole='<null>')
         self.assertEqual(self.classify_one(sig, base, now), ({'B07': 1}, 0))
-        # The hold withholds the frequency and the count; the written course is still 3M. "0D" is a
+        # The change withholds the frequency and the count; the written course is still 3M. "0D" is a
         # schedule read with no course length, not a schedule withheld.
         self.assertEqual(self.classify_one(sig, base, dict(now, dur='0D', durSpec='false')), ({}, 1))
         # Nor does a withheld schedule drop a written course altogether, or unmark it as written.
@@ -153,7 +153,7 @@ class SigBaseDiffTest(unittest.TestCase):
         self.assertEqual(self.classify_one(sig, base, dict(now, durSpec='false')), ({}, 1))
 
     def test_withheld_schedule_has_no_course_where_none_was_read(self):
-        sig = 'Take 1 tab daily. Hold if BG < 4.'
+        sig = 'Take 1 tab daily. Increase to 2 tabs if needed.'
         base = dict(NO_DOSE, min='1.0', max='1.0', ex='1/1', exmin='1/1', meth='Take', freq='OD', dur='0D',
                     sites='1', findDur='30', whole='30')
         now = dict(base, freq='', dur='0', sites='0', findDur='<null>', whole='<null>')
@@ -244,11 +244,11 @@ class SigBaseDiffTest(unittest.TestCase):
         self.assertEqual(self.classify_full(sig, base, dict(now, viol='[%s]' % ledger.STEP_MESSAGE),
                                             'TABLET', '500.0mg')[2], 1)
 
-    def test_later_sentence_ceiling_beside_a_hold_is_the_hold(self):
-        sig = 'Take 1 tablet PO every 6 hours for 7 days. Maximum 4 tablets per day. Hold if HR < 60'
+    def test_later_sentence_ceiling_beside_a_dose_change_is_the_change(self):
+        sig = 'Take 1 tablet PO every 6 hours for 7 days. Maximum 4 tablets per day. Increase to 2 if needed'
         base = dict(PLAIN, freq='Q6H', qty='28', dur='7D', findDur='7')
         now = dict(base, route='', freq='', qty='0', sites='0', whole='<null>')
-        # A hold anywhere withholds the schedule (B07); R2 is only the note read as a dose.
+        # A dose change anywhere withholds the schedule (B07); R2 is only the note read as a dose.
         self.assertEqual(self.classify_one(sig, base, now), ({'B07': 1}, 0))
         self.assertEqual(self.classify_one(sig.rsplit('.', 1)[0] + '.', base, now), ({'R2': 1}, 0))
 
@@ -271,8 +271,8 @@ class SigBaseDiffTest(unittest.TestCase):
         now = dict(base, route='', freq='', qty='0', sites='0', whole='<null>')
         glued = 'Take 1 and 1/2mL PO BID x 14 days'
         self.assertEqual(self.classify_one(glued, base, now), ({'N02': 1}, 0))
-        # With a space the mixed number was always one amount: the frequency goes for the hold (B07).
-        spaced = 'Take 1 and 1/2 tab PO BID x 14 days, hold if HR < 60'
+        # With a space the mixed number was always one amount: the frequency goes for the dose change (B07).
+        spaced = 'Take 1 and 1/2 tab PO BID x 14 days, increase to 2 tabs if needed'
         self.assertEqual(self.classify_one(spaced, base, now), ({'B07': 1}, 0))
 
     def test_fraction_over_seven_is_never_the_dose(self):
