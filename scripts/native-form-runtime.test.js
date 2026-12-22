@@ -78,6 +78,21 @@ describe('appearance of a package', () => {
         for (const [name, value] of [['background', 'url(x)'], ['position', 'fixed'], ['position', 'sticky'], ['color', 'red;top:0'], ['--x', '1'], ['width', 'expression(1)'], ['background-image', 'image-set("a")'], ['background', 'red Image-Set ("a")'], ['background', 'cross-fade(a)'], ['width', 'env(x)'], ['width', 'calc(1px + var(--x))'], ['color', '\\75rl(a)']])
             assert.throws(() => appearance.setStyle(target, {[name]: value}), /Unknown style/, name + ' ' + value);
     });
+
+    it('accepts and refuses the same style values as the schema', () => {
+        const {pattern, not} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style.additionalProperties;
+        const [allowed, refused] = [new RegExp(pattern), new RegExp(not.pattern.replace('(?i:', '(?:'), 'i')];
+        const target = {style: {setProperty() { }}};
+        for (const name of ['rgb', 'RGBA', 'hsl', 'calc', 'min', 'max', 'clamp', 'round', 'minmax', 'repeat', 'fit-content', 'linear-gradient', 'repeating-radial-gradient',
+            'translateX', 'scale', 'rotate', 'skewY', 'matrix', 'url', 'src', 'image', 'image-set', '-webkit-image-set', 'cross-fade', 'element', 'paint', 'var', 'env', 'attr', 'expression', 'xcalc', 'calc-x']) {
+            for (const value of [name + '(1)', '1px ' + name + '(1)', 'calc(1px + ' + name + '(1))']) {
+                let isAccepted = true;
+                try { appearance.setStyle(target, {width: value}); } catch { isAccepted = false; }
+                assert.equal(isAccepted, allowed.test(value) && !refused.test(value), value);
+                assert.equal(isAccepted, !/url|src|image|cross|element|paint|var|env|attr|expression|xcalc|calc-x/.test(value), value);
+            }
+        }
+    });
 });
 
 describe('plots', () => {
