@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6b53d0affb47a60b075e9760e14f84ec77ed60d0",
+  "comparisonSha256": "cff727f0970f9865e19be7a77673f68a941c96a5bc9b195ab4600a28ad65ae39",
+  "baselineCommit": "d9cd53171ec0cb59d067abcbb2beb81d09cbda46",
+  "baselineSourceTree": "6b53d0affb47a60b075e9760e14f84ec77ed60d0",
+  "baselineReportSha256": "517be9576f7d72d848626f4663f11237ff0d25add0536a20b02f4737ea8ab806",
+  "baselineLane": "focused unit and H2 integration tests of the schedule workspace, appointment readers and shared DAOs (204 classes)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDao.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "118c991c933421078aeaef72617503c6680ec32b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicCustDaoImpl.java": {
+      "executableLines": 44,
+      "lines": 75.0,
+      "instructions": 71.29,
+      "branches": 100.0,
+      "sourceBlob": "35106cd17a280cb514162f15f4b11ed9115df834"
+    }
+  }
+}
