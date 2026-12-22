@@ -10,18 +10,24 @@ rebuilt, and CARLOS never loads them from a CDN.
 
 | Served file | Source (npm tarball, path inside `package/`) | Licence |
 | --- | --- | --- |
-| `fullcalendar.global.js` | `fullcalendar@7.2.0`, `all/global.js` | MIT |
+| `fullcalendar.global.js` | `fullcalendar@7.2.0`, `all/global.js` | MIT; contains Preact 11 (MIT, Jason Miller) |
 | `fullcalendar-scheduler.global.js` | `fullcalendar-scheduler@7.2.0`, `all/global.js` | AGPL-3.0 (one of three FullCalendar Premium licences) |
 | `skeleton.css` | `fullcalendar@7.2.0`, `skeleton.css` | MIT |
 | `themes/classic/global.js`, `theme.css`, `palette.css` | `fullcalendar@7.2.0`, `themes/classic/` | MIT |
 | `locales/{fr,es,pl,pt-br}/global.js` | `fullcalendar@7.2.0`, `locales/<code>/global.js` | MIT |
 | `LICENSE-fullcalendar.md` | `fullcalendar@7.2.0`, `LICENSE.md` | |
 | `LICENSE-fullcalendar-scheduler.md` | `fullcalendar-scheduler@7.2.0`, `LICENSE.md` | |
+| `LICENSE-preact` | `preact@11.3.0`, `LICENSE` | |
 
 The plan for #7452 named minified (`*.min.js`) files. FullCalendar 7 publishes no minified global
 bundles, so these are the non-minified `global.js` bundles under file names that say what they
 are. The packaged server sends them as they are, 964 KB and 408 KB: neither its Tomcat nor its nginx
-configuration compresses scripts. A browser keeps its copy and asks whether it has changed (`ETag`).
+configuration compresses scripts. They are also sent again each time the workspace is opened: the nginx
+of a packaged install answers every request with `Cache-Control: no-store`, on purpose, so that a shared
+computer keeps no page of CARLOS (`debian/assets/nginx/snippets/carlos-emr-headers.conf`).
+
+FullCalendar builds Preact into its bundle and names it in no licence file, so Preact's own is kept
+here. Its dependency range is `^11.3.0`; the text is the same in 11.0.1 and 11.3.0.
 
 ## Tarball integrity (from the npm registry)
 
@@ -83,7 +89,7 @@ whether a newer release has them before patching anything here.
 ## Upgrading
 
 Unpack the new tarballs and copy the same paths under a new `library/fullcalendar/<version>/`
-directory. Update the table, the checksums, `debian/copyright`, the `allowedAsset` pattern in
+directory. Update the table, the checksums, `LICENSE-preact`, `debian/copyright`, the `allowedAsset` pattern in
 `scripts/schedule-workspace-integrity.js` and the links in `WEB-INF/jsp/schedule/workspace.jsp`.
 Then run `node scripts/schedule-workspace-integrity.js --write` and repeat the security review
 above.

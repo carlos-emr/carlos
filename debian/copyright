@@ -76,12 +76,15 @@ Files: src/main/webapp/library/fullcalendar/7.2.0/fullcalendar.global.js
        src/main/webapp/library/fullcalendar/7.2.0/themes/*
        src/main/webapp/library/fullcalendar/7.2.0/locales/*
        src/main/webapp/library/fullcalendar/7.2.0/LICENSE-fullcalendar.md
+       src/main/webapp/library/fullcalendar/7.2.0/LICENSE-preact
 Copyright: 2026 Adam Shaw
+           2015-present Jason Miller
 License: MIT
 Comment:
  FullCalendar 7.2.0 (npm package "fullcalendar"), unmodified, used by the
  opt-in Schedule Workspace. Provenance and checksums are in
- src/main/webapp/library/fullcalendar/7.2.0/README.md.
+ src/main/webapp/library/fullcalendar/7.2.0/README.md. Jason Miller's is the
+ copyright of Preact 11, which FullCalendar builds into fullcalendar.global.js.
 
 Files: src/main/webapp/library/fullcalendar/7.2.0/fullcalendar-scheduler.global.js
        src/main/webapp/library/fullcalendar/7.2.0/LICENSE-fullcalendar-scheduler.md
@@ -102,6 +105,7 @@ Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/*
        src/main/webapp/js/schedule-workspace/*
        src/main/webapp/library/fullcalendar/7.2.0/README.md
        src/test/java/io/github/carlos_emr/carlos/app/contract/ClockInjectionQualifierContractUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoStatusFilterIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControlWorkspaceRoutingUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/schedule/workspace/*
        scripts/lib/main-menu-sandbox.js
