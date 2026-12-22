@@ -74,6 +74,11 @@ public class ChartFacts implements FactSource {
             "site.setting", Reading::site,
             "site.settingList", Reading::siteList,
             "user.setting", Reading::preference);
+    private static final Set<String> NUMBERS = Set.of("patient.hin", "patient.hinVersion", "patient.chartNo", "patient.email", "patient.phone", "patient.phoneExtension",
+            "patient.phoneWork", "patient.phoneWorkExtension", "patient.phoneCell", "patient.familyDoctor.number", "patient.familyPhysician.number",
+            "provider.number", "provider.ohipNumber", "provider.practitionerNumber", "provider.billingNumber", "provider.specialtyCode", "provider.phone", "provider.fax",
+            "mrp.number", "mrp.ohipNumber", "mrp.practitionerNumber", "mrp.billingNumber", "mrp.specialtyCode", "mrp.phone", "mrp.fax",
+            "clinic.phone", "clinic.fax", "clinic.code", "clinic.phones", "clinic.faxes", "appointment.number");
 
     static {
         fact("today", ValueType.DATE, reading -> reading.context.today());
@@ -125,6 +130,16 @@ public class ChartFacts implements FactSource {
         var family = family(name);
         if (family == null || FactSource.isSetting(name) && !SiteSettings.isReadable(name.substring(family.length() + 1))) return null;
         return "site.settingList".equals(family) ? ValueType.TEXTS : ValueType.TEXT;
+    }
+
+    @Override
+    public boolean isNumber(String name) {
+        return declaredNumber(name);
+    }
+
+    /** Extensions and settings hold whatever a site has put there, also numbers. */
+    static boolean declaredNumber(String name) {
+        return NUMBERS.contains(name) || !FACTS.containsKey(name) && family(name) != null;
     }
 
     /** All facts. The name of a family ends with {@code <key>}. */

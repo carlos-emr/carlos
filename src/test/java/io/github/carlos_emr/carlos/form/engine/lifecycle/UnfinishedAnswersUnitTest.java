@@ -291,7 +291,7 @@ class UnfinishedAnswersUnitTest {
     void shouldForgetTheMark_whenAnInputChangesAndTheChartIsThere() throws FormRefusal {
         SaveOutcome saved = accepted();
         weight.behaviour = (_, _) -> one("kilo", new BigDecimal("40"));
-        assertThat(site.lifecycle.invoke(site.user, site.session, saved.token(), "weight", Map.of(), null).state()).isEqualTo(State.OK);
+        assertThat(site.lifecycle.invoke(site.user, site.session, saved.token(), "weight", Map.of(), null).result().state()).isEqualTo(State.OK);
 
         assertThat(site.save(edit(saved.token()).set("perKilo", "4")).record().answers().values()).containsEntry("dose", Answer.of("160"));
         fails();

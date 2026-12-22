@@ -43,6 +43,7 @@ final class CivilDates {
     private static final Pattern PATTERN = Pattern.compile(
             "(?:(?<!y)(?:yyyy|yy)(?!y)|(?<!M)M{1,4}(?!M)|(?<!d)d{1,2}(?!d)|[ /.,-]){1,40}");
 
+    static final List<String> LANGUAGES = List.of("en", "fr", "es", "pl", "pt");
     /** Fixed here because Java and the browsers abbreviate months differently, and change that between versions. */
     private static final Map<String, List<String>> MONTHS = Map.of(
             "en", names("January February March April May June July August September October November December"),
@@ -150,13 +151,16 @@ final class CivilDates {
         return precise.matches() ? Integer.parseInt(precise.group(1)) * 60 + Integer.parseInt(precise.group(2)) : null;
     }
 
-    /** Null as well when a clock change makes one of the two times impossible or ambiguous. */
+    /**
+     * Completed minutes, negative when the second moment is the earlier one. A time that occurs twice, on the night when the clocks
+     * go back, is the first of the two, as in the browsers of the original pages. Null when the clocks skip one of the times.
+     */
     static BigDecimal elapsed(LocalDate from, String fromTime, LocalDate to, String toTime, ZoneId zone) {
         var start = instant(from, fromTime, zone);
         var end = instant(to, toTime, zone);
         if (start == null || end == null) return null;
-        long seconds = end - start;
-        return seconds % 60 == 0 ? BigDecimal.valueOf(seconds / 60) : null;
+        // Before the time zones, about 1890, the clocks of a place differ from today's by a fraction of a minute.
+        return BigDecimal.valueOf((end - start) / 60);
     }
 
     private static Long instant(LocalDate date, String time, ZoneId zone) {
@@ -164,6 +168,6 @@ final class CivilDates {
         if (minutes == null) return null;
         var local = date.atTime(minutes / 60, minutes % 60);
         var offsets = zone.getRules().getValidOffsets(local);
-        return offsets.size() == 1 ? local.toEpochSecond(offsets.getFirst()) : null;
+        return offsets.isEmpty() ? null : local.toEpochSecond(offsets.getFirst());
     }
 }

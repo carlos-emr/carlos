@@ -155,7 +155,7 @@ class Backend {
         if ((body.page ?? null) !== null && !data.layout.pages.some(({id}) => id === body.page)) throw door.invalid('page ' + body.page);
         const isComplete = own?.complete ?? (lifecycle.completeOn ?? ['saveExit']).includes(body.submission);
         const {wrong, isEdited, pages} = door.answers(form, body);
-        if (body.timed && (isComplete || lifecycle.autosave?.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
+        if (body.timed && (isComplete || lifecycle.autosave.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
         if (body.timed && !isEdited) throw door.invalid('a timed save without a change');
         if (wrong.length) throw new door.Refused(422, 'check', wrong.map(({item}) => item).join(), wrong);
         const unasked = body.accepted.filter(id => !id.includes(':') && !form.asked.has(id) && !checks.some(check => check.id === id));
@@ -169,7 +169,7 @@ class Backend {
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = own ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: isComplete, page: body.page};
-        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [],
+        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], results: {}, notices: [],
             rowKeys: Object.fromEntries(Object.entries(form.answers.rows).map(([group, rows]) => [group, rows.map(({key}) => key)])), waiting: {...form.waiting},
             links: readOnlyAfter ? {} : form.linksOf?.(form.record.id) ?? data.links}];
         form.receipts.set(body.receipt, {content, reply});
@@ -180,7 +180,7 @@ class Backend {
         this.writer(form, body.token);
         const isEmpty = body.action === 'discard' || !Object.keys(body.set).length && !Object.keys(body.rows).length;
         if (!isEmpty) {
-            if ((form.data.behaviour.lifecycle?.autosave?.mode ?? 'off') === 'off') throw door.invalid('a draft that the form does not have');
+            if (form.data.behaviour.lifecycle.autosave.mode === 'off') throw door.invalid('a draft that the form does not have');
             // A draft is not checked, but it may only name what the form has.
             door.answers(form, body);
         }
@@ -193,7 +193,9 @@ class Backend {
         const known = this.chart.get(body.receipt);
         this.editor(form, body.token, Boolean(known));
         if (!operation) throw door.invalid('operation ' + body.operation);
-        const reply = [200, this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}];
+        // The server answers in this way unless a test asks another question than the opening did, and says so itself.
+        const renewed = !['denied', 'failed'].includes(form.data.results?.[body.operation]?.state);
+        const reply = [200, {renewed, ...this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}}];
         if (!operation.writes) return reply;
         const content = JSON.stringify([body.operation, body.input]);
         if (known && known.content !== content) throw new door.Refused(409, 'conflict', 'another request with this receipt');

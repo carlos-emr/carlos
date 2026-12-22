@@ -121,7 +121,7 @@ class SamplePackagesUnitTest {
         var browser = SHAPES.behaviour().browser();
         assertThat(browser.has("prefill")).isFalse();
         assertThat(browser.has("effects")).isFalse();
-        assertThat(browser.at("/operations/earlierLengths")).isEqualTo(SamplePackage.parse("{'load': 'open', 'input': {}}"));
+        assertThat(browser.at("/operations/earlierLengths")).isEqualTo(SamplePackage.parse("{'load': 'open', 'unavailable': 'Earlier lengths cannot be shown.', 'input': {}}"));
         assertThat(browser.has("calculations")).isTrue();
         assertThat(browser.has("commands")).isTrue();
         assertThat(browser.toString()).doesNotContain("FAKELEN");

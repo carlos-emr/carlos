@@ -40,6 +40,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -139,12 +140,40 @@ public class OperationRunner {
     }
 
     /**
+     * Questions behind the contents of a write whose stored answers nobody can read.
+     *
+     * @param needed without these the entry would be wrong: the operation needs that input, or a text of it would silently lack a part
+     * @param details these are only missing in the entry
+     */
+    record Unreadable(Set<String> needed, Set<String> details) { }
+
+    /** @param replaced inputs for which a command gives a value of its own */
+    Unreadable unreadable(String id, Map<String, Object> bound, Set<String> replaced, FormContext scope) {
+        var found = new Unreadable(new LinkedHashSet<>(), new LinkedHashSet<>());
+        Map<String, FormOperation.Port> ports = catalogue.find(id).map(FormOperation::input).orElse(Map.of());
+        bound.forEach((name, value) -> {
+            if (!replaced.contains(name)) unreadable(ports, name, value, scope, found);
+        });
+        return found;
+    }
+
+    private static void unreadable(Map<String, FormOperation.Port> ports, String name, Object bound, FormContext scope, Unreadable found) {
+        if (bound instanceof Map<?, ?> nested) nested.forEach((key, value) -> unreadable(ports, name + '.' + key, value, scope, found));
+        if (!(bound instanceof Expression expression)) return;
+        Set<String> questions = scope.unreadable(expression);
+        if (questions.isEmpty()) return;
+        FormOperation.Port port = port(ports, name);
+        boolean isDetail = port != null && !port.required() && expression.evaluate(scope) == null;
+        (isDetail ? found.details() : found.needed()).addAll(questions);
+    }
+
+    /**
      * A clinical write. The caller has an open transaction and rolls it back on every exception.
      *
-     * @return with a text for the user when the operation did something else than the form asked
+     * @return with a text for the user when the operation did something else than the form asked, or could not be told everything
      * @throws FormRefusal when the user has no right to write, or the operation refuses
      */
-    OperationResult write(String id, Map<String, Object> bound, FormContext context, EvaluationContext scope,
+    OperationResult write(String id, Map<String, Object> bound, FormContext context, FormContext scope,
                           Map<String, Object> arguments, OperationContext call) throws FormRefusal {
         String language = context.known().language();
         try {
@@ -154,26 +183,42 @@ public class OperationRunner {
             }
             for (var each : bound.entrySet()) {
                 if (unavailable(Map.of(each.getKey(), each.getValue()), arguments.keySet(), context) != null) {
-                    throw new OperationFailure(messages.engine(language, "operation.incomplete", each.getKey()));
+                    throw new OperationFailure(incomplete(each.getKey(), bound, context));
                 }
+            }
+            Unreadable unreadable = unreadable(id, bound, arguments.keySet(), scope);
+            if (!unreadable.needed().isEmpty()) {
+                throw new OperationFailure(messages.engine(language, "operation.unreadable", messages.entry(context.known().plan(), language, unreadable.needed())));
             }
             var input = input(operation, bound, scope, arguments);
             String missing = missing(operation, input);
-            if (missing != null) throw new OperationFailure(messages.engine(language, "operation.incomplete", missing));
+            if (missing != null) throw new OperationFailure(incomplete(missing, bound, context));
             OperationResult result = operation.execute(call, input);
             // Nothing may look as if it were in the chart when it is not.
             if (result.state() != OperationResult.State.OK) {
                 throw new OperationFailure(result.message() == null ? messages.engine(language, "operation.failed") : result.message());
             }
             OperationResult.Remark remark = result.remark();
-            return remark == null ? result : new OperationResult(result.state(), result.rows(),
-                    messages.engine(language, "operation." + remark.key(), remark.arguments().toArray()), remark);
+            if (remark == null && unreadable.details().isEmpty()) return result;
+            var texts = new ArrayList<String>();
+            if (remark != null) texts.add(messages.engine(language, "operation." + remark.key(), remark.arguments().toArray()));
+            if (!unreadable.details().isEmpty()) texts.add(messages.engine(language, "operation.lacks", messages.entry(context.known().plan(), language, unreadable.details())));
+            return new OperationResult(result.state(), result.rows(), String.join(" ", texts), remark);
         } catch (SecurityException _) {
+            // Otherwise the clinician would have been asked before the save, and only the entry would be left out.
+            MiscUtils.getLogger().warn("Form operation {} needs a right that it does not state", id);
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
             throw new FormRefusal(FormRefusal.Code.CHECK,
-                    failure.input() == null ? failure.getMessage() : messages.engine(language, "operation.incomplete", failure.input()));
+                    failure.input() == null ? failure.getMessage() : incomplete(failure.input(), bound, context));
         }
+    }
+
+    /** Names the questions behind the input of a write that has no value. The name of the input itself says nothing to a clinician. */
+    private String incomplete(String input, Map<String, Object> bound, FormContext context) {
+        FormPlan plan = context.known().plan();
+        return messages.engine(context.known().language(), "operation.incomplete",
+                messages.entry(plan, context.known().language(), bound.get(input) instanceof Expression value ? PlanEvaluator.named(plan, List.of(), value) : List.of()));
     }
 
     FormOperation find(String id, String language) throws OperationFailure {
@@ -185,6 +230,11 @@ public class OperationRunner {
         return plan.behaviour().operations().values().stream().filter(use -> catalogue.find(use.operation())
                         .filter(operation -> operation.kind() == FormOperation.Kind.WRITE && !isAllowed(operation, user, demographicNo, plan.right())).isPresent())
                 .map(Behaviour.OperationUse::name).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** An operation that does not exist is not a matter of rights. It fails when it is carried out. */
+    boolean mayWrite(String id, LoggedInInfo user, FormPlan plan, int demographicNo) {
+        return catalogue.find(id).map(operation -> isAllowed(operation, user, demographicNo, plan.right())).orElse(true);
     }
 
     private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo, String right) {

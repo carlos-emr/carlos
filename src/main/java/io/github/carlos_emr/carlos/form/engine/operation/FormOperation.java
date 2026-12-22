@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A reusable clinical operation. Spring collects all implementations; the id with its version is what packages name.
@@ -41,6 +42,12 @@ public interface FormOperation {
 
     /** Output fields of a row, or of the single result. A name ending in {@code .*} accepts any suffix. */
     Map<String, ValueType> output();
+
+    /**
+     * Names of {@link #output()} whose value is, or can be, the number of a person, a practice, a claim or a telephone, or a code of a
+     * list. A part of it is the number of somebody else or another code, so a package cannot shorten it.
+     */
+    Set<String> numbers();
 
     /** Whether the result is a list of rows. */
     boolean rows();
@@ -79,11 +86,18 @@ public interface FormOperation {
 
     /** Entry for an exact name, or for the longest declared {@code prefix.*} that it starts with, or null. */
     static <T> T named(Map<String, T> declared, String name) {
-        var exact = declared.get(name);
-        for (int dot = name.lastIndexOf('.'); exact == null && dot > 0; dot = name.lastIndexOf('.', dot - 1)) {
-            exact = declared.get(name.substring(0, dot) + ".*");
-        }
-        return exact;
+        return declared.get(declared(declared.keySet(), name));
+    }
+
+    /** Whether an output field is one of {@link #numbers()}. */
+    default boolean isNumber(String field) {
+        return numbers().contains(declared(output().keySet(), field));
+    }
+
+    private static String declared(Set<String> names, String name) {
+        var declared = name;
+        for (int dot = name.lastIndexOf('.'); !names.contains(declared) && dot > 0; dot = name.lastIndexOf('.', dot - 1)) declared = name.substring(0, dot) + ".*";
+        return declared;
     }
 
     /** Effect class. */

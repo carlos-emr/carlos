@@ -19,9 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import com.fasterxml.jackson.databind.node.MissingNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.NodeCompiler.Place;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Names;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Numbers;
 import io.github.carlos_emr.carlos.form.engine.compiler.QuestionnaireReader.Definition;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
@@ -44,6 +46,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
@@ -62,16 +66,40 @@ public final class DefaultPackageCompiler implements PackageCompiler {
 
     @Override
     public FormPlan compile(Path directory) throws SpecException {
-        return new Compilation(new PackageFiles(directory)).plan();
+        return compile(directory, _ -> { });
     }
 
-    /** One presentation with the files that belong to it. */
+    @Override
+    public FormPlan compile(Path directory, Consumer<Hint> hints) throws SpecException {
+        var compilation = new Compilation(new PackageFiles(directory));
+        FormPlan plan;
+        try {
+            plan = compilation.plan();
+        } catch (SpecException problem) {
+            throw compilation.findings.all(problem);
+        }
+        compilation.findings.hints().forEach(hints);
+        return plan;
+    }
+
+    /** One presentation with the files that belong to it, the locale files by language. */
     private record Source(Definition definition, Cursor layout, Cursor registration, Cursor behaviour, Cursor storage, Cursor reports,
-                          Map<String, Map<String, String>> locales) { }
+                          Map<String, Cursor> locales) {
+        Map<String, Map<String, String>> wordings() {
+            var result = new LinkedHashMap<String, Map<String, String>>();
+            locales.forEach((language, locale) -> {
+                var wordings = new LinkedHashMap<String, String>();
+                locale.at("messages").entries().forEach(wording -> wordings.put(wording.key(), wording.text()));
+                result.put(language, Collections.unmodifiableMap(wordings));
+            });
+            return Collections.unmodifiableMap(result);
+        }
+    }
 
     private final class Compilation {
         private final PackageFiles files;
         private final Cursor manifest;
+        private final Findings findings = new Findings();
         private final Set<String> operations = new TreeSet<>();
         private final Set<String> settings = new TreeSet<>();
         private final Map<String, Source> alternates = new LinkedHashMap<>();
@@ -83,8 +111,8 @@ public final class DefaultPackageCompiler implements PackageCompiler {
 
         FormPlan plan() throws SpecException {
             var primary = source(manifest.at("questionnaire"), manifest.text("id", null));
-            requireSame(primary, "title", primary.definition.title());
-            requireSame(primary, "language", primary.definition.language());
+            findings.attempt(() -> requireSame("title", primary.definition.title()));
+            findings.attempt(() -> requireSame("language", primary.definition.language()));
             for (var alternate : manifest.at("alternates").entries()) {
                 alternates.put(alternate.key(), source(alternate, manifest.text("id", null) + '-' + alternate.key()));
             }
@@ -93,17 +121,20 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var plans = new LinkedHashMap<String, FormPlan>();
             for (var alternate : alternates.entrySet()) plans.put(alternate.getKey(), plan(alternate.getValue(), linkIds, Map.of()));
             var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
-            requireDeclared("operations", operations);
-            requireDeclared("settings", settings);
+            findings.attempt(() -> requireDeclared("operations", operations));
+            findings.attempt(() -> requireDeclared("settings", settings));
             for (var alternate : alternates.entrySet()) {
                 if (!plans.get(alternate.getKey()).right().equals(plan.right())) {
                     throw alternate.getValue().registration.at("right").error(Code.REFERENCE, "differs from the first presentation. One form has one right");
                 }
             }
-            requireReadableHistory(primary, plan);
+            findings.attempt(() -> requireReadableHistory(primary, plan));
             for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
-            requireReachable(primary, plan);
-            files.requireAllUsed();
+            findings.attempt(() -> requireReachable(primary, plan));
+            findings.attempt(files::requireAllUsed);
+            findings.stop();
+            Stream.concat(Stream.of(primary), alternates.values().stream()).flatMap(source -> source.locales.values().stream()).distinct()
+                    .forEach(locale -> findings.hintWordings(locale.at("messages"), primary.definition.language()));
             return plan;
         }
 
@@ -143,64 +174,97 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             return type;
         }
 
-        private void requireSame(Source primary, String name, String value) throws SpecException {
+        private void requireSame(String name, String value) throws SpecException {
             if (!manifest.text(name, "").equals(value)) throw manifest.at(name).error(Code.REFERENCE, "differs from the Questionnaire");
         }
 
         private Source source(Cursor path, String name) throws SpecException {
-            var definition = QuestionnaireReader.read(files.json(path.text(), null), name, manifest.text("release", null));
+            var definition = QuestionnaireReader.read(files.json(path.text(), null), name, manifest.text("release", null), findings);
             var companions = definition.attachment().at("companions");
-            var locales = new LinkedHashMap<String, Map<String, String>>();
+            var locales = new LinkedHashMap<String, Cursor>();
             for (var link : companions.at("locales").entries()) {
-                var locale = files.companion(link, "locale");
-                if (!link.key().equals(locale.text("language", null))) throw locale.at("language").error(Code.REFERENCE, "must be \"" + link.key() + '"');
-                var messages = new LinkedHashMap<String, String>();
-                locale.at("messages").entries().forEach(message -> messages.put(message.key(), message.text()));
-                locales.put(link.key(), Collections.unmodifiableMap(messages));
+                findings.attempt(() -> {
+                    var locale = files.companion(link, "locale");
+                    if (!link.key().equals(locale.text("language", null))) throw locale.at("language").error(Code.REFERENCE, "must be \"" + link.key() + '"');
+                    locales.put(link.key(), locale);
+                });
             }
-            var reports = companions.at("reports");
+            var registration = findings.get(() -> files.companion(companions.at("registration"), "registration"));
+            var behaviour = findings.get(() -> files.companion(companions.at("behaviour"), "behaviour"));
+            var storage = findings.get(() -> files.companion(companions.at("storage"), "storage"));
+            var reports = companions.at("reports").exists() ? findings.get(() -> files.companion(companions.at("reports"), "reports"))
+                    : Cursor.root("reports.json", MissingNode.getInstance());
+            // A file that breaks its schema cannot be read any further.
+            findings.stop();
             var layout = definition.attachment().at("layout");
             var complete = DefaultPages.complete((ObjectNode) layout.node(), definition.questions(), definition.groups());
-            return new Source(definition, new Cursor(layout.file(), layout.parent(), layout.key(), complete),
-                    files.companion(companions.at("registration"), "registration"), files.companion(companions.at("behaviour"), "behaviour"),
-                    files.companion(companions.at("storage"), "storage"),
-                    reports.exists() ? files.companion(reports, "reports") : Cursor.root("reports.json", com.fasterxml.jackson.databind.node.MissingNode.getInstance()),
-                    Collections.unmodifiableMap(locales));
+            var kept = KeptLanguage.of(behaviour, storage, definition.language());
+            return new Source(definition, new Cursor(layout.file(), layout.parent(), layout.key(), complete), registration, kept.getFirst(), kept.getLast(),
+                    reports, Collections.unmodifiableMap(locales));
         }
 
         private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
+            var numbers = new Numbers();
+            FormPlan plan;
+            do plan = plan(source, linkIds, alternatePlans, numbers); while (numbers.wereUnknown());
+            return plan;
+        }
+
+        private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans, Numbers numbers) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
-            var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour),
+            var names = new Names(definition.questions(), definition.groups(), this::fact, facts::isNumber, derivedTypes, numbers, used(source.behaviour),
                     RegistrationCompiler.parameterTypes(source.registration), manifest.text("release", null));
-            var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files);
+            var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files, findings);
             var behaviourCheck = layoutCheck.another();
-            var derived = BehaviourCompiler.derived(behaviourCheck, source.behaviour, derivedTypes);
+            var derived = BehaviourCompiler.derived(behaviourCheck, source.behaviour);
+            // Anything can read a derived value, so one with a problem would only lead to more of them.
+            findings.stop();
 
             var pageIds = new LinkedHashSet<String>();
             source.layout.at("pages").entries().forEach(page -> pageIds.add(page.text("id", null)));
             var submissions = BehaviourCompiler.submissions(source.behaviour);
             var commands = commands(source, behaviourCheck, pageIds, submissions.keySet());
             var nodes = new NodeCompiler(layoutCheck, commands, keys(source.reports.at("plots")));
-            var pages = layout(source.layout, layoutCheck, nodes);
+            var pages = findings.get(() -> layout(source.layout, layoutCheck, nodes));
 
             boolean primary = alternates.values().stream().noneMatch(alternate -> alternate == source);
             var registrations = new RegistrationCompiler(layoutCheck.another(), source.registration, pageIds,
                     primary ? alternates.keySet() : keys(manifest.at("alternates")), keys(source.reports.at("reports")));
-            var registration = registrations.compile();
+            var registration = findings.get(registrations::compile);
             var behaviour = new BehaviourCompiler(behaviourCheck, source.behaviour, catalogue);
-            behaviour.events(commands);
-            var rules = behaviour.compile(derived, submissions);
-            registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
-            var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
-            var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands, rules.choices()).compile();
+            var rules = findings.get(() -> {
+                behaviour.events(commands);
+                return behaviour.compile(derived, submissions);
+            });
+            var storages = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds);
+            var storage = findings.get(storages::compile);
+            var printing = new ReportCompiler(layoutCheck.another(), source.reports, commands, rules == null ? List.of() : rules.choices());
+            var reports = findings.get(printing::compile);
+            // What follows compares the parts with each other, which only complete parts allow.
+            findings.stop();
+            nodes.requireAllPlaced(source.layout.at("pages"));
             commands.finish(nodes);
+            registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
+            findings.stop();
+            hintNames(definition, layoutCheck);
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
-                    Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules,
-                    storage, reports, source.locales, alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
+                    Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules)),
+                    storage, reports, source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()));
+        }
+
+        /** A form may ask for a comment in several places. But then a message, the history and a list of answers do not say which one they mean. */
+        private void hintNames(Definition definition, Checker check) {
+            var named = new LinkedHashMap<String, List<String>>();
+            definition.questions().values().forEach(question -> named.computeIfAbsent(check.name(question, check.language()), _ -> new ArrayList<>()).add(question.linkId()));
+            named.forEach((name, questions) -> {
+                if (questions.size() == 1) return;
+                findings.hint(definition.places().get(questions.getFirst()), "has the name \"" + name + "\" like " + (questions.size() - 1) + " more: "
+                        + questions.stream().skip(1).limit(Findings.NAMED).collect(Collectors.joining("\", \"", "\"", "\"")) + ". A message or the history does not say which one it means");
+            });
         }
 
         /** Operations by the name that the package gives them. */
@@ -229,7 +293,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var scope = check.scope();
             Styles.declarations(layout.at("sheet").at("style"));
             Styles.rules(layout.at("styles"));
-            for (var control : layout.at("controls").entries()) {
+            check.each(layout.at("controls"), control -> {
                 int limit = scope.names().questions().get(control.key()).maxLength();
                 for (var suggestion : control.at("suggestions").entries()) {
                     var value = suggestion.at("value").exists() ? suggestion.at("value") : suggestion;
@@ -241,7 +305,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                 check.message(control.at("placeholder"), scope);
                 check.message(control.at("label"), scope);
                 check.message(control.at("counter").at("message"), scope);
-            }
+            });
             var pages = new ArrayList<Page>();
             for (var page : layout.at("pages").entries()) {
                 String id = page.text("id", null);
@@ -249,7 +313,6 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                 pages.add(new Page(id, check.message(page.at("label"), scope), check.condition(page.at("when"), scope)));
                 nodes.nodes(page.at("items"), new Place(scope, NodeCompiler.Use.PAGE, id, false));
             }
-            nodes.requireAllPlaced(layout.at("pages"));
             var navigation = layout.at("navigation");
             for (var name : List.of("combined", "next", "previous")) check.message(navigation.at(name), scope);
             var initial = navigation.at("initial");

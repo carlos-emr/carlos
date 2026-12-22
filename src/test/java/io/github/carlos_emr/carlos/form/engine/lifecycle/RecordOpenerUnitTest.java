@@ -47,6 +47,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
 
 /** What a new and a saved record show when they are opened, and which of it a save stores. */
@@ -74,7 +76,7 @@ class RecordOpenerUnitTest {
                EXTRA
                "operations": {"orderer": {"operation": "fake.orderer@1", "load": "open"}},
                "links": {"orders": {"to": "fakeOrders", "with": {"name": {"item": "name"}}}, "gone": {"to": "none"}},
-               "lifecycle": {"autosave": {"mode": "draft"}}},
+               "lifecycle": {}},
              "reports": {"reports": {"print": {}}}}
             """;
     private static final String LIVE_NAME = "\"live\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}],";
@@ -253,6 +255,40 @@ class RecordOpenerUnitTest {
         assertThat(site.refused(edit(second).set("note", "FAKE two")).code()).isEqualTo(Code.STALE);
     }
 
+    /** Two people fill in the same visit. Who opens the newest record afterwards does not see the other one. */
+    @Test
+    void shouldAsk_whenSomebodySavedARecordWhileANewOneWasOpen() throws FormRefusal {
+        SaveOutcome before = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE before"));
+        String mine = site.open(FORM, "new").token();
+        String other = site.open(FORM, "new").token();
+        site.save(edit(other).set("note", "FAKE other"));
+
+        FakeClinic.Edit edit = edit(mine).set("note", "FAKE mine");
+        assertThat(site.refused(edit).issues()).singleElement().satisfies(issue -> {
+            assertThat(issue.check()).isEqualTo("newer:2");
+            assertThat(issue.confirmable()).isTrue();
+            assertThat(issue.message()).startsWith("A newer record of this form from ").doesNotContain("FAKE other");
+        });
+        assertThat(site.save(edit.accept("newer:2")).record().ref()).isEqualTo(new RecordRef(FORM, 3));
+        // The record that was there at the opening is no news, and neither is the own one.
+        SaveOutcome next = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE next"));
+        assertThat(site.save(edit(next.token()).set("note", "FAKE more")).record().ref().id()).isEqualTo(5);
+        assertThat(before.record().ref().id()).isEqualTo(1);
+    }
+
+    /** The clinician saw this name while filling in the form. A later one is offered when the record is opened again. */
+    @Test
+    void shouldStoreTheChartValueThatWasShown_whenTheChartHasChangedSince() throws FormRefusal {
+        install("snapshot", "\"chartRefresh\": {\"mode\": \"offer\", \"items\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]},");
+        OpenedForm opened = site.open(FORM, "new");
+        assertThat(opened.initial()).containsEntry("name", Answer.of("FAKE-Smith"));
+        site.facts.put("patient.name", "FAKE-New");
+
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
+
+        assertThat(site.open(FORM, "1").chartRefresh()).extracting(ChartChange::item, ChartChange::answer).containsExactly(tuple("name", Answer.of("FAKE-New")));
+    }
+
     @Test
     void shouldStartANewRecord_ofASnapshotForm() throws FormRefusal {
         site.save(edit(site.open(FORM, null).token()).set("note", "FAKE one"));
@@ -352,6 +388,28 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "1").chartRefresh()).containsExactly(new ChartChange("clinic", "FAKE clinic", "FAKE lo\u2026", "FAKE ot\u2026", Answer.of("FAKE ot\u2026")));
     }
 
+    /** What the clinician does with one chart value says nothing about another one that the form cannot take. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheNoticeOfAnUnusableValue_whateverIsDoneWithTheOffer(boolean accepted) throws FormRefusal {
+        FormPlan plan = install("snapshot", """
+                "chartRefresh": {"mode": "offer", "items": [{"item": "weight", "value": {"fact": "chart.weight"}}, {"item": "phone", "value": {"fact": "patient.phone"}}]},""");
+        site.facts.put("patient.phone", "555-123-4567 x89");
+        site.existing(plan, values("weight", "70", "phone", "555-0199"), Map.of());
+        String unusable = "The chart value for FAKE phone does not fit this question, so it was not filled in.";
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.chartRefresh()).extracting(ChartChange::item).containsExactly("weight");
+        assertThat(texts(opened)).containsExactly(unusable);
+
+        FakeClinic.Edit edit = edit(opened.token()).set("note", "FAKE");
+        SaveOutcome saved = site.save(accepted ? edit.refresh("weight") : edit);
+
+        assertThat(saved.record().answers().values()).containsEntry("phone", Answer.of("555-0199")).containsEntry("weight", Answer.of(accepted ? "80" : "70"));
+        OpenedForm again = site.open(FORM, Integer.toString(saved.record().ref().id()));
+        assertThat(texts(again)).containsExactly(unusable);
+        assertThat(again.chartRefresh()).extracting(ChartChange::item).isEqualTo(accepted ? List.of() : List.of("weight"));
+    }
+
     /** The clinician cannot correct a name that comes from the chart, so a letter that the old table does not know must not stop the save. */
     @Test
     void shouldReplaceUnknownLetters_onlyInACopyThatNobodyCanEdit() throws FormRefusal {
@@ -449,6 +507,9 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "new").plan()).isSameAs(later);
         // The open editor goes on with the release that the clinician sees.
         assertThat(site.save(edit(open).set("note", "FAKE more")).record().manifest()).isEqualTo(first.manifest());
+        // On the sheet of another release an answer could stand beside another question.
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
+        assertThat(site.printed.getLast().plan().manifest()).isEqualTo(first.manifest());
     }
 
     @Test
@@ -506,7 +567,8 @@ class RecordOpenerUnitTest {
         draft(site.open(FORM, "new").token(), "note", "FAKE unsaved");
         site.session.invalidate();
 
-        OpenedForm mine = site.lifecycle.open(site.user, new MockHttpSession(), request("new", null, null, null, Map.of()));
+        // Signing in again makes a new session and a new object for the same person.
+        OpenedForm mine = site.lifecycle.open(FakeClinic.user("101", 11), new MockHttpSession(), request("new", null, null, null, Map.of()));
         OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
 
         assertThat(mine.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
@@ -563,7 +625,7 @@ class RecordOpenerUnitTest {
 
         // The first window goes on with its own draft, and its save removes it.
         draft(first, "note", "FAKE first and more");
-        site.save(edit(first).set("note", "FAKE first and more"));
+        site.save(edit(first).set("note", "FAKE first and more").accept("newer:1"));
         assertThat(site.drafts()).isEmpty();
         assertThat(site.records()).hasSize(2);
     }
@@ -614,6 +676,20 @@ class RecordOpenerUnitTest {
         assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
         site.save(edit(opened.token()).set("note", "FAKE merged"));
         assertThat(site.drafts()).isEmpty();
+    }
+
+    /** A form that was only read, or whose changes were all taken back, leaves nothing that would be offered at the next opening. */
+    @Test
+    void shouldKeepNoDraft_whenNothingIsChanged() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+
+        draft(token);
+        assertThat(site.drafts()).isEmpty();
+        draft(token, "note", "FAKE unsaved");
+        draft(token);
+
+        assertThat(site.drafts()).isEmpty();
+        assertThat(site.open(FORM, "new").draft()).isNull();
     }
 
     @Test

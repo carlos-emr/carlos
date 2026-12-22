@@ -24,35 +24,22 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Pattern;
 
 /**
  * Server view of the behaviour file. The browser receives {@link #browser()}.
  *
  * @param order link ids of calculations and {@code derived:name} entries in evaluation order
  * @param browser the parts of the file that the browser interprets
+ * @param lookups what commands take from the rows of an operation for answers that nobody can type
  */
 public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, ChartRefresh chartRefresh,
                         Map<String, Expression> derived, Map<String, Calculation> calculations, List<Choice> choices,
                         List<Dependency> dependencies, List<Copy> copies, List<Check> checks,
                         Map<String, OperationUse> operations, List<Effect> effects, Map<String, Submission> submissions,
-                        Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser) {
-    /** Last part of the names of facts, and of results of a directory, that are the number of a person, a practice or a telephone. */
-    private static final Pattern NUMBER = Pattern.compile("(?:.*\\.)?(?:hin|chartNo|\\w*[nN]umber|phone\\w*|fax\\w*)");
-
-    /**
-     * Whether a value reads such a number, also through a derived value. A part of it is the number of somebody else, so it is
-     * never shortened to the length of a question: it is there completely or not at all.
-     *
-     * @param derived compiled derived values by name
-     */
-    public static boolean readsNumber(Expression value, Map<String, Expression> derived) {
-        return value.references().stream().anyMatch(reference -> switch (reference.kind()) {
-            case FACT -> NUMBER.matcher(reference.name()).matches();
-            case RESULT -> reference.field() != null && NUMBER.matcher(reference.field()).matches();
-            case DERIVED -> readsNumber(derived.get(reference.name()), derived);
-            default -> false;
-        });
+                        Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser, List<Lookup> lookups) {
+    public Behaviour with(List<Lookup> lookups) {
+        return new Behaviour(prefill, live, chartRefresh, derived, calculations, choices, dependencies, copies, checks, operations, effects, submissions,
+                lifecycle, links, order, browser, lookups);
     }
 
     public record Prefill(String item, Expression value, Expression when, String record, String overflow, Message missing) { }
@@ -65,6 +52,18 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
     public record Calculation(String item, Expression value, boolean automatic, boolean locked, String missing) { }
 
     public record Choice(List<String> members, boolean mirror, boolean required, Message label) { }
+
+    /**
+     * Answers that nobody can type and that one step of a command takes together from one row, for example the name and the address of a
+     * practice that is chosen from a list. The rows are loaded with the page, so the server knows every combination that is possible. A
+     * step is only here when nothing else changes these answers after the opening, except a chart refresh or another step for exactly the
+     * same answers.
+     *
+     * @param operation name of the operation use whose rows can be chosen
+     * @param variable name of the row in the expressions, which read nothing else
+     * @param values value of each answer
+     */
+    public record Lookup(String operation, String variable, Map<String, Expression> values) { }
 
     public record Dependency(List<String> items, Expression when, Effects effect, boolean clear, Set<String> on, Message message) {
         /** What the condition controls. */
@@ -96,12 +95,13 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
      *
      * @param assign answers that take what the write gave, with {@code row} as the variable for its result. An effect that has any
      *               is carried out before the revision is written, so that the revision holds them
+     * @param label what the entry is called in a message, null when the questions that it is made of are named
      */
     public record Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input,
-                         Map<String, Expression> assign) {
+                         Map<String, Expression> assign, Message label) {
         /** Write whose result stays outside the record. */
         public Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input) {
-            this(id, operation, submissions, when, edited, input, Map.of());
+            this(id, operation, submissions, when, edited, input, Map.of(), null);
         }
     }
 

@@ -24,9 +24,11 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency.Effects;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -229,6 +231,14 @@ public class PlanEvaluator {
                 if (!PlanIndex.of(work.plan()).commandTargets().contains(place.item())) issues.put(place, issue(work, place, "rule.readOnly"));
             }
         }
+        List<Behaviour.Lookup> lookups = work.plan().behaviour().lookups();
+        for (Behaviour.Lookup lookup : lookups) {
+            List<Place> changed = lookup.values().keySet().stream().map(item -> new Place(item, null))
+                    .filter(place -> work.submitted().containsKey(place) && work.isChanged(place) && !work.decided().containsKey(place)).toList();
+            // Several commands can fill the same questions, each from its own directory.
+            boolean isListed = changed.isEmpty() || lookups.stream().anyMatch(each -> each.values().keySet().equals(lookup.values().keySet()) && isFromOneRow(work, each));
+            if (!isListed) changed.forEach(place -> issues.putIfAbsent(place, issue(work, place, "rule.notListed")));
+        }
         for (Behaviour.Dependency dependency : work.plan().behaviour().dependencies()) {
             if (dependency.effect() != Effects.LOCK) continue;
             var now = new Condition(work, work.current(), dependency.when(), false);
@@ -242,6 +252,26 @@ public class PlanEvaluator {
             }
         }
         return List.copyOf(issues.values());
+    }
+
+    /**
+     * Whether one entry of a directory gives all of these answers. Nobody can type them, so anything else was not made by the
+     * page: the name of one clinic with the address of another would send results to the wrong place. A directory that could
+     * not be read proves nothing. An answer that the clinician has taken from the chart since is not from the entry.
+     */
+    private static boolean isFromOneRow(Evaluation work, Behaviour.Lookup lookup) {
+        FormContext.Known known = work.current().known();
+        OperationResult read = known.results().get(lookup.operation());
+        if (read == null) return false;
+        return read.state() == OperationResult.State.FAILED || read.rows().stream().anyMatch(row -> {
+            var scope = new FormContext(known.with(lookup.variable(), row), work.current().answers());
+            return lookup.values().entrySet().stream().allMatch(each -> {
+                var place = new Place(each.getKey(), null);
+                Answer listed = AnswerValues.answer(work.question(place), each.getValue().evaluate(scope));
+                boolean isFromChart = work.isChanged(place) && !work.submitted().containsKey(place);
+                return isFromChart || work.decided().containsKey(place) || AnswerValues.unchanged(listed, work.now(place)) || AnswerValues.sameValue(work.question(place), listed, work.now(place));
+            });
+        });
     }
 
     /** Whether a rule is about this question, by its own name or by that of its group. */
@@ -346,7 +376,7 @@ public class PlanEvaluator {
                     }
                     if (!condition.holds(place)) continue;
                     String message = dependency.message() == null ? sentence(work, place, "rule.required")
-                            : messages.text(work.plan(), work.language(), dependency.message(), work.scope(work.current(), place));
+                            : ownWords(work, place, dependency.message());
                     issues.putIfAbsent(place, new Issue(item, place.row(), null, message, false));
                 }
             }
@@ -368,7 +398,7 @@ public class PlanEvaluator {
                         .filter(member -> !outside.contains(member) && !unavailable.contains(member.item())).toList();
                 if (members.isEmpty() || members.stream().anyMatch(member -> Answer.YES.equals(work.now(member)))) continue;
                 String label = choice.label() == null ? messages.questions(work.plan(), work.language(), choice.members())
-                        : messages.text(work.plan(), work.language(), choice.label(), work.scope(work.current(), first));
+                        : ownWords(work, first, choice.label());
                 Place shown = members.getFirst();
                 issues.putIfAbsent(shown, new Issue(shown.item(), shown.row(), null, messages.engine(work.language(), "rule.requiredChoice", label), false));
             }
@@ -572,6 +602,12 @@ public class PlanEvaluator {
         all.add(messages.question(work.plan(), work.language(), place.item(), work.question(place) == null ? 0 : work.number(place)));
         Collections.addAll(all, arguments);
         return messages.engine(work.language(), key, all.toArray());
+    }
+
+    /** Words of the package stand as its author wrote them. He cannot know which row it will be. */
+    private String ownWords(Evaluation work, Place place, Message message) {
+        String text = messages.text(work.plan(), work.language(), message, work.scope(work.current(), place));
+        return place.row() == null ? text : messages.engine(work.language(), "question.row", text, work.number(place));
     }
 
     /** One condition for many questions: evaluated once, or once for each row. A condition without a value counts as false. */

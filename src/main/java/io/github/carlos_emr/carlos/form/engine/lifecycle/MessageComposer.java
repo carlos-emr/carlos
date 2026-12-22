@@ -75,12 +75,16 @@ public class MessageComposer {
         if (message.value() != null) {
             return value(language, message.value(), context);
         }
-        String text = plan.locales().getOrDefault(language, Map.of()).get(message.key());
-        if (text == null) text = plan.locales().getOrDefault(plan.language(), Map.of()).getOrDefault(message.key(), message.key());
-        return fill(text, place -> {
+        String text = words(plan, language, message.key());
+        return fill(text == null ? message.key() : text, place -> {
             var expression = message.with().get(place);
             return expression == null ? null : value(language, expression, context);
         });
+    }
+
+    private static String words(FormPlan plan, String language, String key) {
+        String text = plan.locales().getOrDefault(language, Map.of()).get(key);
+        return text != null ? text : plan.locales().getOrDefault(plan.language(), Map.of()).get(key);
     }
 
     /** Chart information that could not be read is named as such, because an empty place would look like "none". */
@@ -97,7 +101,7 @@ public class MessageComposer {
         String text = question != null ? question.text() : group != null ? group.text() : null;
         if (question != null && (text == null || text.isBlank())) {
             var label = question.control().source().path("label");
-            text = label.isTextual() ? label.asText() : plan.locales().getOrDefault(language, Map.of()).get(label.path("text").asText());
+            text = label.isTextual() ? label.asText() : words(plan, language, label.path("text").asText());
         }
         if (text == null || text.isBlank()) text = item;
         return row > 0 ? engine(language, "question.row", text, row) : text;
@@ -107,7 +111,9 @@ public class MessageComposer {
     String answer(Question question, String language, Answer answer) {
         if (!AnswerValues.isRecorded(answer)) return engine(language, "value.none");
         if (question.type() == Question.Type.BOOLEAN && answer.state() == Answer.State.VALUE) {
-            return engine(language, Answer.YES.equals(answer) ? "value.yes" : "value.no");
+            // "Smoker: No" for a box that nobody has ticked would be an answer that nobody gave.
+            if (question.isTick()) return engine(language, answer.equals(Answer.YES) ? "answer.ticked" : "answer.unticked");
+            return engine(language, answer.equals(Answer.YES) ? "value.yes" : "value.no");
         }
         return question.options().stream().filter(option -> option.code().equals(answer.text())).map(Question.Option::display).findFirst().orElse(answer.text());
     }
@@ -117,6 +123,11 @@ public class MessageComposer {
         String names = String.join(", ", items.stream().distinct().limit(LISTED).map(item -> question(plan, language, item, 0)).toList());
         long more = items.stream().distinct().count() - LISTED;
         return more > 0 ? engine(language, "question.more", names, more) : names;
+    }
+
+    /** Names of the questions that an entry in the chart is made of, or that it has none. */
+    String entry(FormPlan plan, String language, Collection<String> items) {
+        return items.isEmpty() ? engine(language, "entry.unnamed") : questions(plan, language, items);
     }
 
     private static ResourceBundle bundle(Locale locale) {

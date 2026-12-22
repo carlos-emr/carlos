@@ -105,6 +105,31 @@ class UnavailableChartUnitTest {
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
     }
 
+    /** Nobody sees these columns on the page, so the save says which one stays empty and why. */
+    @Test
+    void shouldAsk_beforeAColumnWithoutAQuestionStaysEmpty() throws FormRefusal {
+        site.install(TEMPLATE.replace("EXTRA", "").stripTrailing().replaceFirst("\\}$", """
+                , "storage": {"backend": "mapped", "source": "fakeReviews", "record": {"id": "ID", "patient": "demographic_no"},
+                   "fields": {"allergyNote": {"column": "a"}, "weight": {"column": "b"}, "reason": {"column": "c"}, "none": {"column": "d"}, "dose": {"column": "e"}, "note": {"column": "f"}},
+                   "columns": {"phoneNo": {"set": "revision", "value": {"fact": "patient.phone"}},
+                     "known": {"set": "create", "value": {"if": [{"derived": "noAllergy"}, "FAKE none", "FAKE some"]}}}}}"""));
+        site.facts.put("patient.phone", "555-123-4567 x89");
+        site.room.put("phoneNo", 10);
+        unavailable(true);
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+
+        assertThat(site.refused(edit).issues()).containsExactly(
+                new Issue(null, null, "column:known", "A detail that is stored with this form (known) is not known, because information that it needs is not available to you."
+                        + " Confirm to save the form without it.", true),
+                new Issue(null, null, "column:phoneNo", "A number that is stored with this form (phoneNo) is longer than its place in the record. That place stays empty,"
+                        + " because a part of a number would be the number of somebody else. Confirm to save the form without it.", true));
+
+        String token = site.save(edit.accept("column:known", "column:phoneNo")).token();
+        assertThat(site.refused(edit(token).set("note", "FAKE two")).issues()).extracting(Issue::check).containsExactly("column:phoneNo");
+        site.facts.put("patient.phone", "5551234567");
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two")).record().ref().id()).isEqualTo(2);
+    }
+
     /** A saved record still has the copy of its last save. A new one would only be empty. */
     @Test
     void shouldSayWhyALiveAnswerIsEmpty_inANewRecord() throws FormRefusal {
@@ -208,11 +233,11 @@ class UnavailableChartUnitTest {
         unavailable(true);
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
 
-        assertThat(site.refused(edit).issues()).containsExactly(new Issue(null, null, "effect:task",
-                "An entry in the chart that belongs to this step (task) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
+        assertThat(site.refused(edit).issues()).containsExactly(new Issue("note", null, "effect:task",
+                "An entry in the chart that belongs to this step (FAKE note) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
 
         SaveOutcome saved = site.save(edit.accept("effect:task"));
-        assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "skipped"));
+        assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "FAKE note", "skipped"));
         assertThat(site.chart()).isEmpty();
         assertThat(site.deliveries()).singleElement().satisfies(entry -> assertThat(entry.result()).isEqualTo("[{\"check\":\"effect:task\"}]"));
     }

@@ -47,10 +47,21 @@ public interface ExpressionScope {
     /** Type of a command argument or step result, or of one of its fields. */
     ValueType variable(String name, String field);
 
+    /**
+     * Whether the value of a reference is a number of somebody or a code. The operation or the fact that gives the
+     * value says so, not its name.
+     */
+    boolean isNumber(Expression.Reference reference);
+
     /** Scope for expressions that are evaluated once for each row of a repeating group. */
     ExpressionScope inside(String group);
 
     boolean isGroup(String linkId);
+
+    /** Repeating group of a question, null for any other question. Only messages need it. */
+    default String groupOf(String linkId) {
+        return null;
+    }
 
     /** Release of the package whose expressions these are, null when it is not known. */
     default String release() {

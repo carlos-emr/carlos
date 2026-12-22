@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import io.github.carlos_emr.carlos.form.engine.spec.StrictJson;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -70,17 +71,29 @@ final class QuestionnaireReader {
 
     private final Set<String> known = new HashSet<>();
     private final Map<String, Question> questions = new LinkedHashMap<>();
+    private final Map<String, Cursor> places = new HashMap<>();
     private final Map<String, Group> groups = new LinkedHashMap<>();
     /** Choices whose options the layout places one by one. */
     private final Set<String> buttons = new HashSet<>();
+    private final Findings findings;
     private Cursor attachment;
 
-    /** @param attachment decoded payload with the layout and the links to the companion files */
-    record Definition(String title, String language, Map<String, Question> questions, Map<String, Group> groups, Cursor attachment) { }
+    private QuestionnaireReader(Findings findings) {
+        this.findings = findings;
+    }
 
-    /** @param name part of the address after the CARLOS Questionnaire namespace */
-    static Definition read(Cursor form, String name, String release) throws SpecException {
-        return new QuestionnaireReader().definition(form, name, release);
+    /**
+     * @param places where the file has each question
+     * @param attachment decoded payload with the layout and the links to the companion files
+     */
+    record Definition(String title, String language, Map<String, Question> questions, Map<String, Cursor> places, Map<String, Group> groups, Cursor attachment) { }
+
+    /**
+     * @param name part of the address after the CARLOS Questionnaire namespace
+     * @param findings takes the problems of single questions, after which the definition is not complete
+     */
+    static Definition read(Cursor form, String name, String release, Findings findings) throws SpecException {
+        return new QuestionnaireReader(findings).definition(form, name, release);
     }
 
     private Definition definition(Cursor form, String name, String release) throws SpecException {
@@ -103,10 +116,10 @@ final class QuestionnaireReader {
         attachment = attachment(form.at("extension"));
         buttons(layout().at("pages").node());
         pages(form.at("item"));
-        for (var control : layout().at("controls").entries()) {
-            if (!questions.containsKey(control.key())) throw control.unknown("question");
+        if (findings.isEmpty()) {
+            for (var control : layout().at("controls").entries()) if (!questions.containsKey(control.key())) findings.add(control.unknown("question"));
         }
-        return new Definition(form.text("title", null), form.text("language", null), questions, groups, attachment);
+        return new Definition(form.text("title", null), form.text("language", null), questions, places, groups, attachment);
     }
 
     private void buttons(JsonNode node) {
@@ -181,7 +194,8 @@ final class QuestionnaireReader {
             fixed(item.at("type"), "group");
             var children = item.at("item");
             requireItems(children);
-            for (var child : children.entries()) item(child, pages.get(i).text("id", null));
+            String page = pages.get(i).text("id", null);
+            for (var child : children.entries()) findings.attempt(() -> item(child, page));
         }
     }
 
@@ -197,7 +211,7 @@ final class QuestionnaireReader {
         requireItems(item.at("item"));
         var members = new ArrayList<String>();
         for (var child : item.at("item").entries()) {
-            question(child, page, linkId);
+            findings.attempt(() -> question(child, page, linkId));
             members.add(child.text("linkId", null));
         }
         groups.put(linkId, new Group(linkId, item.text("text", null), page, List.copyOf(members), rows(item.at("extension"))));
@@ -225,7 +239,14 @@ final class QuestionnaireReader {
         String linkId = linkId(item);
         var control = control(linkId, type);
         String wording = control.source().path("label").textValue();
-        if (item.at("text").exists()) wording = text(item.at("text"), 10_000);
+        if (item.at("text").exists()) {
+            wording = text(item.at("text"), 10_000);
+        } else if (control.source().path("label").has("value")) {
+            throw item.error(Code.SCHEMA, "needs \"text\", because its label is calculated and a message has to name the question");
+        } else if (!control.source().has("label") && !control.control().equals("hidden")) {
+            findings.hint(item, "has neither \"text\" nor a label, so messages can only call it \"" + linkId + '"');
+        }
+        places.put(linkId, item);
         var options = type == Type.CHOICE ? options(item.at("answerOption")) : List.<Option>of();
         for (var words : layout().at("controls").at(linkId).at("choices").entries()) {
             if (options.stream().noneMatch(option -> option.code().equals(words.key()))) throw words.error(Code.REFERENCE, "is not an option of \"" + linkId + '"');
@@ -280,6 +301,8 @@ final class QuestionnaireReader {
             throw source.at("date").at("accept").error(Code.TYPE, "A question of type date holds a full date. Use type string for anything else");
         }
         requireWritable(source.at("date"));
+        requireRoom(source.at("number"));
+        requireOrder(source.at("date"), "minYear", "maxYear");
         for (var part : List.of("group", "default")) {
             if (node.has(part) && !control.equals("hidden")) throw source.at(part).error(Code.TYPE, "belongs to a question whose control is hidden");
         }
@@ -299,6 +322,32 @@ final class QuestionnaireReader {
         String accept = date.text("accept", "date");
         if (writes.exists() && (accept.equals("date") || accept.equals("partial") && !writes.text().matches("yyyy([/-]MM)?"))) {
             throw writes.error(Code.TYPE, "does not fit \"accept\": \"" + accept + '"');
+        }
+    }
+
+    /** Limits that no answer can meet would stop every save. */
+    private static void requireRoom(Cursor number) throws SpecException {
+        requireOrder(number, "min", "max");
+        var least = number.at("min");
+        var most = number.at("max");
+        boolean both = least.exists() && most.exists();
+        if (both && number.flag("exclusiveMin", false) && least.node().decimalValue().compareTo(most.node().decimalValue()) == 0) {
+            throw least.error(Code.SCHEMA, "is excluded and is also \"max\", so no number is possible");
+        }
+        if (most.exists() && !number.flag("signed", true) && most.node().decimalValue().signum() < 0) throw most.error(Code.SCHEMA, "is below 0, and \"signed\" allows no such number");
+        int digits = number.number("integerDigits", Integer.MAX_VALUE);
+        // The number that is nearest to 0 has the fewest digits.
+        for (var nearest : List.of(least, most)) {
+            if (!nearest.exists() || nearest.node().decimalValue().signum() != (nearest == least ? 1 : -1)) continue;
+            var limit = nearest.node().decimalValue();
+            if (limit.precision() - limit.scale() > digits) throw nearest.error(Code.SCHEMA, "needs more digits than \"integerDigits\" allows, so no number is possible");
+        }
+    }
+
+    private static void requireOrder(Cursor limits, String least, String most) throws SpecException {
+        if (!limits.at(least).exists() || !limits.at(most).exists()) return;
+        if (limits.at(least).node().decimalValue().compareTo(limits.at(most).node().decimalValue()) > 0) {
+            throw limits.at(least).error(Code.SCHEMA, "is above \"" + most + "\", so no answer is possible");
         }
     }
 

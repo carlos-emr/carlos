@@ -95,6 +95,16 @@ class ReportCompilerUnitTest {
         else assertThat(refused(form)).hasMessageContainingAll("\"" + named + "\"", "1".equals(entry) ? "circleSeen" : "squareSeen").extracting(SpecException::pointer).isEqualTo("/reports/map/unplaced/" + entry + "/label");
     }
 
+    /** A name that never stands on paper cannot be mistaken for another one. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"true | ", "false | , 'when': {'not': {'answered': {'item': 'remark'}}}"})
+    void shouldCompareOnlyNames_thatCanBePrinted(boolean accepted, String when) throws Exception {
+        var form = SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/-", "{'item': 'circleSeen', 'label': 'Shape'}")
+                .set("reports", "/reports/map/unplaced/-", "{'item': 'squareSeen', 'label': 'Shape', 'print': 'omit', 'reason': 'FAKE'" + Objects.requireNonNullElse(when, "") + "}");
+        if (accepted) compile(form);
+        else assertThat(refused(form)).hasMessageContaining("same name as \"circleSeen\"");
+    }
+
     /** A landscape sheet with a body came out upright. */
     @ParameterizedTest
     @CsvSource(quoteCharacter = '"', delimiter = '|', value = {"'size': [842, 595], | size", "'size': [595, 842], | size", "'background': {'asset': 'assets/grid.png'}, | background", "'foot': {'x': 300, 'y': 20}, | foot",

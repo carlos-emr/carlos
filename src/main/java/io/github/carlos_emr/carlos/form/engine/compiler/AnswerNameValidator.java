@@ -19,10 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Choice;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
-import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -50,41 +49,41 @@ final class AnswerNameValidator {
         questions = check.scope().names().questions();
         for (var choice : choices) {
             if (choice.mirror() || choice.members().size() < 2) continue;
-            var names = choice.members().stream().map(member -> words(name(questions.get(member), check.language()))).toList();
+            var names = choice.members().stream().map(member -> words(check.name(questions.get(member), check.language()))).toList();
             int topic = topic(names);
             for (int i = 0; i < names.size(); i++) options.computeIfAbsent(choice.members().get(i), _ -> new ArrayList<>()).addAll(names.get(i).subList(topic, names.get(i).size()));
         }
     }
 
     /** @param list answers without a place, each with an {@code item} and perhaps a {@code label} */
-    void validate(Cursor list) throws SpecException {
+    void validate(Cursor list) {
         for (String language : check.languages()) {
             var said = new HashMap<String, String>();
-            for (var entry : list.entries()) {
+            check.each(list, entry -> {
+                if (!isListed(entry)) return;
                 String item = entry.text("item", "");
                 var label = entry.at("label");
-                String name = label.exists() ? check.wording(label.node(), language) : name(questions.get(item), language);
+                String name = label.exists() ? check.wording(label.node(), language) : check.name(questions.get(item), language);
                 String other = said.putIfAbsent(BLANKS.matcher(name.strip().toLowerCase(Locale.ROOT)).replaceAll(" "), item);
                 if (other != null) throw (label.exists() ? label : entry).error(Code.COVERAGE, "gives \"" + item + "\" the same name as \"" + other + "\", so nobody can tell the two answers apart");
-            }
+            });
         }
-        for (var entry : list.entries()) {
+        check.each(list, entry -> {
             var label = entry.at("label");
-            if (!label.exists()) continue;
+            if (!label.exists() || !isListed(entry)) return;
             var missing = new ArrayList<>(options.getOrDefault(entry.text("item", ""), List.of()));
             String name = check.wording(label.node(), check.language());
             missing.removeAll(new HashSet<>(words(name)));
             if (!missing.isEmpty()) {
                 throw label.error(Code.COVERAGE, "names \"" + entry.text("item", "") + "\" \"" + name + "\" and leaves out \"" + String.join(" ", missing) + "\", which tells this option from the others");
             }
-        }
+        });
     }
 
-    /** The words of a question on paper when the report gives it no others. */
-    private String name(Question question, String language) {
-        if (question.text() != null && !question.text().isBlank()) return question.text();
-        JsonNode label = question.control().source().path("label");
-        return label.isMissingNode() || label.has("value") ? question.linkId() : check.wording(label, language);
+    /** An answer that the package always leaves out needs no name, unless it is hidden: then the paper lists it all the same. */
+    private boolean isListed(Cursor entry) {
+        var question = questions.get(entry.text("item", ""));
+        return entry.at("when").exists() || !"omit".equals(entry.text("print", "list")) || question.isHidden() && question.keptGroup() != KeptGroup.DETAILS;
     }
 
     /** Number of words that all names begin with. */
