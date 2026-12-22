@@ -22,7 +22,7 @@
 An answer that does not fit is printed on the added page, and the form shows a letter in its place. That is for unusual answers: a birth
 weight, a blood pressure or a word of the form's own list has to be readable on the form itself, at 5.5 points or more. The question
 decides what is ordinary: the words of its choices, suggestions and dialogs, and otherwise the first entry of ORDINARY that fits its text.
-The check also reports a box that reaches over a ruled line or a printed word beside it.
+The check also reports a box that reaches over a ruled line or a printed word beside it, and an answer that covers a caption of the package.
 
 --reasons   {"PACKAGE_DIRECTORY_NAME": {"regular expression of questions": "why the box stays as it is"}}
 --unknown   also lists the boxes whose question fits no entry, with their width, for a person to judge
@@ -42,6 +42,8 @@ from printed_columns import Paper, asset  # noqa: E402
 
 READABLE, STEP = 5.5, .25  # points
 OVER = 1.5  # points that a box may reach over a line
+CAPITAL = .72  # height of a capital letter
+COVERS = .3, 1  # points that an answer may reach into a caption, sideways and up or down
 DATES = ['31/12/2026', '2026-12-31']
 ORDINARY = [(re.compile(pattern, re.IGNORECASE), values) for pattern, values in (
     (r'\b(tele)?phone|\bfax\b|\btel\b', ['604-555-0199 x1234']),
@@ -183,7 +185,9 @@ def walk(node, key, value=None):
 class Box:
     """One text of a sheet. All sizes are in points of the paper."""
 
-    def __init__(self, report, mark, scale, wide):
+    def __init__(self, report, mark, scale, size):
+        wide, self.tall = size
+        self.scale, self.fromBottom = scale, report.get('origin', 'top') == 'bottom'
         font = {**report.get('font', {}), **mark.get('font', {})}
         self.mark = mark
         self.face = face(font.get('family', 'sans'), bool(font.get('bold')))
@@ -213,6 +217,15 @@ class Box:
                 line = ''
             line += word
         return [*lines, line.rstrip()]
+
+    def area(self, text, size):
+        """Where the first line of a text stands: left, right, top and bottom in points from the upper left corner."""
+        wide, x, down = self.long(text.split('\n')[0]) * size, self.mark['x'] * self.scale, self.mark['y'] * self.scale
+        if self.fromBottom:
+            down = self.tall - down
+        base = down + (self.face.getmetrics()[0] / 1000 * size if self.mark.get('anchor') == 'top' else 0)
+        left = x - {'left': 0, 'center': .5, 'right': 1}[self.mark.get('align', 'left')] * wide
+        return left, left + wide, base - CAPITAL * size, base
 
     def largest(self, text):
         """The size at which the engine prints the text on the form, or None."""
@@ -244,14 +257,28 @@ def paper(package, report, sheet):
     return Paper(file, background.get('page', 1), *sheet['size']), 1
 
 
+def covered(box, sizes, captions):
+    """The caption that an ordinary answer would be printed over, and how far."""
+    for text, size in sizes.items():
+        left, right, top, bottom = box.area(text, size or box.smallest)
+        for caption in captions:
+            words = caption.mark['text']
+            from_, to, high, low = caption.area(words, caption.size)
+            over = min(right, to) - max(left, from_)
+            if over > COVERS[0] and min(bottom, low) - max(top, high) > COVERS[1]:
+                return f'reaches {over:.1f} pt over the words "{words}"'
+    return None
+
+
 def check(package):
     """Yields (question, place and complaint, whether it is a fault) for each box."""
     for name, report, sheet, marks in sheets(package):
         art, scale = paper(package, report, sheet)
         if art:
             art.draw([mark for mark in sheet['marks'] if mark['kind'] in ('line', 'box')])
+        captions = [Box(report, mark, scale, sheet['size']) for mark in sheet['marks'] if mark['kind'] == 'caption' and isinstance(mark['text'], str) and not mark.keys() & {'rotate', 'when'}]
         for mark in marks:
-            box = Box(report, mark, scale, sheet['size'][0])
+            box = Box(report, mark, scale, sheet['size'])
             question = mark['value'].get('item') if isinstance(mark['value'], dict) else None
             question = question if isinstance(question, str) else ', '.join(sorted({found['item'] for found in walk(mark['value'], 'item') if isinstance(found['item'], str)}))
             place = f'{name}/{sheet["id"]} {question} at {mark["x"]:g},{mark["y"]:g} width {round(box.width / scale, 1):g}'
@@ -261,6 +288,9 @@ def check(package):
             texts = list(filter(None, dict.fromkeys(texts)))
             sizes = {text: box.largest(text) for text in texts}
             bad = {text: size for text, size in sizes.items() if size is None or size < min(READABLE, box.size) - .01}
+            words = covered(box, sizes, captions)
+            if words:
+                yield question, f'{place} {words}', True
             beside = art and report.get('origin', 'top') == 'top' and mark.get('anchor', 'baseline') == 'baseline'
             low, high = art.column(mark['x'], mark['y'], box.size / scale) if beside else (float('-inf'), float('inf'))
             free = f'; the paper is free from {low:.1f} to {high:.1f}' if beside else ''

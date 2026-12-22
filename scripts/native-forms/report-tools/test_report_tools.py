@@ -270,13 +270,13 @@ class Boxes(Folder):
     QUESTIONS = [{'id': 'weight', 'type': 'string', 'text': 'Baby 1: birth weight'}, {'id': 'kind', 'type': 'string', 'text': 'Kind'}, {'id': 'seen', 'type': 'date', 'text': 'Seen'},
                  {'id': 'choice', 'type': 'choice', 'text': 'Choice', 'options': [{'code': 'L', 'display': 'FAKE long words'}]}, {'id': 'other', 'type': 'string', 'text': 'Remark'}]
 
-    def result(self, mark, *arguments, **files):
+    def result(self, mark, *arguments, captions=(), **files):
         ruled(self.root / 'page.png')
         self.file('form.json', {'pages': [{'items': self.QUESTIONS}]})
         for name, content in files.items():
             self.file(f'{name}.json', content)
         mark = {'kind': 'text', 'x': 52, 'y': 30, 'width': 20, 'minSize': 5.5, **mark}
-        self.file('reports.json', {'reports': {'print': {'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark]}]}}})
+        self.file('reports.json', {'reports': {'print': {'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark, *captions]}]}}})
         with contextlib.redirect_stdout(io.StringIO()) as out:
             fine = check_boxes.main([*arguments, str(self.root)])
         return fine, out.getvalue()
@@ -306,6 +306,15 @@ class Boxes(Folder):
         self.assertFalse(fine)
         self.assertIn('reaches 22.', words)
         self.assertIn('reaches', self.result({'value': {'item': 'weight'}, 'x': 80, 'width': 24, 'align': 'center'})[1])
+
+    def test_an_answer_that_covers_a_caption_of_the_package_is_reported(self):
+        box = {'value': {'item': 'weight'}, 'x': 56, 'width': 20}
+        letter = lambda x, y=30: {'kind': 'caption', 'text': 'P', 'x': x, 'y': y, 'font': {'size': 5}}  # noqa: E731
+        self.assertTrue(self.result(box, captions=[letter(52.5)])[0])
+        self.assertTrue(self.result(box, captions=[letter(55, 40)])[0], 'the next row')
+        fine, words = self.result(box, captions=[letter(55, 32)])
+        self.assertFalse(fine)
+        self.assertIn('weight at 56,30 width 20 reaches 2.0 pt over the words "P"', words)
 
     def test_what_is_left_needs_a_reason_that_is_still_true(self):
         reasons = self.file('reasons.txt', {self.root.resolve().name: {'wei.*': 'FAKE reason'}})
