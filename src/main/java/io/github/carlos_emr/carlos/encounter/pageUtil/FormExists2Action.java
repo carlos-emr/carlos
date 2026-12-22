@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -42,8 +44,9 @@ public class FormExists2Action extends ActionSupport {
             return NONE;
         }
         var loggedIn = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedIn, "_form", "r", patient)) {
-            throw new SecurityException("missing required sec object (_form)");
+        String right = SpringUtils.getBean(FormCatalog.class).byName(name).map(FormPlan::right).orElse(Registration.FORM);
+        if (!SpringUtils.getBean(SecurityInfoManager.class).hasPrivilege(loggedIn, right, "r", patient)) {
+            throw new SecurityException("missing required sec object (" + right + ")");
         }
         ObjectMapper mapper = new ObjectMapper();
         ObjectNode result = findExisting(mapper, loggedIn, patient, name, appointment, request.getContextPath());

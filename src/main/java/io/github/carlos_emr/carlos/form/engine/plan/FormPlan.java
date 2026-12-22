@@ -62,6 +62,16 @@ public record FormPlan(String id, String edition, String release, String specifi
         return storage == null || storage.source() == null || storage.backend() == Storage.Backend.GENERIC ? id : storage.source();
     }
 
+    /** Security object that opens this form. The page, the save, the paper, the export and the lists of its records ask for this one. */
+    public String right() {
+        return registration == null ? Registration.FORM : registration.right();
+    }
+
+    /** Whether the line with the patient's name also stands above the printed pages. Otherwise the page names the patient itself. */
+    public boolean printsPatientLine() {
+        return layout == null || !layout.path("patientLine").asText().equals("screen");
+    }
+
     /** Repeating group. */
     public record Group(String linkId, String text, String page, List<String> items, int maximum) { }
 

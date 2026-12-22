@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.managers.AllergyManager;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /** Active allergies of the chart as rows, by description. */
@@ -48,7 +49,8 @@ class AllergyReader {
             var start = ChartDate.of(allergy.getStartDate(), partial.get(allergy.getId()));
             var severity = Row.blankToNull(allergy.getSeverityOfReaction());
             return new Row().text("id", allergy.getId().toString()).text("description", allergy.getDescription())
-                    .text("type", allergy.getTypeCode() == null ? null : Allergy.getTypeDesc(allergy.getTypeCode())).text("reaction", allergy.getReaction())
+                    .text("type", allergy.getTypeCode() == null ? null : Allergy.getTypeDesc(allergy.getTypeCode()))
+                    .text("typeCode", Objects.toString(allergy.getTypeCode(), null)).text("reaction", allergy.getReaction())
                     .text("severity", severity == null ? null : Allergy.getSeverityOfReactionDesc(severity)).text("severityCode", severity)
                     .put("startDate", start.day()).text("startText", start.text()).date("entered", allergy.getEntryDate())
                     .text("summary", summary(allergy, capitals)).text("listVersion", version).map();

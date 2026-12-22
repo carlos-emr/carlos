@@ -217,6 +217,18 @@ class ChartWritesUnitTest {
         assertThatThrownBy(() -> print(null, token, patch, "current", "unknown")).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
     }
 
+    /** The clinic prints empty forms to write on. */
+    @Test
+    void shouldPrintAnEmptyNewForm_withoutTheMark() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+
+        print(null, token, AnswerPatch.NONE, "current", "first");
+
+        assertThat(site.printed.getLast().unsaved()).isFalse();
+        // A report of saved records stays one.
+        assertThatThrownBy(() -> print(null, token, AnswerPatch.NONE, "stored", null)).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.REPORT));
+    }
+
     @Test
     void shouldPrintASavedRecord_asItIsStored() throws FormRefusal {
         SaveOutcome saved = site.save(start().set("pulse", "72"));

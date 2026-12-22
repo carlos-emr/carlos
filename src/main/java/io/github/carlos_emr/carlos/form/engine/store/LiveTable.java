@@ -142,10 +142,6 @@ record LiveTable(String name, boolean transactional, Map<String, Column> columns
         return columns.values().stream().filter(Column::writable).toList();
     }
 
-    String selectList() {
-        return String.join(",", columns.values().stream().map(Column::text).toList());
-    }
-
     private static String quote(String identifier) {
         return "`" + identifier.replace("`", "``") + "`";
     }

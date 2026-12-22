@@ -121,7 +121,7 @@ def entered(answers):
 # ---- operator vectors: expression, expected value
 
 TYPES = {
-    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date"},
+    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "h": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date", "v": "date", "w": "date"},
     "fact": {"patient.birthDate": "date", "patient.names": "text[]"},
     "derived": {"score": "decimal"},
     "parameter": {"mode": "text"},
@@ -134,8 +134,10 @@ TYPES = {
 CONTEXT = {
     "zone": ZONE,
     "locale": "en",
-    "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": ""},
-    "stored": {"n": "7", "s": ""},
+    "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": "", "h": "\t\t\r\n \t"},
+    # The text of the same answers. That of "e" is no date, so the answer itself is missing.
+    "written": {"n": "7.50", "s": "Abc", "t": "", "h": "\t\t\r\n \t", "e": "2020-00-15", "v": "0000-00-00", "w": "0000-00-00 00:00:00.0"},
+    "stored": {"n": "7", "s": "", "h": "  "},
     "fact": {"patient.birthDate": "1980-02-29", "patient.names": ["Ann", "", "Bo"]},
     "derived": {"score": "12"},
     "parameter": {"mode": "review"},
@@ -148,7 +150,7 @@ CONTEXT = {
                          {"on": "2026-02-10", "place": ""},
                          {"on": "2026-03-10", "weight": "72.5", "place": "south", "seen": "false"}], "none": []},
     "record": {"isNew": "false", "isReadOnly": "true", "isLatest": "true", "created": "2026-01-01", "edited": "2026-01-05",
-               "author": "FAKE-Provider", "id": "17", "origin": "native", "page": "2"},
+               "author": "FAKE-Provider", "id": "17", "origin": "unknown", "page": "2"},
     "submission": "sign",
 }
 # What saved the first revision of a record. An empty text is the earlier program, and a missing one could not be read.
@@ -161,12 +163,14 @@ VECTORS = [
     # references
     (item("n"), "7.50"), (item("m"), MISSING), (item("t"), MISSING), (item("b"), "true"), (item("d"), "2026-01-31"),
     ({"items": ["n", "m"]}, ["7.50", MISSING]), ({"items": ["s", "t"]}, ["Abc", MISSING]),
+    ({"written": "n"}, "7.50"), ({"written": "e"}, "2020-00-15"), ({"written": "t"}, MISSING), ({"written": "m"}, MISSING), ({"written": "v"}, MISSING), ({"written": "w"}, MISSING),
+    (op.and_(op.missing(item("e")), op.answered({"written": "e"})), "true"), (op.gt(op.length({"written": "e"}), 9), "true"),
     ({"stored": "n"}, "7"), ({"stored": "s"}, MISSING), ({"stored": "d"}, MISSING),
     ({"fact": "patient.birthDate"}, "1980-02-29"), ({"fact": "patient.names"}, ["Ann", MISSING, "Bo"]),
     ({"derived": "score"}, "12"), ({"parameter": "mode"}, "review"), ({"var": "note"}, "x"),
     ({"var": "found", "field": "amount"}, "3"),
     ({"column": "weight"}, ["70", MISSING, "72.5"]), ({"column": "place"}, ["north", MISSING, "south"]),
-    ({"record": "isNew"}, "false"), ({"record": "edited"}, "2026-01-05"), ({"record": "id"}, "17"),
+    ({"record": "isNew"}, "false"), ({"record": "edited"}, "2026-01-05"), ({"record": "id"}, "17"), ({"record": "origin"}, "unknown"),
     ({"submission": True}, "sign"),
     # literals
     (12.5, "12.5"), (-0.25, "-0.25"), (1000.0, "1000"), (0.0001, "0.0001"), (1e-7, "0.0000001"), ("x", "x"), (True, "true"),
@@ -184,6 +188,12 @@ VECTORS = [
     (op.anyAnswered(items(["m", "n"])), "true"), (op.anyAnswered(item("m"), item("t")), "false"),
     (op.anyAnswered(item("c")), "true"), (op.allAnswered(items(["m", "n"])), "false"),
     (op.allAnswered(item("n"), item("s"), item("d")), "true"),
+    # An empty text box of the original pages: the indentation of its source, stored. It stays a text, but is no answer.
+    (op.answered(item("h")), "false"), (op.missing(item("h")), "true"), (op.anyAnswered(item("h"), item("m")), "false"),
+    (op.anyAnswered(item("h"), item("s")), "true"), (op.allAnswered(item("s"), item("h")), "false"), (op.count(item("h"), item("s")), "1"),
+    (op.answered({"written": "h"}), "false"), (op.answered({"stored": "h"}), "false"), (op.answered("\u00a0"), "false"), (op.answered(" x\n"), "true"),
+    (op.answered(""), "false"), (op.anyAnswered({"column": "place"}), "true"),
+    (item("h"), "\t\t\r\n \t"), (op.length(item("h")), "6"), (op.first(item("h"), "x"), "\t\t\r\n \t"), (op.trim(item("h")), MISSING), (op.eq(item("h"), item("h")), "true"),
     # comparison
     (op.eq(item("n"), 7.5), "true"), (op.eq(item("n"), 7), "false"), (op.eq(item("m"), 7), "false"), (op.ne(item("m"), 7), "false"),
     (op.ne(item("n"), 7), "true"), (op.eq("a", "A"), "false"), (op.eq(item("d"), day("2026-01-31")), "true"),
@@ -280,8 +290,16 @@ VECTORS = [
     (op.addYears(day("2024-02-29"), -4), "2020-02-29"), (op.addYears(item("d"), 2147483647), MISSING), (op.addDays(item("d"), 2147483648), MISSING),
     (op.days(day("2024-02-28"), day("2024-03-01")), "2"), (op.days(item("d"), day("2026-01-01")), "-30"),
     (op.days(day("0001-01-01"), day("1970-01-01")), "719162"),
-    (op.age({"fact": "patient.birthDate"}, day("2026-02-28"), "years"), "46"), (op.age({"fact": "patient.birthDate"}, day("2026-02-27"), "years"), "45"),
-    (op.age(day("2026-01-31"), day("2026-02-28"), "months"), "1"), (op.age(day("2026-01-31"), day("2026-03-30"), "months"), "1"),
+    (op.age({"fact": "patient.birthDate"}, day("2026-02-28"), "years"), "45"), (op.age({"fact": "patient.birthDate"}, day("2026-03-01"), "years"), "46"),
+    # Somebody born on 29 February is a year older on 1 March when the year has no such day, as on the original pages. Months follow the same rule.
+    *((op.age(day(birth), day(on), unit), count) for birth, on, years, months in [
+        ("1964-02-29", "2026-02-28", "61", "743"), ("1964-02-29", "2026-03-01", "62", "744"),
+        ("1964-02-29", "2024-02-28", "59", "719"), ("1964-02-29", "2024-02-29", "60", "720"), ("1964-02-29", "2024-03-01", "60", "720"),
+        ("2024-02-29", "2025-02-28", "0", "11"), ("2024-02-29", "2025-03-01", "1", "12"), ("2024-02-29", "2026-02-28", "1", "23"),
+        ("2024-02-29", "2024-03-28", "0", "0"), ("2024-02-29", "2024-03-29", "0", "1"), ("2025-02-28", "2028-02-28", "3", "36"),
+    ] for unit, count in (("years", years), ("months", months))),
+    (op.age(day("2026-01-31"), day("2026-02-28"), "months"), "0"), (op.age(day("2026-01-31"), day("2026-03-01"), "months"), "1"),
+    (op.age(day("2026-01-31"), day("2026-03-30"), "months"), "1"), (op.age(day("2026-01-31"), day("2026-03-31"), "months"), "2"),
     (op.age(day("2026-01-31"), day("2026-02-27"), "months"), "0"), (op.age(day("2026-01-01"), day("2026-01-14"), "weeks"), "1"),
     (op.age(day("2026-01-01"), day("2026-01-01"), "days"), "0"), (op.age(day("2026-01-02"), day("2026-01-01"), "days"), MISSING),
     (op.format(item("d"), "yyyy/MM/dd"), "2026/01/31"), (op.format(day("2006-03-04"), "d-M-yy"), "4-3-06"),
@@ -321,7 +339,8 @@ ERRORS = [
     ({"unknown": 1}, "SCHEMA", "/unknown"), ({}, "SCHEMA", ""), ({"add": [1], "sub": [1, 2]}, "SCHEMA", ""), ([1], "SCHEMA", ""),
     ({"add": [[1]]}, "SCHEMA", "/add/0"), ({"item": 5}, "SCHEMA", "/item"), ({"item": "nobody"}, "REFERENCE", "/item"),
     ({"items": []}, "SCHEMA", "/items"), ({"items": ["n", "x"]}, "REFERENCE", "/items/1"), ({"items": ["n", "s"]}, "TYPE", "/items/1"),
-    ({"column": "n"}, "REFERENCE", "/column"), ({"item": "weight"}, "REFERENCE", "/item"), ({"fact": "x"}, "REFERENCE", "/fact"),
+    ({"written": "nobody"}, "REFERENCE", "/written"), ({"written": "weight"}, "REFERENCE", "/written"),
+    (op.add({"written": "n"}, 1), "TYPE", "/add/0"), ({"column": "n"}, "REFERENCE", "/column"), ({"item": "weight"}, "REFERENCE", "/item"), ({"fact": "x"}, "REFERENCE", "/fact"),
     ({"record": "x"}, "REFERENCE", "/record"), ({"record": "constructor"}, "REFERENCE", "/record"), ({"submission": False}, "SCHEMA", "/submission"),
     ({"record": "savedBefore"}, "SCHEMA", "/release"), ({"record": "savedBefore", "release": "1.0"}, "SCHEMA", "/release"),
     ({"record": "savedBefore", "release": "1.02.0"}, "SCHEMA", "/release"), ({"record": "savedBefore", "release": 1}, "SCHEMA", "/release"),
@@ -675,19 +694,17 @@ calculation("age by month and day", {"birth": DATE, "today": DATE}, op.if_(op.le
 
 
 def completed_months(birth, today):
-    """Text of years and months. A birthday on a day that the month lacks falls on its last day."""
+    """Text of years and months. A birthday on a day that the month lacks falls on the first day of the next one."""
     if None in (birth, today) or birth > today:
         return None
-    first_of_next = date(today.year + today.month // 12, today.month % 12 + 1, 1)
-    last_day = (first_of_next - timedelta(1)).day
-    months = (today.year - birth.year) * 12 + today.month - birth.month - (today.day < min(birth.day, last_day))
+    months = (today.year - birth.year) * 12 + today.month - birth.month - (today.day < birth.day)
     return "{} years {} months".format(*divmod(months, 12))
 
 
 months = op.age(item("birth"), item("today"), "months")
 calculation("age in completed years and months", {"birth": DATE, "today": DATE},
             op.if_(op.answered(months), op.concat(op.text(op.idiv(months, 12)), " years ", op.text(op.mod(months, 12)), " months"), None), completed_months,
-            AGES + [(on("2026-01-31"), on("2026-02-28")), (on("2026-01-31"), on("2026-03-30"))])
+            AGES + [(on("2026-01-31"), on("2026-02-28")), (on("2026-01-31"), on("2026-03-01")), (on("2026-01-31"), on("2026-03-30"))])
 
 
 def chart_age(birth, today):

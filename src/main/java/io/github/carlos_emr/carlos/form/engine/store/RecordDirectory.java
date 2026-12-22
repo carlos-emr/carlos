@@ -98,8 +98,19 @@ public interface RecordDirectory {
         throw new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "not counted");
     }
 
-    /** Totals of engine records over all charts by manifest. */
+    /**
+     * Totals of the records of this engine over all charts by manifest. Records of the structured forms of earlier CARLOS releases are not
+     * among them, because no release is missing for them: see {@link #earlierUsage}.
+     */
     default Map<String, Usage> releaseUsage() {
+        return Map.of();
+    }
+
+    /**
+     * Totals over all charts of the records whose ledger row names a package that this engine has never saved with, by its manifest. They
+     * open like every other row of their source and count in {@link #usage}, so this is for information and never a problem.
+     */
+    default Map<String, Usage> earlierUsage() {
         return Map.of();
     }
 

@@ -17,11 +17,9 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.form.structured.row;
+package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
-import io.github.carlos_emr.carlos.form.FrmRourke2006Record;
-import io.github.carlos_emr.carlos.form.FrmRourkeRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.junit.jupiter.api.Tag;

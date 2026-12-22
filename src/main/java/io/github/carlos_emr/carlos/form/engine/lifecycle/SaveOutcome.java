@@ -19,22 +19,28 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
+ * @param plan release that saved the record
  * @param token next editor token, null when the record can no longer be edited
  * @param then {@code stay}, {@code exit} or {@code continue}
  * @param effects what this save did in other parts of the chart, and everything that still has to be done there
  * @param waiting suggested answers that this save left out, as in {@link OpenedForm#waiting}
  * @param rowKeys keys of all rows of every repeating group as they are stored, in their order; an empty list for a group
  *        without rows
+ * @param assigned answers that writes of this save have given, as they are stored now
+ * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
  * @param replayed the receipt had already been saved; nothing was written now
  */
-public record SaveOutcome(StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
-                          Map<String, String> waiting, Map<String, List<String>> rowKeys, boolean replayed) {
+public record SaveOutcome(FormPlan plan, StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
+                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned,
+                          Map<String, String> links, boolean replayed) {
     /**
      * @param state {@code done}; {@code pending} for work that another system has to finish; {@code skipped} after the
      *        clinician confirmed it; {@code waiting} when these answers belong into the chart, but only another submission

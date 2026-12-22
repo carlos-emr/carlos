@@ -140,7 +140,7 @@ class ContinuedStoreIntegrationTest {
     @Test
     void shouldCarryEveryValue_whenRecordContinues() throws Exception {
         database.sql("ALTER TABLE formFakeShapes ADD x_hidden varchar(20), ADD x_score tinyint, ADD x_blob varbinary(5), ADD x_blank varchar(5), ADD x_null int, ADD x_day date");
-        database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
+        database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, layout_version = '1', x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
         database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 9, 9, 9, 'FAKE far'), (?, 1, 1, 1, 'one'), (?, 1, 1, 1, 'two')", old, old, old);
         // The columns were there when the record was opened. A column that comes later is a change of the record and is refused.
         database.tables.forget();
@@ -160,8 +160,9 @@ class ContinuedStoreIntegrationTest {
             expected.forEach((column, text) -> assertThat(kept).as(column).containsEntry(column, text == null ? "NULL" : text));
             assertThat(kept).containsEntry("cells[9, 9, 9]", "FAKE far").containsEntry("cells[1, 1, 1]", "one+two").containsEntry("marks[gone]", "1");
             assertThat(record.answers().values()).containsEntry("edgeTop", new Answer(State.UNREPRESENTED, "one | two"));
-            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far");
-            assertThat(record.undisplayed()).filteredOn(value -> value.group() == KeptGroup.DETAILS).containsExactly(new StoredRecord.Undisplayed("x_hidden", "Hidden", "FAKE hidden ", false, KeptGroup.DETAILS));
+            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far", "1");
+            assertThat(record.undisplayed()).filteredOn(value -> value.group() == KeptGroup.DETAILS).containsExactly(new StoredRecord.Undisplayed("layout_version", null, "1", false, KeptGroup.DETAILS),
+                    new StoredRecord.Undisplayed("x_hidden", "Hidden", "FAKE hidden ", false, KeptGroup.DETAILS));
         }
     }
 
@@ -190,12 +191,23 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
-    void shouldNameBeginning_throughFrozenSource() {
+    void shouldNameBeginning_throughFrozenSource() throws Exception {
         var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
         assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(StoredRecord.Beginning.EARLIER_PROGRAM);
 
+        // The words and the marks of a record follow the program that began it, also after an edit.
+        assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::origin).containsOnly("unknown");
+        assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::revisionOrigin).containsExactly("unknown", "carlos", "carlos", "carlos");
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, lastUpdateUser) "
+                + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), 'OSCAR19', 128, '7', '7')", PATIENT, old, plan.manifest());
+        assertThat(List.of(read(old), read(first.ref().id()), read(second.ref().id()))).extracting(StoredRecord::origin).containsOnly("oscar19");
+        assertThat(List.of(read(old), read(first.ref().id()))).extracting(StoredRecord::revisionOrigin).containsExactly("oscar19", "carlos");
+        var listed = database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT);
+        assertThat(listed).filteredOn(record -> record.ref().id() != last).hasSize(3).extracting(RecordSummary::origin).containsOnly("oscar19");
+
         var started = save(null, Map.of("remark", Answer.of("new")), NOW);
+        assertThat(List.of(started, read(started.ref().id()))).extracting(StoredRecord::origin).containsOnly("carlos");
         assertThat(save(started, Map.of("remark", Answer.of("newer")), NOW.plusDays(1)).beginning()).isEqualTo(new StoredRecord.Beginning(plan.manifest(), "2.1.0"));
 
         // This engine wrote the row before the site froze the source.
@@ -216,13 +228,16 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
-    void shouldFindNewestEdit_acrossSourceAndContinuation() {
+    void shouldFindNewestSave_acrossSourceAndContinuation() throws Exception {
         // The other row has the higher number, but this one was edited later.
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
 
+        // The source takes no more rows, so this save came after both of them, although the date in the other row says something else.
         var continued = save(read(last), Map.of("remark", Answer.of("early")), LocalDateTime.of(2014, 5, 5, 0, 0));
-        assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
+        assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(continued);
         assertThat(continued.latest()).isTrue();
+        assertThat(database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT)).first()
+                .satisfies(record -> assertThat(record.ref()).isEqualTo(continued.ref()), record -> assertThat(record.latest()).isTrue());
         var added = save(null, Map.of("remark", Answer.of("new")), NOW);
 
         assertThat(added.ref().id()).isEqualTo(last + 2);
@@ -241,7 +256,7 @@ class ContinuedStoreIntegrationTest {
 
         assertThat(records).extracting(record -> record.ref().id()).containsExactly(second.ref().id(), first.ref().id(), old, last);
         assertThat(records).extracting(RecordSummary::latest).containsExactly(true, false, false, false);
-        assertThat(records).extracting(RecordSummary::origin).containsExactly("carlos", "carlos", "unknown", "unknown");
+        assertThat(records).extracting(RecordSummary::origin).containsOnly("unknown");
         assertThat(records).extracting(RecordSummary::formKey).containsExactly("shape-map", "shape-map", null, null);
         assertThat(records.getFirst()).satisfies(record -> {
             assertThat(record.manifest()).isEqualTo(plan.manifest());

@@ -283,6 +283,9 @@ class AvailabilityReportLoaderUnitTest {
 
             assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::records).containsExactly("MISSING", true, 7L);
             assertThat(line(Kind.SOURCE).detail()).endsWith("listed = 'direct'");
+
+            site.register("FAKE name", "../form/none.jsp?demographic_no=", "form_a", 0);
+            assertThat(line(Kind.SOURCE).detail()).endsWith("listed = 'direct', shown because the site registered it");
         }
     }
 

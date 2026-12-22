@@ -47,6 +47,7 @@ record NativeRowStore(Connection connection, Schema form) {
     private static final String DEMOGRAPHIC_NUMBER = "demographic_no";
     private static final String SELECT = "SELECT ";
     private static final String FOR_UPDATE = " FOR UPDATE";
+    private static final Pattern TEXT_TYPE = Pattern.compile("((?:var)?char)\\((\\d{1,5})\\)");
 
     /**
      * Compile once, exclusively from the physical schema declared by the host.
@@ -179,9 +180,14 @@ record NativeRowStore(Connection connection, Schema form) {
                 || charset != null && !"utf8mb4".equals(charset)) throw new StorageUnavailable();
     }
 
+    /** The site may have a longer char or varchar column (migration 1.0.59.108), but no other type: char and varchar treat blanks at the end differently. */
     static boolean compatibleType(String expected, String actual) {
+        var declared = TEXT_TYPE.matcher(expected);
+        var found = TEXT_TYPE.matcher(actual);
         return expected.equals(actual)
-                || expected.matches("(?:big)?int\\(\\d+\\)") && expected.startsWith(actual + "(");
+                || expected.matches("(?:big)?int\\(\\d+\\)") && expected.startsWith(actual + "(")
+                || declared.matches() && found.matches() && declared.group(1).equals(found.group(1))
+                && Integer.parseInt(declared.group(2)) <= Integer.parseInt(found.group(2));
     }
 
     private static IllegalStateException incompatible() {

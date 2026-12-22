@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend.Difference;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -93,8 +94,12 @@ class MappedDifferenceUnitTest {
     }
 
     private boolean isExplained(boolean isEdit, Difference difference) {
+        return isExplained(isEdit, null, difference);
+    }
+
+    private boolean isExplained(boolean isEdit, LocalDate openedOn, Difference difference) {
         var base = isEdit ? mock(StoredRecord.class) : null;
-        var revision = new Revision(1, base, new Answers(Map.of(), Map.of()), AnswerPatch.NONE, Map.of(), "999998", 128, null, SAVED, "save", false, "en");
+        var revision = new Revision(1, base, new Answers(Map.of(), Map.of()), AnswerPatch.NONE, Map.of(), "999998", 128, null, SAVED, "save", false, "en", null, openedOn);
         return MappedStore.unexplained(plan, layout, revision, List.of(difference)).isEmpty();
     }
 
@@ -114,12 +119,29 @@ class MappedDifferenceUnitTest {
 
     /** The save was ten seconds before midnight. A second that is taken moves the time of the edit, which can reach the next day. */
     @ParameterizedTest
-    @CsvSource({"day,false,,2026-03-04,true", "day,false,NULL,2026-03-04,true", "day,false,,2026-03-05,false", "day,false,,2026-03-03,false", "day,false,,2020-01-01,false",
+    @CsvSource({"day,false,,2026-03-04,true", "day,false,,2026-03-05,false", "day,false,,2026-03-03,false", "day,false,,2020-01-01,false",
             "day,false,2026-03-01,2026-03-04,false", "day,true,NULL,2026-03-04,false", "day,true,2026-03-01,2026-03-04,false",
-            "changed,false,,2026-03-04 23:59:50,true", "changed,false,,2026-03-04 23:59:52,true", "changed,false,,2026-03-05 00:00:05,true",
+            "changed,false,,2026-03-04 23:59:50,true", "changed,false,NULL,2026-03-04 23:59:50,true", "changed,false,,2026-03-04 23:59:52,true", "changed,false,,2026-03-05 00:00:05,true",
             "changed,false,,2026-03-04 23:59:49,false", "changed,false,,2026-03-05 00:00:51,true", "changed,false,,2026-03-05 00:00:52,false", "changed,false,,2020-01-01 10:00:00,false", "changed,true,NULL,2026-03-04 23:59:50,false"})
     void shouldExplainTheMomentOfThisSave_onlyInANewRecordWithoutADay(String linkId, boolean isEdit, String sent, String stored, boolean expected) {
         assertThat(isExplained(isEdit, new Difference(linkId, answer(sent), answer(stored), !isEdit))).isEqualTo(expected);
+    }
+
+    /** A clinician who removes the date must not find a date in the record that nobody entered. */
+    @ParameterizedTest
+    @CsvSource({"2026-03-04", "2026-03-03"})
+    void shouldNotExplainADayOfCreation_thatWasRemoved(LocalDate openedOn) {
+        for (Answer removed : List.of(Answer.NULL, Answer.BLANK)) {
+            assertThat(isExplained(false, openedOn, new Difference("day", removed, Answer.of(openedOn.toString()), true))).isFalse();
+        }
+    }
+
+    /** The form was opened on the day before the save. */
+    @ParameterizedTest
+    @CsvSource({"day,2026-03-03,true", "day,2026-03-04,false", "day,2026-03-02,false", "changed,2026-03-04 23:59:50,true", "changed,2026-03-03 23:59:50,false"})
+    void shouldExplainTheDayOfOpening_asDayOfCreationOnly(String linkId, String stored, boolean expected) {
+        assertThat(isExplained(false, LocalDate.of(2026, 3, 3), new Difference(linkId, null, Answer.of(stored), true))).isEqualTo(expected);
+        assertThat(isExplained(true, LocalDate.of(2026, 3, 3), new Difference(linkId, null, Answer.of(stored), false))).isFalse();
     }
 
     @Test

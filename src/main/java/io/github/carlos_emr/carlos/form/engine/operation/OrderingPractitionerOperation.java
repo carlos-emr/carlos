@@ -57,8 +57,8 @@ class OrderingPractitionerOperation extends ClinicalOperation {
         if (context.record() != null) {
             throw new OperationFailure("A saved order keeps the clinician it was saved with.");
         }
-        boolean pair = "pair".equals(input.word("siteOverride", null, "pair", "none"));
-        boolean keepUserName = "user".equals(input.word("unnumbered", null, "user", "blank"));
+        boolean pair = "pair".equals(input.choice("siteOverride", "pair", "none"));
+        boolean keepUserName = "user".equals(input.choice("unnumbered", "user", "blank"));
         var chartProvider = Row.blankToNull(charts.getDemographic(context.user(), context.demographicNo()).getProviderNo());
         var row = new Row();
         if (chartProvider == null && input.flag("requireChartProvider", false)) return List.of(row.text("warning", "noChartProvider").map());

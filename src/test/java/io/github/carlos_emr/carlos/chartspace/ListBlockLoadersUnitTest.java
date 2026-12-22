@@ -381,6 +381,23 @@ class ListBlockLoadersUnitTest {
         }
 
         @Test
+        void shouldListFormsOfBilling_whenTheUserHasOnlyThatRight() {
+            when(security.hasPrivilegeReadOnly(info, "_billing", "r", "2")).thenReturn(true);
+            site.grants.remove("_form:r");
+            site.grants.add("_billing:r");
+            site.describe("b");
+            site.installFor("_billing", "bill", "b");
+            site.register("Annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
+            site.row(2, "formAnnual", 5, "2024-02-02", "101", null);
+            site.row(2, "b", 6, "2024-02-03", "101", null);
+
+            RowBlockDto dto = new FormBlockLoader(security, site.history(), (who, form) -> false).load(info, 2);
+
+            assertThat(dto.incomplete()).isFalse();
+            assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE bill");
+        }
+
+        @Test
         void shouldReturnNoAccess_whenPatientIsClosedToTheUser() {
             site.locked.add(2);
 

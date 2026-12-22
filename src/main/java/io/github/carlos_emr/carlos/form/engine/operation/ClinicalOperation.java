@@ -48,6 +48,11 @@ abstract class ClinicalOperation implements FormOperation {
     /** Rows without missing values, already limited and ordered. */
     abstract List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure;
 
+    /** See {@link OperationResult#remark}. */
+    OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
+        return null;
+    }
+
     @Override
     public final OperationResult execute(OperationContext context, Map<String, Object> input) throws OperationFailure {
         contract.check(input);
@@ -55,7 +60,9 @@ abstract class ClinicalOperation implements FormOperation {
             requireSave(context);
             var missing = missing(context);
             if (missing != null) throw new SecurityException("missing required sec object (" + missing + ")");
-            return OperationResult.ok(run(context, new Input(input)));
+            var values = new Input(input);
+            var rows = run(context, values);
+            return new OperationResult(OperationResult.State.OK, rows, null, remark(values, rows));
         }
         if (missing(context) != null) return denied();
         try {
@@ -84,7 +91,7 @@ abstract class ClinicalOperation implements FormOperation {
     /** First security object that the user does not have for this patient, or null. */
     private String missing(OperationContext context) {
         if (context.user() == null) return "_form";
-        for (var needed : privileges()) {
+        for (var needed : privileges(context.right())) {
             if (!security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo())) return needed.object();
         }
         boolean chart = kind() != Kind.LOOKUP;
@@ -136,6 +143,11 @@ abstract class ClinicalOperation implements FormOperation {
     }
 
     @Override
+    public final void checkFixed(Map<String, Object> fixed) {
+        contract.checkFixed(fixed);
+    }
+
+    @Override
     public final boolean rows() {
         return contract.rows();
     }
@@ -143,5 +155,10 @@ abstract class ClinicalOperation implements FormOperation {
     @Override
     public final List<Privilege> privileges() {
         return contract.privileges();
+    }
+
+    @Override
+    public final List<Privilege> privileges(String right) {
+        return contract.privileges(right);
     }
 }

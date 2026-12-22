@@ -19,6 +19,7 @@
                          "pages": {"enum": ["current", "all"]}}}
       }
     },
+    "patientLine": {"$comment": "screen: the line with the patient's name, sex and age stays on the screen. For a printed page that goes to a third party, such as a letter or an invoice, and names the patient itself. Absent: on the screen and on paper.", "enum": ["screen"]},
     "styles": {
       "$comment": "Scoped rules. A selector uses element names, the package's own class names and the listed pseudo-classes, and only ever matches inside the sheet.",
       "type": "array", "maxItems": 2000,
@@ -70,11 +71,13 @@
           "default": {"$comment": "Only for the control hidden: the answer that means nothing was recorded, such as the false of a tick box that every old record holds. It is not listed.", "type": ["boolean", "string"], "maxLength": 255},
           "autoGrow": {"type": "boolean"},
           "newline": {"$comment": "How to start a new line where Enter does something else.", "enum": ["enter", "shift-enter"]},
-          "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "type": "string", "maxLength": 255},
+          "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "$ref": "common.schema.json#/$defs/words"},
+          "choices": {"$comment": "Words for the options of a choice on the page, by code. Without an entry the page shows the display of the option, which marks on a paper, exports and the stored copy always have.",
+            "type": "object", "minProperties": 1, "maxProperties": 2000, "additionalProperties": {"$ref": "common.schema.json#/$defs/words"}},
           "suggestions": {"type": "array", "maxItems": 500, "items": {"oneOf": [
             {"type": "string", "maxLength": 1000},
             {"type": "object", "additionalProperties": false, "required": ["label", "value"],
-             "properties": {"label": {"type": "string", "maxLength": 1000}, "value": {"type": "string", "maxLength": 1000}}}]}},
+             "properties": {"label": {"$ref": "common.schema.json#/$defs/words"}, "value": {"type": "string", "maxLength": 1000}}}]}},
           "counter": {"$comment": "Space on paper. A longer answer is still kept.", "type": "object", "additionalProperties": false,
             "properties": {"characters": {"type": "integer", "minimum": 1}, "lines": {"type": "integer", "minimum": 1},
                            "message": {"$ref": "common.schema.json#/$defs/message"}}},
@@ -104,6 +107,7 @@
     "attributes": {
       "type": "object", "maxProperties": 24,
       "propertyNames": {"enum": ["width", "height", "colspan", "rowspan", "cellpadding", "cellspacing", "border", "align", "valign", "nowrap", "start", "scope", "size", "rows", "cols", "title", "placeholder", "tabindex", "span", "type", "color", "face", "bgcolor", "lang", "dir", "noshade", "clear", "aria-label", "aria-hidden", "role"]},
+      "properties": {"title": {"$ref": "common.schema.json#/$defs/words"}, "placeholder": {"$ref": "common.schema.json#/$defs/words"}, "aria-label": {"$ref": "common.schema.json#/$defs/words"}},
       "additionalProperties": {"type": ["string", "integer"], "maxLength": 1000}
     },
     "date": {

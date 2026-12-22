@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import jakarta.servlet.http.HttpServletRequest;
@@ -32,6 +33,7 @@ import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.Optional;
 
 /**
  * {@code form/nativeAsset}: an image or PDF of an approved release. The request names a manifest digest and a path that
@@ -50,14 +52,14 @@ public class NativeFormAsset2Action extends FormRouteAction {
 
     @Override
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
-        if (!security.hasPrivilege(call.user(), "_form", SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
         HttpServletRequest request = call.request();
         String manifest = request.getParameter("manifest");
+        Optional<FormPlan> release = manifest == null ? Optional.empty() : catalog.release(manifest);
+        String right = release.map(FormPlan::right).orElse(Registration.FORM);
+        if (!security.hasPrivilege(call.user(), right, SecurityInfoManager.READ, null)) throw new SecurityException("missing required sec object (" + right + ")");
         String path = request.getParameter("path");
         if (manifest == null || path == null || !manifest.matches("[0-9a-f]{64}")) throw new RequestRefused("The address is not valid.");
-        FormPlan.Asset asset = catalog.release(manifest).map(plan -> plan.assets().get(path))
+        FormPlan.Asset asset = release.map(plan -> plan.assets().get(path))
                 .orElseThrow(() -> new FormRefusal(FormRefusal.Code.NOT_FOUND, "This picture or document is not part of an approved form."));
         String tag = '"' + asset.sha256() + '"';
         if (tag.equals(request.getHeader("If-None-Match"))) {

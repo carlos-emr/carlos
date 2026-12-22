@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 import org.hibernate.Session;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 
@@ -96,6 +97,7 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
     /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
     @Transactional
     public int appendRevision(FormRourke2020 draft, Properties posted) {
+        SpringUtils.getBean(OriginalFormTable.class).requireWritable(FormRourke2020.FORM_TABLE);
         int sourceId = entityManager.unwrap(Session.class).doReturningWork(connection ->
                 LegacyRourkeRevision.lockSource(connection, draft, posted.getProperty("formId")));
         FormRourke2020 source = sourceId == 0 ? null : find(sourceId);

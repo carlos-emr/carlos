@@ -31,9 +31,11 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
 
@@ -48,6 +50,8 @@ class RecordDirectoryDao implements RecordDirectory {
     private final RevisionDao revisions;
     private final ReleaseDao releases;
     private final FormLedgerDao ledger;
+    /** Relations in which this engine has a saved record, in lower case. No record is ever taken away, so the answer stays the same. */
+    private final Set<String> written = ConcurrentHashMap.newKeySet();
 
     RecordDirectoryDao(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
         this.jdbc = jdbc;
@@ -121,17 +125,22 @@ class RecordDirectoryDao implements RecordDirectory {
     @Override
     public boolean isWrittenByEngine(String table) {
         record Known(String table, boolean frozen) { }
+        String remembered = table.toLowerCase(Locale.ROOT);
+        if (written.contains(remembered)) return true;
         return jdbc.read(() -> {
             var known = jdbc.sql("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)")
                     .param(table).query((row, index) -> new Known(row.getString(1), row.getBoolean(2))).list();
             if (known.stream().anyMatch(Known::frozen)) return true;
-            // The ledger has the exact name, and is asked through its key.
+            // The ledger has the exact name, and is asked through its index: a few rows for each release. One name at a time, because the index is not used for two.
             var names = new HashSet<>(Set.of(table));
             known.forEach(source -> names.add(source.table()));
             // The structured forms of earlier CARLOS releases write the same kind of row. Only this engine registers its release with every save.
-            return jdbc.sql("""
-                    SELECT EXISTS (SELECT 1 FROM native_form_ledger l JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                                    WHERE l.native_table IN (:tables) AND l.origin = 'MOUNTED')""").param("tables", names).query(Boolean.class).single();
+            // A no is never remembered, also not for a moment: another server can save the first record at any time.
+            boolean found = names.stream().anyMatch(name -> jdbc.sql("""
+                    SELECT EXISTS (SELECT 1 FROM native_form_release r STRAIGHT_JOIN native_form_ledger l ON l.manifest_sha256 = r.manifest_sha256
+                                    WHERE l.native_table = ? AND l.origin = 'MOUNTED')""").param(name).query(Boolean.class).single());
+            if (found) written.add(remembered);
+            return found;
         });
     }
 
@@ -216,14 +225,16 @@ class RecordDirectoryDao implements RecordDirectory {
             superseded.add(revision.origin());
             if (!revision.newest()) superseded.add(revision.summary().ref().id());
         });
+        var chain = new RecordChain(source.relations().get("record").table(), pins.stream().map(pin -> new RecordChain.Link(pin.record(), pin.base(), pin.origin(), null)).toList());
         var records = new ArrayList<RecordSummary>();
         for (Listed row : rows) {
             var pin = Optional.ofNullable(pinned.get(row.id()));
             records.add(new RecordSummary(new RecordRef(source.key(), row.id()), pin.map(FormLedgerDao.Pin::formKey).orElse(null), AnswerText.moment(row.created()), AnswerText.moment(row.edited()),
-                    row.author(), pin.map(FormLedgerDao.Pin::manifest).orElse(null), pin.map(FormLedgerDao.Pin::origin).orElse("unknown"), null, false));
+                    row.author(), pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin(chain, row.id()), null, false));
         }
-        continued.forEach(revision -> records.add(revision.summary()));
-        records.sort(NEWEST_FIRST);
+        continued.forEach(revision -> records.add(revision.origin() == 0 ? revision.summary() : revision.summary().from(origin(chain, revision.origin()))));
+        // A frozen source takes no more rows, so the records of this engine are newer than all of them, whatever date an old row has.
+        records.sort(Comparator.comparing((RecordSummary record) -> source.write() != Write.FROZEN || record.ref().id() < source.firstNewId()).thenComparing(NEWEST_FIRST));
         // A damaged ledger row cannot say what is newest. The records stay in the list, but none of them is called the latest.
         var damaged = pins.stream().filter(pin -> pin.base() >= pin.record()).map(FormLedgerDao.Pin::record).collect(Collectors.toSet());
         superseded.addAll(damaged);
@@ -232,6 +243,15 @@ class RecordDirectoryDao implements RecordDirectory {
         Set<Integer> latest = source.countsRevisions() ? Set.copyOf(newest.stream().limit(damaged.isEmpty() ? 1 : 0).toList()) : Set.copyOf(newest);
         return new SourceRecords(records.stream().map(record -> new RecordSummary(record.ref(), record.formKey(), record.created(), record.edited(), record.author(), record.manifest(),
                 record.origin(), record.complete(), latest.contains(record.ref().id()))).toList(), null);
+    }
+
+    /** The list must also show records whose ledger rows are damaged. */
+    private static String origin(RecordChain chain, int record) {
+        try {
+            return chain.origin(record);
+        } catch (StoreRefusal unclear) {
+            return RecordChain.UNKNOWN;
+        }
     }
 
     @Override
@@ -286,8 +306,21 @@ class RecordDirectoryDao implements RecordDirectory {
 
     @Override
     public Map<String, Usage> releaseUsage() {
+        return ledgerUsage(true);
+    }
+
+    @Override
+    public Map<String, Usage> earlierUsage() {
+        return ledgerUsage(false);
+    }
+
+    /** @param registered whether to count the releases that this engine has saved with, or all others that the ledger names */
+    private Map<String, Usage> ledgerUsage(boolean registered) {
         var usage = new LinkedHashMap<String, Usage>();
-        jdbc.read(() -> jdbc.sql("SELECT LOWER(HEX(manifest_sha256)), COUNT(*), CAST(MAX(created_at) AS CHAR) FROM native_form_ledger GROUP BY manifest_sha256")
+        jdbc.read(() -> jdbc.sql("""
+                SELECT LOWER(HEX(l.manifest_sha256)), COUNT(*), CAST(MAX(l.created_at) AS CHAR)
+                  FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
+                 GROUP BY l.manifest_sha256 HAVING (COUNT(r.release_id) > 0) = :registered""").param("registered", registered)
                 .query((row, index) -> Map.entry(row.getString(1), new Usage(row.getLong(2), AnswerText.moment(row.getString(3))))).list())
                 .forEach(release -> usage.put(release.getKey(), release.getValue()));
         return usage;

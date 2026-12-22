@@ -26,7 +26,7 @@
  * array of plain objects. A missing value is null everywhere, never undefined and never an empty string.
  *
  * compile(json) checks an expression and returns a frozen object; evaluate(compiled, context) gives a value or null.
- * The context has the methods item(id), column(id), stored(id), fact(name), derived(name), result(operation, field)
+ * The context has the methods item(id), written(id) (the text of an answer, also when it is no value), column(id), stored(id), fact(name), derived(name), result(operation, field)
  * (without field: all rows), parameter(name), variable(name), record(name), submission(), rows(group) and at(row) (the
  * same context with the answers of one row in front), and the properties zone (IANA identifier) and locale. An optional
  * property work, {left: NODES}, is shared by the evaluations that count as one request. record('firstRelease') is the
@@ -326,14 +326,14 @@ function addMonths(date, months) {
     return Day.of(year, month, Math.min(date.day, monthLength(year, month)));
 }
 
-/** Completed units. An anniversary that a shorter month lacks falls on its last day. */
+/** Completed units. A birthday that a month lacks falls on the first day of the next one: born on 29 February, a year older on 1 March. */
 function age(birth, on, unit) {
     const days = epochDay(on) - epochDay(birth);
     if (days < 0) return null;
     if (unit === 'days') return whole(days);
     if (unit === 'weeks') return whole(Math.floor(days / 7));
     let months = (on.year - birth.year) * 12 + on.month - birth.month;
-    if (on.day < Math.min(birth.day, monthLength(on.year, on.month))) months--;
+    if (on.day < birth.day) months--;
     return whole(unit === 'months' ? months : Math.floor(months / 12));
 }
 
@@ -405,6 +405,11 @@ export function equal(a, b) {
 // ---- operators
 
 const present = value => value !== null && value !== undefined;
+/**
+ * Whether a value answers a question. A text of blanks, tabs and line breaks does not: the earlier pages stored that for every
+ * empty text box. This is for conditions, checks and paper. What is stored, compared or shown as history stays as it is.
+ */
+export const isAnswer = value => present(value) && !(typeof value === 'string' && value.trim() === '');
 /** A whole number of the range of an int, or null. */
 function index({units, scale}) {
     const value = strip(units, scale);
@@ -474,10 +479,10 @@ define('where', 'rows, boolean -> rows');
 define('each', 'rows, T -> T[]');
 
 define('not', 'boolean -> boolean', value => value !== true, true);
-define('answered', 'any -> boolean', present, true);
-define('missing', 'any -> boolean', value => !present(value), true);
-define('anyAnswered', 'any+ -> boolean', list => list.some(present));
-define('allAnswered', 'any+ -> boolean', list => list.every(present));
+define('answered', 'any -> boolean', isAnswer, true);
+define('missing', 'any -> boolean', value => !isAnswer(value), true);
+define('anyAnswered', 'any+ -> boolean', list => list.some(isAnswer));
+define('allAnswered', 'any+ -> boolean', list => list.every(isAnswer));
 
 test('eq', 'T, T -> boolean', equal);
 test('ne', 'T, T -> boolean', (a, b) => !equal(a, b));
@@ -509,7 +514,7 @@ some('mean', 'decimal+ -> decimal', values => divide(...total(values), whole(val
 some('min', 'O+ -> O', values => values.reduce((a, b) => compare(b, a) < 0 ? b : a));
 some('max', 'O+ -> O', values => values.reduce((a, b) => compare(b, a) > 0 ? b : a));
 some('first', 'T+ -> T', values => values[0]);
-define('count', 'any+ -> decimal', list => whole(list.filter(value => present(value) && value !== false).length));
+define('count', 'any+ -> decimal', list => whole(list.filter(value => isAnswer(value) && value !== false).length));
 define('at', 'T[], decimal -> T', (list, position) => list[index(position) ?? -1] ?? null);
 
 some('concat', 'text+ -> text', values => joined('', values));
@@ -561,6 +566,8 @@ const RECORD = {
     isNew: 'boolean', isReadOnly: 'boolean', isLatest: 'boolean', created: 'date', edited: 'date',
     author: 'text', id: 'text', origin: 'text', page: 'text'
 };
+// What a database keeps in a date column that has to have a value.
+const NOTHING_RECORDED = /^0000-00-00( 00:00:00(\.0+)?)?$/;
 const COMPARISONS = new Set(['eq', 'ne', 'lt', 'le', 'gt', 'ge']);
 const NAMED = {item: 'item', column: 'column', stored: 'item', fact: 'fact', derived: 'derived', parameter: 'parameter'};
 const escape = name => name.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -685,6 +692,9 @@ class Compilation {
             return this.named(name, value, null, site, at, key => scope?.[NAMED[name]](key), (context, key) => context[name](key));
         }
         switch (name) {
+            case 'written':
+                return this.named(name, value, null, site, at, key => !scope || scope.item(key) && !scope.column(key) ? 'text' : null,
+                    (context, key) => NOTHING_RECORDED.test(context.written(key)) ? null : context.written(key));
             case 'record':
                 return this.named(name, value, null, site, at, key => Object.hasOwn(RECORD, key) ? RECORD[key] : null, (context, key) => context.record(key));
             case 'result':
@@ -1036,7 +1046,7 @@ export function compile(source, {scope = null, expected, pointer = ''} = {}) {
 export const evaluate = (compiled, context) => compiled.run({context, row: null, work: context.work ?? {left: NODES}});
 
 /**
- * What an expression reads, without duplicates. kind is item, stored, fact, derived, result, parameter, var, record,
+ * What an expression reads, without duplicates. kind is item, written, stored, fact, derived, result, parameter, var, record,
  * submission, group (all rows of a repeating group) or column (one of its questions over all rows).
  */
 export const references = compiled => compiled.references;

@@ -226,8 +226,11 @@ final class QuestionnaireReader {
         var control = control(linkId, type);
         String wording = control.source().path("label").textValue();
         if (item.at("text").exists()) wording = text(item.at("text"), 10_000);
-        questions.put(linkId, new Question(linkId, type, wording, page, group,
-                type == Type.CHOICE ? options(item.at("answerOption")) : List.of(), item.flag("required", false), item.flag("readOnly", false),
+        var options = type == Type.CHOICE ? options(item.at("answerOption")) : List.<Option>of();
+        for (var words : layout().at("controls").at(linkId).at("choices").entries()) {
+            if (options.stream().noneMatch(option -> option.code().equals(words.key()))) throw words.error(Code.REFERENCE, "is not an option of \"" + linkId + '"');
+        }
+        questions.put(linkId, new Question(linkId, type, wording, page, group, options, item.flag("required", false), item.flag("readOnly", false),
                 item.at("maxLength").exists() ? whole(item.at("maxLength"), MAX_LENGTH) : 0, control));
     }
 

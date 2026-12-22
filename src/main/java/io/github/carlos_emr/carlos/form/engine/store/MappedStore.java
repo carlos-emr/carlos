@@ -28,11 +28,14 @@ import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
@@ -187,6 +190,16 @@ class MappedStore implements FormBackend {
         return jdbc.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
     }
 
+    @Override
+    public Map<RecordRef, Excerpt> excerpts(FormPlan plan, int demographicNo, List<RecordRef> refs, Set<String> linkIds) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            boolean inRecord = linkIds.stream().allMatch(linkId -> layout.answers().containsKey(linkId) || layout.unavailable().contains(linkId));
+            // An answer in a child relation needs the rules of a complete record.
+            return inRecord ? loader.excerpts(layout, demographicNo, Set.copyOf(refs), linkIds) : FormBackend.super.excerpts(plan, demographicNo, refs, linkIds);
+        });
+    }
+
     private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {
         if (plan.registration().longitudinal()) return latestId(layout, demographicNo).orElse(id);
         return ledger.chain(layout.record().table().name(), demographicNo).newest(id);
@@ -208,10 +221,11 @@ class MappedStore implements FormBackend {
                 throw new StoreRefusal(Code.UNAVAILABLE, "The stored record is not read-only after " + submission.name());
             }
             // The caller writes the ledger row in this transaction. The record is the one that a later read gives.
-            var beginning = revision.base() == null ? new Beginning(plan.manifest(), plan.release())
-                    : ledger.chain(layout.record().table().name(), revision.demographicNo()).beginning(revision.base().ref().id());
-            return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning);
+            var chain = revision.base() == null ? null : ledger.chain(layout.record().table().name(), revision.demographicNo());
+            var beginning = chain == null ? new Beginning(plan.manifest(), plan.release()) : chain.beginning(revision.base().ref().id());
+            String origin = chain == null ? RecordChain.OWN : chain.origin(revision.base().ref().id());
+            return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), origin, stored.answers(), stored.undisplayed(),
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable(), RecordChain.OWN);
         });
     }
 
@@ -238,24 +252,35 @@ class MappedStore implements FormBackend {
     }
 
     static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {
-        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference)
+        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference) && !isSavedPage(layout.storage().record().page(), revision, difference)
                 && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
     }
 
-    /** The day of a new record is the moment of its save when the clinician left it empty. A record that is edited keeps its day. */
-    private static boolean isStamped(Storage.RecordColumns record, Revision revision, Difference difference) {
-        if (revision.base() != null || difference.sent() != null && difference.sent().state() == Answer.State.VALUE || difference.stored() == null) return false;
-        return isMoment(record.created(), difference, revision.recorded(), 0) || isMoment(record.edited(), difference, revision.recorded(), LATER_SECONDS);
+    /** The question that shows the page of the last save has the code of this one now. Without a code a copy keeps what it had, and a new row has the default of its column. */
+    private static boolean isSavedPage(Storage.SavedPage page, Revision revision, Difference difference) {
+        if (page == null || !difference.linkId().equals(page.item())) return false;
+        String code = revision.page() == null ? null : page.codes().get(revision.page());
+        Answer stored = difference.stored();
+        if (code != null) return stored != null && code.equals(stored.text());
+        return revision.base() == null || Objects.equals(stored, revision.base().answers().values().get(page.item()));
     }
 
-    private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, int laterSeconds) {
+    /** The dates that a save gives to a new record. A date of creation that the clinician has emptied stays empty, and a record that is edited keeps its day. */
+    private static boolean isStamped(Storage.RecordColumns record, Revision revision, Difference difference) {
+        if (revision.base() != null || difference.sent() != null && difference.sent().state() == Answer.State.VALUE || difference.stored() == null) return false;
+        LocalDate day = revision.openedOn() != null ? revision.openedOn() : revision.recorded().toLocalDate();
+        return difference.sent() == null && isMoment(record.created(), difference, revision.recorded(), day, 0)
+                || isMoment(record.edited(), difference, revision.recorded(), revision.recorded().toLocalDate(), LATER_SECONDS);
+    }
+
+    private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, LocalDate day, int laterSeconds) {
         LocalDateTime stored = AnswerText.moment(difference.stored().text());
         if (moment == null || stored == null || !difference.linkId().equals(moment.item())) return false;
         LocalDateTime first = recorded.truncatedTo(ChronoUnit.SECONDS);
         LocalDateTime last = first.plusSeconds(laterSeconds);
         boolean isDay = difference.stored().text().length() == 10 || "date".equals(moment.codec()) && stored.toLocalTime().equals(LocalTime.MIDNIGHT);
         if (!isDay) return !stored.isBefore(first) && !stored.isAfter(last);
-        return stored.toLocalDate().equals(first.toLocalDate()) || stored.toLocalDate().equals(last.toLocalDate());
+        return stored.toLocalDate().equals(day) || laterSeconds > 0 && stored.toLocalDate().equals(last.toLocalDate());
     }
 
     private static Stream<AnswerColumn> columns(FormPlan plan, MappedLayout layout, String linkId) {

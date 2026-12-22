@@ -19,7 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import java.sql.Timestamp;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -52,6 +54,15 @@ class ChartDetailLoader {
                     formats.put(row.getInt("table_id"), row.getString("format"));
                 });
         return formats;
+    }
+
+    /** Whether the chart had this reading, entered by whomever, and it was removed. */
+    boolean isRemoved(Measurement reading) {
+        return database.query("SELECT dataField, measuringInstruction, comments FROM measurementsDeleted "
+                        + "WHERE demographicNo = :patient AND type = :type AND dateObserved = :observed",
+                Map.of("patient", reading.getDemographicId(), "type", reading.getType(), "observed", new Timestamp(reading.getDateObserved().getTime())),
+                (row, _) -> MeasurementAppendOperation.isSame(reading, row.getString("dataField"), row.getString("measuringInstruction"), row.getString("comments")))
+                .contains(true);
     }
 
     private record Reason(int drug, String system, String code, String comments) { }

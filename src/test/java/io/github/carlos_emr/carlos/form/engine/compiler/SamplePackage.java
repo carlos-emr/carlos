@@ -50,7 +50,7 @@ public final class SamplePackage {
 
     private SamplePackage() { }
 
-    /** @param name {@code visit-check} or {@code shape-map} */
+    /** @param name directory in {@code native-forms/samples/packed} */
     public static SamplePackage of(String name) {
         var result = new SamplePackage();
         Path directory = directory(name);

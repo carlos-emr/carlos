@@ -36,6 +36,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -67,6 +68,7 @@ class PreventionOperationsTest {
     private static final Map<String, String> VACCINE = Map.of("name", "Inf", "desc", "FAKE influenza vaccine", "headingName", "Immunizations",
             "layout", "injection", "healthCanadaType", "Inf");
     private static final Map<String, String> SCREENING = Map.of("name", "PAP", "desc", "FAKE cervical screening", "headingName", "Screenings", "layout", "PAPMAM");
+    private static final Map<String, String> HISTORY = Map.of("name", "FAKE-smoking", "desc", "FAKE use of tobacco", "headingName", "Screenings", "layout", "history");
 
     private final OperationFixture fixture = new OperationFixture();
     private final PreventionDao stored = mock(PreventionDao.class);
@@ -74,10 +76,11 @@ class PreventionOperationsTest {
     private final PreventionCatalogue catalogue = mock(PreventionCatalogue.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final WorkFlowDao episodes = mock(WorkFlowDao.class);
+    private final PartialDateDao partialDates = mock(PartialDateDao.class);
     private final ChartDetailLoader details = mock(ChartDetailLoader.class);
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings = mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class);
     private final FormOperation list = new PreventionListOperation(fixture.security, stored, catalogue, providers, details);
-    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, warnings);
+    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, partialDates, warnings);
     private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, episodes, warnings);
     private MockedStatic<LogAction> audit;
 
@@ -88,6 +91,7 @@ class PreventionOperationsTest {
         when(catalogue.find("Inf")).thenReturn(VACCINE);
         when(catalogue.find("Flu")).thenReturn(VACCINE);
         when(catalogue.find("PAP")).thenReturn(SCREENING);
+        when(catalogue.find("FAKE-smoking")).thenReturn(HISTORY);
         var doctor = OperationFixture.provider("202", "FAKE-Jones", "Dana", null);
         when(providers.getProvidersByIds(anyList())).thenReturn(List.of(doctor));
         when(providers.getProvider("101")).thenReturn(OperationFixture.provider("101", "FAKE-Userson", "Una", null));
@@ -157,6 +161,45 @@ class PreventionOperationsTest {
         assertThat(read("provider", Map.of("types", List.of("FAKE-unknown")))).containsExactly("FAKE Nurse");
     }
 
+    private static void store(Prevention one, String field, char code) {
+        ReflectionTestUtils.setField(one, field, code);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"0, given, none", "1, refused, none", "2, ineligible, none", "3, external, none", "4, unknown, 4", "y, unknown, y",
+            "'', unknown, none", "' ', unknown, none"})
+    void shouldNameState_neverTheUsualOneForAnUnknown(String code, String state, String text) throws Exception {
+        var one = prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202");
+        store(one, "refused", code.isEmpty() ? '\0' : code.charAt(0));
+        chart(one);
+
+        assertThat(read("status", Map.of())).containsExactly(state);
+        assertThat(read("statusText", Map.of())).containsExactly(text);
+        for (var filter : List.of("given", "refused", "ineligible", "external", "unknown")) {
+            assertThat(read("id", Map.of("status", filter))).as(filter).hasSize(filter.equals(state) ? 1 : 0);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, yes", "1, no", "2, previous", "3, unknown"})
+    void shouldNameAnswer_ofAHistory(char code, String answer) throws Exception {
+        var smoking = prevention(1, "FAKE-smoking", LocalDate.of(2025, 1, 1), "202");
+        store(smoking, "refused", code);
+        chart(smoking);
+        assertThat(read("status", Map.of())).containsExactly(answer);
+        assertThat(read("id", Map.of("status", answer))).containsExactly("1");
+        assertThat(read("id", Map.of("status", "given"))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"0, false", "1, true", "N, none"})
+    void shouldLeaveOutReminder_whenNobodyKnowsTheCode(char code, Boolean never) throws Exception {
+        var one = prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202");
+        store(one, "never", code);
+        chart(one);
+        assertThat(read("never", Map.of())).containsExactly(never);
+    }
+
     @Test
     void shouldReadOnlyThoseOfOneEpisode_whenAsked() throws Exception {
         chart(prevention(1, "RH", LocalDate.of(2025, 1, 1), "202", "workflowId", "9"), prevention(2, "RH", LocalDate.of(2025, 1, 1), "202", "workflowId", "10"),
@@ -204,7 +247,7 @@ class PreventionOperationsTest {
         assertThat(added.getProviderNo()).isEqualTo(OperationFixture.USER);
         assertThat(added.getCreatorProviderNo()).isEqualTo(OperationFixture.USER);
         assertThat(Row.day(added.getPreventionDate())).isEqualTo(LocalDate.of(2026, 3, 1));
-        assertThat(PreventionListOperation.status(added)).isEqualTo("given");
+        assertThat(PreventionListOperation.status(added, VACCINE)).isEqualTo("given");
         verify(manager).addPreventionWithExts(added, new HashMap<>(Map.of("lot", "FAKE-L2")));
         audit.verify(() -> LogAction.addLogStrict(eq("101"), eq(LogConst.ADD), eq(LogConst.CON_PREVENTION), eq("77"), any(), eq("4711"), isNull()));
         verify(warnings).removePrevention("4711");
@@ -219,6 +262,43 @@ class PreventionOperationsTest {
         assertThat(added.isNever()).isTrue();
         assertThat(added.getProviderNo()).isEqualTo("202");
         assertThat(Row.day(added.getNextDate())).isEqualTo(LocalDate.of(2027, 3, 1));
+    }
+
+    private void addWith(String name, Object date) throws Exception {
+        fixture.write(append, Map.of("type", "PAP", "status", "external", "provider", "101", name, date));
+    }
+
+    /** The rows of AddPreventionData for the same texts. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2015, 2015-01-01, YYYY", "2015-03, 2015-03-01, YYYY-MM", "' 2015-12 ', 2015-12-01, YYYY-MM", "1900, 1900-01-01, YYYY",
+        "2015-03-01, 2015-03-01, none", "2016-02-29, 2016-02-29, none"})
+    void shouldStoreWhatIsKnown_ofTheDate(String text, LocalDate day, String format) throws Exception {
+        addWith("dateText", text);
+
+        assertThat(Row.day(added().getPreventionDate())).isEqualTo(day);
+        if (format == null) {
+            verifyNoInteractions(partialDates);
+        } else {
+            var stored = ArgumentCaptor.forClass(PartialDate.class);
+            verify(partialDates).persist(stored.capture());
+            assertThat(stored.getValue()).extracting(PartialDate::getTableName, PartialDate::getTableId, PartialDate::getFieldName, PartialDate::getFormat)
+                    .containsExactly(4, 77, 7, format);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2015-3", "2015/03", "2015-13", "2015-00", "2015-02-29", "2015-03-1", "2015-03-01 10:00", "15-03", "03/2015", "1899", "0015", "+201", "-015-03", "soon", "2015-"})
+    void shouldRefuseDate_whichTheOriginalRefuses(String text) {
+        assertThatThrownBy(() -> addWith("dateText", text)).isInstanceOf(OperationFailure.class).hasMessageContaining("date of a prevention").hasMessageNotContaining(text);
+        verifyNoInteractions(manager, partialDates);
+    }
+
+    @Test
+    void shouldTakeOneDate_neverTwoOrAnEmptyOne() {
+        assertThatThrownBy(() -> addWith("dateText", " ")).isInstanceOf(OperationFailure.class).hasMessageContaining("dateText has no value");
+        assertThatThrownBy(() -> fixture.write(append, Map.of("type", "PAP", "status", "given", "provider", "101", "date", LocalDate.of(2015, 3, 1), "dateText", "2015")))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(manager, partialDates);
     }
 
     @Test
@@ -275,13 +355,13 @@ class PreventionOperationsTest {
         episode.setWorkflowType(type);
         episode.setDemographicNo(Integer.toString(patient));
         episode.setCurrentState(state);
-        when(episodes.find(Integer.valueOf(id))).thenReturn(episode);
+        when(episodes.findFreshForUpdate(id)).thenReturn(episode);
     }
 
     /** Another package has other words for the detail and for the kind of episode. */
     @ParameterizedTest
     @CsvSource({"RH, workflowId, RH", "FAKE-exercise, FAKE-programme, FAKE-rehab"})
-    void shouldRetirePrevention_ofAnOpenEpisodeOnly(String type, String detail, String kind) throws Exception {
+    void shouldRetirePrevention_ofAnEpisodeOfThisPatientOnly(String type, String detail, String kind) throws Exception {
         episode(9, kind, OperationFixture.PATIENT, "2");
         episode(8, kind, OperationFixture.PATIENT, "C");
         episode(7, kind, 1, "2");
@@ -290,14 +370,19 @@ class PreventionOperationsTest {
         chart(java.util.stream.IntStream.range(0, ids.size()).mapToObj(index -> prevention(index + 1, type, LocalDate.of(2025, 1, 1), "202", detail, ids.get(index)))
                 .toArray(Prevention[]::new));
         var input = new HashMap<String, Object>(Map.of("types", List.of(type), "withExtension", detail, "episodeType", kind));
-        for (int index = 1; index < ids.size(); index++) {
+        for (int index = 2; index < ids.size(); index++) {
             input.putAll(Map.of("id", Integer.toString(index + 1), "extensionValue", ids.get(index)));
             assertThatThrownBy(() -> fixture.write(retire, input)).as(ids.get(index)).isInstanceOf(OperationFailure.class);
         }
         verify(stored, never()).merge(any());
 
-        input.putAll(Map.of("id", "1", "extensionValue", "9"));
-        assertThat(fixture.write(retire, input).rows()).containsExactly(Map.of("id", "1"));
+        // A mistake can still be corrected when the episode is closed. Nobody else changes the episode meanwhile.
+        for (var id : List.of("1", "2")) {
+            input.putAll(Map.of("id", id, "extensionValue", ids.get(Integer.parseInt(id) - 1)));
+            assertThat(fixture.write(retire, input).rows()).containsExactly(Map.of("id", id));
+        }
+        verify(episodes).findFreshForUpdate(8);
+        verify(episodes, never()).find(any());
     }
 
     @ParameterizedTest

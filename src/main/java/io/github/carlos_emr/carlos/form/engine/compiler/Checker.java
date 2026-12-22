@@ -138,7 +138,7 @@ final class Checker {
         if (expression == null) return;
         for (var reference : expression.references()) {
             switch (reference.kind()) {
-                case ITEM, COLUMN -> result.add(reference.name());
+                case ITEM, WRITTEN, COLUMN -> result.add(reference.name());
                 case GROUP -> result.addAll(scope.names().groups().get(reference.name()).items());
                 default -> { }
             }
@@ -214,6 +214,19 @@ final class Checker {
     static void requireInputs(Cursor at, Map<String, Port> ports, Set<String> given) throws SpecException {
         for (var port : ports.entrySet()) {
             if (port.getValue().required() && !given.contains(port.getKey())) throw at.error(Code.REFERENCE, "needs the input \"" + port.getKey() + '"');
+        }
+    }
+
+    /** The options of the package have to make sense together, or the operation would refuse every call. */
+    static void requireAgreement(Cursor at, FormOperation operation, Map<String, Object> given) throws SpecException {
+        var fixed = new LinkedHashMap<String, Object>();
+        given.forEach((name, value) -> {
+            if (FormOperation.named(operation.input(), name).fixed()) fixed.put(name, value);
+        });
+        try {
+            operation.checkFixed(fixed);
+        } catch (IllegalArgumentException wrong) {
+            throw at.at("input").error(Code.TYPE, wrong.getMessage());
         }
     }
 

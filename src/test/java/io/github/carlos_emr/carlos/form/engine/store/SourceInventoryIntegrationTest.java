@@ -85,6 +85,21 @@ class SourceInventoryIntegrationTest {
         assertThat(row("fakeOne")).isEqualTo(first);
     }
 
+    /** The administration report tells the clinic when its own choice does not hold. */
+    @Test
+    void shouldKnowTheChoiceOfTheSite_whenItRepeatsWhatWasThere() {
+        String same = source("fakeOne", "formFakeOne", "append", "");
+        apply("ON", same);
+        database.sql("UPDATE native_form_source SET lastUpdateUser = 'system' WHERE source_key = 'fakeOne'");
+        String shipped = row("fakeOne").get("relations");
+        assertThat(database.inventory.siteKeys()).doesNotContain("fakeOne");
+
+        assertThat(apply("ON", same)).isEmpty();
+
+        assertThat(database.inventory.siteKeys()).contains("fakeOne");
+        assertThat(row("fakeOne").get("relations")).isEqualTo(shipped);
+    }
+
     @Test
     void shouldApplyOnlySources_ofThisProvince() {
         String bc = source("fakeOne", "formFakeOne", "append", "").replace("'write'", "'provinces':['BC'],'write'");

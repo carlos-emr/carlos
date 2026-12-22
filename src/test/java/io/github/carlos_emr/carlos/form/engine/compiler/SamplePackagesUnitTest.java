@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 class SamplePackagesUnitTest {
     private static final FormPlan VISIT = SamplePackage.plan("visit-check");
     private static final FormPlan SHAPES = SamplePackage.plan("shape-map");
+    private static final FormPlan EPISODES = SamplePackage.plan("episode-note");
 
     @Test
     @DisplayName("should describe the package by its manifest")
@@ -47,7 +48,7 @@ class SamplePackagesUnitTest {
         assertThat(VISIT.id()).isEqualTo("visit-check");
         assertThat(VISIT.release()).isEqualTo("1.0.0");
         assertThat(VISIT.title()).isEqualTo("FAKE visit check");
-        assertThat(VISIT.manifest()).isEqualTo("7fc5e0e58576b82d09dd6d5f6bd3130f08a86a9157f43ae9f637546bc7150c27");
+        assertThat(VISIT.manifest()).isEqualTo("d8f85cfda7bb80193b6c84442cd1450bbc1f8d40324a60bef1be422d50d03321");
         assertThat(SHAPES.manifest()).isEqualTo("90c82e6928cae21bcc7dacd99492ec6688daf9342c61a1d3ca6a0826a2212398");
         assertThat(SHAPES.operations()).containsExactlyInAnyOrder("measurement.history@1", "measurement.append@1");
         assertThat(SHAPES.assets()).containsOnlyKeys("assets/grid.png");
@@ -98,6 +99,20 @@ class SamplePackagesUnitTest {
             assertThat(effect.submissions()).containsExactly("saveExit");
             assertThat(effect.input().get("type")).isEqualTo("FAKELEN");
         });
+    }
+
+    /** What is entered in a window reaches the server only under these names. The episode itself is never sent by the page. */
+    @Test
+    @DisplayName("should know what the page may send for an operation, and the answers that take the result of a write")
+    void shouldNameArguments_ofARequest() {
+        var operations = EPISODES.behaviour().operations();
+        assertThat(operations.get("addEntry").arguments()).containsExactlyInAnyOrder("status", "date", "provider", "never", "extension.providerName", "extension.amount");
+        assertThat(operations.get("episodes").arguments()).isEmpty();
+        assertThat(SHAPES.behaviour().operations().get("earlierLengths").arguments()).isEmpty();
+        assertThat(EPISODES.behaviour().effects()).singleElement().satisfies(effect -> assertThat(effect.assign()).containsOnlyKeys("episode"));
+        assertThat(SHAPES.behaviour().effects().getFirst().assign()).isEmpty();
+        assertThat(EPISODES.behaviour().browser().at("/commands/addEntry/steps/0/do").asText()).isEqualTo("enter");
+        assertThat(EPISODES.behaviour().browser().at("/operations/addEntry/writes").asBoolean()).isTrue();
     }
 
     @Test

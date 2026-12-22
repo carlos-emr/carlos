@@ -107,13 +107,23 @@ final class WebFixture {
                 Map.of("chart", new Behaviour.Link("chart", Map.of(), null, 800, 600), "site", new Behaviour.Link("site", Map.of(), null, 0, 0),
                         "view", new Behaviour.Link("form.view", Map.of(), null, 0, 0)), List.of(),
                 json("{'checks':[]}"));
-        var report = json("{'title':{'text':'printTitle'},'selections':{'all':{'label':'All','sheets':['a'],'when':{'isNew':true}}}}");
+        var report = json("{'title':{'text':'printTitle'},'selections':{'all':{'label':'All','sheets':['a'],'when':{'isNew':true}},'one':{'label':{'text':'printOne'},'sheets':['a']}}}");
         var reports = new Reports(Map.of("sheet", new Reports.Report("sheet", new Message(null, "printTitle", null, Map.of()), "fake-sheet", true, report, Map.of())),
                 json("{'plot':{}}"), Map.of());
         var storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(), List.of(), false);
         return new FormPlan(id, "2026", "1.2.0", "1.0.0", "FAKE visit form", "en", null, manifest, questions, groups, pages, json("{'pages':[]}"), Map.of(),
                 registration, behaviour, storage, reports, Map.of("en", Map.of("printTitle", "Print", "form.engine.page.history", "FAKE own wording"),
                 "fr", Map.of("printTitle", "Imprimer")), alternates, Set.of(), Map.of());
+    }
+
+    /** The same form, opened with another security object. */
+    static FormPlan withRight(FormPlan plan, String right) {
+        Registration old = plan.registration();
+        var registration = new Registration(old.names(), old.entries(), old.aliasNames(), old.aliasClasses(), old.aliasPaths(), old.parameters(), old.access(), old.longitudinal(),
+                old.presentations(), old.historySources(), old.badgeOperation(), old.attachableReport(), right);
+        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), plan.questions(),
+                plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(), plan.locales(),
+                plan.alternates(), plan.operations(), plan.settings(), plan.assets());
     }
 
     private static void add(Map<String, Question> questions, String id, Question.Type type, String page, String group, int length) {
@@ -138,7 +148,7 @@ final class WebFixture {
 
     static OpenedForm opened(FormPlan plan, StoredRecord record) {
         return new OpenedForm(plan, "visit", "first", PATIENT, record, Map.of("note", Answer.of("FAKE prefill")), Map.of(), List.of(), Set.of(), "editor-token", null,
-                Map.of(), Map.of(), Map.of(),
+                Map.of(), Map.of(), Set.of(), Map.of(),
                 Map.of(), List.of(), List.of(), null, LocalDate.of(2026, 1, 31), NOW, ZONE, "en");
     }
 

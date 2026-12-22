@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
@@ -55,6 +56,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Checks and compiles the behaviour file. Commands and events only run in the browser and are checked, not kept. */
 final class BehaviourCompiler {
@@ -62,6 +64,8 @@ final class BehaviourCompiler {
     private static final int DRAFT_SECONDS = 60;
     private static final int WINDOW_WIDTH = 900;
     private static final int WINDOW_HEIGHT = 700;
+    /** Not MMM and MMMM: the name of a month can be longer than its pattern. */
+    private static final Pattern DATE_IN_FIGURES = Pattern.compile("(?!.*MMM)(?:yyyy|yy|MM|dd|[ /.,-])+");
 
     private final Checker check;
     private final PackageScope scope;
@@ -69,6 +73,8 @@ final class BehaviourCompiler {
     private final OperationCatalogue catalogue;
     /** What each calculated answer and derived value reads, in the order in which the browser lists them too. */
     private final Map<String, Set<String>> inputs = new LinkedHashMap<>();
+    /** Questions that are only calculated when a command asks for it. */
+    private final Set<String> byCommand = new HashSet<>();
 
     BehaviourCompiler(Checker check, Cursor behaviour, OperationCatalogue catalogue) {
         this.check = check;
@@ -113,13 +119,13 @@ final class BehaviourCompiler {
         var copies = copies(calculations);
         var order = EvaluationOrder.of(inputs);
         for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
-        return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
+        return new Behaviour(prefill(derived), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
                 operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
     }
 
     // ---- values from the chart
 
-    private List<Prefill> prefill() throws SpecException {
+    private List<Prefill> prefill(Map<String, Expression> derived) throws SpecException {
         var result = new ArrayList<Prefill>();
         for (var entry : behaviour.at("prefill").entries()) {
             var question = single(entry.at("item"));
@@ -130,16 +136,33 @@ final class BehaviourCompiler {
                 // The clinician could neither save the form nor shorten the text, so a long name in the chart would block the form for that patient.
                 throw entry.error(Code.COVERAGE, "needs \"overflow\" with \"cut\", \"ellipsis\" or \"blank\", because nobody can shorten the text of \"" + question.linkId() + '"');
             }
-            result.add(new Prefill(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
+            if ("page".equals(entry.text("record", "always"))) {
+                for (var reader : inputs.keySet()) {
+                    if (scope.names().questions().containsKey(reader) && scope.names().questions().get(reader).group() != null) {
+                        requireUnread(entry.at("item"), question, reader, "is not made again in the rows of a saved record");
+                    }
+                }
+            }
+            var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
+            if (Set.of("cut", "ellipsis").contains(entry.text("overflow", "refuse")) && Behaviour.readsNumber(value, derived)) {
+                throw overflow.error(Code.COVERAGE, "must be \"blank\" or \"refuse\" here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
+            }
+            result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
         }
         return List.copyOf(result);
     }
 
-    /** @param limit greatest number of characters, 0 for none */
+    /**
+     * Whether the package itself shows that the text fits: a constant, or a date in figures, which is as long as its pattern.
+     *
+     * @param limit greatest number of characters, 0 for none
+     */
     private static boolean isWithin(Cursor value, int limit) {
-        return limit == 0 || value.node().isTextual() && value.node().textValue().codePointCount(0, value.node().textValue().length()) <= limit;
+        var pattern = value.at("format").node().path(1);
+        var text = pattern.isTextual() && DATE_IN_FIGURES.matcher(pattern.textValue()).matches() ? pattern : value.node();
+        return limit == 0 || text.isTextual() && text.textValue().codePointCount(0, text.textValue().length()) <= limit;
     }
 
     private Map<String, Expression> live() throws SpecException {
@@ -148,6 +171,10 @@ final class BehaviourCompiler {
             var question = single(entry.at("item"));
             var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
             if (result.put(question.linkId(), value) != null) throw entry.at("item").error(Code.REFERENCE, "is listed twice");
+            // A command calculates with what the page shows, when the clinician asks for it.
+            for (var reader : inputs.keySet()) {
+                if (!byCommand.contains(reader)) requireUnread(entry.at("item"), question, reader, "is not made again when the chart value replaces this answer");
+            }
         }
         return Collections.unmodifiableMap(result);
     }
@@ -201,6 +228,7 @@ final class BehaviourCompiler {
             var value = check.answer(entry.at("value"), check.place(List.of(question.linkId())), question);
             var calculation = new Calculation(question.linkId(), value, !"command".equals(entry.text("mode", "automatic")), isLocked(entry), entry.text("missing", "clear"));
             if (result.put(question.linkId(), calculation) != null) throw entry.at("item").error(Code.REFERENCE, "\"" + question.linkId() + "\" is calculated twice");
+            if (!calculation.automatic()) byCommand.add(question.linkId());
             reads(question.linkId(), value);
         }
         return Collections.unmodifiableMap(result);
@@ -274,6 +302,10 @@ final class BehaviourCompiler {
                 groups.add(question.group());
             }
             if (groups.size() > 1) throw entry.at("members").error(Code.REFERENCE, "must be in the same row");
+            if (!"mirror".equals(entry.text("relation", "exclusive")) && behaviour.at("prefill").entries().stream().filter(prefill -> prefill.at("value").node().equals(BooleanNode.TRUE)
+                    && !prefill.at("when").exists() && entry.texts("members").contains(prefill.text("item", null))).count() > 1) {
+                throw entry.at("members").error(Code.REFERENCE, "has two answers in every new record, and they exclude each other");
+            }
             result.add(new Choice(check.questions(entry.at("members")), "mirror".equals(entry.text("relation", "exclusive")), entry.flag("required", false),
                     check.message(entry.at("label"), scope)));
         }
@@ -315,11 +347,24 @@ final class BehaviourCompiler {
             if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
             var input = check.inputs(entry.at("input"), operation.input(), scope);
             if (onOpen) Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.put(entry.key(), new OperationUse(entry.key(), operation.id(), Collections.unmodifiableMap(input), onOpen,
-                    check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope)));
+                    check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope), arguments(entry)));
         }
         requireOrder(result, derived);
         return Collections.unmodifiableMap(result);
+    }
+
+    /** What the page may send with a request for this operation. */
+    private Set<String> arguments(Cursor use) {
+        var result = new LinkedHashSet<String>();
+        use.at("input").entries().stream().filter(this::readsAnswers).forEach(input -> result.add(input.key()));
+        for (var command : behaviour.at("commands").entries()) {
+            for (var step : command.at("steps").entries()) {
+                if (use.key().equals(step.text("operation", null))) step.at("input").entries().forEach(input -> result.add(input.key()));
+            }
+        }
+        return Collections.unmodifiableSet(result);
     }
 
     /** An operation can use the result of another one, also through a derived value, but never its own. */
@@ -348,6 +393,7 @@ final class BehaviourCompiler {
     private List<Effect> effects(Set<String> submissions) throws SpecException {
         var result = new ArrayList<Effect>();
         var ids = new HashSet<String>();
+        var assigned = new HashSet<String>();
         for (var entry : behaviour.at("effects").entries()) {
             if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two effects");
             var operation = catalogue.find(entry.text("operation", null)).orElseThrow(() -> unknownOperation(entry));
@@ -357,10 +403,46 @@ final class BehaviourCompiler {
             var place = check.place(edited);
             var input = check.inputs(entry.at("input"), operation.input(), place);
             Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
-                    Collections.unmodifiableMap(input)));
+                    Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned)));
         }
         return List.copyOf(result);
+    }
+
+    /** Answers that take the result of a write. What a clinician can enter is never replaced by it. */
+    private Map<String, Expression> assign(Cursor effect, FormOperation operation, List<String> edited, Set<String> assigned) throws SpecException {
+        var assign = effect.at("assign");
+        var result = new LinkedHashMap<String, Expression>();
+        if (!assign.exists()) return result;
+        if (operation.rows()) throw assign.error(Code.REFERENCE, "needs a write that gives a single result");
+        if (edited.stream().anyMatch(item -> scope.names().questions().get(item).group() != null)) throw assign.error(Code.REFERENCE, "cannot be used, because this effect runs once for each edited row");
+        if (operation.needsRecord()) throw assign.error(Code.REFERENCE, "cannot be used, because " + operation.id() + " needs the saved record");
+        var gives = scope.with("row", Variable.row(field -> FormOperation.named(operation.output(), field)));
+        for (var value : assign.entries()) {
+            var question = scope.names().questions().get(value.key());
+            if (question == null) throw value.unknown("question");
+            if (question.group() != null) throw value.error(Code.REFERENCE, "is in a repeating group");
+            if (question.isEditable()) throw value.error(Code.REFERENCE, "can be entered by the clinician, so a write must not replace it");
+            if (!assigned.add(value.key())) throw value.error(Code.REFERENCE, "is assigned by another effect already");
+            for (var reader : inputs.keySet()) {
+                requireUnread(value, question, reader, "has run before this write");
+            }
+            result.put(value.key(), check.answer(value, gives, question));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    /** @param result calculated or copied question, or a derived value. The calculation of the question itself is no reader of it */
+    private void requireUnread(Cursor at, Question question, String result, String why) throws SpecException {
+        if (!result.startsWith(DERIVED) && !result.equals(question.linkId()) && isReadBy(question.linkId(), result, new HashSet<>())) {
+            throw at.error(Code.REFERENCE, "is read by the calculation or copy of \"" + result + "\", which " + why);
+        }
+    }
+
+    /** Also through derived values and other calculations. */
+    private boolean isReadBy(String source, String result, Set<String> seen) {
+        return seen.add(result) && inputs.getOrDefault(result, Set.of()).stream().anyMatch(read -> read.equals(source) || isReadBy(source, read, seen));
     }
 
     static SpecException unknownOperation(Cursor use) {
@@ -439,7 +521,7 @@ final class BehaviourCompiler {
         }
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation when it is loaded, whether it writes, and the inputs that read unsaved answers. */
+    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
@@ -455,7 +537,13 @@ final class BehaviourCompiler {
                     for (var use : entry.entries()) {
                         var operation = operations.putObject(use.key()).put("load", use.text("load", "open"));
                         // After a lost answer the page must not say that nothing has changed, and must not write a second time.
-                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) operation.put("writes", true);
+                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) {
+                            operation.put("writes", true);
+                            // The server gives its reason for a refused write; what this means for the form is in the words of the package.
+                            if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
+                        }
+                        // The save that turns a new record into a saved one can make it true. The page then asks for the result.
+                        if (use.at("when").exists() && !use.text("load", "open").equals("demand")) operation.set("when", use.at("when").node());
                         var input = operation.putObject("input");
                         use.at("input").entries().stream().filter(this::readsAnswers).forEach(value -> input.set(value.key(), value.node()));
                     }
@@ -469,8 +557,14 @@ final class BehaviourCompiler {
     private boolean readsAnswers(Cursor input) {
         var expression = check.compiled().get(input.pointer());
         return expression != null && expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
-            case ITEM, COLUMN, GROUP, DERIVED -> true;
+            case ITEM, WRITTEN, COLUMN, GROUP -> true;
+            case DERIVED -> isOfAnswers(DERIVED + reference.name());
             default -> false;
         });
+    }
+
+    /** A derived value of what the server has read is decided by the server too: the page cannot send another one. */
+    private boolean isOfAnswers(String derived) {
+        return inputs.get(derived).stream().anyMatch(read -> !read.startsWith(DERIVED) || isOfAnswers(read));
     }
 }

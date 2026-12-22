@@ -36,6 +36,7 @@ import org.apache.struts2.action.UploadedFilesAware;
 import org.apache.struts2.dispatcher.multipart.UploadedFile;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.eform.EFormExportZip;
+import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -51,6 +52,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.nio.file.Files;
+import java.text.MessageFormat;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
@@ -196,7 +198,12 @@ public class FrmXmlUpload2Action extends ActionSupport implements UploadedFilesA
     private String importLegacyArchive(ZipFile zf) throws IOException {
         int processed;
         try {
-            processed = SpringUtils.getBean(io.github.carlos_emr.carlos.form.service.FormXmlImportService.class).importArchive(zf);
+            processed = SpringUtils.getBean(FormXmlImportService.class).importArchive(zf);
+        } catch (FormXmlImportService.NotImportable refused) {
+            LOGGER.warn("Legacy form archive refused: it has records of an installed form");
+            addActionError(MessageFormat.format(ResourceBundle.getBundle("oscarResources", request.getLocale())
+                    .getString("form.xmlUpload.notImportable"), refused.table()));
+            return forwardActionErrors();
         } catch (JDBCUtil.XmlImportException | RuntimeException e) {
             LOGGER.error("Legacy form archive rolled back (causeType={})", e.getClass().getName());
             addActionError(ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("form.xmlUpload.legacyFailure"));

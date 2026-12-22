@@ -177,4 +177,16 @@ class NativeRowStorageIntegrationTest {
             assertFalse(NativeRowStore.compatibleType("varchar(60)", "varchar(30)"));
         }
     }
+
+    @Test
+    void shouldAcceptLongerColumn_ofTheSameTypeOnly() {
+        assertTrue(NativeRowStore.compatibleType("varchar(10)", "varchar(20)"));
+        assertTrue(NativeRowStore.compatibleType("char(2)", "char(3)"));
+        assertFalse(NativeRowStore.compatibleType("char(3)", "char(2)"));
+        // char and varchar treat blanks at the end differently, so neither stands for the other.
+        assertFalse(NativeRowStore.compatibleType("char(2)", "varchar(3)"));
+        assertFalse(NativeRowStore.compatibleType("varchar(10)", "char(20)"));
+        assertFalse(NativeRowStore.compatibleType("varchar(10)", "text"));
+        assertFalse(NativeRowStore.compatibleType("mediumtext", "longtext"));
+    }
 }
