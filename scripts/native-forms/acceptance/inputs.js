@@ -59,11 +59,13 @@ function textFor(control, scenario, size) {
     return value.length <= size ? value : value.slice(0, size).trimEnd();
 }
 
-function numberFor(control, scenario, column, size) {
+function numberFor(control, scenario, column, size, {scale: places}) {
     const [, digits, scale] = /\((\d+)(?:,(\d+))?\)/.exec(column || '') || [];
     const whole = /int\b/.test(column || '');
     let value;
+    if (places) return scenario === 'zero' ? (0).toFixed(places) : (scenario === 'limits' ? 9999.9 : 10 + control.order % 90 + 0.5).toFixed(places);
     if (scenario === 'zero') value = control.order % 2 ? '' : '0';
+    else if (control.max !== undefined) value = String(scenario === 'limits' ? control.max : control.min + (1 + control.order) % (control.max - control.min + 1));
     else if (scenario === 'limits' && /^tinyint/.test(column || '')) value = '127';
     else if (scenario === 'limits' && whole) value = '9'.repeat(Math.min(Number(digits) || 4, 9, size));
     else if (scenario === 'limits' && digits) value = '9'.repeat(digits - (scale || 0)) + (Number(scale) ? '.' + '9'.repeat(scale) : '');
@@ -87,7 +89,8 @@ function dateFor(control, scenario, required) {
 
 /** Scenario names a form needs: the standard ones, and one more per option that four choices do not reach. */
 function scenariosFor(controls) {
-    const most = Math.max(0, ...controls.filter(c => c.options && !c.disabled).map(c => c.options.length));
+    const questions = Object.values(Object.groupBy(controls.filter(c => c.question), c => c.question)).map(members => members.length);
+    const most = Math.max(0, ...questions, ...controls.filter(c => c.options && !c.disabled).map(c => c.options.length));
     const extra = Math.min(MAX_EXTRA, Math.max(0, most - ROTATION));
     return [...SCENARIOS, ...Array.from({length: extra}, (_, i) => `option-${ROTATION + 1 + i}`)];
 }
@@ -96,7 +99,7 @@ function scenariosFor(controls) {
  * @param controls     as the page agent reports them
  * @param columnsOf    control name -> column types of that name in each program's own table
  * @param kinds        control key -> kind that replaces the guess after a page refused it
- * @param rules        what the page demands without naming the field: {numbers: pattern of names, datesRequired}
+ * @param rules        what the page demands without naming the field: {numbers: pattern of names, scale: decimal places, datesRequired}
  * @return control key -> value; a tick is true or false, a radio group or list has the value of its option
  */
 function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
@@ -106,16 +109,19 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     let ticks = 0;
     for (const control of controls) {
         if (control.type === 'hidden') continue;
-        if (control.type === 'checkbox') {
+        if (control.question) {
+            const members = controls.filter(c => c.question === control.question);
+            plan[control.key] = members.indexOf(control) === option % members.length;
+        } else if (control.type === 'checkbox') {
             const turn = ticks++ % ROTATION;
             if (option === step && (!control.lone || turn === step)) plan[control.key] = scenario === 'all' || turn === step;
         } else if (control.options) {
             if (control.options.length) plan[control.key] = control.options[option % control.options.length].value;
         } else if (option === step && (!control.readOnly || control.dateFormat)) {
             const types = columnsOf(control.name), size = capacity(control, types.map(columnLength));
-            const kind = kinds[control.key] || (rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(control.name) ? 'number' : kindOf(control, types[0]));
+            const kind = kinds[control.key] || (control.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(control.name) ? 'number' : kindOf(control, types[0]));
             plan[control.key] = kind === 'skip' ? '' : kind === 'date' ? dateFor(control, scenario, rules.datesRequired) :
-                kind === 'number' ? numberFor(control, scenario, types[0], size) : textFor(control, scenario, size);
+                kind === 'number' ? numberFor(control, scenario, types[0], size, rules) : textFor(control, scenario, size);
         }
     }
     return plan;

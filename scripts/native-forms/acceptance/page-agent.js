@@ -84,12 +84,21 @@ function installAgent(saveWording) {
         return formats;
     }
 
+    /** Questions with one answer, numbers and their ranges, which OSCAR's formScripts.js knows by the position of the element. */
+    function declared() {
+        const at = index => document.forms[0] && document.forms[0].elements[index], result = new Map(), pairs = window.choiceFormat || [];
+        for (let i = 0; i + 1 < pairs.length; i += 2) for (let n = pairs[i]; n <= pairs[i + 1]; n++) result.set(at(n), {question: i / 2 + 1});
+        for (const n of window.allNumericField || []) result.set(at(n), {isNumber: true});
+        for (const [min, max, ...fields] of window.allMatch || []) for (const n of fields) result.set(at(n), {isNumber: true, min, max});
+        return result;
+    }
+
     own.controls = () => {
-        const formats = calendars();
+        const formats = calendars(), checks = declared();
         return keyed().map(({key, name, type, lone, elements: all}, order) => {
             const el = all[0];
             const control = {key, name, type, order, id: el.id || undefined, caption: type === 'hidden' ? undefined : caption(el),
-                visible: all.some(shown), readOnly: el.readOnly || undefined, disabled: all.every(x => x.disabled) || undefined};
+                visible: all.some(shown), readOnly: el.readOnly || undefined, disabled: all.every(x => x.disabled) || undefined, ...checks.get(el)};
             if (type === 'radio') control.options = all.map(x => ({value: x.value, text: caption(x)}));
             else if (type === 'select') control.options = [...el.options].map(o => ({value: o.value, text: tidy(o.text)}));
             else if (type === 'checkbox') { control.value = el.value; control.lone = lone; }

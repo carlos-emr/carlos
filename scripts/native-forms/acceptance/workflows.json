@@ -1,5 +1,5 @@
 {
-  "F01": {}, "F02": {}, "F03": {},
+  "F01": {"rules": {"numbers": "distance", "scale": 1}}, "F02": {}, "F03": {},
   "F04": {"variants": {"female": "female", "male": "male"}},
   "F05": {"variants": {"female": "female", "male": "male"}},
   "F06": {"regions": ["BC"], "pages": ["formbcarpg1", "formbcarpg2", "formbcarpg3"]},

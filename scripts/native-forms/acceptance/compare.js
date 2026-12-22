@@ -109,7 +109,10 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
         const absent = [[first, a], [second, b]].find(([, e]) => e && e.status === 'absent');
         const unusable = [[first, a], [second, b]].find(([, e]) => !e || e.status === 'blocked' && !Object.values(e.pages || {}).some(p => p.reopened || p.controls && p.controls.length));
         const settings = [a, b].map(e => e && e.settings), under = settingsUnderTest(a, b), look = !absent && !unusable && compareLooks(a, b, folders);
-        if (absent) result = {status: 'absent', reason: `${absent[0]} has no counterpart: ${absent[1].reason}`, findings: []};
+        const refused = [a, b].filter(e => e && e.refusal);
+        if (refused.length && a && b) result = {compared: 1, findings: refused.length === 1 || a.refusal !== b.refusal ?
+            [{check: 'saved', control: scenario, kind: refused.length === 1 ? 'refused-by-one' : 'other-message', expected: a.refusal || a.status, actual: b.refusal || b.status}] : []};
+        else if (absent) result = {status: 'absent', reason: `${absent[0]} has no counterpart: ${absent[1].reason}`, findings: []};
         else if (unusable) result = {status: 'blocked', reason: `${unusable[0]}: ${unusable[1] ? unusable[1].reason : 'no evidence'}`, findings: []};
         else if (under.length && !under.every(name => allowed.includes(name))) result = {status: 'blocked', reason: `the installations differ in ${under.join(', ')}`, findings: []};
         else if (look.others.length) result = {status: 'blocked', reason: `not the same page in both programs: ${look.others.join(', ')}`, findings: look.findings, looks: look.looks};

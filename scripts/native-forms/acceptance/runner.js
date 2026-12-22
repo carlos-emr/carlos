@@ -150,7 +150,8 @@ class Runner {
             this.controls[name] = entry.controls;
             await view.close();
             if (entry.saved.unchanged && (record || page !== this.pages.at(-1))) { pages[name].unchanged = true; continue; }
-            if (entry.saved.unchanged) return {status: 'absent', reason: `${name}: ${entry.saved.reason}`, proof: 'the disabled button of the opened page', findings, pages, browser: program.noise(), files};
+            const refusal = entry.saved.unchanged ? entry.saved.reason : scenario === 'blank' && !entry.saved.id && (entry.saved.dialogs || []).findLast(text => text.startsWith('alert'));
+            if (refusal) return {status: 'absent', refusal, reason: `${name} cannot be saved: ${refusal}`, proof: 'the answer of the opened page to Save', findings, pages, browser: program.noise(), files};
             if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; break; }
             if (entry.saved.status >= 400) findings.push({check: 'saved', control: name, kind: 'error-after-storing', expected: 'an answer that confirms the save', actual: `HTTP ${entry.saved.status}`});
             if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});

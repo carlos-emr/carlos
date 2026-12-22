@@ -138,6 +138,19 @@ test('answers fit the column, differ between fields, and are the same on every r
     assert.equal(inputs.planInputs([{...text, dateFormat: '%d/%m/%Y'}], 'limits', () => ['date']).t, '29/02/2024');
 });
 
+test('a question that the page checks for one answer gets one, and a number stays in its range', () => {
+    const three = ['yes', 'no', 'unknown'].map((key, order) => ({key, name: key, type: 'checkbox', value: 'on', order, question: 1}));
+    const hours = {key: 'hours', name: 'hours', type: 'text', order: 3, isNumber: true, min: 0, max: 12};
+    const plans = ['first', 'second', 'limits', 'zero', 'all'].map(s => inputs.planInputs([...three, hours], s, () => []));
+    for (const plan of plans) {
+        assert.equal(three.filter(c => plan[c.key]).length, 1);
+        assert.ok(plan.hours === '' || Number(plan.hours) >= 0 && Number(plan.hours) <= 12, plan.hours);
+    }
+    assert.deepEqual(inputs.uncovered(three, plans), []);
+    const distance = {key: 'distance', name: 'distance', type: 'text', order: 0};
+    for (const s of ['first', 'second', 'limits', 'zero', 'all']) assert.match(inputs.planInputs([distance], s, () => [], {}, {numbers: 'distance', scale: 1}).distance, /^\d{1,4}\.\d$/);
+});
+
 test('the database reader keeps NULL, the word NULL and line ends apart', () => {
     const xml = '<resultset><row><field name="a" xsi:nil="true" /><field name="b">NULL</field><field name="c"></field><field name="d">x &lt;b&gt; &amp;amp;\r\n2</field></row></resultset>';
     assert.deepEqual(parseRows(xml), [{a: null, b: 'NULL', c: '', d: 'x <b> &amp;\r\n2'}]);
@@ -185,6 +198,18 @@ test('two programs that showed different pages are not compared', t => {
     const [result] = compare(root, form, 'ON', 'female', 'one', 'two', {harness: 'x', log: () => {}});
     assert.equal(result.status, 'blocked');
     assert.match(result.reason, /not the same page/);
+});
+
+test('a form that one program refuses to save blank differs, two refusals agree', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-blank-')), form = {id: 'F01', package: 'walk', label: 'Walk', wave: 'C'};
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    const put = (program, more) => evidence.write(root, form, {region: 'ON', variant: 'female', program, scenario: 'blank', reason: 'x', proof: 'x', findings: [], pages: {}, ...more});
+    const run = () => compare(root, form, 'ON', 'female', 'one', 'two', {harness: 'x', log: () => {}})[0];
+    put('one', {status: 'absent', refusal: 'alert: a distance'});
+    put('two', {status: 'absent', refusal: 'alert: a distance'});
+    assert.equal(run().status, 'pass');
+    put('two', {status: 'pass', record: {id: 1, row: {ID: '1'}}});
+    assert.deepEqual([run().status, run().findings[0].kind], ['fail', 'refused-by-one']);
 });
 
 test('the worklist has 61 forms in six waves and every one is described', () => {
