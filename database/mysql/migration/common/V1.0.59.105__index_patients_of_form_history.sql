@@ -23,9 +23,9 @@
 -- table and that column. Views and missing tables are left out. A relation that already has an index starting with the patient
 -- column, whatever its name, gets no second one. No row changes: adding an index does not fire ON UPDATE CURRENT_TIMESTAMP.
 --
--- Duration, measured on MariaDB 11.8: 3 to 6 seconds for a province with empty tables, and 17.6 seconds for one InnoDB table
--- with 60,000 rows and 1,227 columns. Other sessions can read and write an InnoDB table meanwhile. A MyISAM table accepts no
--- writes until its index is ready.
+-- Duration, measured on MariaDB 11.8: 3 to 6 seconds for a province with nearly empty tables. One table with 60,000 rows and
+-- 1,227 columns took 17.6 seconds as InnoDB and 12.2 seconds as MyISAM. Other sessions wrote to it meanwhile, and the slowest of
+-- these writes waited 0.2 seconds.
 DROP PROCEDURE IF EXISTS carlos_index_form_patients;
 DELIMITER $$
 CREATE PROCEDURE carlos_index_form_patients()

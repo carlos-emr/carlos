@@ -151,7 +151,7 @@ public final class StoreDatabase implements AutoCloseable {
     private void clean() {
         String patients = " IN (" + PATIENT + "," + OTHER_PATIENT + ")";
         sql("SET SESSION foreign_key_checks=0");
-        for (String table : List.of("native_form_answer", "native_form_revision", "native_form_instance", "native_form_draft", "native_form_delivery", "native_form_ledger", "demographic")) {
+        for (String table : List.of("native_form_answer", "native_form_revision", "native_form_instance", "native_form_draft", "native_form_delivery", "native_form_ledger", "native_form_note", "demographic")) {
             sql("DELETE FROM " + table + " WHERE demographic_no" + patients);
         }
         sql("SET SESSION foreign_key_checks=1");
