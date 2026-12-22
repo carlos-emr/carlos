@@ -281,6 +281,10 @@ class PackageRulesUnitTest {
             /fields/remark/codec           | 'decimal'                        | TYPE      | | belongs to a question of type decimal
             /fields/remark/codec           | 'date'                           | TYPE      | | belongs to a question of type date
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
+            /fields/outline/readAsYes      | ['on']                           | SCHEMA    | | belongs to the codec flagText
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already

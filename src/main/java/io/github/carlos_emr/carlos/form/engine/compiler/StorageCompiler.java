@@ -222,7 +222,28 @@ final class StorageCompiler {
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
-                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false));
+                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+    }
+
+    /** Other programs wrote other words for a chosen box. A word with two meanings would change the answer. */
+    private static Set<String> readAsYes(Cursor field, Codec codec) throws SpecException {
+        var words = field.at("readAsYes");
+        if (words.exists() && codec != Codec.FLAG_TEXT) throw words.error(Code.SCHEMA, "belongs to the codec flagText");
+        boolean ignoreCase = field.flag("ignoreCase", false);
+        var known = new HashSet<String>();
+        for (var name : List.of("yes", "no")) {
+            if (field.text(name, null) != null) known.add(folded(field.text(name, null), ignoreCase));
+        }
+        var result = new LinkedHashSet<String>();
+        for (var word : words.entries()) {
+            if (!known.add(folded(word.text(), ignoreCase))) throw word.error(Code.REFERENCE, "has a meaning already");
+            result.add(word.text());
+        }
+        return Collections.unmodifiableSet(result);
+    }
+
+    private static String folded(String word, boolean ignoreCase) {
+        return ignoreCase ? word.toLowerCase(Locale.ROOT) : word;
     }
 
     /** A property of a list has the text that was written there. It has no column that could say more, and nothing writes it. */

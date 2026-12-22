@@ -82,6 +82,16 @@ class ComposedPackageUnitTest {
         assertThat(earlier.alternates()).isEmpty();
     }
 
+    /** Upper and lower case are two words where the column does not ignore them. */
+    @Test
+    @DisplayName("should keep the other stored words of a chosen box")
+    void shouldKeepOtherWords_ofAChosenBox() throws SpecException {
+        var fields = compile(SamplePackage.of("shape-map").set("storage", "/fields/outline",
+                "{'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'ON', '1']}")).storage().fields();
+        assertThat(fields.get("outline").readAsYes()).containsExactly("on", "ON", "1");
+        assertThat(fields.get("remark").readAsYes()).isEmpty();
+    }
+
     @Test
     @DisplayName("should refuse an alternate that no record reaches")
     void shouldRefuse_forAlternateBehindAnother() throws SpecException {
