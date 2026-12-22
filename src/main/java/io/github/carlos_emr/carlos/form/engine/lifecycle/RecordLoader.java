@@ -48,6 +48,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /** Finds saved records together with the exact definition that shows them, and answers who may see or change them. */
@@ -271,7 +272,7 @@ public class RecordLoader {
             FormPlan alternate = plan.alternates().get(presentation.alternate());
             if (alternate == null || !presentation.origins().contains(record.origin()) || !alternate.numbering().equals(reader.numbering())) continue;
             var known = new FormContext.Known(plan, record.answers(), Map.of(), Map.of(), Map.of(), FormContext.record(record, true, null), null,
-                    ZoneId.systemDefault(), messages.language(plan, user.getLocale()), new WorkLimit());
+                    ZoneId.systemDefault(), messages.language(plan, user.getLocale()), Set.of(), new WorkLimit());
             if (presentation.when() == null || Boolean.TRUE.equals(presentation.when().evaluate(new FormContext(known, new AnswerState(record.answers()))))) {
                 return alternate;
             }

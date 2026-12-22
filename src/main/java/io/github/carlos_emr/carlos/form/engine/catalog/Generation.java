@@ -192,9 +192,23 @@ final class Generation {
             var operations = new TreeSet<>(plan.operations());
             operations.removeAll(texts("operations"));
             if (!operations.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the operations " + String.join(", ", operations)));
+            var settings = new TreeSet<>(plan.settings());
+            settings.removeAll(texts("settings"));
+            if (!settings.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the settings " + String.join(", ", settings)));
             var sources = claimedSources(plan);
             sources.removeAll(texts("sources"));
             if (!sources.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the sources " + String.join(", ", sources)));
+            // A release that is only kept for its records answers no address and no name.
+            if (!isActive()) return new Result(plan, null);
+            var registration = plan.registration();
+            var addresses = new TreeSet<String>();
+            registration.aliasPaths().forEach(alias -> addresses.add(alias.path()));
+            addresses.removeAll(texts("addresses"));
+            if (!addresses.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the addresses " + String.join(", ", addresses)));
+            var names = new TreeSet<>(registration.aliasNames());
+            names.addAll(registration.aliasClasses());
+            names.removeAll(texts("names"));
+            if (!names.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the names " + String.join(", ", names)));
             return new Result(plan, null);
         }
 
@@ -284,6 +298,8 @@ final class Generation {
                 Stream.concat(registration.aliasNames().stream(), registration.aliasClasses().stream()).forEach(alias -> claims.add("name \"" + alias + '"'));
                 registration.aliasPaths().forEach(alias -> claims.add("address " + alias.path() + (alias.query().isEmpty() ? "" : " " + alias.query())));
                 claimedSources(plan).forEach(source -> claims.add("source " + source));
+                // An attachment holds the number of a record and not its source, so the records of a second form could be taken for the first one's.
+                if (registration.attachableReport() != null) claims.add("right to attach records");
             }
             for (var claim : claims) owners.computeIfAbsent(claim, _ -> new LinkedHashSet<>()).add(installation);
         }

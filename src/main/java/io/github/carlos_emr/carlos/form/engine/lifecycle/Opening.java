@@ -48,6 +48,7 @@ import java.util.Set;
  * @param initial answers that are shown and not stored yet
  * @param waiting suggested answers that a save does not include by itself, with the page whose first save includes them, or
  *        an empty text when only the clinician's confirmation does
+ * @param asked what the operations were asked whose results are in use, by name
  * @param refresh chart values that the clinician was offered
  * @param renewed operations that were read again in this editor and gave another result
  * @param draft base of the draft that was offered, null when there is none
@@ -56,13 +57,14 @@ import java.util.Set;
 record Opening(FormPlan plan, String entry, String page, int demographicNo, Integer appointmentNo, LocalDate day, ZoneId zone, String language,
                Map<String, String> parameters, boolean readOnly, StoredRecord record, RecordRef newest, Map<Place, OperationResult.State> outdated,
                Set<String> unavailable, Map<String, Answer> initial, Map<String, String> waiting, Map<String, Object> facts,
-               Map<String, OperationResult> results, Map<String, Answer> refresh, Set<String> renewed, OfferedDraft draft, Window window) {
+               Map<String, OperationResult> results, Map<String, Map<String, Object>> asked, Map<String, Answer> refresh, Set<String> renewed, OfferedDraft draft, Window window) {
     Opening {
         outdated = Map.copyOf(outdated);
         unavailable = Set.copyOf(unavailable);
         initial = Collections.unmodifiableMap(new LinkedHashMap<>(initial));
         waiting = Map.copyOf(waiting);
         results = Map.copyOf(results);
+        asked = Map.copyOf(asked);
         refresh = Map.copyOf(refresh);
         renewed = Set.copyOf(renewed);
         if (window == null) window = Window.of(shown(record, initial));
@@ -93,7 +95,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
 
     /** Everything that an expression can read except the answers. */
     FormContext.Known known(String page, WorkLimit work) {
-        return new FormContext.Known(plan, stored(), facts, results, parameters, FormContext.record(record, readOnly, page), null, zone, language, work);
+        return new FormContext.Known(plan, stored(), facts, results, parameters, FormContext.record(record, readOnly, page), null, zone, language, unavailable, work);
     }
 
     /** The record is always named, so that an operation for new records never replaces what a saved one holds. */
@@ -103,15 +105,15 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
     }
 
     /** The same opening with everything that was read from the chart. */
-    Opening filled(Map<String, Object> chart, Map<String, OperationResult> read, Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> shown,
-                   Map<String, String> suggested, Map<String, Answer> offered) {
+    Opening filled(Map<String, Object> chart, Map<String, OperationResult> read, Map<String, Map<String, Object>> inputs,
+                   Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> shown, Map<String, String> suggested, Map<String, Answer> offered) {
         return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, stillOutdated, unavailable,
-                shown, suggested, chart, read, offered, Set.of(), draft, null);
+                shown, suggested, chart, read, inputs, offered, Set.of(), draft, null);
     }
 
-    Opening with(Map<String, OperationResult> newResults, Set<String> newRenewed) {
+    Opening with(Map<String, OperationResult> newResults, Map<String, Map<String, Object>> newAsked, Set<String> newRenewed) {
         return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, outdated, unavailable,
-                initial, waiting, facts, newResults, refresh, newRenewed, draft, window);
+                initial, waiting, facts, newResults, newAsked, refresh, newRenewed, draft, window);
     }
 
     /**
@@ -123,7 +125,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
     Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> stillInitial,
                   Map<String, String> stillWaiting, Map<String, Answer> stillOffered, Set<Window.Step> done, boolean keepDraft) {
         return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, saved,
-                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, stillOffered, Set.of(), keepDraft ? draft : null,
+                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, stillOffered, Set.of(), keepDraft ? draft : null,
                 window.after(sent, saved.answers(), shown(saved, stillInitial), done));
     }
 

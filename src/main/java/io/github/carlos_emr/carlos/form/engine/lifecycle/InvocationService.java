@@ -78,7 +78,7 @@ public class InvocationService {
         }
     }
 
-    OperationResult read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
+    OperationRunner.Answered read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
         records.requireAccess(user, opening.demographicNo(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         records.requireUsable(opening.plan(), user, opening.language());

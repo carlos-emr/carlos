@@ -226,7 +226,7 @@ final class QuestionnaireReader {
         var control = control(linkId, type);
         String wording = control.source().path("label").textValue();
         if (item.at("text").exists()) wording = text(item.at("text"), 10_000);
-        questions.put(linkId, new Question(linkId, type, wording == null ? linkId : wording, page, group,
+        questions.put(linkId, new Question(linkId, type, wording, page, group,
                 type == Type.CHOICE ? options(item.at("answerOption")) : List.of(), item.flag("required", false), item.flag("readOnly", false),
                 item.at("maxLength").exists() ? whole(item.at("maxLength"), MAX_LENGTH) : 0, control));
     }
@@ -273,11 +273,25 @@ final class QuestionnaireReader {
             boolean fits = text || part.equals("date") && type == Type.DATE || part.equals("number") && type == Type.DECIMAL;
             if (node.has(part) && !fits) throw source.at(part).error(Code.TYPE, "does not fit a question of type " + type.name().toLowerCase(Locale.ROOT));
         }
+        if (type == Type.DATE && !source.at("date").text("accept", "date").equals("date")) {
+            throw source.at("date").at("accept").error(Code.TYPE, "A question of type date holds a full date. Use type string for anything else");
+        }
+        requireWritable(source.at("date"));
+        if (node.has("group") && !control.equals("hidden")) throw source.at("group").error(Code.TYPE, "belongs to a question whose control is hidden");
         if (node.has("date") && node.has("number")) throw source.at("number").error(Code.TYPE, "A text is read as a date or as a number, not both");
         if (text && (control.equals("date") || control.equals("number")) && !node.has(control)) {
             throw source.error(Code.TYPE, "needs \"" + control + "\", which says how the text is read");
         }
         return new JsonControl(control, node);
+    }
+
+    /** The question has to take what its calendar writes. A partial date starts with the year. */
+    private static void requireWritable(Cursor date) throws SpecException {
+        var writes = date.at("writes");
+        String accept = date.text("accept", "date");
+        if (writes.exists() && (accept.equals("date") || accept.equals("partial") && !writes.text().matches("yyyy([/-]MM)?"))) {
+            throw writes.error(Code.TYPE, "does not fit \"accept\": \"" + accept + '"');
+        }
     }
 
     private static void requireItems(Cursor list) throws SpecException {

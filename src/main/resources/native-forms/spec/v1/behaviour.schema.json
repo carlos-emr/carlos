@@ -30,7 +30,7 @@
       "properties": {"mode": {"enum": ["offer", "command", "warn"]}, "message": {"$ref": "common.schema.json#/$defs/message"},
         "items": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"type": "object", "additionalProperties": false, "required": ["item", "value"],
           "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
-                         "label": {"$ref": "common.schema.json#/$defs/message"}, "keepEdited": {"type": "boolean"}}}}}
+                         "label": {"$ref": "common.schema.json#/$defs/message"}}}}}
     },
     "derived": {
       "$comment": "Named values calculated from answers, chart facts and other derived values. They are shown and used but never stored.",
@@ -141,7 +141,8 @@
           "properties": {"mode": {"$comment": "draft: private until saved. revision: each timed save is chart history.", "enum": ["off", "draft", "revision"]},
                          "seconds": {"type": "integer", "minimum": 5, "maximum": 3600}}},
         "saveWhen": {"$comment": "changed: Save is offered after a change. always: also without one.", "enum": ["changed", "always"]},
-        "confirmSave": {"$ref": "common.schema.json#/$defs/message"},
+        "confirmSave": {"$comment": "Question before a submission is saved. A submission without an entry is saved at once.", "type": "object", "minProperties": 1, "maxProperties": 18,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"$ref": "common.schema.json#/$defs/message"}},
         "readOnlyAfterSave": {"$comment": "A saved record is never edited again. A change starts a new record.", "type": "boolean"},
         "encounterText": {"$comment": "Text offered to the open encounter note when the form is completed.", "$ref": "common.schema.json#/$defs/message"},
         "enterSaves": {"type": "boolean"},

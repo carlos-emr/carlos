@@ -62,13 +62,18 @@ public class OperationRunner {
     /**
      * Runs every operation that is loaded with the record and adds its result to {@code results}, which {@code context}
      * reads. A failure stays with its operation and never prevents that the form opens.
+     *
+     * @return what each operation was asked
      */
-    void load(FormContext context, OperationContext call, Map<String, OperationResult> results) {
+    Map<String, Map<String, Object>> load(FormContext context, OperationContext call, Map<String, OperationResult> results) {
+        var asked = new LinkedHashMap<String, Map<String, Object>>();
         var uses = context.known().plan().behaviour().operations();
-        uses.values().stream().filter(Behaviour.OperationUse::onOpen).forEach(use -> load(use, context, call, results, new ArrayList<>()));
+        uses.values().stream().filter(Behaviour.OperationUse::onOpen).forEach(use -> load(use, context, call, results, asked, new ArrayList<>()));
+        return asked;
     }
 
-    private void load(Behaviour.OperationUse use, FormContext context, OperationContext call, Map<String, OperationResult> results, List<String> waiting) {
+    private void load(Behaviour.OperationUse use, FormContext context, OperationContext call, Map<String, OperationResult> results,
+                      Map<String, Map<String, Object>> asked, List<String> waiting) {
         if (results.containsKey(use.name()) || waiting.contains(use.name())) return;
         waiting.add(use.name());
         // An operation can use the result of another one, also through a derived value.
@@ -77,11 +82,13 @@ public class OperationRunner {
         collectResults(use.when(), context, needed);
         for (String name : needed) {
             var other = context.known().plan().behaviour().operations().get(name);
-            if (other != null && other.onOpen()) load(other, context, call, results, waiting);
+            if (other != null && other.onOpen()) load(other, context, call, results, asked, waiting);
         }
         OperationResult.State unknown = context.unavailable(use.when());
         if (unknown == null && use.when() != null && !Boolean.TRUE.equals(use.when().evaluate(context))) return;
-        results.put(use.name(), unknown == null ? read(use, context, Map.of(), call) : unavailable(unknown, use, context));
+        Answered answered = unknown == null ? read(use, context, Map.of(), call) : new Answered(Map.of(), unavailable(unknown, use, context));
+        results.put(use.name(), answered.result());
+        asked.put(use.name(), answered.input());
         context.forgetDerived();
     }
 
@@ -94,15 +101,23 @@ public class OperationRunner {
         }
     }
 
+    /** @param input what the operation was asked; empty when it could not be asked at all */
+    record Answered(Map<String, Object> input, OperationResult result) { }
+
     /** A read or lookup. {@code arguments} are values from a command of the package and replace the bound ones. */
-    OperationResult read(Behaviour.OperationUse use, FormContext context, Map<String, Object> arguments, OperationContext call) {
+    Answered read(Behaviour.OperationUse use, FormContext context, Map<String, Object> arguments, OperationContext call) {
+        var input = new LinkedHashMap<String, Object>();
+        return new Answered(input, read(use, context, arguments, call, input));
+    }
+
+    private OperationResult read(Behaviour.OperationUse use, FormContext context, Map<String, Object> arguments, OperationContext call, Map<String, Object> input) {
         String language = context.known().language();
         try {
             FormOperation operation = find(use.operation(), language);
             // An operation that needs the result of another one says the same as that one. It has not found nothing.
             OperationResult.State unknown = unavailable(use.input(), arguments.keySet(), context);
             if (unknown != null) return unavailable(unknown, use, context);
-            var input = input(operation, use.input(), context, arguments);
+            input.putAll(input(operation, use.input(), context, arguments));
             // Without what it needs there is nothing to look up. That is an empty result and not a failure.
             if (missing(operation, input) != null) return OperationResult.ok(List.of());
             if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context);

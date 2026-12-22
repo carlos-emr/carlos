@@ -184,25 +184,30 @@ public class FormLifecycleService implements FormLifecycle {
                 if (id == null) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
                 return editors.alone(session, user, token, editor -> certain(user, written -> invocations.write(user, editor, use, sent, id, written)));
             }
-            OperationResult result = invocations.read(user, opening, use, sent);
-            // The calculations of a save use the rows that the clinician saw last. A failed retry leaves the earlier ones.
-            if (result.state() == OperationResult.State.OK && PlanIndex.of(opening.plan()).results().contains(use.name())) {
-                editors.update(session, token, now -> learn(now, use.name(), result));
-            }
-            return result;
+            OperationRunner.Answered answered = invocations.read(user, opening, use, sent);
+            if (PlanIndex.of(opening.plan()).results().contains(use.name())) editors.update(session, token, now -> learn(now, use.name(), answered));
+            return answered.result();
         });
     }
 
     /**
-     * The first result after a refusal or failure fills a new record, but does not by itself change what was recorded
-     * earlier: a saved result is only calculated again when one of its answers changes.
+     * The calculations of a save use what the clinician saw last. A failed retry of the same question leaves the earlier rows;
+     * those rows do not answer another question, so then there are none. The first result after a refusal or failure fills a
+     * new record, but does not by itself change what was recorded earlier: a saved result is only calculated again when one of
+     * its answers changes.
      */
-    private static Opening learn(Opening now, String name, OperationResult result) {
+    private static Opening learn(Opening now, String name, OperationRunner.Answered answered) {
+        OperationResult result = answered.result();
+        OperationResult earlier = now.results().get(name);
+        boolean isOk = result.state() == OperationResult.State.OK;
+        if (!isOk && AnswerValues.same(now.asked().get(name), answered.input())) return now;
         var results = new HashMap<>(now.results());
-        OperationResult earlier = results.put(name, result);
+        results.put(name, isOk ? result : new OperationResult(result.state(), List.of(), result.message()));
+        var asked = new HashMap<>(now.asked());
+        asked.put(name, answered.input());
         var renewed = new HashSet<>(now.renewed());
-        if (now.record() == null || earlier == null || earlier.state() == OperationResult.State.OK) renewed.add(name);
-        return now.with(results, renewed);
+        if (!isOk || now.record() == null || earlier == null || earlier.state() == OperationResult.State.OK) renewed.add(name);
+        return now.with(results, asked, renewed);
     }
 
     @Override

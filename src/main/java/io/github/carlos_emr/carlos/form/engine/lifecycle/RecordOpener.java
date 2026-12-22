@@ -127,7 +127,7 @@ public class RecordOpener {
 
         var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, entry, request.page()), request.demographicNo(), appointment(request),
                 LocalDate.now(clock), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
-                records.backend(plan).unavailable(plan), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
+                records.backend(plan).unavailable(plan), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
                 draft == null ? null : new Opening.OfferedDraft(draft.base()), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
         OperationContext call = base.call(user, null, null);
@@ -237,6 +237,7 @@ public class RecordOpener {
         private final OperationContext call;
         private final List<Notice> notices;
         private final Map<String, OperationResult> results = new LinkedHashMap<>();
+        private Map<String, Map<String, Object>> asked = Map.of();
         private final Map<String, String> waiting = new HashMap<>();
         private final Map<String, Answer> refresh = new LinkedHashMap<>();
         private final List<ChartChange> changes = new ArrayList<>();
@@ -263,7 +264,7 @@ public class RecordOpener {
             // Values that an operation can use come first, then the operations, then what is made of their results.
             Set<String> late = afterOperations();
             if (fill) prefill(item -> !late.contains(item));
-            operations.load(context(state), call, results);
+            asked = operations.load(context(state), call, results);
             if (fill) prefill(late::contains);
             tell("notice.prefill.");
             tellLengths();
@@ -282,13 +283,13 @@ public class RecordOpener {
         }
 
         private Opening opening() {
-            return base.filled(chart, results, outdated, initial, waiting, refresh);
+            return base.filled(chart, results, asked, outdated, initial, waiting, refresh);
         }
 
         private FormContext context(AnswerState answers) {
             // The results are read through this map, so an operation sees those that were loaded before it.
             return new FormContext(new FormContext.Known(plan, base.stored(), chart, results, base.parameters(),
-                    FormContext.record(base.record(), base.readOnly(), base.page()), null, base.zone(), base.language(), limit), answers);
+                    FormContext.record(base.record(), base.readOnly(), base.page()), null, base.zone(), base.language(), base.unavailable(), limit), answers);
         }
 
         /** One sentence for each reason, so that nobody takes an empty question for an empty chart. */

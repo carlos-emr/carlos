@@ -19,17 +19,19 @@ A native form is a directory of JSON files. CARLOS checks it, compiles it to an 
 | `assets/locale/<language>.json` | Optional reviewed wording |
 | `assets/…` | Optional PNG, JPEG and PDF assets that the layout or a report names |
 
-Every file must be listed in the manifest, and every listed file must be used. Working files of an author (`authoring/`, review notes, inventories) stay in the source repository and are not installed. Files are UTF-8 strict JSON: duplicate keys, trailing text, comments and non-finite numbers are refused. Limits: 64 MiB per package, 16 MiB per file, 10,000 questions, 64 pages, 100,000 layout nodes, depth 60, 20,000 nodes per expression file.
+Every file must be listed in the manifest, and every listed file must be used. Working files of an author (`authoring/`, review notes, inventories) stay in the source repository and are not installed. Files are UTF-8 strict JSON: duplicate keys, trailing text, comments and non-finite numbers are refused. The [limits](#limits) are listed below.
 
 Three version numbers are independent: the specification (`1.0.0`), the clinical release of the form (`Questionnaire.version` = `manifest.release`) and the manifest digest that identifies exact bytes.
 
 ### Questions
 
-`item[]` is one group per page (`page-1`, `page-2`, …). Its children are questions of type `boolean`, `string`, `text`, `date`, `decimal`, `choice`, or a **repeating group**: `type: group`, `repeats: true`, whose children are questions. Repeating groups do not nest. An information page is a `display` item. This repeating group is an addition to profile 1.0.0: every Questionnaire that was valid before is still valid and means the same.
+`item[]` is one group per page (`page-1`, `page-2`, …). Its children are questions of type `boolean`, `string`, `text`, `date`, `decimal`, `choice`, or a **repeating group**: `type: group`, `repeats: true`, whose children are questions. Repeating groups do not nest. An information page is a `display` item. This repeating group is an addition to profile 1.0.0: every Questionnaire that was valid before is still valid and means the same. A clinician can add 50 rows. The standard extension `http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs` with a `valueInteger` from 1 to 1000 on the group states another number (`"max"` in `form.json` of the [author tools](#author-tools)).
 
 * `boolean` has three states: yes, no, not answered. A radio button of an original form that owns its own column is a boolean; `behaviour.choices` says which ones exclude each other. A radio group that owns one column is a `choice`; the layout places each option with `{"kind":"field","item":…,"option":code}`.
 * `choice` options are `valueCoding` with system, code and display. The code is what is stored.
-* `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown.
+* `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
+* `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
+* `maxLength` belongs to the question, not to its control. `counter` only shows how much room the paper has.
 
 ### Layout
 
@@ -39,13 +41,15 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 
 `sheet.look` is `carlos` or `plain`. `carlos`, the default, draws controls, tables and tabs like the rest of CARLOS. `plain` starts from the browser's own defaults, for a form whose `styles` describe its complete appearance.
 
+A style value can use the functions `rgb`, `rgba`, `hsl`, `hsla`, `calc`, `min`, `max`, `clamp`, `round`, `minmax`, `repeat`, `fit-content`, the linear and radial gradients, and `translate`, `scale`, `rotate`, `skew` and `matrix`. No other function is accepted, because several others load a file. The list is the pattern of `$defs.style` in the layout schema; the browser checks the same one. `position` can be `static`, `relative` or `absolute`. `display: none` and a `visibility` other than `visible` are only for `"media": "print"`: something that is not always shown needs `when`, so that a recorded answer is never hidden without a notice. For the same reason `opacity` and the arguments of `scale` cannot be zero, and neither can the width, height or font size of a `field` or `mirror`, whose `type` attribute belongs to the engine. `src/test/resources/native-forms/style-cases.json` has the shared cases.
+
 `navigation` and `actions` are declarations. `style: custom` means that the page tree contains its own page buttons.
 
-**Short form.** A new form needs no design work: a page without `items` shows its questions in order with their wording and the default control of their type, repeating groups as tables with Add, Remove, Up and Down, and the standard action bar. A report sheet with neither `marks` nor `body` lists every question with its answer.
+**Short form.** A new form needs no design work: a page without `items` shows its questions in order with their wording and the default control of their type, repeating groups as tables with Add, Remove, Up and Down, and the standard action bar. The defaults are `yesno` for a boolean, `text`, `textarea`, `date`, `number` for their types, and `select` for a choice, or `radio` when the layout places its options one by one. The generated page has the classes `nf-question`, `nf-label`, `nf-options`, `nf-option`, `nf-rows`, `nf-row-actions` and `nf-row-add`, which a package cannot style: its own class names never meet them. A report sheet with neither `marks` nor `body` lists every question with its answer.
 
 ### Commands
 
-Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `previousPage`, `refreshChart`, and `page` with argument `page`. Others are written in `behaviour.commands` as a list of steps. `with` passes arguments, so one command can serve many cells:
+Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `previousPage`, `refreshChart`, `help` (name, edition and release of the form), `page` with argument `page`, and `rowAdd`, `rowRemove`, `rowUp`, `rowDown` with argument `group`; the last three belong inside the `repeat` of that group. A package cannot redefine them. Others are written in `behaviour.commands` as a list of steps. `with` passes arguments, so one command can serve many cells:
 
 ```json
 {"commands": {"pick": {"arguments": {"target": "item"}, "steps": [
@@ -56,7 +60,19 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 {"kind": "field", "item": "proteinWeek12", "commands": {"doubleClick": {"name": "pick", "with": {"target": "proteinWeek12"}}}}
 ```
 
+`lifecycle.autosave.mode` is `off`, `draft` (private until somebody saves) or `revision`. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it: the clock cannot say that a form is complete.
+
+`lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that another step needs, such as printing.
+
+`behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
+
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose` or `ask` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+
+### Copies
+
+`behaviour.copies` lets a question follow another one, always or while `when` is true, for example a postal address that is the same as the home address. The question is locked while it follows. **If several copies to one question are active, the first one in the file decides**, on the screen and on the server. A question with an unconditional copy or a calculation has no further copy.
+
+A copy moves the exact text, and nobody can correct the locked question. So the compiler requires that both questions have the same type and, for dates, the same `order` and separator; that the target accepts every text that the source accepts; and that a choice has an option for each answer of the source. Any answer can be copied into plain text of the same type. A calculation converts between notations; a copy does not.
 
 ### Defaults, history and safety rules that no package can change
 
@@ -75,6 +91,37 @@ A step whose `when` is false is skipped. Cancelling `confirm`, `choose` or `ask`
 
 `entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
 
+**Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
+
+`history.sources` can only name a source that the storage of the package or of one of its alternates reads. The chart would list records of any other source, and none of them could be opened.
+
+A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an entry has to fit its type. It always comes from the address, and is only as trustworthy as that.
+
 ## Compilation
 
-The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that operations used equal `requires.operations`; that every question has a storage field, or none does for the generic backend; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
+The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
+
+A locale file cannot use a name below `form.engine.`: those messages belong to CARLOS.
+
+### Limits
+
+| What | Most | Refused as |
+|---|---|---|
+| Package | 64 MiB, 256 files besides the manifest | `LIMIT` |
+| File | 16 MiB, JSON 60 levels deep, a number with 400 decimals | `LIMIT` |
+| Image | 50 million pixels | `LIMIT` |
+| Pages | 64 | `SCHEMA` |
+| Questions | 10,000 | `LIMIT` |
+| Rows of a repeating group | 50, or up to 1,000 as the group states | an edit by the server, `SCHEMA` above 1,000 |
+| Layout nodes, texts included | 100,000, and 20,000 in one list | `LIMIT`, `SCHEMA` |
+| Expression parts in one file | 20,000 | `LIMIT` |
+| One expression | 5,000 parts, 1,000 arguments of an operator, 200 operators deep | `LIMIT` |
+| One request | 200,000 evaluated operators and references, 1,000,000 characters in one text | the request |
+
+A part is one JSON value of an expression: an object, a list, a text or a number. In a file the depth of the JSON is reached first, because each operator takes two levels: a calculation can have 28 nested operators. A long ladder of conditions belongs in `cases` or `bands`, which do not nest. A file with 20,000 parts can be evaluated several times within the limit of a request.
+
+`LargePackageUnitTest`, `StrictJsonUnitTest` and `ExpressionFixtureUnitTest` check these numbers at the limit and one above.
+
+## Author tools
+
+`scripts/native-forms/pack.py` makes a package from short files, takes one apart and checks one. Its header describes the commands. `form.json` replaces the Questionnaire, `layout.json` the encoded attachment, and all digests are calculated. An alternate presentation inherits every file that it does not replace, the layout included. `java … VerifyFormsMain check <package directory>…` applies the complete compiler to packages that are not installed, `verify <generation directory>` to a whole generation with its grants and conflicts. The exit code is 0 without a problem, 1 with one, 2 when nothing could be checked; `--json` gives the details.

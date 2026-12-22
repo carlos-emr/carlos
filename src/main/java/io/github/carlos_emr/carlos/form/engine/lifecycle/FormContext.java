@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /** What the expressions of one form can read: its answers, and everything that was known when the editor was opened. */
@@ -53,12 +54,14 @@ final class FormContext implements EvaluationContext {
      * @param opened answers of the saved revision, empty for a new record
      * @param record fields of {@code {"record": …}}
      * @param submission name of the submission that is checked, null everywhere else
+     * @param unavailable questions without a place for an answer at this site. Nothing can be concluded from them
      */
     record Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
-                 Map<String, Object> record, String submission, ZoneId zone, String language, WorkLimit work) {
+                 Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable,
+                 WorkLimit work) {
         /** For the checks and the entries of one submission. Nothing that decides an answer knows it, because the browser cannot know it earlier. */
         Known submitted(String name) {
-            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, work);
+            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work);
         }
     }
 
@@ -128,7 +131,7 @@ final class FormContext implements EvaluationContext {
                     yield result == null || result.state() == OperationResult.State.OK ? null : result.state();
                 }
                 case DERIVED -> unavailable(known.plan.behaviour().derived().get(reference.name()), ofAnswers);
-                case ITEM, COLUMN, GROUP -> ofAnswers.apply(reference);
+                case ITEM, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : OperationResult.State.FAILED;
                 default -> null;
             };
             if (state == OperationResult.State.FAILED) return state;
@@ -137,7 +140,13 @@ final class FormContext implements EvaluationContext {
         return found;
     }
 
-    /** The same as far as it depends on operations only. */
+    private boolean isPlaced(Expression.Reference reference) {
+        FormPlan.Group group = known.plan.groups().get(reference.name());
+        if (reference.kind() != Expression.Reference.Kind.GROUP) return !known.unavailable.contains(reference.name());
+        return group == null || group.items().stream().noneMatch(known.unavailable::contains);
+    }
+
+    /** The same without the results behind the answers. */
     OperationResult.State unavailable(Expression expression) {
         return unavailable(expression, _ -> null);
     }

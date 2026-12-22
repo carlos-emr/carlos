@@ -26,7 +26,25 @@ public final class OperationFailure extends Exception {
     @Serial
     private static final long serialVersionUID = 1L;
 
+    private final String input;
+
     public OperationFailure(String message) {
         super(message);
+        input = null;
+    }
+
+    private OperationFailure(String message, String input) {
+        super(message);
+        this.input = input;
+    }
+
+    /** The package gives this input, but its question has no answer or its fact no value. */
+    static OperationFailure unanswered(String input) {
+        return new OperationFailure("Not available: " + input + " has no value.", input);
+    }
+
+    /** Name of the input that has no value, or null when that is not the reason. */
+    public String input() {
+        return input;
     }
 }

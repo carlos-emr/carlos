@@ -280,9 +280,10 @@ class EditorAccessUnitTest {
 
     static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
         Registration from = plan.registration();
-        var registration = new Registration(from.names(), from.entries(), from.aliasNames(), from.aliasClasses(), from.aliasPaths(), from.parameters(), from.width(),
-                from.height(), from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)), alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
-                from.badgeOperation(), from.attachableReport(), from.chartPrintReport());
+        var registration = new Registration(from.names(), from.entries(), from.aliasNames(), from.aliasClasses(), from.aliasPaths(), from.parameters(),
+                from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)),
+                alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
+                from.badgeOperation(), from.attachableReport());
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),
                 plan.questions(), plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(),
                 plan.locales(), Map.of("earlier", alternate), plan.operations(), plan.assets());
