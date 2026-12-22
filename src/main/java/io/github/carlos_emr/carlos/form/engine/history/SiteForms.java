@@ -122,13 +122,13 @@ public final class SiteForms {
     /** Menu rows without a relation of their own that neither an installed form nor CARLOS itself answers. */
     public List<Row> unanswered(FormCatalog catalog) {
         return rows.stream().filter(row -> row.order() > 0 && row.table() == null && row.builtIn() == null && !row.external()
-                && entry(row, catalog).isEmpty()).toList();
+                && entry(row, catalog, "").isEmpty()).toList();
     }
 
     /** Rows by the installed form and entry that they stand for, see {@link #key}. */
-    Map<String, Row> placed(FormCatalog catalog) {
+    Map<String, Row> placed(FormCatalog catalog, String province) {
         Map<String, Row> placed = new HashMap<>();
-        for (Row row : rows) entry(row, catalog).ifPresent(key -> placed.putIfAbsent(key, row));
+        for (Row row : rows) entry(row, catalog, province).ifPresent(key -> placed.putIfAbsent(key, row));
         return placed;
     }
 
@@ -136,14 +136,26 @@ public final class SiteForms {
         return formId + '/' + entry;
     }
 
-    private static Optional<String> entry(Row row, FormCatalog catalog) {
-        return route(catalog, row.path(), row.parameters()).map(route -> key(route.plan(), route.entry()))
-                .or(() -> catalog.byName(row.name()).map(plan -> key(plan, entryNamed(plan, row.name()))));
+    private static Optional<String> entry(Row row, FormCatalog catalog, String province) {
+        return route(catalog, row.path(), row.parameters()).map(route -> key(route.plan(), route.entry(), row, province))
+                .or(() -> catalog.byName(row.name()).map(plan -> key(plan, entryNamed(plan, row.name()), row, province)));
     }
 
-    /** Without an entry of its own an address or name means the first one. */
-    private static String key(FormPlan plan, String entry) {
-        return key(plan.id(), entry == null ? plan.registration().entries().getFirst().id() : entry);
+    /**
+     * An address or name that has no entry of its own stands for the form: for its first entry, of those for this province if
+     * there are any. The name of an entry means that entry in every province.
+     */
+    private static String key(FormPlan plan, String entry, Row row, String province) {
+        if (entry != null) return key(plan.id(), entry);
+        List<Registration.Entry> entries = plan.registration().entries();
+        Registration.Entry first = entries.getFirst();
+        if (row.name().equalsIgnoreCase(first.label())) return key(plan.id(), first.id());
+        return key(plan.id(), entries.stream().filter(candidate -> isFor(candidate, province)).findFirst().orElse(first).id());
+    }
+
+    /** Whether the package offers this entry in the province by itself, without a row of the site. */
+    static boolean isFor(Registration.Entry entry, String province) {
+        return entry.provinces().isEmpty() || entry.provinces().contains(province);
     }
 
     /** The entry that has this name in the menu. Null for the first entry, which stands for the form itself, and for another name. */
