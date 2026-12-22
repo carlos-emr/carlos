@@ -194,10 +194,10 @@ public class InboxCategoryDao {
                 filter.healthNumber(), filter.patientSearch(), filter.providerSearch(), filter.providerNo(),
                 filter.status(), filter.abnormalStatus(), filter.startDate(), filter.endDate());
         int total = switch (operation) {
-            case LAB_UNMATCHED -> state.getLabCountForUnmatched();
-            case ABNORMAL -> state.getAbnormalCount(true);
-            case NORMAL -> state.getAbnormalCount(false);
-            case DOCUMENT_UNMATCHED -> state.getDocumentCountForUnmatched();
+            case LAB_UNMATCHED -> state.getLabCountForUnmatched(visible);
+            case ABNORMAL -> state.getAbnormalCount(true, visible);
+            case NORMAL -> state.getAbnormalCount(false, visible);
+            case DOCUMENT_UNMATCHED -> state.getDocumentCountForUnmatched(visible);
             case LAB_PATIENT -> state.getLabCountForPatientSearch(visible);
             case LAB_DEMOGRAPHIC -> state.getLabCountForDemographic(demographicNo);
             case DOCUMENT_PATIENT -> state.getDocumentCountForPatientSearch(visible);
@@ -372,9 +372,12 @@ public class InboxCategoryDao {
         }
 
         /** Counts distinct unmatched HL7 reports within this request's provider, status and date filters. */
-        public int getLabCountForUnmatched()
+        public int getLabCountForUnmatched(ReportVisibility visible)
                 throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+            String selectClause = visible == null
+                    ? " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+                    : " SELECT HIGH_PRIORITY DISTINCT info.lab_no AS report_no ";
+            String sql = selectClause
                     + " FROM providerLabRouting plr "
                     + " LEFT JOIN patientLabRouting plr2 ON plr.lab_no = plr2.lab_no AND plr2.lab_type = 'HL7'"
                     + " RIGHT JOIN hl7TextInfo info ON plr.lab_no = info.lab_no"
@@ -393,12 +396,18 @@ public class InboxCategoryDao {
             if (bindsStatusParameter()) params.add(status);
             params.addAll(labDateParams);
 
+            if (visible != null) {
+                return countVisibleReports(queryRows(sql, params), visible);
+            }
             return queryTrustedCount(sql, params);
         }
 
         /** Counts distinct scoped reports; a missing abnormal flag belongs to the normal partition. */
-        public int getAbnormalCount(boolean isAbnormal) throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+        public int getAbnormalCount(boolean isAbnormal, ReportVisibility visible) throws SQLException {
+            String selectClause = visible == null
+                    ? " SELECT HIGH_PRIORITY COUNT(DISTINCT info.lab_no) as count "
+                    : " SELECT HIGH_PRIORITY DISTINCT info.lab_no AS report_no ";
+            String sql = selectClause
                     + " FROM providerLabRouting plr JOIN hl7TextInfo info ON info.lab_no = plr.lab_no "
                     + (receivedCreated
                         ? " JOIN hl7TextMessage message ON message.lab_id = info.lab_no " : "")
@@ -416,12 +425,18 @@ public class InboxCategoryDao {
             if (bindsStatusParameter()) params.add(status);
             if (providerSearch) params.add(searchProviderNo);
             params.addAll(labDateParams);
+            if (visible != null) {
+                return countVisibleReports(queryRows(sql, params), visible);
+            }
             return queryTrustedCount(sql, params);
         }
 
-        public int getDocumentCountForUnmatched()
+        public int getDocumentCountForUnmatched(ReportVisibility visible)
                 throws SQLException {
-            String sql = " SELECT HIGH_PRIORITY COUNT(1) as count "
+            String selectClause = visible == null
+                    ? " SELECT HIGH_PRIORITY COUNT(1) as count "
+                    : " SELECT HIGH_PRIORITY DISTINCT cd.document_no AS report_no ";
+            String sql = selectClause
                     + " FROM ctl_document cd "
                     + "LEFT JOIN providerLabRouting plr ON plr.lab_no = cd.document_no"
                     + documentJoinSql
@@ -436,7 +451,31 @@ public class InboxCategoryDao {
             if (providerSearch) params.add(searchProviderNo);
             params.addAll(documentDateParams);
 
+            if (visible != null) {
+                return countVisibleReports(queryRows(sql, params), visible);
+            }
             return queryTrustedCount(sql, params);
+        }
+
+        private int countVisibleReports(List<Tuple> rows, ReportVisibility visible) {
+            int total = 0;
+            for (List<Tuple> batch : com.google.common.collect.Lists.partition(rows, 500)) {
+                List<Integer> reportIds = batch.stream()
+                        .map(row -> number(row.get("report_no")))
+                        .filter(id -> id > 0)
+                        .distinct()
+                        .toList();
+                if (reportIds.isEmpty()) {
+                    continue;
+                }
+                var allowed = visible.prepare(reportIds);
+                for (Integer reportId : reportIds) {
+                    if (allowed.test(0, reportId)) {
+                        total++;
+                    }
+                }
+            }
+            return total;
         }
 
         /** Accumulates one patient summary per patient, counting each matching raw report once. */

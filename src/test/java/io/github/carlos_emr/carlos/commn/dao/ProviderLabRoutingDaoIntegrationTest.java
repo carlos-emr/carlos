@@ -53,11 +53,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @since 2026-12-19
  */
-@DisplayName("ProviderLabRoutingJpaDao Integration Tests")
+@DisplayName("ProviderLabRoutingDao Integration Tests")
 @Tag("integration")
 @Tag("dao")
 @Tag("lab")
-class ProviderLabRoutingJpaDaoIntegrationTest extends CarlosTestBase {
+class ProviderLabRoutingDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private ProviderLabRoutingDao providerLabRoutingDao;

@@ -110,7 +110,8 @@ public class ReadHRMFile {
             "100"
     };
 
-    private static volatile JAXBContext cachedContext;
+    private static final java.util.concurrent.atomic.AtomicReference<JAXBContext> CACHED_CONTEXT =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     private final List<ReportsReceived> reportsReceived;
     private final List<TransactionInformation> transactionInformation;
@@ -188,7 +189,7 @@ public class ReadHRMFile {
                 throw new IOException("HRM export file exceeds 25 MiB size limit");
             }
             OmdCds root = parseHardened(path, validatedSpoolDir);
-            PatientRecord record = root == null ? null : root.getPatientRecord();
+            PatientRecord record = root.getPatientRecord();
             if (record == null) {
                 discardMediaFiles();
                 this.unreadable = true;
@@ -584,15 +585,17 @@ public class ReadHRMFile {
     }
 
     private static JAXBContext getOrInitContext() throws JAXBException {
-        JAXBContext current = cachedContext;
+        JAXBContext current = CACHED_CONTEXT.get();
         if (current != null) {
             return current;
         }
         synchronized (ReadHRMFile.class) {
-            if (cachedContext == null) {
-                cachedContext = JAXBContext.newInstance(OmdCds.class);
+            current = CACHED_CONTEXT.get();
+            if (current == null) {
+                current = JAXBContext.newInstance(OmdCds.class);
+                CACHED_CONTEXT.set(current);
             }
-            return cachedContext;
+            return current;
         }
     }
 

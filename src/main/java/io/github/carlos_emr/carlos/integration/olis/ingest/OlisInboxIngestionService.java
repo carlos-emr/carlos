@@ -174,6 +174,9 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
      */
     @Override
     @Transactional
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "IMPROPER_UNICODE",
+            justification = "HL7 MSH/MSA/QAK protocol codes are strictly ASCII")
     public IngestionPageSummary ingestResponsePage(
             String hl7ResponsePayload, OlisProviderPollState target, String actor) {
         if (hl7ResponsePayload == null || hl7ResponsePayload.isBlank()) {
@@ -200,7 +203,7 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         int ingested = 0;
         int duplicates = 0;
         for (OlisNormalizedReport report : parsed.reports()) {
-            OlisIngestionResult result = ingestNormalizedReport(report, null, targetProviderNo, actor);
+            OlisIngestionResult result = ingestNormalizedReportInternal(report, null, targetProviderNo, actor);
             if (result.status() == OlisIngestionResult.Status.INGESTED) {
                 ingested++;
             } else if (result.status() == OlisIngestionResult.Status.DUPLICATE_SKIPPED) {
@@ -230,11 +233,12 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             boolean overrideApplied,
             String actor) {
         OlisFhirBundleParser.OlisFhirBundleParseResult parsed = xml
-                ? fhirParser.parseXml(fhirPayload) : fhirParser.parseJson(fhirPayload);
+                ? fhirParser.parseXml(fhirPayload, overrideApplied)
+                : fhirParser.parseJson(fhirPayload, overrideApplied);
         List<OlisIngestionResult> results = new ArrayList<>(parsed.reports().size());
         for (OlisNormalizedReport report : parsed.reports()) {
             OlisNormalizedReport effective = overrideApplied ? report.withOverrideApplied(true) : report;
-            results.add(ingestNormalizedReport(effective, explicitDemographicNo, explicitProviderNo, actor));
+            results.add(ingestNormalizedReportInternal(effective, explicitDemographicNo, explicitProviderNo, actor));
         }
         return results;
     }
@@ -257,6 +261,14 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             Integer explicitDemographicNo,
             String explicitProviderNo,
             String actor) {
+        return ingestNormalizedReportInternal(report, explicitDemographicNo, explicitProviderNo, actor);
+    }
+
+    private OlisIngestionResult ingestNormalizedReportInternal(
+            OlisNormalizedReport report,
+            Integer explicitDemographicNo,
+            String explicitProviderNo,
+            String actor) {
         Objects.requireNonNull(report, "report");
 
         boolean mustRedactStorage = report.containsBlockedData() && !report.overrideApplied();
@@ -269,8 +281,10 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         // Parse canonical ER7 through OlisHl7DisplayHandler so stored metadata matches display rendering 100%
         OlisHl7DisplayHandler handler = parseDisplayHandler(canonicalEr7);
 
-        String accessionNum = firstNonBlank(report.accessionNumber(), report.placerGroupNumber(), handler.getAccessionNum());
-        String fillerOrderNum = firstNonBlank(report.fillerOrderNumber(), handler.getFillerOrderNumber(), accessionNum);
+        String accessionNum = truncate(
+                firstNonBlank(report.accessionNumber(), report.placerGroupNumber(), handler.getAccessionNum()), 255);
+        String fillerOrderNum = truncate(
+                firstNonBlank(report.fillerOrderNumber(), handler.getFillerOrderNumber(), accessionNum), 50);
 
         // Resolve patient first so version-chain lookups stay strictly scoped to the same patient and OLIS_HL7 source
         MatchedPatient matchedPatient = resolvePatient(report.patient(), explicitDemographicNo);
@@ -309,28 +323,29 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             throw new IllegalStateException("Hl7TextMessage persistence did not assign a positive lab_id");
         }
 
-        // 2. Persist Hl7TextInfo preserving label history and accurate abnormal/final indicators
+        // 2. Persist Hl7TextInfo preserving label history and bounded column widths for MariaDB strict mode
         Hl7TextInfo info = new Hl7TextInfo();
         info.setLabNumber(labNumber);
-        info.setLastName(handler.getLastName());
-        info.setFirstName(handler.getFirstName());
-        info.setSex(handler.getSex());
-        info.setHealthNumber(handler.getHealthNum());
+        info.setLastName(truncate(handler.getLastName(), 30));
+        info.setFirstName(truncate(handler.getFirstName(), 30));
+        info.setSex(truncate(handler.getSex(), 1));
+        info.setHealthNumber(truncate(handler.getHealthNum(), 12));
         info.setResultStatus(MessageHandler.hasCurrentAbnormalResult(handler) ? "A" : "");
         info.setFinalResultCount(handler.getOBXFinalResultCount());
-        info.setObrDate(formatObrDateForStorage(firstNonBlank(handler.getServiceDate(), handler.getMsgDate())));
-        info.setPriority(handler.getMsgPriority());
-        info.setRequestingProvider(handler.getDocName());
-        info.setDiscipline(resolveDiscipline(report, handler));
-        info.setReportStatus(handler.getOrderStatus());
+        info.setObrDate(truncate(
+                formatObrDateForStorage(firstNonBlank(handler.getServiceDate(), handler.getMsgDate())), 20));
+        info.setPriority(truncate(handler.getMsgPriority(), 1));
+        info.setRequestingProvider(truncate(handler.getDocName(), 100));
+        info.setDiscipline(truncate(resolveDiscipline(report, handler), 100));
+        info.setReportStatus(truncate(handler.getOrderStatus(), 20));
         info.setAccessionNumber(accessionNum);
-        info.setSendingFacility(firstNonBlank(handler.getPatientLocation(),
-                report.reportingLab() != null ? report.reportingLab().displayLabel() : ""));
+        info.setSendingFacility(truncate(firstNonBlank(handler.getPatientLocation(),
+                report.reportingLab() != null ? report.reportingLab().displayLabel() : ""), 50));
         info.setFillerOrderNum(fillerOrderNum);
 
         List<Hl7TextInfo> labelHistory = hl7TextInfoDao.findLabelHistory(
                 accessionNum, LabType.OLIS_HL7.name(), info.getSendingFacility(), info.getHealthNumber());
-        String mergedLabel = mergeLabLabels(labelHistory, "");
+        String mergedLabel = truncate(mergeLabLabels(labelHistory, ""), 255);
         info.setLabel(mergedLabel);
         hl7TextInfoDao.persist(info);
 
@@ -436,7 +451,15 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
         if (!normalizedIncomingHin.isEmpty() && !normalizedExistingHin.isEmpty()) {
             return normalizedIncomingHin.equals(normalizedExistingHin);
         }
-        return !hasIncomingDemo && !hasExistingDemo;
+        return false;
+    }
+
+    private static String truncate(String value, int maxLen) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.trim();
+        return trimmed.length() <= maxLen ? trimmed : trimmed.substring(0, maxLen);
     }
 
     private static String normalizeHin(String raw) {
@@ -482,9 +505,11 @@ public class OlisInboxIngestionService implements OlisPollIngestionCallback {
             }
             try {
                 String storedEr7 = new String(Base64.getMimeDecoder().decode(storedB64), StandardCharsets.UTF_8);
-                OlisNormalizedReport storedReport = hl7Parser.parseSingleReport(storedEr7);
-                if (incomingFingerprint.equals(storedReport.contentFingerprint())) {
-                    return existing.getLabNumber();
+                List<OlisNormalizedReport> storedReports = hl7Parser.parse(storedEr7).reports();
+                for (OlisNormalizedReport storedReport : storedReports) {
+                    if (incomingFingerprint.equals(storedReport.contentFingerprint())) {
+                        return existing.getLabNumber();
+                    }
                 }
             } catch (IllegalArgumentException | OlisParseException ignored) {
                 // Skip unreadable historical record during deduplication scan

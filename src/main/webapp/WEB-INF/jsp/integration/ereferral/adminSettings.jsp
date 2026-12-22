@@ -65,12 +65,20 @@
             <input type="url" class="form-control" id="fhirBaseUrl" name="fhirBaseUrl" value="${carlos:forHtmlAttribute(ereferralConfig.fhirBaseUrl)}">
         </div>
         <div class="mb-3">
+            <label for="pccgEndpointUrl" class="form-label"><fmt:message key="ereferral.admin.label.pccgEndpointUrl"/></label>
+            <input type="text" class="form-control" id="pccgEndpointUrl" name="pccgEndpointUrl" value="${carlos:forHtmlAttribute(ereferralConfig.pccgEndpointUrl)}">
+        </div>
+        <div class="mb-3">
             <label for="otnhubLaunchUrl" class="form-label"><fmt:message key="ereferral.admin.label.otnhubLaunchUrl"/></label>
             <input type="url" class="form-control" id="otnhubLaunchUrl" name="otnhubLaunchUrl" value="${carlos:forHtmlAttribute(ereferralConfig.otnhubLaunchUrl)}">
         </div>
         <div class="mb-3">
             <label for="allowedPartnerOrigins" class="form-label"><fmt:message key="ereferral.admin.label.allowedOrigins"/></label>
             <textarea class="form-control" id="allowedPartnerOrigins" name="allowedPartnerOrigins" rows="2"><carlos:encode value="${ereferralConfig.allowedPartnerOrigins}"/></textarea>
+        </div>
+        <div class="mb-3">
+            <label for="maxRetryAttempts" class="form-label"><fmt:message key="ereferral.admin.label.maxRetryAttempts"/></label>
+            <input type="number" class="form-control" id="maxRetryAttempts" name="maxRetryAttempts" min="1" max="10" value="${carlos:forHtmlAttribute(ereferralConfig.maxRetryAttempts)}">
         </div>
         <c:if test="${canWriteSettings}">
             <button type="submit" class="btn btn-primary"><fmt:message key="ereferral.admin.btn.saveSettings"/></button>

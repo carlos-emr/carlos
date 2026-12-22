@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -52,7 +53,7 @@ public class EReferralRetryScheduler {
     private final EReferralRetryWorkerService workerService;
     private final Duration sweepInterval;
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile ScheduledExecutorService executor;
+    private final AtomicReference<ScheduledExecutorService> executor = new AtomicReference<>();
 
     public EReferralRetryScheduler(
             SmartFeatureAvailability availability,
@@ -81,7 +82,7 @@ public class EReferralRetryScheduler {
             t.setDaemon(true);
             return t;
         });
-        this.executor = exec;
+        this.executor.set(exec);
         long delayMs = Math.max(1_000L, sweepInterval.toMillis());
         exec.scheduleWithFixedDelay(this::runScheduledSweepSafely, delayMs, delayMs, TimeUnit.MILLISECONDS);
     }
@@ -89,10 +90,9 @@ public class EReferralRetryScheduler {
     /** Stops the background scheduler cleanly during Spring context shutdown. */
     public synchronized void stop() {
         running.set(false);
-        ScheduledExecutorService exec = this.executor;
+        ScheduledExecutorService exec = this.executor.getAndSet(null);
         if (exec != null) {
             exec.shutdownNow();
-            this.executor = null;
         }
     }
 

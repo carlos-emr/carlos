@@ -72,6 +72,28 @@
         }
     }
 
+    function peekWaitingSearch(maxAgeMinutes) {
+        var store = getStorage();
+        if (!store) {
+            return null;
+        }
+        try {
+            var raw = store.getItem(STORAGE_KEY);
+            if (!raw) {
+                return null;
+            }
+            var parsed = JSON.parse(raw);
+            if (!parsed || !isFresh(parsed.savedAt, maxAgeMinutes)) {
+                store.removeItem(STORAGE_KEY);
+                return null;
+            }
+            return parsed;
+        } catch (err) {
+            store.removeItem(STORAGE_KEY);
+            return null;
+        }
+    }
+
     function consumeWaitingSearch(maxAgeMinutes) {
         var store = getStorage();
         if (!store) {
@@ -101,7 +123,7 @@
         }
         var searchPath = root.getAttribute('data-search-path') || '';
         var maxAge = parseInt(root.getAttribute('data-max-age-minutes') || '15', 10);
-        var waiting = consumeWaitingSearch(isNaN(maxAge) ? DEFAULT_MAX_AGE_MINUTES : maxAge);
+        var waiting = peekWaitingSearch(isNaN(maxAge) ? DEFAULT_MAX_AGE_MINUTES : maxAge);
         var waitingEl = document.getElementById('olisResumeWaiting');
         var nothingEl = document.getElementById('olisResumeNothing');
 
@@ -126,6 +148,7 @@
 
     window.CarlosOlisResume = {
         saveWaitingSearch: saveWaitingSearch,
+        peekWaitingSearch: peekWaitingSearch,
         consumeWaitingSearch: consumeWaitingSearch
     };
 

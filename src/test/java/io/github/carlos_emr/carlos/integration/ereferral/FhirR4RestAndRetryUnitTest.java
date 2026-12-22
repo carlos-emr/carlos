@@ -133,6 +133,7 @@ class FhirR4RestAndRetryUnitTest {
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         FhirR4RestService restService = new FhirR4RestService(
                 onAvail, demoDao, provDao, mock(DocumentDao.class),
@@ -222,6 +223,7 @@ class FhirR4RestAndRetryUnitTest {
 
         EReferralMessageLogDao msgDao = mock(EReferralMessageLogDao.class);
         when(msgDao.findDueRetries(any(), anyInt())).thenReturn(List.of(pending));
+        when(msgDao.claimForDelivery(any(), any(), any())).thenReturn(1);
         when(msgDao.find(77L)).thenReturn(pending);
         SmartAuditService audit = mock(SmartAuditService.class);
 
@@ -269,6 +271,7 @@ class FhirR4RestAndRetryUnitTest {
         EReferralQuestionnaireResponseDao qrDao = mock(EReferralQuestionnaireResponseDao.class);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         // Phase C B2: Document 500 belongs to Patient 2002; Document 501 belongs to Patient 1001; Document 502 unlinked
         io.github.carlos_emr.carlos.commn.model.Document doc500 = new io.github.carlos_emr.carlos.commn.model.Document();
@@ -326,7 +329,7 @@ class FhirR4RestAndRetryUnitTest {
         bookedReq.setTaskStatus("accepted");
         bookedReq.setRevoked(false);
         when(reqDao.findByFhirServiceRequestId("fake-sr-booked")).thenReturn(Optional.of(bookedReq));
-        when(reqDao.searchActive(eq(1001), eq(null), eq(null), eq(null), eq(null), eq(0), eq(0)))
+        when(reqDao.searchActive(eq(1001), eq(null), eq(null), eq(null), eq(null), eq(0), anyInt()))
                 .thenReturn(List.of(bookedReq));
 
         var qrRow = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
@@ -373,6 +376,7 @@ class FhirR4RestAndRetryUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         // B2: null SecurityInfoManager fails closed
         FhirR4RestService noSecRest = new FhirR4RestService(
@@ -417,6 +421,7 @@ class FhirR4RestAndRetryUnitTest {
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_admin.ereferral"), eq("w"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
 
         EReferralRequest rowAllowed = new EReferralRequest();
@@ -588,6 +593,7 @@ class FhirR4RestAndRetryUnitTest {
 
         EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
         when(msgLogDao.findDueRetries(any(), anyInt())).thenReturn(List.of(sharedLog));
+        when(msgLogDao.claimForDelivery(any(), any(), any())).thenReturn(1);
         when(msgLogDao.findByMessageHeaderId("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
 
         var realTransport = new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport(
@@ -625,6 +631,7 @@ class FhirR4RestAndRetryUnitTest {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         SmartPlatformConfig cfg = new SmartPlatformConfig();
         cfg.setId(1);
@@ -743,6 +750,7 @@ class FhirR4RestAndRetryUnitTest {
         when(onAvail.isOntarioBillingRegion()).thenReturn(true);
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
 
         EReferralRequest olderMatch1 = new EReferralRequest();
         olderMatch1.setId(121L);
@@ -798,10 +806,29 @@ class FhirR4RestAndRetryUnitTest {
                 .contains("\"total\": 125")
                 .contains("fake-sr-old-121")
                 .contains("fake-sr-old-122")
+                .contains("/ServiceRequest/_search")
+                .doesNotContain("identifier=urn%3Afake%7CEXT-OLD-150");
+
+        // GET /ServiceRequest preserves filter pagination links when query parameters are in URL
+        MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/ServiceRequest");
+        getReq.setScheme("https");
+        getReq.setServerName("emr.example.test");
+        getReq.setServerPort(443);
+        getReq.setContextPath("/carlos");
+        getReq.setParameter("patient", "Patient/1001");
+        getReq.setParameter("status", "active");
+        getReq.setParameter("identifier", "urn:fake|EXT-OLD-150");
+        getReq.setParameter("_count", "2");
+        getReq.setParameter("_offset", "120");
+        MockHttpServletResponse getResp = new MockHttpServletResponse();
+        dispatcher.handle(getReq, getResp, userToken, "/ServiceRequest", "corr-page-2");
+        assertThat(getResp.getStatus()).isEqualTo(200);
+        assertThat(getResp.getContentAsString())
                 .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=120")
                 .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=122");
-        verify(reqDao).countActive(1001, "active", null, null, "EXT-OLD-150");
-        verify(reqDao).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
+
+        verify(reqDao, org.mockito.Mockito.times(2)).countActive(1001, "active", null, null, "EXT-OLD-150");
+        verify(reqDao, org.mockito.Mockito.times(2)).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
         verify(reqDao, never()).findByDemographicNo(anyInt(), anyInt());
         verify(reqDao, never()).findRecent(anyInt());
     }

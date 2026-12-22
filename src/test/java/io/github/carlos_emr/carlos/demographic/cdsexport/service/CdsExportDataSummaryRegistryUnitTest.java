@@ -61,7 +61,7 @@ class CdsExportDataSummaryRegistryUnitTest {
         // 97 records of current features (including clinical_program_referral and the archived
         // consultation request versions and their extensions), 23 legacy tables of older releases
         // and admissions with a narrative.
-        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(121);
+        assertThat(catalogue.tables(Disposition.DOCUMENT)).hasSize(124);
         assertThat(catalogue.tables(Disposition.LISTED)).hasSize(37);
         assertThat(catalogue.required(Set.of(CdsCategory.REPORTS)))
                 .containsAll(catalogue.tables(Disposition.DOCUMENT));

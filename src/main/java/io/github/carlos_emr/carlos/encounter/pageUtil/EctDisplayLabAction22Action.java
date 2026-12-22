@@ -86,7 +86,8 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
             Dao.addPopUpMenu(700, 1000, winName, request.getContextPath() + "/lab/ViewCumulativeLabValues?demographic_no=" + bean.demographicNo);
             Dao.addPopUpText(getText("encounter.LeftNavBar.LabMenuItem2"));
 
-            if (new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()) {
+            if (new io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability().isAvailable()
+                    && isOlisConfiguredAndEnabled()) {
                 String olisWinName = "OlisSearch" + SafeEncode.forUriComponent(bean.demographicNo);
                 Dao.addPopUpMenu(800, 1100, olisWinName,
                         request.getContextPath() + "/olis/search?demographicNo="
@@ -271,4 +272,18 @@ public class EctDisplayLabAction22Action extends EctDisplayAction {
         }
     }
 
+    private static boolean isOlisConfiguredAndEnabled() {
+        try {
+            io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao configDao =
+                    SpringUtils.getBean(io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao.class);
+            if (configDao == null) {
+                return false;
+            }
+            return configDao.findSingleton()
+                    .map(io.github.carlos_emr.carlos.integration.olis.model.OlisConfig::isEnabled)
+                    .orElse(false);
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
 }

@@ -573,6 +573,20 @@ final class CdsExportIndirectPatientScopeReadSupport {
                                                     new Unlinked(null))))));
         // Data-summary children (DOCUMENT): each row belongs to the chart of its parent record.
         add(result, "emailAttachment", "emailLog", "logId", "id", "demographicNo");
+        add(
+                result,
+                "ereferral_communication",
+                "ereferral_request",
+                "ereferral_request_id",
+                "id",
+                "demographic_no");
+        add(
+                result,
+                "ereferral_questionnaire_response",
+                "ereferral_request",
+                "ereferral_request_id",
+                "id",
+                "demographic_no");
         add(result, "formBCAR2020Data", "formBCAR2020", "form_id", "id", "demographic_no");
         add(result, "formBCAR2020Text", "formBCAR2020", "form_id", "id", "demographic_no");
         // A message belongs to every chart msgDemoMap links it to.

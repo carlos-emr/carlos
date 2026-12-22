@@ -95,8 +95,23 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                     "fhir_smart_authorization",
                     "fhir_smart_jti_replay",
                     "fhir_smart_signing_key");
+    private static final Set<String> ONEID_AUTH =
+            Set.of(
+                    "oneid_profile_config",
+                    "oneid_security_epoch",
+                    "oneid_account_link",
+                    "oneid_account_link_history",
+                    "oneid_auth_attempt",
+                    "oneid_browser_grant",
+                    "oneid_consumed_token_jti",
+                    "oneid_token_cleanup_queue",
+                    "oneid_uao_authority",
+                    "oneid_security_audit",
+                    "oneid_notification_outbox",
+                    "oneid_gateway_transaction_log");
     private static final Set<String> AUTH_WRITE =
-            Set.of("security", "securityarchive", "securitytoken", "log");
+            Set.of("security", "securityarchive", "securitytoken", "log",
+                    "serviceaccesstoken", "servicerequesttoken");
     private static final Set<String> SCHEMA_METADATA =
             Set.of(
                     "tables",
@@ -960,7 +975,8 @@ public final class CdsJdbcAdmissionGuard implements InvocationHandler {
                         && SCHEMA_METADATA.contains(full.substring("information_schema.".length())))
                     continue;
                 String name = full.substring(full.lastIndexOf('.') + 1);
-                if (LEDGER.contains(name) || MOBILE_AUTH.contains(name) || SMART_AUTH.contains(name)) continue;
+                if (LEDGER.contains(name) || MOBILE_AUTH.contains(name)
+                        || SMART_AUTH.contains(name) || ONEID_AUTH.contains(name)) continue;
                 if (read && (AUTH_READ.contains(name) || name.equals("flyway_schema_history")))
                     continue;
                 if (!read && AUTH_WRITE.contains(name)) continue;

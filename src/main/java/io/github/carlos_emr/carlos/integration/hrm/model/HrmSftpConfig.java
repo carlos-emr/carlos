@@ -140,6 +140,7 @@ public class HrmSftpConfig extends AbstractModel<Integer> {
      * Default JPA constructor initializing defaults matching the Flyway seed row.
      */
     public HrmSftpConfig() {
+        // Required by JPA
     }
 
     @Override

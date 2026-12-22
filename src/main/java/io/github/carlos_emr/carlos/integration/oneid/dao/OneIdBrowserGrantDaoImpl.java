@@ -190,6 +190,11 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
                 || uaoUpi == null || uaoUpi.isBlank() || now == null) {
             return 0;
         }
+        java.util.List<String> uaoForms =
+                io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier.equivalentForms(uaoUpi);
+        if (uaoForms.isEmpty()) {
+            return 0;
+        }
         return entityManager.createQuery(
                         "UPDATE OneIdBrowserGrant g "
                                 + "SET g.status = :revoked, g.encryptedAccessToken = NULL, "
@@ -197,12 +202,12 @@ public class OneIdBrowserGrantDaoImpl extends AbstractDaoImpl<OneIdBrowserGrant>
                                 + "g.accessTokenExpiresAt = NULL, g.updatedAt = :now "
                                 + "WHERE g.deploymentId = :deploymentId "
                                 + "AND g.expectedProviderNo = :providerNo "
-                                + "AND g.selectedUaoUpi = :uaoUpi AND g.status <> :revoked")
+                                + "AND g.selectedUaoUpi IN :uaoForms AND g.status <> :revoked")
                 .setParameter("revoked", STATUS_REVOKED)
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
                 .setParameter("providerNo", providerNo.trim())
-                .setParameter("uaoUpi", uaoUpi.trim())
+                .setParameter("uaoForms", uaoForms)
                 .executeUpdate();
     }
 

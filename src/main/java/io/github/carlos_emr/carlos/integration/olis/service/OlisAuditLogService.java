@@ -217,14 +217,14 @@ public class OlisAuditLogService {
                     trimmedProvider,
                     demographicNo,
                     OlisTransactionLog.Transport.HL7_SOAP.name(),
-                    null,
+                    "HL7_INLINE_OVERRIDE",
                     since).isPresent();
         }
         return consentOverrideLogDao.findLatestActiveOverride(
                         trimmedProvider,
                         demographicNo,
                         OlisTransactionLog.Transport.HL7_SOAP.name(),
-                        null,
+                        "HL7_INLINE_OVERRIDE",
                         since).isPresent()
                 || consentOverrideLogDao.findLatestActiveOverride(
                         trimmedProvider,

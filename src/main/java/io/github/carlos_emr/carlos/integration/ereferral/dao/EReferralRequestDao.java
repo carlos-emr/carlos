@@ -120,12 +120,29 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             String identifier,
             int offset,
             int maxResults) {
-        String jpql = buildActiveWhereClause(
-                "SELECT r FROM EReferralRequest r WHERE r.revoked = FALSE",
-                demographicNo, status, taskStatus, workflowKind, identifier)
-                + " ORDER BY r.createdAt DESC, r.id DESC";
-        TypedQuery<EReferralRequest> query = entityManager.createQuery(jpql, EReferralRequest.class);
-        bindActiveSearchParams(query, demographicNo, status, taskStatus, workflowKind, identifier);
+        jakarta.persistence.criteria.CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        jakarta.persistence.criteria.CriteriaQuery<EReferralRequest> cq = cb.createQuery(EReferralRequest.class);
+        jakarta.persistence.criteria.Root<EReferralRequest> root = cq.from(EReferralRequest.class);
+        List<jakarta.persistence.criteria.Predicate> predicates = buildActivePredicates(
+                cb, root, demographicNo, status, taskStatus, workflowKind, identifier);
+        cq.select(root)
+                .where(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]))
+                .orderBy(cb.desc(root.get("createdAt")), cb.desc(root.get("id")));
+        TypedQuery<EReferralRequest> query = entityManager.createQuery(cq);
+        if (identifier != null) {
+            // Post-filter in Java for exact case- and accent-sensitive matching under MariaDB utf8mb4_general_ci.
+            List<EReferralRequest> candidates = query.getResultList();
+            List<EReferralRequest> exact = new java.util.ArrayList<>();
+            for (EReferralRequest row : candidates) {
+                if (identifier.equals(row.getPlacerIdentifier())
+                        || identifier.equals(row.getFhirServiceRequestId())) {
+                    exact.add(row);
+                }
+            }
+            int from = Math.max(0, Math.min(offset, exact.size()));
+            int to = maxResults > 0 ? Math.min(from + maxResults, exact.size()) : exact.size();
+            return exact.subList(from, to);
+        }
         if (offset > 0) {
             query.setFirstResult(offset);
         }
@@ -151,63 +168,90 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
             String taskStatus,
             String workflowKind,
             String identifier) {
-        String jpql = buildActiveWhereClause(
-                "SELECT COUNT(r) FROM EReferralRequest r WHERE r.revoked = FALSE",
-                demographicNo, status, taskStatus, workflowKind, identifier);
-        TypedQuery<Long> query = entityManager.createQuery(jpql, Long.class);
-        bindActiveSearchParams(query, demographicNo, status, taskStatus, workflowKind, identifier);
-        Long count = query.getSingleResult();
+        if (identifier != null) {
+            return searchActive(demographicNo, status, taskStatus, workflowKind, identifier, 0, 0).size();
+        }
+        jakarta.persistence.criteria.CriteriaBuilder cb = entityManager.getCriteriaBuilder();
+        jakarta.persistence.criteria.CriteriaQuery<Long> cq = cb.createQuery(Long.class);
+        jakarta.persistence.criteria.Root<EReferralRequest> root = cq.from(EReferralRequest.class);
+        List<jakarta.persistence.criteria.Predicate> predicates = buildActivePredicates(
+                cb, root, demographicNo, status, taskStatus, workflowKind, null);
+        cq.select(cb.count(root)).where(predicates.toArray(new jakarta.persistence.criteria.Predicate[0]));
+        Long count = entityManager.createQuery(cq).getSingleResult();
         return count != null ? count : 0L;
     }
 
-    private static String buildActiveWhereClause(
-            String prefix,
+    private static List<jakarta.persistence.criteria.Predicate> buildActivePredicates(
+            jakarta.persistence.criteria.CriteriaBuilder cb,
+            jakarta.persistence.criteria.Root<EReferralRequest> root,
             Integer demographicNo,
             String status,
             String taskStatus,
             String workflowKind,
             String identifier) {
-        StringBuilder sb = new StringBuilder(prefix);
+        List<jakarta.persistence.criteria.Predicate> predicates = new java.util.ArrayList<>();
+        predicates.add(cb.isFalse(root.get("revoked")));
         if (demographicNo != null) {
-            sb.append(" AND r.demographicNo = :demoNo");
+            predicates.add(cb.equal(root.get("demographicNo"), demographicNo));
         }
         if (status != null) {
-            sb.append(" AND LOWER(r.status) = :status");
+            predicates.add(cb.equal(cb.lower(root.get("status")), status));
         }
         if (taskStatus != null) {
-            sb.append(" AND LOWER(r.taskStatus) = :taskStatus");
+            predicates.add(cb.equal(cb.lower(root.get("taskStatus")), taskStatus));
         }
         if (workflowKind != null) {
-            sb.append(" AND LOWER(r.workflowKind) = :workflowKind");
+            predicates.add(cb.equal(cb.lower(root.get("workflowKind")), workflowKind));
         }
         if (identifier != null) {
-            sb.append(" AND (r.placerIdentifier = :identifier OR r.fhirServiceRequestId = :identifier)");
+            predicates.add(cb.or(
+                    cb.equal(root.get("placerIdentifier"), identifier),
+                    cb.equal(root.get("fhirServiceRequestId"), identifier)));
         }
-        return sb.toString();
+        return predicates;
     }
 
-    private static void bindActiveSearchParams(
-            TypedQuery<?> query,
-            Integer demographicNo,
-            String status,
-            String taskStatus,
-            String workflowKind,
-            String identifier) {
-        if (demographicNo != null) {
-            query.setParameter("demoNo", demographicNo);
+    public Optional<EReferralRequest> findByFhirServiceRequestIdForUpdate(String fhirServiceRequestId) {
+        if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
+            return Optional.empty();
         }
-        if (status != null) {
-            query.setParameter("status", status);
+        TypedQuery<EReferralRequest> query = entityManager.createQuery(
+                "SELECT r FROM EReferralRequest r WHERE r.fhirServiceRequestId = :srId",
+                EReferralRequest.class);
+        query.setParameter("srId", fhirServiceRequestId);
+        query.setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+        List<EReferralRequest> rows = query.getResultList();
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.getFirst());
+    }
+
+    public int convertToReferralIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
+        if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
+            return 0;
         }
-        if (taskStatus != null) {
-            query.setParameter("taskStatus", taskStatus);
+        return entityManager.createQuery(
+                        "UPDATE EReferralRequest r "
+                                + "SET r.workflowKind = :kind, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
+                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE")
+                .setParameter("kind", EReferralRequest.WORKFLOW_EREFERRAL)
+                .setParameter("actor", actorUser)
+                .setParameter("now", now)
+                .setParameter("srId", fhirServiceRequestId)
+                .executeUpdate();
+    }
+
+    public int reconcileCorrectionIfActive(String fhirServiceRequestId, String actorUser, LocalDateTime now) {
+        if (fhirServiceRequestId == null || fhirServiceRequestId.isBlank()) {
+            return 0;
         }
-        if (workflowKind != null) {
-            query.setParameter("workflowKind", workflowKind);
-        }
-        if (identifier != null) {
-            query.setParameter("identifier", identifier);
-        }
+        return entityManager.createQuery(
+                        "UPDATE EReferralRequest r "
+                                + "SET r.status = :status, r.lastUpdateUser = :actor, r.lastUpdateDate = :now "
+                                + "WHERE r.fhirServiceRequestId = :srId AND r.revoked = FALSE")
+                .setParameter("status", "active")
+                .setParameter("actor", actorUser)
+                .setParameter("now", now)
+                .setParameter("srId", fhirServiceRequestId)
+                .executeUpdate();
     }
 
     public int erasePayloadOnRevocation(Long requestId, LocalDateTime revokedAt, String actorUser) {

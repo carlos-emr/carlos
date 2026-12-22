@@ -96,6 +96,9 @@ class OlisFhirQueryClientUnitTest {
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_lab"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_olis"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(eq(loggedInInfo), any())).thenReturn(true);
         client = new OlisFhirQueryClient(
                 gatewayClient,
                 securityInfoManager,

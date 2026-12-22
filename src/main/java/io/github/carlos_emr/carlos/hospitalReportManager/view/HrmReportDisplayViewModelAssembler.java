@@ -400,15 +400,6 @@ public class HrmReportDisplayViewModelAssembler {
                 candidates.putIfAbsent(child.getId(), child);
             }
         }
-        if (current.getReportLessDemographicInfoHash() != null
-                && !current.getReportLessDemographicInfoHash().isBlank()) {
-            for (HRMDocument similar : safeList(
-                    hrmDocumentDao.findByNonDemographicHash(current.getReportLessDemographicInfoHash()))) {
-                if (similar != null && similar.getId() != null) {
-                    candidates.putIfAbsent(similar.getId(), similar);
-                }
-            }
-        }
 
         List<HRMDocument> visible = new ArrayList<>();
         for (HRMDocument candidate : candidates.values()) {

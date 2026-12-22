@@ -22,12 +22,15 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -36,6 +39,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code POST /ereferral/revokeRequest}: POST-only clinician mutator revoking an eReferral or
@@ -65,6 +69,7 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
         this.revocationService = Objects.requireNonNull(revocationService, "revocationService");
     }
 
+    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
@@ -99,17 +104,29 @@ public class RevokeEReferralRequest2Action extends ActionSupport {
         }
         EReferralRequest entity = foundOpt.get();
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !securityInfoManager.hasPrivilege(
-                        loggedInInfo, "_demographic", "r", String.valueOf(entity.getDemographicNo()))) {
+                && !SmartPrivileges.hasPatientChartAccess(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
         revocationService.revokeAndErasePhi(
-                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString());
+                serviceRequestId, loggedInInfo.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
 
-        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", ctx + "/ereferral/viewWorkqueue");
+        redirectToWorkqueue(request, response);
         return NONE;
+    }
+
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
+            justification = "Same-application context-relative redirect to fixed workqueue route validated by RedirectValidationUtils")
+    private static void redirectToWorkqueue(HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        String ctx = request.getContextPath() != null ? request.getContextPath() : "";
+        String target = ctx + "/ereferral/viewWorkqueue";
+        if (!RedirectValidationUtils.isValidRelativeRedirect(target)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+        response.setHeader("Location", target);
     }
 }

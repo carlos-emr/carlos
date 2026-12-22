@@ -179,6 +179,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         // Granted _con r + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP (POST /oneId/connect)
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
         String stepUpResult = action.execute();

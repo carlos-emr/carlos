@@ -99,6 +99,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII FHIR gender and identifier code normalization using Locale.ROOT")
 public class ContextualLaunchService {
 
     /** Ontario Health Card Number (OHIP HIN) HL7 OID. */
@@ -120,6 +123,18 @@ public class ContextualLaunchService {
     /** Session key holding non-PHI pending launch target code across ONE ID step-up reconnect. */
     public static final String SESSION_RESUME_TARGET =
             ContextualLaunchService.class.getName() + ".resumeTarget";
+
+    /** Session key holding non-PHI pending encounter id across ONE ID step-up reconnect. */
+    public static final String SESSION_RESUME_ENCOUNTER_ID =
+            ContextualLaunchService.class.getName() + ".resumeEncounterId";
+
+    /** Session key holding non-PHI pending ServiceRequest id across ONE ID step-up reconnect. */
+    public static final String SESSION_RESUME_SERVICE_REQUEST_ID =
+            ContextualLaunchService.class.getName() + ".resumeServiceRequestId";
+
+    /** Session key holding validated HTTPS partner target override across ONE ID step-up reconnect. */
+    public static final String SESSION_RESUME_TARGET_URL =
+            ContextualLaunchService.class.getName() + ".resumeTargetUrl";
 
     private static final String DEFAULT_CMS_TOOLBAR_KEY = "hub.url";
     private static final Duration CMS_WHOLE_CALL = Duration.ofSeconds(5);
@@ -249,9 +264,10 @@ public class ContextualLaunchService {
             return ContextualLaunchResult.unavailable("INVALID_PATIENT_CONTEXT");
         }
 
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
-                || !securityInfoManager.hasPrivilege(
-                        loggedInInfo, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(demographicNo))) {
+        boolean hasClinicalPriv = securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.EREFERRAL, "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_con", "r", null);
+        if (!hasClinicalPriv
+                || !SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, demographicNo)) {
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "DENIED",
                     launchRequest.correlationId(), "INSUFFICIENT_PRIVILEGE");
             return ContextualLaunchResult.denied("INSUFFICIENT_PRIVILEGE");
@@ -283,13 +299,13 @@ public class ContextualLaunchService {
         OneIdGrantEnforcementService.GatewayGrantDecision gatewayDecision =
                 oneIdGrantEnforcementService.resolveGatewayGrant(httpRequest);
         if (gatewayDecision.isAuthoritySelectionPending()) {
-            stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
+            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "PENDING",
                     launchRequest.correlationId(), "ONEID_AUTHORITY_PENDING");
             return ContextualLaunchResult.authorityPending(gatewayDecision.refusalReason());
         }
         if (!gatewayDecision.isVerified()) {
-            stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
+            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), gatewayDecision.refusalReason());
             return ContextualLaunchResult.stepUpRequired(
@@ -299,7 +315,7 @@ public class ContextualLaunchService {
         OneIdGrantEnforcementService.VerifiedGatewayGrant verified = gatewayDecision.verified();
         Optional<OneIdLaunchContext> launchContextOpt = oneIdLaunchContextResolver.resolve(verified);
         if (launchContextOpt.isEmpty()) {
-            stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
+            stageNonPhiResumeNote(httpRequest, launchRequest);
             recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
                     launchRequest.correlationId(), "ONEID_LAUNCH_CONTEXT_UNREADABLE");
             return ContextualLaunchResult.stepUpRequired(
@@ -314,48 +330,20 @@ public class ContextualLaunchService {
         // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
         // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
         // hybrid Direct ONE ID + Step-Up gateway sessions).
-        Long directGrantId;
-        HttpSession session = httpRequest != null ? httpRequest.getSession(false) : null;
-        Object primaryHandleObj = session != null
-                ? session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE)
-                : null;
-        String primaryDirectHandle = (primaryHandleObj instanceof String s && !s.isBlank()) ? s : null;
-        if (primaryDirectHandle != null) {
-            if (OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())
-                    && verified.grant().getId() != null) {
-                directGrantId = verified.grant().getId();
-            } else {
-                Optional<OneIdBrowserGrant> primaryGrantOpt = oneIdBrowserGrantDao != null
-                        ? oneIdBrowserGrantDao.findByGrantHandleSha256(
-                                SmartSecretHasher.sha256Hex(primaryDirectHandle))
-                        : Optional.empty();
-                if (primaryGrantOpt.isEmpty() || primaryGrantOpt.get().getId() == null) {
-                    stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
-                    recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
-                            launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
-                    return ContextualLaunchResult.stepUpRequired(
-                            OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
-                }
-                directGrantId = primaryGrantOpt.get().getId();
-            }
-        } else if (OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())) {
-            if (verified.grant().getId() == null) {
-                stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
-                recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
-                        launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
-                return ContextualLaunchResult.stepUpRequired(
-                        OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
-            }
-            directGrantId = verified.grant().getId();
-        } else {
-            directGrantId = null;
+        DirectGrantResolution grantResolution = resolveDirectOneIdGrantId(httpRequest, verified);
+        if (grantResolution.unresolved()) {
+            stageNonPhiResumeNote(httpRequest, launchRequest);
+            recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
+                    launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
+            return ContextualLaunchResult.stepUpRequired(
+                    OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
         }
         SmartEhrLaunchService.IssuedLaunch issuedLaunch = ehrLaunchService.createEhrLaunch(
                 loggedInInfo,
                 demographicNo,
                 launchRequest.encounterId(),
                 launchRequest.serviceRequestId(),
-                directGrantId,
+                grantResolution.grantId(),
                 launchRequest.correlationId());
 
         String fhirIssuer = resolveFhirIssuer(config, httpRequest);
@@ -371,6 +359,39 @@ public class ContextualLaunchService {
                 launchRequest.correlationId(), null);
         return ContextualLaunchResult.ready(
                 launchUrl, issuedLaunch.launchToken(), issuedLaunch.expiresAt(), cmsHubTopic, oneIdContext.uaoUpi());
+    }
+
+    private record DirectGrantResolution(Long grantId, boolean unresolved) {
+    }
+
+    private DirectGrantResolution resolveDirectOneIdGrantId(
+            HttpServletRequest httpRequest,
+            OneIdGrantEnforcementService.VerifiedGatewayGrant verified) {
+        HttpSession session = httpRequest != null ? httpRequest.getSession(false) : null;
+        Object primaryHandleObj = session != null
+                ? session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE)
+                : null;
+        String primaryDirectHandle = (primaryHandleObj instanceof String s && !s.isBlank()) ? s : null;
+        if (primaryDirectHandle != null) {
+            if (OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())
+                    && verified.grant().getId() != null) {
+                return new DirectGrantResolution(verified.grant().getId(), false);
+            }
+            Optional<OneIdBrowserGrant> primaryGrantOpt = oneIdBrowserGrantDao != null
+                    ? oneIdBrowserGrantDao.findByGrantHandleSha256(SmartSecretHasher.sha256Hex(primaryDirectHandle))
+                    : Optional.empty();
+            if (primaryGrantOpt.isEmpty() || primaryGrantOpt.get().getId() == null) {
+                return new DirectGrantResolution(null, true);
+            }
+            return new DirectGrantResolution(primaryGrantOpt.get().getId(), false);
+        }
+        if (OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())) {
+            if (verified.grant().getId() == null) {
+                return new DirectGrantResolution(null, true);
+            }
+            return new DirectGrantResolution(verified.grant().getId(), false);
+        }
+        return new DirectGrantResolution(null, false);
     }
 
     /**
@@ -410,7 +431,14 @@ public class ContextualLaunchService {
         ContextualLaunchTarget target = targetObj instanceof String raw
                 ? ContextualLaunchTarget.parseOrDefault(raw)
                 : ContextualLaunchTarget.OTNHUB_ECONSULT;
-        return Optional.of(new ContextualLaunchRequest(target, demographicNo, null, null, null, correlationId));
+        String encounterId = session.getAttribute(SESSION_RESUME_ENCOUNTER_ID) instanceof String s && !s.isBlank()
+                ? s : null;
+        String serviceRequestId = session.getAttribute(SESSION_RESUME_SERVICE_REQUEST_ID) instanceof String s && !s.isBlank()
+                ? s : null;
+        String targetUrlOverride = session.getAttribute(SESSION_RESUME_TARGET_URL) instanceof String s && !s.isBlank()
+                ? s : null;
+        return Optional.of(new ContextualLaunchRequest(
+                target, demographicNo, encounterId, serviceRequestId, targetUrlOverride, correlationId));
     }
 
     /**
@@ -467,7 +495,8 @@ public class ContextualLaunchService {
             OneIdGrantEnforcementService.VerifiedGatewayGrant verified,
             OneIdLaunchContext oneIdContext,
             String correlationId) {
-        if (cmsEndpointResolver == null || contextManagementService == null || cmsUserContextLoader == null) {
+        if (httpRequest == null || cmsEndpointResolver == null
+                || contextManagementService == null || cmsUserContextLoader == null) {
             return null;
         }
         CmsEndpoint endpoint = cmsEndpointResolver.resolve(DEFAULT_CMS_TOOLBAR_KEY, oneIdContext.parameters());
@@ -486,7 +515,7 @@ public class ContextualLaunchService {
                 endpoint,
                 now.plus(CMS_REQUEST_BUDGET),
                 0);
-        Locale locale = httpRequest != null ? LocaleUtils.resolveBundleLocale(httpRequest) : Locale.CANADA;
+        Locale locale = LocaleUtils.resolveBundleLocale(httpRequest);
         CmsUserContext userCtx = cmsUserContextLoader.load(providerNo, oneIdContext, locale);
         CmsEventResult userResult = contextManagementService.establishUserContext(scope, userCtx);
         if (!userResult.isAcknowledged() || userResult.hubTopic() == null) {
@@ -517,10 +546,18 @@ public class ContextualLaunchService {
         if (req.targetUrlOverride() != null && !req.targetUrlOverride().isBlank()) {
             return req.targetUrlOverride().trim();
         }
-        return switch (req.target()) {
-            case OTNHUB_ECONSULT -> config.getOtnhubLaunchUrl();
-            case SMART_EREFERRAL -> config.getPccgEndpointUrl();
-        };
+        // Both OTNHUB_ECONSULT and SMART_EREFERRAL are browser launches; never target the
+        // server-to-server PCCG messaging endpoint (pccgEndpointUrl) for browser launches.
+        if (config.getOtnhubLaunchUrl() != null && !config.getOtnhubLaunchUrl().isBlank()) {
+            return config.getOtnhubLaunchUrl().trim();
+        }
+        if (req.target() == ContextualLaunchTarget.SMART_EREFERRAL) {
+            Set<String> allowed = parseAllowedPartnerOrigins(config.getAllowedPartnerOrigins());
+            if (!allowed.isEmpty()) {
+                return allowed.iterator().next();
+            }
+        }
+        return null;
     }
 
     private Set<String> parseAllowedPartnerOrigins(String raw) {
@@ -568,26 +605,34 @@ public class ContextualLaunchService {
         if (request == null) {
             return "https://localhost/carlos/fhir/r4";
         }
-        String scheme = request.isSecure() ? "https" : "http";
-        String host = request.getServerName();
-        int port = request.getServerPort();
-        String portPart = ("https".equals(scheme) && port == 443) || ("http".equals(scheme) && port == 80)
-                ? ""
-                : ":" + port;
-        String ctx = request.getContextPath();
-        String normalizedCtx = (ctx == null || "/".equals(ctx)) ? "" : ctx;
-        return scheme + "://" + host + portPart + normalizedCtx + "/fhir/r4";
+        return io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter
+                .deriveValidatedRequestFhirBaseUrl(request);
     }
 
     private static void stageNonPhiResumeNote(
-            HttpServletRequest request, int demographicNo, ContextualLaunchTarget target) {
-        if (request == null) {
+            HttpServletRequest request, ContextualLaunchRequest launchRequest) {
+        if (request == null || launchRequest == null) {
             return;
         }
         HttpSession session = request.getSession(false);
         if (session != null) {
-            session.setAttribute(SESSION_RESUME_DEMOGRAPHIC_NO, Integer.valueOf(demographicNo));
-            session.setAttribute(SESSION_RESUME_TARGET, target.getCode());
+            session.setAttribute(SESSION_RESUME_DEMOGRAPHIC_NO, Integer.valueOf(launchRequest.demographicNo()));
+            session.setAttribute(SESSION_RESUME_TARGET, launchRequest.target().getCode());
+            if (launchRequest.encounterId() != null && !launchRequest.encounterId().isBlank()) {
+                session.setAttribute(SESSION_RESUME_ENCOUNTER_ID, launchRequest.encounterId());
+            } else {
+                session.removeAttribute(SESSION_RESUME_ENCOUNTER_ID);
+            }
+            if (launchRequest.serviceRequestId() != null && !launchRequest.serviceRequestId().isBlank()) {
+                session.setAttribute(SESSION_RESUME_SERVICE_REQUEST_ID, launchRequest.serviceRequestId());
+            } else {
+                session.removeAttribute(SESSION_RESUME_SERVICE_REQUEST_ID);
+            }
+            if (launchRequest.targetUrlOverride() != null && !launchRequest.targetUrlOverride().isBlank()) {
+                session.setAttribute(SESSION_RESUME_TARGET_URL, launchRequest.targetUrlOverride());
+            } else {
+                session.removeAttribute(SESSION_RESUME_TARGET_URL);
+            }
         }
     }
 
@@ -599,6 +644,9 @@ public class ContextualLaunchService {
         if (session != null) {
             session.removeAttribute(SESSION_RESUME_DEMOGRAPHIC_NO);
             session.removeAttribute(SESSION_RESUME_TARGET);
+            session.removeAttribute(SESSION_RESUME_ENCOUNTER_ID);
+            session.removeAttribute(SESSION_RESUME_SERVICE_REQUEST_ID);
+            session.removeAttribute(SESSION_RESUME_TARGET_URL);
         }
     }
 

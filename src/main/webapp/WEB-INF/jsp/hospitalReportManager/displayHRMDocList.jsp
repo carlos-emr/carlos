@@ -92,7 +92,7 @@
                 <tr>
                     <td>
                         <a href="${carlos:forHtmlAttribute(reportUrl)}"
-                           onclick="return openHrmReportWindow('${carlos:forHtmlAttribute(reportUrl)}');">
+                           onclick="return openHrmReportWindow('${carlos:forJavaScriptAttribute(reportUrl)}');">
                             ${carlos:forHtml(doc.reportType)}
                         </a>
                         <c:set var="eNotif" value="${requestScope.hrmENotificationsById[doc.id]}"/>

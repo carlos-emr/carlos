@@ -215,6 +215,10 @@ public class OneIdLifecycleInvalidationService {
         if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
             return;
         }
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null) {
+            smart.revokeByProviderNo(providerNo, "PROVIDER_OR_ROLE_CHANGED");
+        }
         List<OneIdAccountLink> links = accountLinkDao.findByExpectedProviderNo(providerNo);
         for (OneIdAccountLink link : links) {
             bumpEpochAndRevokeGrantsOnly(link.getSecurityNo(), "PROVIDER_OR_ROLE_CHANGED", actorProviderNo, remoteIp);

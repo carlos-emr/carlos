@@ -215,6 +215,8 @@ class SmartAuthorizationServerUnitTest {
         }).when(authorizationDao).merge(any(SmartAuthorization.class));
         when(authorizationDao.findByCodeHash(anyString())).thenAnswer(inv -> authsById.values().stream()
                 .filter(a -> inv.getArgument(0).equals(a.getCodeHash())).findFirst());
+        when(authorizationDao.findByGrantId(anyString())).thenAnswer(inv -> authsById.values().stream()
+                .filter(a -> inv.getArgument(0).equals(a.getGrantId())).findFirst());
         when(authorizationDao.findByAccessTokenHash(anyString())).thenAnswer(inv -> authsById.values().stream()
                 .filter(a -> inv.getArgument(0).equals(a.getAccessTokenHash())).findFirst());
         when(authorizationDao.findByRefreshTokenHash(anyString())).thenAnswer(inv -> authsById.values().stream()
@@ -227,6 +229,22 @@ class SmartAuthorizationServerUnitTest {
             a.setCodeConsumedAt(inv.getArgument(1));
             return 1;
         });
+        when(authorizationDao.activateConsumedCodeAtomically(any(), any(), any(), any(), any(), any(), any()))
+                .thenAnswer(inv -> {
+                    SmartAuthorization a = authsById.get(inv.getArgument(0));
+                    if (a == null || !SmartAuthorization.STATUS_CODE_ISSUED.equals(a.getStatus())
+                            || a.getCodeConsumedAt() == null) {
+                        return 0;
+                    }
+                    a.setAccessTokenHash(inv.getArgument(1));
+                    a.setAccessExpiresAt(inv.getArgument(2));
+                    a.setRefreshTokenHash(inv.getArgument(3));
+                    a.setRefreshFamilyId(inv.getArgument(4));
+                    a.setExpiresAt(inv.getArgument(5));
+                    a.setLastUpdateDate(inv.getArgument(6));
+                    a.setStatus(SmartAuthorization.STATUS_ACTIVE);
+                    return 1;
+                });
         when(authorizationDao.consumeRefreshAtomically(any(), any())).thenAnswer(inv -> {
             SmartAuthorization a = authsById.get(inv.getArgument(0));
             if (a == null || a.getRefreshConsumedAt() != null || !SmartAuthorization.STATUS_ACTIVE.equals(a.getStatus())) {
@@ -260,6 +278,8 @@ class SmartAuthorizationServerUnitTest {
         });
 
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
+                .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001)))
                 .thenReturn(true);
 
         SmartJwtAssertionVerifier jwtVerifier = new SmartJwtAssertionVerifier(jtiReplayDao, fixedClock);

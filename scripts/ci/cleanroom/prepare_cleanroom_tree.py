@@ -1110,8 +1110,15 @@ def prepare_track1_clean_base(
     if char_tests_dir is not None:
         protected_inputs.append(char_tests_dir.resolve())
     for inp in protected_inputs:
-        if out_dir == inp or inp.is_relative_to(out_dir):
+        if out_dir == inp or inp.is_relative_to(out_dir) or out_dir.is_relative_to(inp):
             raise ValueError(f"Refusing to overwrite input path via --out-dir: {out_dir} overlaps {inp}")
+    if manifest_out is not None:
+        resolved_manifest = manifest_out.resolve()
+        for inp in protected_inputs:
+            if resolved_manifest == inp or inp.is_relative_to(resolved_manifest):
+                raise ValueError(f"Refusing to overwrite input path via --manifest-out: {resolved_manifest} overlaps {inp}")
+        if resolved_manifest == out_dir or resolved_manifest.is_relative_to(out_dir) or out_dir.is_relative_to(resolved_manifest):
+            raise ValueError(f"Refusing overlapping --manifest-out and --out-dir: {resolved_manifest} overlaps {out_dir}")
     if validate_inventory:
         _validate_inventory_against_source(source_repo)
 

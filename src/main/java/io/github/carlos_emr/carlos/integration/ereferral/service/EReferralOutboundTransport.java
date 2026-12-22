@@ -38,7 +38,10 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartCredentialVaultE
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -46,21 +49,24 @@ import java.time.ZoneOffset;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.config.ConnectionConfig;
 import org.apache.hc.client5.http.config.RequestConfig;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.ssl.DefaultClientTlsStrategy;
 import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.HttpEntity;
 import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
-import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.apache.hc.core5.util.Timeout;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.r4.model.Bundle;
 import org.hl7.fhir.r4.model.MessageHeader;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Outbound FHIR R4 {@code $process-message} transport supporting BOTH:
@@ -72,7 +78,7 @@ import org.springframework.transaction.annotation.Transactional;
  * </ul>
  *
  * <p>Records strictly non-PHI delivery receipts, exponential retry schedules, and dead-letter
- * transitions in {@code ereferral_message_log}.</p>
+ * transitions in {@code ereferral_message_log} in short transactions outside external HTTP I/O.</p>
  *
  * @since 2026-12-21
  */
@@ -82,6 +88,7 @@ public class EReferralOutboundTransport {
     private static final String FHIR_JSON_CONTENT_TYPE = "application/fhir+json; fhirVersion=4.0; charset=UTF-8";
     private static final String ALLOWLIST_PROPERTY = "ereferral.partner.allowedPrivateHosts";
     private static final long INITIAL_BACKOFF_SECONDS = 60L;
+    private static final int MAX_RESPONSE_BODY_BYTES = 1024 * 1024;
 
     /** Result of an outbound {@code $process-message} delivery attempt (zero PHI). */
     public record DeliveryResult(
@@ -127,6 +134,7 @@ public class EReferralOutboundTransport {
     private final EReferralMessageLogDao messageLogDao;
     private final OneAccessGatewayClient oneAccessGatewayClient;
     private final Clock clock;
+    private TransactionTemplate transactionTemplate;
     private PartnerHttpExecutor partnerHttpExecutor = EReferralOutboundTransport::defaultPostFhirJson;
 
     public EReferralOutboundTransport(
@@ -153,9 +161,18 @@ public class EReferralOutboundTransport {
     }
 
     /**
+     * Injects a {@link PlatformTransactionManager} so short DB reads/writes execute in bounded
+     * transactions completely outside external HTTP I/O.
+     *
+     * @param transactionManager PlatformTransactionManager Spring transaction manager
+     */
+    public void setTransactionManager(PlatformTransactionManager transactionManager) {
+        this.transactionTemplate = transactionManager != null ? new TransactionTemplate(transactionManager) : null;
+    }
+
+    /**
      * Dispatches an outbound FHIR R4 message bundle via the Ontario Health PCCG gateway.
      */
-    @Transactional
     public DeliveryResult sendViaProvincialGateway(
             HttpServletRequest httpRequest,
             Bundle messageBundle,
@@ -168,17 +185,18 @@ public class EReferralOutboundTransport {
         if (!availability.isOntarioBillingRegion()) {
             return new DeliveryResult(false, 503, extractHeaderId(messageBundle), corr, null, "NON_ONTARIO_REGION", false);
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new DeliveryResult(false, 503, extractHeaderId(messageBundle), corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
+        SmartPlatformConfig config = configOpt.get();
         if (oneAccessGatewayClient == null || httpRequest == null) {
-            return recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
-                    503, null, "GATEWAY_UNAVAILABLE", configOpt.get(), actorUser);
+            return inShortTx(() -> recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
+                    503, null, "GATEWAY_UNAVAILABLE", config, actorUser));
         }
 
         byte[] payload = EReferralMessageBundleBuilder.encode(messageBundle).getBytes(StandardCharsets.UTF_8);
-        String endpointPath = resolveGatewayPath(configOpt.get().getPccgEndpointUrl());
+        String endpointPath = resolveGatewayPath(config.getPccgEndpointUrl());
         OneAccessGatewayRequest gwReq = OneAccessGatewayRequest.builder()
                 .httpMethod("POST")
                 .serviceCode("EREFERRAL")
@@ -190,7 +208,7 @@ public class EReferralOutboundTransport {
                 .requiredClinicalPrivilege(SmartPrivileges.EREFERRAL, "w")
                 .demographicNo(demographicNo)
                 .idempotencyRequestId(corr)
-                .readTimeoutOverrideSeconds(configOpt.get().getReadTimeoutSeconds())
+                .readTimeoutOverrideSeconds(config.getReadTimeoutSeconds())
                 .build();
 
         OneAccessGatewayResponse resp = oneAccessGatewayClient.execute(httpRequest, gwReq);
@@ -199,15 +217,14 @@ public class EReferralOutboundTransport {
         boolean ok = resp.isSuccess() && status >= 200 && status < 300;
         String errCat = ok ? null
                 : (resp.getOutcomeCategory() != null ? resp.getOutcomeCategory().name() : "PCCG_HTTP_" + status);
-        return recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
-                status, responseBody, errCat, configOpt.get(), actorUser);
+        return inShortTx(() -> recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
+                status, responseBody, errCat, config, actorUser));
     }
 
     /**
      * Dispatches an outbound FHIR R4 message bundle directly to a validated HTTPS partner endpoint,
      * persisting delivery outcome and retry metadata in {@code ereferral_message_log}.
      */
-    @Transactional
     public DeliveryResult sendViaDirectPartner(
             String targetEndpointUrl,
             String credentialKey,
@@ -221,15 +238,15 @@ public class EReferralOutboundTransport {
         if (!availability.isOntarioBillingRegion()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "NON_ONTARIO_REGION", false);
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
         SmartPlatformConfig config = configOpt.get();
         DeliveryResult wireOutcome = executeDirectPartnerWire(
                 targetEndpointUrl, credentialKey, messageBundle, headerId, corr, config);
-        return recordOutcome(headerId, eventCode, serviceRequestRef, corr,
-                wireOutcome.httpStatus(), wireOutcome.responseBody(), wireOutcome.errorCategory(), config, actorUser);
+        return inShortTx(() -> recordOutcome(headerId, eventCode, serviceRequestRef, corr,
+                wireOutcome.httpStatus(), wireOutcome.responseBody(), wireOutcome.errorCategory(), config, actorUser));
     }
 
     /**
@@ -253,7 +270,7 @@ public class EReferralOutboundTransport {
         if (!availability.isOntarioBillingRegion()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "NON_ONTARIO_REGION", false);
         }
-        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        Optional<SmartPlatformConfig> configOpt = inShortTx(configDao::findSingleton);
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
             return new DeliveryResult(false, 503, headerId, corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
@@ -279,7 +296,15 @@ public class EReferralOutboundTransport {
             return new DeliveryResult(false, 400, headerId, corr, null, "INVALID_PARTNER_ENDPOINT", false);
         }
 
-        String bearerToken = resolvePartnerSecret(credentialKey);
+        String bearerToken = null;
+        if (credentialKey != null && !credentialKey.isBlank()) {
+            bearerToken = inShortTx(() -> resolvePartnerSecret(credentialKey));
+            // Fail closed: never POST PHI unauthenticated when a partner credential was requested.
+            if (bearerToken == null || bearerToken.isBlank()) {
+                LOG.warn("Missing or unavailable partner credential for outbound eReferral [correlationId={}]", corr);
+                return new DeliveryResult(false, 503, headerId, corr, null, "PARTNER_CREDENTIAL_UNAVAILABLE", false);
+            }
+        }
         byte[] payload = EReferralMessageBundleBuilder.encode(messageBundle).getBytes(StandardCharsets.UTF_8);
         try {
             WireResponse wire = partnerHttpExecutor.postFhirJson(
@@ -356,6 +381,13 @@ public class EReferralOutboundTransport {
                 responseBody, errorCategory, deadLettered);
     }
 
+    private <T> T inShortTx(Supplier<T> work) {
+        if (transactionTemplate == null) {
+            return work.get();
+        }
+        return transactionTemplate.execute(status -> work.get());
+    }
+
     private String resolvePartnerSecret(String credentialKey) {
         if (credentialKey == null || credentialKey.isBlank()
                 || credentialVaultDao == null || keyEnvelopeService == null) {
@@ -375,9 +407,14 @@ public class EReferralOutboundTransport {
             String bearerToken,
             int connectTimeoutSeconds,
             int readTimeoutSeconds) throws IOException {
+        ConnectionConfig connConfig = ConnectionConfig.custom()
+                .setConnectTimeout(Timeout.ofSeconds(connectTimeoutSeconds))
+                .setSocketTimeout(Timeout.ofSeconds(readTimeoutSeconds))
+                .build();
         var connManager = PoolingHttpClientConnectionManagerBuilder.create()
                 .setDnsResolver(endpoint.pinnedDnsResolver())
                 .setTlsSocketStrategy(DefaultClientTlsStrategy.createDefault())
+                .setDefaultConnectionConfig(connConfig)
                 .build();
         RequestConfig requestConfig = RequestConfig.custom()
                 .setConnectionRequestTimeout(Timeout.ofSeconds(connectTimeoutSeconds))
@@ -397,21 +434,52 @@ public class EReferralOutboundTransport {
             post.setEntity(new ByteArrayEntity(bodyBytes, ContentType.parse(FHIR_JSON_CONTENT_TYPE)));
             return client.execute(post, response -> {
                 int code = response.getCode();
-                String body = response.getEntity() != null
-                        ? EntityUtils.toString(response.getEntity(), StandardCharsets.UTF_8)
-                        : "";
+                String body = readBoundedResponse(response.getEntity());
                 return new WireResponse(code, body);
             });
         }
     }
 
-    private static String resolveGatewayPath(String configuredUrl) {
+    private static String readBoundedResponse(HttpEntity entity) throws IOException {
+        if (entity == null) {
+            return "";
+        }
+        try (InputStream in = entity.getContent()) {
+            if (in == null) {
+                return "";
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream(1024);
+            byte[] buf = new byte[4096];
+            int total = 0;
+            int read;
+            while ((read = in.read(buf)) != -1) {
+                total += read;
+                if (total > MAX_RESPONSE_BODY_BYTES) {
+                    throw new IOException("Partner response body exceeds 1 MiB limit");
+                }
+                out.write(buf, 0, read);
+            }
+            return out.toString(StandardCharsets.UTF_8);
+        }
+    }
+
+    static String resolveGatewayPath(String configuredUrl) {
         if (configuredUrl == null || configuredUrl.isBlank()) {
             return "/fhir/r4/$process-message";
         }
         String trimmed = configuredUrl.trim();
         if (trimmed.startsWith("/")) {
             return trimmed;
+        }
+        try {
+            URI parsed = URI.create(trimmed);
+            String rawPath = parsed.getRawPath();
+            if (rawPath != null && !rawPath.isBlank() && rawPath.startsWith("/")) {
+                String query = parsed.getRawQuery();
+                return (query != null && !query.isBlank()) ? rawPath + "?" + query : rawPath;
+            }
+        } catch (IllegalArgumentException ignored) {
+            // Fall through to default path.
         }
         return "/fhir/r4/$process-message";
     }

@@ -215,7 +215,7 @@ public class ProviderLabRoutingJpaDao
     public List<Integer> findLastRoutingIdGroupedByProviderAndCreatedByDocCreator(String docCreator) {
         TypedQuery<Integer> query = entityManager.createQuery(
                 "SELECT MAX(r.id) FROM ProviderLabRoutingModel r, Document d "
-                        + "WHERE d.documentNo = r.labNo AND d.doccreator = :docCreator "
+                        + "WHERE d.documentNo = r.labNo AND r.labType = 'DOC' AND d.doccreator = :docCreator "
                         + "AND r.providerNo IS NOT NULL AND r.providerNo <> '0' AND r.providerNo <> '-1' "
                         + "GROUP BY r.providerNo",
                 Integer.class);

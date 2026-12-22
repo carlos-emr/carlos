@@ -22,8 +22,17 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
@@ -37,10 +46,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 
 /**
@@ -64,6 +75,10 @@ public class EReferralPdfDownload2Action extends ActionSupport {
     private final transient SdcQuestionnaireService sdcService;
     private final transient EReferralPdfComposer pdfComposer;
     private final transient SecurityInfoManager securityInfoManager;
+    private transient EReferralCommunicationDao communicationDao;
+    private transient DemographicDao demographicDao;
+    private transient ConsultationRequestDao consultationRequestDao;
+    private transient EReferAttachmentDao attachmentDao;
 
     private String serviceRequestId;
 
@@ -75,6 +90,10 @@ public class EReferralPdfDownload2Action extends ActionSupport {
                 SpringUtils.getBean(SdcQuestionnaireService.class),
                 SpringUtils.getBean(EReferralPdfComposer.class),
                 SpringUtils.getBean(SecurityInfoManager.class));
+        this.communicationDao = resolveOptionalBean(EReferralCommunicationDao.class);
+        this.demographicDao = resolveOptionalBean(DemographicDao.class);
+        this.consultationRequestDao = resolveOptionalBean(ConsultationRequestDao.class);
+        this.attachmentDao = resolveOptionalBean(EReferAttachmentDao.class);
     }
 
     public EReferralPdfDownload2Action(
@@ -92,10 +111,27 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         this.securityInfoManager = securityInfoManager;
     }
 
+    public void setCommunicationDao(EReferralCommunicationDao communicationDao) {
+        this.communicationDao = communicationDao;
+    }
+
+    public void setDemographicDao(DemographicDao demographicDao) {
+        this.demographicDao = demographicDao;
+    }
+
+    public void setConsultationRequestDao(ConsultationRequestDao consultationRequestDao) {
+        this.consultationRequestDao = consultationRequestDao;
+    }
+
+    public void setAttachmentDao(EReferAttachmentDao attachmentDao) {
+        this.attachmentDao = attachmentDao;
+    }
+
     public String getServiceRequestId() {
         return serviceRequestId;
     }
 
+    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
@@ -130,8 +166,8 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         }
         EReferralRequest entity = foundOpt.get();
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !securityInfoManager.hasPrivilege(
-                        loggedInInfo, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(entity.getDemographicNo()))) {
+                && !SmartPrivileges.hasPatientChartAccess(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
         if (entity.isRevoked()) {
@@ -147,7 +183,14 @@ public class EReferralPdfDownload2Action extends ActionSupport {
             }
         }
 
-        byte[] pdfBytes = pdfComposer.compose(entity, null, null, answers, List.of());
+        String patientLabel = buildPatientLabel(entity.getDemographicNo());
+        String reasonText = resolveClinicalReason(entity);
+        List<EReferralCommunication> communications = communicationDao != null && entity.getId() != null
+                ? communicationDao.findByEReferralRequestId(entity.getId())
+                : List.of();
+        List<EReferralPdfComposer.AttachmentEntry> attachments = resolveAttachmentManifest(entity);
+
+        byte[] pdfBytes = pdfComposer.compose(entity, patientLabel, reasonText, answers, communications, attachments);
         response.setStatus(HttpServletResponse.SC_OK);
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");
@@ -158,5 +201,73 @@ public class EReferralPdfDownload2Action extends ActionSupport {
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- verified %PDF- binary eReferral summary stream with application/pdf and nosniff
         response.getOutputStream().write(pdfBytes);
         return NONE;
+    }
+
+    private String buildPatientLabel(Integer demographicNo) {
+        if (demographicDao == null || demographicNo == null || demographicNo <= 0) {
+            return null;
+        }
+        Demographic demo = demographicDao.getDemographicById(demographicNo);
+        if (demo == null) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        if (demo.getLastName() != null && !demo.getLastName().isBlank()) {
+            sb.append(demo.getLastName().trim());
+        }
+        if (demo.getFirstName() != null && !demo.getFirstName().isBlank()) {
+            if (!sb.isEmpty()) {
+                sb.append(", ");
+            }
+            sb.append(demo.getFirstName().trim());
+        }
+        String dob = demo.getFormattedDob();
+        if (dob != null && !dob.isBlank()) {
+            sb.append(" (DOB: ").append(dob.trim()).append(')');
+        }
+        if (demo.getHin() != null && !demo.getHin().isBlank()) {
+            String digits = demo.getHin().replaceAll("\\s+", "");
+            String masked = digits.length() > 4 ? "****" + digits.substring(digits.length() - 4) : "****";
+            sb.append(" | HCN: ").append(masked);
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    private String resolveClinicalReason(EReferralRequest entity) {
+        if (consultationRequestDao != null && entity.getConsultationRequestId() != null) {
+            ConsultationRequest consult = consultationRequestDao.find(entity.getConsultationRequestId());
+            if (consult != null && consult.getReasonForReferral() != null
+                    && !consult.getReasonForReferral().isBlank()) {
+                return consult.getReasonForReferral().trim();
+            }
+        }
+        return null;
+    }
+
+    private List<EReferralPdfComposer.AttachmentEntry> resolveAttachmentManifest(EReferralRequest entity) {
+        if (attachmentDao == null || entity.getDemographicNo() == null || entity.getDemographicNo() <= 0) {
+            return List.of();
+        }
+        EReferAttachment batch = attachmentDao.getRecentByDemographic(entity.getDemographicNo(), new Date(0L));
+        if (batch == null || batch.isArchived() || batch.getAttachments() == null) {
+            return List.of();
+        }
+        List<EReferralPdfComposer.AttachmentEntry> entries = new ArrayList<>();
+        for (EReferAttachmentData item : batch.getAttachments()) {
+            if (item != null && item.getId() != null) {
+                String label = (item.getId().getLabType() != null ? item.getId().getLabType() : "Attachment")
+                        + " #" + item.getId().getLabId();
+                entries.add(new EReferralPdfComposer.AttachmentEntry(label, "application/octet-stream", null));
+            }
+        }
+        return entries;
+    }
+
+    private static <T> T resolveOptionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
     }
 }

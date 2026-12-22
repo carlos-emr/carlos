@@ -153,9 +153,14 @@ public class OlisNomenclatureLoaderService {
         int skipped = 0;
 
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i).trim();
-            if (line.isEmpty()) {
+            String line = lines.get(i);
+            if (line == null || line.isBlank()) {
                 continue;
+            }
+            if (delimiter != '\t') {
+                line = line.trim();
+            } else {
+                line = line.replace("\r", "").replace("\n", "");
             }
             List<String> cols = parseRow(line, delimiter);
             if (i == 0 && looksLikeHeader(cols)) {
@@ -187,6 +192,9 @@ public class OlisNomenclatureLoaderService {
             entry.setLastUpdateDate(now);
             requestDao.upsert(entry);
             upserted++;
+            if (upserted % 500 == 0) {
+                requestDao.flushAndClear();
+            }
         }
         return new OlisNomenclatureImportResult("REQUEST", version, sha256, processed, upserted, skipped);
     }
@@ -214,9 +222,14 @@ public class OlisNomenclatureLoaderService {
         int skipped = 0;
 
         for (int i = 0; i < lines.size(); i++) {
-            String line = lines.get(i).trim();
-            if (line.isEmpty()) {
+            String line = lines.get(i);
+            if (line == null || line.isBlank()) {
                 continue;
+            }
+            if (delimiter != '\t') {
+                line = line.trim();
+            } else {
+                line = line.replace("\r", "").replace("\n", "");
             }
             List<String> cols = parseRow(line, delimiter);
             if (i == 0 && looksLikeHeader(cols)) {
@@ -248,6 +261,9 @@ public class OlisNomenclatureLoaderService {
             entry.setLastUpdateDate(now);
             resultDao.upsert(entry);
             upserted++;
+            if (upserted % 500 == 0) {
+                resultDao.flushAndClear();
+            }
         }
         return new OlisNomenclatureImportResult("RESULT", version, sha256, processed, upserted, skipped);
     }

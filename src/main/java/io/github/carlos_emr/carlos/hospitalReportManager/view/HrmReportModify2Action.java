@@ -146,10 +146,14 @@ public class HrmReportModify2Action extends ActionSupport {
         return NONE;
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "XSS_SERVLET",
+            justification = "Response is Jackson-serialized JSON with explicit application/json;charset=UTF-8 Content-Type and X-Content-Type-Options: nosniff")
     private static void writeOutcome(HttpServletResponse response, HrmReportMutationOutcome outcome) throws IOException {
         response.setStatus(outcome.httpStatus());
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.setContentType(JSON_CONTENT_TYPE);
+        response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "no-store");
 
         ObjectNode json = OBJECT_MAPPER.createObjectNode();

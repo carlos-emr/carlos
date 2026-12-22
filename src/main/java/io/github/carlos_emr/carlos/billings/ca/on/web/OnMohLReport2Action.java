@@ -124,7 +124,7 @@ public class OnMohLReport2Action extends ActionSupport {
         }
 
         String fileName = resolveFileName(request);
-        if (!fileName.isEmpty() && !filenameValidator.isValidFilename(fileName)) {
+        if (!fileName.isEmpty() && !filenameValidator.isValidLReportFilename(fileName)) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, INVALID_REQUEST_MESSAGE);
             return NONE;
         }

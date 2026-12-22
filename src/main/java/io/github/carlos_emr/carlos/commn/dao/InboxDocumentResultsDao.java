@@ -197,12 +197,17 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
             String activeDateCol = useReceivedCreated ? "doc.contentdatetime" : "doc.observationdate";
 
             StringBuilder sql = new StringBuilder(
-                    "SELECT plr.lab_no, MAX(plr.status), MAX(ctl.module_id), "
-                            + "MAX(d.last_name), MAX(d.first_name), MAX(d.hin), MAX(d.sex), "
+                    "SELECT plr.lab_no, MAX(plr.status), ctl.module_id, "
+                            + "d.last_name, d.first_name, d.hin, d.sex, "
                             + "MAX(").append(activeDateCol).append(") "
                     + "FROM providerLabRouting plr "
                     + "LEFT JOIN document doc ON doc.document_no = plr.lab_no "
-                    + "LEFT JOIN ctl_document ctl ON ctl.document_no = plr.lab_no AND ctl.module = 'demographic' "
+                    + "LEFT JOIN ("
+                    + "    SELECT document_no, MAX(module_id) AS module_id "
+                    + "    FROM ctl_document "
+                    + "    WHERE module = 'demographic' "
+                    + "    GROUP BY document_no"
+                    + ") ctl ON ctl.document_no = plr.lab_no "
                     + "LEFT JOIN demographic d ON d.demographic_no = ctl.module_id "
                     + "WHERE plr.lab_type = 'DOC' "
                     + "AND (doc.status IS NULL OR doc.status <> 'D')");
@@ -255,16 +260,20 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                 params.put("acknowledgedSince", new Timestamp(acknowledgedSince.getTime()));
             }
 
-            sql.append(" GROUP BY plr.lab_no ORDER BY MAX(")
+            sql.append(" GROUP BY plr.lab_no, ctl.module_id, d.last_name, d.first_name, d.hin, d.sex ORDER BY MAX(")
                     .append(activeDateCol)
                     .append(") DESC, plr.lab_no DESC");
 
             Query query = entityManager.createNativeQuery(sql.toString());
             params.forEach(query::setParameter);
             if (isPaged) {
-                int safePage = page == null ? 0 : page;
-                int safePageSize = pageSize == null ? 20 : pageSize;
-                query.setFirstResult(safePage * safePageSize);
+                int safePage = page == null ? 0 : Math.max(0, page);
+                int safePageSize = pageSize == null ? 20 : Math.max(1, Math.min(pageSize, 200));
+                long offset = (long) safePage * (long) safePageSize;
+                if (offset > Integer.MAX_VALUE) {
+                    return new InboxDocumentResults(List.of(), 0);
+                }
+                query.setFirstResult((int) offset);
                 query.setMaxResults(safePageSize);
             }
 
@@ -317,14 +326,12 @@ public class InboxDocumentResultsDao implements InboxResultsDao {
                 item.acknowledgedStatus = "U";
             }
 
-            if (lastName != null) {
+            if (moduleId != null && moduleId > 0) {
                 item.isMatchedToPatient = Boolean.TRUE;
-                item.patientName = lastName + ", " + coalesce(firstName);
+                item.patientName = coalesce(lastName) + ", " + coalesce(firstName);
                 item.healthNumber = coalesce(hin);
                 item.sex = coalesce(sex);
-                if (moduleId != null) {
-                    item.setLabPatientId(String.valueOf(moduleId));
-                }
+                item.setLabPatientId(String.valueOf(moduleId));
             } else {
                 item.isMatchedToPatient = Boolean.FALSE;
                 item.patientName = "Not, Assigned";

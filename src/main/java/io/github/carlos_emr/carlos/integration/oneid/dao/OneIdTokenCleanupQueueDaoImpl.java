@@ -145,6 +145,11 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
                 || uaoUpi == null || uaoUpi.isBlank() || now == null) {
             return 0;
         }
+        java.util.List<String> uaoForms =
+                io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdUaoIdentifier.equivalentForms(uaoUpi);
+        if (uaoForms.isEmpty()) {
+            return 0;
+        }
         return entityManager.createQuery(
                         "UPDATE OneIdTokenCleanupQueue q "
                                 + "SET q.accessTokenStatus = :pending, q.nextRetryAt = :now, q.updatedAt = :now "
@@ -152,13 +157,13 @@ public class OneIdTokenCleanupQueueDaoImpl extends AbstractDaoImpl<OneIdTokenCle
                                 + "AND q.grantId IN (SELECT g.id FROM OneIdBrowserGrant g "
                                 + "WHERE g.deploymentId = :deploymentId "
                                 + "AND g.expectedProviderNo = :providerNo "
-                                + "AND g.selectedUaoUpi = :uaoUpi AND g.status = :revoked)")
+                                + "AND g.selectedUaoUpi IN :uaoForms AND g.status = :revoked)")
                 .setParameter("pending", PENDING)
                 .setParameter("now", now)
                 .setParameter("deploymentId", OneIdExactBytes.copy(deploymentId))
                 .setParameter("held", HELD)
                 .setParameter("providerNo", providerNo.trim())
-                .setParameter("uaoUpi", uaoUpi.trim())
+                .setParameter("uaoForms", uaoForms)
                 .setParameter("revoked", GRANT_STATUS_REVOKED)
                 .executeUpdate();
     }

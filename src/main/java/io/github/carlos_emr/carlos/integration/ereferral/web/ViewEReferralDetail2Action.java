@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunic
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,6 +42,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 
 /**
  * {@code GET /ereferral/viewDetail}: read-only clinician view showing referral details, SDC
@@ -87,6 +89,7 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         return serviceRequestId;
     }
 
+    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
@@ -121,8 +124,8 @@ public class ViewEReferralDetail2Action extends ActionSupport {
         }
         EReferralRequest entity = foundOpt.get();
         if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
-                && !securityInfoManager.hasPrivilege(
-                        loggedInInfo, "_demographic", "r", String.valueOf(entity.getDemographicNo()))) {
+                && !SmartPrivileges.hasPatientChartAccess(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 

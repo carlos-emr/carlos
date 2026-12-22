@@ -216,6 +216,8 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_demographic"),
                 org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("1001")))
                 .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(1001)))
+                .thenReturn(true);
 
         revocationService = new EReferralRevocationService(
                 requestDao, communicationDao, qrDao, null, fixedClock);
@@ -307,7 +309,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 srId, appt);
         messagingService.processInboundMessage(
                 EReferralMessageBundleBuilder.encode(apptBundle), "fake-client", "999998", 1001, "corr-7");
-        assertThat(requestStore.get(srId).getStatus()).isEqualTo("booked");
+        assertThat(requestStore.get(srId).getStatus()).isEqualTo("active");
 
         // 8. send-communication-from-requester & 9. send-communication-from-provider
         Communication reqComm = new Communication();

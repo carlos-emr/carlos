@@ -38,6 +38,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.UUID;
 import org.apache.struts2.ActionSupport;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import org.apache.struts2.ServletActionContext;
 
 /**
@@ -80,6 +81,7 @@ public class EConsult2Action extends ActionSupport {
         return demographicNo;
     }
 
+    @StrutsParameter
     public void setDemographicNo(String demographicNo) {
         this.demographicNo = demographicNo;
     }
@@ -88,6 +90,7 @@ public class EConsult2Action extends ActionSupport {
         return encounterId;
     }
 
+    @StrutsParameter
     public void setEncounterId(String encounterId) {
         this.encounterId = encounterId;
     }
@@ -96,6 +99,7 @@ public class EConsult2Action extends ActionSupport {
         return serviceRequestId;
     }
 
+    @StrutsParameter
     public void setServiceRequestId(String serviceRequestId) {
         this.serviceRequestId = serviceRequestId;
     }
@@ -125,8 +129,7 @@ public class EConsult2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(parsedDemoNo))) {
+        if (!SmartPrivileges.hasPatientChartAccess(securityInfoManager, loggedInInfo, parsedDemoNo)) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 

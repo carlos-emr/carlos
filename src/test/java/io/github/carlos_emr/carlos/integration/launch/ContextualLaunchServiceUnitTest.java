@@ -126,6 +126,8 @@ class ContextualLaunchServiceUnitTest {
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq(SmartPrivileges.DEMOGRAPHIC), eq("r"), eq("1001")))
                 .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001)))
+                .thenReturn(true);
 
         launchService = new ContextualLaunchService(
                 new SmartFeatureAvailability(() -> "ON"),

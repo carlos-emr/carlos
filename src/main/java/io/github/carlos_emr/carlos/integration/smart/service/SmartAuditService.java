@@ -39,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII-only audit event token normalization using Locale.ROOT")
 public class SmartAuditService {
 
     private final SmartAuditLogDao auditLogDao;

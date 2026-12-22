@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.integration.ereferral.messaging;
 
 import ca.uhn.fhir.context.FhirContext;
 import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
@@ -282,7 +283,7 @@ public final class EReferralMessageBundleBuilder {
             resp.setCode(MessageHeader.ResponseType.OK);
             header.setResponse(resp);
         }
-        bundle.addEntry().setFullUrl("urn:uuid:" + mhId).setResource(header);
+        bundle.addEntry().setFullUrl(toUrnUuid("MessageHeader", mhId)).setResource(header);
         return bundle;
     }
 
@@ -301,6 +302,19 @@ public final class EReferralMessageBundleBuilder {
     }
 
     private static String fullUrl(Resource resource) {
-        return "urn:uuid:" + resource.getIdElement().getIdPart();
+        return toUrnUuid(resource.fhirType(), resource.getIdElement().getIdPart());
+    }
+
+    private static String toUrnUuid(String resourceType, String rawId) {
+        String id = rawId != null ? rawId.trim() : "";
+        if (!id.isEmpty()) {
+            try {
+                return "urn:uuid:" + UUID.fromString(id);
+            } catch (IllegalArgumentException ignored) {
+                // Non-UUID resource id: derive deterministic RFC 4122 UUID v3.
+            }
+        }
+        String seed = (resourceType != null ? resourceType : "Resource") + "/" + (id.isEmpty() ? UUID.randomUUID() : id);
+        return "urn:uuid:" + UUID.nameUUIDFromBytes(seed.getBytes(StandardCharsets.UTF_8));
     }
 }

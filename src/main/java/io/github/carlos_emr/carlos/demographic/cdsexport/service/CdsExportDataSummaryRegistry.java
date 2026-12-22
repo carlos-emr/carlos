@@ -54,6 +54,7 @@ public final class CdsExportDataSummaryRegistry {
         CONSULTATION_REQUEST("Consultation request", "Other Letter"),
         CONSULTATION_RESPONSE("Consultation response", "Consultant Report"),
         CONSULTATION_REQUEST_VERSION("Archived consultation", "Other Letter"),
+        EREFERRAL("eReferral", "Other Letter"),
         DIGITAL_SIGNATURE("Digital signature", "Medical Records Report"),
         TICKLER("Tickler", "Medical Records Report"),
         EMAIL("E-mail", "Other Letter"),
@@ -443,6 +444,26 @@ public final class CdsExportDataSummaryRegistry {
                 Kind.EMAIL,
                 null,
                 new Link("emailLog", List.of("logId"), List.of("id"), null));
+        // Ontario eReferral / eConsult clinical records.
+        root(
+                rules,
+                "ereferral_request",
+                Kind.EREFERRAL,
+                false,
+                new Event("created_at", null),
+                Map.of());
+        child(
+                rules,
+                "ereferral_communication",
+                Kind.EREFERRAL,
+                new Event("sent_at", null),
+                new Link("ereferral_request", List.of("ereferral_request_id"), List.of("id"), null));
+        child(
+                rules,
+                "ereferral_questionnaire_response",
+                Kind.EREFERRAL,
+                new Event("authored_at", null),
+                new Link("ereferral_request", List.of("ereferral_request_id"), List.of("id"), null));
         root(rules, "faxes", Kind.FAX, false, new Event("stamp", null), Map.of());
         root(rules, "messagetbl", Kind.MESSAGE, false, new Event("thedate", "theime"), Map.of());
         child(

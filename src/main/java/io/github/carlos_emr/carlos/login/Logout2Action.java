@@ -298,17 +298,13 @@ public class Logout2Action extends ActionSupport {
                                 oneIdHandleSnapshot, oneIdAdditionalHandleSnapshot, actorSecurityNo,
                                 request, response, request.getRemoteAddr());
                 if (outcome.endSessionRedirectUrl() != null && !outcome.endSessionRedirectUrl().isBlank()) {
-                    response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-                    response.setHeader("Pragma", "no-cache");
-                    response.setHeader("Referrer-Policy", "no-referrer");
-                    response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-                    response.setHeader("Location", outcome.endSessionRedirectUrl());
-                    return NONE;
+                    return io.github.carlos_emr.carlos.integration.oneid.web.OneIdActionSupport
+                            .redirectExternalNavigation(response, outcome.endSessionRedirectUrl());
                 }
                 if (outcome.brokerLogoutDeferred()) {
                     request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
                 }
-            } catch (RuntimeException oneIdErr) {
+            } catch (java.io.IOException | RuntimeException oneIdErr) {
                 request.setAttribute("oneIdBrokerLogoutDeferred", Boolean.TRUE);
             }
         }

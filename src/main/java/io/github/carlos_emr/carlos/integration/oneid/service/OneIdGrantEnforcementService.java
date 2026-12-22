@@ -510,13 +510,7 @@ public class OneIdGrantEnforcementService {
             return noGrant;
         }
         if (profile.getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION && uaoAuthorityDao != null) {
-            boolean uaoStillActive = uaoAuthorityDao
-                    .findByProviderNoAndUaoUpi(
-                            grant.getExpectedProviderNo(),
-                            OneIdExactBytes.toUtf8Bytes(grant.getSelectedUaoUpi()))
-                    .filter(OneIdUaoAuthority::isActive)
-                    .isPresent();
-            if (!uaoStillActive) {
+            if (!isLocalUaoActive(grant.getExpectedProviderNo(), grant.getSelectedUaoUpi())) {
                 return noGrant;
             }
         }
@@ -671,16 +665,26 @@ public class OneIdGrantEnforcementService {
         }
         if (loadedOpt.get().profile().getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION
                 && uaoAuthorityDao != null) {
-            boolean stillAuthorised = uaoAuthorityDao
-                    .findByProviderNoAndUaoUpi(
-                            grant.getExpectedProviderNo(), OneIdExactBytes.toUtf8Bytes(organisation))
-                    .filter(OneIdUaoAuthority::isActive)
-                    .isPresent();
-            if (!stillAuthorised) {
+            if (!isLocalUaoActive(grant.getExpectedProviderNo(), organisation)) {
                 return Optional.empty();
             }
         }
         return Optional.of(organisation);
+    }
+
+    private boolean isLocalUaoActive(String providerNo, String organisation) {
+        if (uaoAuthorityDao == null || providerNo == null || organisation == null) {
+            return false;
+        }
+        for (String form : OneIdUaoIdentifier.equivalentForms(organisation)) {
+            if (uaoAuthorityDao
+                    .findByProviderNoAndUaoUpi(providerNo, OneIdExactBytes.toUtf8Bytes(form))
+                    .filter(OneIdUaoAuthority::isActive)
+                    .isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String nonBlankSessionString(HttpSession session, String attributeName) {

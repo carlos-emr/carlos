@@ -125,15 +125,17 @@ public final class HrmENotificationClassifier {
     }
 
     private static final Pattern ENOTIF_MARKER = Pattern.compile(
-            "(?i)(?:\\be[-\\s]?notif(?:ication)?s?\\b|\\bchris\\b|\\badt(?:\\^|\\s|_|-)a(?:0[1-48]|1[1-3])\\b"
+            "(?i)(?:\\be[-\\s]?notif(?:ication)?s?\\b|\\badt(?:\\^|\\s|_|-)a(?:0[1-48]|1[1-3])\\b"
                     + "|\\badt\\s+event\\b|\\badmission\\s+notification\\b|\\bdischarge\\s+notification\\b"
                     + "|\\bed\\s+(?:visit|registration|discharge)\\s+notification\\b"
                     + "|\\bemergency\\s+(?:department\\s+)?visit\\s+notification\\b"
                     + "|\\btransfer\\s+notification\\b|\\bhospital\\s+admission\\s+alert\\b"
                     + "|\\bhospital\\s+discharge\\s+alert\\b)");
 
+    private static final Pattern CHRIS_FACILITY_PATTERN = Pattern.compile("(?i)\\bchris\\b");
+
     private static final Pattern CANCEL_ADT_PATTERN = Pattern.compile(
-            "(?i)(?:\\badt(?:\\^|\\s|_|-)?a1[13]\\b|\\bcancel(?:led|lation)?\\s+(?:admit|admission|discharge|visit|transfer)\\b)");
+            "(?i)(?:\\badt(?:\\^|\\s|_|-)?a1[123]\\b|\\bcancel(?:led|lation)?\\s+(?:admit|admission|discharge|visit|transfer)\\b)");
 
     private static final Pattern ED_VISIT_PATTERN = Pattern.compile(
             "(?i)(?:\\badt(?:\\^|\\s|_|-)?a04\\b|\\bed\\s+(?:visit|registration|discharge|departure|encounter)\\b"
@@ -258,7 +260,8 @@ public final class HrmENotificationClassifier {
 
         String combined = corpus.toString();
         String hospital = safe(sendingFacility);
-        if (combined.isBlank() || !ENOTIF_MARKER.matcher(combined).find()) {
+        boolean chrisFacility = !hospital.isBlank() && CHRIS_FACILITY_PATTERN.matcher(hospital).find();
+        if (combined.isBlank() || (!chrisFacility && !ENOTIF_MARKER.matcher(combined).find())) {
             return HrmENotificationMetadata.notAnENotification(hospital, eventTimestamp, patientLinked);
         }
 

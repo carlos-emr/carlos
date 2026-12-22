@@ -29,6 +29,9 @@ import java.util.Locale;
  *
  * @since 2026-12-21
  */
+@edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+        value = "IMPROPER_UNICODE",
+        justification = "ASCII launch target identifier normalization using Locale.ROOT")
 public enum ContextualLaunchTarget {
 
     /** Ontario Telemedicine Network (OTNhub) eConsult Contextual Launch. */

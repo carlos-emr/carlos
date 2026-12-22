@@ -126,6 +126,7 @@ public class OlisTransactionLog extends AbstractModel<Long> {
 
     /** Default JPA constructor. */
     public OlisTransactionLog() {
+        // Required by JPA
     }
 
     @Override

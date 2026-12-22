@@ -52,12 +52,15 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
     private transient ConsultationManager consultationManager;
 
     public EctDisplayEconsult2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ConsultationManager.class));
     }
 
     public EctDisplayEconsult2Action(
             SecurityInfoManager securityInfoManager,
             ConsultationManager consultationManager) {
-        this.securityInfoManager = securityInfoManager;
+        super(securityInfoManager);
         this.consultationManager = consultationManager;
     }
 

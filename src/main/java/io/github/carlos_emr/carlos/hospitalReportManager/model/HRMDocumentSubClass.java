@@ -64,8 +64,8 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
     @Column(name = "subClassDateTime")
     private Date subClassDateTime;
 
-    @Column(name = "isActive")
-    private Boolean isActive;
+    @Column(name = "isActive", nullable = false)
+    private Boolean isActive = Boolean.FALSE;
 
     @Column(name = "sendingFacilityId", length = 50)
     private String sendingFacilityId;
@@ -74,6 +74,7 @@ public class HRMDocumentSubClass extends AbstractModel<Integer> {
      * Default JPA constructor.
      */
     public HRMDocumentSubClass() {
+        // Required by JPA
     }
 
     @Override
