@@ -738,6 +738,80 @@ describe('questions and controls', () => {
     });
 });
 
+describe('a save that CARLOS refuses for a reason of its own', () => {
+    const REASON = 'FAKE This episode was closed. Load the form again.';
+    const ABOUT = 'FAKE This answer belongs to an entry in the chart that cannot be made. ' + REASON;
+    const box = page => page.locator('.nf-problems');
+    /** Line by line, as it is read. */
+    const lines = async page => (await box(page).locator('p, li, summary').allInnerTexts()).map(text => text.trim()).filter(Boolean);
+    const KEPT = 'Your unsaved answers are kept privately. They are offered again when you open the form.';
+    const ONLY_HERE = 'Your unsaved answers are only in this window. Copy what you still need before you close it or load it again.';
+    /** @param places 'none' without a control for the question, 'hidden' behind a condition, 'here' where it can be answered */
+    const refused = async (place, {message = REASON, items = [{item: 'homeTown', message: ABOUT}], change = () => {}, typed = {guide: 'FAKE guide'}} = {}) => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {homeTown: ['VALUE', 'FAKE Ash']}, rows: {}}});
+        if (place === 'none') data.layout.controls.homeTown = {control: 'hidden'};
+        if (place === 'hidden') data.behaviour.dependencies = [{items: ['homeTown'], when: {item: 'marked'}, effect: 'show', otherwise: 'keep'}];
+        change(data);
+        const page = await openData(data);
+        await fill(page, typed);
+        backend.next('nativeSave', () => [422, {error: {code: 'check', message, items, confirm: []}}]);
+        await button(page, 'Save').click();
+        await box(page).waitFor();
+        return page;
+    };
+
+    for (const place of ['none', 'hidden']) it('says the reason once and that the answers are offered again, when no question of it can be seen: ' + place, async () => {
+        const page = await refused(place);
+        await eventually(async () => assert.deepEqual(await lines(page), ['The form was not saved. ' + REASON, KEPT]));
+        assert.deepEqual(backend.bodies('nativeDraft').map(({action, set}) => [action, set]), [['keep', {guide: 'FAKE guide'}]]);
+        assert.match(await state(page).textContent(), /kept privately/);
+    });
+
+    it('leads to the question where there is one, and says the reason once', async () => {
+        const page = await refused('here');
+        assert.deepEqual(await lines(page), ['The form was not saved. Check these answers:', ABOUT]);
+        await box(page).getByRole('button', {name: ABOUT}).click();
+        await eventually(async () => assert.equal(await focused(page), 'homeTown'));
+        assert.equal(backend.bodies('nativeDraft').length, 0, 'the clinician corrects it here');
+    });
+
+    it('never says that answers are kept when they are not', async () => {
+        const off = await refused('none', {change: ({behaviour}) => { behaviour.lifecycle = {...behaviour.lifecycle, autosave: {mode: 'off'}}; }});
+        await eventually(async () => assert.deepEqual(await lines(off), ['The form was not saved. ' + REASON, ONLY_HERE, 'Your unsaved answers']));
+        assert.equal(backend.bodies('nativeDraft').length, 0);
+        await box(off).getByText('Your unsaved answers', {exact: true}).click();
+        await box(off).getByText('FAKE guide').waitFor();
+
+        backend.next('nativeDraft', () => [503, {error: {code: 'unavailable', message: ''}}]);
+        const failed = await refused('none');
+        await eventually(async () => assert.deepEqual(await lines(failed), ['The form was not saved. ' + REASON, ONLY_HERE, 'Your unsaved answers']));
+    });
+
+    it('names in the same place what a draft cannot hold', async () => {
+        // The answer is finished when it is saved, and another one is not any more while the server decides.
+        const page = await refused('none', {change: ({behaviour}) => { behaviour.checks = []; }});
+        await eventually(async () => assert.ok((await lines(page)).includes(KEPT)));
+        await fill(page, {guide: 'FAKE other guide'});
+        backend.next('nativeSave', async () => {
+            await field(page, 'distance').fill('1x');
+            return [422, {error: {code: 'check', message: REASON, items: [], confirm: []}}];
+        });
+        await button(page, 'Save').click();
+        await eventually(async () => assert.deepEqual(await lines(page), ['The form was not saved. ' + REASON, KEPT + ' Not kept, because it is not finished: Distance in km.', 'Your unsaved answers']));
+    });
+
+    it('shows the own sentences about questions that nobody sees, and none of them twice', async () => {
+        const page = await refused('none', {message: 'The form was not saved. Please check these questions.', items: [{item: 'homeTown', message: 'FAKE The town is not on the list.'}]});
+        await eventually(async () => assert.deepEqual(await lines(page), ['The form was not saved.', 'FAKE The town is not on the list.', KEPT]));
+    });
+
+    it('does not repeat the beginning that a sentence of CARLOS has itself', async () => {
+        const STALE = 'The form was not saved, because the answers behind something that you confirmed have changed. Save again and read the questions that are asked now.';
+        const page = await refused('none', {message: STALE, items: []});
+        await eventually(async () => assert.deepEqual(await lines(page), [STALE, KEPT]));
+    });
+});
+
 describe('a question that opens over the form', () => {
     const saves = () => backend.bodies('nativeSave').length;
     const filing = selected => ({behaviour, layout}) => {
@@ -915,6 +989,29 @@ describe('what a message calls a question and whose words it has', () => {
         const list = page.locator('.nf-notice', {hasText: 'Recorded answers that are not shown now'}).getByRole('listitem');
         await list.first().waitFor();
         assert.deepEqual((await list.allTextContents()).map(text => text.replace('Show', '').trim()).sort(), [data.questions.wet.text + ': Yes', 'FAKE boots: no: ticked']);
+    });
+
+    it('calls only that a recorded answer which the record holds, when nobody sees it any more', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '2'], speed: ['VALUE', '5'], homeTown: ['VALUE', 'FAKE Ash']}, rows: {}}});
+        data.layout.navigation = {show: 'all'};
+        data.behaviour.dependencies = [{items: ['speed', 'homeTown', 'walkTown'], when: {missing: {item: 'guide'}}, effect: 'show', otherwise: 'keep'}];
+        const page = await openData(data);
+        const lists = () => page.locator('[data-notice=hidden]').evaluateAll(notices => notices.flatMap(notice => [...notice.querySelectorAll('p, li')].map(line => line.textContent.trim())));
+        const name = item => data.questions[item].text;
+        await fill(page, {walkTown: 'FAKE Birch', distance: '12', guide: 'FAKE guide'});
+        // The result was calculated again before it went from the screen.
+        await eventually(async () => assert.deepEqual(await lists(), [
+            'Recorded answers that are not shown now: 1', name('homeTown') + ': FAKE Ash',
+            'Answers that are not saved yet and not shown now: 2', name('speed') + ': 6 (The record has: 5)', name('walkTown') + ': FAKE Birch']));
+        await fill(page, {distance: '10'});
+        await eventually(async () => assert.deepEqual(await lists(), [
+            'Recorded answers that are not shown now: 2', name('speed') + ': 5', name('homeTown') + ': FAKE Ash',
+            'Answers that are not saved yet and not shown now: 1', name('walkTown') + ': FAKE Birch']));
+        await fill(page, {distance: '12'});
+        await button(page, 'Save').click();
+        await saved(page);
+        await eventually(async () => assert.deepEqual(await lists(), [
+            'Recorded answers that are not shown now: 3', name('speed') + ': 6', name('homeTown') + ': FAKE Ash', name('walkTown') + ': FAKE Birch']));
     });
 
     it('shows the sentence of a package as it stands, with the number of its row, and leads to the question', async () => {
@@ -2753,10 +2850,11 @@ describe('saving', () => {
         assert.notEqual(second.receipt, first.receipt);
     });
 
-    for (const [name, reply, text] of [['the database is not available', unavailable, 'could not save the form now'],
+    for (const [name, reply, text, after = /^Unsaved changes$/] of [['the database is not available', unavailable, 'could not save the form now'],
         ['saving is not allowed', () => [403, {error: {code: 'denied', message: ''}}], 'not allowed to save'],
         ['a receipt was used for something else', () => [409, {error: {code: 'conflict', message: ''}}], 'refused a repeated save'],
-        ['the request is too large', () => [413, '<h1>Too large</h1>'], 'did not accept'],
+        // Nothing on the page helps, so the answers are kept for the next opening.
+        ['the request is too large', () => [413, '<h1>Too large</h1>'], 'did not accept', /^Unsaved answers kept privately at /],
         ['the server fails without an answer of its own', () => [500, '<h1>Error</h1>'], 'did not confirm'],
         ['the server does not know whether it has saved', () => [500, {error: {code: 'failed', message: ''}}], 'did not confirm']]) {
         it('keeps the answers and says so when ' + name, async () => {
@@ -2766,7 +2864,7 @@ describe('saving', () => {
             await button(page, 'Save').click();
             await page.locator('.nf-notice, .nf-problems', {hasText: text}).first().waitFor();
             assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
-            assert.equal(await state(page).textContent(), 'Unsaved changes');
+            await eventually(async () => assert.match(await state(page).textContent(), after));
             backend.next('nativeSave');
             await button(page, 'Save').click();
             await saved(page);

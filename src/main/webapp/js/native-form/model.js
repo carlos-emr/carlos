@@ -136,6 +136,9 @@ class Cell {
 
     get isChanged() { return !same(this.answer, this.base); }
 
+    /** The record holds exactly this answer. A result that was calculated at the opening can differ although nobody has changed anything. */
+    get isInRecord() { return same(this.answer, this.opened); }
+
     /** The clinician has decided about it since the last save. */
     get isEdited() { return this.isChanged || this.isConfirmed; }
 

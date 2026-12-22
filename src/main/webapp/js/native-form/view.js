@@ -250,7 +250,8 @@ export class FormView {
         }
         this.#tellStale(cells);
         this.#tellReplaced(cells);
-        this.#isMoved ||= [...cells].some(cell => this.#hiddenNow.has(cell));
+        // A save makes recorded answers of the others.
+        this.#isMoved ||= keys.has('stored') || [...cells].some(cell => this.#hiddenNow.has(cell));
         this.#plan();
         this.onChange?.();
     }
@@ -851,6 +852,23 @@ export class FormView {
         return this.nameOf(cell) + ': ' + (this.wordsOf(cell) || say('answer.none')) + (state && ' (' + state + ')');
     }
 
+    /** The same for a list of what the record holds: where its answer is another one, both are said. */
+    #sentenceBesideRecord(cell) {
+        return this.sentenceOf(cell) + (cell.isInRecord || !isAnswered(cell.opened) ? '' : ' (' + say('hidden.recorded', {value: this.wordsOf(cell, cell.opened)}) + ')');
+    }
+
+    /** Whether there is a place for the answer that can be seen, if need be on another page or after a part of the page was unfolded. */
+    canReach(cell) {
+        return this.controlsOf(cell).some(({kind, root}) => {
+            if (kind === 'hidden') return false;
+            for (let part = root.closest('[hidden]'); part; part = part.parentElement?.closest('[hidden]')) {
+                const reasons = this.#reasons.get(part);
+                if (!reasons || reasons.size > 1 || !reasons.has('region')) return false;
+            }
+            return true;
+        });
+    }
+
     /** Names, first values and first states of new controls, when all their neighbours are drawn. */
     #complete() {
         const fresh = this.#fresh;
@@ -1128,15 +1146,19 @@ export class FormView {
         return notice;
     }
 
-    /** Lists what has to be looked at, as {@link entryOf} gives it, with a way to each question, and moves the focus there. */
-    showProblems(title, entries, actions = []) {
+    /**
+     * Lists what has to be looked at, as {@link entryOf} gives it, with a way to each question, and moves the focus there.
+     *
+     * @param more nodes below the list
+     */
+    showProblems(title, entries, actions = [], more = []) {
         const list = entries.map(({name, text, cells = [], beside = text}) => {
             const cell = cells.find(other => this.controlsOf(other).some(({kind}) => kind !== 'hidden'));
             if (cell) this.setIssue(cell, beside);
             const words = name ?? text;
             return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, name === undefined ? '' : ': ' + text);
         });
-        this.problems.replaceChildren(el('p', {text: title}), ...list.length ? [el('ul', {}, ...list)] : [],
+        this.problems.replaceChildren(el('p', {text: title}), ...list.length ? [el('ul', {}, ...list)] : [], ...more,
             ...actions.map(({label, run}) => el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: run}})));
         this.problems.hidden = false;
         this.problems.focus({preventScroll: true});
@@ -1160,23 +1182,16 @@ export class FormView {
             const places = this.#placesOf(cell);
             if (places.length && places.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
         }
-        const text = hidden.map(cell => [cell.id, cell.answer.text, this.model.isSuggested(cell)].join('\n')).join('\n');
+        const text = hidden.map(cell => [cell.id, cell.answer.text, this.model.isSuggested(cell), cell.isInRecord].join('\n')).join('\n');
         if (text === this.hiddenText) return;
         this.hiddenText = text;
         this.#hiddenNow = new Set(hidden);
         if (!hidden.length) return this.notice('hidden');
-        const canShow = cell => this.controlsOf(cell).some(({root}) => {
-            for (let part = root.closest('[hidden]'); part; part = part.parentElement?.closest('[hidden]')) {
-                const reasons = this.#reasons.get(part);
-                if (!reasons || reasons.size > 1 || !reasons.has('region')) return false;
-            }
-            return true;
-        });
-        this.notice('hidden', {
-            text: say('hidden.title', {count: hidden.length}), canClose: false,
-            more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.sentenceOf(cell) + ' ',
-                canShow(cell) ? el('button', {type: 'button', class: 'nf-link', text: say('hidden.show'), on: {click: () => this.focus(cell)}}) : null)))]
-        });
+        // An answer that was changed or calculated since the last save is not what the record says.
+        const lists = [['hidden.title', hidden.filter(cell => cell.isInRecord)], ['hidden.unsaved', hidden.filter(cell => !cell.isInRecord)]].filter(([, cells]) => cells.length)
+            .map(([key, cells]) => ({title: say(key, {count: cells.length}), list: el('ul', {}, ...cells.map(cell => el('li', {}, this.#sentenceBesideRecord(cell) + ' ',
+                this.canReach(cell) ? el('button', {type: 'button', class: 'nf-link', text: say('hidden.show'), on: {click: () => this.focus(cell)}}) : null)))}));
+        this.notice('hidden', {text: lists[0].title, canClose: false, more: lists.flatMap(({title, list}, index) => index ? [el('p', {text: title}), list] : [list])});
     }
 
     /**
@@ -1189,7 +1204,7 @@ export class FormView {
     withoutControl(counts = () => true, isSeen = element => !element.closest('[hidden]')) {
         const lists = {answers: [], details: []};
         const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
-        for (const cell of this.#withoutPlace(counts, isSeen)) add(cell.question.control.group, this.sentenceOf(cell));
+        for (const cell of this.#withoutPlace(counts, isSeen)) add(cell.question.control.group, this.#sentenceBesideRecord(cell));
         for (const {label, text, group} of this.data.undisplayed ?? []) if (isAnswer(text)) add(group, label + ': ' + text);
         return lists;
     }
@@ -1374,7 +1389,7 @@ export class FormView {
         }
         const others = this.#withoutPlace(cell => !isPrinted(cell), isSeen).some(({question}) => question.control.group !== 'details');
         // Mere details, such as an internal number, stay on the screen: they do not belong on a letter or an order.
-        return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted, isSeen).answers],
+        return {unprinted: [...missing.filter(isPrinted).map(cell => this.#sentenceBesideRecord(cell)), ...this.withoutControl(isPrinted, isSeen).answers],
             contradictions: this.model.contradictions().filter(cells => cells.some(isPrinted)).map(cells => cells.map(cell => this.nameOf(cell)).join(', ')),
             isIncomplete: others || missing.some(cell => !isPrinted(cell))};
     }
