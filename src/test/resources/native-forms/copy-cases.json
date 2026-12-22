@@ -1,0 +1,16 @@
+{
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only. Several copies to one question: the first active one in document order decides, and the question is locked while any is active. The server and the browser are tested with these cases.",
+  "questions": {"home": "string", "work": "string", "mail": "string", "toHome": "boolean", "toWork": "boolean"},
+  "copies": [
+    {"from": "home", "to": "mail", "when": {"item": "toHome"}},
+    {"from": "work", "to": "mail", "when": {"item": "toWork"}}
+  ],
+  "cases": [
+    {"name": "only the first is active", "answers": {"home": "FAKE home", "work": "FAKE work", "toHome": "true"}, "mail": "FAKE home", "locked": true},
+    {"name": "only the second is active", "answers": {"home": "FAKE home", "work": "FAKE work", "toWork": "true"}, "mail": "FAKE work", "locked": true},
+    {"name": "both are active", "answers": {"home": "FAKE home", "work": "FAKE work", "toHome": "true", "toWork": "true"}, "mail": "FAKE home", "locked": true},
+    {"name": "both are active and were chosen in the other order", "answers": {"toWork": "true", "toHome": "true", "work": "FAKE work", "home": "FAKE home"}, "mail": "FAKE home", "locked": true},
+    {"name": "the first active source has no answer", "answers": {"work": "FAKE work", "toHome": "true", "toWork": "true"}, "mail": null, "locked": true},
+    {"name": "none is active", "answers": {"home": "FAKE home", "work": "FAKE work", "toHome": "false", "mail": "FAKE box"}, "mail": "FAKE box", "locked": false}
+  ]
+}

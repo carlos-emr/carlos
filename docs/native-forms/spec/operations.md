@@ -68,6 +68,8 @@ Results are rows with the listed fields unless stated otherwise. All give `state
 | `requisition.link@1` | report id | — | `_lab` w |
 | `billing.claimReport@1` | the claim report's own field names | report id, next address | `_billing` w. The billing module keeps its own rules |
 
+`requires.operations` of the manifest lists exactly the operations that the package uses; the compiler refuses one too many or too few. A write in `behaviour.operations` needs `"load": "demand"`, and the command that invokes it needs a `confirm` step before it.
+
 A write is executed inside the transaction that saves the revision and is recorded in the same receipt, so a repeated request returns the first result and never writes twice. A write that belongs to another system is queued in the delivery table and shown as pending until it is confirmed.
 
 ## Links

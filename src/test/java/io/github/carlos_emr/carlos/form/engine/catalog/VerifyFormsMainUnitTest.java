@@ -89,17 +89,20 @@ class VerifyFormsMainUnitTest {
         for (String contest : new String[] {"name \"FakeShapes\"", "address /form/fakeshapes", "source fakeShapes"}) {
             var generation = new SampleGeneration(root.resolve(Integer.toString(contest.hashCode())), 1);
             generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
-            var other = SamplePackage.of("visit-check").set("registration", contest.startsWith("source") ? "/history" : "/aliases", switch (contest.charAt(0)) {
+            var other = SamplePackage.of("shape-map").edit("manifest.json", manifest -> manifest.put("id", "shape-copy"))
+                    .edit(SamplePackage.QUESTIONNAIRE, form -> form.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/shape-copy"));
+            if (!contest.startsWith("source")) other.file("assets/storage.json", "{\"format\": 1, \"backend\": \"generic\"}".getBytes(StandardCharsets.UTF_8)).set("registration", "/history", "{}");
+            other.set("registration", "/aliases", switch (contest.charAt(0)) {
                 case 'n' -> "{'classes': ['FakeShapes']}";
                 case 'a' -> "{'paths': [{'path': '/form/fakeshapes'}]}";
-                default -> "{'sources': ['fakeShapes']}";
+                default -> "{}";
             });
-            generation.add(other, "active", line -> line.putArray("sources").add("fakeShapes"));
+            generation.add(other, "active", SampleGeneration::grantShapes);
             generation.write();
             assertThat(run("verify", generation.directory().toString(), "--json")).as(contest).isEqualTo(1);
             assertThat(json().get("problems")).as(contest).hasSize(2).allSatisfy(problem -> {
                 assertThat(problem.get("rule").textValue()).isEqualTo("INVALID");
-                assertThat(problem.get("message").textValue()).isEqualTo("The " + contest + " belongs to several packages: shape-map 2.1.0, visit-check 1.0.0");
+                assertThat(problem.get("message").textValue()).isEqualTo("The " + contest + " belongs to several packages: shape-map 2.1.0, shape-copy 2.1.0");
             });
             assertThat(json().get("packages")).allSatisfy(entry -> assertThat(entry.get("state").textValue()).isEqualTo("INVALID"));
         }

@@ -51,6 +51,12 @@ final class Styles {
     private static final Pattern COMMA = Pattern.compile("[ ]*,[ ]*");
     private static final Pattern CLOSING = Pattern.compile("[ ]*[)]");
     private static final int MAX_NESTING = 4;
+    private static final String ZERO = "(0+([.]0*)?|[.]0+)";
+    private static final Pattern TRANSPARENT = Pattern.compile(ZERO + "%?");
+    private static final Pattern SCALED_AWAY = Pattern.compile("scale[a-z0-9]*[(]([^)]*,)? *" + ZERO + " *[,)]");
+    private static final Pattern NO_SIZE = Pattern.compile(ZERO + "[a-z%]*");
+    private static final String HIDES = "Use \"when\" or a collapsed region to hide something";
+    private static final Set<String> SIZES = Set.of("width", "height", "max-width", "max-height", "font-size");
 
     private final Cursor source;
     private final String text;
@@ -84,10 +90,21 @@ final class Styles {
                 // Such a box would leave the sheet and could cover the rest of the page.
                 case "position" -> refuse(declaration, value.startsWith("fixed") || value.startsWith("sticky"), "A fixed position is not allowed");
                 // A recorded answer that nobody can see has to be announced, which only a condition or a region does.
-                case "display" -> refuse(declaration, value.startsWith("none") && !onlyOnPaper, "Use \"when\" or a collapsed region to hide something");
-                case "visibility" -> refuse(declaration, !value.startsWith("visible") && !onlyOnPaper, "Use \"when\" or a collapsed region to hide something");
+                case "display" -> refuse(declaration, value.startsWith("none") && !onlyOnPaper, HIDES);
+                case "visibility" -> refuse(declaration, !value.startsWith("visible") && !onlyOnPaper, HIDES);
+                case "opacity" -> refuse(declaration, TRANSPARENT.matcher(value).matches(), HIDES);
+                case "transform" -> refuse(declaration, SCALED_AWAY.matcher(value).find(), HIDES);
                 default -> { }
             }
+        }
+    }
+
+    /** The control of a question keeps its kind and stays visible, so nobody can overlook an answer. An empty box of the layout can be as small as its author wants. */
+    static void question(Cursor field) throws SpecException {
+        var type = field.at("attributes").at("type");
+        if (type.exists()) throw type.error(Code.REFERENCE, "The question and its control decide the type");
+        for (var declaration : field.at("style").entries()) {
+            refuse(declaration, SIZES.contains(declaration.key()) && NO_SIZE.matcher(declaration.text().strip().toLowerCase(Locale.ROOT)).matches(), HIDES);
         }
     }
 

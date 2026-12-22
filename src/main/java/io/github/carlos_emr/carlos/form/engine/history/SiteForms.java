@@ -147,9 +147,9 @@ public final class SiteForms {
         return key(plan.id(), entry == null ? plan.registration().entries().getFirst().id() : entry);
     }
 
-    /** The entry that has this name in the menu, null when the name is the one of the form itself. */
+    /** The entry that has this name in the menu. Null for the first entry, which stands for the form itself, and for another name. */
     public static String entryNamed(FormPlan plan, String name) {
-        return plan.registration().entries().stream().filter(entry -> name.equalsIgnoreCase(entry.label())).map(Registration.Entry::id).findFirst().orElse(null);
+        return plan.registration().entries().stream().skip(1).filter(entry -> name.equalsIgnoreCase(entry.label())).map(Registration.Entry::id).findFirst().orElse(null);
     }
 
     public static String withoutExtension(String path) {

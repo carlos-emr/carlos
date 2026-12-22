@@ -7,8 +7,7 @@
   "type": "object",
   "required": ["format", "backend"],
   "oneOf": [
-    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic"},
-      "continues": {"$comment": "Granted source whose frozen records are the earlier history of this form.", "$ref": "common.schema.json#/$defs/id"}}},
+    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic"}}},
     {"$ref": "#/$defs/mapped"}
   ],
   "$defs": {
@@ -69,11 +68,11 @@
             "properties": {"set": {"enum": ["create", "revision"]}, "value": {"$ref": "common.schema.json#/$defs/expression"}, "codec": {"$ref": "#/$defs/codec"}}}
         },
         "retained": {
-          "$comment": "Columns without a question. Every column that is not listed anywhere is copied unchanged and reported when it holds an answer.",
+          "$comment": "Columns without a question: their label, the value that means nothing was recorded, and the list in which a recorded value is shown. A column that is not listed anywhere is copied unchanged and shown in the same way.",
           "type": "array", "maxItems": 2000,
           "items": {"type": "object", "additionalProperties": false, "required": ["column"],
             "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "label": {"$ref": "common.schema.json#/$defs/message"},
-                           "disclose": {"$comment": "Show the stored answer outside the original page.", "type": "boolean"},
+                           "group": {"$ref": "common.schema.json#/$defs/keptGroup"},
                            "sources": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/id"}},
                            "default": {"type": ["string", "null"]}}}
         },
