@@ -57,6 +57,9 @@ public record Question(String linkId, Type type, String text, String page, Strin
         return !readOnly && !isHidden() && !control.control().equals("readout");
     }
 
+    /** One box to tick; without its tick nothing was answered. */
+    public boolean isTick() { return type == Type.BOOLEAN && !control.control().equals("yesno") && !control.control().equals("readout"); }
+
     /** List for a recorded answer of a hidden question. */
     public KeptGroup keptGroup() {
         return KeptGroup.of(control.source());

@@ -482,6 +482,11 @@ final class FakeClinic {
         }
 
         @Override
+        public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+            return latest(plan, demographicNo).map(StoredRecord::ref);
+        }
+
+        @Override
         public String supported(FormPlan plan, String linkId, String text) {
             return letters.apply(text);
         }

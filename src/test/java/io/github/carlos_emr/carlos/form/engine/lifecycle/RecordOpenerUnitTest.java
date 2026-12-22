@@ -255,6 +255,40 @@ class RecordOpenerUnitTest {
         assertThat(site.refused(edit(second).set("note", "FAKE two")).code()).isEqualTo(Code.STALE);
     }
 
+    /** Two people fill in the same visit. Who opens the newest record afterwards does not see the other one. */
+    @Test
+    void shouldAsk_whenSomebodySavedARecordWhileANewOneWasOpen() throws FormRefusal {
+        SaveOutcome before = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE before"));
+        String mine = site.open(FORM, "new").token();
+        String other = site.open(FORM, "new").token();
+        site.save(edit(other).set("note", "FAKE other"));
+
+        FakeClinic.Edit edit = edit(mine).set("note", "FAKE mine");
+        assertThat(site.refused(edit).issues()).singleElement().satisfies(issue -> {
+            assertThat(issue.check()).isEqualTo("newer:2");
+            assertThat(issue.confirmable()).isTrue();
+            assertThat(issue.message()).startsWith("A newer record of this form from ").doesNotContain("FAKE other");
+        });
+        assertThat(site.save(edit.accept("newer:2")).record().ref()).isEqualTo(new RecordRef(FORM, 3));
+        // The record that was there at the opening is no news, and neither is the own one.
+        SaveOutcome next = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE next"));
+        assertThat(site.save(edit(next.token()).set("note", "FAKE more")).record().ref().id()).isEqualTo(5);
+        assertThat(before.record().ref().id()).isEqualTo(1);
+    }
+
+    /** The clinician saw this name while filling in the form. A later one is offered when the record is opened again. */
+    @Test
+    void shouldStoreTheChartValueThatWasShown_whenTheChartHasChangedSince() throws FormRefusal {
+        install("snapshot", "\"chartRefresh\": {\"mode\": \"offer\", \"items\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]},");
+        OpenedForm opened = site.open(FORM, "new");
+        assertThat(opened.initial()).containsEntry("name", Answer.of("FAKE-Smith"));
+        site.facts.put("patient.name", "FAKE-New");
+
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
+
+        assertThat(site.open(FORM, "1").chartRefresh()).extracting(ChartChange::item, ChartChange::answer).containsExactly(tuple("name", Answer.of("FAKE-New")));
+    }
+
     @Test
     void shouldStartANewRecord_ofASnapshotForm() throws FormRefusal {
         site.save(edit(site.open(FORM, null).token()).set("note", "FAKE one"));
@@ -473,6 +507,9 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "new").plan()).isSameAs(later);
         // The open editor goes on with the release that the clinician sees.
         assertThat(site.save(edit(open).set("note", "FAKE more")).record().manifest()).isEqualTo(first.manifest());
+        // On the sheet of another release an answer could stand beside another question.
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
+        assertThat(site.printed.getLast().plan().manifest()).isEqualTo(first.manifest());
     }
 
     @Test

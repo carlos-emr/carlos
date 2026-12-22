@@ -307,7 +307,10 @@ public class SaveService {
             if (base.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
             if (!records.mayWrite(user, opening.demographicNo(), plan, base)) throw refusal(opening, Code.DENIED, "refusal.denied");
         }
-        if (!Objects.equals(records.newest(plan, opening.demographicNo(), base), opening.newest())) throw refusal(opening, Code.STALE, "refusal.stale");
+        // Whoever saves another visit of a form that has many is only asked.
+        if ((base != null || plan.registration().longitudinal()) && !Objects.equals(records.newest(plan, opening.demographicNo(), base), opening.newest())) {
+            throw refusal(opening, Code.STALE, "refusal.stale");
+        }
         return base;
     }
 
@@ -341,7 +344,7 @@ public class SaveService {
         (request.timed() ? issues : questions).addAll(evaluator.unresolved(work));
         if (!issues.isEmpty()) throw refused(opening, issues, false);
         questions.addAll(leftOut(opening, decision));
-        records.newer(user, plan, opening.demographicNo(), base).ifPresent(newer -> questions.add(new Issue(null, NEWER + newer.ref().id(),
+        (base == null ? records.since(user, plan, opening.demographicNo(), opening.newest()) : records.newer(user, plan, opening.demographicNo(), base)).ifPresent(newer -> questions.add(new Issue(null, NEWER + newer.ref().id(),
                 newer.sentence(messages, opening.language(), "rule.newer"), true)));
         if (base == null) {
             plan.storage().columns().forEach((name, column) -> {

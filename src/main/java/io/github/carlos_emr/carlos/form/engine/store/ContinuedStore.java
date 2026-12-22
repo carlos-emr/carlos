@@ -123,6 +123,16 @@ class ContinuedStore implements FormBackend {
     }
 
     @Override
+    public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            String source = layout.source().key();
+            return revisions.latest(plan.id(), demographicNo, source).map(RevisionDao.Row::record).or(() -> mapped.latestId(layout, demographicNo))
+                    .map(id -> new RecordRef(source, id));
+        });
+    }
+
+    @Override
     public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
         return jdbc.read(() -> read(plan, readable(plan), demographicNo, ref, false));
     }
