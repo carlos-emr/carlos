@@ -18,7 +18,7 @@
           "file": {"$comment": "File name without identifiers.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$"},
           "shows": {"$comment": "saved (default): only the stored revision can be printed. current: unsaved answers of the open editor are printed too, and every page then says so at its upper edge and in its foot line.", "enum": ["saved", "current"]},
           "unit": {"enum": ["pt", "px"]},
-          "origin": {"$comment": "Corner from which coordinates are measured.", "enum": ["bottom", "top"]},
+          "origin": {"$comment": "Corner from which coordinates are measured, the lower left one when nothing is said.", "enum": ["bottom", "top"]},
           "font": {"$ref": "#/$defs/font"},
           "checks": {"$comment": "Reasons to refuse the report.", "type": "array", "maxItems": 100, "items": {"type": "object", "additionalProperties": false, "required": ["refuseWhen", "message"],
             "properties": {"refuseWhen": {"$ref": "common.schema.json#/$defs/expression"}, "message": {"$ref": "common.schema.json#/$defs/message"}}}},

@@ -211,12 +211,17 @@ def walk(node, key, value=None):
             yield from walk(child, key, value)
 
 
+def upwards(report):
+    """Whether the report measures from the lower edge, which the engine does when nothing is said."""
+    return report.get('origin', 'bottom') == 'bottom'
+
+
 class Box:
     """One text of a sheet. All sizes are in points of the paper."""
 
     def __init__(self, report, mark, scale, size):
         wide, self.tall = size
-        self.scale, self.fromBottom = scale, report.get('origin', 'top') == 'bottom'
+        self.scale, self.fromBottom = scale, upwards(report)
         font = {**report.get('font', {}), **mark.get('font', {})}
         self.mark = mark
         self.face = face(font.get('family', 'sans'), bool(font.get('bold')))
@@ -318,7 +323,7 @@ def paper(package, report, sheet):
 
 def tick(report, mark, scale, size):
     """The place of a tick or of a small box, like the box of an answer."""
-    up = report.get('origin', 'top') == 'bottom'
+    up = upwards(report)
     if mark['kind'] == 'box':
         left, wide, high = (mark[name] * scale for name in ('x', 'width', 'height'))
         top = size[1] - mark['y'] * scale - high if up else mark['y'] * scale
