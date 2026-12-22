@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +36,8 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementTypeOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "measurement.type@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions")
+            .required(ValueType.TEXTS, "types", MeasurementRead.INSTRUCTIONS).option(ValueType.ROWS, MeasurementRead.WORDINGS).agreeing(MeasurementRead::requireInstructions)
+            .explaining(fixed -> MeasurementRead.leavesUnitOpen(fixed) ? Map.of("least", "instruction", "most", "instruction") : Map.of())
             .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "name", "description", "instruction", "rule").gives(ValueType.DECIMAL, "least", "most", "longest")
             .gives(ValueType.BOOLEAN, "numeric").rows();
 
@@ -52,22 +54,21 @@ class MeasurementTypeOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) {
         var wanted = input.column("types");
-        var instructions = input.column("instructions");
-        var configured = types.findAll().stream().filter(type -> type.getType() != null).collect(Collectors.groupingBy(MeasurementType::getType));
+        var instructions = input.column(MeasurementRead.INSTRUCTIONS);
+        var configured = types.findAll().stream().filter(type -> type.getType() != null).toList();
         var byId = rules.findAll().stream().collect(Collectors.toMap(rule -> rule.getId().toString(), rule -> rule));
         var rows = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < wanted.size(); i++) {
-            var type = Row.blankToNull(wanted.get(i));
-            var instruction = i < instructions.size() ? instructions.get(i) : null;
-            configured.getOrDefault(type == null ? "" : type, List.of()).stream()
-                    .filter(each -> instruction == null || instruction.equals(each.getMeasuringInstruction()))
-                    .findFirst().ifPresent(each -> rows.add(describe(each, byId.get(Row.blankToNull(each.getValidation())))));
+            var type = Objects.requireNonNullElse(Row.blankToNull(wanted.get(i)), "");
+            var asked = MeasurementRead.Wanted.of(type, instructions.get(i), input);
+            configured.stream().filter(each -> MeasurementRead.isSameType(type, each.getType()) && asked.fits(each.getMeasuringInstruction()))
+                    .map(each -> describe(type, each, byId.get(Row.blankToNull(each.getValidation())))).distinct().forEach(rows::add);
         }
         return rows;
     }
 
-    private static Map<String, Object> describe(MeasurementType type, Validations rule) {
-        var row = new Row().text("type", type.getType()).text("name", type.getTypeDisplayName()).text("description", type.getTypeDescription())
+    private static Map<String, Object> describe(String asked, MeasurementType type, Validations rule) {
+        var row = new Row().text("type", asked).text("name", type.getTypeDisplayName()).text("description", type.getTypeDescription())
                 .text("instruction", type.getMeasuringInstruction());
         if (rule == null) return row.map();
         return row.text("rule", rule.getName()).put("least", MeasurementRules.least(rule)).put("most", MeasurementRules.most(rule))

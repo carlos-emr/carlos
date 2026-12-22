@@ -191,6 +191,8 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that a step carries out by itself, such as `"save": "changed"` before a print. A save that the user chooses in the [question before a print](runtime.md#paper) asks like the button Save.
 
+A check with `change` in `on` runs when the clinician has finished with one of its questions, and when one of them has got a new result. What it finds stands beside that question. Only a check with the severity `error` looks like an error there.
+
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened. `change` follows only what somebody enters in a field: an answer that a command, a calculation or a copy sets starts no event.
 
 A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.

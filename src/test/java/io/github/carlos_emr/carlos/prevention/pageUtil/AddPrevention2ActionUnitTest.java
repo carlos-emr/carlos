@@ -438,6 +438,15 @@ class AddPrevention2ActionUnitTest extends CarlosWebTestBase {
         verify(manager).removePrevention("42");
     }
 
+    @Test void shouldAskForTheStatus_whenTheStoredRecordHasNone() throws Exception {
+        mockRequest.setParameter("id", "100");
+        mockRequest.removeParameter("given");
+        data.when(() -> PreventionData.lacksOutcome(100)).thenReturn(true);
+        assertThat(executeAction(new AddPrevention2Action())).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(400);
+        data.verify(() -> PreventionData.updatetPreventionData(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()), never());
+    }
+
     @Test void shouldPreservePreviousRecordLink_whenUpdating() throws Exception {
         mockRequest.setParameter("id", "100");
         data.when(() -> PreventionData.updatetPreventionData(eq("100"), eq("999998"), eq("42"), eq("2026-09"),

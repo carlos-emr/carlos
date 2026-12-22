@@ -54,6 +54,21 @@ abstract class ClinicalOperation implements FormOperation {
         return null;
     }
 
+    /** See {@link FormOperation#leftBehind}. */
+    OperationResult.Remark earlierEntry(OperationContext context, Input before, Input now) {
+        return null;
+    }
+
+    @Override
+    public final OperationResult.Remark leftBehind(OperationContext context, Map<String, Object> before, Map<String, Object> now) {
+        return earlierEntry(context, new Input(before), now == null ? null : new Input(now));
+    }
+
+    /** What the rows of a read do not say about the chart, or null. */
+    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD))) ? null : "Some entries of the chart are not shown, because you may not read them.";
+    }
+
     @Override
     public final OperationResult execute(OperationContext context, Map<String, Object> input) throws OperationFailure {
         contract.check(input);
@@ -67,12 +82,13 @@ abstract class ClinicalOperation implements FormOperation {
         }
         if (missing(context) != null) return denied();
         try {
-            var rows = run(context, new Input(input));
-            boolean complete = rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD)));
-            return new OperationResult(OperationResult.State.OK, rows, complete ? null : "Some entries of the chart are not shown, because you may not read them.");
+            var values = new Input(input);
+            var rows = run(context, values);
+            return new OperationResult(OperationResult.State.OK, rows, unshown(context, values, rows));
         } catch (SecurityException | AccessDeniedException _) {
             return denied();
         } catch (RuntimeException failure) {
+            if (context.receipt() != null) throw failure;
             // The text of the exception can name the patient, so only its class is logged.
             MiscUtils.getLogger().error("Form operation {} failed: {}", id(), failure.getClass().getName());
             return new OperationResult(OperationResult.State.FAILED, List.of(), null);
@@ -154,8 +170,23 @@ abstract class ClinicalOperation implements FormOperation {
     }
 
     @Override
+    public final Map<String, String> explained(Map<String, Object> fixed) {
+        return contract.explained(fixed);
+    }
+
+    @Override
+    public final Map<String, String> reasons(Map<String, Object> fixed) {
+        return contract.reasons(fixed);
+    }
+
+    @Override
     public final boolean rows() {
         return contract.rows();
+    }
+
+    @Override
+    public final Set<String> changes() {
+        return contract.changes();
     }
 
     @Override

@@ -35,11 +35,12 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
     public SampleOperations() {
         this(List.<FormOperation>of(
                 new Declared("measurement.history@1", FormOperation.Kind.READ,
-                        Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true), "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)),
+                        Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true), "instructions", new FormOperation.Port(ValueType.TEXTS, false, true),
+                                "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)),
                         Map.of("date", ValueType.DATE, "value", ValueType.TEXT), true),
                 new Declared("measurement.append@1", FormOperation.Kind.WRITE,
                         Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "value", new FormOperation.Port(ValueType.TEXT, true, false),
-                                "date", new FormOperation.Port(ValueType.DATE, false, false)),
+                                "instruction", new FormOperation.Port(ValueType.TEXT, false, false), "date", new FormOperation.Port(ValueType.DATE, false, false)),
                         Map.of(), false),
                 new Declared("directory.provider@1", FormOperation.Kind.LOOKUP, Map.of("query", new FormOperation.Port(ValueType.TEXT, false, false)),
                         Map.of("number", ValueType.TEXT, "formattedName", ValueType.TEXT), true),

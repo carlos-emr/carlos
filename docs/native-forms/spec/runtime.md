@@ -124,6 +124,10 @@ What was asked in between does not count: back at the first input, the first row
 
 So a laboratory result that is corrected while the form is open is saved as the clinician saw it, as with an accepted chart value; the next opening reads the corrected one.
 
+**What the save itself has changed in the chart** is the one exception. After its effects the server reads again each operation that is loaded with the record, whose result an effect of the package uses in `when` or `input`, also through a derived value or another operation, and that one of these effects has changed ([operations.md](operations.md) names for each write what it changes); and with it every loaded operation that depends on one of these. It asks with the stored answers, because the next save compares with these. The next save of the window therefore knows the episode that this one has opened, also after a save that no command of the package follows, for example before printing or before leaving the page. What only somebody else can have changed is not read again: the clinician has not seen it, so an effect that compares with what was read still refuses. A loaded operation whose `when` does not hold any more keeps what it gave before.
+
+These results count as new, so a calculation that reads one is made again at the next save, on the page and on the server. When such a read is refused or not allowed, the save stays valid, the earlier rows are dropped, and the next save asks about every effect that needs them. An error of the database undoes the save, because the database can have ended the transaction; nothing is saved then, and the page says so. A repeated request reads the chart as it is at that moment, while `assigned`, `stored` and `rowKeys` are those of the stored revision. A save after which the record cannot be edited reads nothing.
+
 A result is remembered with the answers that were sent for it. When a lookup is repeated with the same answers and fails, the earlier rows stay valid. When it is repeated with other answers and fails, the earlier rows are dropped, because they belong to another question. An operation that needs an answer which is not there does not run: its state is failed, and the page says that nothing was looked up.
 
 A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well. The questions of a list whose stored text cannot be read are treated alike. They are in `unreadable` too, so that the page says that the text is damaged and points to it; the text itself stands with the values that the form does not show (`undisplayed`), and the record cannot be edited.
@@ -295,11 +299,14 @@ A command that needs a saved record for its link says `saved`: the page then ask
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "message": "", "state": "done"}, {"id": "", "message": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
+ "assigned": {"linkId": ["VALUE", "17"]}, "results": {"operation": {"state": "ok", "rows": [], "message": null}},
+ "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
  "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}}
 ```
 
 `stored` holds the answers that the record has in another form than they were sent, such as the No that a tick box of an old table holds for an answer that nobody gave. The page goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+
+`results` holds the operations that the server has read again because this save has changed what they read. The page puts them in the place of the earlier results, also one that failed, and calculates again what is made of them.
 
 `assigned` holds the answers that effects of this save have assigned, as they are stored now; the page takes them as saved answers. `links` replaces the links of the page: it is what the page would have after opening the saved record, for this user and at this moment. What they need from the chart is what the window has read last; nothing is read again for them. So a step `open` after `submit` can name the record that was just saved.
 
