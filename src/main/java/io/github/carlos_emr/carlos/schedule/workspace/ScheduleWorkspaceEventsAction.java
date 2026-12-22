@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * The Schedule Workspace's read endpoints (#7452): {@code /schedule/workspace/events}, the range the
@@ -44,14 +45,17 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
     private final transient ScheduleWorkspaceRequestValidator validator;
     private final transient ScheduleRangeComposer rangeComposer;
     private final transient ScheduleViewContextLoader viewContextLoader;
+    private final transient ScheduleClinicMessageLoader clinicMessageLoader;
 
     @Autowired
     public ScheduleWorkspaceEventsAction(ScheduleWorkspaceRequestValidator validator,
                                          ScheduleRangeComposer rangeComposer,
-                                         ScheduleViewContextLoader viewContextLoader) {
+                                         ScheduleViewContextLoader viewContextLoader,
+                                         ScheduleClinicMessageLoader clinicMessageLoader) {
         this.validator = validator;
         this.rangeComposer = rangeComposer;
         this.viewContextLoader = viewContextLoader;
+        this.clinicMessageLoader = clinicMessageLoader;
     }
 
     /**
@@ -79,6 +83,12 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
         }
         ScheduleRangeDto range = rangeComposer.compose(validated.get(),
                 viewContextLoader.load(request, validated.get().providerNo()));
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            String site = range.selection() == null ? ScheduleRangeComposer.ALL_SITES : range.selection().site();
+            range = range.withClinicMessages(clinicMessageLoader.load(validated.get().loggedInInfo(),
+                    ScheduleRangeComposer.ALL_SITES.equals(site) ? null : site, session.getCreationTime()));
+        }
         byte[] body = JSON.writeValueAsBytes(range);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");

@@ -18,11 +18,13 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -44,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.TemplateCode;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.mockito.MockedStatic;
 
 /**
  * A drag or resize is checked in a fixed order before it is stored (#7452): well-formed fields
@@ -454,12 +457,44 @@ class ScheduleMoveValidatorUnitTest {
     @DisplayName("a deleted booking, which no schedule draws, does not ask for an overlap confirmation")
     void shouldIgnoreDeletedBooking_forOverlapCheck() {
         existing(7, "D", LocalTime.of(9, 0), LocalTime.of(9, 14));
-        existing(8, " d ", LocalTime.of(9, 5), LocalTime.of(9, 10));
+        existing(8, " D ", LocalTime.of(9, 5), LocalTime.of(9, 10));
 
         assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
         // The move persister reads the same rule under the provider lock.
         assertThat(ScheduleMoveValidator.overlaps(sameDay, 42,
                 new ScheduleWallClock.Stored(TODAY, LocalTime.of(9, 0), LocalTime.of(9, 14)))).isFalse();
+    }
+
+    @Test
+    @DisplayName("with programs enabled an appointment of a program the schedule does not draw cannot be moved")
+    void shouldRefuseMove_whenProgramNotDrawn() {
+        when(appointmentDao.find(anyInt())).thenAnswer(call -> {
+            Appointment other = stored(call.getArgument(0), SELF, 1_766_300_000_000L);
+            other.setProgramId(7);
+            return other;
+        });
+        CarlosProperties clinic = mock(CarlosProperties.class);
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(clinic);
+            assertThat(validator.validate(move(), info, VIEW).accepted()).as("no programs").isTrue();
+
+            when(clinic.isProgramsEnabled()).thenReturn(true);
+            assertThat(validator.validate(move(), info, VIEW).error()).isEqualTo("forbidden");
+        }
+    }
+
+    @Test
+    @DisplayName("status d is one of the clinic's own, not deleted: it takes its time and can be moved")
+    void shouldTreatLowerCaseD_asLiveStatus() {
+        existing(7, "d", LocalTime.of(9, 0), LocalTime.of(9, 14));
+
+        assertThat(validator.validate(move(), info, VIEW).confirm()).containsExactly("overlap");
+
+        Appointment custom = new Appointment();
+        custom.setStatus("d");
+        assertThat(ScheduleMoveValidator.isGone(custom)).isFalse();
+        custom.setStatus("D");
+        assertThat(ScheduleMoveValidator.isGone(custom)).isTrue();
     }
 
     @Test

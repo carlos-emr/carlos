@@ -385,6 +385,15 @@ public class ScheduleResourceResolver {
         }
     }
 
+    /**
+     * @param providerNo a provider number
+     * @return the provider's name as a column header shows it, or the number when there is no such
+     *         provider
+     */
+    public String providerName(String providerNo) {
+        return named(List.of(providerNo), null).get(0).name();
+    }
+
     private Provider activeProvider(String providerNo) {
         if (providerNo == null || providerNo.isBlank() || ScheduleWorkspaceSettings.DEFAULT_GROUP.equals(providerNo)) {
             return null;

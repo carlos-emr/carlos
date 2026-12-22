@@ -254,6 +254,13 @@
             io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class).resolve(providerNo);
     pageContext.setAttribute("scheduleWorkspaceOpen", scheduleWorkspacePrefs.openWorkspace());
     pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
+    // The rights the schedule's routing asks for (ViewProviderControl2Action): without either, the
+    // legacy schedule opens whatever is chosen here, so the choice is not offered.
+    io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+    pageContext.setAttribute("scheduleWorkspaceOffered",
+            scheduleRights.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_day", "r", null)
+                    || scheduleRights.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_month", "r", null));
 
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
@@ -646,7 +653,9 @@
             <%-- Schedule Workspace (#7452). Yes/No radios post "true"/"false"; ProviderPropertyAction saves
                  them from the full form only, and saves the workspace choice only when it differs from
                  the value shown (schedule_open_workspace_shown), so the clinic default keeps applying
-                 to a provider who never chose. --%>
+                 to a provider who never chose. A login the workspace would refuse is not offered it; its
+                 page posts neither value, which leaves both stored choices as they are. --%>
+            <c:if test="${scheduleWorkspaceOffered}">
             <div class="pref-row">
                 <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
@@ -668,6 +677,7 @@
                            name="schedule_confirm_risky_drag" value="false" ${scheduleConfirmRiskyDrag ? '' : 'checked'}> <fmt:message key="global.no"/></label>
                 </div>
             </div>
+            </c:if>
 
             <%-- Link name display length on appointment screen --%>
             <div class="pref-row">

@@ -81,8 +81,8 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
         clinicMessages = mock(ClinicMessageManager.class);
         security = mock(SecurityInfoManager.class);
         properties = new Properties();
-        assembler = new ScheduleWorkspaceViewModelAssembler(settingsLoader, resourceResolver, clinicMessages, security,
-                properties, ScheduleWorkspaceFixtures.clock());
+        assembler = new ScheduleWorkspaceViewModelAssembler(settingsLoader, resourceResolver,
+                new ScheduleClinicMessageLoader(clinicMessages), security, properties, ScheduleWorkspaceFixtures.clock());
         info = loggedIn(SELF);
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
@@ -132,14 +132,14 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
     void shouldBuildLegacyDismissKey_forClinicMessage() {
         SystemMessage message = message(7, "FAKE clinic notice", new Date(1_767_000_000_000L));
 
-        assertThat(ScheduleWorkspaceViewModelAssembler.dismissKey(SELF, SESSION_CREATED, message)).isEqualTo(
+        assertThat(ScheduleClinicMessageLoader.dismissKey(SELF, SESSION_CREATED, message)).isEqualTo(
                 "clinicMsgDismissed:999998:1766300000000:7:1767000000000:" + "FAKE clinic notice".hashCode());
     }
 
     @Test
     @DisplayName("a message without expiry or text, and no provider, give zeros and an empty provider")
     void shouldUseZeros_whenDismissKeyPartsMissing() {
-        assertThat(ScheduleWorkspaceViewModelAssembler.dismissKey(null, 5L, message(3, null, null)))
+        assertThat(ScheduleClinicMessageLoader.dismissKey(null, 5L, message(3, null, null)))
                 .isEqualTo("clinicMsgDismissed::5:3:0:0");
     }
 
@@ -289,10 +289,10 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
 
         assertThat(model.clinicMessagesFailed()).isFalse();
         assertThat(model.clinicMessages()).containsExactly(
-                new ScheduleWorkspaceViewModel.ClinicMessage(
-                        ScheduleWorkspaceViewModelAssembler.dismissKey(SELF, SESSION_CREATED, notice),
+                new ScheduleRangeDto.ClinicMessageDto(
+                        ScheduleClinicMessageLoader.dismissKey(SELF, SESSION_CREATED, notice),
                         "FAKE clinic notice"),
-                new ScheduleWorkspaceViewModel.ClinicMessage("clinicMsgDismissed:999998:1766300000000:8:0:0", ""));
+                new ScheduleRangeDto.ClinicMessageDto("clinicMsgDismissed:999998:1766300000000:8:0:0", ""));
         assertThat(model.configJson()).doesNotContain("FAKE clinic notice");
     }
 
@@ -316,6 +316,19 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
 
         assertThatThrownBy(() -> assembler.assemble(zoom, VIEW, PAGE)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(clinicMessages);
+    }
+
+    @Test
+    @DisplayName("a zoomed provider's name goes to the page and into the legacy link, which heads the column with it")
+    void shouldNameZoomedProvider_forLegacyLink() {
+        when(resourceResolver.providerName(OTHER)).thenReturn("FAKE-Other & FAKE-Nurse");
+        ScheduleWorkspaceRequest zoom = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.DAY, TODAY,
+                TODAY.plusDays(1), OTHER, null, false, false, Locale.ENGLISH);
+
+        ScheduleWorkspaceViewModel model = assembler.assemble(zoom, VIEW, PAGE);
+
+        assertThat(model.legacyUrl()).isEqualTo(PAGE.legacyUrl() + "&curProviderName=FAKE-Other+%26+FAKE-Nurse");
+        assertThat(model.configJson()).contains("\"zoomProviderName\":\"FAKE-Other & FAKE-Nurse\"");
     }
 
     @Test
@@ -344,7 +357,7 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
         assertThat(config.keySet()).containsExactlyInAnyOrderElementsOf(components);
         assertThat(config.keySet().stream().map(key -> key.toLowerCase(Locale.ROOT)).collect(Collectors.toList()))
                 .noneMatch(key -> key.contains("patient") || key.contains("demographic") || key.contains("appointment")
-                        || key.contains("hin") || key.contains("name"));
+                        || key.contains("hin") || key.contains("name") && !key.equals("zoomprovidername"));
         assertThat(config).containsEntry("contextPath", "/carlos").containsEntry("mode", "day")
                 .containsEntry("date", "2026-12-21").containsEntry("today", "2026-12-21")
                 .containsEntry("providerNo", SELF).containsEntry("canEdit", true).containsEntry("canDay", true)

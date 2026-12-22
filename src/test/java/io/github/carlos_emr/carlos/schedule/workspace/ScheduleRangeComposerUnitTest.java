@@ -61,7 +61,9 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.Appointme
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ColumnDayDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.LinkDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ResourceDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.SelectionDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ShiftEventDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.WeekProviderDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver.ScheduleResource;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleTemplateComposer.Column;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -251,6 +253,22 @@ class ScheduleRangeComposerUnitTest {
         }
 
         @Test
+        @DisplayName("a cancelled or no-show booking of a hidden patient takes no time, so nothing is drawn")
+        void shouldLeaveOutRestricted_whenCancelled() {
+            denied.add(HIDDEN);
+            int id = 1;
+            for (String status : ScheduleAppointmentComposer.CANCELLED_STATUSES) {
+                book(id++, OTHER, HIDDEN, status);
+            }
+            book(20, OTHER, HIDDEN, "t");
+            book(21, OTHER, READABLE, "C");
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(range.appointments()).extracting(AppointmentEventDto::id).containsExactly("20", "21");
+        }
+
+        @Test
         @DisplayName("a patient failing the read-only appointment check is restricted")
         void shouldRestrictPatient_whenAppointmentReadFails() {
             book(2, OTHER, HIDDEN, "t");
@@ -408,6 +426,56 @@ class ScheduleRangeComposerUnitTest {
                 assertThat(resource.links()).isEmpty();
                 assertThat(resource.days()).hasSize(7);
             });
+        }
+    }
+
+    @Test
+    @DisplayName("each provider's column carries its own slot length beside the shared one")
+    void shouldCarryColumnSlots_forEveryProvider() {
+        when(templateComposer.timecodes(anyMap(), anyList(), anyList())).thenReturn(Map.of(new Column(SELF, TODAY), "FAKE ten"));
+        when(templateComposer.slotMinutes(any(), any(), anyInt())).thenReturn(10);
+        when(templateComposer.columnSlotMinutes(any(), eq("FAKE ten"))).thenReturn(10);
+        when(templateComposer.columnSlotMinutes(any(), isNull())).thenReturn(15);
+
+        ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+        assertThat(range.slotMinutes()).isEqualTo(10);
+        assertThat(range.resources()).extracting(resource -> resource.days().get(0).slotMinutes())
+                .containsExactly(10, 15, 15);
+    }
+
+    @Nested
+    @DisplayName("selection")
+    class Selection {
+
+        @Test
+        @DisplayName("the day names the group and site it was read for, and no week providers")
+        void shouldNameGroupAndSite_forDay() {
+            when(resourceResolver.groupOptions(any(), any())).thenReturn(List.of(
+                    new ScheduleResourceResolver.GroupOption("_grp_FAKE Group", "FAKE Group", true)));
+
+            ScheduleRangeDto range = composer.compose(day(true),
+                    new ScheduleRangeComposer.ViewContext("/carlos", null, false, "FAKE Group"));
+
+            assertThat(range.selection()).isEqualTo(new SelectionDto("_grp_FAKE Group", "none", null));
+            assertThat(range.clinicMessages()).isNull();
+        }
+
+        @Test
+        @DisplayName("the week offers its group's providers, and the one shown when it is not among them")
+        void shouldOfferWeekProviders_forWeek() {
+            ScheduleResource own = new ScheduleResource(SELF, "FAKE-First FAKE-Doctor", "FAKE-Doctor,FAKE-First", 0, true);
+            ScheduleResource other = new ScheduleResource(OTHER, "FAKE-Other FAKE-Nurse", "FAKE-Nurse,FAKE-Other", 1, false);
+            ScheduleResource third = new ScheduleResource(THIRD, "FAKE-Third FAKE-Locum", "FAKE-Locum,FAKE-Third", 0, false);
+            when(resourceResolver.resolve(any(), any(), any(), anyBoolean())).thenAnswer(call ->
+                    call.<ScheduleWorkspaceRequest>getArgument(0).mode() == ScheduleWorkspaceMode.WEEK
+                            ? List.of(third) : List.of(own, other));
+            ScheduleWorkspaceRequest week = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.WEEK, TODAY,
+                    TODAY.plusDays(7), null, THIRD, false, false, Locale.ENGLISH);
+
+            assertThat(composer.compose(week, VIEW).selection().weekProviders()).containsExactly(
+                    new WeekProviderDto(SELF, "FAKE-First FAKE-Doctor"), new WeekProviderDto(OTHER, "FAKE-Other FAKE-Nurse"),
+                    new WeekProviderDto(THIRD, "FAKE-Third FAKE-Locum"));
         }
     }
 

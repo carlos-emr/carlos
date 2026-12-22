@@ -163,6 +163,42 @@ test('getJson passes a cancellation through unchanged', async () => {
   });
 });
 
+test('a request that is never answered is lost after its limit, and a cancelled one is not', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const silent = (url, init) => new Promise((resolve, reject) => {
+    const stop = () => reject(Object.assign(new Error('aborted'), {name: 'AbortError'}));
+    if (init.signal.aborted) stop();
+    init.signal.addEventListener('abort', stop);
+  });
+  await withGlobals({document: pageWithToken('T'), csrfTokenReady: null, fetch: silent}, async () => {
+    const outcome = (promise) => promise.then(() => 'answered', (error) => error.kind || error.name);
+    const read = outcome(api.getJson('/carlos/x'));
+    const write = outcome(api.postForm('/carlos/x', {}));
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(api.WRITE_LIMIT);
+    assert.equal(await write, 'network', 'a move or a status change must not hold up every refresh');
+    t.mock.timers.tick(api.READ_LIMIT);
+    assert.equal(await read, 'network');
+
+    const controller = new AbortController();
+    const cancelled = outcome(api.getJson('/carlos/x', controller.signal));
+    controller.abort();
+    assert.equal(await cancelled, 'AbortError');
+    assert.equal(await outcome(api.getJson('/carlos/x', controller.signal)), 'AbortError', 'nor is one cancelled before it began');
+  });
+});
+
+test('unanswered tells a write that may be stored from one CARLOS refused or rolled back', () => {
+  const failure = (kind, status) => new api.WorkspaceError(kind, status);
+  for (const lost of [failure('network', 0), failure('failed', 200), failure('failed', 502), failure('failed', 504)]) {
+    assert.equal(api.unanswered(lost), true, lost.kind + lost.status);
+  }
+  for (const known of [failure('failed', 500), failure('failed', 503), failure('failed', 429), failure('stale', 409),
+    failure('invalid', 422), failure('session', 401), failure('csrf', 403), null]) {
+    assert.equal(api.unanswered(known), false, known && known.kind + known.status);
+  }
+});
+
 function pageWithToken(token, readyState = 'complete') {
   return {
     readyState,

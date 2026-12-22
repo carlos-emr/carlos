@@ -159,8 +159,9 @@ public class ScheduleTemplateComposer {
     }
 
     /**
-     * The slot length of the day sheet: the provider's {@code everyMin}, or under
-     * {@code receptionist_alt_view} the template period, the finest across the visible columns.
+     * The slot length of the one time axis every column shares: the provider's {@code everyMin}, or
+     * under {@code receptionist_alt_view} the template period, the finest across the visible columns.
+     * Each column's own slots are {@link #columnSlotMinutes}.
      *
      * @param settings  the caller's settings
      * @param timecodes the visible columns' timecodes
@@ -180,6 +181,25 @@ public class ScheduleTemplateComposer {
             finest = Math.min(finest, MINUTES_PER_DAY / DEFAULT_TIMECODE_LENGTH);
         }
         return finest;
+    }
+
+    /**
+     * One column's own slot length on one date: the provider's {@code everyMin}, the same for every
+     * column, or under {@code receptionist_alt_view} the period of that column's template, as each
+     * provider's column of the legacy day sheet has its own rows and times. A doctor with 10-minute
+     * slots and one with 15-minute slots side by side each keep theirs.
+     *
+     * @param settings the caller's settings
+     * @param timecode the column's timecode, or {@code null} without a template (15 minutes, as on the
+     *                 legacy page)
+     * @return the slot length in minutes, at least 1
+     */
+    public int columnSlotMinutes(ScheduleWorkspaceSettings settings, String timecode) {
+        if (!settings.receptionistAltView()) {
+            return settings.everyMin();
+        }
+        int length = timecode == null || timecode.isEmpty() ? DEFAULT_TIMECODE_LENGTH : timecode.length();
+        return Math.max(1, MINUTES_PER_DAY / length);
     }
 
     private static void addColumn(List<TemplateEventDto> events, Column column, String timecode,

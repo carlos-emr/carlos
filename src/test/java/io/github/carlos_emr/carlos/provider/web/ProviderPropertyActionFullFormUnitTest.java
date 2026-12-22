@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutValidator;
 import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -239,9 +240,12 @@ class ProviderPropertyActionFullFormUnitTest {
         request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
         request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "false");
         request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
 
         save();
 
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE))
+                .as("a new choice ends an Open legacy schedule made earlier").isNull();
         verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
         verify(dao).saveProp("999998", UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
     }

@@ -396,6 +396,32 @@ test('Appt finds the provider\'s next free slot, moves the schedule to its day a
   assert.deepEqual(page.alerts, []);
 });
 
+test('only the latest Appt lookup opens a booking, whichever is answered first', async (t) => {
+  const answers = [];
+  const page = searchPage(t, () => new Promise((resolve) => answers.push(resolve)));
+  const [first] = await page.search();
+  first.fire('click');
+  const [second] = await page.search();
+  second.fire('click');
+  await page.settle();
+  const slot = (day) => page.json({found: true, providerNo: '101', startTime: '09:30', duration: 15, year: 2027, month: 1, day});
+  answers[1](slot(6));
+  await page.settle();
+  answers[0](slot(5));
+  await page.settle();
+  assert.equal(page.opened.length, 1, 'the first patient\'s form would replace the second\'s');
+  assert.match(page.opened[0], /day=06/);
+  assert.deepEqual(page.shownDates, ['2027-01-06']);
+  assert.equal(first.disabled, false);
+
+  first.fire('click');
+  second.fire('click');
+  await page.settle();
+  answers[2](page.json({}, 500));
+  await page.settle();
+  assert.deepEqual(page.alerts, [], 'nor does an overtaken lookup report its own failure');
+});
+
 test('Appt says so when no slot is free or the search fails, and books nothing', async (t) => {
   for (const [answer, message] of [
     [(page) => page.json({found: false, lookaheadDays: 30}), 'No available slots found in the next 30 days.'],

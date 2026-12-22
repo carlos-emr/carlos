@@ -519,7 +519,7 @@ class ScheduleAppointmentComposerUnitTest {
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().eformInAppointment().screenLinks(screen).build(), ALL_RIGHTS, fullData()));
 
-            assertThat(kinds(event.links())).containsExactly("edit", "eformLibrary", "encounter", "billing", "master",
+            assertThat(kinds(event.links())).containsExactly("edit", "tickler", "eformLibrary", "encounter", "billing", "master",
                     "rx", "program", "form", "eform", "quickLink", "pregnancy", "pregnancy");
             assertThat(link(event, "form").label()).isEqualTo("FAKE");
             assertThat(link(event, "quickLink").url()).isEqualTo("/carlos/fake?demo=4242");
@@ -711,5 +711,23 @@ class ScheduleAppointmentComposerUnitTest {
 
         assertThat(event.badges()).isEmpty();
         assertThat(event.tooltip()).extracting(TooltipLineDto::kind).doesNotContain("tickler");
+        assertThat(kinds(event.links())).doesNotContain("tickler");
+    }
+
+    @Test
+    @DisplayName("the tickler marker opens the patient's ticklers, as on the legacy day sheet, in the week view too")
+    void shouldLinkTicklers_whenPatientHasThem() {
+        for (ScheduleWorkspaceMode mode : List.of(ScheduleWorkspaceMode.DAY, ScheduleWorkspaceMode.WEEK)) {
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, context(mode,
+                    settings().build(), NO_RIGHTS, ScheduleSiteScope.SINGLE_SITE, Map.of(), fullData()));
+
+            assertThat(event.links()).filteredOn(link -> "tickler".equals(link.kind())).singleElement()
+                    .satisfies(link -> {
+                        assertThat(link.url()).isEqualTo(CONTEXT + "/tickler/ViewTicklerMain?demoview=" + PATIENT);
+                        assertThat(link.label()).isNull();
+                        assertThat(link.width()).isEqualTo(1200);
+                        assertThat(link.height()).isEqualTo(800);
+                    });
+        }
     }
 }

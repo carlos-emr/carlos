@@ -36,6 +36,20 @@
   /** Notices that stay until dismissed or replaced; the others clear themselves. */
   var TRANSIENT = {moved: 4000, rangeLoading: 4000};
 
+  /**
+   * The narrowest a provider's day or a day of the week may be, in pixels: the name and the links of
+   * a visit fit on its one line, as on the legacy page. Where the columns do not fit the window the
+   * calendar scrolls sideways instead of cutting the links off. On paper they share the page
+   * (schedule-workspace.css).
+   */
+  var COLUMN_WIDTHS = {day: 300, week: 255};
+
+  /** What a column needs besides for times of its own (schedule-workspace.css, .sw-slot-time). */
+  var OWN_TIMES_WIDTH = 36;
+
+  /** The top menu's counts are not read again within this many milliseconds, whatever loads. */
+  var ALERTS_PAUSE = 15000;
+
   function minutes(count) {
     var value = Math.max(1, Math.min(240, Number(count) || 15));
     return String(Math.floor(value / 60)).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0') + ':00';
@@ -102,6 +116,7 @@
       mode: VIEWS[config.mode] ? config.mode : 'day',
       date: config.date,
       zoomProvider: config.zoomProvider || null,
+      zoomName: config.zoomProviderName || '',
       weekProvider: config.weekProvider || null,
       viewAll: !!config.viewAll,
       allProviders: !!config.allProviders,
@@ -120,6 +135,9 @@
     var sequence = 0;
     var inFlight = null;
     var busy = 0;
+    // The view on the screen waits for a drag or a move before it can be read: shown as loading.
+    var waiting = false;
+    var alertsRead = 0;
     // A drag or resize in progress, and moves the server has not answered yet. While either is
     // non-zero the event sources must not be replaced: FullCalendar's revert() and the drop it is
     // finishing hold the instances on the screen, and a replacement would leave a stale copy
@@ -203,6 +221,7 @@
     function sessionEnded() {
       stopped = true;
       stopPolling();
+      endWait();
       notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: ctx + '/'}]});
     }
 
@@ -220,8 +239,20 @@
         notice('csrfFailed', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
         return;
       }
+      if (action === 'load' && kind !== 'forbidden') {
+        // Never by loading again, whatever the kind: a read that is not found (CARLOS starting up,
+        // or a version without this page) would be asked again at once, without end.
+        notice(kind === 'network' ? 'networkError' : 'loadFailed', {actions: [{label: label('retry', 'Retry'), run: load}]});
+        return;
+      }
+      if ((action === 'move' || action === 'status') && api.unanswered(failure)) {
+        // It may have been stored. This stays until it is dismissed: the read that follows shows
+        // what the server has, not what became of the change.
+        notice(action === 'move' ? 'moveUnknown' : 'statusUnknown', {level: 'warning'});
+        return;
+      }
       if (kind === 'network') {
-        notice('networkError', {actions: action === 'load' ? [{label: label('retry', 'Retry'), run: load}] : []});
+        notice('networkError');
         return;
       }
       if (kind === 'stale') {
@@ -255,7 +286,7 @@
         notice('contextFailed');
         return;
       }
-      notice('loadFailed', {actions: [{label: label('retry', 'Retry'), run: load}]});
+      notice('networkError');
     }
 
     function reloadPage() {
@@ -271,18 +302,13 @@
 
     var sync = syncModule.install({
       config: config,
-      refresh: function () {
-        load();
-      },
+      refresh: refresh,
       reloadPage: function () {
-        // refresh1(), after the preferences or the provider finder have saved something: the page
-        // is read again for its new settings, and a zoomed view is left, as on the legacy page.
-        if (state.zoomProvider) {
-          state.zoomProvider = null;
-          reopenPage();
-          return;
-        }
-        reloadPage();
+        // refresh1(), after the preferences or the provider finder have saved something: the
+        // schedule is opened again for the same view, in whichever page the preference now names,
+        // and a zoomed view is left, as on the legacy page.
+        state.zoomProvider = null;
+        root.location.href = toolbarModule.scheduleUrl(ctx, state);
       },
       notify: function (kind) {
         notice(kind, {level: 'warning'});
@@ -408,6 +434,53 @@
       return String(time).slice(0, 16);
     }
 
+    // Under receptionist_alt_view each provider's column has the slots of its own template, as on the
+    // legacy day sheet: 10 minutes for one and 15 for the next. The time axis and FullCalendar's grid
+    // are shared, so a click, a selection or a drop is brought to the slots of the column it is in.
+
+    /** The slot length of a column on a date. */
+    function columnSlot(resourceId, date) {
+      var day = dayOf(resourceById(resourceId), date);
+      return (day && day.slotMinutes) || (range && range.slotMinutes) || Number(config.everyMin) || 15;
+    }
+
+    /** Whether some column on the screen has slots other than the shared axis's. */
+    function ownSlots() {
+      return !!range && range.resources.some(function (resource) {
+        return (resource.days || []).some(function (day) {
+          return day.slotMinutes && day.slotMinutes !== range.slotMinutes;
+        });
+      });
+    }
+
+    /** The minutes every column's slots, counted from the first hour shown, can be placed on. */
+    function snapMinutes() {
+      var common = range.slotMinutes;
+      range.resources.forEach(function (resource) {
+        (resource.days || []).forEach(function (day) {
+          var other = day.slotMinutes || common;
+          while (other) {
+            var rest = common % other;
+            common = other;
+            other = rest;
+          }
+        });
+      });
+      return common;
+    }
+
+    /**
+     * A time brought to a column's slots, which start at the first hour shown: round is Math.floor
+     * for the slot a time is in, Math.ceil for the end of the slot it reaches, Math.round for the
+     * nearest slot.
+     */
+    function toSlot(resourceId, date, round) {
+      var first = render.clockMinute(range.slotMinTime);
+      var slot = columnSlot(resourceId, date);
+      var minute = date.getHours() * 60 + date.getMinutes();
+      return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, first + round((minute - first) / slot) * slot);
+    }
+
     /** The template interval of a provider at a time, or null. */
     function templateAt(resourceId, date) {
       if (!range) {
@@ -440,6 +513,7 @@
      * every template interval it touches: Day (today only) and Wk (within the week) refuse, Yes
      * (reserved) and Onc (on call, unless today) ask first. A click books one slot with the
      * template's own length, as the legacy day sheet does; a selection books the minutes selected.
+     * Either starts and ends on the slots of the provider's own column.
      */
     function book(resourceId, date, selectedMinutes) {
       if (!config.canEdit || !resourceId) {
@@ -451,7 +525,14 @@
         notice('rangeLoading', {level: 'info'});
         return;
       }
-      var slot = range ? range.slotMinutes : config.everyMin;
+      var slot = columnSlot(resourceId, date);
+      if (selectedMinutes) {
+        var until = toSlot(resourceId, new Date(date.getTime() + selectedMinutes * 60000 - 1), Math.floor);
+        date = toSlot(resourceId, date, Math.floor);
+        selectedMinutes = Math.round((until - date) / 60000) + slot;
+      } else {
+        date = toSlot(resourceId, date, Math.floor);
+      }
       var templates;
       var duration;
       if (selectedMinutes) {
@@ -550,11 +631,8 @@
       return arg && arg.date ? arg.date.getHours() * 60 + arg.date.getMinutes() : 0;
     }
 
-    /** The one provider whose column is on the screen in the day and week views, else null. */
+    /** The one provider whose column is on the screen in the day views, else null. */
     function singleProvider() {
-      if (state.mode === 'week') {
-        return state.weekProvider || null;
-      }
       return range && range.resources.length === 1 ? range.resources[0].id : null;
     }
 
@@ -621,6 +699,12 @@
       }).catch(function (failure) {
         delete statusPending[key];
         report(failure, 'status');
+        if (api.unanswered(failure)) {
+          // The status drawn may no longer be the stored one: hold the appointment until it is read.
+          appointment.nextStatus = null;
+          outdated[appointment.id] = true;
+          load();
+        }
       });
     }
 
@@ -644,6 +728,26 @@
       var event = info.event;
       var appointment = event.extendedProps.sw;
       var target = info.newResource ? info.newResource.id : appointment.resourceId;
+      var begins = event.start;
+      var ends = moveEnd(event, appointment);
+      if (ownSlots()) {
+        // Dropped on the grid the columns share: the nearest slot of the column it is in now.
+        if (info.endDelta) {
+          ends = toSlot(target, ends, Math.round);
+          if (ends <= begins) {
+            ends = new Date(begins.getTime() + columnSlot(target, begins) * 60000);
+          }
+        } else {
+          var length = ends - begins;
+          begins = toSlot(target, begins, Math.round);
+          ends = new Date(begins.getTime() + length);
+        }
+        if (target === appointment.resourceId && render.isoMinute(begins) === appointment.start.slice(0, 16)
+            && render.isoMinute(ends) === appointment.end.slice(0, 16)) {
+          info.revert();
+          return;
+        }
+      }
       if (config.confirmRiskyDrag) {
         if (appointment.billed && !root.confirm(label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
           info.revert();
@@ -659,8 +763,8 @@
         appointmentNo: appointment.appointmentNo,
         editVersion: appointment.editVersion,
         providerNo: target,
-        start: render.isoMinute(event.start),
-        end: render.isoMinute(moveEnd(event, appointment))
+        start: render.isoMinute(begins),
+        end: render.isoMinute(ends)
       };
       var shownOn = viewsShown;
       pendingMoves++;
@@ -837,10 +941,25 @@
           start: template.start,
           end: template.end,
           display: 'background',
-          color: render.safeColour(template.colour) || undefined,
+          color: render.safeColour(template.colour) || render.TEMPLATE_COLOUR,
           extendedProps: {kind: 'template', sw: template}
         });
       });
+      if (ownSlots() && (state.mode === 'day' || state.mode === 'week')) {
+        range.resources.forEach(function (resource) {
+          (resource.days || []).forEach(function (day) {
+            list.push({
+              id: 'c' + resource.id + day.date,
+              resourceId: resource.id,
+              start: day.date + 'T' + range.slotMinTime,
+              end: new Date(toolbarModule.parseDate(day.date).setHours(0, render.clockMinute(range.slotMaxTime))),
+              display: 'background',
+              color: 'transparent',
+              extendedProps: {kind: 'slots', sw: {slotMinutes: day.slotMinutes || range.slotMinutes}}
+            });
+          });
+        });
+      }
       // A shift prints as text in its own month's cells; the grey days of the months either side
       // stay empty, as on the legacy month sheet.
       var shownMonth = state.date.substring(0, 7);
@@ -882,13 +1001,18 @@
     function apply(force) {
       // The cell a tooltip belongs to is about to be replaced.
       hideTooltip();
-      var slot = range ? range.slotMinutes + '|' + range.slotMinTime + '|' + range.slotMaxTime : '';
+      var own = ownSlots();
+      var slot = range ? [range.slotMinutes, range.slotMinTime, range.slotMaxTime, snapMinutes(), own].join('|') : '';
       var nextResources = JSON.stringify(range ? range.resources : []);
       calendar.batchRendering(function () {
         if (range && slot !== slotKey) {
           slotKey = slot;
           calendar.setOption('slotDuration', minutes(range.slotMinutes));
           calendar.setOption('slotHeaderInterval', minutes(range.slotMinutes));
+          calendar.setOption('snapDuration', minutes(snapMinutes()));
+          var width = COLUMN_WIDTHS[state.mode];
+          calendar.setOption('dayMinWidth', width && own ? width + OWN_TIMES_WIDTH : width);
+          host.setAttribute('data-sw-own-slots', own ? 'true' : 'false');
           calendar.setOption('slotMinTime', range.slotMinTime);
           calendar.setOption('slotMaxTime', range.slotMaxTime);
         }
@@ -902,7 +1026,12 @@
       if (state.mode === 'week' && range && range.resources.length === 1) {
         // The week's provider need not have been on the view it was opened from.
         setWeekName(range.resources[0]);
+        toolbar.showWeekProviders(range.selection ? range.selection.weekProviders : null, range.resources[0].id);
       }
+      if (state.zoomProvider && resourceById(state.zoomProvider)) {
+        state.zoomName = resourceById(state.zoomProvider).title;
+      }
+      Array.prototype.forEach.call(host.querySelectorAll('[data-sw-minute]'), markTime);
       var resourceView = state.mode === 'day' || state.mode === 'timeline';
       if (range && resourceView && range.resources.length === 0) {
         notice('noProviders', {level: 'info'});
@@ -918,7 +1047,8 @@
       warnings.forEach(function (token) {
         var kind = 'warning.' + token;
         if (!shownNotices[kind]) {
-          notice(kind, {level: 'warning', text: label(kind, label('warning.other', 'Some schedule details could not be loaded.'))});
+          notice(kind, {level: 'warning', text: label(kind, label('warning.other', 'Some schedule details could not be loaded.')),
+            actions: [{label: label('retry', 'Retry'), run: load}]});
         }
       });
       renderToolbar();
@@ -978,6 +1108,44 @@
       return activeDrags > 0 || pendingMoves > 0;
     }
 
+    /**
+     * A load waits for a drag or a move. When the range on the screen is not the one the view asks
+     * for (its date was changed meanwhile), its empty columns would look like a free day: say it is
+     * loading until the read has started.
+     */
+    function beginWait() {
+      if (!waiting && rangeKey !== JSON.stringify(rangeParameters())) {
+        waiting = true;
+        setBusy(1);
+      }
+    }
+
+    function endWait() {
+      if (waiting) {
+        waiting = false;
+        setBusy(-1);
+      }
+    }
+
+    /**
+     * Reads the top menu's counts (labs, messages, ticklers, consults) again. They go with every read
+     * of the schedule, the background one included, as the legacy page brings them with each reload.
+     */
+    function refreshAlerts(always) {
+      var now = Date.now();
+      if (stopped || typeof root.refreshAllTabAlerts !== 'function' || (!always && now - alertsRead < ALERTS_PAUSE)) {
+        return;
+      }
+      alertsRead = now;
+      root.refreshAllTabAlerts();
+    }
+
+    /** The Refresh button, and refresh() from a page opened here: the schedule and the menu's counts. */
+    function refresh() {
+      refreshAlerts(true);
+      load();
+    }
+
     /** Runs the load or the redraw asked for during a drag or a move, once none is left. */
     function flushReload() {
       if (interacting()) {
@@ -1009,6 +1177,7 @@
       if (interacting()) {
         if (!poll) {
           pendingReload = true;
+          beginWait();
         }
         return Promise.resolve();
       }
@@ -1029,7 +1198,9 @@
       var url = api.appUrl(ctx, poll ? '/schedule/workspace/poll' : '/schedule/workspace/events', parameters);
       if (!poll) {
         setBusy(1);
+        endWait();
       }
+      refreshAlerts(false);
       return api.getJson(url, controller.signal).then(function (answer) {
         if (mine !== sequence) {
           return;
@@ -1037,6 +1208,7 @@
         if (interacting()) {
           // Started before the drag or move: its events would replace the ones being moved.
           pendingReload = true;
+          beginWait();
           return;
         }
         range = answer;
@@ -1048,6 +1220,10 @@
         clearNotice('loadFailed');
         clearNotice('networkError');
         clearNotice('rangeLoading');
+        toolbar.showClinicMessages(answer.clinicMessages);
+        if (followSelection(answer.selection)) {
+          return;
+        }
         if (todayCheck && todayCheck.sequence === mine) {
           var asked = todayCheck.date;
           todayCheck = null;
@@ -1116,6 +1292,15 @@
       var dateLabel = doc.getElementById('sw-date-label');
       if (dateLabel && holiday) {
         dateLabel.textContent = dateLabel.textContent + ' \u2014 ' + holiday.name;
+      }
+      var printed = doc.getElementById('sw-print-title');
+      if (printed) {
+        // What the paper is of. The day's provider heads its own column; a week's has only this.
+        var title = calendar.view ? calendar.view.title : '';
+        var weekName = doc.getElementById('sw-week-provider');
+        printed.textContent = state.mode === 'month' ? title
+          : state.mode === 'week' ? (weekName ? weekName.textContent + ' \u2014 ' : '') + title
+            : dateLabel ? dateLabel.textContent : state.date;
       }
       renderMiniMonths();
       syncMenu();
@@ -1245,6 +1430,7 @@
         calendar.batchRendering(function () {
           calendar.removeAllEventSources();
           calendar.setOption('weekends', mode === 'week' ? !!config.weekends : true);
+          calendar.setOption('dayMinWidth', COLUMN_WIDTHS[mode]);
           calendar.changeView(VIEWS[mode], date);
         });
         renderMiniMonths();
@@ -1332,7 +1518,32 @@
       navigateTo(state.date, 'week');
     }
 
+    /** The week view's provider list: the same week of another provider. */
+    function setWeekProvider(providerNo) {
+      if (state.mode !== 'week' || !providerNo || providerNo === state.weekProvider) {
+        return;
+      }
+      var chosen = ((range && range.selection && range.selection.weekProviders) || []).filter(function (provider) {
+        return provider.id === providerNo;
+      })[0];
+      state.weekProvider = providerNo;
+      if (chosen) {
+        setWeekName({title: chosen.name});
+      }
+      // The first provider's week is on the screen under the other's name until the read arrives.
+      range = null;
+      rangeKey = null;
+      calendar.removeAllEventSources();
+      var before = sequence;
+      navigateTo(state.date);
+      if (sequence === before) {
+        load();
+      }
+    }
+
     function zoom(resourceId) {
+      var shown = resourceById(resourceId);
+      state.zoomName = !state.zoomProvider && shown ? shown.title : '';
       state.zoomProvider = state.zoomProvider ? null : resourceId;
       resourcesKey = '';
       load();
@@ -1366,6 +1577,37 @@
     // Choices not answered yet, and whether the page is to be opened again once there are none.
     var contextPending = 0;
     var reopenDue = false;
+    // A choice was never answered: the selectors keep it, closed, until the page is loaded again.
+    var contextLost = false;
+
+    /**
+     * Keeps the selectors in step with the view a range was read for: another tab of this session may
+     * have chosen another group or site, and the schedule read since is that one's. A site decides
+     * what the page itself shows, so for it, and for a group this page does not list, the page is
+     * opened again, as after a choice made here. Returns whether it is.
+     */
+    function followSelection(selection) {
+      if (!selection || contextPending || contextLost) {
+        return false;
+      }
+      var group = doc.getElementById('mygroup_no');
+      if (config.multisites && selection.site !== config.site) {
+        reopenPage();
+        return true;
+      }
+      if (group && group.value !== selection.group) {
+        var listed = Array.prototype.some.call(group.options, function (option) {
+          return option.value === selection.group;
+        });
+        if (!listed) {
+          reopenPage();
+          return true;
+        }
+        group.value = selection.group;
+        group.setAttribute('data-sw-value', selection.group);
+      }
+      return false;
+    }
 
     /**
      * Posts a group or site choice and reloads the schedule once the server has accepted it. A site
@@ -1405,6 +1647,7 @@
         if (unknown) {
           // Never answered: the server may be using the new choice or the old one, and the choice may
           // still be on its way. Close the selectors until the page has been loaded again.
+          contextLost = true;
           ['mygroup_no', 'site'].forEach(function (id) {
             var selector = doc.getElementById(id);
             if (selector) {
@@ -1461,9 +1704,8 @@
       setSite: function (value) {
         postContext({site: value}, doc.getElementById('site'));
       },
-      refresh: function () {
-        load();
-      }
+      setWeekProvider: setWeekProvider,
+      refresh: refresh
     };
 
     // ------------------------------------------------------------ calendar
@@ -1496,6 +1738,33 @@
       return toolbarModule.parseDate(value);
     }
 
+    /** The one provider a click on a time books: a week has several days beside one column of times. */
+    function timeProvider() {
+      return config.canEdit && (state.mode === 'day' || state.mode === 'timeline') ? singleProvider() : null;
+    }
+
+    /** Makes a time of the time column a button while it books, for the mouse and the keyboard. */
+    function markTime(cell) {
+      if (timeProvider()) {
+        cell.setAttribute('role', 'button');
+        cell.setAttribute('tabindex', '0');
+        cell.setAttribute('aria-label', label('bookTime', 'Book') + ' ' + cell.title);
+      } else {
+        ['role', 'tabindex', 'aria-label'].forEach(function (name) {
+          cell.removeAttribute(name);
+        });
+      }
+    }
+
+    function bookTime(cell) {
+      var provider = timeProvider();
+      if (provider) {
+        var day = toolbarModule.parseDate(state.date);
+        var minute = Number(cell.getAttribute('data-sw-minute'));
+        book(provider, new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minute / 60), minute % 60));
+      }
+    }
+
     function unscheduled(resource, date) {
       var day = dayOf(resource, date);
       return day !== null && !day.scheduled;
@@ -1522,7 +1791,11 @@
       scrollTime: hour(config.startHour, 8),
       nowIndicator: !!config.displayTimeline,
       slotEventOverlap: false,
-      eventMinHeight: 16,
+      // The height of one line of a visit: a five-minute one still shows the patient's name.
+      eventMinHeight: 24,
+      eventShortHeight: 40,
+      // The same in the timeline, where a visit is as wide as it is long.
+      eventMinWidth: 56,
       editable: false,
       eventResourceEditable: true,
       eventDurationEditable: true,
@@ -1542,6 +1815,7 @@
       fixedWeekCount: false,
       // The legacy month sheet starts on Sunday and numbers its weeks; a week number opens the
       // week view and a day number the day sheet.
+      dayMinWidth: COLUMN_WIDTHS[state.mode],
       views: {
         dayGridMonth: {firstDay: 0, weekNumbers: true, navLinks: !!config.canDay}
       },
@@ -1579,6 +1853,9 @@
         var dto = arg.event.extendedProps.sw;
         var classes = ['sw-event', 'sw-event-' + kind];
         if (kind === 'appointment') {
+          if (arg.isShort && state.mode !== 'timeline') {
+            classes.push('sw-event-line');
+          }
           if (dto.cancelled) {
             classes.push('Cancelled');
           }
@@ -1594,7 +1871,12 @@
       backgroundEventContent: function (arg) {
         var kind = arg.event.extendedProps.kind;
         if (kind === 'template') {
-          return {domNodes: render.templateNodes(doc, arg.event.extendedProps.sw)};
+          var template = arg.event.extendedProps.sw;
+          return {domNodes: range ? render.templateNodes(doc, template, Object.assign({}, range,
+            {slotMinutes: columnSlot(template.resourceId, new Date(template.start))}), state.mode === 'timeline') : []};
+        }
+        if (kind === 'slots') {
+          return {domNodes: range ? render.slotNodes(doc, arg.event.extendedProps.sw.slotMinutes, range) : []};
         }
         if (kind === 'holiday') {
           return {domNodes: [render.el(doc, 'span', 'sw-holiday-name', arg.event.extendedProps.sw.name)]};
@@ -1621,7 +1903,7 @@
       },
       dayHeaderClass: function (arg) {
         if (!isMonthView(arg)) {
-          return '';
+          return 'sw-column-head';
         }
         return arg.dow === 0 ? 'sw-dow-sun' : arg.dow === 6 ? 'sw-dow-sat' : '';
       },
@@ -1633,7 +1915,7 @@
       },
       resourceDayHeaderClass: function (arg) {
         var dto = arg.resource.extendedProps.sw;
-        return (dto.order % 2 === 0 ? 'sw-header-a' : 'sw-header-b') + (dto.self ? ' sw-header-self' : '');
+        return 'sw-column-head ' + (dto.order % 2 === 0 ? 'sw-header-a' : 'sw-header-b') + (dto.self ? ' sw-header-self' : '');
       },
       resourceCellContent: function (arg) {
         return headerNodes(arg.resource, null);
@@ -1644,14 +1926,14 @@
       resourceLaneClass: function (arg) {
         return unscheduled(arg.resource.extendedProps.sw, parseDay(state.date)) ? 'sw-lane-unscheduled' : '';
       },
+      // Beside the template strip, not over it (schedule-workspace.css).
+      resourceLaneTopClass: 'sw-lane-top',
+      dayLaneInnerClass: 'sw-lane-events',
+      slotLaneClass: 'sw-slot-line',
       dayLaneClass: function (arg) {
-        if (arg.resource) {
-          return unscheduled(arg.resource.extendedProps.sw, arg.date) ? 'sw-lane-unscheduled' : '';
-        }
-        if (state.mode === 'week') {
-          return unscheduled(resourceById(state.weekProvider), arg.date) ? 'sw-lane-unscheduled' : '';
-        }
-        return '';
+        var provider = arg.resource ? arg.resource.extendedProps.sw
+          : state.mode === 'week' ? resourceById(state.weekProvider) : null;
+        return unscheduled(provider, arg.date) ? 'sw-lane sw-lane-unscheduled' : 'sw-lane';
       },
       dayHeaderContent: function (arg) {
         if (state.mode !== 'week') {
@@ -1678,14 +1960,18 @@
       },
       slotHeaderDidMount: function (arg) {
         // The legacy time column: the slot's range on hover, and a click books it when one
-        // provider is on the screen (each of several providers had a time column of their own).
+        // provider's day is on the screen (each of several had a time column of their own).
         var start = slotMinute(arg);
         arg.el.title = render.slotRangeTitle(start, (range && range.slotMinutes) || Number(config.everyMin) || 15);
+        arg.el.setAttribute('data-sw-minute', String(start));
+        markTime(arg.el);
         arg.el.addEventListener('click', function () {
-          var provider = singleProvider();
-          if (provider && state.mode !== 'month') {
-            var day = toolbarModule.parseDate(state.date);
-            book(provider, new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(start / 60), start % 60));
+          bookTime(arg.el);
+        });
+        arg.el.addEventListener('keydown', function (event) {
+          if ((event.key === 'Enter' || event.key === ' ') && timeProvider()) {
+            event.preventDefault();
+            bookTime(arg.el);
           }
         });
       },
@@ -1812,9 +2098,6 @@
 
     calendar.render();
     startPolling();
-    if (typeof root.refreshAllTabAlerts === 'function') {
-      root.refreshAllTabAlerts();
-    }
     if (quickSearchModule) {
       quickSearchModule.openPending(config);
     }

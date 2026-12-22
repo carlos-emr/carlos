@@ -29,6 +29,8 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param templates     the template strip intervals
  * @param shifts        the month view's provider shifts
  * @param holidays      the clinic holidays in the range
+ * @param selection     the group and site this range was read for, and the week view's providers
+ * @param clinicMessages the clinic messages now active, added by the action that answers the read
  * @param warnings      tokens of auxiliary data that could not be read (for example
  *                      {@code preventions}); the schedule itself is complete
  * @since 2026-12-21
@@ -38,7 +40,59 @@ public record ScheduleRangeDto(String mode, String start, String end, String tod
                                String slotMinTime, String slotMaxTime, boolean canEdit,
                                List<ResourceDto> resources, List<AppointmentEventDto> appointments,
                                List<TemplateEventDto> templates, List<ShiftEventDto> shifts,
-                               List<HolidayDto> holidays, List<String> warnings) {
+                               List<HolidayDto> holidays, SelectionDto selection,
+                               ClinicMessagesDto clinicMessages, List<String> warnings) {
+
+    /**
+     * @param messages the clinic messages now active
+     * @return this range with them
+     */
+    public ScheduleRangeDto withClinicMessages(ClinicMessagesDto messages) {
+        return new ScheduleRangeDto(mode, start, end, today, slotMinutes, slotMinTime, slotMaxTime, canEdit, resources,
+                appointments, templates, shifts, holidays, selection, messages, warnings);
+    }
+
+    /**
+     * What the range was read for. Another tab of the same session can change it, so the page
+     * compares it with its own selectors.
+     *
+     * @param group         the group selector's value ({@code _grp_<group>}, a provider number or
+     *                      {@code .default})
+     * @param site          the selected site, or {@code none}
+     * @param weekProviders the providers the week view can switch to: the group's, and the one shown;
+     *                      {@code null} in every other view
+     */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record SelectionDto(String group, String site, List<WeekProviderDto> weekProviders) {
+    }
+
+    /**
+     * A provider the week view can show.
+     *
+     * @param id   the provider number
+     * @param name the provider's name
+     */
+    public record WeekProviderDto(String id, String name) {
+    }
+
+    /**
+     * The clinic messages.
+     *
+     * @param messages the active ones, in the legacy order
+     * @param failed   whether they could not be read
+     */
+    public record ClinicMessagesDto(List<ClinicMessageDto> messages, boolean failed) {
+    }
+
+    /**
+     * One clinic message.
+     *
+     * @param dismissKey the {@code sessionStorage} key that hides it once dismissed; the legacy
+     *                   schedule writes the same key, so dismissing it on either page hides it on both
+     * @param text       the message
+     */
+    public record ClinicMessageDto(String dismissKey, String text) {
+    }
 
     /**
      * A provider column.
@@ -64,8 +118,11 @@ public record ScheduleRangeDto(String mode, String start, String end, String tod
      *                  reads "not on schedule" and the column is greyed)
      * @param count     appointments counted in the header (cancelled, no-show, unassigned and
      *                  other-site appointments excluded, as on the legacy header)
+     * @param slotMinutes the column's own slot length; beside a provider with shorter slots it is
+     *                  longer than the range's {@code slotMinutes}, and not always a multiple of it
+     *                  (15 beside 10)
      */
-    public record ColumnDayDto(String date, boolean scheduled, int count) {
+    public record ColumnDayDto(String date, boolean scheduled, int count, int slotMinutes) {
     }
 
     /**

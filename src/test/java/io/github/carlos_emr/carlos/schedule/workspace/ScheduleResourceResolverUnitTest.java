@@ -665,4 +665,12 @@ class ScheduleResourceResolverUnitTest {
             assertThat(scope.groupNos()).containsExactly(GROUP);
         }
     }
+
+    @Test
+    @DisplayName("a provider's name is the column header's, and a number without a provider stays a number")
+    void shouldNameProvider_byNumber() {
+        providers.forEach((number, provider) ->
+                assertThat(resolver.providerName(number)).isEqualTo(provider.getFullName()));
+        assertThat(resolver.providerName("FAKE-none")).isEqualTo("FAKE-none");
+    }
 }

@@ -204,4 +204,24 @@ class ScheduleViewRouteUnitTest {
         request.setParameter(ScheduleViewRoute.VIEW_PARAMETER, "LEGACY");
         assertThat(ScheduleViewRoute.legacyRequested(request)).isFalse();
     }
+
+    @Test
+    @DisplayName("the timeline is kept when the workspace asks for the schedule again, and only for a day")
+    void shouldKeepTimeline_forDay() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        request.setParameter("displaymode", "day");
+        request.setParameter("mode", "timeline");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", request, null)).contains("?mode=timeline");
+
+        request.setParameter("displaymode", "month");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", request, null)).contains("?mode=month");
+    }
+
+    @Test
+    @DisplayName("the legacy address names a zoomed provider, encoded, and is unchanged without one")
+    void shouldAddProviderName_whenZoomed() {
+        assertThat(ScheduleViewRoute.withProviderName("/carlos/x?a=1", "FAKE & Co")).isEqualTo("/carlos/x?a=1&curProviderName=FAKE+%26+Co");
+        assertThat(ScheduleViewRoute.withProviderName("/carlos/x?a=1", "")).isEqualTo("/carlos/x?a=1");
+        assertThat(ScheduleViewRoute.withProviderName("/carlos/x?a=1", null)).isEqualTo("/carlos/x?a=1");
+    }
 }

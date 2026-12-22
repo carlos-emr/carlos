@@ -50,7 +50,7 @@ public record ScheduleWorkspaceViewModel(String assetVersion, String fullCalenda
                                          List<ScheduleResourceResolver.GroupOption> groupOptions,
                                          String selectedGroup, boolean groupSessionOnly, boolean multisites,
                                          List<SiteOption> sites, String selectedSite, String selectedSiteColour,
-                                         List<ClinicMessage> clinicMessages, boolean clinicMessagesFailed,
+                                         List<ScheduleRangeDto.ClinicMessageDto> clinicMessages, boolean clinicMessagesFailed,
                                          Map<String, String> labels) {
 
     /**
@@ -60,15 +60,5 @@ public record ScheduleWorkspaceViewModel(String assetVersion, String fullCalenda
      * @param colour its CSS colour, empty when it has none
      */
     public record SiteOption(String name, String colour) {
-    }
-
-    /**
-     * One clinic message.
-     *
-     * @param dismissKey the {@code sessionStorage} key that hides it once dismissed; the legacy
-     *                   schedule writes the same key, so dismissing it on either page hides it on both
-     * @param text       the message
-     */
-    public record ClinicMessage(String dismissKey, String text) {
     }
 }

@@ -126,7 +126,8 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         }
 
         // The scope a move is held to: the column must be one the caller may open, and the locked
-        // row's site one the view draws (asked under the lock, so a row moved away since is refused).
+        // row's program and site ones the view draws (asked under the lock, so a row moved away since is
+        // refused).
         ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo());
         ScheduleWorkspaceSettings settings = settingsLoader.load(loggedInInfo.getLoggedInProviderNo())
                 .withMyGroupNo(view.group());
@@ -140,7 +141,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         try {
             result = transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus, nextStatus,
                     loggedInInfo.getLoggedInProviderNo(), loggedInInfo,
-                    appointment -> sites.shows(appointment.getLocation()));
+                    appointment -> ScheduleRangeComposer.drawsProgram(appointment) && sites.shows(appointment.getLocation()));
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;

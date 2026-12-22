@@ -67,6 +67,7 @@
 <c:set var="swClinicMessagesFailed" value="${schedulePage.labels['schedule.workspace.clinicMessagesFailed']}"/>
 <c:set var="swSessionOnlyGroup" value="${schedulePage.labels['schedule.workspace.sessionOnlyGroup']}"/>
 <c:set var="swCalendarLabel" value="${schedulePage.labels['schedule.workspace.calendarLabel']}"/>
+<c:set var="swProvider" value="${schedulePage.labels['provider.appointmentProviderAdminDay.provider']}"/>
 <c:set var="swQsPlaceholder" value="${schedulePage.labels['provider.appointmentProviderAdminDay.quickSearch.placeholder']}"/>
 <c:set var="swQsAria" value="${schedulePage.labels['provider.appointmentProviderAdminDay.quickSearch.ariaLabel']}"/>
 <c:set var="swQsClear" value="${schedulePage.labels['provider.appointmentProviderAdminDay.quickSearch.clearTitle']}"/>
@@ -86,7 +87,7 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/skeleton.css" integrity="sha384-sAiytro9xLMfQf8aMNkYmXooOy48ExL6KyR6h0FdHU8RkDL3oPo5Mgrs3VV8hg5M">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/theme.css" integrity="sha384-7xdhOleh5U1l83HnXFluuwSBJXxV1u0WYlPtv3882h9qe0PfYsxkZrkzfDqPRL6N">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/palette.css" integrity="sha384-ZVMVedBHzTDHyYOB536g9vj90JK6iE3grgxYuRXO8bt7J+nvVgzqbkXn2tP4s+El">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-nytdGVBE5RipswPkTBAehhluvQ4kZ+G68SEZWInmG8uP8fD6qDjSFB0H3C2Cu8hV">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-3dLxzT3MqwRkTTQ0SSRW54KOWd0uCds/OI9EwFbBy+QhxuhiZ2vq76kLSuqLzsWO">
 </head>
 <%-- The page's settings for the scripts: JSON from the view model, HTML-attribute encoded and read
      back through the DOM (never evaluated). It holds the caller's own settings and rights, no patient. --%>
@@ -174,6 +175,8 @@
 
     <div class="sw-toolbar-title title">
         <span id="sw-week-provider"><carlos:encode value="${schedulePage.weekProviderName}"/></span>
+        <%-- The legacy week's provider list, filled from each week the page reads. --%>
+        <select id="sw-week-select" hidden aria-label="<carlos:encode value="${swProvider}" context="htmlAttribute"/>"></select>
     </div>
 
     <div id="group" class="sw-toolbar-right">
@@ -206,19 +209,18 @@
     </div>
 </div>
 
-<c:if test="${not empty schedulePage.clinicMessages or schedulePage.clinicMessagesFailed}">
-    <div id="clinic_messages_banner" class="sw-clinic-messages noprint">
-        <c:forEach var="swMessage" items="${schedulePage.clinicMessages}">
-            <div class="clinic-message-item" data-dismiss-key="<carlos:encode value="${swMessage.dismissKey()}" context="htmlAttribute"/>">
-                <span class="clinic-message-text"><strong><carlos:encode value="${swClinicMessage}"/></strong> <carlos:encode value="${swMessage.text()}"/></span>
-                <button type="button" class="clinic-msg-dismiss-btn" aria-label="<carlos:encode value="${swDismiss}" context="htmlAttribute"/>">&times;</button>
-            </div>
-        </c:forEach>
-        <c:if test="${schedulePage.clinicMessagesFailed}">
-            <div class="clinic-message-item sw-clinic-messages-failed" role="alert"><carlos:encode value="${swClinicMessagesFailed}"/></div>
-        </c:if>
-    </div>
-</c:if>
+<%-- Always present: every schedule read brings the clinic messages again (workspace-toolbar.js). --%>
+<div id="clinic_messages_banner" class="sw-clinic-messages noprint"${empty schedulePage.clinicMessages and not schedulePage.clinicMessagesFailed ? ' hidden' : ''}>
+    <c:forEach var="swMessage" items="${schedulePage.clinicMessages}">
+        <div class="clinic-message-item" data-dismiss-key="<carlos:encode value="${swMessage.dismissKey()}" context="htmlAttribute"/>">
+            <span class="clinic-message-text"><strong><carlos:encode value="${swClinicMessage}"/></strong> <carlos:encode value="${swMessage.text()}"/></span>
+            <button type="button" class="clinic-msg-dismiss-btn" aria-label="<carlos:encode value="${swDismiss}" context="htmlAttribute"/>">&times;</button>
+        </div>
+    </c:forEach>
+    <c:if test="${schedulePage.clinicMessagesFailed}">
+        <div class="clinic-message-item sw-clinic-messages-failed" role="alert"><carlos:encode value="${swClinicMessagesFailed}"/></div>
+    </c:if>
+</div>
 
 <%-- Notices the scripts raise: a failed load, a refused change, an ended session. Always present,
      so a failure is never silent. --%>
@@ -229,6 +231,8 @@
 
 <main id="sw-main" class="sw-main" aria-label="<carlos:encode value="${swCalendarLabel}" context="htmlAttribute"/>" aria-busy="true">
     <div id="sw-loading" class="sw-loading" role="status"><carlos:encode value="${swLoading}"/></div>
+    <%-- On paper only: the day, week or month printed. The toolbar that shows it stays off the paper. --%>
+    <div id="sw-print-title" class="sw-print-title"></div>
     <div id="sw-calendar" class="sw-calendar"></div>
     <%-- The month view's last-month and next-month strip, as the legacy month page draws it. --%>
     <div id="sw-mini-months" class="sw-mini-months" hidden></div>
@@ -257,12 +261,12 @@
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/locales/pt-br/global.js" integrity="sha384-d3unv9fPX6Ho4n2o5Cuxux77IR30wvo4o5r8t86WxKKObMykmSGTCRyL0isV5rVD"></script>
     </c:when>
 </c:choose>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-O/gfq6Xf1NOJLuRYCP0F7jAMSjjBAqjLGuv2LcMekoVwxbhhI4v1KTu43k1CWgJT"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-BvaMRETJP/RWz72BvvHpqPrNZuwA7JUJ80SohNW1f2t12oelpuhqypi7eBXkl1d8"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-X1zWc9uFjUBNDZI5b1hQI83PaVO5OsMpO8iUCWyM9Za+PvNblZB4nxt4n+Djna/E"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-5cYpVfw3i3swt8N/aGpUnrpCj9Tac75bVeTlE58faCzbKphcJZTnieLzRxpzAFvq"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mcCez+JiN4Ukg1fNzcoEcfZpeC6l22MgHPkN4VC4Yb27+Nc6xohO3aCNZqlHqhPp"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-qfzJR+bBpNLm8R917PFKKM3/q8PJoewdVnc4et+qnjv/3UYK+UUOaHqXRT4Gj6TJ"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-LmcAYwsWpKx6qQPi9V/vwqm7RhkahrK35Kr81hWf6j4wUyx1FQo33WufMF3bF7vA"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-89o1vqJfXsQO35u6wcr54ZqPDvVrBY0rxI4IuoH8Eg4a5T/+Od93kwaPVdWQdolI"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-zFejcZjYbSuTxvMGr5JJYrOiKEGYGsYlFXdNqt5Y5Jf605DCPv5PQWT6n4FO/6Iy"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-e/ZH2/Ll0PTYKvF21LTED+Av2ChRAvV/QJ/YzcMuj2/cVMkSmRO3XQ+t4MU3bYxW"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-oawDT0tuqE+59LjNNmOL2tTvahmPHaX26BpbcUWfhBomArnnsKyGmLkMtvcdePEd"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-3cupHqqXtNW54zlDRGaZrgkk7XPkDpCcSAYH3xfOGMr3vWGnfg7pM1QPFplUub4O"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-YRu29DihzXbclJFS5cSTRgKKaXD8wYxjJn9AbKkqvViEIW1SovWu0RD3A/IeCdCo"></script>
 </body>
 </html>

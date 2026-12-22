@@ -37,11 +37,17 @@ function element(tag) {
     get firstChild() { return node.childNodes[0] || null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return Object.hasOwn(attributes, name) ? attributes[name] : null; },
+    removeAttribute(name) { delete attributes[name]; },
+    /** The one form the calendar uses: every element that has an attribute. */
+    querySelectorAll(selector) {
+      const name = /^\[([\w-]+)\]$/.exec(selector)[1];
+      return all(node, (child) => child.getAttribute(name) !== null);
+    },
     appendChild(child) { child.parentNode = node; node.childNodes.push(child); return child; },
     removeChild(child) { node.childNodes = node.childNodes.filter((c) => c !== child); child.parentNode = null; return child; },
     addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
-    fire(type) {
-      const event = {preventDefault() {}, stopPropagation() {}};
+    fire(type, extra) {
+      const event = Object.assign({preventDefault() {}, stopPropagation() {}}, extra);
       (listeners[type] || []).forEach((listener) => listener(event));
     },
     getBoundingClientRect() { return {top: 0, bottom: 10, left: 0}; },
@@ -123,7 +129,10 @@ class FakeCalendar {
  * Starts the calendar. Options: config (merged over a day-view default), storage (an object
  * with getItem/setItem), confirm (answers to window.confirm). The booking windows opened and the
  * alerts shown are kept in popups and alerts, the questions asked in questions. Others: token (the
- * CSRF token's promise), navigationMode ('tab' or 'popup'), reviewTab (the menu's Schedule tab).
+ * CSRF token's promise), navigationMode ('tab' or 'popup'), reviewTab (the menu's Schedule tab),
+ * groups (the group selector's values; the first is selected). What the toolbar was given is kept in
+ * shownMessages and shownWeek, the readings of the menu's counts in alertReads and the time that
+ * passes for the page in clock.now.
  */
 function startCalendar(options = {}) {
   const config = Object.assign({
@@ -132,6 +141,11 @@ function startCalendar(options = {}) {
     displayTimeline: true, refreshSeconds: 0, labels: {}
   }, options.config || {});
   const ids = {};
+  if (options.groups) {
+    ids.mygroup_no = Object.assign(element('select'), {
+      options: options.groups.map((value) => ({value})), value: options.groups[0]
+    });
+  }
   const byId = (id) => {
     if (!ids[id]) {
       ids[id] = element('div');
@@ -167,9 +181,18 @@ function startCalendar(options = {}) {
   const reloads = [];
   const opened = [];
   const submitted = [];
+  const shownMessages = [];
+  const shownWeek = [];
+  const alertReads = [];
+  const timers = [];
+  const clock = {now: Date.UTC(2026, 11, 21, 15)};
+  class PageDate extends Date {
+    static now() { return clock.now; }
+  }
   let syncOptions = null;
   const sandbox = {
-    URL, URLSearchParams, JSON, Math, Date, Object, Array, String, Number, Promise, console,
+    refreshAllTabAlerts: () => alertReads.push(clock.now),
+    URL, URLSearchParams, JSON, Math, Date: PageDate, Object, Array, String, Number, Promise, console,
     AbortController,
     document: doc,
     location: {
@@ -180,7 +203,7 @@ function startCalendar(options = {}) {
     localStorage: options.storage || {getItem: () => null, setItem() {}},
     sessionStorage: {getItem: () => null, setItem() {}},
     innerWidth: 1400, innerHeight: 900,
-    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    setTimeout: () => 0, clearTimeout() {}, setInterval: (callback) => timers.push(callback), clearInterval() {},
     confirm: (question) => {
       questions.push(question);
       return options.confirm ? options.confirm.shift() : true;
@@ -201,7 +224,9 @@ function startCalendar(options = {}) {
           if (options.toolbarRenders) {
             options.toolbarRenders.push(state.date);
           }
-        }
+        },
+        showWeekProviders: (providers, selected) => shownWeek.push({providers, selected}),
+        showClinicMessages: (messages) => shownMessages.push(messages)
       })}),
       sync: {
         install: (installed) => {
@@ -221,6 +246,9 @@ function startCalendar(options = {}) {
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   return {
     config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, questions, reloads, opened, submitted, settle,
+    shownMessages, shownWeek, alertReads, clock,
+    /** The refresh timer's turn. */
+    poll: () => timers.forEach((callback) => callback()),
     /** What the page handed to workspace-sync.js: refresh and reloadPage, for windows it opened. */
     sync: () => syncOptions,
     controller: sandbox.CarlosScheduleWorkspace.controller,

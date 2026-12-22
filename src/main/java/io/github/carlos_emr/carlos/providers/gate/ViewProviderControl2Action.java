@@ -91,13 +91,18 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
      * <p>Only a plain schedule view moves: a {@code GET} or {@code HEAD} that lands on the
      * schedule ({@code displaymode} absent) or asks for the day or month page. Every other display
      * mode (status changes, preference saves, group pages) and every {@code POST} stays on the
-     * legacy page exactly as before. The mobile and archive views, the ER clerk landing,
-     * {@code scheduleView=legacy} (the workspace's "Open legacy schedule" link) and a caller
+     * legacy page exactly as before. The mobile and archive views, the ER clerk landing and a caller
      * without the day ({@code _day r}) or month ({@code _month r}) schedule privilege stay too. So
      * does a month page that picks one provider or group ({@code providerview} other than
      * {@code all}, the legacy month's own selector): the workspace month draws the caller's
      * schedule view or every provider, and would show a different month than the one asked for.
      * With the preference off, which is the default, nothing here changes the legacy page.</p>
+     *
+     * <p>{@code scheduleView=legacy}, the workspace's "Open legacy schedule" link, stays on the legacy
+     * page and is remembered for the session ({@link ScheduleViewRoute#LEGACY_CHOICE}): the legacy
+     * pages' own links do not carry it, and the next one would otherwise lead back to the workspace.
+     * It lasts until the workspace is opened again: from the legacy month page's top menu, with the
+     * browser's Back button, or by asking for the schedule at its bare address, as signing in does.</p>
      *
      * <p>A bare request, which the legacy page answers by redirecting to today with the clinic's
      * {@code default_schedule_viewall}, carries that same {@code viewall} to the workspace.</p>
@@ -112,6 +117,17 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
         if (workspacePreferences == null || !opensInWorkspace(request, loggedInInfo)) {
             return null;
         }
+        HttpSession session = request.getSession(false);
+        if (ScheduleViewRoute.legacyRequested(request)) {
+            if ("GET".equals(request.getMethod())) {
+                session.setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
+            }
+            return null;
+        }
+        // The bare address asks for the schedule afresh; every link of a legacy page names a date.
+        if (session.getAttribute(ScheduleViewRoute.LEGACY_CHOICE) != null && !ScheduleViewRoute.isLanding(request)) {
+            return null;
+        }
         response.sendRedirect(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request, landingViewAll()));
         return NONE;
     }
@@ -122,12 +138,10 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
                 ? "0" : "1";
     }
 
+    /** Whether this login's schedule opens in the workspace for this request, unless the legacy one was chosen. */
     private boolean opensInWorkspace(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         String method = request.getMethod();
         if (!"GET".equals(method) && !"HEAD".equals(method)) {
-            return false;
-        }
-        if (ScheduleViewRoute.legacyRequested(request)) {
             return false;
         }
         String displayMode = request.getParameter("displaymode");

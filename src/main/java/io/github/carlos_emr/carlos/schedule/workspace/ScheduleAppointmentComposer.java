@@ -225,6 +225,11 @@ public class ScheduleAppointmentComposer {
         if (demographicNo == 0) {
             return links;
         }
+        if (!context.data().ticklers().getOrDefault(new TicklerKey(demographicNo, date), List.of()).isEmpty()) {
+            // The "!" marker is the link, as on the legacy day sheet: the page draws no word for it.
+            links.add(new LinkDto("tickler", null, null, new ScheduleUrl(contextPath, "/tickler/ViewTicklerMain")
+                    .param("demoview", String.valueOf(demographicNo)).toString(), null, 1200, 800, null));
+        }
         if (settings.eformInAppointment()) {
             links.add(new LinkDto("eformLibrary", "F", messages.get("eform.myform.title", "eForm Library"),
                     new ScheduleUrl(contextPath, "/eform/efmformslistadd").param("parentAjaxId", "eforms")

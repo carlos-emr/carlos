@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -227,8 +226,8 @@ public class ScheduleMoveValidator {
 
     /**
      * Whether the caller may move this appointment at all: write access to its patient, as the
-     * versioned edit checks again before storing; a site the view draws; and a column the caller may
-     * see, unless the row names no provider.
+     * versioned edit checks again before storing; a program and a site the view draws; and a column
+     * the caller may see, unless the row names no provider.
      */
     private boolean mayMove(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
                             boolean mobile, Appointment current) {
@@ -239,22 +238,18 @@ public class ScheduleMoveValidator {
             return false;
         }
         String source = current.getProviderNo();
-        return sites.shows(current.getLocation())
+        return ScheduleRangeComposer.drawsProgram(current) && sites.shows(current.getLocation())
                 && (source == null || resourceResolver.mayView(loggedInInfo, settings, sites, mobile, source));
     }
 
     /**
      * @param appointment an appointment as read, or {@code null}
-     * @return whether it is missing or deleted ({@code D}), which no schedule draws
+     * @return whether it is missing or deleted ({@code D}), which no schedule draws. The case counts:
+     *         the status column is binary ({@code utf8mb4_bin}), and {@code d} is one of the clinic's
+     *         own statuses ("Customized 4" in the seed data)
      */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the
-    // appointment status code), matching the range query's status <> 'D' under MariaDB's
-    // case-insensitive collation. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
-            justification = "case-insensitive comparison of an internal/domain value (appointment status "
-                    + "code), matching the range query's case-insensitive SQL filter")
     static boolean isGone(Appointment appointment) {
-        return appointment == null || DELETED.equalsIgnoreCase(trim(appointment.getStatus()));
+        return appointment == null || DELETED.equals(trim(appointment.getStatus()));
     }
 
     private static String trim(String value) {

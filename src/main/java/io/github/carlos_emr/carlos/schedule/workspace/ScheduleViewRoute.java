@@ -42,6 +42,15 @@ public final class ScheduleViewRoute {
     /** {@link #VIEW_PARAMETER} value that opens the legacy schedule whatever the preference says. */
     public static final String LEGACY = "legacy";
 
+    /**
+     * Session attribute set while a provider who opens the schedule in the workspace is looking at the
+     * legacy one ({@link #LEGACY} asked for): the legacy pages' own links do not carry
+     * {@link #VIEW_PARAMETER}, so without it their next click would leave. Opening the workspace
+     * page, or changing the workspace preference, ends it, and the bare schedule address
+     * ({@link #isLanding}) opens the workspace whatever it says.
+     */
+    public static final String LEGACY_CHOICE = "scheduleLegacyChosen";
+
     /** The workspace route, relative to the context path. */
     public static final String WORKSPACE_PATH = "/schedule/workspace";
 
@@ -144,6 +153,11 @@ public final class ScheduleViewRoute {
     static String workspaceUrl(String contextPath, HttpServletRequest request, String landingViewAll,
                                LocalDate today) {
         String mode = modeForLegacy(request.getParameter("displaymode"), request.getParameter("weekView"));
+        if ("day".equals(mode) && "timeline".equals(request.getParameter(MODE_PARAMETER))) {
+            // The timeline is a day sheet to the legacy page, so the workspace names it when it asks
+            // for the schedule again (after the preferences were saved).
+            mode = "timeline";
+        }
         String context = context(request, today);
         if (landingViewAll != null && FLAG.matcher(landingViewAll).matches() && isLanding(request)
                 && validated("viewall", request.getParameter("viewall")) == null) {
@@ -207,6 +221,21 @@ public final class ScheduleViewRoute {
             url.append("&weekView=true");
         }
         return url.toString();
+    }
+
+    /**
+     * The legacy schedule address with a zoomed provider's name. The legacy day sheet heads the one
+     * column with {@code curProviderName} and looks no name up: without it the heading reads "null",
+     * or the caller's own schedule opens instead.
+     *
+     * @param legacyUrl    an address from {@link #legacyUrl}
+     * @param providerName the zoomed provider's name, looked up rather than taken from the request;
+     *                     empty or {@code null} without a zoom
+     * @return the address, with the name when there is one
+     */
+    public static String withProviderName(String legacyUrl, String providerName) {
+        return providerName == null || providerName.isEmpty() ? legacyUrl
+                : legacyUrl + "&curProviderName=" + URLEncoder.encode(providerName, StandardCharsets.UTF_8);
     }
 
     /**

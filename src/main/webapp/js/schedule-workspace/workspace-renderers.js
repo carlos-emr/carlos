@@ -45,7 +45,8 @@
 
   /**
    * Whether a link may be opened: an address inside this application, or for a clinic quick link
-   * an absolute http or https address (the server already refused anything else).
+   * any page of this server or an absolute http or https address (the server already refused
+   * anything else).
    */
   function openable(link, contextPath, base) {
     if (!link || typeof link.url !== 'string' || link.url === '') {
@@ -56,7 +57,8 @@
       return false;
     }
     if (url.charAt(0) === '/') {
-      return url.charAt(1) !== '/' && url.indexOf((contextPath || '') + '/') === 0;
+      // A clinic quick link may also name another page of this server: the server has checked it.
+      return url.charAt(1) !== '/' && (link.kind === 'quickLink' || url.indexOf((contextPath || '') + '/') === 0);
     }
     if (link.kind !== 'quickLink') {
       return false;
@@ -99,6 +101,19 @@
   }
 
   /**
+   * Keeps Enter and Space on a control inside an appointment to that control: the appointment opens
+   * its edit form for the same keys, and would open it instead of what the control is for.
+   */
+  function ownKeys(node) {
+    node.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.stopPropagation();
+      }
+    });
+    return node;
+  }
+
+  /**
    * The link element for a server link: a real address (so it can be opened in a new tab by hand)
    * whose click the page turns into the legacy popup.
    */
@@ -116,7 +131,7 @@
       event.stopPropagation();
       opts.open(link);
     });
-    return anchor;
+    return ownKeys(anchor);
   }
 
   /** The text a restricted (hidden) appointment shows. */
@@ -162,7 +177,7 @@
           event.stopPropagation();
           opts.changeStatus(appointment);
         });
-        line.appendChild(button);
+        line.appendChild(ownKeys(button));
       } else {
         icon.title = appointment.statusTitle || '';
         line.appendChild(icon);
@@ -186,26 +201,30 @@
       line.appendChild(letters);
     }
     if (appointment.urgency === 'critical') {
-      var urgent = el(doc, 'span', 'sw-urgent fa-solid fa-triangle-exclamation');
-      urgent.setAttribute('aria-hidden', 'true');
-      line.appendChild(urgent);
+      line.appendChild(namedIcon(doc, 'sw-urgent fa-solid fa-triangle-exclamation',
+        opts.label('critical', 'Critical appointment')));
     }
-    var name = el(doc, 'span', 'sw-appt-name', appointment.name || '');
     var doctorColour = safeColour(appointment.doctorColour);
     if (doctorColour) {
-      name.style.color = doctorColour;
+      // A swatch beside the name, as in the legacy cell. As the name's own colour it could match the
+      // status colour behind it, and the name could not be read.
+      var doctor = el(doc, 'span', 'sw-doctor-chip');
+      doctor.setAttribute('aria-hidden', 'true');
+      doctor.style.backgroundColor = doctorColour;
+      line.appendChild(doctor);
     }
-    line.appendChild(name);
+    line.appendChild(el(doc, 'span', 'sw-appt-name', appointment.name || ''));
     if (appointment.age) {
       line.appendChild(el(doc, 'span', 'sw-appt-age', appointment.age));
     }
     if (appointment.birthday) {
-      var cake = el(doc, 'span', 'sw-birthday fa-solid fa-cake-candles');
-      cake.setAttribute('aria-hidden', 'true');
-      line.appendChild(cake);
+      line.appendChild(namedIcon(doc, 'sw-birthday fa-solid fa-cake-candles', opts.label('birthday', "Patient's birthday")));
     }
+    var tickler = (appointment.links || []).filter(function (link) {
+      return link.kind === 'tickler' && openable(link, opts.contextPath, opts.base);
+    })[0];
     (appointment.badges || []).forEach(function (badge) {
-      line.appendChild(badgeNode(doc, badge, opts));
+      line.appendChild(badgeNode(doc, badge, opts, badge.kind === 'tickler' ? tickler : null));
     });
 
     var links = (appointment.links || []).filter(function (link) {
@@ -231,6 +250,15 @@
     return [holder];
   }
 
+  /** An icon that means something: its meaning on hover and to a screen reader. */
+  function namedIcon(doc, className, name) {
+    var icon = el(doc, 'span', className);
+    icon.setAttribute('role', 'img');
+    icon.setAttribute('aria-label', name);
+    icon.title = name;
+    return icon;
+  }
+
   /** Badges whose title only explains the sign: a health card version or a roster status. */
   var PLAIN_BADGES = {version: true, feeForService: true, notRostered: true};
 
@@ -246,9 +274,10 @@
    * One badge. The prevention warning is the legacy page's stop sign, with the warning as its title
    * and its text alternative; every other badge is its letter or sign. While the provider's reasons
    * are hidden the title says only what kind of badge it is: the tickler, alert, note or warning
-   * itself could be read over a shoulder, as in the tooltip (tooltipLines).
+   * itself could be read over a shoulder, as in the tooltip (tooltipLines). With a link, the badge
+   * opens it: the tickler sign opens the patient's ticklers, as on the legacy day sheet.
    */
-  function badgeNode(doc, badge, opts) {
+  function badgeNode(doc, badge, opts, link) {
     var name = BADGE_NAMES[badge.kind];
     var title = opts.showReason || !badge.title || PLAIN_BADGES[badge.kind] === true ? badge.title || ''
       : name ? (opts.label ? opts.label(name[0], name[1]) : name[1]) : '';
@@ -263,9 +292,14 @@
       }
       return sign;
     }
-    var mark = el(doc, 'span', 'sw-badge sw-badge-' + badge.kind, badge.text);
+    var mark = link ? linkElement(doc, {kind: link.kind, url: link.url, label: badge.text, window: link.window,
+      width: link.width, height: link.height}, opts) : el(doc, 'span', '', badge.text);
+    mark.className += (link ? ' ' : '') + 'sw-badge sw-badge-' + badge.kind;
     if (title) {
       mark.title = title;
+      if (link) {
+        mark.setAttribute('aria-label', title);
+      }
     }
     return mark;
   }
@@ -387,13 +421,73 @@
     return [holder];
   }
 
-  /** The template strip label (the code letter), with the description as its hover text. */
-  function templateNodes(doc, template) {
-    var code = el(doc, 'span', 'sw-template-code', template.code || '');
-    if (template.description) {
-      code.title = template.description;
+  /** The colour the legacy day sheet gives a template code that has none of its own. */
+  var TEMPLATE_COLOUR = '#486ebd';
+
+  /** The minute of the day of a server time ("2026-12-21T09:15:00"). */
+  function minuteOfDay(time) {
+    return Number(String(time).slice(11, 13)) * 60 + Number(String(time).slice(14, 16));
+  }
+
+  /** The minute of the day of a clock time ("08:00:00", "24:00:00"). */
+  function clockMinute(time) {
+    return Number(String(time).slice(0, 2)) * 60 + Number(String(time).slice(3, 5));
+  }
+
+  /**
+   * The template strip of one interval, as the legacy day sheet draws it: a narrow band in the code's
+   * full colour with its letter on every slot, and its description on hover. Beside the
+   * appointments, never under them, so a booked slot still says what its time was kept for.
+   *
+   * @param {Document} doc the page
+   * @param {Object} template the interval (ScheduleRangeDto.TemplateEventDto)
+   * @param {Object} grid the column's slots: slotMinutes, slotMinTime and slotMaxTime
+   * @param {boolean} row whether the slots run along a row (the timeline), not down a column
+   * @returns {HTMLElement[]} the strip, its cells sized by the minutes each covers
+   */
+  function templateNodes(doc, template, grid, row) {
+    var strip = el(doc, 'div', 'sw-template-strip' + (row ? ' sw-template-row' : ''));
+    var colour = safeColour(template.colour) || TEMPLATE_COLOUR;
+    // White letters on the legacy sheet's own blue, black on a colour the clinic chose.
+    var plain = colour.toLowerCase() === TEMPLATE_COLOUR;
+    var first = clockMinute(grid.slotMinTime);
+    var from = Math.max(first, minuteOfDay(template.start));
+    // An interval that ends at midnight ends on the next date.
+    var ends = String(template.end).slice(0, 10) === String(template.start).slice(0, 10) ? minuteOfDay(template.end) : 1440;
+    var to = Math.min(clockMinute(grid.slotMaxTime), ends);
+    var slot = Math.max(1, Number(grid.slotMinutes) || 15);
+    while (from < to) {
+      var next = Math.min(to, first + (Math.floor((from - first) / slot) + 1) * slot);
+      var cell = el(doc, 'span', 'sw-template-code' + (plain ? ' sw-template-plain' : ''), template.code || '');
+      cell.style.backgroundColor = colour;
+      cell.style.flexGrow = String(next - from);
+      cell.title = (template.description ? template.description + ', ' : '') + slotRangeTitle(from, next - from);
+      strip.appendChild(cell);
+      from = next;
     }
-    return [code];
+    return [strip];
+  }
+
+  /**
+   * A column's own slots, drawn when the providers on the screen do not all have the same slot length:
+   * a line and its time for each, as every provider's column of the legacy day sheet has.
+   *
+   * @param {Document} doc the page
+   * @param {number} slotMinutes the column's slot length
+   * @param {Object} grid the hours on the screen: slotMinTime and slotMaxTime
+   * @returns {HTMLElement[]} the rows, sized by the minutes each covers
+   */
+  function slotNodes(doc, slotMinutes, grid) {
+    var rows = el(doc, 'div', 'sw-slot-rows');
+    var end = clockMinute(grid.slotMaxTime);
+    for (var from = clockMinute(grid.slotMinTime); from < end; from += slotMinutes) {
+      var row = el(doc, 'div', 'sw-slot-row');
+      row.style.flexGrow = String(Math.min(slotMinutes, end - from));
+      row.appendChild(el(doc, 'span', 'sw-slot-time ' + (from % 60 === 0 ? 'sw-time-00' : 'sw-time-not00'),
+        String(Math.floor(from / 60)).padStart(2, '0') + ':' + String(from % 60).padStart(2, '0')));
+      rows.appendChild(row);
+    }
+    return [rows];
   }
 
   /** A month-view shift: the provider, the template and, in a multisite clinic, the site. */
@@ -488,6 +582,7 @@
   }
 
   return {
+    TEMPLATE_COLOUR: TEMPLATE_COLOUR,
     el: el,
     safeColour: safeColour,
     openable: openable,
@@ -500,7 +595,9 @@
     tooltipLines: tooltipLines,
     tooltipNodes: tooltipNodes,
     resourceHeaderNodes: resourceHeaderNodes,
+    clockMinute: clockMinute,
     templateNodes: templateNodes,
+    slotNodes: slotNodes,
     shiftNodes: shiftNodes,
     miniMonthGrid: miniMonthGrid
   };

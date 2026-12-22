@@ -41,6 +41,14 @@
     }
   }
 
+  /**
+   * How long a request may go without its whole answer before it counts as lost (kind network), in
+   * milliseconds. Without a limit one that never answers would hold up every later refresh, and the
+   * page would not say so. A write that is lost may still be stored: the caller says that.
+   */
+  var READ_LIMIT = 60000;
+  var WRITE_LIMIT = 30000;
+
   /** Reads the settings the server put on the body (data-sw-config); throws when absent or broken. */
   function readConfig(doc) {
     var raw = doc && doc.body ? doc.body.getAttribute('data-sw-config') : null;
@@ -182,24 +190,56 @@
     return body;
   }
 
-  /** GETs JSON. The signal cancels it (an AbortError is passed through, not converted). */
-  async function getJson(url, signal) {
-    var response;
-    try {
-      response = await root.fetch(url, {
-        method: 'GET',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: signal,
-        headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
-      });
-    } catch (failure) {
-      if (failure && failure.name === 'AbortError') {
-        throw failure;
-      }
-      throw new WorkspaceError('network', 0);
+  /** Sends a request and reads its answer, within a time limit; signal, if any, cancels it sooner. */
+  async function exchange(url, options, write, limit, signal) {
+    var controller = new root.AbortController();
+    var late = false;
+    function cancel() {
+      controller.abort();
     }
-    return readAnswer(response, false);
+    if (signal && signal.aborted) {
+      cancel();
+    } else if (signal) {
+      signal.addEventListener('abort', cancel, {once: true});
+    }
+    var timer = root.setTimeout(function () {
+      late = true;
+      cancel();
+    }, limit);
+    try {
+      var response = await root.fetch(url, Object.assign({signal: controller.signal}, options));
+      return await readAnswer(response, write);
+    } catch (failure) {
+      if (late || !failure || (failure.name !== 'AbortError' && failure.name !== 'WorkspaceError')) {
+        throw new WorkspaceError('network', 0);
+      }
+      throw failure;
+    } finally {
+      root.clearTimeout(timer);
+      if (signal) {
+        signal.removeEventListener('abort', cancel);
+      }
+    }
+  }
+
+  /** GETs JSON. The signal cancels it (an AbortError is passed through, not converted). */
+  function getJson(url, signal) {
+    return exchange(url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
+    }, false, READ_LIMIT, signal);
+  }
+
+  /**
+   * Whether a failed write may have been stored all the same: it got no answer, one that could not be
+   * read, or a gateway's (502, 504) in place of CARLOS's own. Every other failure is CARLOS saying
+   * that it stored nothing.
+   */
+  function unanswered(failure) {
+    return !!failure && (failure.kind === 'network' || (failure.kind === 'failed'
+      && ((failure.status >= 200 && failure.status < 300) || failure.status === 502 || failure.status === 504)));
   }
 
   function domReady(doc) {
@@ -249,28 +289,25 @@
         body.append(name, String(value));
       }
     });
-    var response;
-    try {
-      response = await root.fetch(url, {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-          'X-Requested-With': 'XMLHttpRequest',
-          'CSRF-TOKEN': token
-        },
-        body: body.toString()
-      });
-    } catch (failure) {
-      throw new WorkspaceError('network', 0);
-    }
-    return readAnswer(response, true);
+    return exchange(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest',
+        'CSRF-TOKEN': token
+      },
+      body: body.toString()
+    }, true, WRITE_LIMIT);
   }
 
   return {
     WorkspaceError: WorkspaceError,
+    READ_LIMIT: READ_LIMIT,
+    WRITE_LIMIT: WRITE_LIMIT,
+    unanswered: unanswered,
     readConfig: readConfig,
     label: label,
     appUrl: appUrl,

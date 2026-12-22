@@ -16,6 +16,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.model.SystemMessage;
+import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -49,6 +51,7 @@ class ScheduleWorkspaceEventsActionUnitTest {
     private ScheduleWorkspaceRequestValidator validator;
     private ScheduleRangeComposer rangeComposer;
     private ScheduleWorkspaceEventsAction action;
+    private ClinicMessageManager clinicMessages;
     private LoggedInInfo info;
     private ScheduleWorkspaceRequest validated;
     private MockHttpServletRequest request;
@@ -61,7 +64,9 @@ class ScheduleWorkspaceEventsActionUnitTest {
         rangeComposer = mock(ScheduleRangeComposer.class);
         ScheduleWorkspaceSettingsLoader settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
         when(settingsLoader.savedGroup(SELF)).thenReturn("FAKE Saved");
-        action = new ScheduleWorkspaceEventsAction(validator, rangeComposer, new ScheduleViewContextLoader(settingsLoader));
+        clinicMessages = mock(ClinicMessageManager.class);
+        action = new ScheduleWorkspaceEventsAction(validator, rangeComposer, new ScheduleViewContextLoader(settingsLoader),
+                new ScheduleClinicMessageLoader(clinicMessages));
         info = loggedIn(SELF);
         validated = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
         response = new MockHttpServletResponse();
@@ -86,9 +91,14 @@ class ScheduleWorkspaceEventsActionUnitTest {
     }
 
     private static ScheduleRangeDto range() {
+        return range("none");
+    }
+
+    private static ScheduleRangeDto range(String site) {
         return new ScheduleRangeDto("day", "2026-12-21", "2026-12-22", "2026-12-21", 15, "08:00:00", "19:00:00",
                 true, List.of(new ResourceDto(SELF, "FAKE-First FAKE-Doctor", 0, true, List.of(), List.of())),
-                List.of(), List.of(), List.of(), List.of(), List.of("ticklers"));
+                List.of(), List.of(), List.of(), List.of(), new ScheduleRangeDto.SelectionDto(".default", site, null), null,
+                List.of("ticklers"));
     }
 
     @Test
@@ -141,6 +151,32 @@ class ScheduleWorkspaceEventsActionUnitTest {
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    @Test
+    @DisplayName("every range brings the clinic messages of its site, with the page's dismissal keys")
+    void shouldAddClinicMessages_forSiteOfRange() throws Exception {
+        SystemMessage message = new SystemMessage();
+        message.setMessage("FAKE clinic notice");
+        when(rangeComposer.compose(any(), any())).thenReturn(range("FAKE Clinic"));
+        when(clinicMessages.getActiveMessagesForSchedule(info, "FAKE Clinic")).thenReturn(List.of(message));
+
+        action.execute();
+
+        assertThat(ScheduleWorkspaceFixtures.json(response).get("clinicMessages")).isEqualTo(Map.of("failed", false,
+                "messages", List.of(Map.of("text", "FAKE clinic notice", "dismissKey", ScheduleClinicMessageLoader.dismissKey(
+                        SELF, request.getSession().getCreationTime(), message)))));
+    }
+
+    @Test
+    @DisplayName("a range without a site asks for every clinic's messages, and one that cannot read them says so")
+    void shouldSayMessagesFailed_whenTheyCannotBeRead() throws Exception {
+        when(clinicMessages.getActiveMessagesForSchedule(info, null)).thenThrow(new IllegalStateException("FAKE database down"));
+
+        action.execute();
+
+        assertThat(ScheduleWorkspaceFixtures.json(response)).containsEntry("mode", "day")
+                .containsEntry("clinicMessages", Map.of("failed", true, "messages", List.of()));
     }
 
     @Test

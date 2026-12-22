@@ -29,11 +29,17 @@ function fakeDocument() {
       getAttribute(name) {return Object.prototype.hasOwnProperty.call(attributes, name) ? attributes[name] : null;},
       appendChild(child) {node.childNodes.push(child); return child;},
       addEventListener(type, listener) {(listeners[type] = listeners[type] || []).push(listener);},
-      fire(type) {
+      fire(type, extra) {
         let prevented = false;
-        const event = {preventDefault() {prevented = true;}, stopPropagation() {}};
+        const event = Object.assign({preventDefault() {prevented = true;}, stopPropagation() {}}, extra);
         (listeners[type] || []).forEach(listener => listener(event));
         return prevented;
+      },
+      /** Whether a key press here reaches the appointment around it. */
+      passes(key) {
+        let stopped = false;
+        node.fire('keydown', {key, stopPropagation() {stopped = true;}});
+        return !stopped;
       },
       listens(type) {return !!(listeners[type] && listeners[type].length);},
       get textContent() {return node.childNodes.map(child => child.textContent).join('');},
@@ -96,6 +102,8 @@ test('openable keeps links inside the application, and lets only a clinic quick 
   assert.equal(ok('https://example.org/x'), false);
   assert.equal(ok('https://example.org/x', 'quickLink'), true);
   assert.equal(ok('http://example.org/x', 'quickLink'), true);
+  assert.equal(ok('/wiki/index.html?p=1', 'quickLink'), true, 'another page of this server, as the server allows');
+  assert.equal(ok('//evil.example/x', 'quickLink'), false);
   assert.equal(ok('javascript:alert(1)', 'quickLink'), false);
   assert.equal(ok('data:text/html,x', 'quickLink'), false);
   assert.equal(ok('/carlos/x\\y'), false);
@@ -118,7 +126,7 @@ test('an appointment cell shows its parts as text and offers only openable non-e
   const name = byClass(nodes, 'sw-appt-name')[0];
   assert.equal(name.textContent, '<img src=x onerror=alert(1)>');
   assert.equal(all(nodes, node => node.tagName === 'IMG').length, 1, 'only the status icon is an image');
-  assert.equal(name.style.color, undefined, 'an unsafe colour is dropped');
+  assert.equal(byClass(nodes, 'sw-doctor-chip').length, 0, 'an unsafe colour is dropped');
   assert.equal(byClass(nodes, 'sw-short-letters')[0].style.color, '#ff0000');
   const links = byClass(nodes, 'sw-link').map(link => link.textContent);
   assert.deepEqual(links, ['E', 'Q']);
@@ -129,6 +137,50 @@ test('an appointment cell shows its parts as text and offers only openable non-e
   assert.equal(byClass([line], 'sw-site-chip')[0].title, 'FAKE Site');
   assert.equal(byClass([line], 'sw-appt-site')[0].textContent, 'FAKE Site');
   assert.equal(byClass(nodes, 'sw-appt')[0].getAttribute('data-sw-appointment'), 'a-1', 'the cell names its appointment');
+});
+
+test('the most responsible provider\'s colour is a swatch, and the name keeps its own colour', () => {
+  const nodes = render.appointmentNodes(fakeDocument(), appointment({background: '#FDFEC7', doctorColour: '#FFFFCC'}), options().opts);
+  assert.equal(byClass(nodes, 'sw-doctor-chip')[0].style.backgroundColor, '#FFFFCC');
+  assert.equal(byClass(nodes, 'sw-appt-name')[0].style.color, undefined, 'it could not be read on a like status colour');
+});
+
+test('Enter and Space on a control of an appointment stay with it, and other keys pass', () => {
+  const nodes = render.appointmentNodes(fakeDocument(), appointment({badges: [{kind: 'tickler', text: '!', title: 'FAKE'}],
+    links: [{kind: 'master', url: '/carlos/demographic/DemographicEdit', label: 'M'},
+      {kind: 'tickler', url: '/carlos/tickler/ViewTicklerMain?demoview=1'}]}), options().opts);
+  const controls = byClass(nodes, 'sw-link').concat(byClass(nodes, 'sw-status'));
+  assert.equal(controls.length, 3);
+  for (const control of controls) {
+    assert.equal(control.passes('Enter'), false, control.className + ': the appointment would open its edit form');
+    assert.equal(control.passes(' '), false, control.className);
+    assert.equal(control.passes('Tab'), true, control.className);
+  }
+});
+
+test('the tickler sign opens the patient\'s ticklers, and is plain text without a link', () => {
+  const doc = fakeDocument();
+  const badges = [{kind: 'tickler', text: '!', title: 'Tickler Msg: FAKE follow-up'}];
+  const link = {kind: 'tickler', url: '/carlos/tickler/ViewTicklerMain?demoview=42', width: 1200, height: 800};
+  const {calls, opts} = options();
+  const nodes = render.appointmentNodes(doc, appointment({badges, links: [link]}), opts);
+  const sign = byClass(nodes, 'sw-badge-tickler')[0];
+  assert.deepEqual([sign.tagName, sign.href, sign.textContent], ['A', link.url, '!']);
+  assert.deepEqual([sign.title, sign.getAttribute('aria-label')], ['Tickler', 'Tickler'], 'reasons are hidden: only its kind');
+  assert.equal(byClass(nodes, 'sw-appt-links').length, 0, 'it is not listed among the letters');
+  sign.fire('click');
+  assert.deepEqual(calls.open, ['tickler']);
+
+  const plain = render.appointmentNodes(doc, appointment({badges, links: []}), opts);
+  assert.equal(byClass(plain, 'sw-badge-tickler')[0].tagName, 'SPAN');
+});
+
+test('the critical and birthday icons say what they mean', () => {
+  const nodes = render.appointmentNodes(fakeDocument(), appointment({urgency: 'critical'}), options().opts);
+  for (const [name, meaning] of [['sw-urgent', 'Critical appointment'], ['sw-birthday', "Patient's birthday"]]) {
+    const icon = byClass(nodes, name)[0];
+    assert.deepEqual([icon.getAttribute('role'), icon.getAttribute('aria-label'), icon.title], ['img', meaning, meaning]);
+  }
 });
 
 test('a prevention warning is the stop sign, titled with the warning, and other badges are their letter', () => {
@@ -261,14 +313,42 @@ test('a zoomed header offers the way back, and a scheduled one does not say othe
 
 test('template and shift labels are text with safe colours', () => {
   const doc = fakeDocument();
-  const code = render.templateNodes(doc, {code: '<', description: 'FAKE <template>'})[0];
+  const day = {start: '2026-12-21T09:00:00', end: '2026-12-21T09:15:00'};
+  const grid = {slotMinutes: 15, slotMinTime: '08:00:00', slotMaxTime: '19:00:00'};
+  const [code] = render.templateNodes(doc, {...day, code: '<', description: 'FAKE <template>', colour: 'url(x)'}, grid)[0].childNodes;
   assert.equal(code.textContent, '<');
-  assert.equal(code.title, 'FAKE <template>');
+  assert.equal(code.title, 'FAKE <template>, 09:00am - 09:14am');
+  assert.equal(code.style.backgroundColor, '#486ebd', 'an unsafe colour is dropped');
   const shift = render.shiftNodes(doc, {title: 'FAKE-DOCTOR', template: 'AM', siteShort: 'N', site: 'FAKE North',
     siteColour: 'url(javascript:alert(1))'})[0];
   assert.equal(shift.textContent, 'FAKE-DOCTORAMN');
   assert.equal(byClass([shift], 'sw-shift-site')[0].style.backgroundColor, undefined);
   assert.equal(byClass([shift], 'sw-shift-site')[0].title, 'FAKE North');
+});
+
+test('the template strip has the code on every slot it covers, sized by the minutes of each', () => {
+  const doc = fakeDocument();
+  const cells = (template, grid, row) => render.templateNodes(doc, Object.assign({code: 'V', colour: '#FFF68F'}, template), grid, row)[0];
+  const grid = {slotMinutes: 15, slotMinTime: '08:00:00', slotMaxTime: '19:00:00'};
+  const hour = cells({start: '2026-12-21T09:00:00', end: '2026-12-21T10:00:00'}, grid);
+  assert.deepEqual(hour.childNodes.map((cell) => [cell.textContent, cell.style.backgroundColor, cell.style.flexGrow]),
+    Array(4).fill(['V', '#FFF68F', '15']));
+  const clipped = cells({start: '2026-12-21T07:30:00', end: '2026-12-21T09:15:00'}, Object.assign({}, grid, {slotMinutes: 30}));
+  assert.deepEqual(clipped.childNodes.map((cell) => cell.style.flexGrow), ['30', '30', '15'], 'from the first slot shown');
+  const midnight = cells({start: '2026-12-21T23:30:00', end: '2026-12-22T00:00:00'}, {slotMinutes: 30, slotMinTime: '08:00:00', slotMaxTime: '24:00:00'});
+  assert.deepEqual(midnight.childNodes.map((cell) => cell.title), ['11:30pm - 11:59pm']);
+  const plain = cells({start: '2026-12-21T09:00:00', end: '2026-12-21T09:15:00', colour: null}, grid, true);
+  assert.equal(byClass([plain], 'sw-template-plain').length, 1, 'a code without a colour still has a band');
+  assert.equal(byClass([cells({start: '2026-12-21T09:00:00', end: '2026-12-21T09:15:00', colour: '#486EBD'}, grid)],
+    'sw-template-plain').length, 1, 'the server names the default colour too');
+  assert.equal(byClass([hour], 'sw-template-plain').length, 0);
+  assert.ok(plain.classList.contains('sw-template-row'));
+});
+
+test('a column\'s own slots are lines with their times, the last cut at the end of the day', () => {
+  const rows = render.slotNodes(fakeDocument(), 25, {slotMinTime: '08:00:00', slotMaxTime: '09:00:00'})[0].childNodes;
+  assert.deepEqual(rows.map((row) => [row.textContent, row.style.flexGrow]), [['08:00', '25'], ['08:25', '25'], ['08:50', '10']]);
+  assert.deepEqual(rows.map((row) => byClass([row], 'sw-time-00').length), [1, 0, 0]);
 });
 
 test('slotRangeTitle prints the legacy time column hover text', () => {

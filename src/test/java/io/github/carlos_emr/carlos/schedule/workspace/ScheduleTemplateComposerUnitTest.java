@@ -315,6 +315,19 @@ class ScheduleTemplateComposerUnitTest {
     }
 
     @Test
+    @DisplayName("each column keeps its own template's period under the receptionist view, and the caller's length otherwise")
+    void shouldKeepColumnPeriod_whenReceptionistAltView() {
+        ScheduleWorkspaceSettings alt = settings().everyMin(20).receptionistAltView().build();
+
+        assertThat(composer.columnSlotMinutes(alt, "1".repeat(144))).isEqualTo(10);
+        assertThat(composer.columnSlotMinutes(alt, "1".repeat(96))).isEqualTo(15);
+        assertThat(composer.columnSlotMinutes(alt, null)).isEqualTo(15);
+        assertThat(composer.columnSlotMinutes(alt, "")).isEqualTo(15);
+        assertThat(composer.columnSlotMinutes(alt, "1".repeat(2880))).isEqualTo(1);
+        assertThat(composer.columnSlotMinutes(settings().everyMin(20).build(), "1".repeat(144))).isEqualTo(20);
+    }
+
+    @Test
     @DisplayName("a template on another date checks booking windows against that date")
     void shouldCompareAgainstColumnDate_forAllowDay() {
         LocalDate yesterday = TODAY.minusDays(1);

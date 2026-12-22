@@ -344,10 +344,14 @@ body.sw-page {
     color: #ffffff;
 }
 
-/* A time label books its slot when one provider is shown, as the legacy time column does. */
-.sw-time-00,
-.sw-time-not00 {
+/* A time label books its slot when one provider's day is shown, as the legacy time column does. */
+.sw-calendar [data-sw-minute][role="button"] {
     cursor: pointer;
+}
+
+.sw-calendar [data-sw-minute]:focus-visible {
+    outline: 2px solid #00283c;
+    outline-offset: -2px;
 }
 
 /* Month view: week numbers and day numbers open the week and the day sheet. */
@@ -446,17 +450,98 @@ body.sw-page {
     color: #00283c;
 }
 
-/* Template strips: the template code's colour, behind the appointments. */
-.sw-bg-template {
-    opacity: 0.55;
+/* The template strip, as on the legacy day sheet: the code's full colour and its letter on every slot,
+   along the start of the column (the top of the row in the timeline). The interval behind it keeps
+   FullCalendar's own light tint of the colour. The appointments start beside the strip, so it is
+   never covered: a booked slot still says what its time was kept for, the description shows on hover,
+   and the strip is always free to click, to book a second visit at a time that has one. */
+.sw-template-strip {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 1px;
+    display: flex;
+    flex-direction: column;
+    width: 16px;
+}
+
+.sw-calendar .sw-lane-events {
+    margin-inline-start: 18px;
+}
+
+.sw-template-row {
+    inset-block: 0 auto;
+    inset-inline: 0;
+    flex-direction: row;
+    width: auto;
+    height: 14px;
+}
+
+.sw-lane-top {
+    height: 15px;
 }
 
 .sw-template-code {
-    display: inline-block;
-    padding: 0 2px;
+    flex: 1 1 0;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    border-top: 1px solid rgba(255, 255, 255, 0.6);
     color: #000000;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: bold;
+    text-align: center;
+    cursor: default;
+}
+
+.sw-template-row .sw-template-code {
+    border-top: 0;
+    border-inline-start: 1px solid rgba(255, 255, 255, 0.6);
+    line-height: 14px;
+}
+
+/* Providers with different slot lengths side by side (receptionist_alt_view): each column has its own
+   lines and times, as on the legacy day sheet, in place of the lines the shared time axis draws. */
+.sw-calendar[data-sw-own-slots="true"] .sw-slot-line {
+    border-color: transparent;
+}
+
+.sw-calendar[data-sw-own-slots="true"] .sw-lane-events {
+    margin-inline-start: 54px;
+}
+
+/* The template strip beside it keeps its hover text, and a click goes to the column's slot. The box
+   FullCalendar puts around the rows covers the strip too. */
+.sw-calendar :has(> .sw-bg-slots),
+.sw-bg-slots {
+    pointer-events: none;
+}
+
+.sw-slot-rows {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.sw-slot-row {
+    flex: 1 1 0;
+    min-height: 0;
+    border-top: 1px solid #dddddd;
+}
+
+.sw-slot-time {
+    display: block;
+    width: 34px;
+    height: 100%;
+    margin-inline-start: 18px;
+    overflow: hidden;
+    font-size: 11px;
+    text-align: center;
+}
+
+/* A code in the legacy sheet's own blue, which it gives every code without a colour. */
+.sw-template-plain {
+    color: #ffffff;
 }
 
 .sw-bg-holiday {
@@ -502,6 +587,44 @@ body.sw-page {
     flex-wrap: wrap;
     align-items: center;
     gap: 2px 3px;
+}
+
+/* A visit one line high keeps to that line: a second one, where the links would go, has no room and
+   would be cut off. What does not fit (two visits side by side, many form links) shows while the
+   pointer or the focus is on the visit. */
+.sw-event-line .sw-appt-line,
+.sw-event-line .sw-appt-links {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+}
+
+.sw-event-line .sw-appt-line > * {
+    flex-shrink: 0;
+}
+
+.sw-event-line:hover,
+.sw-event-line:focus-within,
+.sw-event-line:hover .sw-appt,
+.sw-event-line:focus-within .sw-appt {
+    overflow: visible;
+}
+
+.sw-event-line:hover .sw-appt-line,
+.sw-event-line:focus-within .sw-appt-line {
+    width: max-content;
+    min-width: 100%;
+    background-color: var(--fc-event-color);
+    /* The visit is a little higher than its line: cover what is behind it too, with an edge. */
+    box-shadow: 0 0 0 3px var(--fc-event-color), 0 0 0 4px #767676;
+}
+
+/* Over the visits beside it and the next column. FullCalendar sets both layers in a way only
+   !important overrides: a style attribute on the visit, and an !important rule of its own. */
+.sw-lane-events > :has(.sw-event-line:hover),
+.sw-lane-events > :has(.sw-event-line:focus-within),
+.sw-lane:has(.sw-event-line:hover),
+.sw-lane:has(.sw-event-line:focus-within) {
+    z-index: 5 !important;
 }
 
 .sw-status {
@@ -573,10 +696,15 @@ body.sw-page {
     color: green;
 }
 
-.sw-site-chip {
+.sw-site-chip,
+.sw-doctor-chip {
     flex: none;
     width: 6px;
     height: 14px;
+}
+
+.sw-doctor-chip {
+    width: 5px;
 }
 
 .sw-appt-site {
@@ -768,7 +896,21 @@ body.sw-page {
 
 /* ------------------------------------------------------------------ print */
 
+/* What the paper is of: the toolbar that shows the date on the screen is left off it. */
+.sw-print-title {
+    display: none;
+}
+
 @media print {
+    .sw-print-title {
+        display: block;
+        padding: 0 0 6px;
+        color: #000000;
+        font-size: 16px;
+        font-weight: bold;
+        text-align: center;
+    }
+
     /* Paper is white whether or not the browser prints backgrounds; the cells keep their colours. */
     body.sw-page {
         overflow: visible;
@@ -783,7 +925,6 @@ body.sw-page {
     .sw-header,
     .sw-loading,
     .sw-tooltip,
-    .sw-status,
     .sw-appt-links,
     .sw-resource-tools,
     .sw-reason-toggle,
@@ -794,6 +935,30 @@ body.sw-page {
     .sw-main {
         display: block;
         overflow: visible;
+    }
+
+    /* Columns keep a least width on the screen, where the calendar scrolls sideways. Paper does not
+       scroll: they share its width, whatever it is. FullCalendar writes the widths as styles on the
+       cells and on the box around each row of them. */
+    .sw-calendar :has(> * > .sw-lane),
+    .sw-calendar :has(> * > .sw-column-head) {
+        width: 100% !important;
+    }
+
+    .sw-calendar .sw-lane,
+    .sw-calendar .sw-column-head {
+        flex: 1 1 0 !important;
+        width: 0 !important;
+        min-width: 0 !important;
+    }
+
+    /* A provider's name that takes a second line in a narrower column still shows whole. */
+    .sw-calendar :has(> .sw-column-head) {
+        height: auto !important;
+    }
+
+    .sw-calendar .sw-column-head {
+        overflow: visible !important;
     }
 
     /* FullCalendar's adaptive plugin lays the calendar out for print on beforeprint, measuring it

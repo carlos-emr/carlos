@@ -1,12 +1,40 @@
 /*
  * SPDX-License-Identifier: GPL-3.0-or-later
- * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ *
+ *
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * Changes since it was moved out of mainMenu.jsp: Copyright (C) 2026 CARLOS Contributors.
  *
  * Behaviour of the shared top menu, WEB-INF/jsp/provider/mainMenu.jsp. It was the inline
  * <script> block and the inline onclick attributes of that page; it was moved here so the menu
  * runs under a Content-Security-Policy of "script-src 'self'; script-src-attr 'none'", which the
  * Schedule Workspace sends (issue #7452). It came from mainMenu.jsp, so it keeps that page's
- * GPL-3.0-or-later licence.
+ * copyright notice and its GPL-3.0-or-later licence.
  *
  * The menu markup says what each entry does with data- attributes, and nothing here builds
  * markup or script from them:

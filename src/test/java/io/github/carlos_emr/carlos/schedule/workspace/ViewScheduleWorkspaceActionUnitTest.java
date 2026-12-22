@@ -15,10 +15,12 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -37,9 +39,11 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.Properties;
 
 /**
  * {@code GET /schedule/workspace} (#7452) answers under its own Content-Security-Policy with a fresh
@@ -57,6 +61,7 @@ class ViewScheduleWorkspaceActionUnitTest {
     private ScheduleWorkspaceViewModelAssembler assembler;
     private SecurityInfoManager security;
     private SiteDao siteDao;
+    private ProviderDao providerDao;
     private LoggedInInfo info;
     private ScheduleWorkspaceRequest page;
     private ScheduleWorkspaceViewModel model;
@@ -70,6 +75,12 @@ class ViewScheduleWorkspaceActionUnitTest {
         assembler = mock(ScheduleWorkspaceViewModelAssembler.class);
         security = mock(SecurityInfoManager.class);
         siteDao = mock(SiteDao.class);
+        providerDao = mock(ProviderDao.class);
+        Provider doctor = new Provider();
+        doctor.setProviderNo(SELF);
+        doctor.setLastName("FAKE-Doctor");
+        doctor.setFirstName("FAKE-First");
+        when(providerDao.getActiveProviders()).thenReturn(List.of(doctor));
         info = loggedIn(SELF);
         page = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
         model = new ScheduleWorkspaceViewModel("0123456789", "", "{}", "/carlos/provider/providercontrol", "day",
@@ -98,7 +109,7 @@ class ViewScheduleWorkspaceActionUnitTest {
 
     private ViewScheduleWorkspaceAction action(boolean multisites) {
         return new ViewScheduleWorkspaceAction(validator, assembler, security, siteDao,
-                new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), multisites);
+                new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao, multisites);
     }
 
     @Test
@@ -241,6 +252,31 @@ class ViewScheduleWorkspaceActionUnitTest {
     }
 
     @Test
+    @DisplayName("the page fills the provider names other pages read from the session, once, as the legacy day sheet does")
+    void shouldFillProviderNames_whenMissingOrEmpty() throws Exception {
+        for (Object before : new Object[] {null, new Properties()}) {
+            request.getSession().setAttribute("providerBean", before);
+
+            action(false).execute();
+
+            assertThat(request.getSession().getAttribute("providerBean"))
+                    .isEqualTo(Map.of(SELF, "FAKE-Doctor, FAKE-First"));
+        }
+        action(false).execute();
+        verify(providerDao, times(2)).getActiveProviders();
+    }
+
+    @Test
+    @DisplayName("opening the workspace ends the legacy schedule's stay in this session")
+    void shouldEndLegacyChoice_whenOpened() throws Exception {
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
+
+        action(false).execute();
+
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isNull();
+    }
+
+    @Test
     @DisplayName("a refused page request leaves the session's schedule program alone")
     void shouldLeaveScheduleProgram_whenValidatorRefuses() throws Exception {
         when(validator.validatePage(any(), any())).thenReturn(Optional.empty());
@@ -288,6 +324,7 @@ class ViewScheduleWorkspaceActionUnitTest {
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Elsewhere");
         assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
+        verifyNoInteractions(providerDao);
     }
 
     @Test

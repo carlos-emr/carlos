@@ -28,8 +28,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.SystemMessage;
-import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.BuildInfo;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -122,6 +120,15 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"moved", "schedule.workspace.moved", "Appointment moved."},
             {"csrfFailed", "schedule.workspace.csrfFailed",
                     "CARLOS refused the request because this page's security token is missing or out of date. Reload the page and try again."},
+            {"moveUnknown", "schedule.workspace.moveUnknown",
+                    "CARLOS did not confirm the move, so it may not have been saved. Check the appointment."},
+            {"statusUnknown", "schedule.workspace.statusUnknown",
+                    "CARLOS did not confirm the new status, so it may not have been saved. Check the appointment."},
+            {"clinicMessage", "schedule.workspace.clinicMessage", "Clinic message"},
+            {"clinicMessagesFailed", "schedule.workspace.clinicMessagesFailed", "Clinic messages could not be loaded."},
+            {"critical", "schedule.workspace.critical", "Critical appointment"},
+            {"birthday", "schedule.workspace.birthday", "Patient's birthday"},
+            {"bookTime", "schedule.workspace.bookTime", "Book"},
             {"networkError", "schedule.workspace.networkError",
                     "CARLOS could not be reached. Check the connection and try again."},
             {"warning.patientAlerts", "schedule.workspace.warning.patientAlerts",
@@ -218,6 +225,7 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"schedule.workspace.clinicMessagesFailed", "Clinic messages could not be loaded."},
             {"schedule.workspace.sessionOnlyGroup", "View filter changed for this session only."},
             {"schedule.workspace.calendarLabel", "Appointment schedule"},
+            {"provider.appointmentProviderAdminDay.provider", "Provider"},
             {"provider.appointmentProviderAdminDay.quickSearch.placeholder", "Search"},
             {"provider.appointmentProviderAdminDay.quickSearch.ariaLabel",
                     "Search patients by name, HIN, phone, or address"},
@@ -227,7 +235,7 @@ public class ScheduleWorkspaceViewModelAssembler {
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
     private final ScheduleResourceResolver resourceResolver;
-    private final ClinicMessageManager clinicMessageManager;
+    private final ScheduleClinicMessageLoader clinicMessageLoader;
     private final SecurityInfoManager securityInfoManager;
     private final Properties properties;
     private final Clock clock;
@@ -238,26 +246,26 @@ public class ScheduleWorkspaceViewModelAssembler {
      *
      * @param settingsLoader       loads the provider's schedule preferences
      * @param resourceResolver     decides which provider columns the caller is offered
-     * @param clinicMessageManager reads the clinic's banner message
+     * @param clinicMessageLoader  reads the clinic's banner messages
      * @param securityInfoManager  checks the privileges that show or hide page controls
      */
     @Autowired
     public ScheduleWorkspaceViewModelAssembler(ScheduleWorkspaceSettingsLoader settingsLoader,
                                                ScheduleResourceResolver resourceResolver,
-                                               ClinicMessageManager clinicMessageManager,
+                                               ScheduleClinicMessageLoader clinicMessageLoader,
                                                SecurityInfoManager securityInfoManager) {
-        this(settingsLoader, resourceResolver, clinicMessageManager, securityInfoManager,
+        this(settingsLoader, resourceResolver, clinicMessageLoader, securityInfoManager,
                 CarlosProperties.getInstance(), Clock.systemDefaultZone());
     }
 
     ScheduleWorkspaceViewModelAssembler(ScheduleWorkspaceSettingsLoader settingsLoader,
                                         ScheduleResourceResolver resourceResolver,
-                                        ClinicMessageManager clinicMessageManager,
+                                        ScheduleClinicMessageLoader clinicMessageLoader,
                                         SecurityInfoManager securityInfoManager,
                                         Properties properties, Clock clock) {
         this.settingsLoader = settingsLoader;
         this.resourceResolver = resourceResolver;
-        this.clinicMessageManager = clinicMessageManager;
+        this.clinicMessageLoader = clinicMessageLoader;
         this.securityInfoManager = securityInfoManager;
         this.properties = properties;
         this.clock = clock;
@@ -281,12 +289,14 @@ public class ScheduleWorkspaceViewModelAssembler {
         ScheduleWorkspaceSettings settings = settingsLoader.load(self).withMyGroupNo(view.group());
         ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
         String weekProviderName = "";
+        String zoomProviderName = "";
         if (request.weekProvider() != null) {
             requireOffered(loggedInInfo, settings, sites, view.mobile(), request.weekProvider());
             weekProviderName = resourceResolver.resolve(request, settings, sites, view.mobile()).get(0).name();
         }
         if (request.zoomProvider() != null) {
             requireOffered(loggedInInfo, settings, sites, view.mobile(), request.zoomProvider());
+            zoomProviderName = resourceResolver.providerName(request.zoomProvider());
         }
         List<ScheduleResourceResolver.GroupOption> groupOptions = resourceResolver.groupOptions(loggedInInfo, sites);
         String selectedGroup = selectedGroup(settings.myGroupNo(), groupOptions);
@@ -301,40 +311,29 @@ public class ScheduleWorkspaceViewModelAssembler {
         String selectedSiteColour = sites.selected() == null ? ""
                 : sites.colours().getOrDefault(sites.selected(), "");
 
-        List<ScheduleWorkspaceViewModel.ClinicMessage> messages = new ArrayList<>();
-        boolean messagesFailed = false;
-        try {
-            List<SystemMessage> active = clinicMessageManager.getActiveMessagesForSchedule(loggedInInfo,
-                    sites.selected());
-            for (SystemMessage message : active == null ? List.<SystemMessage>of() : active) {
-                messages.add(new ScheduleWorkspaceViewModel.ClinicMessage(dismissKey(self, page.sessionCreated(),
-                        message), message.getMessage() == null ? "" : message.getMessage()));
-            }
-        } catch (RuntimeException failure) {
-            // The schedule still opens; the page says the messages are missing rather than showing none.
-            LOGGER.warn("Schedule workspace could not load clinic messages ({})", failure.getClass().getSimpleName());
-            messages.clear();
-            messagesFailed = true;
-        }
+        ScheduleRangeDto.ClinicMessagesDto messages = clinicMessageLoader.load(loggedInInfo, sites.selected(),
+                page.sessionCreated());
+        String legacyUrl = ScheduleViewRoute.withProviderName(page.legacyUrl(), zoomProviderName);
 
         Locale locale = request.locale();
         String fullCalendarLocale = fullCalendarLocale(locale);
         Config config = new Config(page.contextPath(), request.mode().parameter(), request.start().toString(),
-                LocalDate.now(clock).toString(), request.zoomProvider(), request.weekProvider(), request.viewAll(),
+                LocalDate.now(clock).toString(), request.zoomProvider(), zoomProviderName,
+                request.weekProvider(), request.viewAll(),
                 request.allProviders(), self, canEdit, canDay, canMonth, canSavePreference, settings.startHour(),
                 settings.endHour(), settings.everyMin(), settings.weekendsInWeekView(), settings.showReasonDefault(),
                 settings.toggleReasonByProvider(), settings.displayTimeline(), settings.refreshSeconds(),
                 settings.confirmRiskyDrag(), fullCalendarLocale.isEmpty() ? "en" : fullCalendarLocale,
                 licenseKey(), selectedGroup, groupSessionOnly, settings.multisites(),
-                selectedSite.isEmpty() ? "none" : selectedSite, page.legacyUrl(), settings.navigationMode(),
+                selectedSite.isEmpty() ? "none" : selectedSite, legacyUrl, settings.navigationMode(),
                 ScheduleShortcutComposer.compose(ScheduleMessages.of(locale),
                         new ScheduleShortcutComposer.Context(page.contextPath(), self, userName(loggedInInfo),
                                 settings, settings.resourceBaseUrl())),
                 labels(locale));
-        return new ScheduleWorkspaceViewModel(assetVersion(), fullCalendarLocale, json(config), page.legacyUrl(),
+        return new ScheduleWorkspaceViewModel(assetVersion(), fullCalendarLocale, json(config), legacyUrl,
                 request.mode().parameter(), request.viewAll(), canDay, canMonth, weekProviderName, groupOptions,
                 selectedGroup, groupSessionOnly, settings.multisites(), siteOptions, selectedSite, selectedSiteColour,
-                List.copyOf(messages), messagesFailed, pageLabels(locale));
+                messages.messages(), messages.failed(), pageLabels(locale));
     }
 
     /** The provider's first and last name, as the legacy shortcuts pass it to Messenger and Consultations. */
@@ -382,14 +381,6 @@ public class ScheduleWorkspaceViewModelAssembler {
             options.add(new ScheduleWorkspaceViewModel.SiteOption(site, sites.colours().getOrDefault(site, "")));
         }
         return List.copyOf(options);
-    }
-
-    /** The legacy schedule's dismissal key for a clinic message, character for character. */
-    static String dismissKey(String providerNo, long sessionCreated, SystemMessage message) {
-        long expiry = message.getExpiryDate() != null ? message.getExpiryDate().getTime() : 0L;
-        int hash = message.getMessage() != null ? message.getMessage().hashCode() : 0;
-        return "clinicMsgDismissed:" + (providerNo == null ? "" : providerNo) + ":" + sessionCreated + ":"
-                + message.getId() + ":" + expiry + ":" + hash;
     }
 
     /**
@@ -536,7 +527,7 @@ public class ScheduleWorkspaceViewModelAssembler {
      * settings and rights: nothing about a patient.
      */
     record Config(String contextPath, String mode, String date, String today, String zoomProvider,
-                  String weekProvider, boolean viewAll, boolean allProviders, String providerNo, boolean canEdit,
+                  String zoomProviderName, String weekProvider, boolean viewAll, boolean allProviders, String providerNo, boolean canEdit,
                   boolean canDay, boolean canMonth, boolean canSavePreference, int startHour, int endHour,
                   int everyMin, boolean weekends, boolean showReasonDefault, boolean toggleReasonByProvider,
                   boolean displayTimeline, int refreshSeconds, boolean confirmRiskyDrag, String locale,

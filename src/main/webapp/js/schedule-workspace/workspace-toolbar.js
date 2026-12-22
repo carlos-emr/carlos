@@ -149,7 +149,21 @@
     if (state.mode === 'week') {
       params.push(['weekView', 'true']);
     }
+    if (state.zoomProvider && state.zoomName) {
+      // The legacy day sheet heads a zoomed provider's column with this name and looks none up.
+      params.push(['curProviderName', state.zoomName]);
+    }
     return contextPath + '/provider/providercontrol?' + query(params);
+  }
+
+  /**
+   * The schedule for the same view, whichever page the saved preference opens it in: the legacy
+   * address without scheduleView. The timeline, a day sheet to the legacy page, is named so that the
+   * workspace opens in it again.
+   */
+  function scheduleUrl(contextPath, state) {
+    return legacyUrl(contextPath, state).replace('scheduleView=legacy&', '')
+      + (state.mode === 'timeline' ? '&mode=timeline' : '');
   }
 
   /**
@@ -202,7 +216,7 @@
    *
    * options: config, controller (state(), step(sign), navigate(date), changeMode(mode), today(),
    *          setViewAll(on), setAllProviders(on), setHideCancelled(on), setGroup(value),
-   *          setSite(value), refresh()), label(key, fallback), notify(kind)
+   *          setSite(value), setWeekProvider(value), refresh()), label(key, fallback), notify(kind)
    */
   function install(options) {
     var doc = root.document;
@@ -316,9 +330,46 @@
       });
     }
 
-    installClinicMessages(doc);
+    var weekSelect = byId('sw-week-select');
+    if (weekSelect) {
+      weekSelect.addEventListener('change', function () {
+        controller.setWeekProvider(weekSelect.value);
+      });
+    }
 
-    return {render: render};
+    var clinicMessages = installClinicMessages(doc, label);
+
+    return {render: render, showWeekProviders: showWeekProviders, showClinicMessages: clinicMessages.show};
+
+    /** Offers the week view's providers, with the one shown selected; a list of one is no choice. */
+    function showWeekProviders(providers, selected) {
+      if (!weekSelect) {
+        return;
+      }
+      while (weekSelect.firstChild) {
+        weekSelect.removeChild(weekSelect.firstChild);
+      }
+      (providers || []).forEach(function (provider) {
+        var option = doc.createElement('option');
+        option.value = provider.id;
+        option.textContent = provider.name;
+        weekSelect.appendChild(option);
+      });
+      weekSelect.value = selected || '';
+      showWeekName(true);
+    }
+
+    /** In the week view the provider is the list, or their name when the list has nothing to offer. */
+    function showWeekName(week) {
+      var choice = !!weekSelect && weekSelect.children.length > 1;
+      if (weekSelect) {
+        weekSelect.hidden = !week || !choice;
+      }
+      var weekName = byId('sw-week-provider');
+      if (weekName) {
+        weekName.hidden = !week || choice;
+      }
+    }
 
     function render(state, calendarTitle) {
       var dateLabel = byId('sw-date-label');
@@ -355,10 +406,7 @@
         allProviders.hidden = state.mode !== 'month';
         allProviders.setAttribute('aria-pressed', state.allProviders ? 'true' : 'false');
       }
-      var weekName = byId('sw-week-provider');
-      if (weekName) {
-        weekName.hidden = state.mode !== 'week';
-      }
+      showWeekName(state.mode === 'week');
       if (cancelledButton) {
         cancelledButton.setAttribute('aria-pressed', state.hideCancelled ? 'true' : 'false');
         cancelledButton.title = state.hideCancelled ? cancelledButton.getAttribute('data-title-show')
@@ -399,18 +447,19 @@
 
   /**
    * Clinic messages: each can be dismissed for the session. The key is the legacy page's, so a
-   * message dismissed on either schedule stays hidden on both.
+   * message dismissed on either schedule stays hidden on both. show() replaces them with the ones a
+   * later read brought: a page left open all day would otherwise never show a new one.
    */
-  function installClinicMessages(doc) {
+  function installClinicMessages(doc, label) {
     var banner = doc.getElementById('clinic_messages_banner');
     if (!banner) {
-      return;
+      return {show: function () {}};
     }
     function update() {
       var visible = banner.querySelectorAll('.clinic-message-item:not([hidden])');
       banner.hidden = visible.length === 0;
     }
-    Array.prototype.forEach.call(banner.querySelectorAll('.clinic-message-item[data-dismiss-key]'), function (item) {
+    function bind(item) {
       var key = item.getAttribute('data-dismiss-key');
       if (readStorage('sessionStorage', key) === '1') {
         item.hidden = true;
@@ -423,8 +472,56 @@
           update();
         });
       }
-    });
+    }
+    function element(tag, className, text) {
+      var node = doc.createElement(tag);
+      node.className = className;
+      if (text) {
+        node.textContent = text;
+      }
+      return node;
+    }
+    /** What the banner holds: each message's key, which names its text too, and whether some are missing. */
+    function shown() {
+      var keys = Array.prototype.map.call(banner.querySelectorAll('.clinic-message-item[data-dismiss-key]'), function (item) {
+        return item.getAttribute('data-dismiss-key');
+      });
+      return JSON.stringify([keys, banner.querySelectorAll('.sw-clinic-messages-failed').length > 0]);
+    }
+    function show(answer) {
+      if (!answer || !Array.isArray(answer.messages) || shown() === JSON.stringify([answer.messages.map(function (message) {
+        return message.dismissKey;
+      }), !!answer.failed])) {
+        return;
+      }
+      while (banner.firstChild) {
+        banner.removeChild(banner.firstChild);
+      }
+      answer.messages.forEach(function (message) {
+        var item = element('div', 'clinic-message-item');
+        item.setAttribute('data-dismiss-key', message.dismissKey);
+        var text = element('span', 'clinic-message-text');
+        text.appendChild(element('strong', '', label('clinicMessage', 'Clinic message')));
+        text.appendChild(doc.createTextNode(' ' + message.text));
+        item.appendChild(text);
+        var dismiss = element('button', 'clinic-msg-dismiss-btn', '\u00d7');
+        dismiss.type = 'button';
+        dismiss.setAttribute('aria-label', label('dismiss', 'Dismiss'));
+        item.appendChild(dismiss);
+        banner.appendChild(item);
+        bind(item);
+      });
+      if (answer.failed) {
+        var failed = element('div', 'clinic-message-item sw-clinic-messages-failed',
+          label('clinicMessagesFailed', 'Clinic messages could not be loaded.'));
+        failed.setAttribute('role', 'alert');
+        banner.appendChild(failed);
+      }
+      update();
+    }
+    Array.prototype.forEach.call(banner.querySelectorAll('.clinic-message-item[data-dismiss-key]'), bind);
     update();
+    return {show: show};
   }
 
   /**
@@ -505,6 +602,7 @@
     viewParameters: viewParameters,
     workspaceUrl: workspaceUrl,
     legacyUrl: legacyUrl,
+    scheduleUrl: scheduleUrl,
     queryTail: queryTail,
     calendarPopupUrl: calendarPopupUrl,
     contextQueue: contextQueue,

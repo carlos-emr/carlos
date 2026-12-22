@@ -59,10 +59,10 @@ test('keyCodeOf falls back to the physical key when the browser gives no code', 
 test('isTyping recognises the fields a user types in', () => {
   const el = (tagName, extra = {}) => Object.assign({nodeType: 1, tagName}, extra);
   for (const target of [el('INPUT'), el('INPUT', {type: 'search'}), el('INPUT', {type: 'number'}), el('TEXTAREA'),
-    el('SELECT'), el('DIV', {isContentEditable: true})]) {
+    el('DIV', {isContentEditable: true})]) {
     assert.equal(shortcuts.isTyping(target), true, JSON.stringify(target));
   }
-  for (const target of [el('BUTTON'), el('INPUT', {type: 'checkbox'}), el('INPUT', {type: 'button'}), el('A'), el('BODY'),
+  for (const target of [el('BUTTON'), el('INPUT', {type: 'checkbox'}), el('INPUT', {type: 'button'}), el('A'), el('BODY'), el('SELECT'),
     null, {nodeType: 9}]) {
     assert.equal(shortcuts.isTyping(target), false, JSON.stringify(target));
   }
@@ -130,6 +130,9 @@ test('install runs the page actions and opens addresses through the legacy popup
     assert.equal(doc.press({key: '*', shiftKey: true}), true);
     assert.equal(doc.press({keyCode: 65, altKey: true, target: {nodeType: 1, tagName: 'INPUT', type: 'text'}}), false);
     assert.equal(doc.press({key: '*', target: {nodeType: 1, tagName: 'TEXTAREA'}}), false);
+    const list = {nodeType: 1, tagName: 'SELECT'};
+    assert.equal(doc.press({keyCode: 86, altKey: true, target: list}), true, 'the group list keeps the focus after a choice');
+    assert.equal(doc.press({key: '*', target: list}), false, 'a plain character finds an entry of the list');
     installed.remove();
     assert.equal(doc.press({keyCode: 65, altKey: true}), false);
   } finally {
@@ -144,7 +147,8 @@ test('install runs the page actions and opens addresses through the legacy popup
     ['viewall'],
     ['logout'],
     ['popupOscarRx', 600, 1024, '/carlos/billing/CA/ON/ViewBillingReportCenter?displaymode=billreport'],
-    ['reasons']
+    ['reasons'],
+    ['viewall']
   ]);
 });
 

@@ -124,6 +124,8 @@
     var abortController = null;
     var debounceTimer = null;
     var activeIndex = -1;
+    // Counts the "Appt" lookups: only the latest one's answer may open the booking form.
+    var slotLookup = 0;
 
     function clear(node) {
       while (node.firstChild) {
@@ -227,8 +229,14 @@
         badgeElement.textContent = original;
         badgeElement.disabled = false;
       }
+      var mine = ++slotLookup;
       options.api.getJson(ctx + '/demographic/FindNextAvailableSlot?providerNos='
         + encodeURIComponent(item.providerNo)).then(function (slot) {
+        if (mine !== slotLookup) {
+          // Another patient's booking was asked for meanwhile: this form would replace it.
+          restore();
+          return;
+        }
         if (!slot || !slot.found) {
           restore();
           root.alert(label('quickSearch.noSlotsAlert', 'No available slots found in the next {0} days.')
@@ -247,7 +255,7 @@
         root.popupPage(600, 860, bookingUrl(ctx, booking));
       }).catch(function (failure) {
         restore();
-        if (signedOut(failure)) {
+        if (signedOut(failure) || mine !== slotLookup) {
           return;
         }
         root.alert(label('quickSearch.slotErrorAlert', 'Unable to find an available slot. Please try again.'));

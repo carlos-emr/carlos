@@ -184,6 +184,12 @@ class ScheduleMovePersisterIntegrationTest {
                      var statement = connection.createStatement()) {
                     statement.executeUpdate("DROP DATABASE IF EXISTS " + database);
                 }
+            } else if (database != null) {
+                // DB_CLOSE_DELAY=-1 keeps it for the life of the JVM otherwise.
+                try (var connection = DriverManager.getConnection("jdbc:h2:mem:" + database, "sa", "");
+                     var statement = connection.createStatement()) {
+                    statement.execute("SHUTDOWN");
+                }
             }
         }
     }

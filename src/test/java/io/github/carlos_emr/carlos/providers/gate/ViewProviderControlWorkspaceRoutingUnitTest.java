@@ -33,6 +33,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -229,6 +230,44 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
 
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("after Open legacy schedule the legacy page's own links stay there, though they do not say so")
+    void shouldStayOnLegacy_afterItWasChosen() throws Exception {
+        request.setParameter("scheduleView", "legacy");
+        request.setParameter("displaymode", "day");
+        execute();
+        request.removeParameter("scheduleView");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "22");
+
+        assertThat(execute()).as("Next day").isEqualTo(ActionSupport.SUCCESS);
+        request.setParameter("displaymode", "month");
+        assertThat(execute()).as("Month").isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+
+        for (String name : List.of("displaymode", "year", "month", "day")) {
+            request.removeParameter(name);
+        }
+        assertThat(execute()).as("the schedule asked for afresh").isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).startsWith("/carlos/schedule/workspace?");
+    }
+
+    @Test
+    @DisplayName("the legacy schedule is remembered only for a GET of a login that opens the workspace")
+    void shouldNotRememberLegacy_whenNothingToReturnTo() throws Exception {
+        request.setParameter("scheduleView", "legacy");
+        request.setParameter("displaymode", "day");
+        request.setMethod("HEAD");
+        execute();
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isNull();
+
+        request.setMethod("GET");
+        when(preferences.resolve("999998")).thenReturn(new ScheduleWorkspacePreferences(false, true, true));
+        execute();
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isNull();
     }
 
     @Test

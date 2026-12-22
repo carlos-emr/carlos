@@ -10,6 +10,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Properties;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -19,9 +20,11 @@ import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.WebUtils;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import jakarta.servlet.http.HttpServletRequest;
@@ -63,6 +66,13 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     static final String PROGRAM_VIEW = "programId_oscarView";
     /** The program every schedule view uses: none (the legacy day sheet's constant). */
     static final String NO_PROGRAM = "0";
+    /**
+     * The session attribute holding every active provider's name by number, which the document, day
+     * sheet report, master record and billing pages read and only the legacy day sheet fills
+     * ({@code appointmentprovideradminday.jsp}). Those pages show blank names without it, and the
+     * document pages failed outright, so this page fills it too.
+     */
+    static final String PROVIDER_NAMES = "providerBean";
     private static final int NONCE_BYTES = 18;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -71,6 +81,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SiteDao siteDao;
     private final transient ScheduleViewContextLoader viewContextLoader;
+    private final transient ProviderDao providerDao;
     private final boolean multisites;
 
     /**
@@ -82,24 +93,28 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
      * @param securityInfoManager decides which sites this login is offered
      * @param siteDao             reads the sites
      * @param viewContextLoader   the session's site and schedule view, read as one snapshot
+     * @param providerDao         reads the provider names other pages take from the session
      */
     @Autowired
     public ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
                                        ScheduleWorkspaceViewModelAssembler assembler,
                                        SecurityInfoManager securityInfoManager, SiteDao siteDao,
-                                       ScheduleViewContextLoader viewContextLoader) {
-        this(validator, assembler, securityInfoManager, siteDao, viewContextLoader, IsPropertiesOn.isMultisitesEnable());
+                                       ScheduleViewContextLoader viewContextLoader, ProviderDao providerDao) {
+        this(validator, assembler, securityInfoManager, siteDao, viewContextLoader, providerDao,
+                IsPropertiesOn.isMultisitesEnable());
     }
 
     ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
                                 ScheduleWorkspaceViewModelAssembler assembler,
                                 SecurityInfoManager securityInfoManager, SiteDao siteDao,
-                                ScheduleViewContextLoader viewContextLoader, boolean multisites) {
+                                ScheduleViewContextLoader viewContextLoader, ProviderDao providerDao,
+                                boolean multisites) {
         this.validator = validator;
         this.assembler = assembler;
         this.securityInfoManager = securityInfoManager;
         this.siteDao = siteDao;
         this.viewContextLoader = viewContextLoader;
+        this.providerDao = providerDao;
         this.multisites = multisites;
     }
 
@@ -156,6 +171,9 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         // A constant, as the legacy day sheet writes it: the booking form this page opens reads it.
         if (remember) {
             session.setAttribute(PROGRAM_VIEW, NO_PROGRAM);
+            rememberProviderNames(session);
+            // The workspace is open again: the schedule links lead here once more.
+            session.removeAttribute(ScheduleViewRoute.LEGACY_CHOICE);
         }
 
         String nonce = nonce();
@@ -165,6 +183,18 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         return SUCCESS;
+    }
+
+    /** Fills {@link #PROVIDER_NAMES} once per session, as the legacy day sheet does. */
+    private void rememberProviderNames(HttpSession session) {
+        if (session.getAttribute(PROVIDER_NAMES) instanceof Properties names && !names.isEmpty()) {
+            return;
+        }
+        Properties names = new Properties();
+        for (Provider provider : providerDao.getActiveProviders()) {
+            names.setProperty(provider.getProviderNo(), provider.getFormattedName());
+        }
+        session.setAttribute(PROVIDER_NAMES, names); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the clinic's own provider names, nothing from the request
     }
 
     /**

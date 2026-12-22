@@ -11,7 +11,8 @@
  * (global.adminShortcut and so on). Pressing "*" shows or hides the appointment reasons of every
  * provider on the screen, as the "*" header buttons do one provider at a time.
  *
- * None of them fires while the user is typing in a field.
+ * None of them fires while the user is typing in a field. A list is not typing for the Alt and Ctrl
+ * shortcuts: it keeps the focus after a choice, and no list acts on them.
  */
 (function (root, factory) {
   'use strict';
@@ -49,7 +50,7 @@
       return true;
     }
     var tag = String(target.tagName || '').toLowerCase();
-    if (tag === 'textarea' || tag === 'select') {
+    if (tag === 'textarea') {
       return true;
     }
     if (tag !== 'input') {
@@ -144,7 +145,8 @@
       if (isTyping(event.target)) {
         return;
       }
-      if (config.toggleReasonByProvider && isReasonKey(event)) {
+      var inList = String((event.target && event.target.tagName) || '').toLowerCase() === 'select';
+      if (config.toggleReasonByProvider && !inList && isReasonKey(event)) {
         event.preventDefault();
         actions.toggleReasons();
         return;

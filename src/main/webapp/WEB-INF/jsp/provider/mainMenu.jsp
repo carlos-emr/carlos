@@ -55,6 +55,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.HelpHtmlSanitizer" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.NavPath" %>
+<%@ page import="io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
@@ -160,6 +161,12 @@
                     </a>
                 </li>
 
+                <% } %>
+                <%-- The legacy schedule was opened from the Schedule Workspace (issue #7452): the way back. --%>
+                <% if (scheduleTabActive && session.getAttribute(ScheduleViewRoute.LEGACY_CHOICE) != null) { %>
+                <li id="scheduleWorkspaceNav">
+                    <a href="<%=SafeEncode.forHtmlAttribute(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request, null))%>"><fmt:message key="schedule.workspace.openWorkspace"/></a>
+                </li>
                 <% } %>
 
                 <%
@@ -432,7 +439,7 @@
     </tr>
 </table>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-5trCFKs+s/gCDc9PbUiYcemAjg1YaTJOkUumu6LonYzZxyQaNsp0sfWcTdTYpeOq"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-V3kdPdxzYMSpa99QDTkOjVX7VGnkOT1dwEDxFDxo4rn5LzSCrbdEfWm9rXd3EOWO"
         nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
         data-schedule-nav="${mainMenuScheduleNav}"
         data-schedule-root="${mainMenuScheduleRoot}"></script>

@@ -88,6 +88,17 @@ test('workspaceUrl and legacyUrl open the same view in each schedule', () => {
   assert.equal(toolbar.legacyUrl('/carlos', state({mode: 'timeline', zoomProvider: '7'})),
     '/carlos/provider/providercontrol?scheduleView=legacy&displaymode=day&dboperation=searchappointmentday'
     + '&year=2026&month=12&day=21&view=1&viewall=0&curProvider=7');
+  assert.equal(new URL(toolbar.legacyUrl('/carlos', state({zoomProvider: '7', zoomName: 'FAKE & TWO'})), 'https://clinic.invalid')
+    .searchParams.get('curProviderName'), 'FAKE & TWO', 'the legacy column is headed with it');
+  assert.doesNotMatch(toolbar.workspaceUrl('/carlos', state({zoomProvider: '7', zoomName: 'FAKE TWO'})), /FAKE/);
+});
+
+test('scheduleUrl opens the same view without choosing a schedule, and names the timeline', () => {
+  const url = (extra) => toolbar.scheduleUrl('/carlos', state(extra));
+  assert.equal(url(), '/carlos/provider/providercontrol?displaymode=day&dboperation=searchappointmentday'
+    + '&year=2026&month=12&day=21&view=0&viewall=0');
+  assert.match(url({mode: 'week', weekProvider: '101'}), /&provider_no=101&weekView=true$/);
+  assert.match(url({mode: 'timeline'}), /&mode=timeline$/);
 });
 
 // The calendar popup's own checks (ViewShareCalendarPopup2Action.isValidQueryTail).

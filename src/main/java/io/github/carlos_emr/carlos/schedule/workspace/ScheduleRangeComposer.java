@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
+import io.github.carlos_emr.CarlosProperties;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -30,8 +31,10 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.Appointme
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ColumnDayDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.LinkDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ResourceDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.SelectionDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ShiftEventDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.TemplateEventDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.WeekProviderDto;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver.ScheduleResource;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleTemplateComposer.Column;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,13 +51,16 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>A patient the caller may not read (the appointment read policy, the patient's access rule or
  * {@code _demographic r} fails for that patient) is drawn as a restricted block: the slot reads as
- * taken without saying by whom. It still counts in the header, as on the legacy page.</p>
+ * taken without saying by whom. It still counts in the header, as on the legacy page. When that
+ * booking is cancelled or a no-show, its time is free and nothing is drawn.</p>
  *
  * @since 2026-12-21
  */
 @Service
 public class ScheduleRangeComposer {
 
+    /** The site selector's value for all clinics. */
+    static final String ALL_SITES = "none";
     /** The program the legacy day sheet reads: CARLOS's schedule always passes {@code 0}. */
     private static final int PROGRAM = 0;
     /** The legacy month cell prints at most this many characters of a provider's name. */
@@ -123,7 +129,7 @@ public class ScheduleRangeComposer {
         String slotMin = String.format("%02d:00:00", settings.startHour());
         String slotMax = String.format("%02d:00:00", settings.endHour() + 1);
         if (request.mode() == ScheduleWorkspaceMode.MONTH) {
-            return month(request, settings, sites, today, canEdit, slotMin, slotMax);
+            return month(request, settings, sites, view.mobile(), today, canEdit, slotMin, slotMax);
         }
 
         List<LocalDate> dates = dates(request);
@@ -177,6 +183,11 @@ public class ScheduleRangeComposer {
         List<AppointmentEventDto> events = new ArrayList<>();
         for (Appointment appointment : drawn) {
             boolean restricted = appointment.getDemographicNo() > 0 && !readable.contains(appointment.getDemographicNo());
+            if (restricted && cancelled(appointment)) {
+                // Its time is free again. The block says only that a time is taken, so there is
+                // nothing true left for it to say.
+                continue;
+            }
             events.add(appointmentComposer.compose(appointment, restricted, context));
         }
 
@@ -190,19 +201,21 @@ public class ScheduleRangeComposer {
             for (LocalDate date : dates) {
                 Column column = new Column(resource.providerNo(), date);
                 days.add(new ColumnDayDto(date.toString(), ScheduleShiftLoader.available(scheduled.get(column)),
-                        counts.getOrDefault(column, 0)));
+                        counts.getOrDefault(column, 0),
+                        templateComposer.columnSlotMinutes(settings, timecodes.get(column))));
             }
             resourceDtos.add(new ResourceDto(resource.providerNo(), resource.name(), resource.order(), resource.self(),
                     days, headerLinks(resource, request, settings, view.contextPath())));
         }
         return new ScheduleRangeDto(request.mode().parameter(), request.start().toString(), request.end().toString(),
                 today.toString(), slotMinutes, slotMin, slotMax, canEdit, resourceDtos, events, templates, List.of(),
-                shiftLoader.holidays(request.start(), request.end()), data.warnings());
+                shiftLoader.holidays(request.start(), request.end()),
+                selection(request, settings, sites, view.mobile(), resources), null, data.warnings());
     }
 
     private ScheduleRangeDto month(ScheduleWorkspaceRequest request, ScheduleWorkspaceSettings settings,
-                                   ScheduleSiteScope sites, LocalDate today, boolean canEdit, String slotMin,
-                                   String slotMax) {
+                                   ScheduleSiteScope sites, boolean mobile, LocalDate today, boolean canEdit,
+                                   String slotMin, String slotMax) {
         List<ScheduleResource> resources = resourceResolver.resolveMonth(request, settings, sites);
         Map<Column, ScheduleDate> scheduled = shiftLoader.scheduleDates(providerNos(resources), request.start(),
                 request.end());
@@ -218,7 +231,35 @@ public class ScheduleRangeComposer {
         List<ShiftEventDto> shifts = shiftLoader.shifts(scheduled, titles, sites);
         return new ScheduleRangeDto(request.mode().parameter(), request.start().toString(), request.end().toString(),
                 today.toString(), settings.everyMin(), slotMin, slotMax, canEdit, resourceDtos, List.of(), List.of(),
-                shifts, shiftLoader.holidays(request.start(), request.end()), List.of());
+                shifts, shiftLoader.holidays(request.start(), request.end()),
+                selection(request, settings, sites, mobile, resources), null, List.of());
+    }
+
+    /**
+     * The group and site the range was read for, as the page's selectors name them, and for the week
+     * view the providers it can switch to: those of the day view, as the legacy week lists, and the
+     * one shown when it is not among them.
+     */
+    private SelectionDto selection(ScheduleWorkspaceRequest request, ScheduleWorkspaceSettings settings,
+                                   ScheduleSiteScope sites, boolean mobile, List<ScheduleResource> shown) {
+        LoggedInInfo loggedInInfo = request.loggedInInfo();
+        String group = ScheduleWorkspaceViewModelAssembler.selectedGroup(settings.myGroupNo(),
+                resourceResolver.groupOptions(loggedInInfo, sites));
+        List<WeekProviderDto> weekProviders = null;
+        if (request.mode() == ScheduleWorkspaceMode.WEEK) {
+            ScheduleWorkspaceRequest day = new ScheduleWorkspaceRequest(loggedInInfo, ScheduleWorkspaceMode.DAY,
+                    request.start(), request.start().plusDays(1), null, null, true, false, request.locale());
+            Map<String, String> names = new LinkedHashMap<>();
+            for (ScheduleResource resource : resourceResolver.resolve(day, settings, sites, mobile)) {
+                names.put(resource.providerNo(), resource.name());
+            }
+            for (ScheduleResource resource : shown) {
+                names.putIfAbsent(resource.providerNo(), resource.name());
+            }
+            weekProviders = names.entrySet().stream()
+                    .map(entry -> new WeekProviderDto(entry.getKey(), entry.getValue())).toList();
+        }
+        return new SelectionDto(group, sites.selected() == null ? ALL_SITES : sites.selected(), weekProviders);
     }
 
     /**
@@ -256,10 +297,26 @@ public class ScheduleRangeComposer {
 
     /** The legacy header count: not cancelled or no-show, a patient booked, and at the selected site. */
     private static boolean counted(Appointment appointment, ScheduleSiteScope sites) {
-        String status = appointment.getStatus() == null ? "" : appointment.getStatus().trim();
-        return !ScheduleAppointmentComposer.CANCELLED_STATUSES.contains(status)
+        return !cancelled(appointment)
                 && appointment.getDemographicNo() != 0
                 && sites.counts(appointment.getLocation());
+    }
+
+    /**
+     * Whether a range draws an appointment's program: with programs enabled the schedule reads one
+     * program, and an appointment of another is not on it. A move or a status change asks this too,
+     * so neither reaches an appointment the workspace does not show.
+     *
+     * @param appointment the appointment
+     * @return {@code true} when its program is the schedule's, or the clinic uses no programs
+     */
+    static boolean drawsProgram(Appointment appointment) {
+        return appointment.getProgramId() == PROGRAM || !CarlosProperties.getInstance().isProgramsEnabled();
+    }
+
+    private static boolean cancelled(Appointment appointment) {
+        String status = appointment.getStatus() == null ? "" : appointment.getStatus().trim();
+        return ScheduleAppointmentComposer.CANCELLED_STATUSES.contains(status);
     }
 
     /**
