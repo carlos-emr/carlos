@@ -190,9 +190,10 @@ final class PrintedAnswers {
         }
     }
 
-    /** Recorded answers that no page shows. An empty check box is the printed form of an unticked one. */
+    /** Recorded answers that no page shows. An empty check box is the printed form of an unticked one, and a hidden question can declare what stands for "nothing". */
     List<Place> missing() {
-        return all().stream().filter(place -> place.answer().isRecorded() && !drawn.contains(key(place)) && !unticked(place)).toList();
+        return all().stream().filter(place -> place.answer().isRecorded() && !drawn.contains(key(place)) && !unticked(place)
+                && !place.question().isUnrecorded(place.answer().text())).toList();
     }
 
     private static boolean unticked(Place place) {

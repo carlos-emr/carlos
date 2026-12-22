@@ -201,8 +201,8 @@ class LookupOperationsTest {
 
         @Test
         void shouldChooseNeitherValue_whenAnExercisePlanContradictsItself() throws Exception {
-            when(presets.findActiveByLabType("KNEE")).thenReturn(List.of(preset("repeats", "10"), preset("repeats", "15"), preset("repeats", "10")));
-            assertThat(operation.execute(fixture.reading(), Map.of("name", "KNEE")).rows()).containsExactly(Map.of("question", "repeats", "issue", "conflict"));
+            when(presets.findActiveByLabType("KNEE")).thenReturn(List.of(preset("repeats", "15"), preset("repeats", "10, slowly\nthen 12"), preset("repeats", "15")));
+            assertThat(operation.execute(fixture.reading(), Map.of("name", "KNEE")).rows()).containsExactly(Map.of("question", "repeats", "issue", "conflict", "values", List.of("15", "10, slowly\nthen 12")));
             assertThat(operation.execute(fixture.reading(), Map.of("name", "NONE")).rows()).isEmpty();
         }
     }

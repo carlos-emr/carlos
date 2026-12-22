@@ -41,7 +41,7 @@ public record ReportRequest(FormPlan plan, String report, String selection, Answ
     /**
      * A stored value without a visible question.
      *
-     * @param details only repeats the patient, the clinic, the clinician or technical details of the record; listed last
+     * @param details only repeats the patient, the clinic, the clinician or technical details of the record; not printed, because the original did not either
      */
     public record Kept(String label, String text, boolean details) { }
 

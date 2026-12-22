@@ -237,7 +237,8 @@ final class DocumentSheet {
         List<Place> places = question.group() != null && (row == null || !question.group().equals(row.group())) ? List.of() : printed.places(question, row);
         Place place = places.isEmpty() ? null : places.getFirst();
         Answer answer = place == null ? Answer.NULL : place.answer();
-        String control = question.control().control();
+        // The paper can have a box that the page on the screen dropped. A sheet that names a hidden question means it.
+        String control = question.isHidden() ? question.type() == Question.Type.BOOLEAN ? "checkbox" : "text" : question.control().control();
         String option = node.text("option", null);
         boolean plain = answer.state() == Answer.State.VALUE;
         if (answer.state() == Answer.State.UNREPRESENTED) written(node, scope, question, place, answer.text());
@@ -257,7 +258,6 @@ final class DocumentSheet {
                     text(" " + Objects.requireNonNullElse(choice.display(), choice.code()) + " ");
                 }
             }
-            case "hidden" -> { }
             default -> written(node, scope, question, place, values.shown(question, answer));
         }
         // Each choice of a question can be a field of its own; the words follow every one of them.

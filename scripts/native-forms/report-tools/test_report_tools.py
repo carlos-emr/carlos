@@ -28,7 +28,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from defusedxml.common import DefusedXmlException
+from PIL import Image, ImageDraw
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_scales
 import convert_reports
 import legacy_layouts
 from legacy_layouts import Expression, Unreadable
@@ -90,6 +94,20 @@ class Templates(unittest.TestCase):
                 Expression.read(source)
 
 
+class TemplateFiles(Folder):
+    BODY = '<jasperReport><pageHeader height="20"><element kind="line" x="1" y="2" width="30" height="1">%s</element></pageHeader></jasperReport>'
+
+    def test_a_line_has_the_weight_of_its_pen(self):
+        for pen, weight in (('', 1), ('<pen lineStyle="Solid"/>', 1), ('<pen lineWidth="0.5"/>', 0.5)):
+            drawn, _ = legacy_layouts.template(self.file('a.jrxml', self.BODY % pen), 1)
+            self.assertEqual([{'kind': 'line', 'x': 1, 'y': 2, 'x2': 31, 'y2': 2, 'weight': weight}], drawn)
+
+    def test_a_document_type_is_refused(self):
+        path = self.file('a.jrxml', '<!DOCTYPE jasperReport [<!ENTITY a "FAKE">]>' + self.BODY % '')
+        with self.assertRaises(DefusedXmlException):
+            legacy_layouts.template(path, 1)
+
+
 class Conversions(Folder):
     QUESTIONS = {'pages': [{'items': [{'id': 'name', 'type': 'string'}, {'id': 'well', 'type': 'boolean'}, {'id': 'kind', 'type': 'choice'},
                                       {'id': 'note', 'type': 'text'}, {'id': 'spare_1', 'type': 'string'}, {'id': 'age', 'type': 'decimal'}, {'id': 'height', 'type': 'string'}]}]}
@@ -145,6 +163,51 @@ class Conversions(Folder):
         profile = self.file('profile.json', {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'sheets': [sheet]}}})
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(convert_reports.schema_check.Refused):
             convert_reports.main(profile, self.root / 'out')
+
+
+class Scales(Folder):
+    """A sheet of 600 by 800 points as an image of 1200 by 1600: a line for 0, 5 and 10 at 100, 200 and 300 across, for 0, 25 and 50 at 400, 300 and 200 down."""
+    GOOD = {'x': {'min': 0, 'max': 10, 'from': 100, 'to': 300}, 'y': {'min': 0, 'max': 50, 'from': 400, 'to': 200}}
+
+    def result(self, measured={'x': {'0': 100, '5': 200, '10': 300}, 'y': {'0': 400, '25': 300, '50': 200}}, **changed):
+        image = Image.new('RGB', (1200, 1600), 'white')
+        draw = ImageDraw.Draw(image)
+        for x in (100, 200, 300):
+            draw.line([(2 * x, 400), (2 * x, 800)], fill='black', width=2)
+        for y in (200, 300, 400):
+            draw.line([(200, 2 * y), (600, 2 * y)], fill='black', width=2)
+        image.save(self.root / 'page.png')
+        plot = {axis: {**own, **changed.get(axis, {})} for axis, own in self.GOOD.items()}
+        self.file('reports.json', {'reports': {'a': {'sheets': [{'size': [600, 800], 'background': {'asset': 'page.png'}, 'marks': [{'kind': 'plot', 'plot': 'chart'}]}]}},
+                                   'plots': {'chart': plot}})
+        self.file('scales.json', {'chart': measured})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            fine = check_scales.main(self.root)
+        return fine, out.getvalue()
+
+    def test_a_scale_that_belongs_to_the_paper_is_accepted(self):
+        fine, words = self.result()
+        self.assertTrue(fine, words)
+        self.assertEqual(2, words.count('3 have a grid line'))
+
+    def test_a_scale_that_does_not_belong_to_the_paper_is_reported(self):
+        # Four points to the left are a fifth of a unit. One wrong end leaves the other end where it was.
+        for wrong in ({'x': {'from': 96, 'to': 296}}, {'x': {'to': 320}}, {'y': {'from': 396}}, {'y': {'max': 52}}):
+            with self.subTest(wrong):
+                fine, words = self.result(**wrong)
+                self.assertFalse(fine)
+                self.assertIn(f'chart {next(iter(wrong))}: 3 measured lines', words)
+                self.assertEqual(1, words.count('DOES NOT FIT'))
+
+    def test_a_measured_place_without_a_line_is_no_measurement(self):
+        fine, words = self.result({'x': {'0': 100, '10': 306}, 'y': {'0': 400, '50': 200}}, x={'to': 306})
+        self.assertFalse(fine)
+        self.assertIn('not all of them are lines of the sheet', words)
+
+    def test_an_axis_that_nobody_measured_is_not_accepted(self):
+        fine, words = self.result({'x': {'0': 100, '10': 300}})
+        self.assertFalse(fine)
+        self.assertIn('chart y: no printed number', words)
 
 
 if __name__ == '__main__':

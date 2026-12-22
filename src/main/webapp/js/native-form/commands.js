@@ -234,7 +234,8 @@ export class Commands {
             case 'save': case 'saveExit': return session.save(name);
             case 'exit': return session.exit();
             case 'print': return this.printScreen();
-            case 'nextPage': case 'previousPage': return this.openPage(view.pages.neighbour(name === 'nextPage' ? 1 : -1));
+            case 'nextPage': return this.openPage(view.pages.neighbour(1), true);
+            case 'previousPage': return this.openPage(view.pages.neighbour(-1));
             case 'page': return this.openPage(this.model.value(given.page, place));
             case 'refreshChart': return session.refreshChart();
             case 'help': return inform(say('help.about', this.data.form), say('action.help'));
@@ -457,8 +458,8 @@ export class Commands {
 
     // ---- pages and printing
 
-    /** Goes to another page, after its checks and the save that the form asks for. */
-    async openPage(id) {
+    /** Goes to another page, after its checks and the save that the form asks for. Only the "next" button asks for what is needed to go on. */
+    async openPage(id, isNext = false) {
         const {model, session, view} = this;
         const {pages} = view;
         if (id === undefined || id === null || pages.isAt(id)) return true;
@@ -469,9 +470,7 @@ export class Commands {
         const {current} = pages;
         if (!model.readOnly) {
             const here = cell => view.pageOf(cell) === current;
-            const place = wanted => view.layout.pages.findIndex(page => page.id === wanted);
-            // Whoever goes back to look something up is not held by what is only needed to go on.
-            const already = await session.examine(place(id) > place(current) ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page')});
+            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page')});
             if (!already) return false;
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({

@@ -463,8 +463,7 @@ class PdfReportRendererUnitTest {
         void shouldListValues_withoutAQuestion() throws Exception {
             var kept = List.of(new Kept("clinic", "FAKE clinic", true), new Kept("old_column", "FAKE value", false), new Kept("old_date", "0000-00-00 00:00:00", false));
             String page = PrintedPdf.pages(renderer.render(sheet("").request("r", null, Map.of(), kept, false, "en"))).getLast();
-            assertThat(page).containsSubsequence("Stored values without a question", "old_column FAKE value", "old_date no valid date stored", "Stored details of the patient", "clinic FAKE clinic")
-                    .doesNotContain("0000");
+            assertThat(page).containsSubsequence("Stored values without a question", "old_column FAKE value", "old_date no valid date stored").doesNotContain("0000", "clinic");
         }
 
         @Test
@@ -474,7 +473,32 @@ class PdfReportRendererUnitTest {
                     {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', marks: []}],
                      unplaced: [{item: 'origin', print: 'omit', reason: 'FAKE'}, {item: 'clinic', print: 'omit', reason: 'FAKE'}, {item: 'seenBy', print: 'omit', reason: 'FAKE'}]}}}""", Map.of(), folder);
             assertThat(PrintedPdf.pages(print(form, Map.of("origin", "FAKE-A", "clinic", "FAKE-B", "seenBy", "FAKE-C")))).last().asString()
-                    .containsSubsequence("Stored values without a question", "Origin FAKE-A", "Stored details", "Clinic FAKE-B").doesNotContain("FAKE-C");
+                    .containsSubsequence("Stored values without a question", "Origin FAKE-A").doesNotContain("FAKE-B", "FAKE-C");
+        }
+
+        @Test
+        void shouldNotListHiddenAnswer_thatMeansNothingWasRecorded() throws Exception {
+            var form = new ReportFixture("{older: {type: 'boolean', text: 'Older tick', control: 'hidden', source: {default: false}}, plain: {type: 'boolean', text: 'Plain tick', control: 'hidden'}}",
+                    "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', marks: []}]}}}", Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "false")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "true", "plain", "false")))).last().asString().contains("Older tick Yes", "Plain tick No");
+        }
+
+        /** A letter that leaves the clinic carries no technical details, unless the report has a place for them. */
+        @Test
+        void shouldKeepDetailsOffThePaper_unlessThePackageAsksForThem() throws Exception {
+            String questions = "{clinic: {text: 'Clinic', control: 'hidden', source: {group: 'details'}}, origin: {text: 'Origin', control: 'hidden'}}";
+            String sheet = "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [%s]}], unplaced: [%s]}}}";
+            var details = Map.<String, Object>of("clinic", "FAKE-B");
+            var quiet = new ReportFixture(questions, sheet.formatted("", ""), Map.of(), folder);
+            assertThat(PrintedPdf.pages(renderer.render(quiet.request("r", null, details, List.of(new Kept("ref", "FAKE-D", true)), false, "en")))).hasSize(1).first().asString().isBlank();
+            assertThat(PrintedPdf.pages(print(quiet, Map.of("clinic", "FAKE-B", "origin", "FAKE-A")))).hasSize(2).last().asString().contains("Origin FAKE-A").doesNotContain("FAKE-B");
+            var placed = new ReportFixture(questions, sheet.formatted("{kind: 'text', value: {item: 'clinic'}, x: 50, y: 700}", ""), Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(placed, details))).hasSize(1).first().asString().contains("FAKE-B");
+            var asked = new ReportFixture(questions, sheet.formatted("", "{item: 'clinic', print: 'list'}"), Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(asked, details))).hasSize(2).last().asString().contains("Clinic FAKE-B");
+            var must = new ReportFixture(questions, sheet.formatted("", "{item: 'clinic', print: 'refuse'}"), Map.of(), folder);
+            assertThatThrownBy(() -> print(must, details)).isInstanceOf(ReportRefused.class);
         }
 
         @Test
@@ -561,7 +585,7 @@ class PdfReportRendererUnitTest {
             form.firstRelease = null;
             List<String> pages = PrintedPdf.pages(print(form, Map.of()));
             assertThat(pages.getFirst()).contains(WORDS).doesNotContain("Earlier", "Later");
-            assertThat(pages).last().asString().contains("It could not be read with which version of the form this record began.");
+            assertThat(pages.getLast().replace('\n', ' ')).contains("It could not be read with which version of the form this record began.");
         }
 
         @Test
@@ -594,13 +618,13 @@ class PdfReportRendererUnitTest {
     class Notes {
         @Test
         void shouldSignMark_withWordsOnTheLastPage() throws Exception {
-            var form = sheet("{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 700, size: 6}, "
+            var form = sheet("{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 90, y: 700, size: 6}, "
                     + "{kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 600}");
             byte[] pdf = print(form, Map.of("well", "true"));
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("\u2020") && run.page() == 1).extracting(Run::x, Run::y)
-                    .containsExactlyInAnyOrder(tuple(58f, 700f), tuple(58f, 600f));
+                    .containsExactlyInAnyOrder(tuple(90f, 700f), tuple(58f, 600f));
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Notes about answers").containsOnlyOnce("Well \u2013 answered as: FAKE");
-            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).hasSize(2).last().asString().contains("Well No").doesNotContain("answered as");
+            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).as("An empty box says No").hasSize(1).first().asString().isBlank();
         }
     }
 
@@ -799,6 +823,15 @@ class PdfReportRendererUnitTest {
                     .doesNotContain("FAKE button");
         }
 
+        /** The paper of an older version can have boxes that the page on the screen no longer asks for. */
+        @Test
+        void shouldPrintHiddenQuestion_thatASheetNames() throws Exception {
+            var form = new ReportFixture("{older: {type: 'boolean', text: 'Older tick', control: 'hidden', source: {default: false}}, told: {type: 'text', text: 'Older words', control: 'hidden'}}",
+                    "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', body: [{kind: 'field', item: 'older'}, ' Box, ', {kind: 'field', item: 'told'}]}]}}}", Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "true", "told", "FAKE one\nFAKE two")))).singleElement().asString().contains("\u2612 Box", "FAKE one", "FAKE two");
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "false")))).singleElement().asString().contains("\u2610 Box");
+        }
+
         @Test
         void shouldListAnswer_thatAStyleHides() throws Exception {
             byte[] pdf = body("{kind: 'element', tag: 'p', classes: ['gone'], items: [{kind: 'field', item: 'name'}]}, {kind: 'field', item: 'weight'}",
@@ -887,8 +920,14 @@ class PdfReportRendererUnitTest {
         void shouldDiscloseValue_beyondTheAxis() throws Exception {
             for (String beyond : List.of("50.01", "-0.01")) {
                 byte[] pdf = print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}, label: 'first visit'}]}]"), Map.of("weight", beyond));
-                assertThat(ink(PrintedPdf.image(pdf, 1), 0, 0, 600, 780)).isZero();
-                assertThat(PrintedPdf.pages(pdf)).last().asString().contains("not drawn on the chart", "FAKE chart \u00b7 Height \u00b7 first visit Week 5, Height " + beyond);
+                // Only the sign in the upper left corner of the chart, which the last page explains.
+                assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().equals("\u2020")).singleElement()
+                        .satisfies(sign -> assertThat(List.of(sign.x(), sign.y())).satisfies(at -> {
+                            assertThat(at.get(0)).isBetween(100f, 110f);
+                            assertThat(at.get(1)).isBetween(585f, 600f);
+                        }));
+                assertThat(ink(PrintedPdf.image(pdf, 1), 110, 0, 600, 780)).isZero();
+                assertThat(PrintedPdf.pages(pdf)).last().asString().contains("\u2020 Values that are not drawn on the chart", "FAKE chart \u00b7 Height \u00b7 first visit Week 5, Height " + beyond);
             }
         }
 
@@ -923,9 +962,9 @@ class PdfReportRendererUnitTest {
         @Test
         void shouldNotDrawPoint_inAnAreaOutsideTheChart() throws Exception {
             var form = plot(AXES + ", outside: [{area: [[0, 0], [5, 0], [5, 50], [0, 50]]}], series: [{points: [{x: {item: 'weight'}, y: 25}], size: 9}]");
-            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "4")), 1), 0, 0, 600, 780)).isZero();
-            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5")), 1), 0, 0, 600, 780)).isZero();
-            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5.1")), 1), 0, 0, 600, 780)).isPositive();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "4")), 1), 110, 0, 600, 780)).isZero();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5")), 1), 110, 0, 600, 780)).isZero();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5.1")), 1), 110, 0, 600, 780)).isPositive();
         }
 
         @Test

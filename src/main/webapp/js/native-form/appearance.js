@@ -24,6 +24,8 @@
 export const TAGS = new Set(['table', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td', 'colgroup', 'col', 'caption', 'div', 'span', 'p', 'br', 'hr',
     'b', 'strong', 'i', 'em', 'small', 'big', 'sup', 'sub', 'u', 'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'label', 'legend', 'fieldset', 'pre', 'center',
     'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
+/** On paper a copy can stand for a field with a long text. What the package says of the field is then true of the copy, with the same weight. */
+const PAPER_COPY = {input: ':is(input,:where(.nf-copy-input))', textarea: ':is(textarea,:where(.nf-copy-textarea))'};
 const CONTROL_TAGS = new Set(['input', 'select', 'option', 'textarea', 'button', 'img', 'nav', 'section', 'svg']);
 const ATTRIBUTES = new Set(['width', 'height', 'colspan', 'rowspan', 'cellpadding', 'cellspacing', 'border', 'align', 'valign', 'nowrap', 'start',
     'scope', 'size', 'rows', 'cols', 'title', 'placeholder', 'tabindex', 'span', 'type', 'color', 'face', 'bgcolor', 'lang', 'dir', 'noshade', 'clear',
@@ -69,7 +71,7 @@ export function scopedSelector(select) {
             if (!(opens ? FUNCTIONS : PSEUDO).has(pseudo)) refuse();
             result += ':' + pseudo + (opens ?? '');
             if (opens) depth++;
-        } else if (tag) result += TAGS.has(tag) || CONTROL_TAGS.has(tag) ? tag : refuse();
+        } else if (tag) result += PAPER_COPY[tag] ?? (TAGS.has(tag) || CONTROL_TAGS.has(tag) ? tag : refuse());
         else if (closes) {
             if (depth-- === 0) refuse();
             result += ')';

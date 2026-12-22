@@ -157,17 +157,19 @@ public class PdfReportRenderer implements ReportRenderer {
         source.at("unplaced").items().forEach(entry -> unplaced.put(entry.text("item", ""), entry));
         var missing = new ArrayList<Continuation.Entry>();
         var kept = new ArrayList<Continuation.Entry>();
-        var details = new ArrayList<Continuation.Entry>();
         for (Place place : printed.missing()) {
             Question question = place.question();
             Located rule = unplaced.get(question.linkId());
-            String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? "list" : rule.text("print", "list");
             boolean hidden = question.isHidden();
+            // Details that nobody typed and that the original did not print stay off the paper unless the package asks for them.
+            boolean details = hidden && question.keptGroup() == KeptGroup.DETAILS;
+            String usual = details ? "omit" : "list";
+            String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? usual : rule.text("print", "list");
             // A package can leave out an answer that the page shows, but not one that nobody would know of.
-            if ("omit".equals(print) && !hidden || elsewhere.contains(question.linkId())) continue;
+            if ("omit".equals(print) && (!hidden || details) || elsewhere.contains(question.linkId())) continue;
             if ("refuse".equals(print)) continuation.refused.add(question.linkId());
             String label = rule != null && rule.has("label") ? values.message(rule.at("label"), values.context()) : values.label(question);
-            (!hidden ? missing : question.keptGroup() == KeptGroup.DETAILS ? details : kept).add(entry(values, printed, label, place));
+            (hidden ? kept : missing).add(entry(values, printed, label, place));
         }
         if (!continuation.refused.isEmpty()) {
             String named = continuation.refused.stream().map(id -> values.plan().questions().get(id)).filter(Objects::nonNull)
@@ -175,7 +177,7 @@ public class PdfReportRenderer implements ReportRenderer {
             throw new ReportRefused(values.word("noRoom", named), List.copyOf(continuation.refused));
         }
         for (ReportRequest.Kept value : request.undisplayed()) {
-            (value.details() ? details : kept).add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(value.text()).matches() ? values.word("noDate") : value.text()));
+            if (!value.details()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(value.text()).matches() ? values.word("noDate") : value.text()));
         }
         var remarks = new ArrayList<>(continuation.notes.stream().map(note -> new Continuation.Entry("", "", note)).toList());
         printed.openRemarks().forEach((cell, words) -> {
@@ -185,7 +187,7 @@ public class PdfReportRenderer implements ReportRenderer {
             String text = printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
             remarks.add(new Continuation.Entry("", label(values, values.label(question), row), text.isBlank() ? words : text + " \u2013 " + words));
         });
-        if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && kept.isEmpty() && details.isEmpty() && remarks.isEmpty()
+        if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && kept.isEmpty() && remarks.isEmpty()
                 && values.unread().isEmpty()) return;
         var tables = new AnswerTables(values, printed, paper);
         Located title = source.at("continuation").at("title");
@@ -194,11 +196,10 @@ public class PdfReportRenderer implements ReportRenderer {
                 : values.word("continuation", values.message(source.at("title"), values.context())), source));
         tables.entries(values.word("overflowing"), continuation.overflowing);
         tables.entries(values.word("withoutPlace"), missing);
-        tables.entries(values.word("notOnChart"), continuation.notOnChart);
+        tables.entries(PrintedAnswers.REMARK + " " + values.word("notOnChart"), continuation.notOnChart);
         tables.entries(values.word("unreadList"), values.unread().stream().map(reason -> new Continuation.Entry("", "", reason)).toList());
         tables.entries(PrintedAnswers.REMARK + " " + values.word("remarks"), remarks);
         tables.entries(values.word("undisplayed"), kept);
-        tables.entries(values.word("details"), details);
     }
 
     private static Continuation.Entry entry(ReportValues values, PrintedAnswers printed, String label, Place place) {

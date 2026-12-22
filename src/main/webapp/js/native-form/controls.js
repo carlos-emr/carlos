@@ -28,6 +28,7 @@ const DEFAULTS = {boolean: 'yesno', string: 'text', text: 'textarea', date: 'dat
 const ENTRY = new Set(['text', 'textarea', 'date', 'number']);
 /** A year, or a year and a month, as the server and the date expressions read them: the year is first in every date order. */
 const PARTIAL = /^(\d{4})(?:[-/.](?:0?[1-9]|1[0-2]))?$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
 const lines = text => text.replace(/\r\n?/g, '\n');
 
@@ -50,7 +51,8 @@ function dateHint(question) {
 function dateAnswer(question, text) {
     const {order = 'year-first', accept = 'date', minYear = 1000, maxYear = 9999} = question.control.date ?? {};
     const given = text.trim();
-    const day = parseDate(given, order);
+    // Year, month and day with dashes cannot mean another day in any order, and the original pages read it everywhere.
+    const day = ISO_DATE.test(given) ? parseValue('date', given) : parseDate(given, order);
     const partial = accept === 'partial' ? PARTIAL.exec(given) : null;
     if (!day && !partial) return accept === 'text' ? answer(text)
         : invalid(text, say(accept === 'partial' ? 'problem.partialDate' : 'problem.date', {pattern: dateHint(question)}));
