@@ -247,6 +247,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
   the date has moved on, the day's appointments and template are still being read, and the click
   books nothing and says so.
+- A visit with no status, white and readable on the
+  [legacy day sheet](../images/schedule-workspace/17-legacy-visit-without-status.png) and white with an edge
+  on [the workspace](../images/schedule-workspace/18-workspace-visit-without-status.png).
 - [A move refused in a clinic with two sites](../images/schedule-workspace/13-workspace-site-mismatch.png):
   the appointment stays with its provider, because the other one does not work at its site. Each
   appointment carries its site's colour beside the status and its site's name at the end of the line.
