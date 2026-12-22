@@ -85,7 +85,7 @@ public class MessageComposer {
 
     /** Chart information that could not be read is named as such, because an empty place would look like "none". */
     private String value(String language, Expression expression, EvaluationContext context) {
-        if (context instanceof FormContext form && form.unavailable(expression) != null) return engine(language, "value.unavailable");
+        if (context instanceof FormContext form && form.unavailable(expression) != null) return engine(language, "value.unreadable");
         String value = Values.text(expression.evaluate(context));
         return value == null ? "" : value;
     }
