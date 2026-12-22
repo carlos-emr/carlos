@@ -142,20 +142,27 @@ class Paper:
             self.kept[key] = found
         return self.kept[key]
 
+    @staticmethod
+    def runs(mask, least):
+        """(row, start, end) of the long lines in a mask, in its pixels."""
+        line, pixels = re.compile(rb'\xff{%d,}' % round(least)), mask.tobytes()
+        for row in range(mask.height):
+            for run in line.finditer(pixels[row * mask.width:(row + 1) * mask.width]):
+                yield row, run.start(), run.end()
+
     def frame(self):
-        """Left, top, right and bottom of the ruled lines that begin or end together, None at a side where they do not."""
+        """Left, top, right and bottom of the form: the outermost upright lines, or where several ruled lines begin or end together. None at a side without."""
         if 'frame' not in self.kept:
-            line, pixels, found = re.compile(rb'\xff{%d,}' % round(FRAME * self.point * self.scale[0])), self.dark.tobytes(), []
-            for row in range(self.dark.height):
-                for run in line.finditer(pixels[row * self.dark.width:(row + 1) * self.dark.width]):
-                    found.append((run.start() / self.scale[0], run.end() / self.scale[0], row / self.scale[1]))
+            wide, high = (FRAME * self.point * scale for scale in self.scale)
+            found = [(start / self.scale[0], end / self.scale[0], row / self.scale[1]) for row, start, end in self.runs(self.dark, wide)]
+            upright = [row / self.scale[0] for row, _, _ in self.runs(self.dark.transpose(Image.Transpose.TRANSPOSE), high)]
             sides = []
             for side, outer in (0, min), (1, max):
-                place = None
+                place = outer(upright, default=None)
                 for at in sorted({run[side] for run in found}, reverse=outer is max):
                     heights = sorted({run[2] for run in found if abs(run[side] - at) <= SAME * self.point})
                     if 1 + sum(low - high > THIN * self.point for high, low in itertools.pairwise(heights)) >= SIDES:
-                        place = at
+                        place = at if place is None else outer(place, at)
                         break
                 sides.append(place)
             heights = [run[2] for run in found] or [0]

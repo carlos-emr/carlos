@@ -199,9 +199,10 @@ class Conversions(Folder):
             convert_reports.main(profile, self.root / 'out')
 
 
-def ruled(file, scale=4, words=(), rows=()):
+def ruled(file, scale=4, words=(), rows=(), sides=()):
     """A page of 200 by 100 points: upright lines at 50, 90 and 150 down to 40, and one at 120 that is only the frame of a small box at 10.
-    words: (text, x, y) of letters that the art only draws, which begin at x on the base line y. rows: heights of ruled lines from 10 to 180."""
+    words: (text, x, y) of letters that the art only draws, which begin at x on the base line y. rows: heights of ruled lines from 10 to 180.
+    sides: places of upright lines from 20 to the end of the page."""
     image = Image.new('RGB', (200 * scale, 100 * scale), 'white')
     draw = ImageDraw.Draw(image)
     for x, bottom in ((50, 40), (90, 40), (150, 40), (120, 13)):
@@ -210,6 +211,8 @@ def ruled(file, scale=4, words=(), rows=()):
         draw.text((x * scale, y * scale), text, fill='black', anchor='ls', font=ImageFont.truetype('DejaVuSans.ttf', 6 * scale))
     for y in rows:
         draw.line([(10 * scale, y * scale), (180 * scale, y * scale)], fill='black', width=2)
+    for x in sides:
+        draw.line([(x * scale, 20 * scale), (x * scale, 100 * scale)], fill='black', width=2)
     image.save(file)
 
 
@@ -263,6 +266,13 @@ class Columns(Folder):
         self.assertEqual([181, 200], [round(at) for at in paper.column(185, 59, 8)], 'beside it')
         ruled(art, rows=[50, 60])
         self.assertEqual([0, 200], [round(at) for at in Paper(art, 1, 200, 100).column(100, 59, 8)], 'two lines are no frame')
+
+    def test_an_upright_line_beside_the_ruled_ones_is_the_frame(self):
+        art = self.root / 'page.png'
+        ruled(art, rows=[50, 60, 70, 95], sides=[5, 190])
+        paper = Paper(art, 1, 200, 100)
+        self.assertEqual([5, 190], [round(at) for at in paper.frame()[::2]])
+        self.assertEqual([6, 189], [round(at) for at in paper.column(8, 90, 8)], 'the text may begin before the ruled lines')
 
     def test_a_cell_holds_the_lines_around_its_middle(self):
         folder = self.convert('name = left, 60, 30, 0, BaseFont.HELVETICA, 8', rules=[{'match': 'name', 'cell': {'left': 51, 'top': 20, 'right': 89, 'bottom': 38, 'leading': 8, 'align': 'center'}}])
