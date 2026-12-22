@@ -1154,6 +1154,19 @@ class PdfReportRendererUnitTest {
                     .contains("\u2612 (Contradicts: No box. Printed as recorded.) yes", "\u2612 (Contradicts: Yes box. Printed as recorded.) no");
         }
 
+        /** The two marks have to stand in the same row. */
+        @Test
+        void shouldNameTheRow_whoseMarksExcludeEachOther() throws Exception {
+            String questions = "{taken: {type: 'boolean', text: 'Taken', group: 'drugs'}, stopped: {type: 'boolean', text: 'Stopped', group: 'drugs'}}";
+            var form = new ReportFixture(questions, "{format: 1, choices: [{members: ['taken', 'stopped']}], reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: ["
+                    + "{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'mark', when: {item: 'taken'}, x: 50, y: 700}, {kind: 'mark', when: {item: 'stopped'}, x: 90, y: 700}]}]}]}}}",
+                    Map.of(), folder);
+            byte[] pdf = print(form, Map.of("drugs", List.of(Map.of("taken", "true"), Map.of("taken", "true", "stopped", "true"), Map.of("stopped", "true"))));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString()
+                    .contains("Taken (row 2) Yes \u2013 Contradicts: Stopped. Printed as recorded.", "Stopped (row 2) Yes \u2013 Contradicts: Taken. Printed as recorded.")
+                    .doesNotContain("row 1", "row 3");
+        }
+
         @Test
         void shouldSignOnlyTheRow_thatIsMeant() throws Exception {
             var form = sheet("{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'text', value: {item: 'dose'}, x: 50, y: 700}]}");
