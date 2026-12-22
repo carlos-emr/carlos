@@ -553,8 +553,14 @@ final class BehaviourCompiler {
     private boolean readsAnswers(Cursor input) {
         var expression = check.compiled().get(input.pointer());
         return expression != null && expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
-            case ITEM, WRITTEN, COLUMN, GROUP, DERIVED -> true;
+            case ITEM, WRITTEN, COLUMN, GROUP -> true;
+            case DERIVED -> isOfAnswers(DERIVED + reference.name());
             default -> false;
         });
+    }
+
+    /** A derived value of what the server has read is decided by the server too: the page cannot send another one. */
+    private boolean isOfAnswers(String derived) {
+        return inputs.get(derived).stream().anyMatch(read -> !read.startsWith(DERIVED) || isOfAnswers(read));
     }
 }

@@ -3,8 +3,12 @@
   "language": "fr",
   "messages": {
     "ageAtVisit": "{years} ans lors de cette visite",
+    "byLetter": "Lettre",
+    "byTelephone": "Téléphone",
+    "notChosen": "Aucun choix",
     "noBirthDate": "Le dossier ne contient aucune date de naissance.",
     "changeNoteNeeded": "Décrivez ce qui a changé.",
+    "visitDateHint": "Le jour où le patient a été vu",
     "visitAfterToday": "La date de la visite est postérieure à aujourd’hui."
   }
 }

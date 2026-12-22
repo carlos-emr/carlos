@@ -257,9 +257,9 @@ class PackageRulesUnitTest {
             /commands/addEntry/steps/0/input/episodeType | 'OTHER' | TYPE |  | is fixed by the package
             /commands/addEntry/steps/0/input/gone | 'x' | REFERENCE |  | Unknown input
             /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'status'} | TYPE |  | date
-            /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/input/date/field | gone
+            /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/input/date/var | gone
             /commands/addEntry/steps/0/sections/1/fields/0/id | 'status' | REFERENCE |  | is used by two fields
-            /commands/addEntry/steps/0/sections/0/fields/0/when | {'var': 'entry', 'field': 'isLast'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/when/field | isLast
+            /commands/addEntry/steps/0/sections/0/fields/0/when | {'var': 'entry', 'field': 'isLast'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/when/var | isLast
             /commands/addEntry/steps/0/sections/0/fields/0/value | {'var': 'entry', 'field': 'provider'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/value/var | entry
             /commands/addEntry/steps/0/sections/0/fields/1/value | 'soon' | TYPE |  | date
             /commands/addEntry/steps/0/sections/0/fields/1/maxLength | 5 | SCHEMA |  | has no meaning for a field of the type date
@@ -267,8 +267,8 @@ class PackageRulesUnitTest {
             /commands/addEntry/steps/0/sections/1/fields/1/required | true | SCHEMA |  | has no meaning for a field of the type boolean
             /commands/addEntry/steps/0/sections/0/fields/3 | {'id': 'x', 'label': 'x', 'type': 'choice'} | SCHEMA |  | needs "options" or "from"
             /commands/addEntry/steps/0/sections/0/fields/0/options/1/value | 'given' | REFERENCE |  | is the value of two options
-            /commands/addEntry/steps/0/sections/0/fields/2/from/rows | {'derived': 'open'} | TYPE |  | needs the rows
-            /commands/addEntry/steps/0/sections/0/fields/2/from/value | {'var': 'row', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/2/from/value/field | gone
+            /commands/addEntry/steps/0/sections/0/fields/2/from/rows | {'derived': 'open'} | TYPE |  | rows is expected
+            /commands/addEntry/steps/0/sections/0/fields/2/from/value | {'var': 'row', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/2/from/value/var | gone
             /commands/addEntry/steps/0/sections | [] | SCHEMA |  | at least 1
             /commands/addEntry/readOnly | true | REFERENCE | /commands/addEntry/steps/0 | cannot enter
             /effects/0/assign | {'gone': 1} | REFERENCE | /effects/0/assign/gone | Unknown question
@@ -276,7 +276,7 @@ class PackageRulesUnitTest {
             /effects/0/assign | {} | SCHEMA |  | at least 1
             /calculations/- | {'item': 'note', 'value': {'text': {'item': 'episode'}}} | REFERENCE | /effects/0/assign/episode | is read by the calculation or copy of "note"
             /effects/0/assign/episode | {'var': 'row', 'field': 'id'} | TYPE |  | decimal
-            /effects/0/assign/episode | {'number': {'var': 'row', 'field': 'gone'}} | REFERENCE | /effects/0/assign/episode/number/field | gone
+            /effects/0/assign/episode | {'number': {'var': 'row', 'field': 'gone'}} | REFERENCE | /effects/0/assign/episode/number/var | gone
             /effects/- | {'id': 'again', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'B', 'states': ['1'], 'state': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign/episode | is assigned by another effect already
             /effects/- | {'id': 'again', 'operation': 'requisition.link@1', 'on': ['save'], 'input': {'report': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign | needs the saved record
             """)
@@ -480,6 +480,10 @@ class PackageRulesUnitTest {
             /history/sources/-             | 'shapes2019'                     | REFERENCE | /history/sources/1 | No presentation of the package stores its records in this source
             /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
             /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
+            /right                         | '_admin'                         | SCHEMA    | | must be one of
+            /right                         | '_billing$1'                     | SCHEMA    | | must be one of
+            /right                         | ['_form', '_billing']            | SCHEMA    | | must be one of
+            /right                         | null                             | SCHEMA    | | must be one of
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
             /presentations                 | [{'alternate': 'gone', 'origins': ['unknown']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
             /presentations                 | [{'alternate': 'a', 'origins': ['oscar19', 'unmarked']}] | SCHEMA | /presentations/0/origins/1 | must be one of

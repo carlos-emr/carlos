@@ -95,6 +95,11 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
             requireDeclared("operations", operations);
             requireDeclared("settings", settings);
+            for (var alternate : alternates.entrySet()) {
+                if (!plans.get(alternate.getKey()).right().equals(plan.right())) {
+                    throw alternate.getValue().registration.at("right").error(Code.REFERENCE, "differs from the first presentation. One form has one right");
+                }
+            }
             requireReadableHistory(primary, plan);
             for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
             requireReachable(primary, plan);
@@ -229,7 +234,10 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                 for (var suggestion : control.at("suggestions").entries()) {
                     var value = suggestion.at("value").exists() ? suggestion.at("value") : suggestion;
                     if (limit > 0 && value.text().codePointCount(0, value.text().length()) > limit) throw value.error(Code.TYPE, "is longer than the answer can be");
+                    check.message(suggestion.at("label"), scope);
                 }
+                check.message(control.at("blank"), scope);
+                for (var words : control.at("choices").entries()) check.message(words, scope);
                 check.message(control.at("placeholder"), scope);
                 check.message(control.at("label"), scope);
                 check.message(control.at("counter").at("message"), scope);

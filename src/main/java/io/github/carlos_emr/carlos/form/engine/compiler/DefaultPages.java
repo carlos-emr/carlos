@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -70,7 +71,11 @@ final class DefaultPages {
     private static void wording(ArrayNode parent, Question question) {
         var label = question.control().source().get("label");
         if (question.text() != null || label == null) parent.add(question.text() == null ? question.linkId() : question.text());
-        else parent.addObject().put("kind", "text").set("text", label);
+        else message(parent, label);
+    }
+
+    private static void message(ArrayNode parent, JsonNode words) {
+        parent.addObject().put("kind", "text").set("text", words);
     }
 
     private static void question(ArrayNode page, Question question) {
@@ -104,7 +109,9 @@ final class DefaultPages {
         for (var option : question.options()) {
             var label = element(parent, "label", "nf-option");
             field(label, question).put("option", option.code());
-            label.add(" " + option.display());
+            var words = question.control().source().path("choices").get(option.code());
+            if (words == null) label.add(" " + option.display());
+            else message(label.add(" "), words);
         }
     }
 
