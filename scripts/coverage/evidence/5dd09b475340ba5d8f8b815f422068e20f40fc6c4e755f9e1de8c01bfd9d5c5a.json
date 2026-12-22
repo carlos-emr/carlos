@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fd3898ac4823d129eca9f436bfbe75209e09d746",
+  "comparisonSha256": "5b73dae4f24d6937469c6d2312c5dde76dd0ef8b205d571aa6a5abc42483408d",
+  "baselineCommit": "eb2c3afad76ad32e99b49b3895de095653d6b666",
+  "baselineSourceTree": "fd3898ac4823d129eca9f436bfbe75209e09d746",
+  "baselineReportSha256": "9698383fbcce2cad7b25e9eab2baefcd414204e4bd466a810661e6df2dcdb2ce",
+  "baselineLane": "focused unit and H2 integration tests of the schedule workspace and appointment readers (131 classes, one JVM per class)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "8661281ba46228cf6b161e6cdc5ed1792ac9de49"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 557,
+      "lines": 92.82,
+      "instructions": 90.47,
+      "branches": 81.65,
+      "sourceBlob": "efb4af46f72604ccc2b8d31cbac101958c8d62f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java": {
+      "executableLines": 114,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.31,
+      "sourceBlob": "8d830de1c6f28849e282285a04cd5851470ccc85"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleShortcutComposer.java": {
+      "executableLines": 62,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.43,
+      "sourceBlob": "b1b207e7067f89063da7d74e757a6e4c4379bebc"
+    }
+  }
+}
