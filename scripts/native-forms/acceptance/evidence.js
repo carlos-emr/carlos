@@ -74,6 +74,24 @@ function readAll(root) {
     return found;
 }
 
+/**
+ * Gives the findings on file the ids that the documents list by now, and the status that follows. What was observed stays.
+ * @param identify (findings, {workflow, programs, kind}) -> findings
+ * @return number of changed files
+ */
+function classify(root, identify) {
+    let changed = 0;
+    for (const {at, evidence: e} of readAll(root)) {
+        if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status) || !e.findings.length) continue;
+        const findings = identify(e.findings.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: e.program.split('-vs-'), kind: e.kind});
+        const next = {...e, findings, status: statusOf(findings, true)};
+        if (digest(next) === digest(e)) continue;
+        fs.writeFileSync(at, JSON.stringify(next, null, 1) + '\n');
+        changed++;
+    }
+    return changed;
+}
+
 /** Problems of one evidence file, each a sentence that names the rule it breaks. */
 function problemsOf({at, evidence: e, error}, {differenceIds, verifyFiles = true}) {
     if (!e || typeof e !== 'object') return [`not readable: ${error || 'not an object'}`];
@@ -136,4 +154,4 @@ function validate(root, expected, options) {
     return {problems, totals, seen};
 }
 
-module.exports = {SCHEMA, sha256, digest, harnessDigest, statusOf, caseKey, folderOf, write, readAll, problemsOf, validate};
+module.exports = {SCHEMA, sha256, digest, harnessDigest, statusOf, caseKey, folderOf, write, readAll, classify, problemsOf, validate};

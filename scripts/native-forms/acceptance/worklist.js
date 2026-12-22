@@ -46,12 +46,17 @@ function differenceIds(...texts) {
     return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:COR-\d\d))\b/gm)].map(m => m[1])));
 }
 
-/** Gives a finding the id of the registered difference that covers it, if one does. */
-function applyIntended(findings, {workflow, programs}, rules = require('./intended.json')) {
+/**
+ * Gives a finding the id of the registered difference that covers it, if one does. A rule names workflows and programs and may
+ * narrow the kind of evidence (run or comparison), checks, kinds, controls and the values, so that the opposite mistake stays a failure.
+ */
+function applyIntended(findings, {workflow, programs, kind}, rules = require('./intended.json')) {
+    const matches = (pattern, value) => !pattern || new RegExp(`^(?:${pattern})$`).test(String(value));
     return findings.map(finding => {
-        const rule = rules.find(r => r.workflows.includes(workflow) && programs.some(p => r.programs.includes(p)) &&
+        const rule = rules.find(r => r.workflows.includes(workflow) && programs.some(p => r.programs.includes(p)) && (!r.evidence || r.evidence === kind) &&
+            matches(r.expected, finding.expected) && matches(r.actual, finding.actual) &&
             (!r.checks || r.checks.includes(finding.check)) && (!r.kinds || r.kinds.includes(finding.kind)) &&
-            (!r.controls || new RegExp(`^(?:${r.controls})$`).test(finding.control || finding.column)));
+            matches(r.controls, finding.control || finding.column));
         return rule ? {...finding, differenceId: rule.id} : finding;
     });
 }

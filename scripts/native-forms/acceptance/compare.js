@@ -142,7 +142,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
             for (const [x, y] of reports.prints) x.images.forEach((image, i) => { if (y.images[i]) picture(image, y.images[i], `print "${x.button}" page ${i + 1}`); });
             result = {findings, compared, looks: look.looks, pictures: views};
         }
-        const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second]});
+        const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second], kind: 'comparison'});
         const record = evidence.write(root, workflow, {kind: 'comparison', workflow: workflow.id, label: workflow.label, wave: workflow.wave, region, variant, program: pair, scenario,
             builds: [a, b].map(e => e && e.build), settings, settingsUnderTest: under, started, harness, ...result, status: result.status || evidence.statusOf(findings, result.compared > 0), findings, finished: new Date().toISOString()}, files);
         log(`${record.status.padEnd(7)} ${evidence.caseKey(record)}${record.reason ? ' - ' + record.reason : ''} ${Object.entries(Object.groupBy(findings, f => `${f.check}/${f.kind}`)).map(([k, v]) => `${k} ${v.length}`).join(', ')}`);

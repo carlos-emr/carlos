@@ -230,6 +230,9 @@ test('registered differences are accepted by id only, and an open question is no
     const findings = [{check: 'reopened', control: 'leftFoot', kind: 'lost'}, {check: 'reopened', control: 'rightFoot', kind: 'lost'}, {check: 'reopened', control: 'leftFoot', kind: 'changed'}];
     const marked = applyIntended(findings, {workflow: 'F01', programs: ['old']}, rules);
     assert.deepEqual(marked.map(f => f.differenceId), ['S01', undefined, undefined]);
+    const opposite = [{id: 'S01', workflows: ['F01'], programs: ['old'], evidence: 'run', expected: 'true', actual: 'false'}], tick = {check: 'reopened', control: 'a', kind: 'lost'};
+    const under = (kind, expected) => applyIntended([{...tick, expected, actual: !expected}], {workflow: 'F01', programs: ['old'], kind}, opposite)[0].differenceId;
+    assert.deepEqual([under('run', true), under('run', false), under('comparison', true)], ['S01', undefined, undefined]);
     assert.deepEqual(applyIntended(findings, {workflow: 'F02', programs: ['old']}, rules), findings);
     assert.equal(evidence.statusOf(marked, true), 'fail');
     assert.equal(evidence.statusOf(marked.slice(0, 1), true), 'pass');
@@ -279,6 +282,15 @@ test('the validator does not believe a status, an intention or a digest', t => {
     assert.deepEqual(change('first', e => { e.record.row.weight = '0.0'; }), []);
     fs.writeFileSync(picture, 'another picture');
     assert.deepEqual(validate().problems.map(p => p.problem), ['file first.png is missing or changed']);
+});
+
+test('an id that is registered later explains a finding on file without another run', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-classify-')), at = path.join(root, 'blank.json');
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    fs.writeFileSync(at, JSON.stringify({schema: evidence.SCHEMA, kind: 'run', workflow: 'F01', program: 'old', status: 'fail', findings: [{check: 'reopened', control: 'a', kind: 'lost'}]}));
+    assert.equal(evidence.classify(root, findings => findings.map(f => ({...f, differenceId: 'S01'}))), 1);
+    assert.deepEqual([JSON.parse(fs.readFileSync(at)).status, evidence.classify(root, findings => findings)], ['pass', 1]);
+    assert.equal(JSON.parse(fs.readFileSync(at)).status, 'fail');
 });
 
 test('a pass needs a row, settings and a build; an absent form needs its reason and is never a pass', t => {

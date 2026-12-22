@@ -28,6 +28,7 @@
  *   node run.js source F03|A|all --first oscar19-5040 --program oscar-pro
  *   node run.js validate [--programs oscar19-5040,stock-carlos] [--wave A | --only F03,F53] [--partial]
  *   node run.js server start|stop|reset --program oscar19-5040 --region ON
+ *   node run.js classify                       after a change of intended.json or of the two documents
  *   node run.js summary
  *
  * NF_ACCEPTANCE_CONFIG names a JSON file outside the repository with the addresses, databases and commands of the
@@ -40,7 +41,7 @@ const {parseArgs} = require('node:util');
 const {execFileSync} = require('node:child_process');
 const evidence = require('./evidence');
 const {SCENARIOS} = require('./inputs');
-const {workflows, differenceIds} = require('./worklist');
+const {workflows, differenceIds, applyIntended} = require('./worklist');
 
 function configuration() {
     const file = process.env.NF_ACCEPTANCE_CONFIG;
@@ -167,9 +168,10 @@ async function main() {
     }
     if (verb === 'source') return readSources(config, select(what), options);
     if (verb === 'validate') return validate(config, options);
+    if (verb === 'classify') { console.log(`${evidence.classify(config.evidence, applyIntended)} files changed`); return 0; }
     if (verb === 'summary') return summary(config);
     if (verb === 'server') { if (what === 'prepare') prepare(config, options.program, options.region); else serve(config, options.program, options.region, what); return 0; }
-    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 38).join('\n'));
+    console.error(fs.readFileSync(__filename, 'utf8').split('\n').slice(20, 39).join('\n'));
     process.exitCode = 2;
     return 0;
 }

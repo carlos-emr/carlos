@@ -1,4 +1,12 @@
 [
-  {"id": "C01", "workflows": ["F53"], "programs": ["oscar19-5040", "stock-carlos"], "controls": "p[34]_immunization",
-    "reason": "The original table has no column for the Guide III and IV immunization notes; the engine keeps them."}
+  {"id": "C01", "workflows": ["F53"], "programs": ["oscar19-5040", "stock-carlos"], "controls": "p[34]_immunization", "reason": "The original table has no column for the Guide III and IV immunization notes; the engine keeps them."},
+  {"id": "S01", "workflows": ["F01", "F18", "F19", "F24", "F31", "F34", "F49", "F55", "F59", "F60"], "programs": ["oscar19-5040"], "evidence": "run", "checks": ["reopened"], "kinds": ["lost"], "expected": "true", "actual": "false", "reason": "A saved tick reopened unticked in the original."},
+  {"id": "S01", "workflows": ["F01", "F18", "F19", "F24", "F31", "F34", "F49", "F55", "F59", "F60"], "programs": ["oscar19-5040"], "evidence": "run", "checks": ["resaved"], "expected": "1|on", "actual": "0|null|", "reason": "The next save wrote the tick as unticked, because the page had shown it so."},
+  {"id": "S01", "workflows": ["F01", "F18", "F19", "F24", "F31", "F34", "F49", "F55", "F59", "F60"], "programs": ["oscar19-5040"], "evidence": "comparison", "checks": ["reopened"], "expected": "false", "actual": "true", "reason": "A saved tick reopened unticked in the original."},
+  {"id": "S04", "workflows": ["F25", "F26"], "programs": ["oscar19-5040"], "evidence": "run", "checks": ["reopened"], "kinds": ["lost"], "expected": "true", "actual": "false", "reason": "A saved tick reopened unticked in the original."},
+  {"id": "S04", "workflows": ["F25", "F26"], "programs": ["oscar19-5040"], "evidence": "run", "checks": ["resaved"], "expected": "1|on", "actual": "0|null|", "reason": "The next save wrote the tick as unticked, because the page had shown it so."},
+  {"id": "S04", "workflows": ["F25", "F26"], "programs": ["oscar19-5040"], "evidence": "comparison", "checks": ["reopened"], "expected": "false", "actual": "true", "reason": "A saved tick reopened unticked in the original."},
+  {"id": "S01", "workflows": ["F01", "F34"], "programs": ["oscar19-5040"], "evidence": "run", "checks": ["reopened"], "kinds": ["truncated"], "expected": "[^\"]*\"[\\s\\S]*", "actual": "[^\"]*", "reason": "The original page cut the text off at a double quote."},
+  {"id": "S01", "workflows": ["F01", "F34"], "programs": ["oscar19-5040"], "evidence": "run", "checks": ["resaved"], "expected": "[^\"]*\"[\\s\\S]*", "actual": "[^\"]*", "reason": "The next save wrote the text that the page had cut off at a double quote."},
+  {"id": "S01", "workflows": ["F01", "F34"], "programs": ["oscar19-5040"], "evidence": "comparison", "checks": ["reopened"], "expected": "[^\"]*", "actual": "[^\"]*\"[\\s\\S]*", "reason": "The original page cut the text off at a double quote."}
 ]

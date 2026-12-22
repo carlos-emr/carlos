@@ -79,7 +79,7 @@ class Runner {
     }
 
     write(scenario, result, files = []) {
-        const findings = applyIntended(result.findings || [], {workflow: this.workflow.id, programs: [this.program.id]});
+        const findings = applyIntended(result.findings || [], {workflow: this.workflow.id, programs: [this.program.id], kind: 'run'});
         const {files: ignored, ...rest} = result;
         const record = evidence.write(this.root, this.workflow, {workflow: this.workflow.id, label: this.workflow.label, wave: this.workflow.wave, region: this.program.region,
             variant: this.variant, program: this.program.id, build: this.program.version, settings: this.program.settings, sourceMode: this.program.sourceMode, scenario, started: now(), harness: this.harness,
