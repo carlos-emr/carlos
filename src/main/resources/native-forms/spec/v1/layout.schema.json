@@ -19,6 +19,7 @@
                          "pages": {"enum": ["current", "all"]}}}
       }
     },
+    "patientLine": {"$comment": "screen: the line with the patient's name, sex and age stays on the screen. For a printed page that goes to a third party, such as a letter or an invoice, and names the patient itself. Absent: on the screen and on paper.", "enum": ["screen"]},
     "styles": {
       "$comment": "Scoped rules. A selector uses element names, the package's own class names and the listed pseudo-classes, and only ever matches inside the sheet.",
       "type": "array", "maxItems": 2000,

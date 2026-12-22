@@ -73,7 +73,7 @@
           "additionalProperties": {"$ref": "#/$defs/field"}
         },
         "columns": {
-          "$comment": "Columns that belong to the record but have no question. The value is set by the server.",
+          "$comment": "Columns that belong to the record but have no question. The value is set by the server. A text from the chart needs slice with the length of the column.",
           "type": "object", "maxProperties": 200,
           "propertyNames": {"$ref": "common.schema.json#/$defs/column"},
           "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["set", "value"],
