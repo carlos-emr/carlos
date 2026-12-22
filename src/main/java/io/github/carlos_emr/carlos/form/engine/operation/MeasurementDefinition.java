@@ -43,9 +43,9 @@ record MeasurementDefinition(MeasurementType measurement, Validations rule, bool
     private static final String WORDS = "[\\p{L}\\p{N} /-]++(?:\\|[\\p{L}\\p{N} /-]++)*+";
 
     /** The definition of this measurement in the input, or null. */
-    static MeasurementDefinition find(Input input, String type, String instruction) {
-        return all(input.values()).stream().filter(each -> each.measurement().getType().equalsIgnoreCase(type)
-                && each.measurement().getMeasuringInstruction().equalsIgnoreCase(instruction)).findFirst().orElse(null);
+    static MeasurementDefinition find(Input input, MeasurementRead.Wanted wanted) {
+        return all(input.values()).stream().filter(each -> each.measurement().getType().equalsIgnoreCase(wanted.type())
+                && MeasurementRead.isSame(wanted.instructions().getFirst(), each.measurement().getMeasuringInstruction())).findFirst().orElse(null);
     }
 
     /** @throws IllegalArgumentException when the package describes a measurement that cannot be stored or used */

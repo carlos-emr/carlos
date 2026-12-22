@@ -54,6 +54,11 @@ abstract class ClinicalOperation implements FormOperation {
         return null;
     }
 
+    /** What the rows of a read do not say about the chart, or null. */
+    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD))) ? null : "Some entries of the chart are not shown, because you may not read them.";
+    }
+
     @Override
     public final OperationResult execute(OperationContext context, Map<String, Object> input) throws OperationFailure {
         contract.check(input);
@@ -67,9 +72,9 @@ abstract class ClinicalOperation implements FormOperation {
         }
         if (missing(context) != null) return denied();
         try {
-            var rows = run(context, new Input(input));
-            boolean complete = rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD)));
-            return new OperationResult(OperationResult.State.OK, rows, complete ? null : "Some entries of the chart are not shown, because you may not read them.");
+            var values = new Input(input);
+            var rows = run(context, values);
+            return new OperationResult(OperationResult.State.OK, rows, unshown(context, values, rows));
         } catch (SecurityException | AccessDeniedException _) {
             return denied();
         } catch (RuntimeException failure) {

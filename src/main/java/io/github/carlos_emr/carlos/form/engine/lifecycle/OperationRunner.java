@@ -120,15 +120,16 @@ public class OperationRunner {
             if (unknown != null) return unavailable(unknown, use, context);
             input.putAll(input(operation, use.input(), context, arguments));
             // Nothing was looked up, so this is not the same as an empty chart.
-            if (missing(operation, input) != null) throw new OperationFailure(messages.engine(language, "operation.unanswered"));
+            if (missing(operation, input) != null) return unanswered(use, context);
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
             return unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {
-            return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(),
-                    failure.input() == null ? failure.getMessage() : messages.engine(language, "operation.unanswered"))
-                    : unavailable(Missing.FAILED, use, context);
+            if (failure.input() != null) return unanswered(use, context);
+            // The package says what is missing on this form, the operation what is wrong in the chart.
+            String text = use.unavailable() == null ? failure.getMessage() : unavailable(Missing.FAILED, use, context).message() + ' ' + failure.getMessage();
+            return new OperationResult(OperationResult.State.FAILED, List.of(), text);
         } catch (SecurityException _) {
             return unavailable(Missing.DENIED, use, context);
         } catch (RuntimeException failure) {
@@ -210,6 +211,11 @@ public class OperationRunner {
         String language = context.known().language();
         String text = use.unavailable() == null ? messages.engine(language, reason == Missing.DENIED ? "operation.denied" : "operation.failed") : messages.text(context.known().plan(), language, use.unavailable(), context);
         return new OperationResult(reason.state(), List.of(), text);
+    }
+
+    private OperationResult unanswered(Behaviour.OperationUse use, FormContext context) {
+        return use.unavailable() != null ? unavailable(Missing.FAILED, use, context)
+                : new OperationResult(OperationResult.State.FAILED, List.of(), messages.engine(context.known().language(), "operation.unanswered"));
     }
 
     private static Map<String, Object> input(FormOperation operation, Map<String, Object> bound, EvaluationContext context, Map<String, Object> arguments) {

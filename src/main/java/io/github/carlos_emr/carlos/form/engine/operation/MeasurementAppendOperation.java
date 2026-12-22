@@ -46,7 +46,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
     private static final String LEFT_OUT = "leftOut";
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "measurement.append@1").needs("_measurement", "w")
             .required(ValueType.TEXT, "type", "value").required(ValueType.DATE, "date").stated(ValueType.TEXT, "instruction").detail(ValueType.TEXT, "comments")
-            .option(ValueType.ROWS, MeasurementDefinition.INPUT).agreeing(MeasurementDefinition::all)
+            .option(ValueType.ROWS, MeasurementRead.WORDINGS, MeasurementDefinition.INPUT).agreeing(MeasurementAppendOperation::requireTables)
             .gives(ValueType.TEXT, "id", LEFT_OUT).changes("measurement.latest@1", "measurement.history@1", "measurement.type@1").single();
 
     private final MeasurementManager measurements;
@@ -68,14 +68,14 @@ class MeasurementAppendOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var value = input.needed("value");
-        var instruction = MeasurementRead.instruction(input.text("instruction"));
-        var definition = MeasurementDefinition.find(input, input.needed("type"), instruction);
-        boolean isMissing = definition != null && rules.isMissing(definition.measurement());
-        if (!isMissing && definition != null && !definition.replaces()) definition = null;
-        var type = definition == null ? rules.type(input.needed("type"), instruction) : definition.measurement();
+        var wanted = MeasurementRead.Wanted.of(input.needed("type"), input.text("instruction"), input);
+        var definition = MeasurementDefinition.find(input, wanted);
+        boolean isMissing = definition != null && rules.isMissing(wanted);
+        var configured = isMissing ? List.of(definition.measurement()) : rules.types(wanted);
+        var type = configured.getFirst();
         // The clinic's rule must not change between the check and the reading that it allowed.
-        if (definition == null) types.lockForMeasurementEntry(type.getId());
-        rules.check(type, definition == null ? rules.rule(type) : definition.rule(), value);
+        if (!isMissing) types.lockForMeasurementEntry(type.getId());
+        rules.check(type, isMissing || definition != null && definition.replaces() ? definition.rule() : rules.rule(configured), value);
         var comments = Objects.requireNonNullElse(input.text("comments"), "");
         if (comments.length() > Measurement.COMMENTS_MAX_LENGTH) {
             throw new OperationFailure("A comment to a measurement is longer than " + Measurement.COMMENTS_MAX_LENGTH + " characters.");
@@ -102,6 +102,11 @@ class MeasurementAppendOperation extends ClinicalOperation {
         }
         if (isMissing) rules.add(definition);
         return List.of(new Row().text("id", measurements.addMeasurement(context.user(), reading).getId().toString()).map());
+    }
+
+    private static void requireTables(Map<String, Object> values) {
+        MeasurementDefinition.all(values);
+        MeasurementRead.requireWordings(values);
     }
 
     static boolean isSame(Measurement reading, String value, String instruction, String comments) {

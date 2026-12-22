@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
@@ -35,7 +36,7 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementTypeOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "measurement.type@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types", MeasurementRead.INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions)
+            .required(ValueType.TEXTS, "types", MeasurementRead.INSTRUCTIONS).option(ValueType.ROWS, MeasurementRead.WORDINGS).agreeing(MeasurementRead::requireInstructions)
             .explaining(fixed -> MeasurementRead.leavesUnitOpen(fixed) ? Map.of("least", "instruction", "most", "instruction") : Map.of())
             .gives(ValueType.TEXT, "type", "name", "description", "instruction", "rule").gives(ValueType.DECIMAL, "least", "most", "longest")
             .gives(ValueType.BOOLEAN, "numeric").rows();
@@ -58,10 +59,9 @@ class MeasurementTypeOperation extends ClinicalOperation {
         var byId = rules.findAll().stream().collect(Collectors.toMap(rule -> rule.getId().toString(), rule -> rule));
         var rows = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < wanted.size(); i++) {
-            var type = Row.blankToNull(wanted.get(i));
-            var instruction = instructions.get(i);
-            configured.getOrDefault(type == null ? "" : type, List.of()).stream()
-                    .filter(each -> MeasurementRead.fits(instruction, each.getMeasuringInstruction()))
+            var type = Objects.requireNonNullElse(Row.blankToNull(wanted.get(i)), "");
+            var asked = MeasurementRead.Wanted.of(type, instructions.get(i), input);
+            configured.getOrDefault(type, List.of()).stream().filter(each -> asked.fits(each.getMeasuringInstruction()))
                     .map(each -> describe(each, byId.get(Row.blankToNull(each.getValidation())))).distinct().forEach(rows::add);
         }
         return rows;

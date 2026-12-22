@@ -67,7 +67,7 @@ The manifest lists every setting that the package reads in `requires.settings`, 
 
 ### `measurement.latest@1` (read, `_measurement` r)
 
-In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=by?: text`.
+In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=by?: text`, `=wordings?: rows`.
 Rows: text `type` `value` `unit` `instruction` `comments` `id`; date `date` `entered`.
 
 The latest reading of each type, in the order of `types`. `by` is `observed` (default) or `entered`.
@@ -76,19 +76,23 @@ The latest reading of each type, in the order of `types`. `by` is `observed` (de
 
 | Entry | Readings |
 |---|---|
-| `"in kg"` | Only those with exactly this instruction. Capital letters make no difference |
+| `"in kg"` | Only those with this instruction. Capital letters, blanks and a full stop at the end make no difference, so `In  KG.` is the same |
 | `""` | Only those that have none |
 | `"any"` | All. A package that reads their `value` also has to read their `instruction`, and shows both together or uses only the values that have the unit of its question. The compiler refuses it otherwise |
 | `"unitless"` | All, for values that have no unit, for example a blood group or yes and no |
 
 A type can be named several times, with a different instruction each time. A value is never converted.
 
+**A clinic can have its own words for the same unit.** `wordings` lists those that the form accepts: `[{"type": "WT", "instruction": "kg"}]` takes a weight whose instruction is `kg` for one `in kg`. List only what means the same unit: nothing else is guessed, and `in lbs` never belongs there. An empty `instruction` accepts readings that name none, for a value that can only have one unit, such as a heart rate.
+
+**A reading in another unit is not left out silently.** When the chart has a type only with other instructions, the form opens and the clinician reads both: `The chart has WT only "in lbs", but this form reads it "in kg". It is not shown.` When the operation reads several types, the others are given and this stands beside them. When it reads only this type, the result is `failed` with that text, so that nothing is calculated as if there were no reading.
+
 ### `measurement.history@1` (read, `_measurement` r)
 
-In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=limit?: decimal`, `=order?: text`.
+In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
 Rows: text `type` `value` `unit` `instruction` `comments` `id`; date `date` `entered`; boolean `more`.
 
-Dated readings. `instructions` is the same as for `measurement.latest`. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+Dated readings. `instructions` and `wordings` are the same as for `measurement.latest@1`, also what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
 
 ### `lab.results@1` (read, `_lab` r)
 
@@ -221,10 +225,10 @@ Different employers of earlier injury claims. British Columbia only.
 
 ### `measurement.type@1` (lookup, `_measurement` r)
 
-In: `types: texts`, `instructions: texts`.
+In: `types: texts`, `instructions: texts`, `=wordings?: rows`.
 Rows: text `type` `name` `description` `instruction` `rule`; decimal `least` `most` `longest`; boolean `numeric`.
 
-Wording and limits that the clinic configured for measurement types, one row for each definition that fits. `instructions` is the same as for `measurement.latest`: with `any` a package that reads `least` or `most` also has to read `instruction`.
+Wording and limits that the clinic configured for measurement types, one row for each definition that fits. `instructions` and `wordings` are the same as for `measurement.latest@1`: with `any` a package that reads `least` or `most` also has to read `instruction`.
 
 ### `directory.provider@1` (lookup, right of the open form r)
 
@@ -273,17 +277,19 @@ A write is executed inside the transaction that saves the revision and is record
 
 ### `measurement.append@1` (write, `_measurement` w)
 
-In: `type: text`, `value: text`, `date: date`, `instruction!: text`, `comments~: text`, `=definitions?: rows`.
+In: `type: text`, `value: text`, `date: date`, `instruction!: text`, `comments~: text`, `=wordings?: rows`, `=definitions?: rows`.
 One row: text `id` `leftOut`.
 Changes: `measurement.history@1` `measurement.latest@1` `measurement.type@1`.
 
 `instruction` tells the unit, so it is the one in which the form asks for the value, for example `in kg`, or empty when the measurement has none. The reading is filed only under a measurement of the clinic with this instruction. When the clinic has the type only with another one, for example `in lbs`, nothing is saved, and the clinician reads both instructions. The value is never converted, and never filed under another instruction.
 
+`wordings` lists other instructions of clinics that mean the same unit, as for `measurement.latest@1`. The one of the form comes first, then these in their order, and the reading gets the words of the clinic. With `"instruction": "in kg"` and `"wordings": [{"type": "WT", "instruction": "kg"}]` a clinic whose weight says `Kg` files it as `Kg`.
+
 The clinic's own rule for the type decides what is accepted. The chart keeps the same reading of a day once, whoever saves the form again. A reading that was removed from the chart does not come back because the form is saved again: `leftOut` is then the name of the measurement, the clinician is told, and the form is saved. A reading that the clinician enters or changes in this window is added, also when an equal one was removed before.
 
 A form only adds readings. It never changes or removes one, so a value that is corrected after it was filed is in the chart twice, and a value that is removed from the form stays in the chart. Such a reading is corrected or removed in the measurements of the chart.
 
-`definitions` is for a package that brings its own measurements. A clinic that does not have the measurement with the `type` and `instruction` of an entry gets it with the first reading, and the rule of the entry decides. Where the clinic has the measurement, its own rule decides, unless the entry says `replaces`.
+`definitions` is for a package that brings its own measurements. A clinic that has the `type` of an entry neither with its `instruction` nor with one of the `wordings` gets it with the first reading, and the rule of the entry decides. Where the clinic has the measurement, its own rule decides, unless the entry says `replaces`.
 
 | Field | Meaning |
 |---|---|
