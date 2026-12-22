@@ -459,7 +459,7 @@ class MappedRowPersister {
 
         /** Compares in the database, where the stored bytes are, and returns only column names. */
         private void verifyCopy(LiveTable table) {
-            var copied = table.columns().values().stream().filter(column -> !written.containsKey(column.name()) && !column.automatic()).toList();
+            var copied = table.columns().values().stream().filter(column -> column.writable() && !written.containsKey(column.name())).toList();
             if (copied.isEmpty()) return;
             String differences = String.join(",", IntStream.range(0, copied.size())
                     .mapToObj(i -> "IF(" + copied.get(i).same("n", "b") + ",NULL,'" + i + "')").toList());

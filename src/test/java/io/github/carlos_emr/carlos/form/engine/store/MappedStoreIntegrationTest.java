@@ -91,7 +91,7 @@ class MappedStoreIntegrationTest {
     /** A row with values that earlier releases have left behind and that a conversion through the driver would change. */
     private int legacyWideRow() {
         int id = database.sql("""
-                INSERT INTO formFakeWide (demographic_no, provider_no, formCreated, formEdited, w_latin, w_utf3, w_utf4, w_char, w_flag, w_nullflag, w_word, w_int, w_dec, w_double, w_float,
+                SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR INSERT INTO formFakeWide (demographic_no, provider_no, formCreated, formEdited, w_latin, w_utf3, w_utf4, w_char, w_flag, w_nullflag, w_word, w_int, w_dec, w_double, w_float,
                     w_free, w_date, w_stamp, w_moment, w_time, w_dmy, w_code, w_number, w_opaque, x_note, x_hidden, x_bits, x_zero, x_year, x_enum, x_blob, x_required, x_count, x_moment, x_fine)
                 VALUES (?, 7, '0000-00-00', '2019-11-03 01:30:00', 'é  ', 'line 1\\r\\nline 2 é "q" ''s''', '\\u{1F600} \\\\ 100% ', 'ab', 2, NULL, 'x', -5, 1.50, 0.1, 0.1,
                     'about 4', '0000-00-00', '2020-02-31 00:00:00', '2020-01-02 03:04:05', '27:00:00', '1/2/2020', 'z', 7, x'00FF27', 'FAKE kept note', 'FAKE hidden', b'10101',
@@ -333,7 +333,7 @@ class MappedStoreIntegrationTest {
     }
 
     private List<Map<String, String>> childBytes(String table, int owner) {
-        return database.bytes(table, "shape_id = " + owner + " ORDER BY id").stream().map(row -> {
+        return database.bytes(table, "shape_id = " + owner + " ORDER BY " + table + ".id").stream().map(row -> {
             var copy = new TreeMap<>(row);
             copy.remove("id");
             copy.remove("shape_id");
@@ -348,7 +348,7 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("circleSeen", kept("2")).containsEntry("squareSeen", Answer.NULL).containsEntry("edgeTop", Answer.of("top \u4E2D "))
                 .containsEntry("edgeLeft", Answer.BLANK).containsEntry("shapeSize", kept("9")).containsEntry("area", kept("about 4")).containsEntry("measuredOn", kept("0000-00-00"));
-        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far");
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "FAKE far");
         var original = database.only(SHAPES, "ID = " + id);
 
         var saved = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
