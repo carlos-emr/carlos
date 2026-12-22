@@ -105,6 +105,21 @@ class UnavailableChartUnitTest {
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
     }
 
+    /** A saved record still has the copy of its last save. A new one would only be empty. */
+    @Test
+    void shouldSayWhyALiveAnswerIsEmpty_inANewRecord() throws FormRefusal {
+        FormPlan plan = install("""
+                "live": [{"item": "allergyNote", "value": {"if": [{"derived": "noAllergy"}, "FAKE none known", "FAKE see the list"]}}],""");
+        unavailable(false);
+
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.initial()).isEmpty();
+        assertThat(texts(opened)).containsExactly("Not filled in, because information that is needed could not be read: FAKE allergies.");
+        site.existing(plan, values("allergyNote", "FAKE see the list"), Map.of());
+        assertThat(site.open(FORM, "1").initial()).isEmpty();
+    }
+
     @Test
     void shouldNotOfferAnOlderReason_whenTheFirstOneIsUnknown() throws FormRefusal {
         // The first prefill that applies decides. When nobody can tell whether it applies, the second one must not take its place.

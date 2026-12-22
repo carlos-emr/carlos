@@ -119,6 +119,7 @@ final class AuthoredForm {
     private static ObjectNode question(JsonNode authored, String form) {
         var item = JSON.createObjectNode().put("linkId", authored.path("id").textValue());
         for (String name : List.of("type", "text", "required", "readOnly", "maxLength")) if (authored.has(name)) item.set(name, authored.get(name));
+        if ("group".equals(authored.path("type").asText()) && !authored.has("text")) item.put("text", "FAKE rows");
         if (authored.has("max")) {
             item.putArray("extension").addObject().put("url", "http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs").put("valueInteger", authored.get("max").intValue());
         }
