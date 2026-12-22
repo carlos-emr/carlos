@@ -42,8 +42,8 @@ import java.util.regex.Pattern;
 
 /** Checks and compiles the parts that all files share: expressions, wording, and references to questions and media. */
 final class Checker {
-    /** Parts of all expressions of one file. A single expression has its own limit. */
-    private static final int MAX_PARTS = 200_000;
+    /** Parts of all expressions of one file. A form of this size can be evaluated several times within the limit of one request. */
+    private static final int MAX_PARTS = 20_000;
     private static final Pattern PLACE = Pattern.compile("\\{([A-Za-z][A-Za-z0-9_.-]*)}");
 
     private final ExpressionCompiler expressions;

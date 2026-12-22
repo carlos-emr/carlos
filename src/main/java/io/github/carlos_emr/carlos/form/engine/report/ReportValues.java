@@ -20,7 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.text.MessageFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,19 +41,27 @@ import java.util.stream.Collectors;
 
 /** Everything a report turns into text: values, package wording, answers as a reader sees them, and the engine's own words. */
 final class ReportValues {
+    /** Value of an expression that needs something that could not be read. */
+    static final Object UNREAD = new Object();
     private static final String WORDS = "native-forms/report";
+
+    /** Whether a condition holds. Without what it needs nobody knows. */
+    enum Holds { YES, NO, UNREAD }
+
     private final FormPlan plan;
     private final String language;
-    private final EvaluationContext context;
+    private final ReportContext context;
     private final Locale locale;
     private final ResourceBundle words;
 
     ReportValues(ReportRequest request) {
         plan = request.plan();
-        context = request.context();
         language = Objects.requireNonNullElse(request.language(), plan.language());
         locale = Locale.forLanguageTag(language);
         words = ResourceBundle.getBundle(WORDS, locale, ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+        var reasons = new HashMap<>(request.unavailable());
+        reasons.put(ReportContext.ORIGIN, word("unreadOrigin"));
+        context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan.behaviour() == null ? Map.of() : plan.behaviour().derived()));
     }
 
     FormPlan plan() {
@@ -63,8 +72,13 @@ final class ReportValues {
         return language;
     }
 
-    EvaluationContext context() {
+    ReportContext context() {
         return context;
+    }
+
+    /** Why the report could not get what it needed so far. */
+    List<String> unread() {
+        return context.unread().asked();
     }
 
     /** One of the engine's own phrases in the language of the form. */
@@ -78,18 +92,45 @@ final class ReportValues {
         return compiled;
     }
 
-    Object evaluate(Located node, EvaluationContext scope) {
-        return node.present() ? expression(node).evaluate(scope) : null;
+    /** {@link #UNREAD} instead of a value that would look like "none". */
+    Object evaluate(Located node, ReportContext scope) {
+        return node.present() ? evaluate(expression(node), node.node(), scope) : null;
     }
 
-    /** True without a condition. A condition with a missing value does not hold. */
-    boolean holds(Located node, String condition, EvaluationContext scope) {
-        return !node.has(condition) || Boolean.TRUE.equals(evaluate(node.at(condition), scope));
+    private static Object evaluate(Expression expression, JsonNode source, ReportContext scope) {
+        scope.unread().met();
+        Object value = expression.evaluate(scope);
+        return scope.unread().met() && !isDecided(source, scope) ? UNREAD : value;
+    }
+
+    /** The recorded answer in front of a value from the chart is all that is needed. */
+    private static boolean isDecided(JsonNode source, ReportContext scope) {
+        for (JsonNode entry : source.path("first")) {
+            if (!entry.path("item").isTextual()) return false;
+            if (scope.item(entry.get("item").asText()) != null) return true;
+        }
+        return false;
+    }
+
+    /** YES without a condition. A condition with a missing value does not hold. */
+    Holds holds(Located node, String condition, ReportContext scope) {
+        return node.has(condition) ? holds(evaluate(node.at(condition), scope)) : Holds.YES;
+    }
+
+    Holds holds(Expression condition) {
+        return condition == null ? Holds.YES : holds(evaluate(condition, MissingNode.getInstance(), context));
+    }
+
+    private static Holds holds(Object value) {
+        return value == UNREAD ? Holds.UNREAD : Boolean.TRUE.equals(value) ? Holds.YES : Holds.NO;
     }
 
     /** Value of an expression as text; a plain date question keeps the way its control writes dates. */
-    String text(Located node, EvaluationContext scope) {
-        Object value = evaluate(node, scope);
+    String text(Located node, ReportContext scope) {
+        return text(node, evaluate(node, scope));
+    }
+
+    String text(Located node, Object value) {
         Question question = node.node().size() == 1 ? plan.questions().get(node.node().path("item").asText()) : null;
         return value instanceof LocalDate date && question != null ? dateFormat(question).format(date) : text(value);
     }
@@ -97,6 +138,7 @@ final class ReportValues {
     String text(Object value) {
         return switch (value) {
             case null -> "";
+            case Object unread when unread == UNREAD -> word("unread");
             case BigDecimal number -> number.toPlainString();
             case Boolean flag -> word(flag ? "yes" : "no");
             case List<?> list -> list.stream().filter(Objects::nonNull).map(this::text).collect(Collectors.joining(", "));
@@ -104,7 +146,7 @@ final class ReportValues {
         };
     }
 
-    String message(Located node, EvaluationContext scope) {
+    String message(Located node, ReportContext scope) {
         JsonNode source = node.node();
         if (source.has("text")) return wording(source.get("text").asText(), name -> text(node.at("with").at(name), scope));
         return source.has("value") ? text(node.at("value"), scope) : source.asText("");
@@ -113,8 +155,8 @@ final class ReportValues {
     String message(Message message) {
         if (message == null) return "";
         if (message.literal() != null) return message.literal();
-        if (message.value() != null) return text(message.value().evaluate(context));
-        return wording(message.key(), name -> message.with().containsKey(name) ? text(message.with().get(name).evaluate(context)) : "");
+        if (message.value() != null) return text(evaluate(message.value(), MissingNode.getInstance(), context));
+        return wording(message.key(), name -> message.with().containsKey(name) ? text(evaluate(message.with().get(name), MissingNode.getInstance(), context)) : "");
     }
 
     private String wording(String key, Function<String, String> places) {
@@ -133,7 +175,7 @@ final class ReportValues {
     /** Wording of a question, or the accessible name of its control, or its link id. */
     String label(Question question) {
         if (question.text() != null && !question.text().isBlank()) return question.text();
-        JsonNode label = question.control() == null ? null : question.control().source().get("label");
+        JsonNode label = question.control().source().get("label");
         if (label == null || label.has("value")) return question.linkId();
         return message(new Located(label, ""), context);
     }
@@ -152,20 +194,11 @@ final class ReportValues {
         };
     }
 
-    static String control(Question question) {
-        if (question.control() != null && question.control().control() != null) return question.control().control();
-        return switch (question.type()) {
-            case BOOLEAN -> "checkbox";
-            case TEXT -> "textarea";
-            case CHOICE -> "select";
-            default -> "text";
-        };
-    }
-
+    /** The same defaults as {@code datePattern} in js/native-form/model.js: paper and screen write a date the same way. */
     private static DateTimeFormatter dateFormat(Question question) {
-        JsonNode date = question.control() == null ? null : question.control().source().get("date");
-        String order = date == null ? "year-first" : date.path("order").asText("year-first");
-        String separator = date == null ? "-" : date.path("separator").asText("year-first".equals(order) ? "-" : "/");
+        JsonNode date = question.control().source().path("date");
+        String order = date.path("order").asText("year-first");
+        String separator = date.path("separator").asText(question.type() == Question.Type.DATE ? "-" : "/");
         return DateTimeFormatter.ofPattern(String.join("'" + separator + "'", switch (order) {
             case "day-first" -> List.of("dd", "MM", "uuuu");
             case "month-first" -> List.of("MM", "dd", "uuuu");

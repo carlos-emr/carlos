@@ -26,20 +26,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Listing;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /**
  * Forms that CARLOS took out of its lists before there was an engine. Their records stay out of the chart by a setting that
  * the migration makes and that only the inventory of a site changes.
  */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 class SuppressedSourcesIntegrationTest {
     /** Registered in every CARLOS database, only a relation, and nothing at all. */
     private static final String REGISTERED = "formDischargeSummary";
@@ -57,6 +56,7 @@ class SuppressedSourcesIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.sql("DROP TABLE IF EXISTS " + ABSENT);
         database.sql("DELETE FROM encounterForm WHERE form_value LIKE '../form/fake%'");
         database.sql("DELETE FROM native_form_source WHERE source_key LIKE 'formFake%'");
@@ -102,6 +102,64 @@ class SuppressedSourcesIntegrationTest {
         assertThat(settings()).isEqualTo(before);
     }
 
+    /** INSERT IGNORE turns a failed CHECK or a cut text into a warning, so only the stored rows tell whether it worked. */
+    @Test
+    void shouldStoreBothRowsAsWritten_whateverModeTheServerHas() throws Exception {
+        String rows = "SELECT source_key, label, form_names, origin, relations, access_policy, counts, listed, write_mode, high_water_id, next_id, lastUpdateUser "
+                + "FROM native_form_source WHERE source_key IN ('%s', '%s') ORDER BY source_key DESC".formatted(RELATION, ABSENT);
+        var expected = List.of(suppressed(RELATION, "Reception Assessment"), suppressed(ABSENT, "Counsellor Assessment"));
+        assertThat(database.rows(rows)).isEqualTo(expected);
+        for (String mode : List.of("", StoreDatabase.STRICT, StoreDatabase.TRADITIONAL)) {
+            database.sql("SET SESSION sql_mode='" + mode + "'");
+            database.sql("START TRANSACTION");
+            try {
+                database.sql("DELETE FROM native_form_source WHERE source_key IN (?, ?)", RELATION, ABSENT);
+                assertThat(database.rows(rows)).isEmpty();
+                repeatMigration();
+                assertThat(database.rows(rows)).as(mode).isEqualTo(expected);
+            } finally {
+                database.sql("ROLLBACK");
+            }
+        }
+    }
+
+    @Test
+    void shouldLeaveRowAsItIs_whenTheInventoryHasSetIt() throws Exception {
+        String row = "SELECT * FROM native_form_source WHERE source_key = '" + ABSENT + "'";
+        database.sql("START TRANSACTION");
+        try {
+            database.sql("UPDATE native_form_source SET label = 'FAKE label', form_names = '[\"FAKE\"]', origin = 'imported', relations = ?, counts = 'records', "
+                    + "listed = 'direct', write_mode = 'frozen', high_water_id = 7, next_id = 9, lastUpdateUser = 'inventory', lastUpdateDate = '2020-01-02 03:04:05' "
+                    + "WHERE source_key = ?", "{\"record\":{\"table\":\"formFakeOther\"}}", ABSENT);
+            var inventory = database.rows(row);
+            assertThat(inventory).hasSize(1);
+
+            repeatMigration();
+
+            assertThat(database.rows(row)).isEqualTo(inventory);
+        } finally {
+            database.sql("ROLLBACK");
+        }
+    }
+
+    private static Map<String, String> suppressed(String table, String name) {
+        var row = new LinkedHashMap<String, String>();
+        row.put("source_key", table);
+        row.put("label", name);
+        row.put("form_names", "[\"" + name + "\"]");
+        row.put("origin", "carlos");
+        row.put("relations", "{\"record\":{\"table\":\"" + table
+                + "\",\"id\":\"ID\",\"patient\":\"demographic_no\",\"created\":\"formCreated\",\"edited\":\"formEdited\",\"author\":\"provider_no\"}}");
+        row.put("access_policy", "{}");
+        row.put("counts", "revisions");
+        row.put("listed", "suppressed");
+        row.put("write_mode", "none");
+        row.put("high_water_id", null);
+        row.put("next_id", null);
+        row.put("lastUpdateUser", "system");
+        return row;
+    }
+
     @Test
     void shouldStaySuppressed_whenAnImportAddsTheRelationLater() throws Exception {
         database.sql("CREATE TABLE " + ABSENT + " LIKE " + RELATION);
@@ -124,6 +182,7 @@ class SuppressedSourcesIntegrationTest {
 
         assertThat(listing(REGISTERED)).isEqualTo(Listing.LISTED);
         assertThat(listing(RELATION)).isEqualTo(Listing.SUPPRESSED);
+        assertThat(database.inventory.siteKeys()).contains(REGISTERED).doesNotContain(RELATION);
     }
 
     @Test

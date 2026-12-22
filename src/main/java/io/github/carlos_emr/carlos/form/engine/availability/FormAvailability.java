@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -90,7 +91,9 @@ public class FormAvailability {
      * @param manifest release that wrote it, null for a record that no release has pinned
      */
     public Handler toRead(RecordRef ref, String formKey, String manifest) {
-        return manifest == null ? toRead(ref.source(), formKey) : toReadRelease(formKey, manifest);
+        if (manifest == null) return toRead(ref.source(), formKey);
+        Handler handler = toReadRelease(formKey, manifest);
+        return ref.source().equals(formKey) ? handler : reads(handler, ref.source());
     }
 
     /** What opens the records that one release wrote. */
@@ -111,10 +114,18 @@ public class FormAvailability {
     /** What opens the records of one source that no release has pinned. */
     public Handler toRead(String source, String formKey) {
         Optional<FormPlan> reader = catalog.reader(source);
-        if (reader.isPresent()) return checked(reader.get());
+        if (reader.isPresent()) return reads(checked(reader.get()), source);
         HandlerProblem problem = catalog.sourceProblem(source).or(() -> formKey == null ? Optional.empty() : catalog.problem(formKey))
                 .orElseGet(() -> HandlerProblem.of(HandlerState.MISSING, formKey, null, "no installed package for source " + source));
         return new Handler(problem.formId() == null ? null : catalog.current(problem.formId()).orElse(null), problem);
+    }
+
+    /** A form can claim a source that none of its presentations stores in. Its records would open as "no such record". */
+    private static Handler reads(Handler handler, String source) {
+        FormPlan plan = handler.plan();
+        if (handler.problem() != null || Stream.concat(Stream.of(plan), plan.alternates().values().stream())
+                .anyMatch(presentation -> source.equals(presentation.storage().source()))) return handler;
+        return new Handler(plan, HandlerProblem.of(HandlerState.INVALID, plan.id(), plan.title(), "no presentation reads the source " + source));
     }
 
     /** Failure of a source as the chart and the report show it. */

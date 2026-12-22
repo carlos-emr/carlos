@@ -37,6 +37,9 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -160,6 +163,11 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         List<Object[]> rows = new ArrayList<>();
         rows.add(new Object[]{document, ctlDocument});
         when(documentDao.findCtlDocsAndDocsByDocNo(documentNo)).thenReturn(rows);
+    }
+
+    private void formsUnreadable() {
+        when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true))
+                .thenThrow(new HistoryUnavailable(new HandlerProblem(HandlerState.STORAGE_UNAVAILABLE, null, null, null, "FAKE relation")));
     }
 
     private void labOwnedBy(int labNo, int demographicNo, String labType) {
@@ -398,12 +406,37 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should reject an encounter form that is not among the patient's forms")
         void shouldRejectForm_whenNotThePatients() {
-            when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, false))
+            when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true))
                     .thenReturn(List.of(new EctFormData.PatientForm("Rourke", 3, DEMOGRAPHIC_NO, new Date(), new Date())));
 
             assertThatThrownBy(() -> service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.FORM, "4")))
                     .isInstanceOf(SecurityException.class);
             verify(ticklerDocsDao, never()).persist(any());
+        }
+
+        @Test
+        void shouldKeepAttachedForm_whenFormsCannotBeRead() {
+            TicklerDocs form = stored(3, "F");
+            when(ticklerDocsDao.findAllByTicklerIdForUpdate(TICKLER_ID)).thenReturn(List.of(form));
+            formsUnreadable();
+
+            service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.FORM, "3"));
+
+            assertThat(form.getDeleted()).isNull();
+            verify(ticklerDocsDao, never()).merge(any());
+        }
+
+        @Test
+        void shouldRefuseNewForm_whenFormsCannotBeRead() {
+            TicklerDocs form = stored(3, "F");
+            when(ticklerDocsDao.findAllByTicklerIdForUpdate(TICKLER_ID)).thenReturn(List.of(form));
+            formsUnreadable();
+
+            assertThatThrownBy(() -> service.syncAttachments(loggedInInfo, tickler, submission(DocumentType.FORM, "3", "4")))
+                    .isInstanceOf(HistoryUnavailable.class);
+            assertThat(form.getDeleted()).isNull();
+            verify(ticklerDocsDao, never()).persist(any());
+            verify(ticklerDocsDao, never()).merge(any());
         }
 
         @Test
@@ -911,7 +944,7 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
             eFormData.setDemographicId(DEMOGRAPHIC_NO);
             when(eFormDataDao.find(5)).thenReturn(eFormData);
 
-            when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, false))
+            when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true))
                     .thenReturn(List.of(new EctFormData.PatientForm("Rourke", 3, DEMOGRAPHIC_NO, new Date(), new Date())));
 
             List<TicklerAttachmentData> attachments = service.listAttachments(loggedInInfo, tickler);
@@ -922,9 +955,21 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
             assertThat(attachments.get(1).getLabType()).isEqualTo("HL7");
             assertThat(attachments.get(1).getSubmissionValue()).isEqualTo("HL7:77");
             assertThat(attachments.get(3).getFormName()).isEqualTo("Rourke");
-            verify(formsManager, times(1)).getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, false);
+            verify(formsManager, times(1)).getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true);
             assertThat(attachments.get(0).getParameterName()).isEqualTo("docNo");
             assertThat(attachments.get(0).getSubmissionValue()).isEqualTo("11");
+        }
+
+        @Test
+        void shouldListFormWithoutName_whenFormsCannotBeRead() {
+            when(ticklerDocsDao.findByTicklerId(TICKLER_ID)).thenReturn(List.of(stored(3, "F"), stored(4, "F")));
+            formsUnreadable();
+
+            List<TicklerAttachmentData> attachments = service.listAttachments(loggedInInfo, tickler);
+
+            assertThat(attachments).extracting(TicklerAttachmentData::getDisplayName).containsExactly("form #3", "form #4");
+            assertThat(attachments).allMatch(TicklerAttachmentData::isViewable).allMatch(attachment -> attachment.getFormName() == null);
+            verify(formsManager, times(1)).getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true);
         }
 
         @Test
@@ -1136,7 +1181,7 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should drop form ids claimed by more than one form type")
         void shouldDropAmbiguousIds_whenTwoFormsShareAnId() {
-            when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, false))
+            when(formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, DEMOGRAPHIC_NO, true, true))
                     .thenReturn(List.of(
                             new EctFormData.PatientForm("Rourke", 3, DEMOGRAPHIC_NO, new Date(), new Date()),
                             new EctFormData.PatientForm("BCAR", 3, DEMOGRAPHIC_NO, new Date(), new Date()),

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -29,6 +30,9 @@ import java.util.UUID;
 public interface DeliveryStore {
     /** Everything recorded under one receipt, in the order in which it was written. */
     List<Delivery> find(UUID receipt);
+
+    /** The newest entry of one effect for one saved record. */
+    Optional<Delivery> find(int demographicNo, RecordRef record, String effect);
 
     void write(Delivery delivery);
 

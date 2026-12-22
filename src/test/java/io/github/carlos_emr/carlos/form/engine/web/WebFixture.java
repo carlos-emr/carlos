@@ -97,9 +97,10 @@ final class WebFixture {
         var groups = Map.of("items", new FormPlan.Group("items", "FAKE items", "second", List.of("itemName", "itemScore"), 5));
         var pages = List.of(new FormPlan.Page("first", null, null), new FormPlan.Page("second", null, null));
         var registration = new Registration(Map.of("en", "FAKE visit", "fr", "Visite FAKE"),
-                List.of(new Registration.Entry("visit", "FAKE visit", Set.of(), null, Map.of(), null, Map.of())), Set.of("FAKE visit", "Visit FAKE"), Set.of("FakeVisit"),
+                List.of(new Registration.Entry("visit", "FAKE visit", Set.of(), null, Map.of(), null, Map.of()),
+                        new Registration.Entry("second", "FAKE second", Set.of(), null, Map.of(), null, Map.of())), Set.of("FAKE visit", "Visit FAKE"), Set.of("FakeVisit"),
                 List.of(), Map.of("reason", new Registration.Parameter("text", 40, Set.of()), "weeks", new Registration.Parameter("integer", 0, Set.of()),
-                        "page", new Registration.Parameter("text", 40, Set.of())), 0, 0, null, false, List.of(), Set.of(), null, null, null);
+                        "page", new Registration.Parameter("text", 40, Set.of())), null, false, List.of(), Set.of(), null, null);
         var behaviour = new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), List.of(), List.of(), List.of(), List.of(),
                 Map.of("recent", new Behaviour.OperationUse("recent", "fake.recent@1", Map.of(), true, null, null)), List.of(), Map.of(), null,
                 Map.of("chart", new Behaviour.Link("chart", Map.of(), null, 800, 600), "site", new Behaviour.Link("site", Map.of(), null, 0, 0)), List.of(),
@@ -127,11 +128,12 @@ final class WebFixture {
 
     static StoredRecord record(RecordRef ref, Answers answers, List<StoredRecord.Undisplayed> undisplayed, Boolean complete) {
         return new StoredRecord(ref, PATIENT, "101", LocalDateTime.of(2026, 1, 30, 9, 5), LocalDateTime.of(2026, 1, 31, 10, 15, 7), MANIFEST, "carlos", answers,
-                undisplayed, "f".repeat(64), true, false, complete);
+                undisplayed, "f".repeat(64), true, false, complete, new StoredRecord.Beginning(MANIFEST, "1.0.0"));
     }
 
     static OpenedForm opened(FormPlan plan, StoredRecord record) {
-        return new OpenedForm(plan, "visit", "first", PATIENT, record, Map.of("note", Answer.of("FAKE prefill")), "editor-token", Map.of(), Map.of(), Map.of(),
+        return new OpenedForm(plan, "visit", "first", PATIENT, record, Map.of("note", Answer.of("FAKE prefill")), Map.of(), List.of(), Set.of(), "editor-token", null,
+                Map.of(), Map.of(), Map.of(),
                 Map.of(), List.of(), List.of(), null, LocalDate.of(2026, 1, 31), ZONE, "en");
     }
 

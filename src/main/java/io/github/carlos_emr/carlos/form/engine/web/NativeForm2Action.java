@@ -59,8 +59,13 @@ import org.apache.struts2.ServletActionContext;
 public class NativeForm2Action extends ActionSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Set<String> VIEWS = Set.of("edit", "print", "history");
-    /** The page has no inline script, handler or style, so an answer that became markup could still do nothing. */
-    static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; img-src 'self' blob: data:; "
+    /**
+     * The page has no inline script, handler or style of its own, so an answer that became markup could still do nothing.
+     * The one inline style that is allowed, by its hash, belongs to the confidentiality statement that CARLOS adds to every
+     * page. Without it the statement would stand on the screen as well. A test compares the hash with what CARLOS sends.
+     */
+    static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' "
+            + "'sha256-66gyIALw/qAv+0lCS4d9NejhO225bwd8BPdyCXK7svA='; img-src 'self' blob: data:; "
             + "font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; "
             + "frame-ancestors 'self'";
 
@@ -157,17 +162,15 @@ public class NativeForm2Action extends ActionSupport {
         return records.stream().filter(entry -> entry.ref().id() == id && entry.ref().source().equals(formOrSource)).findFirst();
     }
 
-    /** Name under which the clinic knows a form that cannot be opened. Nothing depends on it. */
+    /** Name under which the clinic knows a form that cannot be opened, null when this user is not meant to know the form or the record. */
     private String name(FormAddress address, LoggedInInfo user) {
         try {
-            if (address.namesRecord()) {
-                Optional<String> label = entry(address, address.source() == null ? address.form() : address.source(), user).map(HistoryEntry::label);
-                if (label.isPresent()) return label.get();
-            }
-            String language = user.getLocale() == null ? "" : user.getLocale().getLanguage();
-            Optional<FormPlan> plan = catalog.active(address.form());
-            return plan.map(found -> FormPageAssembler.title(found, language))
-                    .orElseGet(() -> catalog.problem(address.form()).map(HandlerProblem::label).orElse(null));
+            // The list has only what this user may see. What is not in it is not named either.
+            if (address.namesRecord()) return entry(address, address.source() == null ? address.form() : address.source(), user).map(HistoryEntry::label).orElse(null);
+            FormPlan plan = catalog.active(address.form()).orElse(null);
+            if (plan == null) return catalog.problem(address.form()).map(HandlerProblem::label).orElse(null);
+            if (!access.chart(user, address.patient()).mayList(plan.registration().access())) return null;
+            return FormPageAssembler.title(plan, user.getLocale() == null ? "" : user.getLocale().getLanguage());
         } catch (RuntimeException unknown) {
             LOGGER.warn("The name of a form could not be found ({})", LogSafe.exceptionTrace(unknown));
             return null;

@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -47,7 +48,7 @@ import org.springframework.core.type.filter.AssignableTypeFilter;
 class DefaultOperationCatalogueTest {
     private final OperationFixture fixture = new OperationFixture();
     private final PropertyDao table = mock(PropertyDao.class);
-    private final PublishedSettings settings = new PublishedSettings(_ -> null, table, mock(UserPropertyDAO.class));
+    private final SiteSettings settings = new SiteSettings(_ -> null, table, mock(UserPropertyDAO.class));
     private final List<FormOperation> beans = beans();
     private final DefaultOperationCatalogue catalogue = new DefaultOperationCatalogue(beans, fixture.security, settings);
 
@@ -63,7 +64,7 @@ class DefaultOperationCatalogueTest {
                 Constructor<?> constructor = type.getDeclaredConstructors()[0];
                 constructor.setAccessible(true);
                 var collaborators = java.util.Arrays.stream(constructor.getParameterTypes())
-                        .map(parameter -> parameter == PublishedSettings.class ? settings : Mockito.mock(parameter)).toArray();
+                        .map(parameter -> parameter == SiteSettings.class ? settings : Mockito.mock(parameter)).toArray();
                 found.add((FormOperation) constructor.newInstance(collaborators));
             } catch (ReflectiveOperationException failure) {
                 throw new IllegalStateException(failure);
@@ -118,7 +119,7 @@ class DefaultOperationCatalogueTest {
             "prevention.list|/prevention/ViewPreventionIndex?demographic_no=4711",
             "lab.results|/lab/ViewCumulativeLabValues?demographic_no=4711",
             "careTeam|/demographic/ViewManageHealthCareTeam?demographicNo=4711&view=detached",
-            "planner.annual|/decision/annualreview/annualreviewplanner?demographic_no=4711&formId=9&provNo=101",
+            "prevention.planner|/decision/annualreview/annualreviewplanner?demographic_no=4711&formId=9&provNo=101",
             "form.history|/form/nativeHistory?form=example&demographic_no=4711"})
     void shouldBuildAddress_forPatientOfTheForm(String target, String address) {
         assertThat(catalogue.link(target)).isNotNull();
@@ -144,6 +145,15 @@ class DefaultOperationCatalogueTest {
     }
 
     @Test
+    void shouldGiveNoLink_whenABoundParameterHasNoValue() {
+        var date = new HashMap<String, Object>();
+        date.put("date", null);
+        assertThat(catalogue.url("billing.new", date, fixture.reading())).isEmpty();
+        assertThat(catalogue.url("measurement.history", Map.of("type", " "), fixture.reading())).isEmpty();
+        assertThat(catalogue.url("measurement.history", Map.of(), fixture.reading())).isPresent();
+    }
+
+    @Test
     void shouldHideLink_withoutPrivilege() {
         fixture.deny("_rx", "r");
 
@@ -164,20 +174,22 @@ class DefaultOperationCatalogueTest {
     @CsvSource(nullValues = "none", delimiter = '|', value = {
             "https://example.org/care/|PalliativeCare/Pain|https://example.org/care/PalliativeCare/Pain",
             "https://example.org/care|none|https://example.org/care",
-            "http://example.org/care|none|none",
+            "http://example.org/care|Rourke/s_burns|http://example.org/care/Rourke/s_burns",
+            "ftp://example.org/care|none|none",
+            "//example.org/care|none|none",
             "https://example.org/care?patient=1|none|none",
             "https://user@example.org/|none|none",
             "https://example.org/a/../b|none|none",
             "javascript:alert(1)|none|none",
             "https://example.org/care|../other|none"})
-    void shouldLeadOnlyToPublishedReferences_overHttps(String stored, String topic, String expected) {
+    void shouldLeadOnlyToPlainAddresses_ofTheWeb(String stored, String topic, String expected) {
         var row = new Property();
         row.setValue(stored);
         when(table.findByName(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of(row));
-        var parameters = topic == null ? Map.<String, Object>of("name", "clinical-resources") : Map.<String, Object>of("name", "clinical-resources", "topic", topic);
+        var parameters = topic == null ? Map.<String, Object>of("name", "resource") : Map.<String, Object>of("name", "resource", "topic", topic);
 
         assertThat(catalogue.url("reference", parameters, fixture.reading()).orElse(null)).isEqualTo(expected);
-        assertThat(catalogue.url("reference", Map.of("name", "unlisted"), fixture.reading())).isEmpty();
+        assertThat(catalogue.url("reference", Map.of("name", "smtp_password"), fixture.reading())).isEmpty();
         when(table.findByName(org.mockito.ArgumentMatchers.anyString())).thenReturn(List.of(row, row));
         assertThat(catalogue.url("reference", parameters, fixture.reading())).isEmpty();
     }

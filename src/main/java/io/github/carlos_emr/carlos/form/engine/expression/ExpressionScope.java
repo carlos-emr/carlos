@@ -46,4 +46,9 @@ public interface ExpressionScope {
     ExpressionScope inside(String group);
 
     boolean isGroup(String linkId);
+
+    /** Release of the package whose expressions these are, null when it is not known. */
+    default String release() {
+        return null;
+    }
 }

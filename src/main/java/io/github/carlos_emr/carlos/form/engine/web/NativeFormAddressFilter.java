@@ -44,7 +44,8 @@ import org.springframework.stereotype.Component;
  * Struts. A view is redirected to {@code form/native}, which checks the access itself.
  *
  * <p>A form window that was open when the package was installed still posts to its old writer. That request is refused
- * with an explanation, because the old writer and the engine must never both write the records of one form.
+ * with an explanation, because the old writer and the engine must never both write the records of one form. For the same
+ * reason a form keeps its addresses while its package has a fault: they explain the fault instead of opening the old page.
  */
 @Component("nativeFormAddresses")
 public class NativeFormAddressFilter extends HttpFilter {
@@ -82,9 +83,11 @@ public class NativeFormAddressFilter extends HttpFilter {
             response.sendRedirect(ContainerRequestPath.localPath(request, claim.get().url()));
         } else {
             LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-            if (user != null) audit.write(user, FormAudit.Event.REFUSED, claim.get().plan().id(), null, null, 0, "outdated");
+            if (user != null) audit.write(user, FormAudit.Event.REFUSED, claim.get().formId(), null, null, 0, claim.get().plan() == null ? "unavailable" : "outdated");
             Locale locale = PageTexts.locale(user, request);
-            FormExplanation.outdated(locale, FormPageAssembler.title(claim.get().plan(), locale.getLanguage()), claim.get().url()).show(request, response);
+            FormExplanation page = claim.get().plan() == null ? FormExplanation.notSaved(locale, claim.get().problem())
+                    : FormExplanation.outdated(locale, FormPageAssembler.title(claim.get().plan(), locale.getLanguage()), claim.get().url());
+            page.show(request, response);
         }
     }
 

@@ -1,0 +1,221 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Outdated;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import java.math.BigDecimal;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/** Suggested answers that nobody has confirmed, and results that do not belong to the answers beside them. Both are always named. */
+@Tag("unit")
+class UnfinishedAnswersUnitTest {
+    private static final String FORM = "fake-unfinished";
+    private final FakeClinic site = new FakeClinic();
+    private FakeOperation weight;
+    private FormPlan plan;
+
+    @BeforeEach
+    void install() {
+        plan = site.install(PlanReader.of("""
+                {"id": "fake-unfinished", "reports": {"reports": {"current": {"shows": "current"}}}, "pages": [
+                  {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
+                    {"id": "twice", "type": "decimal", "text": "FAKE double dose"}, {"id": "note", "type": "text", "text": "FAKE note"}]},
+                  {"items": [{"id": "smoker", "type": "string", "text": "FAKE smoker", "required": true}, {"id": "packs", "type": "decimal", "text": "FAKE packs"},
+                    {"id": "years", "type": "decimal", "text": "FAKE years"}, {"id": "total", "type": "decimal", "text": "FAKE pack years"}]}],
+                 "behaviour": {
+                  "prefill": [{"item": "smoker", "value": {"fact": "chart.smoker"}, "record": "offered"},
+                    {"item": "packs", "value": {"fact": "chart.packs"}, "record": "offered"}],
+                  "calculations": [
+                    {"item": "dose", "value": {"mul": [{"item": "perKilo"}, {"result": "weight", "field": "kilo"}]}},
+                    {"item": "twice", "value": {"mul": [{"item": "dose"}, 2]}},
+                    {"item": "total", "value": {"mul": [{"item": "packs"}, {"item": "years"}]}}],
+                  "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
+                """, "6".repeat(64)));
+        weight = site.reads("fake.weight@1", (_, _) -> one("kilo", new BigDecimal("50")), Map.of());
+    }
+
+    // Suggestions
+
+    @Test
+    void shouldSayWhichSuggestionsAreNotSaved_untilTheyAreConfirmed() throws FormRefusal {
+        site.facts.put("chart.smoker", "FAKE never");
+        OpenedForm opened = site.open(FORM, "new");
+        assertThat(opened.initial()).containsEntry("smoker", Answer.of("FAKE never"));
+        assertThat(opened.waiting()).isEqualTo(Map.of("smoker", ""));
+
+        SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE"));
+        assertThat(first.waiting()).isEqualTo(Map.of("smoker", ""));
+        assertThat(first.record().answers().values()).doesNotContainKey("smoker");
+        // A suggestion does not answer a question that has to be answered.
+        assertThat(site.refused(edit(first.token()).complete()).issues()).extracting(Issue::item).containsExactly("smoker");
+
+        // Confirming it is sending it unchanged.
+        SaveOutcome second = site.save(edit(first.token()).set("smoker", "FAKE never").complete());
+        assertThat(second.waiting()).isEmpty();
+        assertThat(second.record().answers().values()).containsEntry("smoker", Answer.of("FAKE never"));
+    }
+
+    @Test
+    void shouldNotStoreAResult_thatWasMadeWithAnUnconfirmedSuggestion() throws FormRefusal {
+        site.facts.put("chart.packs", new BigDecimal("2"));
+        OpenedForm opened = site.open(FORM, "new");
+
+        FormRefusal refusal = site.refused(edit(opened.token()).set("years", "10"));
+
+        assertThat(refusal.issues()).singleElement().satisfies(issue -> {
+            assertThat(issue.item()).isEqualTo("packs");
+            assertThat(issue.confirmable()).isFalse();
+            assertThat(issue.message()).isEqualTo("FAKE packs is only a suggestion from the chart so far, and FAKE pack years was made with it."
+                    + " Confirm or change FAKE packs before you save.");
+        });
+        assertThat(site.save(edit(opened.token()).set("years", "10").set("packs", "2")).record().answers().values()).containsEntry("total", Answer.of("20"));
+        assertThat(site.save(edit(opened.token()).set("years", "10").set("packs", null)).record().answers().values().get("total")).isIn(null, Answer.NULL);
+    }
+
+    private Map<Cell, String> remarks(String record, String token, AnswerPatch patch) throws FormRefusal {
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, record, null, token, patch, "current", null));
+        return site.printed.getLast().remarks();
+    }
+
+    @Test
+    void shouldSayOnPaper_thatNobodyHasConfirmedASuggestion() throws FormRefusal {
+        site.facts.putAll(Map.of("chart.smoker", "FAKE never", "chart.packs", new BigDecimal("2")));
+        String token = site.open(FORM, "new").token();
+
+        assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(Map.of(new Cell("smoker", null), "Suggested, not saved", new Cell("packs", null), "Suggested, not saved"));
+        assertThat(remarks(null, token, new AnswerPatch(values("smoker", "FAKE never"), Map.of()))).containsOnlyKeys(new Cell("packs", null));
+    }
+
+    // Results that were kept
+
+    private void fails() {
+        weight.behaviour = (_, _) -> {
+            throw new OperationFailure("FAKE failure");
+        };
+    }
+
+    /** The clinician has changed 2 to 3 for each kilogram and accepted that the old results of 90 and 180 stay. */
+    private SaveOutcome accepted() throws FormRefusal {
+        fails();
+        site.existing(plan, values("perKilo", "2", "dose", "90", "twice", "180", "smoker", "FAKE never"), Map.of());
+        return site.save(edit(site.open(FORM, "1").token()).set("perKilo", "3").accept("calculation:dose", "calculation:twice"));
+    }
+
+    @Test
+    void shouldStillNameTheResult_atEveryLaterOpening() throws FormRefusal {
+        accepted();
+
+        OpenedForm again = site.open(FORM, "2");
+        assertThat(again.record().answers().values()).containsEntry("dose", Answer.of("90"));
+        assertThat(again.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
+
+        // Another edit does not ask again, and it does not lose the mark.
+        site.save(edit(again.token()).set("note", "FAKE"));
+        assertThat(site.open(FORM, "3").outdated()).hasSize(2);
+        assertThat(site.open(FORM, "1").outdated()).isEmpty();
+    }
+
+    @Test
+    void shouldSayOnPaper_thatAResultIsAnEarlierOne() throws FormRefusal {
+        String token = accepted().token();
+        var expected = Map.of(new Cell("dose", null), "Not recalculated", new Cell("twice", null), "Not recalculated");
+
+        assertThat(remarks("2", null, null)).isEqualTo(expected);
+        assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(expected);
+        assertThat(remarks("1", null, null)).isEmpty();
+        assertThat(site.printed.getLast().unavailable()).containsOnlyKeys("weight");
+    }
+
+    @Test
+    void shouldSayOnPaper_thatThisSiteCannotStoreAnAnswer() throws FormRefusal {
+        site.withoutPlace.add("years");
+        site.existing(plan, values("smoker", "FAKE never"), Map.of());
+
+        assertThat(remarks("1", null, null)).isEqualTo(Map.of(new Cell("years", null), "Not available"));
+    }
+
+    @Test
+    void shouldNameTheResultAlsoInTheSameWindow_afterTheNextSave() throws FormRefusal {
+        SaveOutcome next = site.save(edit(accepted().token()).set("note", "FAKE"));
+        assertThat(next.record().ref().id()).isEqualTo(3);
+        assertThat(site.open(FORM, "3").outdated()).hasSize(2);
+    }
+
+    @Test
+    void shouldSuggestTheRightResult_whenTheChartCanBeReadAgain() throws FormRefusal {
+        accepted();
+        weight.behaviour = (_, _) -> one("kilo", new BigDecimal("40"));
+
+        OpenedForm opened = site.open(FORM, "2");
+        assertThat(opened.initial()).containsEntry("dose", Answer.of("120")).containsEntry("twice", Answer.of("240"));
+        assertThat(opened.waiting()).containsEntry("dose", "").containsEntry("twice", "");
+        assertThat(opened.outdated()).isEmpty();
+
+        // Only the clinician replaces what was recorded.
+        SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE"));
+        assertThat(first.record().answers().values()).containsEntry("dose", Answer.of("90")).containsEntry("twice", Answer.of("180"));
+        assertThat(first.waiting()).containsKeys("dose", "twice");
+        SaveOutcome second = site.save(edit(first.token()).set("dose", "120").set("twice", "240"));
+        assertThat(second.record().answers().values()).containsEntry("dose", Answer.of("120")).containsEntry("twice", Answer.of("240"));
+        assertThat(second.waiting()).isEmpty();
+        fails();
+        assertThat(site.open(FORM, "4").outdated()).isEmpty();
+    }
+
+    @Test
+    void shouldForgetTheMark_whenTheResultIsRightAfterAll() throws FormRefusal {
+        accepted();
+        weight.behaviour = (_, _) -> one("kilo", new BigDecimal("30"));
+
+        OpenedForm opened = site.open(FORM, "2");
+        assertThat(opened.waiting()).isEmpty();
+        assertThat(opened.outdated()).isEmpty();
+        site.save(edit(opened.token()).set("note", "FAKE"));
+        fails();
+        assertThat(site.open(FORM, "3").outdated()).isEmpty();
+    }
+
+    @Test
+    void shouldForgetTheMark_whenAnInputChangesAndTheChartIsThere() throws FormRefusal {
+        SaveOutcome saved = accepted();
+        weight.behaviour = (_, _) -> one("kilo", new BigDecimal("40"));
+        assertThat(site.lifecycle.invoke(site.user, site.session, saved.token(), "weight", Map.of(), null).state()).isEqualTo(State.OK);
+
+        assertThat(site.save(edit(saved.token()).set("perKilo", "4")).record().answers().values()).containsEntry("dose", Answer.of("160"));
+        fails();
+        assertThat(site.open(FORM, "3").outdated()).isEmpty();
+    }
+}

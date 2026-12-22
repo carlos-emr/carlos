@@ -7,7 +7,7 @@
   "properties": {
     "format": {"const": 1},
     "language": {"$ref": "common.schema.json#/$defs/language"},
-    "messages": {"type": "object", "maxProperties": 20000, "propertyNames": {"pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
+    "messages": {"$comment": "The names below form.engine belong to CARLOS: a package cannot reword its messages.", "type": "object", "maxProperties": 20000, "propertyNames": {"pattern": "^(?!form[.]engine[.])[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
                  "additionalProperties": {"type": "string", "maxLength": 20000}}
   }
 }

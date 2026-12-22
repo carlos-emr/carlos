@@ -47,7 +47,7 @@ class MeasurementHistoryOperation extends MeasurementRead {
         boolean oldestFirst = "oldest".equals(input.word("order", "newest", "newest", "oldest"));
         var since = input.date("since");
         var until = input.date("until");
-        var found = readings(context, input).stream().filter(reading -> {
+        var found = readings(context, wanted(input)).stream().filter(reading -> {
             var day = Row.day(reading.getDateObserved());
             return day != null && (since == null || !day.isBefore(since)) && (until == null || !day.isAfter(until));
         }).sorted(newestBy(Measurement::getDateObserved)).toList();

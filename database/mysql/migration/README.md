@@ -122,6 +122,7 @@ migration/
            V1.0.59.100__native_form_ledger.sql
            V1.0.59.102__preserve_optional_invoice_history.sql
            V1.0.59.104__native_form_store.sql
+           V1.0.59.105__index_patients_of_form_history.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -155,7 +156,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.104`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.105`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -236,12 +237,21 @@ Run the isolated regression with
 
 `common/V1.0.59.104` adds the seven tables of the generic native form engine. It
 registers each relation of `encounterForm` that has an identifier and a patient
-column in `native_form_source`, as history only. It reads no form row and changes no
+column in `native_form_source`, as history only. The reception assessment, counsellor
+assessment and discharge summary, which CARLOS removed from its lists, are registered as
+`suppressed`; an inventory of the site can list them again. It reads no form row and changes no
 existing table. A table or view of the same name that is not from this migration
 stops it before anything is created. Back up and restore these tables together with
 `native_form_ledger`, `demographic` and the original form tables.
 
-The next available version is `V1.0.59.105`.
+`common/V1.0.59.105` adds the index `idx_native_form_patient` on the patient column of each
+original form table that has no index starting with it, because the history of a chart
+asks all of them. It names no table: it reads `native_form_source` and the form tables of
+the database. It changes no row and can be repeated. A table that has reached an index
+limit of the server is left without one, and the warning of the migration names it. A form
+table that an import adds later gets no index from here.
+
+The next available version is `V1.0.59.106`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

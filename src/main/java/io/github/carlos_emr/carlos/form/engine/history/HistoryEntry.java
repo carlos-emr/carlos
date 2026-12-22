@@ -31,7 +31,8 @@ import java.time.LocalDateTime;
  * @param demographicNo chart that holds it; another number than the open chart when that chart was merged into it
  * @param formId installed form that opens it, null when none does
  * @param label form name for the chart
- * @param latest newest record of its form in this chart
+ * @param latest the record of its form and chart number that no other one continues, by the ledger and not by the clock; the
+ *               last one by date where only the date is known. A merged chart has a latest record of its own.
  * @param problem null when it can be opened
  * @param url address relative to the context path that opens it or explains why it cannot be opened
  * @param manifest release that wrote it, null for a record that no release has pinned
@@ -41,6 +42,11 @@ public record HistoryEntry(RecordRef ref, int demographicNo, String formId, Stri
     public HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
                         String author, boolean latest, Boolean complete, HandlerProblem problem, String url) {
         this(ref, demographicNo, formId, label, created, edited, author, latest, complete, problem, url, null);
+    }
+
+    HistoryEntry latest(boolean newest) {
+        return newest == latest ? this
+                : new HistoryEntry(ref, demographicNo, formId, label, created, edited, author, newest, complete, problem, url, manifest);
     }
 
     /** Key that is the same for all records which a clinician knows as one form. */

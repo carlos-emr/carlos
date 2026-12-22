@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -50,61 +51,108 @@ public class NativeFormRouter {
         this.registry = registry;
     }
 
-    /** @param url address of the form in the engine, from the application root */
-    public record Claim(FormPlan plan, String url) { }
+    /**
+     * @param plan null when the form cannot be used now
+     * @param url address of the form in the engine, from the application root; without a plan it leads to the explanation
+     * @param problem why the form cannot be used, null when it can
+     */
+    public record Claim(String formId, FormPlan plan, String url, HandlerProblem problem) { }
 
     /**
      * @param path decoded path from the application root
      * @param parameters parameters of the request; one is read only when the path can mean a form
-     * @return empty when no installed package takes this address
+     * @return empty when no installed package takes this address. A package with a fault still takes it, because the original
+     *         page and writer must not go on with records that belong to the engine.
      * @throws RequestRefused when a parameter that decides about the target is there twice
      */
     public Optional<Claim> claim(String path, Map<String, String[]> parameters) throws RequestRefused {
-        if (catalog.active().isEmpty() || path.startsWith(FormUrls.FORM)) return Optional.empty();
-        String address = FormUrls.withoutExtension(path);
-        Map<String, String[]> all = parameters;
-        Optional<FormCatalog.Route> route = route(address, parameters);
-        if (route.isEmpty()) {
-            String name = switch (address) {
-                case SHORTCUT -> FormUrls.decoded(one(parameters, "formname"));
-                case "/form/SetupForm" -> one(parameters, "formName");
-                case "/form/SubmitForm" -> one(parameters, "value(formName)");
-                case WRITER -> one(parameters, "form_class");
-                case AFTER_SAVE -> one(parameters, "form_link");
-                default -> null;
-            };
-            if (name == null || name.isBlank()) return Optional.empty();
-            if (address.equals(AFTER_SAVE)) {
-                route = route("/form/" + FormUrls.withoutExtension(name), parameters);
-            } else {
-                Optional<SiteForms.Row> registered = address.equals(SHORTCUT) ? site().named(name.trim()) : Optional.empty();
-                if (registered.isPresent()) {
-                    // The site can have renamed a form or registered a preset with fixed parameters.
-                    all = new LinkedHashMap<>(parameters);
-                    all.putAll(constants(registered.get().address()));
-                    route = route(FormUrls.withoutExtension(FormUrls.withoutQuery(registered.get().address())), all);
-                }
-                if (route.isEmpty()) {
-                    route = catalog.byName(name.trim()).map(plan -> new FormCatalog.Route(plan, null, null, null, null, null));
-                }
-            }
+        if (path.startsWith(FormUrls.FORM) || catalog.active().isEmpty() && catalog.problems().isEmpty()) return Optional.empty();
+        String address = SiteForms.withoutExtension(path);
+        Optional<FormCatalog.Route> route = SiteForms.route(catalog, address, parameters);
+        if (route.isPresent()) return claim(route.get(), address, parameters);
+        String name = switch (address) {
+            case SHORTCUT -> FormUrls.decoded(one(parameters, "formname"));
+            case "/form/SetupForm" -> one(parameters, "formName");
+            case "/form/SubmitForm" -> one(parameters, "value(formName)");
+            case WRITER -> one(parameters, "form_class");
+            case AFTER_SAVE -> one(parameters, "form_link");
+            default -> null;
+        };
+        if (name == null || name.isBlank()) return problem(problemOf(address), address, parameters);
+        name = name.trim();
+        if (address.equals(AFTER_SAVE)) {
+            String target = "/form/" + SiteForms.withoutExtension(name);
+            route = SiteForms.route(catalog, target, parameters);
+            return route.isPresent() ? claim(route.get(), address, parameters) : problem(problemOf(target), address, parameters);
         }
-        if (route.isEmpty()) return Optional.empty();
-        return Optional.of(new Claim(route.get().plan(), url(route.get(), address, all)));
+        Map<String, String[]> all = parameters;
+        Optional<HandlerProblem> problem = Optional.empty();
+        Optional<SiteForms.Row> registered = address.equals(SHORTCUT) ? new SiteForms(registry.findAll()).named(name) : Optional.empty();
+        if (registered.isPresent()) {
+            // The site can have renamed a form or registered a preset with fixed parameters.
+            all = new LinkedHashMap<>(parameters);
+            all.putAll(registered.get().parameters());
+            route = SiteForms.route(catalog, registered.get().path(), all);
+            if (route.isPresent()) return claim(route.get(), address, all);
+            problem = problemOf(registered.get());
+        }
+        if (problem.isEmpty()) {
+            Optional<FormPlan> named = catalog.byName(name);
+            if (named.isPresent()) {
+                return claim(new FormCatalog.Route(named.get(), SiteForms.entryNamed(named.get(), name), null, null, null, null), address, all);
+            }
+            String registeredName = name;
+            problem = catalog.nameProblem(name).or(() -> address.equals(WRITER) ? catalog.nameProblem("form" + registeredName) : Optional.empty());
+        }
+        return problem(problem, address, all);
     }
 
-    private String url(FormCatalog.Route route, String address, Map<String, String[]> parameters) throws RequestRefused {
-        String patient = trimmed(one(parameters, route.patient() == null ? "demographic_no" : route.patient()));
-        String alternative = trimmed(one(parameters, "demographicNo"));
-        if (patient == null) patient = alternative;
-        else if (alternative != null && !alternative.equals(patient)) throw new RequestRefused("The address names two patients.");
-        String record = trimmed(one(parameters, route.record() == null ? "formId" : route.record()));
-        // The shortcut opens the newest record unless the address says which one. Zero asks for a new form.
-        if (address.equals(SHORTCUT) && (record == null || record.equalsIgnoreCase("latest"))) record = "latest";
+    /** The policy of a site names the addresses of its forms. When it does not, the site's own list of forms knows whose address it is. */
+    private Optional<HandlerProblem> problemOf(String address) {
+        Optional<HandlerProblem> problem = SiteForms.routeProblem(catalog, address);
+        if (problem.isPresent() || catalog.problems().isEmpty() || !address.startsWith("/form/")) return problem;
+        return new SiteForms(registry.findAll()).rows().stream().filter(row -> row.path().equals(address)).map(this::problemOf).flatMap(Optional::stream).findFirst();
+    }
 
+    private Optional<HandlerProblem> problemOf(SiteForms.Row row) {
+        return SiteForms.routeProblem(catalog, row.path()).or(() -> catalog.nameProblem(row.name()))
+                .or(() -> row.table() == null ? Optional.empty() : catalog.nameProblem(row.table()));
+    }
+
+    private Optional<Claim> claim(FormCatalog.Route route, String address, Map<String, String[]> parameters) throws RequestRefused {
+        return Optional.of(new Claim(route.plan().id(), route.plan(), url(route, address, parameters), null));
+    }
+
+    /** Without its plan nobody knows how the form names its parameters, so only the usual names are read. */
+    private static Optional<Claim> problem(Optional<HandlerProblem> problem, String address, Map<String, String[]> parameters) throws RequestRefused {
+        if (problem.isEmpty()) return Optional.empty();
+        String formId = problem.get().formId();
+        String url = FormUrls.address(FormUrls.FORM, formId, null, 0, null);
+        url = FormUrls.add(url, "demographic_no", patient(parameters, "demographic_no"));
+        url = FormUrls.add(url, "formId", record(parameters, "formId", address));
+        return Optional.of(new Claim(formId, null, url, problem.get()));
+    }
+
+    private static String patient(Map<String, String[]> parameters, String parameter) throws RequestRefused {
+        String patient = trimmed(one(parameters, parameter));
+        String alternative = trimmed(one(parameters, "demographicNo"));
+        if (patient != null && alternative != null && !alternative.equals(patient)) throw new RequestRefused("The address names two patients.");
+        return patient == null ? alternative : patient;
+    }
+
+    /**
+     * The shortcut opens the newest record of the chart, and a new form for a patient who has none, unless the address says
+     * which one. Zero asks for a new form.
+     */
+    private static String record(Map<String, String[]> parameters, String parameter, String address) throws RequestRefused {
+        String record = trimmed(one(parameters, parameter));
+        return address.equals(SHORTCUT) && (record == null || record.equalsIgnoreCase("latest")) ? "latestOrNew" : record;
+    }
+
+    private static String url(FormCatalog.Route route, String address, Map<String, String[]> parameters) throws RequestRefused {
         String url = FormUrls.address(FormUrls.FORM, route.plan().id(), null, 0, null);
-        url = FormUrls.add(url, "demographic_no", patient);
-        url = FormUrls.add(url, "formId", record);
+        url = FormUrls.add(url, "demographic_no", patient(parameters, route.patient() == null ? "demographic_no" : route.patient()));
+        url = FormUrls.add(url, "formId", record(parameters, route.record() == null ? "formId" : route.record(), address));
         url = FormUrls.add(url, "entry", route.entry());
         url = FormUrls.add(url, "page", route.page());
         // The original writer answers a GET only with printed views.
@@ -114,29 +162,6 @@ public class NativeFormRouter {
             if (!RESERVED.contains(name)) url = FormUrls.add(url, name, one(parameters, name));
         }
         return url;
-    }
-
-    /** A package names the address in the spelling that the original system used, with or without an extension. */
-    private Optional<FormCatalog.Route> route(String address, Map<String, String[]> parameters) {
-        Optional<FormCatalog.Route> route = catalog.route(address, parameters);
-        for (int i = 0; route.isEmpty() && i < FormUrls.EXTENSIONS.size(); i++) route = catalog.route(address + FormUrls.EXTENSIONS.get(i), parameters);
-        return route;
-    }
-
-    private SiteForms site() {
-        return new SiteForms(registry.findAll());
-    }
-
-    /** Fixed parameters of a registered address. {@code demographic_no=} at its end is completed by the menu. */
-    private static Map<String, String[]> constants(String address) {
-        var constants = new LinkedHashMap<String, String[]>();
-        int query = address.indexOf('?');
-        if (query < 0) return constants;
-        for (String part : address.substring(query + 1).split("&")) {
-            int equals = part.indexOf('=');
-            if (equals > 0 && equals < part.length() - 1) constants.put(FormUrls.decoded(part.substring(0, equals)), new String[] {FormUrls.decoded(part.substring(equals + 1))});
-        }
-        return constants;
     }
 
     private static String one(Map<String, String[]> parameters, String name) throws RequestRefused {

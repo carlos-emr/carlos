@@ -55,6 +55,10 @@
         <a class="ms-2" href="${root}${carlos:forHtmlAttribute(page.againUrl())}"><i class="fa-solid fa-rotate" aria-hidden="true"></i> <fmt:message key="form.engine.report.again"/></a>
         <a class="ms-2" href="${root}${carlos:forHtmlAttribute(page.csvUrl())}"><i class="fa-solid fa-file-csv" aria-hidden="true"></i> <fmt:message key="form.engine.report.csv"/></a>
     </p>
+    <c:if test="${page.notListed() gt 0}">
+        <p id="not-listed"><fmt:message key="form.engine.report.notListed"/>:
+            <a href="${root}${carlos:forHtmlAttribute(page.notListedUrl())}">${page.notListed()}</a></p>
+    </c:if>
     <ul class="nav nav-tabs mb-3">
         <li class="nav-item"><a class="nav-link${choice.all() ? '' : ' active'}" ${choice.all() ? '' : 'aria-current="page"'} href="${root}${carlos:forHtmlAttribute(page.showUrl(false))}"><fmt:message key="form.engine.report.attention"/> <span class="badge ${page.attention() gt 0 ? 'text-bg-warning' : 'text-bg-success'}">${page.attention()}</span></a></li>
         <li class="nav-item"><a class="nav-link${choice.all() ? ' active' : ''}" ${choice.all() ? 'aria-current="page"' : ''} href="${root}${carlos:forHtmlAttribute(page.showUrl(true))}"><fmt:message key="form.engine.report.all"/> <span class="badge text-bg-secondary">${page.report().lines().size()}</span></a></li>

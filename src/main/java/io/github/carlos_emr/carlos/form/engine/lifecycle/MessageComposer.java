@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
@@ -72,16 +73,21 @@ public class MessageComposer {
         if (message == null) return null;
         if (message.literal() != null) return message.literal();
         if (message.value() != null) {
-            String value = Values.text(message.value().evaluate(context));
-            return value == null ? "" : value;
+            return value(language, message.value(), context);
         }
         String text = plan.locales().getOrDefault(language, Map.of()).get(message.key());
         if (text == null) text = plan.locales().getOrDefault(plan.language(), Map.of()).getOrDefault(message.key(), message.key());
         return fill(text, place -> {
             var expression = message.with().get(place);
-            String value = expression == null ? null : Values.text(expression.evaluate(context));
-            return expression == null ? null : value == null ? "" : value;
+            return expression == null ? null : value(language, expression, context);
         });
+    }
+
+    /** Chart information that could not be read is named as such, because an empty place would look like "none". */
+    private String value(String language, Expression expression, EvaluationContext context) {
+        if (context instanceof FormContext form && form.unavailable(expression) != null) return engine(language, "value.unreadable");
+        String value = Values.text(expression.evaluate(context));
+        return value == null ? "" : value;
     }
 
     /** Name of a question as the clinician sees it. {@code row} counts from 1, 0 means that it is not in a row. */

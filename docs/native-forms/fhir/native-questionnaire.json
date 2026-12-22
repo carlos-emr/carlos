@@ -3,7 +3,7 @@
   "id": "native-questionnaire",
   "text": {
     "status": "generated",
-    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>CARLOS native form Questionnaire, specification 1.0.0</p><p>This draft FHIR R4 profile requires one versioned CARLOS profile declaration, a semantic form release, and a required inline native layout identified by the SDC rendering-critical modifier. Each page is a group of questions or a display item. The CARLOS host verifies the layout, package identity and behavior before rendering.</p></div>"
+    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>CARLOS native form Questionnaire, specification 1.0.0</p><p>This draft FHIR R4 profile requires one versioned CARLOS profile declaration, a semantic form release, and a required inline native layout identified by the SDC rendering-critical modifier. Each page is a group of questions or a display item. A repeating group on a page holds the questions of a table whose rows the clinician adds. The CARLOS host verifies the layout, package identity and behavior before rendering.</p></div>"
   },
   "url": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire",
   "version": "1.0.0",
@@ -49,14 +49,14 @@
           {
             "key": "carlos-nq-4",
             "severity": "error",
-            "human": "Questions must be direct children of a page with a supported answer type.",
-            "expression": "item.item.all(item.empty() and (type = 'boolean' or type = 'string' or type = 'text' or type = 'date' or type = 'decimal' or type = 'choice'))"
+            "human": "Questions with a supported answer type are children of a page or of a repeating group on it. Repeating groups have a label and do not nest.",
+            "expression": "item.item.where(type != 'group').all(item.empty() and (type = 'boolean' or type = 'string' or type = 'text' or type = 'date' or type = 'decimal' or type = 'choice')) and item.item.where(type = 'group').all(repeats = true and text.exists() and item.exists() and item.all(item.empty() and (type = 'boolean' or type = 'string' or type = 'text' or type = 'date' or type = 'decimal' or type = 'choice')))"
           },
           {
             "key": "carlos-nq-5",
             "severity": "error",
             "human": "Each answer option must be a coded choice with a system, code and display.",
-            "expression": "item.item.where(answerOption.exists()).all(type = 'choice' and answerOption.all(value.ofType(Coding).where(system.exists() and code.exists() and display.exists()).exists()))"
+            "expression": "item.item.where(answerOption.exists()).all(type = 'choice' and answerOption.all(value.ofType(Coding).where(system.exists() and code.exists() and display.exists()).exists())) and item.item.item.where(answerOption.exists()).all(type = 'choice' and answerOption.all(value.ofType(Coding).where(system.exists() and code.exists() and display.exists()).exists()))"
           }
         ]
       },

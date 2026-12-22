@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
@@ -50,9 +51,13 @@ class RevisionDao {
         this.jdbc = jdbc;
     }
 
-    /** @param record identifier in the source, 0 for a record that belongs to the engine alone */
+    /**
+     * @param record identifier in the source, 0 for a record that belongs to the engine alone
+     * @param continued source row that the record continues, 0 when it continues none
+     * @param first release of revision 1
+     */
     record Row(int id, int instance, int number, int newest, String source, int record, String provider, String created, String recorded, String submission,
-               boolean complete, String language, String manifest, String snapshot) {
+               boolean complete, String language, String manifest, String snapshot, int continued, Beginning first) {
         RecordRef ref(String formKey) {
             return source == null ? new RecordRef(formKey, id) : new RecordRef(source, record);
         }
@@ -111,13 +116,17 @@ class RevisionDao {
         return jdbc.sql("""
                 SELECT r.revision_id, r.instance_id, r.revision_no, (SELECT MAX(n.revision_no) FROM native_form_revision n WHERE n.instance_id = r.instance_id),
                        r.source_key, COALESCE(r.source_record_id, 0), r.provider_no, CAST(i.created_at AS CHAR), CAST(r.recorded_at AS CHAR), r.submission, r.is_complete = 1,
-                       r.language_tag, LOWER(HEX(l.manifest_sha256)), r.snapshot, LOWER(HEX(r.snapshot_sha256))
+                       r.language_tag, LOWER(HEX(l.manifest_sha256)), r.snapshot, LOWER(HEX(r.snapshot_sha256)),
+                       COALESCE(i.source_record_id, 0), LOWER(HEX(b.manifest_sha256)), b.form_release
                   FROM native_form_revision r
                   JOIN native_form_instance i ON i.instance_id = r.instance_id AND i.demographic_no = r.demographic_no
                   JOIN native_form_release l ON l.release_id = r.release_id
+                  JOIN native_form_revision f ON f.instance_id = r.instance_id AND f.revision_no = 1
+                  JOIN native_form_release b ON b.release_id = f.release_id
                  WHERE i.form_key = ? AND r.demographic_no = ? AND\s""" + condition).params(values)
                 .query((row, index) -> new Found(new Row(row.getInt(1), row.getInt(2), row.getInt(3), row.getInt(4), row.getString(5), row.getInt(6), row.getString(7), row.getString(8),
-                        row.getString(9), row.getString(10), row.getBoolean(11), row.getString(12), row.getString(13), row.getString(14)), row.getString(15))).optional()
+                        row.getString(9), row.getString(10), row.getBoolean(11), row.getString(12), row.getString(13), row.getString(14),
+                        row.getInt(16), new Beginning(row.getString(17), row.getString(18))), row.getString(15))).optional()
                 .map(found -> {
                     if (!HexFormat.of().formatHex(Fingerprint.sha256(found.row().snapshot())).equals(found.digest())) throw new StoreRefusal(Code.ALTERED, "A stored snapshot does not match its digest");
                     return found.row();
@@ -156,7 +165,7 @@ class RevisionDao {
         }).toList());
         Row stored = newest(plan.id(), revision.demographicNo(), instance).orElseThrow(() -> altered("revision"));
         var expected = new Row(id, instance, number, number, source, record, revision.providerNo(), stored.created(), recorded, revision.submission(), revision.complete(), revision.language(),
-                plan.manifest(), snapshot);
+                plan.manifest(), snapshot, stored.continued(), stored.first());
         if (!stored.equals(expected)) throw altered("revision");
         if (!sorted(answers).equals(sorted(storedAnswers(id, revision.demographicNo())))) throw altered("answers");
         return stored;
@@ -205,7 +214,7 @@ class RevisionDao {
                 // Earlier years are outside the range of the column type.
                 case DATE -> date = LocalDate.parse(answer.text()).getYear() < 1000 ? null : answer.text();
                 case CHOICE -> code = answer.text().codePointCount(0, answer.text().length()) > CODE_LENGTH ? null : answer.text();
-                case BOOLEAN, STRING, TEXT -> { }
+                default -> { } // BOOLEAN, STRING and TEXT have no typed column of their own.
             }
         }
         return Arrays.asList(linkId, rowKey, Integer.toString(ordinal), answer.state().name(), answer.text(), decimal, date, code);

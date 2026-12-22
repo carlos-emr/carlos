@@ -23,8 +23,8 @@ import io.github.carlos_emr.carlos.commn.dao.DrugDao;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportedDispenseUnitResolver;
-import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.bean.BpmhDrug;
 import io.github.carlos_emr.carlos.managers.PrescriptionManager;
+import io.github.carlos_emr.carlos.prescript.util.ReviewedMedication;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import io.github.carlos_emr.carlos.utility.DoseText;
 import java.util.Comparator;
@@ -144,8 +144,8 @@ class MedicationReader {
         }
     }
 
-    private static BpmhDrug texts(Drug drug, CdsImportedDispenseUnitResolver.State state) {
-        var text = new BpmhDrug();
+    private static ReviewedMedication texts(Drug drug, CdsImportedDispenseUnitResolver.State state) {
+        var text = new ReviewedMedication();
         BeanUtils.copyProperties(drug, text);
         text.setId(drug.getId().toString());
         text.setPrn(Boolean.toString(drug.isPrn()));

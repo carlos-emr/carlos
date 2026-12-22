@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -41,11 +42,13 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -69,14 +72,15 @@ class FormPageAssemblerUnitTest {
         when(operations.find("fake.recent@1")).thenReturn(Optional.of(recent));
     }
 
-    private static OpenedForm opened(FormPlan plan, StoredRecord record, String token, Map<String, String> links, AnswerPatch draft, String language) {
+    private static OpenedForm opened(FormPlan plan, StoredRecord record, String token, Map<String, String> links, OpenedForm.OfferedDraft draft, String language) {
         var values = new LinkedHashMap<String, Object>();
         values.put("fake.weight", new BigDecimal("70.50"));
         values.put("fake.birthDate", LocalDate.of(1980, 2, 29));
         values.put("fake.name", "FAKE-Patient");
         var results = Map.of("recent", new OperationResult(OperationResult.State.OK, List.of(Map.of("value", new BigDecimal("1E+3"), "taken", LocalDate.of(2026, 1, 2))), null));
-        return new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, record, Map.of("note", Answer.BLANK), token, values, results, Map.of("reason", "a+b"), links,
-                List.of(new OpenedForm.ChartChange("note", "Note", "old", "new")), List.of(new OpenedForm.Notice("info", "FAKE notice")), draft,
+        return new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, record, Map.of("note", Answer.BLANK), Map.of("note", "second"),
+                List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), token, token == null ? "reading" : null, values, results, Map.of("reason", "a+b"), links,
+                List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new code"))), List.of(new OpenedForm.Notice("info", "FAKE notice")), draft,
                 LocalDate.of(2026, 1, 31), WebFixture.ZONE, language);
     }
 
@@ -87,8 +91,8 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("form")).isEqualTo(WebFixture.json("{'id':'fake-visit','edition':'2026','release':'1.2.0','title':'FAKE visit','language':'en','manifest':'"
                 + WebFixture.MANIFEST + "','entry':'visit'}"));
         assertThat(data.get("record")).isEqualTo(WebFixture.json("{'id':null,'isNew':true,'isReadOnly':false,'isLatest':true,'created':null,'edited':null,'author':null,"
-                + "'origin':'carlos','complete':null,'page':'second'}"));
-        assertThat(data.get("editor")).isEqualTo(WebFixture.json("{'token':'tok'}"));
+                + "'origin':'carlos','complete':null,'page':'second','firstRelease':'1.2.0'}"));
+        assertThat(data.get("editor")).isEqualTo(WebFixture.json("{'token':'tok','readingToken':null}"));
         assertThat(data.get("urls")).isEqualTo(WebFixture.json("{'save':'/carlos/form/nativeSave?form=fake-visit&demographic_no=12',"
                 + "'draft':'/carlos/form/nativeDraft?form=fake-visit&demographic_no=12','invoke':'/carlos/form/nativeInvoke?form=fake-visit&demographic_no=12',"
                 + "'report':'/carlos/form/nativeReport?form=fake-visit&demographic_no=12','asset':'/carlos/form/nativeAsset?manifest=" + WebFixture.MANIFEST + "&path=',"
@@ -109,7 +113,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("links")).isEqualTo(WebFixture.json("{'chart':{'url':'/carlos/casemgmt/forward?x=1','width':800,'height':600}}"));
         assertThat(data.get("reports")).isEqualTo(WebFixture.json("{'sheet':{'title':{'text':'printTitle'},'shows':'current',"
                 + "'selections':[{'id':'all','label':'All','when':{'isNew':true}}]}}"));
-        assertThat(data.get("chartRefresh")).isEqualTo(WebFixture.json("[{'item':'note','label':'Note','stored':'old','chart':'new'}]"));
+        assertThat(data.get("chartRefresh")).isEqualTo(WebFixture.json("[{'item':'note','label':'Note','stored':'old','chart':'new','answer':['VALUE','new code']}]"));
         assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[]"));
         assertThat(data.get("notices")).isEqualTo(WebFixture.json("[{'severity':'info','text':'FAKE notice'}]"));
         assertThat(data.get("draft").isNull()).isTrue();
@@ -122,20 +126,22 @@ class FormPageAssemblerUnitTest {
     @Test
     void shouldShowASavedRecord_withItsOwnNumberAndEveryKeptValue() {
         var answers = new Answers(Map.of("note", Answer.of("FAKE")), Map.of("items", List.of(new Answers.Row("7", Map.of("itemName", Answer.NULL)))));
-        var record = WebFixture.record(new RecordRef("fakeSource", 41), answers, List.of(new StoredRecord.Undisplayed("old_column", null, "kept")), null);
-        var draft = new AnswerPatch(Map.of("note", Answer.NULL), Map.of());
+        var record = WebFixture.record(new RecordRef("fakeSource", 41), answers, List.of(new StoredRecord.Undisplayed("old_column", null, "kept"),
+                new StoredRecord.Undisplayed("old_day", "Day", "2020-02-31", true, KeptGroup.DETAILS)), null);
+        var draft = new OpenedForm.OfferedDraft(new AnswerPatch(Map.of("note", Answer.NULL), Map.of()), LocalDateTime.of(2026, 1, 30, 9, 5), "second", true);
 
         ObjectNode data = pages.data(opened(plan, record, "tok", Map.of(), draft, "en"), "", "history");
 
         assertThat(data.get("record")).isEqualTo(WebFixture.json("{'id':'41','isNew':false,'isReadOnly':false,'isLatest':true,'created':'2026-01-30T09:05:00',"
-                + "'edited':'2026-01-31T10:15:07','author':'101','origin':'carlos','complete':null,'page':'second'}"));
+                + "'edited':'2026-01-31T10:15:07','author':'101','origin':'carlos','complete':null,'page':'second','firstRelease':'1.0.0'}"));
         assertThat(data.get("answers")).isEqualTo(WebFixture.json("{'values':{'note':['VALUE','FAKE']},'rows':{'items':[{'key':'7','values':{'itemName':['NULL',null]}}]}}"));
         // The administrator's column name is not shown to a clinician.
-        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':null,'text':'kept'}]"));
+        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':null,'text':'kept','group':'answers'},"
+                + "{'label':'Day','text':'2020-02-31 (no valid date)','group':'details'}]"));
         assertThat(data.get("urls").get("form").textValue()).isEqualTo("/form/native?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");
         assertThat(data.get("urls").get("export").textValue()).isEqualTo("/form/nativeExport?form=fake-visit&source=fakeSource&demographic_no=12&formId=41");
         assertThat(data.get("urls").get("latest").textValue()).isEqualTo("/form/native?form=fake-visit&demographic_no=12&formId=latest");
-        assertThat(data.get("draft")).isEqualTo(WebFixture.json("{'set':{'note':null},'rows':{},'saved':null,'page':null}"));
+        assertThat(data.get("draft")).isEqualTo(WebFixture.json("{'set':{'note':null},'rows':{},'saved':'2026-01-30T09:05:00','page':'second','isOlder':true}"));
     }
 
     @Test
@@ -154,14 +160,15 @@ class FormPageAssemblerUnitTest {
         assertThat(saved.get("record").get("isReadOnly").booleanValue()).isTrue();
         assertThat(fresh.get("record").get("isReadOnly").booleanValue()).isTrue();
         assertThat(saved.get("editor").get("token").isNull()).isTrue();
+        assertThat(saved.get("editor").get("readingToken").textValue()).isEqualTo("reading");
     }
 
     @Test
     void shouldKeepAnyTextInsideTheScriptElement_andUnchangedForTheReader() throws Exception {
         var answers = new Answers(Map.of("note", Answer.of(ALL_HOSTILE)), Map.of("items", List.of(new Answers.Row("1", Map.of("itemName", Answer.of(ALL_HOSTILE))))));
         var record = WebFixture.record(new RecordRef("fake-visit", 41), answers, List.of(new StoredRecord.Undisplayed("c", ALL_HOSTILE, ALL_HOSTILE)), true);
-        var page = new OpenedForm(plan, ALL_HOSTILE, null, 12, record, Map.of(), "t", Map.of("fake.name", ALL_HOSTILE), Map.of(), Map.of("reason", ALL_HOSTILE), Map.of(),
-                List.of(new OpenedForm.ChartChange("note", ALL_HOSTILE, ALL_HOSTILE, ALL_HOSTILE)), List.of(new OpenedForm.Notice("info", ALL_HOSTILE)), null,
+        var page = new OpenedForm(plan, ALL_HOSTILE, null, 12, record, Map.of(), Map.of(), List.of(), Set.of(), "t", null, Map.of("fake.name", ALL_HOSTILE), Map.of(), Map.of("reason", ALL_HOSTILE), Map.of(),
+                List.of(new OpenedForm.ChartChange("note", ALL_HOSTILE, ALL_HOSTILE, ALL_HOSTILE, Answer.of(ALL_HOSTILE))), List.of(new OpenedForm.Notice("info", ALL_HOSTILE)), null,
                 LocalDate.of(2026, 1, 31), WebFixture.ZONE, "en");
 
         String script = pages.page(page, "/carlos", "edit").json();
@@ -216,7 +223,7 @@ class FormPageAssemblerUnitTest {
     }
 
     @Test
-    void shouldUseTheLanguageOfThePage_withThePackageWordingFirst() throws Exception {
+    void shouldUseTheLanguageOfThePage_withoutReplacingTheWordingOfTheEngine() throws Exception {
         FormPage page = pages.page(opened(plan, null, "t", Map.of(), null, "fr"), "", "edit");
         JsonNode messages = WebFixture.JSON.readTree(page.json()).get("messages");
         var french = new Properties();
@@ -228,7 +235,7 @@ class FormPageAssemblerUnitTest {
         assertThat(page.language()).isEqualTo("fr");
         assertThat(page.noScript()).isEqualTo(french.getProperty("form.engine.page.noscript"));
         assertThat(messages.get("printTitle").textValue()).isEqualTo("Imprimer");
-        assertThat(messages.get("form.engine.page.history").textValue()).isEqualTo("FAKE own wording");
+        assertThat(messages.get("form.engine.page.history").textValue()).isEqualTo(french.getProperty("form.engine.page.history")).isNotEqualTo("FAKE own wording");
         assertThat(messages.get("form.engine.page.forms").textValue()).isEqualTo(french.getProperty("form.engine.page.forms"));
     }
 

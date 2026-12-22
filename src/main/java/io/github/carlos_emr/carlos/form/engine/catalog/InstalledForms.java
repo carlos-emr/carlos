@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.catalog;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
@@ -55,6 +56,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
@@ -116,6 +118,7 @@ public class InstalledForms implements FormCatalog {
     private record Loaded(Generation generation, Map<String, FormPlan> active, List<FormPlan> current, Map<String, Installation> byManifest,
                           Map<String, Set<FormPlan>> bySource, Map<String, Set<FormPlan>> byAlias,
                           Map<String, Set<FormPlan>> byTitle, Map<String, List<Route>> routes,
+                          Map<String, HandlerProblem> heldAddresses, Map<String, HandlerProblem> heldNames,
                           List<HandlerProblem> refusedSources, HandlerProblem fault) {
 
         static Loaded of(Generation generation, List<HandlerProblem> refusedSources) {
@@ -142,7 +145,30 @@ public class InstalledForms implements FormCatalog {
                 add(byTitle, plan.title(), plan);
                 for (var alias : registration.aliasPaths()) routes.computeIfAbsent(alias.path(), _ -> new ArrayList<>()).add(new Route(plan, alias));
             }
-            return new Loaded(generation, Collections.unmodifiableMap(active), current, byManifest, bySource, byAlias, byTitle, routes, refusedSources, null);
+            return new Loaded(generation, Collections.unmodifiableMap(active), current, byManifest, bySource, byAlias, byTitle, routes,
+                    held(generation, line -> line.texts("addresses")), held(generation, line -> namesOf(line, generation.inventory())), refusedSources, null);
+        }
+
+        /** What belongs to active packages with a fault. Only the site's own files say it, because nothing in the package can be trusted then. */
+        private static Map<String, HandlerProblem> held(Generation generation, Function<Installation, Set<String>> claims) {
+            var result = new HashMap<String, HandlerProblem>();
+            for (var installation : generation.installations()) {
+                if (installation.isActive() && !installation.canStart()) claims.apply(installation).forEach(claim -> result.putIfAbsent(claim, installation.problem()));
+            }
+            return result;
+        }
+
+        /** Granted names, and the names and the table under which the site knows the sources of the package. */
+        private static Set<String> namesOf(Installation installation, JsonNode inventory) {
+            var result = installation.texts("names");
+            if (inventory == null) return result;
+            var granted = installation.texts("sources");
+            for (var source : inventory.get("sources")) {
+                if (!granted.contains(source.get("key").textValue())) continue;
+                source.path("names").forEach(name -> result.add(name.textValue()));
+                result.add(source.at("/relations/record/table").textValue());
+            }
+            return result;
         }
 
         private static void add(Map<String, Set<FormPlan>> plans, String name, FormPlan plan) {
@@ -150,7 +176,7 @@ public class InstalledForms implements FormCatalog {
         }
 
         Loaded with(HandlerProblem newFault) {
-            return new Loaded(generation, active, current, byManifest, bySource, byAlias, byTitle, routes, refusedSources, newFault);
+            return new Loaded(generation, active, current, byManifest, bySource, byAlias, byTitle, routes, heldAddresses, heldNames, refusedSources, newFault);
         }
 
         /** Faults that are known without compiling the releases for earlier records. */
@@ -342,6 +368,16 @@ public class InstalledForms implements FormCatalog {
         var now = loaded();
         // A contested name leads nowhere, and never to a form that only has the same title.
         return only(now.byAlias.containsKey(name) ? now.byAlias.get(name) : now.byTitle.getOrDefault(name, Set.of()));
+    }
+
+    @Override
+    public Optional<HandlerProblem> routeProblem(String path) {
+        return Optional.ofNullable(loaded().heldAddresses.get(path));
+    }
+
+    @Override
+    public Optional<HandlerProblem> nameProblem(String name) {
+        return Optional.ofNullable(loaded().heldNames.get(name));
     }
 
     private static Optional<FormPlan> only(Collection<FormPlan> plans) {

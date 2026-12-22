@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.NativeDaoTestDatabase;
@@ -108,6 +109,8 @@ class FrmVtRetentionIntegrationTest {
         measurements = mock(MeasurementDao.class);
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
+        var records = mock(RecordDirectory.class);
+        spring.when(() -> SpringUtils.getBean(RecordDirectory.class)).thenReturn(records);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         var ledger = mock(NativeFormLedger.class);
         spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
