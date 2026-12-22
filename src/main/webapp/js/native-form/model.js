@@ -781,8 +781,13 @@ export class FormModel {
         }
     }
 
-    /** Another answer of the same choice is the newer decision, so what was cleared here does not come back. */
+    /**
+     * Another answer of the same choice is the newer decision, so what was cleared here does not come back. One that a rule has
+     * locked since the opening stays: no save would take the change, and nobody could undo it.
+     */
     #takeBack(cell, seen) {
+        const row = cell.row ?? undefined;
+        if (list(this.rulesOf.get(cell.id)).some(({effect, based, active}) => effect === 'lock' && based.get(row) === true && active.get(row) === true)) return;
         cell.cleared = null;
         if (cell.value === true) this.#write(cell, this.unset(cell), seen);
     }
@@ -947,7 +952,11 @@ export class FormModel {
     #resultOf(node, cell) {
         const {row} = cell;
         const value = this.#isBlocked(node, row) ? null : this.value(node.value, {row});
-        if (value !== null) return answer(textOf(cell.question, value));
+        if (value !== null) {
+            const result = answer(textOf(cell.question, value));
+            // 12 and 12.0 are one result, and the save keeps the recorded text.
+            return isRecorded(cell.base) && sameValue(cell.valueOf(result), cell.baseValue) ? cell.base : result;
+        }
         // Where nobody can type, what is kept is the recorded result, not one that was shown in between. The server has only that one.
         if (node.missing === 'keep') return node.automatic && node.locked ? cell.base : cell.answer;
         return node.missing === 'blank' ? BLANK : NULL;
