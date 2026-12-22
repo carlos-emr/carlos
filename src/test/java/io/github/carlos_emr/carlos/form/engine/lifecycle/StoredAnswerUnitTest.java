@@ -101,6 +101,7 @@ class StoredAnswerUnitTest {
     /** No answer may be stored that the clinician cannot see: the page can lack what the server calculates with. */
     @Test
     void shouldTellThePage_whatOnlyTheServerHasCalculated() throws FormRefusal {
+        site.storedAs.clear();
         site.install("""
                 {"id": "fake-results", "pages": [{"items": [{"id": "kilo", "type": "decimal", "text": "FAKE kilo"}, {"id": "by", "type": "string", "text": "FAKE by"},
                      {"id": "total", "type": "decimal", "text": "FAKE total"},

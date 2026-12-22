@@ -218,7 +218,7 @@ final class FakeClinic {
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
     /** What the table of the record makes of a text. Like most tables of the earlier program, it holds Western European letters only. */
-    UnaryOperator<String> letters = text -> text.replaceAll("[^\\x20-\\xff]", "?");
+    UnaryOperator<String> letters = text -> text.replaceAll("[^\\x00-\\xff]", "?");
     /** Questions for which this clinic has no place, because a table of its history does not exist. */
     final Set<String> withoutPlace = new HashSet<>();
     /** Patient whose forms {@link #open} opens. */

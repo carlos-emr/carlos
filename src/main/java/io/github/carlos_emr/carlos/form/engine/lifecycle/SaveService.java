@@ -172,7 +172,7 @@ public class SaveService {
         return id != null && ledger.receipt(id).filter(found -> found.securityNo() == account && found.providerNo().equals(user.getLoggedInProviderNo())).isPresent();
     }
 
-    /** The answer to a request that was committed before. Nothing is written and no effect runs again, but the chart is read as it is now. */
+    /** The answer to a request that was committed before. The record is not written and no effect runs again, but the chart is read as it is now. */
     private Saved replay(LoggedInInfo user, Editor editor, Receipt receipt, String command, Behaviour.Submission submission, SaveRequest request) throws FormRefusal {
         Opening opening = editor.opening();
         if (receipt.securityNo() != editor.securityNo() || !receipt.providerNo().equals(editor.providerNo())
@@ -190,6 +190,8 @@ public class SaveService {
         Decision decision = decide(opening, submission, request, day, wasWritten);
         decision = assigned(opening, submission, decision, given(opening.plan(), decision, record), day, wasWritten);
         Set<Window.Step> left = leftBehind(opening, request, decision, decision.stored().on(day), opening.call(user, record.ref(), receipt.id().toString(), day)).keySet();
+        // The page can have kept these answers once more, while nobody knew whether they are saved.
+        if (!request.keepDraft()) DraftService.discard(drafts, editor);
         return result(user, opening, submission, request, record, decision, left, receipt.id(), notices(Remarks.of(entries)), true);
     }
 

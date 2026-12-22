@@ -65,7 +65,8 @@ public record OpenedForm(FormPlan plan, String entry, String page, int demograph
     public record Outdated(String item, String row) { }
 
     /**
-     * @param page page of its first change, null when the form has no pages
+     * @param patch empty when nothing of an older draft fits any more. The clinician can only discard that one
+     * @param page page of its first change, null when the form has no pages or nothing fits
      * @param notice what is different, null when it continues exactly this record in this release. It belongs to the offer
      *        and goes with it, so it is not one of the {@link #notices}
      */
