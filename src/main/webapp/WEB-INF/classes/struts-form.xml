@@ -139,6 +139,23 @@
             <result name="pg6">/WEB-INF/jsp/form/formBCAR2020Attachments.jsp</result>
             <result name="exit">/WEB-INF/jsp/encounter/close.jsp</result>
         </action>
+        <!-- Installed native forms, see docs/native-forms/spec/runtime.md. The original addresses of a form that a
+             package takes over are answered by NativeFormAddressFilter before any action here runs. -->
+        <action name="form/native" class="io.github.carlos_emr.carlos.form.engine.web.NativeForm2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/form.jsp</result>
+        </action>
+        <action name="form/nativeSave" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormSave2Action"/>
+        <action name="form/nativeDraft" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormDraft2Action"/>
+        <action name="form/nativeInvoke" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormInvoke2Action"/>
+        <action name="form/nativeReport" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormReport2Action"/>
+        <action name="form/nativeAsset" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormAsset2Action"/>
+        <action name="form/nativeExport" class="io.github.carlos_emr.carlos.form.engine.web.NativeFormExport2Action"/>
+        <action name="form/nativeHistory" class="io.github.carlos_emr.carlos.form.engine.web.NativeHistory2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/history.jsp</result>
+        </action>
+        <action name="form/nativeHandlers" class="io.github.carlos_emr.carlos.form.engine.web.NativeHandlers2Action">
+            <result name="success">/WEB-INF/jsp/form/engine/handlers.jsp</result>
+        </action>
         <action name="form/formXmlUpload" class="io.github.carlos_emr.carlos.form.gate.ViewFormXmlUpload2Action"/>
         <action name="form/*" class="io.github.carlos_emr.carlos.form.gate.ViewForm2Action"/>
         <action name="admin/Flowsheet" class="io.github.carlos_emr.carlos.flowsheet.Flowsheet2Action"/>

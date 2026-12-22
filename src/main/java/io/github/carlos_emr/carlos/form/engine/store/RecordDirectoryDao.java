@@ -247,6 +247,11 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     @Override
+    public Map<String, SavedRelease> savedReleases() {
+        return jdbc.read(releases::all);
+    }
+
+    @Override
     public Map<String, Long> deliveries() {
         var states = new LinkedHashMap<String, Long>();
         jdbc.read(() -> jdbc.sql("SELECT delivery_state, COUNT(*) FROM native_form_delivery WHERE delivery_state <> 'ACKNOWLEDGED' GROUP BY delivery_state ORDER BY delivery_state")

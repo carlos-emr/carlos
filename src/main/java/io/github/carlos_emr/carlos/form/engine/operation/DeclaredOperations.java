@@ -31,7 +31,13 @@ import java.util.TreeMap;
  * against them on the command line. The running application uses the same declarations, so the two cannot differ.
  */
 public final class DeclaredOperations {
-    static final List<Contract> CONTRACTS = List.of(OrderingPractitionerOperation.CONTRACT);
+    static final List<Contract> CONTRACTS = List.of(
+            MeasurementLatestOperation.CONTRACT, MeasurementHistoryOperation.CONTRACT, MeasurementTypeOperation.CONTRACT,
+            MeasurementAppendOperation.CONTRACT, MedicationListOperation.CONTRACT, MedicationReviewOperation.CONTRACT, AllergyListOperation.CONTRACT, IssueListOperation.CONTRACT, NoteByIssueOperation.CONTRACT,
+            PreventionListOperation.CONTRACT, PreventionAppendOperation.CONTRACT, PreventionRetireOperation.CONTRACT, EpisodeCurrentOperation.CONTRACT,
+            EpisodeAdvanceOperation.CONTRACT, LabResultsOperation.CONTRACT, LinkedReportOperation.CONTRACT, RequisitionLinkOperation.CONTRACT, BillingEmployersOperation.CONTRACT, BillingClaimsOperation.CONTRACT,
+            BillingServicesOperation.CONTRACT, ClaimReportOperation.CONTRACT, FormEarlierOperation.CONTRACT,
+            OrderingPractitionerOperation.CONTRACT);
 
     private DeclaredOperations() { }
 

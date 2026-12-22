@@ -85,7 +85,7 @@ class FormListJspRegressionUnitTest {
         matching("if \\(!\\w+\\.contains\\(" + Pattern.quote(rowIndex) + "\\)\\) \\{ continue;");
         String initialization = "int " + rowIndex + " = 0;";
         assertThat(occurrences(initialization)).isEqualTo(1);
-        Matcher types = matching("for \\(int (\\w+) = 0; \\1 < \\w+\\.length; \\1\\+\\+\\) \\{");
+        Matcher types = matching("for \\(int (\\w+) = 0; \\1 < \\w+\\.size\\(\\); \\1\\+\\+\\) \\{");
         assertThat(jsp.indexOf(initialization)).isLessThan(types.start());
     }
 

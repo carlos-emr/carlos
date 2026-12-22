@@ -228,14 +228,25 @@ class ChartHistoryUnitTest {
             assertThat(refs(site.chart())).containsExactly("a 9");
         }
 
+        /** The catalogue takes a refused package out of the active ones and names the reason for its sources. */
         @Test
-        void shouldRefuseTheForm_whenItsSourceIsNotGranted() {
+        void shouldExplainTheRefusal_whenTheSiteDidNotApproveTheForm() {
+            site.describe("a");
+            site.sourceProblems.put("a", HandlerProblem.of(HandlerState.NOT_APPROVED, "map", "FAKE map", "FAKE operation"));
+            site.row("a", 9, "2020-01-01");
+
+            assertThat(states(site.chart())).containsExactly(HandlerState.NOT_APPROVED);
+        }
+
+        @Test
+        void shouldNotUseAForm_whenItsSourceIsNotGranted() {
             site.describe("a");
             site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
             site.granted.clear();
             site.row("a", 9, "2020-01-01");
 
-            assertThat(states(site.chart())).containsExactly(HandlerState.NOT_APPROVED);
+            assertThat(states(site.chart())).containsExactly(HandlerState.MISSING);
+            assertThat(site.chart().records().getFirst().formId()).isNull();
         }
     }
 
@@ -494,7 +505,7 @@ class ChartHistoryUnitTest {
             assertThat(labels(site.chart())).containsExactly("FAKE one");
             site.province = "BC";
             assertThat(labels(site.chart())).containsExactly("FAKE three", "FAKE two", "FAKE one");
-            assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=0");
+            assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=new");
         }
 
         @Test
@@ -504,7 +515,7 @@ class ChartHistoryUnitTest {
             site.register("FAKE shown", "../form/two?x=1&demographic_no=", null, 8);
 
             assertThat(site.chart().offered()).containsExactly(
-                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=0"));
+                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=new"));
         }
 
         @Test

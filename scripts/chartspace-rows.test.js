@@ -27,7 +27,7 @@ const I18N = {
   msgChanged: 'This box has changed. Reload the chart to show it.',
   flags: {
     ABNORMAL: 'Abnormal', URGENT: 'Urgent', UNREAD: 'Unread', OVERDUE: 'Overdue',
-    HIGH_PRIORITY: 'High priority', NO_REPORT: 'No report'
+    HIGH_PRIORITY: 'High priority', NO_REPORT: 'No report', UNAVAILABLE: 'Cannot be opened'
   }
 };
 

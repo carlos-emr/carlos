@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "calculations": [
+    {"item": "lift", "value": {"add": [{"item": "wind"}, {"result": "drag", "field": "value"}]}, "override": "locked"},
+    {"item": "force", "value": {"mul": [{"item": "wind"}, {"item": "gust"}, {"result": "drag", "field": "value"}]}, "override": "allowed"},
+    {"item": "pull", "value": {"mul": [{"item": "wind"}, 2]}, "mode": "command", "override": "allowed"}
+  ],
+  "checks": [{"id": "gustOverWind", "valid": {"ge": [{"item": "gust"}, {"item": "wind"}]}, "items": ["gust", "wind"], "severity": "confirm", "on": ["save", "print"], "message": "The gust is lower than the wind."}],
+  "operations": {
+    "earlier": {"operation": "measurement.history@1", "input": {"types": ["FAKEWIND"]}, "load": "open", "unavailable": "Earlier flights cannot be shown."},
+    "drag": {"operation": "measurement.latest@1", "input": {"types": ["FAKEDRAG"]}, "load": "open", "unavailable": "The drag cannot be read."},
+    "judges": {"operation": "directory.specialist@1", "input": {"query": {"item": "judge"}}, "load": "demand"}
+  },
+  "commands": {
+    "land": {"steps": [{"do": "submit", "submission": "land"}]},
+    "report": {"readOnly": true, "steps": [{"do": "print", "report": "sheet", "save": "never"}]},
+    "savedReport": {"readOnly": true, "steps": [{"do": "print", "report": "kept", "save": "changed"}]},
+    "about": {"readOnly": true, "steps": [{"do": "help", "title": "About the board", "items": [{"kind": "element", "tag": "p", "items": ["The board shows the wind."]}]}]},
+    "pickNumber": {
+      "arguments": {"target": "item", "title": "text"},
+      "steps": [
+        {"do": "choose", "title": {"value": {"var": "title"}}, "options": [{"label": "Ten", "value": 10}, {"label": "Forty-one", "value": 41}, {"label": "Seventy", "value": 70}], "other": "Another value", "as": "picked"},
+        {"do": "assign", "assign": [{"item": {"var": "target"}, "value": {"number": {"text": {"var": "picked"}}}}]}
+      ]
+    },
+    "ask": {"steps": [{"do": "ask", "message": "What is the pull?", "type": "decimal", "value": {"item": "pull"}, "as": "given"}, {"do": "assign", "assign": [{"item": "pull", "value": {"var": "given"}}], "confirmReplace": "Replace the pull?"}, {"do": "focus", "item": "pull"}]},
+    "swap": {"steps": [{"do": "assign", "assign": [{"item": "line1", "value": {"item": "line2"}}, {"item": "line2", "value": {"item": "line1"}}]}]},
+    "wipe": {"steps": [{"do": "confirm", "message": "Wipe both lines?"}, {"do": "clear", "items": ["line1", "line2"]}, {"do": "alert", "message": "The lines are empty."}]},
+    "again": {"steps": [{"do": "calculate", "items": ["pull"]}, {"do": "alert", "when": {"missing": {"item": "wind"}}, "message": "There is no wind.", "stop": true}, {"do": "focus", "item": "pull"}]},
+    "pickRole": {"arguments": {"target": "item"}, "steps": [{"do": "choose", "options": ["Flyer", "Runner"], "selected": {"var": "target"}, "multiple": true, "other": "Other", "as": "roles"}, {"do": "assign", "assign": [{"item": {"var": "target"}, "value": {"join": ["/", {"var": "roles"}]}}]}]},
+    "fillCrew": {"steps": [{"do": "rows", "group": "crew", "action": "fill", "from": {"result": "earlier"}, "assign": {"crewName": {"text": {"var": "row", "field": "value"}}, "crewRole": "Guest"}}]},
+    "fold": {"readOnly": true, "steps": [{"do": "toggle", "regions": ["more"]}]},
+    "findJudge": {
+      "steps": [
+        {"do": "invoke", "operation": "judges", "as": "found"},
+        {"do": "choose", "title": "Judges", "from": {"var": "found"}, "label": {"var": "row", "field": "formattedName"}, "as": "one"},
+        {"do": "assign", "assign": [{"item": "judge", "value": {"var": "one", "field": "formattedName"}}, {"item": "judgePhone", "value": {"var": "one", "field": "phone"}, "ifEmpty": true}]}
+      ]
+    },
+    "openList": {"steps": [{"do": "open", "link": "clubList", "as": "member"}, {"do": "assign", "assign": [{"item": "judge", "value": {"var": "member", "field": "formattedName"}}]}]},
+    "roughWind": {"steps": [{"do": "alert", "when": {"gt": [{"item": "wind"}, 60]}, "message": "Very strong wind."}, {"do": "stop"}, {"do": "exit"}]},
+    "toRemark": {"steps": [{"do": "page", "page": "crew"}, {"do": "focus", "item": "remark"}]}
+  },
+  "events": [
+    {"on": "change", "items": ["wind"], "command": "roughWind"},
+    {"on": "key", "key": "Alt+R", "command": "toRemark"},
+    {"on": "key", "key": "Ctrl+S", "command": "save"}
+  ],
+  "links": {"clubList": {"to": "specialist.lookup", "width": 700, "height": 500}},
+  "lifecycle": {"submissions": {"land": {"complete": true, "then": "stay", "readOnlyAfter": true}}, "saveWhen": "changed", "completeOn": ["saveExit", "land"], "autosave": {"mode": "revision", "seconds": 300}}
+}

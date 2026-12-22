@@ -421,11 +421,18 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
                 mock(OlisCredentialVaultService.class), client, mock(OlisHl7QueryBuilder.class),
                 mock(OlisSoapTransport.class), audit, mock(OlisConsentOverrideCoordinator.class), security);
 
+        // Each right is needed: grant them one at a time and expect the next missing one to be named.
+        for (String missing : List.of("_lab", "_olis", "_demographic")) {
+            assertThatThrownBy(() -> gateway.executeFhirPatientQuery(request, login, criteria, null))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (" + missing + ")");
+            when(security.hasPrivilege(login, missing, "r", "555005")).thenReturn(true);
+        }
         assertThatThrownBy(() -> gateway.executeFhirPatientQuery(request, login, criteria, null))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(configDao, client, audit);
 
-        when(security.hasPrivilege(login, "_lab", "r", "555005")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 555005)).thenReturn(true);
         OlisConfig disabled = new OlisConfig();
         disabled.setEnabled(true);
         disabled.setFhirEnabled(false);
@@ -447,7 +454,10 @@ class OlisPollingOrchestratorAndNomenclatureUnitTest {
         var criteria = mock(OlisFhirQueryCriteria.class);
         when(criteria.getDemographicNo()).thenReturn(555005);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
-        when(security.hasPrivilege(login, "_lab", "r", "555005")).thenReturn(true);
+        for (String right : List.of("_lab", "_olis", "_demographic")) {
+            when(security.hasPrivilege(login, right, "r", "555005")).thenReturn(true);
+        }
+        when(security.isAllowedAccessToPatientRecord(login, 555005)).thenReturn(true);
         OlisConfig config = new OlisConfig();
         config.setEnabled(true);
         config.setFhirEnabled(true);

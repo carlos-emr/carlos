@@ -1,0 +1,201 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Place;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import org.openpdf.text.pdf.PdfReader;
+import org.springframework.stereotype.Service;
+
+/**
+ * Prints the reports of a package as PDF: pages drawn by coordinates over page art, documents written in the layout
+ * vocabulary, and lists of all questions. A recorded answer that the sheets do not show is listed behind them, or the report is
+ * refused; which answers were shown is taken from what was drawn. The same revision always gives the same bytes.
+ */
+@Service
+public class PdfReportRenderer implements ReportRenderer {
+    private static final int NAMED_QUESTIONS = 5;
+    private final HtmlPdfRenderService documents;
+
+    public PdfReportRenderer(HtmlPdfRenderService documents) {
+        this.documents = documents;
+    }
+
+    @Override
+    public byte[] render(ReportRequest request) throws ReportRefused {
+        FormPlan plan = request.plan();
+        Reports.Report report = plan.reports().reports().get(request.report());
+        if (report == null) throw new IllegalArgumentException("Unknown report");
+        var values = new ReportValues(request);
+        var source = new Located(report.source(), "/reports/" + report.id());
+        if (request.unsaved() && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
+        for (Located check : source.at("checks").items()) {
+            if (check.has("refuseWhen") && values.holds(check, "refuseWhen", values.context())) {
+                throw new ReportRefused(values.message(check.at("message"), values.context()), items(values, check.pointer()));
+            }
+        }
+        List<Located> all = source.at("sheets").items();
+        List<Located> chosen = chosen(report, request.selection(), all, values);
+        var printed = new PrintedAnswers(values, request.answers());
+        var watermarks = new ArrayList<String>();
+        if (request.unsaved()) watermarks.add(values.word("unsaved"));
+        if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
+        try {
+            var paper = new Paper(values, values.message(report.title()), watermarks);
+            var continuation = new Continuation();
+            print(values, printed, paper, continuation, source, chosen);
+            finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request.undisplayed());
+            return paper.finish(edited(values));
+        } catch (Paper.TooLong error) {
+            throw new ReportRefused(values.word("tooLong", Paper.MAX_PAGES), List.of());
+        }
+    }
+
+    private static List<Located> chosen(Reports.Report report, String selection, List<Located> sheets, ReportValues values) throws ReportRefused {
+        if (selection == null) return sheets.stream().toList();
+        Reports.Selection chosen = report.selections().get(selection);
+        if (chosen == null) throw new IllegalArgumentException("Unknown selection");
+        if (chosen.when() != null && !Boolean.TRUE.equals(chosen.when().evaluate(values.context()))) throw new ReportRefused(values.word("nothing"), List.of());
+        return sheets.stream().filter(sheet -> chosen.sheets().contains(sheet.text("id", ""))).toList();
+    }
+
+    private void print(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source, List<Located> sheets) throws ReportRefused {
+        var artwork = new Artwork(values.plan().assets());
+        boolean nothing = true;
+        for (Located sheet : sheets) {
+            if (!values.holds(sheet, "when", values.context())) continue;
+            nothing = false;
+            if (sheet.has("marks")) {
+                new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
+            } else if (sheet.has("body")) {
+                var document = new DocumentSheet(values, printed, artwork);
+                append(paper, document.render(documents, sheet));
+                for (String plot : document.plots()) {
+                    Located art = ChartPlot.source(values, plot);
+                    new MarkSheet(values, printed, continuation, artwork, paper, new Located(com.fasterxml.jackson.databind.node.MissingNode.getInstance(), ""), art).plot(plot, values.context());
+                }
+            } else {
+                var tables = new AnswerTables(values, printed, paper);
+                float width = sheet.has("size") ? (float) sheet.node().get("size").get(0).asDouble() : 612;
+                float height = sheet.has("size") ? (float) sheet.node().get("size").get(1).asDouble() : 792;
+                paper.flow(width, height, tables.heading(values.message(source.at("title"), values.context()), source));
+                tables.questions();
+            }
+        }
+        if (nothing) throw new ReportRefused(values.word("nothing"), List.of());
+    }
+
+    private static void append(Paper paper, byte[] pdf) {
+        try {
+            var reader = new PdfReader(pdf);
+            for (int page = 1; page <= reader.getNumberOfPages(); page++) {
+                var size = reader.getPageSize(page);
+                paper.sheet(size.getWidth(), size.getHeight(), true).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+            }
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    /** Lists what is not on the sheets, or refuses. */
+    private static void finish(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source,
+                               Set<String> elsewhere, List<String> undisplayed) throws ReportRefused {
+        Map<String, Located> unplaced = new HashMap<>();
+        source.at("unplaced").items().forEach(entry -> unplaced.put(entry.text("item", ""), entry));
+        var missing = new ArrayList<Continuation.Entry>();
+        for (Place place : printed.missing()) {
+            Question question = place.question();
+            Located rule = unplaced.get(question.linkId());
+            String print = rule == null ? "list" : rule.text("print", "list");
+            if ("omit".equals(print) || elsewhere.contains(question.linkId())) continue;
+            if ("refuse".equals(print)) continuation.refused.add(question.linkId());
+            String label = rule != null && rule.has("label") ? values.message(rule.at("label"), values.context()) : values.label(question);
+            if (place.row() != null) label += " (" + values.word("row", place.row().number()) + ")";
+            missing.add(new Continuation.Entry("", label, values.shown(question, place.answer())));
+        }
+        if (!continuation.refused.isEmpty()) {
+            String named = continuation.refused.stream().map(id -> values.plan().questions().get(id)).filter(java.util.Objects::nonNull)
+                    .map(values::label).limit(NAMED_QUESTIONS).collect(Collectors.joining(", "));
+            throw new ReportRefused(values.word("noRoom", named), List.copyOf(continuation.refused));
+        }
+        if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && undisplayed.isEmpty()) return;
+        var tables = new AnswerTables(values, printed, paper);
+        Located title = source.at("continuation").at("title");
+        boolean small = paper.width() < 300 || paper.height() < 400;
+        paper.continuation(small ? 612 : paper.width(), small ? 792 : paper.height(), tables.heading(title.present() ? values.message(title, values.context())
+                : values.word("continuation", values.message(source.at("title"), values.context())), source));
+        tables.entries(values.word("overflowing"), continuation.overflowing);
+        tables.entries(values.word("withoutPlace"), missing);
+        tables.entries(values.word("notOnChart"), continuation.notOnChart);
+        tables.entries(values.word("undisplayed"), undisplayed.stream().map(line -> new Continuation.Entry("", "", line)).toList());
+    }
+
+    /** Questions that have their place on a sheet that was not asked for, or that belong to such sheets only. */
+    private static Set<String> elsewhere(ReportValues values, Located source, List<Located> chosen) {
+        var items = new HashSet<String>();
+        var ids = chosen.stream().map(sheet -> sheet.text("id", "")).toList();
+        for (Located entry : source.at("unplaced").items()) {
+            if (entry.has("sheets") && entry.at("sheets").items().stream().noneMatch(sheet -> ids.contains(sheet.node().asText()))) items.add(entry.text("item", ""));
+        }
+        for (Located sheet : source.at("sheets").items()) {
+            if (ids.contains(sheet.text("id", ""))) continue;
+            if (!sheet.has("marks") && !sheet.has("body")) items.addAll(values.plan().questions().keySet());
+            // "item" names a question as a field, as a list beside a mark and inside an expression.
+            sheet.node().findValues("item").forEach(found -> {
+                if (found.isTextual()) items.add(found.asText());
+                else found.forEach(item -> items.add(item.asText()));
+            });
+        }
+        return items;
+    }
+
+    private static List<String> items(ReportValues values, String pointer) {
+        var items = new LinkedHashSet<String>();
+        values.plan().reports().expressions().forEach((key, expression) -> {
+            if (key.startsWith(pointer + "/")) expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN).map(reference -> reference.name()).sorted().forEach(items::add);
+        });
+        return List.copyOf(items);
+    }
+
+    private static LocalDate edited(ReportValues values) {
+        String edited = values.text(values.context().record("edited"));
+        try {
+            return edited.length() < 10 ? null : LocalDate.parse(edited.substring(0, 10));
+        } catch (DateTimeException error) {
+            return null;
+        }
+    }
+}

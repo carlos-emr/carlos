@@ -60,6 +60,7 @@
     OVERDUE: 'tag',
     HIGH_PRIORITY: 'tag',
     NO_REPORT: 'tag',
+    UNAVAILABLE: 'tag',
     UNREAD: 'hidden'
   };
 

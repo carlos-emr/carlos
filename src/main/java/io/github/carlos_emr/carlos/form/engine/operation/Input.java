@@ -24,6 +24,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 /** Typed access to the checked inputs of one call. Blank text counts as missing. */
 record Input(Map<String, Object> values) {
@@ -48,6 +49,16 @@ record Input(Map<String, Object> values) {
     /** Distinct entries that are not blank, in the given order. */
     List<String> texts(String name) {
         return column(name).stream().map(Row::blankToNull).filter(Objects::nonNull).distinct().toList();
+    }
+
+    /** Values under {@code prefix.} by their suffix, without empty ones. */
+    Map<String, String> group(String prefix) {
+        var group = new TreeMap<String, String>();
+        values.forEach((name, value) -> {
+            var text = name.startsWith(prefix + ".") ? Row.blankToNull((String) value) : null;
+            if (text != null) group.put(name.substring(prefix.length() + 1), text);
+        });
+        return group;
     }
 
     /** A whole number within the limits, or {@code absent} when it is not given. */
