@@ -114,7 +114,7 @@ class View {
      * Presses Save, or the button with the given wording, as a person would. No id means that the program did not store anything; the dialogs
      * then say why, and `elsewhere` names the addresses to which the page went instead.
      */
-    async save(wording = this.program.saveWording) {
+    async save(wording = this.workflow.save || this.program.saveWording) {
         const {db, table} = await this.program.storage(this.workflow);
         const before = db.ids(table, this.patient).at(-1) || 0, from = this.dialogs.length;
         const [button] = await this.agent('buttons', wording);
@@ -280,8 +280,10 @@ class WebProgram {
         const response = await tab.goto(url, {waitUntil: 'load'});
         await settle(tab);
         // Some questionnaires open with their instructions; the questions and Save come with a link.
-        const questions = workflow.opens && tab.locator(`a[href*="${workflow.opens}"]`).first();
-        if (questions && await questions.count()) await questions.click();
+        for (const step of workflow.opens || []) {
+            const link = tab.locator(`a[href*="${step}"]`).first();
+            if (await link.count()) await link.click({timeout: 10000 * PATIENCE});
+        }
         view.opened = {record, page, query};
         view.status = response.status();
         view.url = tab.url();
