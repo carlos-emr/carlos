@@ -117,6 +117,7 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
             /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
@@ -221,6 +222,7 @@ class PackageRulesUnitTest {
             /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'fill', 'from': null}]} | TYPE | /commands/a/steps/0/from | needs the rows
             /commands/a                    | {'steps': [{'do': 'assign', 'assign': [{'item': 'comments'}]}]} | SCHEMA | /commands/a/steps/0/assign/0 | "value"
             /prefill/0                     | {'item': 'patientName'}          | SCHEMA      | | "value"
+            /prefill                       | [{'item': 'tobaccoNever', 'value': true}, {'item': 'tobaccoCurrent', 'value': true}] | REFERENCE | /choices/0/members | exclude each other
             /events                        | [{'on': 'open'}]                 | SCHEMA      | /events/0 | "command"
             /events                        | [{'on': 'open', 'command': {'with': {}}}] | SCHEMA | /events/0/command | needs "name"
             /events                        | [{'on': 'click', 'command': 'save'}] | SCHEMA  | /events/0 | needs "items"
@@ -279,6 +281,10 @@ class PackageRulesUnitTest {
             /fields/remark/codec           | 'decimal'                        | TYPE      | | belongs to a question of type decimal
             /fields/remark/codec           | 'date'                           | TYPE      | | belongs to a question of type date
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
+            /fields/outline/readAsYes      | ['on']                           | SCHEMA    | | belongs to the codec flagText
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
@@ -388,7 +394,9 @@ class PackageRulesUnitTest {
             /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
             /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
-            /presentations                 | [{'alternate': 'gone', 'origins': ['x']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'gone', 'origins': ['unknown']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar19', 'unmarked']}] | SCHEMA | /presentations/0/origins/1 | must be one of
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar-19.5036']}] | SCHEMA | /presentations/0/origins/0 | must be one of
             """)
     @DisplayName("should refuse a registration that names something unknown")
     void shouldRefuse_forRegistration(String place, String json, Code code, String pointer, String message) {

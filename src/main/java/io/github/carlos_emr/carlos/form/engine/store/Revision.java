@@ -29,7 +29,7 @@ import java.util.Map;
  * @param base locked record it was edited from, null for a new record
  * @param answers complete merged answers
  * @param patch the part that the clinician changed; a backend may write only this part over the copied base
- * @param values computed values of {@code storage.columns} by column name, already formatted as text or null
+ * @param values computed values of {@code storage.columns} by column name, already formatted as text or null. A column that is absent keeps what the base has
  * @param page id of the page on which it was saved, null when it is not known. Only a source with a column for it keeps it
  * @param openedOn clinic day on which the editor was opened, null for the day of the save. A new record of a mapped source has it as its day of creation
  */

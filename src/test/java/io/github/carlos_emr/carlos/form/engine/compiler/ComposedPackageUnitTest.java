@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -47,7 +49,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 @DisplayName("Packages with several presentations, linked operations and copies")
 class ComposedPackageUnitTest {
-    private static final String PRESENTED = "[{'alternate': 'earlier', 'origins': ['2019']}]";
+    private static final String PRESENTED = "[{'alternate': 'earlier', 'origins': ['oscar19']}]";
 
     @TempDir
     private Path directory;
@@ -78,6 +80,26 @@ class ComposedPackageUnitTest {
         assertThat(plan.questions().get("patientName").maxLength()).isNotEqualTo(33);
         assertThat(List.of(earlier.id(), earlier.manifest(), earlier.release())).containsExactly(plan.id(), plan.manifest(), plan.release());
         assertThat(earlier.alternates()).isEmpty();
+    }
+
+    /** Upper and lower case are two words where the column does not ignore them. */
+    @Test
+    @DisplayName("should keep the other stored words of a chosen box")
+    void shouldKeepOtherWords_ofAChosenBox() throws SpecException {
+        var fields = compile(SamplePackage.of("shape-map").set("storage", "/fields/outline",
+                "{'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'ON', '1']}")).storage().fields();
+        assertThat(fields.get("outline").readAsYes()).containsExactly("on", "ON", "1");
+        assertThat(fields.get("remark").readAsYes()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse an alternate that no record reaches")
+    void shouldRefuse_forAlternateBehindAnother() throws SpecException {
+        var content = SamplePackage.of("shape-map").alternate("first", _ -> { }).alternate("second", _ -> { });
+        String entries = "[{'alternate': 'first', 'origins': ['unknown', 'oscar19']%s}, {'alternate': 'second', 'origins': ['unknown']}]";
+        assertThat(refusal(content.set("registration", "/presentations", entries.formatted("")))).startsWith("REFERENCE assets/registration.json#/presentations/1: is never used");
+        content.set("registration", "/presentations", entries.formatted(", 'when': {'answered': {'item': 'remark'}}"));
+        assertThat(compile(content).registration().presentations()).extracting(Registration.Presentation::alternate).containsExactly("first", "second");
     }
 
     /** The primary presentation writes one source, the alternate reads an older one. */
@@ -358,9 +380,21 @@ class ComposedPackageUnitTest {
     @DisplayName("should tell the browser which operations write")
     void shouldTellBrowser_whichOperationsWrite() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",
-                "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
+                "{'operation': 'measurement.append@1', 'load': 'demand', 'unavailable': 'The length was not saved.', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
         assertThat(plan.behaviour().browser().get("operations")).isEqualTo(SamplePackage.parse(
-                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'input': {'value': {'item': 'remark'}}}}"));
+                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
+    }
+
+    @Test
+    @DisplayName("should tell the browser on which condition an operation is read at the opening")
+    void shouldNameCondition_ofOperationOfTheOpening() throws SpecException {
+        String condition = "{'not': {'record': 'isNew'}}";
+        var content = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/when", condition);
+        content.set("behaviour", "/operations/again", "{'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKELEN']}, 'when': " + condition + "}");
+        var operations = compile(content).behaviour().browser().get("operations");
+        assertThat(operations.at("/earlierLengths/when")).isEqualTo(SamplePackage.parse(condition));
+        // The server decides about a command.
+        assertThat(operations.get("again").has("when")).isFalse();
     }
 
     /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */
@@ -377,5 +411,15 @@ class ComposedPackageUnitTest {
         var fixed = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden'}");
         assertThat(compile(fixed.set("behaviour", "/prefill/-", "{'item': 'comments', 'value': 'none'}")).behaviour().prefill()).hasSize(4);
         assertThat(refusal(fixed.set("behaviour", "/prefill/3/value", "'" + "x".repeat(2001) + "'"))).startsWith("COVERAGE");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"yyyy-MM-dd, 10, true", "yyyy-MM-dd, 9, false", "dd/MM/yy, 8, true", "MMMM yyyy, 10, false", "dd MMM yyyy, 11, false", "d/M/yyyy, 8, false"})
+    @DisplayName("should know the length of a prefilled date in figures")
+    void shouldKnowLength_ofPrefilledDate(String pattern, int limit, boolean fits) {
+        var locked = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden'}").set("questionnaire", "/item/1/item/3/maxLength", Integer.toString(limit))
+                .set("behaviour", "/prefill/-", "{'item': 'comments', 'value': {'format': [{'fact': 'today'}, '" + pattern + "']}}");
+        if (fits) assertThatCode(() -> compile(locked)).doesNotThrowAnyException();
+        else assertThat(refusal(locked)).startsWith("COVERAGE").contains("/prefill/3: needs");
     }
 }
