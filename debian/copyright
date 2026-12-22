@@ -34,12 +34,9 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
        database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md
-       docs/native-forms/corrections-evidence.md
-       docs/native-forms/corrections-for-review.md
        docs/native-forms/fhir/native-questionnaire.json
        docs/native-forms/review/*
        docs/native-forms/schema/*.schema.json
-       docs/native-forms/stable-2026-differences.md
        docs/native-forms/storage/contracts.py
        docs/native-forms/storage/mariadb_fixture.py
        docs/native-forms/storage/optional-invoice.sql

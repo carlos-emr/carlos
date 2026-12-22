@@ -115,10 +115,11 @@ public class SaveService {
      * @param waiting suggested answers that this save left out
      * @param assigned answers that a write of this save has given, as they are stored
      * @param stored as in {@link SaveOutcome#stored}
+     * @param untouched as in {@link SaveOutcome#untouched}
      * @param results as in {@link SaveOutcome#results}
      */
     record Saved(StoredRecord record, Opening next, String then, List<EffectState> effects, List<Notice> notices, Map<String, String> waiting,
-                 Map<String, Answer> assigned, Answers stored, Map<String, OperationResult> results, boolean replayed) { }
+                 Map<String, Answer> assigned, Answers stored, List<SaveOutcome.Untouched> untouched, Map<String, OperationResult> results, boolean replayed) { }
 
     /**
      * What a request means for the answers that the editor was opened with. A repeated request gives the same again.
@@ -172,7 +173,7 @@ public class SaveService {
         return id != null && ledger.receipt(id).filter(found -> found.securityNo() == account && found.providerNo().equals(user.getLoggedInProviderNo())).isPresent();
     }
 
-    /** The answer to a request that was committed before. Nothing is written and no effect runs again, but the chart is read as it is now. */
+    /** The answer to a request that was committed before. The record is not written and no effect runs again, but the chart is read as it is now. */
     private Saved replay(LoggedInInfo user, Editor editor, Receipt receipt, String command, Behaviour.Submission submission, SaveRequest request) throws FormRefusal {
         Opening opening = editor.opening();
         if (receipt.securityNo() != editor.securityNo() || !receipt.providerNo().equals(editor.providerNo())
@@ -190,6 +191,8 @@ public class SaveService {
         Decision decision = decide(opening, submission, request, day, wasWritten);
         decision = assigned(opening, submission, decision, given(opening.plan(), decision, record), day, wasWritten);
         Set<Window.Step> left = leftBehind(opening, request, decision, decision.stored().on(day), opening.call(user, record.ref(), receipt.id().toString(), day)).keySet();
+        // The page can have kept these answers once more, while nobody knew whether they are saved.
+        if (!request.keepDraft()) DraftService.discard(drafts, editor);
         return result(user, opening, submission, request, record, decision, left, receipt.id(), notices(Remarks.of(entries)), true);
     }
 
@@ -273,8 +276,9 @@ public class SaveService {
         var results = new HashMap<>(next.results());
         results.keySet().retainAll(next.renewed());
         Map<String, Answer> given = given(opening.plan(), decision, saved);
-        return new Saved(saved, next, submission.then(), List.copyOf(effects.values()), notices,
-                decision.waiting(), given, stored(opening, request, decision, saved, given.keySet()), results, replayed);
+        Answers stored = stored(opening, request, decision, saved, given.keySet());
+        return new Saved(saved, next, submission.then(), List.copyOf(effects.values()), notices, decision.waiting(), given, stored, next.window().untouched(stored),
+                results, replayed);
     }
 
     /**

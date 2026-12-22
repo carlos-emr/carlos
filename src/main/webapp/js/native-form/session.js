@@ -33,6 +33,8 @@ const STILL_OPEN = 4 * 60 * 1000;
 const BLOCKING = {error: 0, confirm: 1, warning: 2};
 /** Nothing was asked and nothing was told: see {@link Session.examine}. */
 const NOTHING = {accepted: [], told: []};
+/** What is wrong with an entry itself, whatever the rules of the form say about it. */
+const UNFINISHED = new Set(['invalid', 'characters', 'length']);
 const idsOf = findings => [...new Set(findings.map(({id}) => id))];
 /** Why the server refused a save. Most of its sentences begin with the words of the engine themselves, which one is enough of. */
 const notSaved = message => {
@@ -288,7 +290,7 @@ export class Session {
         const isPaging = events.includes('leavePage');
         const isFree = isPaging || events.includes('print');
         if (!isPaging) view.clearIssues();
-        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isFree || kind !== 'invalid' && kind !== 'length').sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
+        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isFree || !UNFINISHED.has(kind)).sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
         const of = severity => found.filter(finding => finding.severity === severity);
         const errors = of('error');
         if (errors.length) {
@@ -970,10 +972,12 @@ export class Session {
         const {data: {draft}, view} = this;
         if (!draft) return;
         this.#isUndecided = true;
+        // Nothing of it fits this record any more. The clinician still decides when it goes, so a save leaves it alone.
+        const isEmpty = ![draft.set, draft.rows].some(part => Object.keys(part).length);
         const hasTimer = this.#autosave.mode !== 'off';
         view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
             more: [draft.notice, hasTimer && say('draft.undecided')].filter(Boolean).map(text => el('p', {text})), actions: [
-                {label: say('draft.restore'), run: () => this.#restoreDraft(draft)},
+                ...isEmpty ? [] : [{label: say('draft.restore'), run: () => this.#restoreDraft(draft)}],
                 {label: say('draft.discard'), run: async () => {
                     const {state, error} = await this.#keep('discard');
                     const isDone = state === 'ok';

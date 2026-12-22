@@ -65,7 +65,9 @@ class ChartPlotUnitTest {
         ObjectNode reports = ReportFixture.JSON.createObjectNode();
         reports.putObject("plots").set("p", plot);
         reports.putObject("reports").putObject("r").put("title", "FAKE");
+        if (each.has("derived")) reports.set("derived", each.get("derived"));
         var form = new ReportFixture(file.get("questions").toString(), reports.toString(), Map.of(), folder);
+        each.path("results").properties().forEach(result -> form.results.put(result.getKey(), ReportFixture.JSON.convertValue(result.getValue(), new TypeReference<List<Map<String, Object>>>() { })));
         var values = new ReportValues(form.request("r", null, answers(each.get("answers"))));
         var drawn = new ChartPlot(values, ChartPlot.source(values, "p"), values.context());
         assertThat(drawn.places()).usingRecursiveComparison().isEqualTo(ReportFixture.JSON.convertValue(each.get("places"), new TypeReference<List<List<float[]>>>() { }));

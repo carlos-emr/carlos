@@ -23,7 +23,7 @@ import {confirm, showDialog} from './dialogs.js';
 import {el, freeId, withWords} from './dom.js';
 import {equal, formatValue, parseValue, references} from './expression.js';
 import {say, show} from './messages.js';
-import {expression, isRecorded, lengthOf, NULL} from './model.js';
+import {expression, isRecorded, isStorable, lengthOf, NULL} from './model.js';
 
 /** A day, a month or a year, as the operation takes them. The clinician can type another separator, and a month without its zero. */
 const PARTIAL = {type: 'string', control: {date: {accept: 'partial', separator: '-'}}};
@@ -158,6 +158,7 @@ class Field {
         if (this.main.localName === 'input' && this.type !== 'boolean') {
             const {state, problem} = this.#typed;
             if (state === 'INVALID') return problem;
+            if (!isStorable(this.main.value.trim())) return say('problem.characters');
             const used = lengthOf(this.main.value.trim());
             if (this.maxLength !== undefined && used > this.maxLength) return say('problem.length', {used, limit: this.maxLength});
         }

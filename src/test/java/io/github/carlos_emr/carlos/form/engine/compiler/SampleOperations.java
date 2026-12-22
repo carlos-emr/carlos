@@ -63,6 +63,9 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
                                 "unlisted", new FormOperation.Port(ValueType.BOOLEAN, false, true), "withExtension", new FormOperation.Port(ValueType.TEXT, false, true),
                                 "episodeType", new FormOperation.Port(ValueType.TEXT, false, true)),
                         Map.of("id", ValueType.TEXT), false),
+                new Declared("document.linked@1", FormOperation.Kind.READ,
+                        Map.of("kind", new FormOperation.Port(ValueType.TEXT, true, true), "linkedOnly", new FormOperation.Port(ValueType.BOOLEAN, false, true)),
+                        Map.of("id", ValueType.TEXT, "linked", ValueType.BOOLEAN), true),
                 new Declared("requisition.link@1", FormOperation.Kind.WRITE, Map.of("report", new FormOperation.Port(ValueType.TEXT, true, false)),
                         Map.of("id", ValueType.TEXT), false))
                 .stream().collect(Collectors.toMap(FormOperation::id, operation -> operation)));

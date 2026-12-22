@@ -17,9 +17,9 @@
 SET @carlos_patient_alert_previous_sql_mode = @@SESSION.sql_mode;
 SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_AUTO_VALUE_ON_ZERO';
 
-DROP PROCEDURE IF EXISTS carlos_patient_alert_text_1_0_59_84;
+DROP PROCEDURE IF EXISTS carlos_patient_alert_text_1_0_59_92;
 DELIMITER $$
-CREATE PROCEDURE carlos_patient_alert_text_1_0_59_84(IN target_table VARCHAR(64), IN apply_change BOOLEAN)
+CREATE PROCEDURE carlos_patient_alert_text_1_0_59_92(IN target_table VARCHAR(64), IN apply_change BOOLEAN)
 SQL SECURITY INVOKER
 body: BEGIN
     DECLARE table_count INTEGER;
@@ -81,12 +81,12 @@ body: BEGIN
 END$$
 DELIMITER ;
 
-CALL carlos_patient_alert_text_1_0_59_84('demographiccust', FALSE);
-CALL carlos_patient_alert_text_1_0_59_84('demographiccustArchive', FALSE);
-CALL carlos_patient_alert_text_1_0_59_84('demographiccust', TRUE);
-CALL carlos_patient_alert_text_1_0_59_84('demographiccustArchive', TRUE);
+CALL carlos_patient_alert_text_1_0_59_92('demographiccust', FALSE);
+CALL carlos_patient_alert_text_1_0_59_92('demographiccustArchive', FALSE);
+CALL carlos_patient_alert_text_1_0_59_92('demographiccust', TRUE);
+CALL carlos_patient_alert_text_1_0_59_92('demographiccustArchive', TRUE);
 
-DROP PROCEDURE carlos_patient_alert_text_1_0_59_84;
+DROP PROCEDURE carlos_patient_alert_text_1_0_59_92;
 SET @carlos_patient_alert_ddl=NULL;
 SET SESSION sql_mode = @carlos_patient_alert_previous_sql_mode;
 SET @carlos_patient_alert_previous_sql_mode=NULL;

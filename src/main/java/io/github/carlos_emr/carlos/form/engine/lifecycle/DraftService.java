@@ -32,12 +32,14 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -65,7 +67,8 @@ public class DraftService {
 
     /**
      * @param base revision from which the draft was started, null for a new record
-     * @param patch what can still be used of it, empty when that is nothing
+     * @param patch what can still be used of it, empty when that is nothing. It is offered all the same: only the clinician
+     *        throws unsaved work away
      * @param notice what is different, null when it continues exactly the opened record
      */
     record Offer(RecordRef base, AnswerPatch patch, LocalDateTime saved, String notice) { }
@@ -121,11 +124,22 @@ public class DraftService {
             boolean exact = own && draft.manifest().equals(plan.manifest()) && (record == null || record.fingerprint().equals(draft.fingerprint()));
             if (exact) return new Offer(draft.base(), draft.patch(), draft.kept(), null);
             AnswerPatch usable = usable(plan, draft.patch(), own);
-            boolean complete = usable.values().size() == draft.patch().values().size() && usable.rows().size() == draft.patch().rows().size();
-            return new Offer(draft.base(), usable, draft.kept(),
-                    messages.engine(language, complete ? "notice.draftOlder" : "notice.draftPartly", draft.kept().toLocalDate()));
+            return new Offer(draft.base(), usable, draft.kept(), notice(plan, language, draft, usable));
         }
         return null;
+    }
+
+    private String notice(FormPlan plan, String language, Draft draft, AnswerPatch usable) {
+        LocalDate day = draft.kept().toLocalDate();
+        AnswerPatch all = draft.patch();
+        if (!usable.isEmpty()) {
+            boolean complete = usable.values().size() == all.values().size() && usable.rows().size() == all.rows().size();
+            return messages.engine(language, complete ? "notice.draftOlder" : "notice.draftPartly", day);
+        }
+        String text = messages.engine(language, "notice.draftUnusable", day);
+        List<String> named = Stream.concat(all.values().keySet().stream(), all.rows().keySet().stream())
+                .filter(item -> plan.questions().containsKey(item) || plan.groups().containsKey(item)).toList();
+        return named.isEmpty() ? text : text + ' ' + messages.engine(language, "notice.draftHolds", messages.questions(plan, language, named));
     }
 
     /** Page of its first change in the order of the form, null when the form has no pages. */

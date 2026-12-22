@@ -328,7 +328,7 @@ class UnavailableChartUnitTest {
         String unit = "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.";
         site.reads("fake.growth@1", (_, _) -> new OperationResult(State.DENIED, List.of(), null, OperationResult.Remark.of("measurementsWithheld")), Map.of())
                 .lists(Map.of("weight", ValueType.DECIMAL));
-        site.reads("fake.latest@1", (_, _) -> new OperationResult(State.OK, List.of(Map.of("otherUnit", "lbs")), unit), Map.of())
+        site.reads("fake.latest@1", (_, _) -> OperationResult.ok(List.of(Map.of("otherUnit", "lbs")), List.of(OperationResult.Remark.of("measurementOtherUnit", "WT", "lbs", "kg"))), Map.of())
                 .lists(Map.of("weight", ValueType.DECIMAL, "otherUnit", ValueType.TEXT));
         String points = "{\"label\": \"FAKE weight\", \"points\": [{\"x\": 1, \"y\": {\"max\": {\"result\": \"OF\", \"field\": \"weight\"}}, \"label\": \"FAKE\"}]}";
         site.install("""

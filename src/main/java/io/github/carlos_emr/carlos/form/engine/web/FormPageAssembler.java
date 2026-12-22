@@ -374,7 +374,8 @@ public class FormPageAssembler {
             return switch (character) {
                 case 0x2028 -> LINE;
                 case 0x2029 -> PARAGRAPH;
-                default -> null;
+                // A draft can have half of a pair, for which UTF-8 has no bytes. The page would show and send another character.
+                default -> character >= Character.MIN_SURROGATE && character <= Character.MAX_SURROGATE ? new SerializedString(String.format("\\u%04x", character)) : null;
             };
         }
     }

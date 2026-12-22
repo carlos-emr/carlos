@@ -27,9 +27,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.FrmLabReqPreSetDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.jsoup.nodes.Document;
@@ -65,7 +67,8 @@ class LabRequisitionPagesJspIntegrationTest {
         server = JspRenderServer.builder(directory).jsp(page("07"), page("10")).grantRole("doctor", "x")
                 .bean(FrmLabReqPreSetDao.class, mock(FrmLabReqPreSetDao.class)).bean(ClinicDAO.class, mock(ClinicDAO.class))
                 .bean(ProviderDao.class, mock(ProviderDao.class)).bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(ProgramDao.class, mock(ProgramDao.class)).start();
+                .bean(ProgramDao.class, mock(ProgramDao.class))
+                .bean(DemographicManager.class, mock(DemographicManager.class)).bean(DemographicExtDao.class, mock(DemographicExtDao.class)).start();
     }
 
     @AfterAll

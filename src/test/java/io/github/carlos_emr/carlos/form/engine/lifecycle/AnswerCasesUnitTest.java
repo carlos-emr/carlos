@@ -244,6 +244,9 @@ class AnswerCasesUnitTest {
             SaveOutcome saved = site.save((isSent ? sent(token, step.path("sent")) : filled(token, step, entries)).accept(asks.toArray(String[]::new)));
             assertThat(saved.results().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().state() == OperationResult.State.OK)))
                     .isEqualTo(step.path("renewed").properties().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().has("gives"))));
+            if (each.has("stores")) {
+                assertThat(saved.untouched()).extracting(place -> place.item() + (place.row() == null ? "" : " " + place.row())).as("untouched").containsExactlyElementsOf(texts(step.path("untouched")));
+            }
             Answers recorded = saved.record().answers();
             step.path("shown").properties().forEach(entry -> {
                 if (!entry.getValue().isObject()) assertThat(recorded.values().getOrDefault(entry.getKey(), Answer.NULL)).as(entry.getKey()).isEqualTo(stored(entry.getValue()));

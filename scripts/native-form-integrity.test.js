@@ -170,7 +170,10 @@ test('BC Newborn 2008 numbers routine procedures once and labels both gestationa
             return matches[0].slice(prefix.length).trim();
         };
         assert.equal(value('gestationalAgeFromAntenatalHistory'), 'GESTATIONAL AGE FROM ANTENATAL HISTORY', locale);
-        assert.equal(value('gestationalAgeFromExam'), 'GESTATIONAL AGE BY EXAM', locale);
+        assert.equal(value('gestationalAgeFromExam'), {
+            fr: "\\u00c2GE GESTATIONNEL SELON L'EXAMEN",
+            pl: 'WIEK CI\\u0104\\u017bOWY WED\\u0141UG BADANIA',
+        }[locale] || 'GESTATIONAL AGE BY EXAM', locale);
         assert.match(value('routineProcedures'), /^[^\d\s]/, locale);
     }
 });

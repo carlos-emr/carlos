@@ -72,6 +72,8 @@ public class NativeFormSave2Action extends FormRouteAction {
         saved.rowKeys().forEach((group, list) -> list.forEach(keys.putArray(group)::add));
         reply.set("assigned", AnswerCodec.values(saved.assigned()));
         reply.set("stored", AnswerCodec.answers(saved.stored()));
+        ArrayNode untouched = reply.putArray("untouched");
+        saved.untouched().forEach(place -> untouched.addObject().put("item", place.item()).put("row", place.row()));
         reply.set("outdated", FormPageAssembler.outdated(saved.outdated()));
         ObjectNode results = reply.putObject("results");
         saved.results().forEach((name, result) -> results.set(name, FormPageAssembler.result(result)));

@@ -26,7 +26,7 @@ public final class FlywayRunnerNotesTest {
             + "does not exist (SQL State:  - Error Code: 1305)";
     private static final String FORM_PROCEDURE = "DB: PROCEDURE carlos.carlos_widen_form_76 does not exist "
             + "(SQL State:  - Error Code: 1305)";
-    private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_84 "
+    private static final String ALERT_PROCEDURE = "DB: PROCEDURE carlos.carlos_patient_alert_text_1_0_59_92 "
             + "does not exist (SQL State:  - Error Code: 1305)";
 
     private static final String INVOICE_PROCEDURE = "DB: PROCEDURE carlos.carlos_check_invoice_88 does not exist "
@@ -85,7 +85,7 @@ public final class FlywayRunnerNotesTest {
                 FORM_PROCEDURE.replace("form_76", "form_760"),
                 FORM_PROCEDURE.replace("form_76", "form_76_clinic"),
                 FORM_PROCEDURE.replace("1305", "1304"),
-                ALERT_PROCEDURE.replace("1_0_59_84", "1_0_59_84_local"),
+                ALERT_PROCEDURE.replace("1_0_59_92", "1_0_59_92_local"),
                 INVOICE_PROCEDURE.replace("invoice_88", "invoice_880"),
                 ANTENATAL_PROCEDURE.replace("antenatal_89", "antenatal_89_local"),
                 INVOICE_PROCEDURE.replace("1305", "1304"),

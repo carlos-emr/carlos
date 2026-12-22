@@ -48,13 +48,11 @@ function form(kind, type, body) {
         need(Array.isArray(list) && list.length <= count && new Set(list).size === list.length && list.every(each => typeof each === 'string' && each.length <= 255), 'field ' + name);
     };
     const flag = (name, isNeeded) => need(typeof body[name] === 'boolean' || !isNeeded && (body[name] ?? null) === null, 'field ' + name);
-    const exact = value => need(value.isWellFormed() && !value.includes('\0'), 'a character that cannot be stored');
     const set = (values, place) => {
         need(isObject(values), place);
         for (const [item, value] of Object.entries(values)) {
             need(LINK_ID.test(item), 'question ' + item);
             need(value === null || ['boolean', 'string'].includes(typeof value), 'answer of ' + item);
-            if (typeof value === 'string') exact(value);
         }
     };
     if (kind !== 'nativeReport') text('token', 200, true);
@@ -132,7 +130,7 @@ function isAnswer({type, options, maxLength}, text) {
         case 'date': return /^\d{4}-\d\d-\d\d$/.test(text) && new Date(text + 'T00:00:00Z').toJSON()?.startsWith(text);
         case 'decimal': return /^[+-]?\d{1,40}([.]\d{1,40})?$/.test(text);
         // eslint-disable-next-line no-control-regex
-        default: return !/[\0-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]/.test(text);
+        default: return text.isWellFormed() && !/[\0-\x08\x0b\x0c\x0e-\x1f\x7f\ufffe\uffff]/.test(text);
     }
 }
 

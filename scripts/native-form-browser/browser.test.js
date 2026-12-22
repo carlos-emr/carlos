@@ -2253,6 +2253,9 @@ describe('a window for entries', () => {
         await enter(page);
         assert.equal(await wrong(page, 'FAKE name'), 'This answer has 61 characters. At most 60 can be saved.');
         assert.equal(await wrong(page, 'FAKE amount'), null);
+        await entry(page, 'FAKE name').fill('FAKE \u0001');
+        await enter(page);
+        assert.equal(await wrong(page, 'FAKE name'), 'This answer contains a character that cannot be saved.');
         assert.equal(writes().length, 0);
         await provider.selectOption('FAKE-Fern, Ann');
         await enter(page);
@@ -3144,7 +3147,7 @@ describe('saving', () => {
     });
 
     it('asks before unsaved answers are lost', async () => {
-        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, notice: null, set: {}, rows: {}}});
+        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, notice: null, set: {distance: '5'}, rows: {}}});
         await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
         await button(page, 'Use them').click();
         await fill(page, {guide: 'FAKE guide'});
@@ -4133,6 +4136,30 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
     });
 
+    it('names the question whose text has a character that cannot be saved, and keeps that text until it is corrected', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data);
+        for (const [index, code] of [0, 0xd83e].entries()) {
+            // No key enters it, but a copied text can have it.
+            await field(page, 'guide').evaluate((input, character) => {
+                input.value = 'FAKE ' + String.fromCharCode(character);
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            }, code);
+            await button(page, 'Save').click();
+            await eventually(async () => assert.match(await page.locator('.nf-problems').textContent(), /Guide.*: This answer contains a character that cannot be saved\./));
+            assert.match(await errorOf(page, 'guide'), /This answer contains a character that cannot be saved\./);
+            await eventually(() => assert.equal(backend.bodies('nativeDraft').at(-1)?.set.guide, 'FAKE ' + String.fromCharCode(code)), 5000);
+            assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeDraft').length], [0, index + 1]);
+        }
+        await fill(page, {guide: 'FAKE \u{1f97e}'});
+        assert.equal(await errorOf(page, 'guide'), null);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{guide: 'FAKE \u{1f97e}'}]);
+    });
+
     for (const mode of ['draft', 'revision']) it(`says after a timed ${mode} that the session has ended, and sends nothing more by itself`, async () => {
         const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
         data.behaviour.lifecycle.autosave = {mode, seconds: 1};
@@ -4193,6 +4220,23 @@ describe('drafts and timed saves', () => {
             await offer(used).waitFor({state: 'detached'});
             assert.equal(await field(used, 'guide').inputValue(), 'FAKE kept');
             assert.equal(await words(used).count(), 0);
+        });
+
+        it('stay until they are discarded when nothing of them fits the record any more, and cannot be used', async () => {
+            const page = await opened('river-walk', {draft: {...draft, isOlder: true, notice: 'FAKE cannot be used here.', set: {}, rows: {}}, record: {id: '7', isNew: false}});
+            await offer(page).filter({hasText: 'FAKE cannot be used here.'}).filter({hasText: 'Until you decide'}).waitFor();
+            assert.deepEqual(await offer(page).getByRole('button').allTextContents(), ['Discard them']);
+            await fill(page, {guide: 'FAKE new'});
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.deepEqual([backend.bodies('nativeSave')[0].keepDraft, backend.bodies('nativeDraft').length, await offer(page).count()], [true, 0, 1]);
+            await offer(page).getByRole('button', {name: 'Discard them'}).click();
+            await offer(page).waitFor({state: 'detached'});
+            assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard']);
+            await fill(page, {guide: 'FAKE newer'});
+            await button(page, 'Save').click();
+            await eventually(() => assert.equal(backend.bodies('nativeSave').length, 2));
+            assert.equal('keepDraft' in backend.bodies('nativeSave')[1], false);
         });
 
         it('says that they could not be discarded, and still offers them', async () => {

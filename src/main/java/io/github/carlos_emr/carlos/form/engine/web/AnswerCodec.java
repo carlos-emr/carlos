@@ -123,7 +123,7 @@ final class AnswerCodec {
             values.put(change.getKey(), switch (value.getNodeType()) {
                 case NULL -> Answer.NULL;
                 case BOOLEAN -> value.booleanValue() ? Answer.YES : Answer.NO;
-                case STRING -> Answer.of(exact(value.textValue()));
+                case STRING -> Answer.of(value.textValue());
                 default -> throw new RequestRefused("An answer must be text, true, false or null.");
             });
         }
@@ -167,7 +167,10 @@ final class AnswerCodec {
         return value;
     }
 
-    /** NUL and half a surrogate pair cannot be stored and read back as they are, so they are refused instead of changed. */
+    /**
+     * A write into the chart cannot store NUL or half a surrogate pair and read it back as it is, so the input is refused
+     * instead of changed. An answer that has one is refused by its question.
+     */
     private static String exact(String text) throws RequestRefused {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);

@@ -132,8 +132,6 @@ public class RecordOpener {
         RecordRef newest = records.newest(plan, request.demographicNo(), record);
         newer.ifPresent(found -> notices.add(new Notice("warning", found.sentence(messages, language, history ? "notice.older" : "notice.newer"), found.url())));
         DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
-        // Without an offer nothing else says what became of the unsaved work.
-        if (draft != null && draft.patch().isEmpty() && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
 
         Instant now = clock.instant();
         var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, request.page(), entry, record), request.demographicNo(), appointment(request),
@@ -158,7 +156,7 @@ public class RecordOpener {
         if (!hidden.isEmpty()) {
             notices.add(new Notice("info", messages.engine(language, "notice.hidden", messages.questions(plan, language, hidden))));
         }
-        var offered = draft == null || draft.patch().isEmpty() ? null
+        var offered = draft == null ? null
                 : new OfferedDraft(draft.patch(), draft.saved().truncatedTo(ChronoUnit.SECONDS), DraftService.page(plan, draft.patch()), draft.notice());
         return new Opened(opening, now, editable, filling.changes, List.copyOf(notices), offered, links(opening, call), operations.denied(plan, user, request.demographicNo()));
     }
