@@ -233,7 +233,7 @@ class FormPageAssemblerUnitTest {
         ObjectNode data = pages.data(opened(plan, damaged, null, Map.of(), null, "en"), "", "edit");
 
         assertThat(data.get("unreadable")).isEqualTo(WebFixture.json("['first','second']"));
-        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':'FAKE list','text':'[\\"one','group':'answers'}]"));
+        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':'FAKE list','text':'[\\\"one','group':'answers'}]"));
         assertThat(pages.data(opened(plan, null, "t", Map.of(), null, "en"), "", "edit").get("unreadable")).isEmpty();
     }
 
