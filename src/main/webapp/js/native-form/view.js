@@ -453,9 +453,11 @@ export class FormView {
                 if (block.last.nextSibling !== next) next.before(...block.nodes);
                 next = block.first;
             }
-            if (empty && !rows.length && !vacant) {
+            // A list that nobody can read is not an empty one.
+            const isKnown = this.model.isGroupAvailable(group);
+            if ((empty || !isKnown) && !rows.length && !vacant) {
                 vacant = new Block();
-                vacant.last.before(...this.render(empty, {...place, owner: vacant.owner}));
+                vacant.last.before(...isKnown ? this.render(empty, {...place, owner: vacant.owner}) : [lackWords((items ?? []).concat(empty ?? []).find(node => node.tag)?.tag)]);
                 end.before(...vacant.nodes);
             } else if (rows.length && vacant) {
                 vacant.remove();

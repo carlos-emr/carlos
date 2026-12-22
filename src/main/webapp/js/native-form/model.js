@@ -927,6 +927,16 @@ export class FormModel {
     }
 
     /** Whether a row of the group could be stored at this site. */
+    /** What to call the questions that are unavailable: a group that is unavailable as a whole has one name. */
+    unavailableNames() {
+        const names = [...this.unavailable].map(id => {
+            const question = this.question(id);
+            const whole = question.group && !this.isGroupAvailable(question.group) && this.group(question.group).text;
+            return whole || question.text || id;
+        });
+        return [...new Set(names)];
+    }
+
     isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
 
     /** Adds an empty row at the end; null when the group is full. */

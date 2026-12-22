@@ -2039,7 +2039,7 @@ describe('chart information that is not available', () => {
         const data = pageData(directory('kite-club'), {...KITE, record, unavailable: ['judge', 'crewName', 'crewRole', 'wind']});
         data.layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'about', items: ['Wind: ', {kind: 'value', value: {item: 'wind'}, empty: 'calm'}]});
         const page = await openData(data, {assets: directory('kite-club')});
-        await page.locator('.nf-notice', {hasText: /not available at this clinic.*: Judge; Name; Role; Wind/}).waitFor();
+        await page.locator('.nf-notice', {hasText: /cannot be shown here.*: Judge; Crew; Wind/}).waitFor();
         assert.equal(await field(page, 'wind').isDisabled(), true);
         assert.match(await remark(page, 'wind').textContent(), /^Not available$/);
         assert.match(await description(page, 'wind'), /Not available/);
@@ -2049,6 +2049,24 @@ describe('chart information that is not available', () => {
         await answer(page, 'Save anyway');
         await saved(page);
         assert.deepEqual(Object.keys(backend.bodies('nativeSave')[0].set), ['gust']);
+    });
+
+    it('never shows a list that cannot be read as an empty one', async () => {
+        const repeat = (tag, inside) => ({kind: 'repeat', group: 'crew', items: [{kind: 'element', tag, items: [inside]}], empty: [{kind: 'element', tag, items: ['Nobody flew']}]});
+        const shown = async unavailable => {
+            const data = pageData(directory('kite-club'), {...KITE, record, unavailable});
+            data.layout.pages[0].items.push({kind: 'element', tag: 'div', region: 'crewLines', items: [repeat('p', {kind: 'field', item: 'crewName'})]},
+                {kind: 'element', tag: 'table', region: 'crewTable', items: [{kind: 'element', tag: 'tbody', items: [{kind: 'repeat', group: 'crew',
+                    items: [{kind: 'element', tag: 'tr', items: [{kind: 'element', tag: 'td', items: [{kind: 'mirror', item: 'crewName'}]}]}]}]}]});
+            const page = await openData(data, {assets: directory('kite-club')});
+            const notice = await page.locator('.nf-notice', {hasText: 'cannot be shown here'}).allTextContents();
+            return [...await page.locator('.nf-page').first().locator(':scope > div, :scope > table').evaluateAll(all => all.slice(-2).map(part => part.innerText.trim())), notice.join()];
+        };
+        assert.deepEqual(await shown([]), ['Nobody flew', '', '']);
+        const [lines, table, words] = await shown(['crewName', 'crewRole']);
+        assert.deepEqual([lines, table], ['Not available', 'Not available']);
+        assert.match(words, /: Crew(?!.*Role)/, 'the list has one name, not one for each of its questions');
+        assert.match(words, /no place for them, or what is stored cannot be read/);
     });
 
     /** Every kind of node that can show, or be shown for, what an operation gave. */

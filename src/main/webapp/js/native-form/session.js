@@ -92,7 +92,7 @@ export class Session {
         const {data, model, view} = this;
         for (const [index, {severity, text}] of (data.notices ?? []).entries()) view.notice('server-' + index, {severity, text});
         this.#tellUnavailable();
-        if (model.unavailable.size) view.notice('unavailable', {severity: 'warning', text: say('unavailable.title', {list: [...model.unavailable].map(id => model.question(id).text || id).join('; ')})});
+        if (model.unavailable.size) view.notice('unavailable', {severity: 'warning', text: say('unavailable.title', {list: model.unavailableNames().join('; ')})});
         this.#watchWindow();
         // Of a new form nothing is recorded yet.
         const {answers, details} = view.withoutControl(() => !data.record.isNew);
