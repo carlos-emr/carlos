@@ -68,7 +68,7 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 {"kind": "field", "item": "proteinWeek12", "commands": {"doubleClick": {"name": "pick", "with": {"target": "proteinWeek12"}}}}
 ```
 
-`lifecycle.autosave.mode` is `draft` (private until somebody saves), `revision` or `off`. A package that says nothing about it has `draft`: when a session ends, what was typed is still there. The page always gets the mode that applies. With `off` everything since the last save is lost with the session. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it: the clock cannot say that a form is complete.
+`lifecycle.autosave.mode` is `draft` (private until somebody saves), `revision` or `off`. A package that says nothing about it has `draft`: when a session ends, what was typed is still there. The page always gets the mode that applies. With `off` everything since the last save is lost with the session. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it, and neither can the package say `readOnlyAfterSave`: the clock cannot know that a form is complete, or that nobody will change it again. `draft` goes with both.
 
 `lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that a step carries out by itself, such as `"save": "changed"` before a print. A save that the user chooses in the [question before a print](runtime.md#paper) asks like the button Save.
 

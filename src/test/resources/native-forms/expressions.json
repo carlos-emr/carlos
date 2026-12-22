@@ -577,6 +577,8 @@
     {"expression": {"countRows": {"item": "n"}}, "code": "TYPE", "pointer": "/countRows"},
     {"expression": {"countRows": ["visits", 1]}, "code": "TYPE", "pointer": "/countRows/1"},
     {"expression": {"each": ["visits", null]}, "code": "TYPE", "pointer": "/each/1"},
+    {"expression": {"each": ["visits", {"stored": "weight"}]}, "code": "REFERENCE", "pointer": "/each/1/stored"},
+    {"expression": {"countRows": ["visits", {"gt": [{"stored": "weight"}, 5]}]}, "code": "REFERENCE", "pointer": "/countRows/1/gt/0/stored"},
     {"expression": {"each": [{"result": "history"}, {"item": "weight"}]}, "code": "REFERENCE", "pointer": "/each/1/item"},
     {"expression": {"each": [{"result": "history"}, {"var": "row", "field": "x"}]}, "code": "REFERENCE", "pointer": "/each/1/var"},
     {"expression": {"add": {"rows": "visits"}}, "code": "TYPE", "pointer": "/add"},

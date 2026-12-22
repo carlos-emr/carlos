@@ -736,8 +736,9 @@ class Compilation {
         check(typeof name === 'string', null, at, 'A name is expected');
         const type = typeOf(name) ?? undefined;
         check(type !== undefined || (!site.scope && kind !== 'record'), null, at, 'Unknown ' + kind + ' "' + name + (field ? '.' + field : '') + '"');
-        const overGroup = kind === 'item' && site.overGroup && (!site.scope || site.scope.column(name));
-        this.refer(overGroup ? 'column' : kind, name, field);
+        const ofEveryRow = site.overGroup && (site.scope ? site.scope.column(name) : kind === 'item');
+        check(!ofEveryRow || kind !== 'stored', null, at, 'An answer of a row cannot be read as it was stored while the rows of its group are gone through');
+        this.refer(ofEveryRow && kind === 'item' ? 'column' : kind, name, field);
         return {type, run: frame => read(frame, source(frame.context, name))};
     }
 

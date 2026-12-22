@@ -233,7 +233,11 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var name = value.textValue();
             var type = types.apply(name);
             if (type == null) throw error(Code.REFERENCE, at, unknown(kind, name, field, site.scope));
-            var used = kind == Kind.ITEM && site.overGroup && site.scope.column(name) != null ? Kind.COLUMN : kind;
+            boolean isOfEveryRow = site.overGroup && site.scope.column(name) != null;
+            if (isOfEveryRow && kind == Kind.STORED) {
+                throw error(Code.REFERENCE, at, quoted(name, null) + " cannot be read as it was stored while the rows of its group are gone through. Read it in a rule for a question of the group");
+            }
+            var used = kind == Kind.ITEM && isOfEveryRow ? Kind.COLUMN : kind;
             var reference = new Reference(used, name, field);
             references.add(reference);
             return new Typed(type, frame -> read(frame, source.read(frame.context, name)), new Origin(site.scope.isNumber(reference), null));

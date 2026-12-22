@@ -610,9 +610,14 @@ final class BehaviourCompiler {
             check.message(question, scope);
         }
         var autosave = lifecycle.at("autosave");
-        // The clock cannot say that a form is complete, so the server would refuse every timed save.
-        if ("revision".equals(autosave.text("mode", AUTOSAVE)) && lifecycle.texts("completeOn").contains("save")) {
-            throw autosave.at("mode").error(Code.REFERENCE, "A timed save is a \"save\", which completes this form. Use \"draft\" or leave \"save\" out of completeOn");
+        // The clock can say neither that a form is complete nor that its text is final.
+        if ("revision".equals(autosave.text("mode", AUTOSAVE))) {
+            if (lifecycle.texts("completeOn").contains("save")) {
+                throw autosave.at("mode").error(Code.REFERENCE, "A timed save is a \"save\", which completes this form. Use \"draft\" or leave \"save\" out of completeOn");
+            }
+            if (lifecycle.flag("readOnlyAfterSave", false)) {
+                throw autosave.at("mode").error(Code.REFERENCE, "A timed save would close this form for ever while somebody still writes, because of readOnlyAfterSave. Use \"draft\"");
+            }
         }
         return new Lifecycle(autosave.text("mode", AUTOSAVE), autosave.number("seconds", DRAFT_SECONDS), "always".equals(lifecycle.text("saveWhen", "changed")),
                 lifecycle.flag("readOnlyAfterSave", false), check.message(lifecycle.at("encounterText"), scope));

@@ -407,6 +407,8 @@ ERRORS = [
     (op.format(item("d"), "yyy"), "SCHEMA", "/format/1"), (op.format(item("d"), "HH:mm"), "SCHEMA", "/format/1"), (op.format(item("d"), "MMMM", "de"), "SCHEMA", "/format/2"), (op.format(item("d"), "MMMM", item("t")), "SCHEMA", "/format/2"), (op.format(item("n"), "yyyy"), "TYPE", "/format/0"),
     (op.rows("nobody"), "REFERENCE", "/rows"), (op.countRows("n"), "REFERENCE", "/countRows"), (op.countRows(item("n")), "TYPE", "/countRows"),
     (op.countRows("visits", 1), "TYPE", "/countRows/1"), (op.each("visits", None), "TYPE", "/each/1"),
+    # Whether the row of the loop is meant or the one of the rule cannot be told.
+    (op.each("visits", {"stored": "weight"}), "REFERENCE", "/each/1/stored"), (op.countRows("visits", op.gt({"stored": "weight"}, 5)), "REFERENCE", "/countRows/1/gt/0/stored"),
     (op.each(HISTORY, item("weight")), "REFERENCE", "/each/1/item"), (op.each(HISTORY, row("x")), "REFERENCE", "/each/1/var"),
     (op.add(op.rows("visits")), "TYPE", "/add"), (op.answered(items(["n"])), "TYPE", "/answered"), (op.at(item("n"), 0), "TYPE", "/at/0"),
     (1234567890123456, "SCHEMA", ""), (0.1234567890123456, "SCHEMA", ""), (op.add(1, 1e-16), "SCHEMA", "/add/1"),
