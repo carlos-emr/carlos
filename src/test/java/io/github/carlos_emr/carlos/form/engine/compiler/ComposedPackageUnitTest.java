@@ -605,7 +605,7 @@ class ComposedPackageUnitTest {
                         {'steps': [{'do': 'choose', 'as': 'who', 'title': 'FAKE', 'from': {'where': [{'result': 'colleagues'}, {'answered': {'var': 'row', 'field': 'number'}}]},
                                     'label': {'var': 'row', 'field': 'formattedName'}},
                           {'do': 'assign', 'assign': [{'item': 'changeNote', 'value': {'upper': {'var': 'who', 'field': 'formattedName'}}},
-                                                      {'item': 'comments', 'value': {'var': 'who', 'field': 'number'}}, {'item': 'patientName', 'value': {'fact': 'patient.name'}}]}]}""")
+                                                      {'item': 'comments', 'value': {'var': 'who', 'field': 'number'}}, {'item': 'visitDate', 'value': {'fact': 'today'}}]}]}""")
                 .set("behaviour", "/events", "[{'on': 'change', 'items': ['nextVisitWeeks'], 'command': 'pick'}]");
     }
 
