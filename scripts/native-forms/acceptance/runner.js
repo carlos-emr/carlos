@@ -203,7 +203,11 @@ class Runner {
             if (previous) {
                 // An unticked box sends nothing, so a control of the page counts as answered whether or not it was sent.
                 const posted = new Set([...entry.saved.posted, ...entry.controls.map(c => c.name)].map(name => (workflow.columns || {})[name] || name)), prefix = saved.children.map(c => c.table + '.');
-                findings.push(...checks.checkSame('carried', previous, saved, column => !posted.has(column) && !prefix.some(p => column.startsWith(p) && posted.has(column.slice(p.length)))).map(f => ({...f, page: name})));
+                const carried = checks.checkSame('carried', previous, saved, column => !posted.has(column) && !prefix.some(p => column.startsWith(p) && posted.has(column.slice(p.length)))).map(f => ({...f, page: name}));
+                // Nothing and an empty text are the same missing answer; the row in the evidence still shows which of the two it is.
+                const none = f => !f.expected && !f.actual;
+                findings.push(...carried.filter(f => !none(f)));
+                notes.push(...carried.filter(none).map(f => ({...f, kind: 'empty-text'})));
             }
             record = entry.saved.id;
             previous = saved;

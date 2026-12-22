@@ -44,7 +44,7 @@ function workflows(markdown = read('engine-workflows.md'), details = require('./
 /** IDs of registered differences and corrections. An open question (Q) is no permission to differ. */
 function differenceIds(...texts) {
     const all = texts.length ? texts : [read('stable-2026-differences.md'), read('corrections-for-review.md')];
-    return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:COR-\d\d))\b/gm)].map(m => m[1])));
+    return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:COR-\d{2,3}))\b/gm)].map(m => m[1])));
 }
 
 const fingerprint = ({expected, actual}) => createHash('sha256').update(JSON.stringify([expected, actual])).digest('hex').slice(0, 16);

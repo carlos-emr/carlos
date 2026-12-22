@@ -370,7 +370,7 @@ test('the worklist has 61 forms in six waves and every one is described', () => 
 
 test('registered differences are accepted by id only, and an open question is no permission', () => {
     const ids = differenceIds();
-    for (const id of ['R01', 'S05', 'P05', 'COR-01']) assert.ok(ids.has(id), id);
+    for (const id of ['R01', 'S05', 'P05', 'COR-01', 'COR-125']) assert.ok(ids.has(id), id);
     assert.ok(!ids.has('Q-01'));
     for (const rule of require('./native-forms/acceptance/intended.json')) assert.ok(ids.has(rule.id), rule.id);
     const rules = [{id: 'S01', workflows: ['F01'], programs: ['old'], kinds: ['lost'], controls: 'left.*'}];
@@ -465,4 +465,11 @@ test('a control has the same name in every program', () => {
     const spelled = WebProgram.prototype.names.call({db: {columns: () => ({ID: 'int(10)', Section8DATE: 'varchar(70)'})}}, {table: 'formFake'});
     assert.equal(spelled('Section8Date'), 'Section8DATE');
     assert.equal(spelled('submit'), undefined);
+});
+
+test('a tick that could not be taken away is excused only in the original', () => {
+    const tick = {check: 'reopened', control: 'ar2_Autopsy', kind: 'different', expected: true, actual: false}, idOf = (f, programs, kind) => applyIntended([f], {workflow: 'F13', programs, kind})[0].differenceId;
+    assert.equal(idOf({...tick, asTyped: true}, ['oscar19-5040', 'native-engine'], 'comparison'), 'COR-125');
+    assert.equal(idOf({...tick, asTyped: false}, ['oscar19-5040', 'native-engine'], 'comparison'), undefined);
+    assert.equal(idOf({check: 'stored', control: 'ar2_Autopsy', kind: 'appeared', expected: false, actual: '1'}, ['native-engine'], 'run'), undefined);
 });
