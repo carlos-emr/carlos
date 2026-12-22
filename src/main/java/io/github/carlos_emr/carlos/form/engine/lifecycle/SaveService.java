@@ -206,7 +206,7 @@ public class SaveService {
             if (refusal.code() != StoreRefusal.Code.NOT_STORABLE) throw refusal;
             throw refused(opening, evaluator.notStorable(stored, refusal.items()), false);
         }
-        verify(plan, opening, answers, saved);
+        verify(plan, revision, saved);
         List<EffectState> effects = request.timed() ? List.of()
                 : effects(submission, stored, opening.call(user, saved.ref(), receipt.toString()), receipt);
         RecordRef previous = base == null ? null : base.ref();
@@ -317,31 +317,34 @@ public class SaveService {
      * The backend has compared the exact values already. This makes sure that no answer is missing, exchanged or changed in
      * meaning, except where the package declares what a column holds instead.
      */
-    private void verify(FormPlan plan, Opening opening, Answers sent, StoredRecord saved) {
+    private void verify(FormPlan plan, Revision revision, StoredRecord saved) {
+        Answers sent = revision.answers();
+        boolean isNew = revision.base() == null;
         var different = new ArrayList<Difference>();
         for (var question : plan.questions().values()) {
-            if (question.group() == null) compare(question, sent.values(), saved.answers().values(), different);
+            if (question.group() == null) compare(question, sent.values(), saved.answers().values(), isNew, different);
         }
-        boolean complete = saved.demographicNo() == opening.demographicNo();
+        boolean complete = saved.demographicNo() == revision.demographicNo();
         for (var group : plan.groups().values()) {
             List<Answers.Row> one = sent.rows().getOrDefault(group.linkId(), List.of());
             List<Answers.Row> two = saved.answers().rows().getOrDefault(group.linkId(), List.of());
             complete &= one.size() == two.size();
             for (int i = 0; i < one.size() && i < two.size(); i++) {
-                for (String item : group.items()) compare(plan.questions().get(item), one.get(i).values(), two.get(i).values(), different);
+                boolean isAdded = isNew || one.get(i).key().startsWith(EditResolver.NEW_ROW);
+                for (String item : group.items()) compare(plan.questions().get(item), one.get(i).values(), two.get(i).values(), isAdded, different);
             }
         }
-        List<Difference> unexplained = records.backend(plan).unexplained(plan, different);
+        List<Difference> unexplained = records.backend(plan).unexplained(plan, revision, different);
         if (!complete || !unexplained.isEmpty()) {
             throw new IllegalStateException("The stored revision of form " + plan.id() + " differs from the submitted one: "
                     + unexplained.stream().map(Difference::linkId).distinct().toList());
         }
     }
 
-    private static void compare(Question question, Map<String, Answer> sent, Map<String, Answer> stored, List<Difference> different) {
+    private static void compare(Question question, Map<String, Answer> sent, Map<String, Answer> stored, boolean isNew, List<Difference> different) {
         Answer one = sent.get(question.linkId());
         Answer two = stored.get(question.linkId());
-        if (!AnswerValues.sameValue(question, one, two)) different.add(new Difference(question.linkId(), one, two));
+        if (!AnswerValues.sameValue(question, one, two)) different.add(new Difference(question.linkId(), one, two, isNew));
     }
 
     /** Null when the text is not a UUID in its normal form. */

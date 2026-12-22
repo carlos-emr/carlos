@@ -41,7 +41,7 @@ import org.springframework.stereotype.Service;
 /** Puts the changes of the browser on top of the answers that the editor was opened with, and lets the rules follow. */
 @Service
 public class EditResolver {
-    private static final String NEW_ROW = "new-";
+    static final String NEW_ROW = "new-";
     private final PlanEvaluator evaluator;
     private final MessageComposer messages;
 

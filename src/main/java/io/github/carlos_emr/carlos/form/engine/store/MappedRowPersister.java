@@ -214,7 +214,7 @@ class MappedRowPersister {
 
         private Optional<Cell> decide(AnswerColumn column, Answer answer, String linkId, String rowKey) {
             try {
-                return Optional.of(base == null && (answer == null || answer.state() == State.NULL) ? column.unset() : column.write(answer));
+                return Optional.of(column.cell(answer, base == null));
             } catch (Unfit unfit) {
                 faults.add(new Item(linkId, rowKey, unfit.reason));
                 return Optional.empty();
@@ -271,7 +271,7 @@ class MappedRowPersister {
                 if (stored != null && answer == null) throw lost(linkId);
                 if (stored != null && !isEdited(old, answer)) return;
                 try {
-                    put(values, column.column(), stored == null && (answer == null || answer.state() == State.NULL) ? column.unset() : column.write(answer));
+                    put(values, column.column(), column.cell(answer, stored == null));
                 } catch (Unfit unfit) {
                     faults.add(new Item(linkId, row.key(), unfit.reason));
                 }

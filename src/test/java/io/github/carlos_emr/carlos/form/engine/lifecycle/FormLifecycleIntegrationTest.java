@@ -260,6 +260,16 @@ class FormLifecycleIntegrationTest {
         assertThat(changedColumns(saved.ref().id(), next.ref().id())).doesNotContain("outline");
     }
 
+    @Test
+    void shouldStoreAnEmptiedFlag_inTheNextRevision() throws Exception {
+        StoredRecord ticked = site.save(start().set("edgeTop", "3").set("outline", "true")).record();
+
+        StoredRecord emptied = site.save(edit(open(ticked.ref().id()).token()).set("outline", null)).record();
+
+        assertThat(database.one("SELECT outline FROM " + RECORDS + " WHERE ID = ?", emptied.ref().id())).isEqualTo("0");
+        assertThat(changedColumns(ticked.ref().id(), emptied.ref().id())).isSubsetOf("ID", "formEdited", "outline").contains("outline");
+    }
+
     // 2. One submission gives one record
 
     @Test

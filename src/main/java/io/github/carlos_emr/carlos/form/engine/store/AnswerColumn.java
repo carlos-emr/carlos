@@ -162,23 +162,29 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return empty(field.unset(), true);
     }
 
-    /** Whether {@code stored} is what the rules of this column make of {@code sent}. {@code sent} is null for a question that was never answered. */
-    boolean makes(Answer sent, Answer stored) {
-        if (sent != null && sent.state() == State.VALUE) {
-            try {
-                return reads(write(sent), stored);
-            } catch (Unfit changed) {
-                return false;
-            }
-        }
-        return reads(unset(), stored) || reads(empty(field.cleared(), false), stored);
+    /** Stored form of an answer. Only a new row can have questions that were never answered; in a copied one an empty answer was emptied. */
+    Cell cell(Answer answer, boolean isNew) throws Unfit {
+        return isNew && (answer == null || answer.state() == State.NULL) ? unset() : write(answer);
     }
 
-    private boolean reads(Cell cell, Answer stored) {
-        // The database decides what a column gets that is left out.
-        if (!cell.present()) return !child || stored == null || !stored.isRecorded();
-        Answer expected = read(cell.text());
-        return expected.equals(stored) || !expected.isRecorded() && (stored == null || !stored.isRecorded());
+    /** Whether {@code stored} is exactly what the rules of this column make of {@code sent}. */
+    boolean makes(Answer sent, Answer stored, boolean isNew) {
+        Cell cell;
+        try {
+            cell = cell(sent == null ? Answer.NULL : sent, isNew);
+        } catch (Unfit neverWritten) {
+            return false;
+        }
+        if (cell.present()) return reads(cell.text(), stored);
+        if (child) return stored == null || !stored.isRecorded();
+        // The package leaves the column to the database. Only what an expression gives cannot be known here, such as the current time.
+        return !column.initial().isKnown() || reads(column.initial().text(), stored);
+    }
+
+    private boolean reads(String written, Answer stored) {
+        Answer expected = read(written);
+        if (!expected.isRecorded()) return stored == null || !stored.isRecorded();
+        return stored != null && expected.state() == stored.state() && (expected.equals(stored) || stores(column, expected.text(), stored.text()));
     }
 
     private String encode(String text) throws Unfit {

@@ -47,9 +47,25 @@ record LiveTable(String name, boolean transactional, Map<String, Column> columns
      * @param bytes greatest number of bytes of a text or binary column
      * @param precision digits, or fractional seconds for a time
      * @param scale fractional digits, -1 when the column has no fixed scale
+     * @param defaultValue its default as SQL, null when it has none
      */
-    record Column(String name, String type, boolean unsigned, boolean nullable, boolean defaulted, boolean automatic, boolean generated,
+    record Column(String name, String type, boolean unsigned, boolean nullable, String defaultValue, boolean automatic, boolean generated,
                   String charset, long characters, long bytes, int precision, int scale) {
+        /** @param isKnown false for an expression, whose value only the database can give */
+        record Initial(boolean isKnown, String text) { }
+
+        /** What a new row gets in this column when no value is given. */
+        Initial initial() {
+            if (!defaulted()) return new Initial(true, null);
+            if (AnswerText.isDecimal(defaultValue)) return new Initial(true, defaultValue);
+            boolean literal = defaultValue.length() > 1 && defaultValue.startsWith("'") && defaultValue.endsWith("'") && defaultValue.indexOf('\\') < 0;
+            return literal ? new Initial(true, defaultValue.substring(1, defaultValue.length() - 1).replace("''", "'")) : new Initial(false, null);
+        }
+
+        boolean defaulted() {
+            return defaultValue != null && !defaultValue.equals("NULL");
+        }
+
         Kind kind() {
             return switch (type) {
                 case "char", "varchar", "tinytext", "text", "mediumtext", "longtext", "enum", "set" -> Kind.TEXT;
