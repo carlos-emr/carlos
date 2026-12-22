@@ -33,6 +33,8 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * The sentence of the new forms: “The chart has no complete date of birth (year 2020, month 00, day 15). …”. It stands in 18 packages.
 * Source: The form shows a birth date that nobody entered.
 * How it was checked: Lines opened; the original programs were not run. New behaviour: package commits 1bcc736, 002cabd and 369fd15. We ran the unit tests of both growth charts (23 and 25, all passed) and the tests named “(G46)” of the BC antenatal records 2007 and 2020, and they passed. The other packages were only searched for the sentence.
+* The due date of the growth chart 0–36 months: `calcAge` takes the box `edc` only when it has more than nine characters, and then reads it without a check; otherwise it counts from the birth date. OSCAR 19 `formGrowth0_36.jsp` 218–253, original CARLOS 237–238.
+* New behaviour for the due date: package commit d02428c. We ran its tests, 27 of 27 passed. Two of them have “(COR-147, G38)” and compare with the function of the original page: “March 2017” gave “NaN.NaN” there, 30/03/2017 gave 985.8, and “2017”, “2017/02” and “?” gave the age from birth. No browser and no server was used.
 * The Rourke records are not part of this row.
 * The sentence names the parts of the date in 13 of these packages. In `chf`, `counseling`, `invoice`, `letterhead` and `mental-health` it says only that the chart has no complete date of birth, until these packages are built again. A later test looks at all forms (package commit 03b2b71, `birth-date.test.js`). We ran it: no form enters such a date.
 
@@ -48,6 +50,35 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * How it was checked: Lines opened in all three. We ran the class `JsonUtil` of OSCAR 19 outside of the program, with two made-up patients of eight medicines each and two threads at the same moment, 500 times. Of the 1000 lists, 921 were right. 73 had medicines of the other patient, 4 lacked some of their own, and 2 were no list at all. In all 73 the number of the other patient stood at the foreign medicines. Two saves at exactly the same moment are rare in a clinic, so these numbers say that it can happen, not how often. No server was used, and no real list was looked at.
 * The query `review/medication-lists-other-patient.sql` was run on MariaDB 11.8.8, in a read-only transaction, in the tables of original CARLOS and in those of OSCAR 19, each with an empty and with a strict `sql_mode`, the last one also with `ONLY_FULL_GROUP_BY`. There were 36 made-up lists: own lists, lists that the class of OSCAR 19 had mixed, a whole list of somebody else, the numbers 12 and 123 in both directions, other numbers inside a comment, entries without a number, no list at all, 400 entries, and charts merged directly, over three steps, undone, and merged again. The texts came from the classes of OSCAR 19 and of original CARLOS or were made in their form. The result was the same as that of a second program that reads the lists as JSON: 28 rows, with the same hints, numbers and names. It names nothing for the lists that are right. In 5000 lists of 18 kB each it found the 100 that had been changed, in about a minute on a busy machine. It was not run on MySQL and not on real lists.
 * New form: package commit 363770b has two tests with “(COR-148)”. Two lists that are made at the same time have each their own medicines and allergies, and an old list with an entry of another chart is shown as it is stored, with that number among its details. We ran both in Node, and they passed. Two saves at the same moment on a server are not tested yet.
+
+### COR-173 · BC antenatal record 2020, page 2: “Referral hospital”
+
+* The value of the box `t_plannedBirthReferralHospital` is a choice of two: when nothing is stored, the setting `BCAR_hospital`, and otherwise an empty text. The second part should be the stored answer. Original CARLOS `formBCAR2020pg2.jsp` 265–267, OSCAR 19 245. OSCAR Pro has the stored answer there (181). We searched the pages of the forms in CARLOS and OSCAR 19 for the same choice and found no second box with it.
+* The word “null”: no file of CARLOS or OSCAR 19 sets `BCAR_hospital`, and a page writes a missing setting as “null”. OSCAR 19 asks with `== ""`, which is not true there, so the box is always empty. By the source that depends on the version of Java.
+* Source: The program contradicts itself: the answer is in the record and on its paper, and the page does not show it. OSCAR Pro shows it.
+* How it was checked: a second reviewer ran original CARLOS (d09ece3da) in a browser, BC, with a made-up patient, and typed only the box that the table names. We read the rows in the database and the paper of the last save.
+
+| Save of page 2 | Typed | Stored as referral hospital |
+| --- | --- | --- |
+| 1, new record | place of birth at 20 weeks | “null” |
+| 2 | referral hospital | the hospital |
+| 3 | place of birth at 36 weeks | nothing |
+| 4 | place of birth at 20 weeks | “null”, also on the paper |
+
+* The other pages do not touch it: in the same database another record kept its hospital through the saves of the other pages. In OSCAR 19 the loss could not be seen by itself, because in these records COR-44 had already cut the page. The published 2026.08.0-alpha1 and beta10 and `main` still ask for the setting in this box (read on GitHub, 22 December 2026).
+* New behaviour: the package keeps the box like every other answer (`form.json` 598, `storage.json` 686). Read, not run.
+* A query for clinics, for reading only. It lists each version that has a hospital when the next one of the same record has none. We ran it on the database of the comparison, and it lists save 2 of the table above. Somebody may also have emptied the box on purpose. The result names patients: handle it like a chart.
+
+```sql
+SELECT a.demographic_no, a.id AS version, d.val AS hospital, MIN(b.id) AS next_version
+FROM formBCAR2020 a
+JOIN formBCAR2020Data d ON d.form_id = a.id AND d.page_no = 2
+  AND d.field = 't_plannedBirthReferralHospital' AND d.val NOT IN ('', 'null')
+JOIN formBCAR2020 b ON b.demographic_no = a.demographic_no AND b.formCreated = a.formCreated AND b.id > a.id
+GROUP BY a.demographic_no, a.id, d.val
+HAVING NOT EXISTS (SELECT 1 FROM formBCAR2020Data e WHERE e.form_id = MIN(b.id) AND e.page_no = 2
+  AND e.field = 't_plannedBirthReferralHospital' AND e.val NOT IN ('', 'null'));
+```
 
 ### COR-08 · BC antenatal record 2007 and 2012: due date from the last menstrual period
 
@@ -1502,6 +1533,8 @@ A related rule, no question: when the laboratory corrects a result while the for
 
 **Q-73.** The window that saves the reading has an empty text for the position: `demographicMeasurementModal.jsp`, original CARLOS 124, OSCAR 19 48, OSCAR Pro 23. The save takes what the window sends and does not look at the list of the clinic, `MeasurementData2Action.java` 358 in original CARLOS. The blood pressures that come with the program: original CARLOS `V1.0.2__on_data.sql` 34997, only “sitting position”; OSCAR 19 `oscardata.sql` 1439, four of them. The new form names no position (`bc-ar-2020`, `behaviour.json`). The engine then takes the only one that the clinic has, as the author of the engine reports. With engine commit 164a19b138b, not in the pull request yet, the form has to name it, so an answer is needed. A clinic whose data came from OSCAR 19 can have more than one. Read, not run.
 
+**Q-74.** The setting stands in the original pages only, not in a properties file: double click on the box of the hospital in OSCAR 19 `formbcarpg1.jsp` 697, `formbcar2007pg1.jsp` 947 and `formbcar2012pg1.jsp` 971; the 2020 page, see COR-173. The new form of 2003 has the double click (`bc-ar`, `behaviour.json` 1549), the one of 2020 does not name the setting. Read, not run.
+
 **Q-66.** The function of OSCAR 19 was copied out and run alone, see COR-05: 29 February 1964, seen on 28 February 2026 “61 years” and on 1 March “62 years”; 29 February 2024, seen on 28 February 2026 “24 months”. Original CARLOS compares month and day in the same way: `UtilDateUtilities.java` 185; `Demographic.java` 1451–1495 with `Utility.java` 727–798 and 823–846. So do OSCAR 19 `UtilDateUtilities.java` 277–300 and `DateUtils.java` 748–751. Read. The age of the mother at the due date, `calcAgeAtEDD` of the antenatal records 2007 and 2012 (OSCAR 19 `formbcar2007pg1.jsp` 513–535, `formbcar2012pg1.jsp` 473–495), was run alone in Node: born on 29 February 1996, due on 28 February 2027 gives 30, due on 1 March gives 31.
 The other way in CARLOS: `CivilAgeCalculator.java`, a class of December 2026 that calls itself “Provisional rule pending clinical review”, used by the pages of Rourke 2017 and 2020. The reference `d09ece3da` does not have it. `getNumMonths` (OSCAR 19 `UtilDateUtilities.java` 240–253) adds one month after the other and also stops at the last day of a month; read.
 New forms: decided on 22 December 2026 to do as the originals; engine commit 21056f88fd0. We ran the class `CivilDates` of the engine alone: 29 February 1964 gives 61 years on 28 February 2026 and 62 on 1 March. The packages `mmse`, `annual` and `bc-newborn-2008` gave the same in Node with an engine that has this commit. The Java tests were not run yet. Two package tests (`annual.test.js`, `mmse.test.js`) still expect the birthday on 28 February and fail with this engine; they have to follow.
@@ -1550,7 +1583,7 @@ New forms: decided on 22 December 2026 to do as the originals; engine commit 210
 * `bc-ar` also: when contraception was stopped, `pg1_stopDate`. The editions 2007 and 2012 check this date.
 * `bc-birth-sum-2008`: due date `pg1_EDD` and date of the decision `delDecisionDate`.
 * `bc-newborn-2008`: due date `EDD`, form date `pg1_formDate`, birth date `Section4Birthdate`, and the dates of examinations, screenings and progress notes on the three pages, 30 in all.
-* `growth-0-36m`: due date `edc`, OSCAR 19 `formGrowth0_36.jsp` 361–362, original CARLOS 382–383. The original page calculates the age from this text without a check. So the new form already asks for a date, a month or a year here.
+* `growth-0-36m`: due date `edc`, OSCAR 19 `formGrowth0_36.jsp` 361–362, original CARLOS 382–383. The original page calculates the age from this text without a check. The new form calculates none from a text that is no date, and says so (COR-147); the text can still be saved.
 * In original CARLOS these boxes have the calendar of COR-95. It changes or empties the text there. In the 2012 record this was seen in a browser: a year alone is removed, see COR-95. By the source OSCAR 19 keeps the text.
 
 **Q-57.** 85 JSP files of original CARLOS load `calendar-setup.js`, 41 of them in the folder of the forms. That number alone says little, because many attach no calendar to a box, or only to a read-only box. The 44 files outside the forms were therefore read one by one, twice and separately, with the same result:
