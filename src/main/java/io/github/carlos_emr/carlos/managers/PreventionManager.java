@@ -75,7 +75,9 @@ public interface PreventionManager {
 
     /**
      * The prevention warnings of a patient the caller has already loaded and checked access to, for a
-     * page that reads many patients at once. It makes no access check of its own.
+     * page that reads many patients at once. It makes no access check of its own. Unlike the lookup
+     * by number, which logs a failure and answers what it has, this throws when the rules cannot be
+     * evaluated, so the page can say the warnings are missing.
      *
      * @param demographic the patient
      * @return each warning as {@code [name=message]} on its own line, or an empty string for none

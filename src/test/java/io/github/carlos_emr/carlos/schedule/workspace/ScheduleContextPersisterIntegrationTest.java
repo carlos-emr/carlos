@@ -12,6 +12,7 @@ import java.lang.reflect.Proxy;
 import java.sql.DriverManager;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -174,12 +175,16 @@ class ScheduleContextPersisterIntegrationTest {
         var persister = new ScheduleContextPersister(preferences, transactions);
         persister.saveGroup(PROVIDER, ".default");
         AtomicReference<Future<ProviderPreference>> switching = new AtomicReference<>();
+        CountDownLatch reading = new CountDownLatch(1);
+        var switchingPersister = new ScheduleContextPersister(beforeRead(reading::countDown), transactions);
         // The preference page has changed the start hour and not committed yet when the group is
         // switched. The switch waits for it instead of saving the hour it would have read before.
         tx(em -> {
             em.createNativeQuery("UPDATE ProviderPreference SET startHour = 7 WHERE providerNo = ?1")
                     .setParameter(1, PROVIDER).executeUpdate();
-            switching.set(otherSession.submit(() -> persister.saveGroup(PROVIDER, "FAKE-GROUP")));
+            switching.set(otherSession.submit(() -> switchingPersister.saveGroup(PROVIDER, "FAKE-GROUP")));
+            // The switch has reached its read, so what holds it up now is the row, not its thread.
+            awaitQuietly(reading);
             assertThatThrownBy(() -> switching.get().get(500, TimeUnit.MILLISECONDS))
                     .isInstanceOf(TimeoutException.class);
             return null;
@@ -214,6 +219,30 @@ class ScheduleContextPersisterIntegrationTest {
     @FunctionalInterface
     private interface Interleaved {
         void run() throws Exception;
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(10, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(interrupted);
+        }
+    }
+
+    /** The preference rows, running {@code before} just before each locking read. */
+    private ProviderPreferenceDao beforeRead(Runnable before) {
+        return (ProviderPreferenceDao) Proxy.newProxyInstance(ProviderPreferenceDao.class.getClassLoader(),
+                new Class<?>[] {ProviderPreferenceDao.class}, (self, method, args) -> {
+                    if ("findForUpdate".equals(method.getName())) {
+                        before.run();
+                    }
+                    try {
+                        return method.invoke(preferences, args);
+                    } catch (InvocationTargetException failure) {
+                        throw failure.getCause();
+                    }
+                });
     }
 
     /** The preference rows, running {@code between} once just after the first read finds no row. */

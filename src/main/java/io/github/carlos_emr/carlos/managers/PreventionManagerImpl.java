@@ -319,46 +319,52 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public String getWarnings(LoggedInInfo loggedInInfo, String demo) {
-        return getWarnings(PreventionData.getPrevention(loggedInInfo, Integer.parseInt(demo)));
+        io.github.carlos_emr.carlos.prevention.Prevention prev = PreventionData.getPrevention(loggedInInfo,
+                Integer.parseInt(demo));
+        StringBuilder message = new StringBuilder();
+        try {
+            appendWarnings(prev, message);
+        } catch (Exception e) {
+            MiscUtils.getLogger().error("Error", e);
+        }
+        return message.toString();
     }
 
     @Override
     public String getWarnings(Demographic demographic) {
-        return getWarnings(PreventionData.getPreventionOf(demographic, demographic.getDemographicNo()));
+        StringBuilder message = new StringBuilder();
+        try {
+            appendWarnings(PreventionData.getPreventionOf(demographic, demographic.getDemographicNo()), message);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("Prevention rules could not be evaluated", e);
+        }
+        return message.toString();
     }
 
-    private String getWarnings(io.github.carlos_emr.carlos.prevention.Prevention prev) {
-        String message = "";
+    private void appendWarnings(io.github.carlos_emr.carlos.prevention.Prevention prev, StringBuilder message)
+            throws Exception {
+        /*
+         * Get defined messages for each prevention from Drools
+         * This method populates the given Prevention class
+         */
+        preventionDS.getMessages(prev);
 
-        try {
-            /*
-             * Get defined messages for each prevention from Drools
-             * This method populates the given Prevention class
-             */
-            preventionDS.getMessages(prev);
+        /*
+         * get the populated prevention warnings from the Prevention class
+         */
+        Map<String, Object> warningMsgs = prev.getWarningMsgs();
 
-            /*
-             * get the populated prevention warnings from the Prevention class
-             */
-            Map<String, Object> warningMsgs = prev.getWarningMsgs();
-            Set<String> keySet = warningMsgs.keySet();
-
-            /*
-             * check if display of each warning message has been disabled
-             */
-            String value;
-            for (String key : keySet) {
-                value = (String) warningMsgs.get(key);
-                if (!isPrevDisabled(key)) {
-                    message += "[" + key + "=" + value + "]" + "\n";
-                }
+        /*
+         * check if display of each warning message has been disabled
+         */
+        for (Map.Entry<String, Object> warning : warningMsgs.entrySet()) {
+            if (!isPrevDisabled(warning.getKey())) {
+                message.append('[').append(warning.getKey()).append('=').append((String) warning.getValue())
+                        .append("]\n");
             }
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
         }
-
-        return message;
-
     }
 
     @Override

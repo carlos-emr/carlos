@@ -1324,6 +1324,25 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
     }
 
     @Test
+    @DisplayName("should pass on a rule failure for a loaded patient, and log it for the lookup by number")
+    void shouldReportRuleFailure_forLoadedPatientOnly() throws Exception {
+        DemographicManager demographicManager = mock(DemographicManager.class);
+        registerMock(DemographicManager.class, demographicManager);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(TEST_DEMO_NO);
+        when(demographicManager.getDemographic(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(patient);
+        when(mockPreventionDao.findActiveByDemoId(TEST_DEMO_NO)).thenReturn(List.of());
+        Exception checked = new Exception("FAKE rule failure");
+        IllegalArgumentException unchecked = new IllegalArgumentException("FAKE rule failure");
+        when(mockPreventionDS.getMessages(any())).thenThrow(checked, unchecked, checked);
+
+        assertThatThrownBy(() -> preventionManager.getWarnings(patient)).isInstanceOf(IllegalStateException.class)
+                .hasCause(checked);
+        assertThatThrownBy(() -> preventionManager.getWarnings(patient)).isSameAs(unchecked);
+        assertThat(preventionManager.getWarnings(mockLoggedInInfo, String.valueOf(TEST_DEMO_NO))).isEmpty();
+    }
+
+    @Test
     @DisplayName("should pass on a refused patient read instead of answering no warnings")
     void shouldThrow_whenPatientNumberRefused() {
         DemographicManager demographicManager = mock(DemographicManager.class);
