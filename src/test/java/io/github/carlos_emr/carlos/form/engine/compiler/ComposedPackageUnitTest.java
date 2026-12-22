@@ -370,11 +370,11 @@ class ComposedPackageUnitTest {
         String prefill = "{'item': 'comments', 'value': {'fact': 'patient.formattedName'}}";
         assertThat(compile(SamplePackage.of("visit-check").set("behaviour", "/prefill/-", prefill)).behaviour().prefill()).last().matches(entry -> entry.overflow().equals("refuse"));
         for (String control : new String[] {"readout", "hidden"}) {
-            var locked = SamplePackage.of("visit-check").set("layout", "/controls/comments/control", "'" + control + "'");
+            var locked = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': '" + control + "'}");
             assertThat(refusal(locked.set("behaviour", "/prefill/-", prefill))).as(control).startsWith("COVERAGE").contains("/prefill/3: needs");
             assertThat(compile(locked.set("behaviour", "/prefill/3/overflow", "'ellipsis'")).behaviour().prefill()).last().matches(entry -> entry.overflow().equals("ellipsis"));
         }
-        var fixed = SamplePackage.of("visit-check").set("layout", "/controls/comments/control", "'hidden'");
+        var fixed = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden'}");
         assertThat(compile(fixed.set("behaviour", "/prefill/-", "{'item': 'comments', 'value': 'none'}")).behaviour().prefill()).hasSize(4);
         assertThat(refusal(fixed.set("behaviour", "/prefill/3/value", "'" + "x".repeat(2001) + "'"))).startsWith("COVERAGE");
     }
