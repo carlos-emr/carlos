@@ -132,7 +132,7 @@ export const ENGLISH = Object.freeze({
     'save.unavailable': 'CARLOS could not save the form now. Your answers are still in this window. Try again in a moment.',
     'save.invalid': 'CARLOS did not accept the form. Your answers were not saved.',
     'save.check': 'The form was not saved. Check these answers:',
-    'save.session': 'Your CARLOS session has ended. Your answers are still in this window. Sign in again in another window, then try again here.',
+    'save.session': 'You have been signed out. Sign in again in another window. This window can no longer save: open the form again and enter there what is missing. What you typed stays readable here.',
     'save.signIn': 'Sign in',
     'save.retry': 'Try again',
     'save.reopen': 'Your answers are saved. Do not save them again. This window no longer matches the saved form and cannot be used any further.',

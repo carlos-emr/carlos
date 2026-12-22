@@ -1003,22 +1003,54 @@ describe('saving', () => {
         });
     }
 
-    it('survives an expired session: sign in elsewhere, then try again here', async () => {
+    it('says after the end of the session that this window can save nothing more, and keeps what was typed readable', async () => {
         const page = await openWalk();
         await fill(page, {guide: 'FAKE guide'});
         backend.isSignedOut = true;
         await button(page, 'Save').click();
-        const ended = notice(page, 'session has ended');
+        const ended = notice(page, 'You have been signed out.');
         await ended.waitFor();
+        assert.match(await ended.textContent(), /This window can no longer save: open the form again and enter there what is missing/);
         assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        await ended.locator('summary').click();
+        assert.match(await ended.textContent(), /Guide: FAKE guide/);
+        // The editor ended with the session, so a button that tries the same again could never help.
+        assert.equal(await ended.getByRole('button', {name: 'Try again'}).count(), 0);
         const popup = page.waitForEvent('popup');
         await ended.getByRole('button', {name: 'Sign in'}).click();
         await popup;
         backend.isSignedOut = false;
+        const refused = 'This editor is no longer open, because you signed in again.';
+        backend.next('nativeSave', () => [400, {error: {code: 'invalid', message: refused}}]);
+        await button(page, 'Save').click();
+        await page.getByText(refused).first().waitFor();
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        assert.equal(await page.getByText('Saved at').count(), 0);
+    });
+
+    it('offers no other attempt for a read or an entry in the chart after the end of the session', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, results: {drag: {state: 'failed', rows: [], message: null}}});
+        data.behaviour.operations.entry = {operation: 'entry', load: 'demand', writes: true, input: {}};
+        data.behaviour.commands.enter = {steps: [{do: 'invoke', operation: 'entry'}]};
+        data.layout.pages[0].items.push({kind: 'button', command: 'enter', label: 'Enter'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const failed = notice(page, 'The chart information could not be read');
+        backend.isSignedOut = true;
+        await failed.getByRole('button', {name: 'Try again'}).click();
+        await notice(page, 'You have been signed out.').waitFor();
+        await button(page, 'Enter').click();
+        await eventually(async () => assert.equal(await notice(page, 'You have been signed out.').count(), 2));
+        assert.equal(await page.locator('.nf-notice').getByRole('button', {name: 'Try again'}).count(), 0);
+    });
+
+    it('sends a request again with a new CSRF token when the first one was refused', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
         backend.next('nativeSave', () => [403, '<h1>CSRF</h1>']);
-        await ended.getByRole('button', {name: 'Try again'}).click();
+        await button(page, 'Save').click();
         await saved(page);
-        assert.equal(await ended.count(), 0);
+        assert.equal(backend.bodies('nativeSave').length, 2);
+        assert.equal(new Set(backend.bodies('nativeSave').map(({receipt}) => receipt)).size, 1);
     });
 
     it('tells about work for other systems that is not done yet', async () => {
