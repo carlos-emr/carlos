@@ -32,10 +32,12 @@ from defusedxml.common import DefusedXmlException
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_boxes
 import check_scales
 import convert_reports
 import legacy_layouts
 from legacy_layouts import Expression, Unreadable
+from printed_columns import Paper
 
 
 class Folder(unittest.TestCase):
@@ -109,14 +111,14 @@ class TemplateFiles(Folder):
 
 
 class Conversions(Folder):
-    QUESTIONS = {'pages': [{'items': [{'id': 'name', 'type': 'string'}, {'id': 'well', 'type': 'boolean'}, {'id': 'kind', 'type': 'choice'},
+    QUESTIONS = {'pages': [{'items': [{'id': 'name', 'type': 'string'}, {'id': 'well', 'type': 'boolean'}, {'id': 'kind', 'type': 'choice', 'options': [{'code': '1', 'display': 'FAKE one'}, {'code': '2', 'display': 'FAKE two'}]},
                                       {'id': 'note', 'type': 'text'}, {'id': 'spare_1', 'type': 'string'}, {'id': 'age', 'type': 'decimal'}, {'id': 'height', 'type': 'string'}]}]}
 
-    def convert(self, layout, plots=None, **report):
+    def convert(self, layout, plots=None, codes=None, **report):
         self.file('form.json', self.QUESTIONS)
         self.file('page.txt', layout)
         sheet = {'id': 'one', 'size': [612, 792], 'layout': {'format': 'placement', 'file': 'page.txt', 'height': 792}}
-        profile = {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'origin': 'top', 'sheets': [sheet], **report}}, **({'plots': plots} if plots else {})}
+        profile = {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'origin': 'top', 'sheets': [sheet], **report}}, **({'plots': plots} if plots else {}), **({'codes': codes} if codes else {})}
         self.conversion = convert_reports.Conversion(self.file('profile.json', profile))
         result = self.conversion.result()
         return result['plots'] if plots else result['reports']['print']
@@ -147,6 +149,22 @@ class Conversions(Folder):
         self.convert(layout, unplaced=[{'item': 'name'}], rules=[{'match': 'name', 'when': {'item': 'well'}}])
         self.assertEqual([], self.conversion.findings, 'a conditional text may need the entry')
 
+    def test_a_choice_prints_its_words_or_is_reported(self):
+        layout = 'kind : left, 1, 2, 0, BaseFont.HELVETICA, 8\n'
+        value = self.convert(layout)['sheets'][0]['marks'][0]['value']
+        self.assertEqual({'item': 'kind'}, value)
+        self.assertEqual(['print/one: kind prints the code of a choice'], self.conversion.findings)
+        self.convert(layout, codes='kind')
+        self.assertEqual([], self.conversion.findings, 'the paper shows the code on purpose')
+        value = self.convert(layout, rules=[{'match': 'kind', 'words': True}])['sheets'][0]['marks'][0]['value']
+        # An unknown code stays on the paper as it was stored.
+        self.assertEqual({'map': [{'item': 'kind'}, {'1': 'FAKE one', '2': 'FAKE two'}, {'item': 'kind'}]}, value)
+        self.assertEqual([], self.conversion.findings)
+
+    def test_questions_without_a_place_belong_to_the_named_sheets(self):
+        entries = self.convert('name : left, 1, 2, 0, BaseFont.HELVETICA, 8\n', unplacedSheets=['one'], unplaced=[{'item': 'age', 'print': 'omit', 'reason': 'FAKE'}, {'item': 'well', 'sheets': ['two']}])['unplaced']
+        self.assertEqual({'age': None, 'well': ['two'], 'kind': ['one'], 'note': ['one'], 'spare_1': ['one'], 'height': ['one']}, {entry['item']: entry.get('sheets') for entry in entries})
+
     def test_an_axis_file_becomes_a_plot(self):
         self.file('graph.txt', '__origX : 100\n__origY : 700\n__nMaxPixX : 200\n__nMaxPixY : 100\n__fStartX : 0\n__fEndX : 20\n__fStartY : 0\n__fEndY : 50\n__className : any\nage : height\n')
         plot = self.convert('', plots={'p': {'graph': 'graph.txt', 'x': {'max': 10}, 'series': [{'points': {'x': '$x', 'y': '$y', 'label': '$xName'}}],
@@ -165,11 +183,126 @@ class Conversions(Folder):
             convert_reports.main(profile, self.root / 'out')
 
 
+def ruled(file, scale=4):
+    """A page of 200 by 100 points: upright lines at 50, 90 and 150 down to 40, and one at 120 that is only the frame of a small box at 10."""
+    image = Image.new('RGB', (200 * scale, 100 * scale), 'white')
+    draw = ImageDraw.Draw(image)
+    for x, bottom in ((50, 40), (90, 40), (150, 40), (120, 13)):
+        draw.line([(x * scale, 0), (x * scale, bottom * scale)], fill='black', width=2)
+    image.save(file)
+
+
+class Columns(Folder):
+    def paper(self):
+        ruled(self.root / 'page.png')
+        return Paper(self.root / 'page.png', 1, 200, 100)
+
+    def column(self, *place):
+        return [round(at) for at in self.paper().column(*place)]
+
+    def test_a_text_has_the_column_between_the_ruled_lines(self):
+        self.assertEqual([51, 89], self.column(70, 30, 8))
+        self.assertEqual([91, 149], self.column(100, 30, 8), 'a line beside another row does not end this one')
+        self.assertEqual([91, 119], self.column(100, 10, 8))
+        self.assertEqual([0, 200], self.column(100, 80, 8), 'the edges of the paper')
+
+    def test_a_text_on_a_line_belongs_to_the_column_behind_it(self):
+        self.assertEqual([51, 89], self.column(49.5, 30, 8))
+        self.assertEqual([1, 49], [max(at, 1) for at in self.column(47, 30, 8)])
+
+    def test_lines_and_white_boxes_of_the_report_are_part_of_the_paper(self):
+        paper = self.paper()
+        paper.draw([{'kind': 'box', 'x': 80, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff'}, {'kind': 'line', 'x': 60, 'y': 0, 'x2': 60, 'y2': 40},
+                    {'kind': 'box', 'x': 140, 'y': 0, 'width': 20, 'height': 40, 'fill': '#ffffff', 'when': {'item': 'some'}}])
+        self.assertEqual([61, 149], [round(at) for at in paper.column(70, 30, 8)])
+
+    def width(self, layout, **settings):
+        ruled(self.root / 'page.png')
+        self.file('form.json', Conversions.QUESTIONS)
+        self.file('page.txt', layout)
+        sheet = {'id': 'one', 'size': [200, 100], 'background': {'asset': 'assets/page.png', 'from': 'page.png'}, 'layout': {'format': 'placement', 'file': 'page.txt', 'height': 100}}
+        profile = self.file('profile.json', {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'settings': {'columns': True, 'line': {'within': 5, 'gap': 1}, 'edge': 190}, 'sheets': [sheet], **settings}}})
+        return [(mark['x'], round(mark['width'])) for mark in convert_reports.Conversion(profile).result()['reports']['print']['sheets'][0]['marks']]
+
+    def test_a_box_is_as_wide_as_its_column(self):
+        self.assertEqual([(52, 37)], self.width('name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n'))
+        self.assertEqual([(68, 34)], self.width('name : center, 68, 30, 0, BaseFont.HELVETICA, 8\n'), 'twice the way to the nearer line')
+        self.assertEqual([(88, 37)], self.width('name : right, 88, 30, 0, BaseFont.HELVETICA, 8\n'))
+        self.assertEqual([(152, 38)], self.width('name : left, 152, 30, 0, BaseFont.HELVETICA, 8\n'), 'the last column ends at the edge')
+
+    def test_another_text_counts_only_in_the_same_column(self):
+        two = 'name : {}, 70, 30, 0, BaseFont.HELVETICA, 8\nspare_1 : {}, {}, 30, 0, BaseFont.HELVETICA, 8\n'
+        self.assertEqual([(70, 38), (100, 49)], self.width(two.format('center', 'left', 100)), 'a line stands between them')
+        self.assertEqual([(70, 9), (80, 9)], self.width(two.format('left', 'left', 80)))
+        self.assertEqual([(70, 9), (80, 9)], self.width(two.format('center', 'center', 80)), 'each has half of the way')
+
+    def test_a_width_of_the_profile_is_kept(self):
+        layout = 'name : left, 52, 30, 0, BaseFont.HELVETICA, 8\n'
+        self.assertEqual([(52, 60)], self.width(layout, rules=[{'match': 'name', 'width': 60}]))
+        self.assertEqual([(52, 48)], self.width(layout, rules=[{'match': 'name', 'right': 100}]))
+
+
+class Boxes(Folder):
+    QUESTIONS = [{'id': 'weight', 'type': 'string', 'text': 'Baby 1: birth weight'}, {'id': 'kind', 'type': 'string', 'text': 'Kind'}, {'id': 'seen', 'type': 'date', 'text': 'Seen'},
+                 {'id': 'choice', 'type': 'choice', 'text': 'Choice', 'options': [{'code': 'L', 'display': 'FAKE long words'}]}, {'id': 'other', 'type': 'string', 'text': 'Remark'}]
+
+    def result(self, mark, *arguments, **files):
+        ruled(self.root / 'page.png')
+        self.file('form.json', {'pages': [{'items': self.QUESTIONS}]})
+        for name, content in files.items():
+            self.file(f'{name}.json', content)
+        mark = {'kind': 'text', 'x': 52, 'y': 30, 'width': 20, 'minSize': 5.5, **mark}
+        self.file('reports.json', {'reports': {'print': {'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark]}]}}})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            fine = check_boxes.main([*arguments, str(self.root)])
+        return fine, out.getvalue()
+
+    def test_a_box_takes_the_ordinary_answers_to_its_question(self):
+        self.assertTrue(self.result({'value': {'item': 'weight'}, 'width': 24})[0])
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 15})
+        self.assertFalse(fine)
+        self.assertIn('print/one weight at 52,30 width 15 does not take "3.500", "10.25", "7.5 lbs"; the paper is free from 51.', words)
+        self.assertIn('only at 5.00 pt', self.result({'value': {'item': 'weight'}, 'width': 14.6, 'minSize': 5})[1], 'smaller is possible, and somebody has to want it')
+
+    def test_every_word_that_a_question_offers_is_ordinary(self):
+        self.assertIn('"2026-12-31"', self.result({'value': {'item': 'seen'}, 'width': 30})[1])
+        self.assertIn('does not take "L"', self.result({'value': {'item': 'choice'}, 'width': 2})[1], 'without a map the code is printed')
+        self.assertIn('"FAKE long words"', self.result({'value': {'map': [{'item': 'choice'}, {'L': 'FAKE long words'}]}})[1])
+        choose = {'commands': {'pick': {'steps': [{'do': 'choose', 'options': ['ok', 'FAKE Forceps']}]}}, 'events': [{'on': 'doubleClick', 'command': {'name': 'pick', 'with': {'answer': 'kind'}}}]}
+        self.assertIn('does not take "FAKE Forceps";', self.result({'value': {'item': 'kind'}}, behaviour=choose)[1])
+        self.assertIn('"FAKE suggestion"', self.result({'value': {'item': 'kind'}}, behaviour={}, layout={'fields': {'kind': {'suggestions': [{'label': 'Other', 'value': ''}, 'FAKE suggestion']}}})[1])
+
+    def test_wrapped_text_may_break_after_a_hyphen_but_not_inside_a_word(self):
+        choice = lambda word: {'value': {'map': [{'item': 'choice'}, {'L': word}]}, 'wrap': True, 'height': 20, 'leading': 8}  # noqa: E731
+        self.assertTrue(self.result({**choice('C-section'), 'width': 23})[0])
+        self.assertFalse(self.result({**choice('Csection'), 'width': 23})[0])
+
+    def test_a_box_that_reaches_over_a_line_is_reported(self):
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 60})
+        self.assertFalse(fine)
+        self.assertIn('reaches 22.', words)
+        self.assertIn('reaches', self.result({'value': {'item': 'weight'}, 'x': 80, 'width': 24, 'align': 'center'})[1])
+
+    def test_what_is_left_needs_a_reason_that_is_still_true(self):
+        reasons = self.file('reasons.txt', {self.root.resolve().name: {'wei.*': 'FAKE reason'}})
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 15}, '--reasons', str(reasons))
+        self.assertTrue(fine, words)
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 24}, '--reasons', str(reasons))
+        self.assertFalse(fine)
+        self.assertIn('nothing is wrong with wei.*', words)
+
+    def test_a_question_of_which_nothing_is_known_is_counted(self):
+        fine, words = self.result({'value': {'item': 'other'}}, '--unknown')
+        self.assertTrue(fine, words)
+        self.assertIn('(Remark) has no ordinary answer', words)
+        self.assertIn('1 without an ordinary answer', words)
+
+
 class Scales(Folder):
     """A sheet of 600 by 800 points as an image of 1200 by 1600: a line for 0, 5 and 10 at 100, 200 and 300 across, for 0, 25 and 50 at 400, 300 and 200 down."""
     GOOD = {'x': {'min': 0, 'max': 10, 'from': 100, 'to': 300}, 'y': {'min': 0, 'max': 50, 'from': 400, 'to': 200}}
 
-    def result(self, measured={'x': {'0': 100, '5': 200, '10': 300}, 'y': {'0': 400, '25': 300, '50': 200}}, **changed):
+    def result(self, measured={'x': {'0': 100, '5': 200, '10': 300}, 'y': {'0': 400, '25': 300, '50': 200}}, size=(600, 800), **changed):
         image = Image.new('RGB', (1200, 1600), 'white')
         draw = ImageDraw.Draw(image)
         for x in (100, 200, 300):
@@ -178,7 +311,7 @@ class Scales(Folder):
             draw.line([(200, 2 * y), (600, 2 * y)], fill='black', width=2)
         image.save(self.root / 'page.png')
         plot = {axis: {**own, **changed.get(axis, {})} for axis, own in self.GOOD.items()}
-        self.file('reports.json', {'reports': {'a': {'sheets': [{'size': [600, 800], 'background': {'asset': 'page.png'}, 'marks': [{'kind': 'plot', 'plot': 'chart'}]}]}},
+        self.file('reports.json', {'reports': {'a': {'sheets': [{'size': [300, 400], 'background': {'asset': 'page.png', 'size': list(size)}, 'marks': [{'kind': 'plot', 'plot': 'chart'}]}]}},
                                    'plots': {'chart': plot}})
         self.file('scales.json', {'chart': measured})
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -189,6 +322,7 @@ class Scales(Folder):
         fine, words = self.result()
         self.assertTrue(fine, words)
         self.assertEqual(2, words.count('3 have a grid line'))
+        self.assertFalse(self.result(size=(1200, 1600))[0], 'the places count in the size of the background')
 
     def test_a_scale_that_does_not_belong_to_the_paper_is_reported(self):
         # Four points to the left are a fifth of a unit. One wrong end leaves the other end where it was.

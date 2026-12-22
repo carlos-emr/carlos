@@ -1,0 +1,30 @@
+<%--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+  SPDX-License-Identifier: AGPL-3.0-only
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU Affero General Public License as
+  published by the Free Software Foundation, version 3 of the License.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>.
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+--%>
+<%--
+  Last lines on paper: the confidentiality statement of the clinic, as at the end of every other page that CARLOS prints.
+  They are here because PrivacyStatementAppendingFilter comes after Struts in web.xml and sees no page of the engine. Its
+  exclusions name the addresses of the two pages that include this file, so the lines stay single wherever the filter stands.
+
+  Request attribute: confidentiality, empty when the clinic has set no statement. Line breaks in it are kept.
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<c:if test="${not empty requestScope.confidentiality}">
+<p class="d-none d-print-block mt-3 fw-bold" id="printed-end"><carlos:encode value="${requestScope.confidentiality}" context="htmlWithBreakMarkers"/><br>END OF PRINTED DOCUMENT</p>
+</c:if>

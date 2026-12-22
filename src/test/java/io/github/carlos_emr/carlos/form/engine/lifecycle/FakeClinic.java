@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
@@ -91,6 +92,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 final class FakeClinic {
     static final int PATIENT = FakeForms.CHART;
     static final int OTHER_PATIENT = 8;
+
+    /** Facts that only this clinic has. */
+    private static final Map<String, ValueType> OWN_FACTS = Map.of("chart.weight", ValueType.DECIMAL, "chart.packs", ValueType.DECIMAL, "chart.smoker", ValueType.TEXT,
+            "chart.hint", ValueType.TEXT, "chart.note", ValueType.TEXT, "patient.name", ValueType.TEXT);
 
     /** Everything that a transaction can change. */
     private static final class Tables {
@@ -250,9 +255,24 @@ final class FakeClinic {
         return user;
     }
 
+    /** The form as this clinic would install it. The operations that it uses have to be known before. */
+    FormPlan compile(String form) {
+        return AuthoredForm.compile(form, new Facts(), new Catalogue());
+    }
+
+    FormPlan install(String form) {
+        return install(compile(form));
+    }
+
     FormPlan install(FormPlan plan) {
         forms.active.put(plan.id(), plan);
         forms.releases.put(plan.manifest(), plan);
+        String source = plan.numbering();
+        // No store writes a record of a source that the site does not describe and grant.
+        if (!source.equals(plan.id()) && forms.source(source).isEmpty()) {
+            forms.describe(source);
+            forms.granted.put(plan.manifest(), Set.of(source));
+        }
         return plan;
     }
 
@@ -312,7 +332,7 @@ final class FakeClinic {
 
     /** A record as another program or an earlier release left it. */
     RecordRef existing(FormPlan plan, Map<String, Answer> values, Map<String, List<Answers.Row>> rows) {
-        return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest()).ref();
+        return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest(), null).ref();
     }
 
     /** A record in a table of the earlier program. */
@@ -406,8 +426,11 @@ final class FakeClinic {
 
     // Stores
 
+    /** Like the stores, which refuse a transaction that cannot write. */
     static void requireTransaction() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("No transaction");
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalStateException("No write transaction");
+        }
     }
 
     private final class Backend implements FormBackend {
@@ -457,7 +480,7 @@ final class FakeClinic {
         @Override
         public StoredRecord append(FormPlan plan, Revision revision) {
             requireTransaction();
-            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest());
+            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete());
             if (failAfterAppend != null) throw failAfterAppend;
             return readBack.apply(saved);
         }
@@ -474,16 +497,17 @@ final class FakeClinic {
             return new Answers(answers.values(), rows);
         }
 
-        private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest) {
-            var ref = new RecordRef(plan.id(), tables.records.size() + 1);
+        private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete) {
+            var ref = new RecordRef(plan.numbering(), tables.records.size() + 1);
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
             var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, "carlos", answers,
-                    List.of(), "print-" + ref.id(), true, false, null,
+                    List.of(), "print-" + ref.id(), true, false, complete,
                     base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning());
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.
-            forms.saved(ref, plan.id(), manifest, now.toString(), author);
+            if (ref.source().equals(plan.id())) forms.saved(ref, plan.id(), manifest, now.toString(), author);
+            else forms.savedInSource(ref, plan.id(), manifest, now.toString(), author);
             return record;
         }
     }
@@ -558,7 +582,7 @@ final class FakeClinic {
     private final class Facts implements FactSource {
         @Override
         public ValueType type(String name) {
-            return PlanReader.FACTS.getOrDefault(name, ValueType.TEXT);
+            return OWN_FACTS.containsKey(name) ? OWN_FACTS.get(name) : DeclaredOperations.facts().type(name);
         }
 
         @Override
@@ -584,7 +608,7 @@ final class FakeClinic {
 
         @Override
         public Map<String, FormOperation.Port> link(String target) {
-            return Map.of();
+            return target.equals("fakeOrders") ? Map.of("name", port(ValueType.TEXT, false)) : Map.of();
         }
 
         @Override

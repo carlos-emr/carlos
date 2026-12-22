@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,19 +31,24 @@ import java.util.Map;
 import java.util.Objects;
 import org.springframework.stereotype.Component;
 
-/** Marks one prevention as deleted. The row stays in the database. Only a prevention of the named type can be meant. */
+/**
+ * Marks one prevention as deleted. The row stays in the database. Only a prevention of the named type can be meant and, with
+ * {@code episodeType}, only one of an open episode.
+ */
 @Component
 class PreventionRetireOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.retire@1").needs("_prevention", "w")
-            .required(ValueType.TEXT, "id").fixed(ValueType.TEXTS, "types").option(ValueType.TEXT, "withExtension").optional(ValueType.TEXT, "extensionValue")
+            .required(ValueType.TEXT, "id").fixed(ValueType.TEXTS, "types").option(ValueType.TEXT, "withExtension", "episodeType").optional(ValueType.TEXT, "extensionValue")
             .gives(ValueType.TEXT, "id").single();
 
     private final PreventionDao preventions;
+    private final WorkFlowDao episodes;
     private final PreventionManager warnings;
 
-    PreventionRetireOperation(SecurityInfoManager security, PreventionDao preventions, PreventionManager warnings) {
+    PreventionRetireOperation(SecurityInfoManager security, PreventionDao preventions, WorkFlowDao episodes, PreventionManager warnings) {
         super(CONTRACT, security);
         this.preventions = preventions;
+        this.episodes = episodes;
         this.warnings = warnings;
     }
 
@@ -55,6 +61,7 @@ class PreventionRetireOperation extends ClinicalOperation {
                 || !PreventionListOperation.carrying(input).test(prevention)) {
             throw new OperationFailure("This entry is no longer in the chart. Reload the form to see the current list.");
         }
+        EpisodeCurrentOperation.requireOpen(episodes, context, input, PreventionListOperation.extensions(prevention));
         prevention.setDeleted(true);
         preventions.merge(prevention);
         audit(context, LogConst.DELETE, LogConst.CON_PREVENTION, prevention.getId());

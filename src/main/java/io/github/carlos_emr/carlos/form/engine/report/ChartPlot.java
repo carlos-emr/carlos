@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -84,8 +85,14 @@ final class ChartPlot {
         return notDrawn;
     }
 
-    /** A null in {@code points} interrupts a joined line: the gap of a visit without a value is part of the finding. */
+    /**
+     * A null in {@code points} interrupts a joined line: the gap of a visit without a value is part of the finding. A point whose
+     * {@code when} does not hold belongs to another chart, so this one neither draws nor names it.
+     */
     private void add(List<Point> points, Located source, Located point, ReportContext scope, int row) {
+        Holds belongs = values.holds(point, "when", scope);
+        unread |= belongs == Holds.UNREAD;
+        if (belongs != Holds.YES) return;
         Object x = values.evaluate(point.at("x"), scope);
         Object y = values.evaluate(point.at("y"), scope);
         unread |= x == ReportValues.UNREAD || y == ReportValues.UNREAD;
@@ -100,8 +107,9 @@ final class ChartPlot {
             return;
         }
         points.add(null);
+        String name = values.message(point.at("label"), scope);
         var label = new ArrayList<String>(List.of(values.message(plot.at("title"), scope), values.message(source.at("label"), scope),
-                values.message(point.at("label"), scope), row == 0 ? "" : values.word("row", row)));
+                row == 0 || !name.isBlank() ? name : values.word("row", row)));
         label.removeIf(String::isBlank);
         notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, point, scope) + ", " + axis("y", y, point, scope)));
     }

@@ -30,11 +30,14 @@ import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Place;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.EnumSet;
@@ -43,6 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.logging.log4j.Logger;
 
 /**
  * A sheet written in the layout vocabulary, printed as a document. The page tree becomes escaped markup without script or
@@ -50,6 +54,7 @@ import java.util.stream.Collectors;
  * so an answer that a style hides or cuts off is noticed.
  */
 final class DocumentSheet {
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Set<HtmlPdfRenderDegradation> UNFAITHFUL = EnumSet.of(HtmlPdfRenderDegradation.IMAGE_UNAVAILABLE,
             HtmlPdfRenderDegradation.IMAGES_OMITTED_FOR_MEMORY, HtmlPdfRenderDegradation.FALLBACK_FONT_UNAVAILABLE,
             HtmlPdfRenderDegradation.SAFE_MODE, HtmlPdfRenderDegradation.TEXT_ONLY);
@@ -91,7 +96,9 @@ final class DocumentSheet {
 
     byte[] render(HtmlPdfRenderService renderer, Located sheet) throws ReportRefused {
         html.append("<!DOCTYPE html><html lang=\"").append(SafeEncode.forHtmlAttribute(values.language())).append("\"><head><meta charset=\"utf-8\"/><style>")
-                .append("body{font-size:10pt}table{border-collapse:collapse}.nf-lines{white-space:pre-wrap}");
+                .append("body{font-size:10pt}table{border-collapse:collapse}.nf-lines{white-space:pre-wrap}")
+                // Otherwise the words before a long answer stand beside its last line, perhaps on another page.
+                .append(".nf-answer{vertical-align:top}");
         styles(sheet.has("styles") ? sheet.node().get("styles") : values.plan().layout().path("styles"));
         html.append("</style></head><body>");
         nodes(sheet.at("body"), values.context(), null);
@@ -156,8 +163,13 @@ final class DocumentSheet {
             }
             case "each" -> each(node, scope, row);
             case "plot" -> plots.add(node.text("plot", ""));
-            // Commands and their icons have no meaning on paper.
-            case "button", "icon" -> { }
+            // A command has no meaning on paper, but the wording of a link belongs to the text around it.
+            case "button" -> {
+                if (!"link".equals(node.text("appearance", ""))) return;
+                if (node.has("label")) text(values.message(node.at("label"), scope));
+                nodes(node.at("items"), scope, row);
+            }
+            case "icon" -> { }
             default -> throw new IllegalStateException("reports.json " + node.pointer() + " has an unknown kind");
         }
     }
@@ -203,6 +215,7 @@ final class DocumentSheet {
         html.append('<').append(tag);
         for (var attribute : node.node().path("attributes").properties()) attribute(attribute.getKey(), attribute.getValue().asText());
         var classes = new ArrayList<String>();
+        if ("textarea".equals(tag)) classes.add("nf-answer");
         node.node().path("classes").forEach(name -> classes.add(name.asText()));
         for (Located conditional : node.at("styleWhen").items()) {
             if (values.holds(conditional, "when", scope) == Holds.YES) conditional.node().path("classes").forEach(name -> classes.add(name.asText()));
@@ -285,7 +298,7 @@ final class DocumentSheet {
     private byte[] print(HtmlPdfRenderService renderer) throws ReportRefused {
         Path empty = null;
         try {
-            empty = Files.createTempDirectory("native-form-report");
+            empty = privateDirectory(Path.of(System.getProperty("java.io.tmpdir")));
             HtmlPdfRenderResult result = renderer.render(new HtmlPdfRenderRequest(html.toString(), empty, List.of(empty), HtmlPdfRenderSource.FORM));
             if (result.degradations().contains(HtmlPdfRenderDegradation.IMAGES_OMITTED_FOR_MEMORY)) throw new ReportRefused(values.word("busy"), List.of());
             if (result.degradations().stream().anyMatch(UNFAITHFUL::contains)) throw new ReportRefused(values.word("notPrintable"), List.of());
@@ -296,7 +309,23 @@ final class DocumentSheet {
         } catch (IOException error) {
             throw new java.io.UncheckedIOException(error);
         } finally {
-            if (empty != null) empty.toFile().delete();
+            if (empty != null) delete(empty);
+        }
+    }
+
+    /** Nobody else may put a file where the renderer looks for one, not even between the creation and a later change of the rights. */
+    private static Path privateDirectory(Path parent) throws IOException {
+        boolean posix = parent.getFileSystem().supportedFileAttributeViews().contains("posix");
+        FileAttribute<?>[] rights = posix ? new FileAttribute<?>[] {PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------"))} : new FileAttribute<?>[0];
+        return Files.createTempDirectory(parent, "native-form-report", rights).toAbsolutePath().normalize();
+    }
+
+    /** The report is good without this, but a directory that stays or is not empty is worth a look. */
+    private static void delete(Path empty) {
+        try {
+            Files.delete(empty);
+        } catch (IOException error) {
+            LOGGER.warn("The working directory of a report could not be deleted: {}", error.getClass().getSimpleName());
         }
     }
 

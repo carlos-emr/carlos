@@ -55,9 +55,14 @@ describe('typed answers', () => {
 
     it('checks numbers against every declared limit', () => {
         const number = {min: 0, max: 20, exclusiveMin: true, integerDigits: 2, fractionDigits: 1, signed: false};
-        for (const [text, result] of [['1.5', '1.5'], ['20', '20'], ['0', 'INVALID'], ['-1', 'INVALID'], ['20.1', 'INVALID'], ['1.25', 'INVALID'], ['100', 'INVALID'], ['1,5', 'INVALID'], ['1e1', 'INVALID'], [' 7 ', '7']])
+        for (const [text, result] of [['1.5', '1.5'], ['20', '20'], ['0', 'INVALID'], ['-1', 'INVALID'], ['20.1', 'INVALID'], ['1.25', 'INVALID'], ['100', 'INVALID'], ['1,5', 'INVALID'], ['1e1', 'INVALID'], [' 7 ', '7'], ['0007', '7'], ['0010.5', '10.5'], ['00100', 'INVALID'], ['0.05', 'INVALID']])
             assert.equal(typed({type: 'decimal', control: {number}}, text), result, text);
         assert.equal(typed({type: 'string', control: {number: {accept: 'text'}}}, 'about 5'), 'about 5');
+    });
+
+    it('asks for a whole number where a number has no decimals', () => {
+        const problem = fractionDigits => controls.typedAnswer({question: {id: 'q', type: 'decimal', options: [], control: {number: {fractionDigits}}}, base: ABSENT}, '7.25').problem;
+        assert.deepEqual([problem(0), problem(1)], ['Enter a whole number.', 'Enter at most 1 digits after the decimal point.']);
     });
 
     it('sends a number in a text question as it was typed, unless the server knows it only in full', () => {

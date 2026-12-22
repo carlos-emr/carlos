@@ -113,8 +113,10 @@ the record are parameters of the request. The full list is in `docs/native-forms
   it, and `NativeFormAddressFilter` leads it to `form/native` before Struts chooses an action.
 - A package that has a fault keeps its addresses. They answer with an explanation, and a save from an old window is refused.
   Neither the earlier page nor the earlier writer answers in its place.
-- Where records are kept by the engine, `OriginalFormTable` refuses a new row of an earlier writer. Call it in every writer
-  of an original form page before it adds a row.
+- `OriginalFormTable` refuses a new row of an earlier writer where the engine keeps the records, and also where a package
+  is installed that will. Call it in every writer of an original form page before it adds a row.
+- `PrivacyStatementAppendingFilter` comes after Struts and adds nothing to a page that Struts answers. A page of the engine
+  that is printed ends with `printed-end.jspf`, and its address is among the exclusions of that filter in `web.xml`.
 - `nativeSave`, `nativeDraft`, `nativeInvoke`, `nativeReport` and `nativeWindow` take one JSON object by `POST` and answer
   JSON, also when they refuse. Only a report answers with a PDF.
 

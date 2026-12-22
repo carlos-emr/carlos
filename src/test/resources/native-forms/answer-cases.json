@@ -63,7 +63,8 @@
       "behaviour": {"calculations": [{"item": "state", "value": {"if": [{"eq": [{"submission": true}, "save"]}, {"text": {"item": "x"}}, {"text": 0}]}}]},
       "edits": [{"x": "5"}],
       "sent": {"x": "5", "state": "0"},
-      "answers": {"x": "5", "state": "0"}
+      "answers": {"x": "5", "state": "0"},
+      "locked": ["state"]
     },
     {
       "name": "a new record comes from CARLOS",

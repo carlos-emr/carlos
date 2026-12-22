@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.report;
 
+import io.github.carlos_emr.carlos.form.engine.report.ReportFont.Break;
 import java.util.List;
 
 /** Text laid out for a box: the largest size between the wanted and the smallest one at which all of it fits. */
@@ -27,19 +28,35 @@ record FittedText(List<String> lines, float size, float leading, float width, fl
     private static final float ROUNDING = 0.01f;
 
     /**
+     * Wrapped text gets smaller before a word is broken, and breaks after a hyphen before it breaks anywhere else.
+     *
      * @param leading distance between lines at the wanted size; it shrinks with the text
      * @param width greatest width of a line
      * @param height greatest height of all lines, from the ascent of the first to the descent of the last
      */
     static FittedText of(String text, ReportFont font, float smallest, float leading, float width, float height, boolean wrap) {
+        if (!wrap) return of((line, available) -> List.of(line), List.of(text), font, smallest, leading, width, height);
+        FittedText fitted = null;
+        for (Break at : Break.values()) {
+            fitted = of((line, available) -> font.wrap(line, available, at), text.lines().toList(), font, smallest, leading, width, height);
+            if (fitted.fits()) break;
+        }
+        return fitted;
+    }
+
+    private static FittedText of(Wrapping wrapping, List<String> text, ReportFont font, float smallest, float leading, float width, float height) {
         for (float size = font.size; ; size = Math.max(size - STEP, smallest)) {
             float available = width / size + ROUNDING / size;
-            List<String> lines = wrap ? text.lines().flatMap(line -> font.wrap(line, available).stream()).toList() : List.of(text);
+            List<String> lines = text.stream().flatMap(line -> wrapping.lines(line, available).stream()).toList();
             float widest = (float) lines.stream().mapToDouble(font::width).max().orElse(0) * size;
             float between = leading * size / font.size;
             float total = font.ascent(size) + font.descent(size) + between * (lines.size() - 1);
             boolean fits = widest <= width + ROUNDING && total <= height + ROUNDING;
             if (fits || size <= smallest) return new FittedText(lines, size, between, widest, total, fits);
         }
+    }
+
+    private interface Wrapping {
+        List<String> lines(String line, float available);
     }
 }

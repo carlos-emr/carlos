@@ -133,8 +133,11 @@ class JsonBodyUnitTest {
         assertThatThrownBy(() -> body.names("b", 1)).isInstanceOf(RequestRefused.class);
         assertThatThrownBy(() -> body.object("b")).isInstanceOf(RequestRefused.class);
         assertThatThrownBy(() -> body.requiredText("missing", 1)).isInstanceOf(RequestRefused.class);
-        assertThatThrownBy(() -> parse("{\"b\":[\"x\",\"x\"]}").names("b", 9)).isInstanceOf(RequestRefused.class);
-        assertThatThrownBy(() -> parse("{\"a\":\"true\"}").flag("a")).isInstanceOf(RequestRefused.class);
-        assertThatThrownBy(() -> parse("{\"a\":\"toolong\"}").text("a", 6)).isInstanceOf(RequestRefused.class);
+        JsonBody repeated = parse("{\"b\":[\"x\",\"x\"]}");
+        assertThatThrownBy(() -> repeated.names("b", 9)).isInstanceOf(RequestRefused.class);
+        JsonBody written = parse("{\"a\":\"true\"}");
+        assertThatThrownBy(() -> written.flag("a")).isInstanceOf(RequestRefused.class);
+        assertThatThrownBy(() -> written.text("a", 3)).isInstanceOf(RequestRefused.class);
+        assertThat(written.text("a", 4)).isEqualTo("true");
     }
 }

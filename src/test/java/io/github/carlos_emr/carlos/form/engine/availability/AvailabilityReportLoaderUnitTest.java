@@ -152,6 +152,15 @@ class AvailabilityReportLoaderUnitTest {
             assertThat(line(Kind.SYSTEM)).extracting(Line::state, Line::needsAttention, Line::detail).containsExactly("UNREADABLE", true, "policy.json");
         }
 
+        /** Nothing is wrong with the database or a form then, so the administrator must not be sent to look there. */
+        @Test
+        void shouldNameTheEntryOfTheSiteInventory_whenItWasNotApplied() {
+            site.formProblems.put("inventory", new HandlerProblem(HandlerState.STORAGE_MISMATCH, null, "formFake", "", "inventory.json formFake: FAKE reason"));
+
+            assertThat(line(Kind.SYSTEM)).extracting(Line::label, Line::key, Line::state, Line::needsAttention, Line::detail)
+                    .containsExactly("formFake", "inventory.json", "NOT_APPLIED", true, "inventory.json formFake: FAKE reason");
+        }
+
         @Test
         void shouldNotRepeatAProblem_whenTheFormAlreadyShowsIt() {
             HandlerProblem fault = problem(HandlerState.INVALID, "one");

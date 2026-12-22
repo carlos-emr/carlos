@@ -107,8 +107,9 @@ class AnswerCodecUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"{'n':1e999999999}", "{'n':1e-999999999}", "{'n':[[[[[[[[['deep']]]]]]]]]}"})
-    void shouldRefuseInput_thatWouldGrowWithoutLimit(String input) {
-        assertThatThrownBy(() -> AnswerCodec.arguments(JsonBody.parse(("{'input':" + input + "}").replace('\'', '"').getBytes(StandardCharsets.UTF_8),
-                Set.of("input")).object("input"))).isInstanceOf(RequestRefused.class);
+    void shouldRefuseInput_thatWouldGrowWithoutLimit(String input) throws RequestRefused {
+        ObjectNode read = JsonBody.parse(("{'input':" + input + "}").replace('\'', '"').getBytes(StandardCharsets.UTF_8), Set.of("input")).object("input");
+
+        assertThatThrownBy(() -> AnswerCodec.arguments(read)).isInstanceOf(RequestRefused.class);
     }
 }

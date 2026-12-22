@@ -102,6 +102,8 @@ The published Stable WAR supplies the maps for N01, N05, N06 and N07. For N01 th
 | D12 · opening the 2008 BC Newborn record | In the direct print exercise, opening the unsaved form in Stable changed three null demographic fields to empty strings. Login and the two subsequent Print requests made no further changes. Verify the demographic row separately from form history, including family_doctor, gender and pronoun. An empty text value cannot establish that the user cleared a field. The cause of the changes on opening remains under review. |
 | D13 · size of a page printed from the browser | Stable's `form/print.css` begins with a rule that has no selector, so browsers drop it and print in the size of the screen. CARLOS repaired the rule: everything prints in 8 points. ALPHA takes three pages in Stable and two in CARLOS, with the same words. Follow CARLOS. Compare the printed words and their order, not the number of pages or the position of a line. |
 | D14 · text longer than its column | Stable puts no limit on some one-line boxes although the column does. The four “Other” boxes of ALPHA are `varchar(30)`. In ALPHA original CARLOS accepts only as many characters as can be stored; elsewhere, for example in the laboratory requisition, it has no limit either and the database cuts the end without a message. The new forms follow neither: a person must see that a text does not fit, and nothing is cut without a word. A value that is already stored is shown completely. See COR-89. |
+| D15 · heart failure, calendar of the two vaccine dates | The page asks the calendars of the influenza and the pneumococcal vaccine to open at last November, the season of the shots (`formchf.jsp`, Stable lines 1571–1588, original CARLOS 1655–1682). Its own comment says that this needs a patched `calendar-setup.js`. Stable 5040 has no such patch: line 161 of that file replaces the start date with the date in the box, or with today. The `calendar-setup.js` of original CARLOS does not read a start date at all. By the source both therefore open at the current month, and the new form does the same. No date is lost or changed. Not seen in a browser. |
+| D16 · BC-AR 2020, attachments page | The paper prints the text about medications, allergies and additional information only when the box beside it is ticked (`BCAR2020_pg6.jrxml`, Stable lines 124, 153 and 182, original CARLOS 79, 97 and 115). This can be intended, so it is no correction. The new form keeps it, and lists a text without a tick on the last page, because no recorded answer may be missing on paper without a word. |
 
 ### Legacy CARLOS corrections
 
@@ -144,7 +146,7 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | bc-ar | 0 | 3 | 0 | D07 |
 | bc-ar-2007 | 0 | 0 | 3 | B01, D07 |
 | bc-ar-2012 | 0 | 0 | 3 | B01, D07, D09 |
-| bc-ar-2020 | — | — | — | Separate trial · B02, D09 |
+| bc-ar-2020 | — | — | — | Separate trial · B02, D09, D16 |
 | bc-birth-sum-2008 | 0 | 1 | 0 | No specific finding recorded |
 | bc-inr | 1 | 0 | 0 | No specific finding recorded |
 | bc-labourbirth | 0 | 0 | 1 | No specific finding recorded |
@@ -156,7 +158,7 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | caregiver-sf36 | — | — | — | Separate trial · S01, S02, A09 · 73 unchecked |
 | cesd | — | — | — | Separate trial · S01, S03 · 40 unchecked |
 | chart-checklist | 0 | 1 | 0 | No specific finding recorded |
-| chf | 0 | 1 | 0 | D04 |
+| chf | 0 | 1 | 0 | D04, D15 |
 | cost-questionnaire | 0 | 3 | 0 | No specific finding recorded |
 | counseling | 0 | 1 | 0 | No specific finding recorded |
 | falls-history | — | — | — | Separate trial · S01 · 7 unchecked |

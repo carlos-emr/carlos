@@ -29,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
@@ -68,7 +70,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -84,7 +85,6 @@ import org.springframework.mock.web.MockHttpSession;
  * chart data, and an entry in the chart.
  */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class FormLifecycleIntegrationTest {
@@ -147,7 +147,7 @@ class FormLifecycleIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
-        database.close();
+        if (database != null) database.close();
     }
 
     private FormPlan compile(SamplePackage sample, String name) throws Exception {
@@ -198,7 +198,7 @@ class FormLifecycleIntegrationTest {
 
     /** A new order of the current user with 3 as length: the area is 3 times 2. */
     private SaveOutcome order() throws FormRefusal {
-        return site.save(start().set("edgeTop", "3").set("shapeSize", "1").set("circleSeen", "true").page("page-1"));
+        return site.save(start().set("edgeTop", "3").set("shapeSize", "1").set("circleSeen", "true").page("map"));
     }
 
     /** What an earlier release left, with values that no answer can express. */
@@ -290,6 +290,22 @@ class FormLifecycleIntegrationTest {
         assertThat(site.save(edit(retried.token()).set("shapeSize", "2")).record().answers().values()).containsEntry("edgeTop", Answer.of("3")).containsEntry("shapeSize", Answer.of("2"));
     }
 
+    /** After a new sign-in the server does not know the editor any more. Whether the save was carried out is in the ledger. */
+    @Test
+    void shouldSayWhatHappened_whenTheEditorIsGone() throws Exception {
+        Edit stored = start().set("edgeTop", "3");
+        Edit lost = start().set("edgeTop", "4");
+        site.save(stored);
+        Object before = everything();
+
+        for (var expected : Map.of(stored, "refusal.alreadySaved", lost, "refusal.editorExpired").entrySet()) {
+            FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, new MockHttpSession(), expected.getKey().request()));
+            assertThat(refusal).as(expected.getValue()).isNotNull();
+            assertThat(refusal.getMessage()).isEqualTo(new MessageComposer().engine("en", expected.getValue()));
+        }
+        assertThat(everything()).isEqualTo(before);
+    }
+
     /** What was typed before the first save of a window still belongs into the chart when the window is finished. */
     @Test
     void shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit() throws Exception {
@@ -364,6 +380,31 @@ class FormLifecycleIntegrationTest {
         SaveOutcome merged = site.lifecycle.save(other, otherSession, edit(newest.token()).set("edgeLeft", "7").request());
         assertThat(merged.record().answers().values()).containsEntry("shapeSize", Answer.of("2")).containsEntry("edgeLeft", Answer.of("7")).containsEntry("edgeTop", Answer.of("3"));
         assertThat(count("native_form_draft")).isZero();
+    }
+
+    /** The records of the source stay as they are. What is saved now is found by its number and from the chart. */
+    @Test
+    void shouldFindTheSavedRecord_whenTheFormContinuesAFrozenSource() throws Exception {
+        int old = legacy();
+        Map<String, String> original = database.only(RECORDS, "ID = " + old);
+        var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
+        ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
+        database.grant(inventory);
+        FormPlan continued = compile(SamplePackage.of(FORM).set("storage", "/backend", "'continued'"), "continued");
+        site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
+        assertThat(site.open(FORM, "latest").record().ref().id()).isEqualTo(old);
+
+        StoredRecord fresh = site.save(edit(open(0).token()).set("edgeTop", "3").page("map")).record();
+
+        assertThat(site.open(FORM, "latest").record().ref()).isEqualTo(fresh.ref());
+        assertThat(open(fresh.ref().id()).record().answers()).isEqualTo(fresh.answers());
+
+        StoredRecord next = site.save(edit(open(old).token()).set("remark", "FAKE later")).record();
+
+        assertThat(site.open(FORM, "latest").record().ref()).isEqualTo(next.ref());
+        assertThat(open(old).token()).isNull();
+        assertThat(database.only(RECORDS, "ID = " + old)).isEqualTo(original);
+        assertThat(count(RECORDS)).isEqualTo(1);
     }
 
     /** As on two servers: two sessions share nothing but the database. */
