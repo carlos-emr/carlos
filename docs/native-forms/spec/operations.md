@@ -230,9 +230,9 @@ Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 ### `preset.answers@1` (lookup, `_form` r)
 
 In: `name: text`.
-Rows: text `question` `value` `issue`; boolean `checked`.
+Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
 
-Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict` and no value.
+Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered.
 
 ## Write operations
 
