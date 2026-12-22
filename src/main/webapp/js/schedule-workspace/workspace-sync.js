@@ -244,6 +244,10 @@
       previousApply(mode);
     }
 
+    // The latest request per menu slot: an answer another request has overtaken is dropped, or an
+    // older count could replace the newer one.
+    var tabAlertRequests = {};
+
     function refreshTabAlerts(id) {
       if (TAB_ALERT_IDS.indexOf(id) === -1) {
         return Promise.resolve();
@@ -253,6 +257,7 @@
         // The menu shows this slot only to roles that may see it; the server refuses the others.
         return Promise.resolve();
       }
+      var request = tabAlertRequests[id] = (tabAlertRequests[id] || 0) + 1;
       return root.fetch(contextPath + '/provider/ViewTabAlertsRefresh?id=' + encodeURIComponent(id), {
         method: 'GET', credentials: 'same-origin', cache: 'no-store',
         headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html'}
@@ -262,10 +267,12 @@
           if (!response.ok || response.redirected || !/text\/html/i.test(type)) {
             throw new Error('tab alerts unavailable');
           }
-          replaceSlot(doc, slot, text, contextPath);
+          if (request === tabAlertRequests[id]) {
+            replaceSlot(doc, slot, text, contextPath);
+          }
         });
       }).catch(function () {
-        if (!tabAlertFailureShown) {
+        if (request === tabAlertRequests[id] && !tabAlertFailureShown) {
           tabAlertFailureShown = true;
           options.notify('tabAlertsFailed');
         }

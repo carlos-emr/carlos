@@ -248,10 +248,11 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
      * several providers over an inclusive range of dates, read in one query per chunk of providers
      * instead of one query per provider column and day (issue #7452).
      *
-     * <p>Keeps the day sheet's filters: deleted rows ({@code status = 'D'}) are never returned, the
-     * program filter applies only when programs are enabled (as in {@link #searchAppointmentDaySite}),
-     * and a site filter applies only when {@code selectedSite} names a site (not {@code null},
-     * blank or {@code "none"}). Rows are ordered by date, provider, start time, then status
+     * <p>Keeps the day sheet's filters: deleted rows (status exactly {@code D}) are never returned,
+     * while a row with no status is; the program filter applies only when programs are enabled, and
+     * reads a missing program as program 0 (as in {@link #searchAppointmentDaySite}); and a site
+     * filter applies only when {@code selectedSite} names a site (not {@code null}, blank or
+     * {@code "none"}). Rows are ordered by date, provider, start time, then status
      * descending (the day sheet's order within a column), with the appointment number as the final
      * tie-breaker.</p>
      *
@@ -259,8 +260,8 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
      *                    collection returns an empty list without a query
      * @param startDate   first appointment date, inclusive
      * @param endDate     last appointment date, inclusive
-     * @param programId   program the day sheet is showing (the legacy page passes {@code 0}); used
-     *                    only when programs are enabled
+     * @param programId   program the day sheet is showing (the legacy page passes {@code 0});
+     *                    {@code null} means program 0; used only when programs are enabled
      * @param selectedSite site name to restrict to, or {@code null}/{@code "none"} for every site
      * @return the matching appointments, never {@code null}
      * @throws IllegalArgumentException if either date is {@code null} or {@code endDate} is before

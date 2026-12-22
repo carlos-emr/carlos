@@ -927,6 +927,15 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return query.getResultList();
     }
 
+    /**
+     * The day sheet's filters, shared by its own query and the schedule workspace's batch form so the
+     * two always show the same visits: every row that is not deleted (exactly {@code D}; a missing
+     * status and a clinic's own {@code d} stay), and a missing program read as program 0.
+     */
+    private static final String DAY_SHEET_STATUS =
+            " AND (appt.status IS NULL OR LENGTH(appt.status) <> 1 OR ASCII(appt.status) <> ASCII('D'))";
+    private static final String DAY_SHEET_PROGRAM = " AND COALESCE(appt.programId, 0) = :program";
+
     @Override
     public List<Appointment> searchappointmentday(String providerNo, Date appointmentDate, Integer programId) {
         return searchAppointmentDaySite(providerNo, appointmentDate, programId, null);
@@ -941,8 +950,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         Query query = createQuery("appt",
                 "appt.providerNo = :provider AND appt.appointmentDate = :day"
-                + " AND (appt.status IS NULL OR LENGTH(appt.status) <> 1 OR ASCII(appt.status) <> ASCII('D'))"
-                + (byProgram ? " AND COALESCE(appt.programId, 0) = :program" : "")
+                + DAY_SHEET_STATUS
+                + (byProgram ? DAY_SHEET_PROGRAM : "")
                 + (bySite ? " AND appt.location = :site" : "")
                 + " ORDER BY appt.startTime, appt.status DESC");
         query.setParameter("provider", providerNo);
@@ -982,8 +991,9 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         boolean bySite = StringUtils.isNotBlank(selectedSite) && !"none".equalsIgnoreCase(selectedSite);
         boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
         String where = "appt.providerNo IN (:providers) AND appt.appointmentDate >= :start"
-                + " AND appt.appointmentDate <= :end AND appt.status <> 'D'"
-                + (byProgram ? " AND appt.programId = :program" : "")
+                + " AND appt.appointmentDate <= :end"
+                + DAY_SHEET_STATUS
+                + (byProgram ? DAY_SHEET_PROGRAM : "")
                 + (bySite ? " AND appt.location = :site" : "")
                 + " ORDER BY appt.appointmentDate, appt.providerNo, appt.startTime, appt.status DESC, appt.id";
         List<Appointment> results = new ArrayList<>();
@@ -993,7 +1003,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
             query.setParameter("providers", chunk);
             query.setParameter("start", startDate);
             query.setParameter("end", endDate);
-            if (byProgram) query.setParameter("program", programId);
+            if (byProgram) query.setParameter("program", programId == null ? 0 : programId);
             if (bySite) query.setParameter("site", selectedSite);
             @SuppressWarnings("unchecked")
             List<Appointment> rows = query.getResultList();

@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
@@ -133,9 +135,13 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         registerMock(PreventionExtDao.class, mockPreventionExtDao);
         registerMock(PropertyDao.class, mockPropertyDao);
         registerMock(PreventionDS.class, mockPreventionDS);
-        // PreventionData looks its DAOs up when the class is first used, and this may be the first
-        // test class in the JVM to use it: a lookup that fails there leaves it broken for every later one.
+        // PreventionData and the PreventionDisplayConfig it asks for look their DAOs up when the class
+        // is first used, and this may be the first test class in the JVM to use them: a lookup that
+        // fails there leaves the class broken for every later one.
         registerMock(PartialDateDao.class, mock(PartialDateDao.class));
+        registerMock(CVCImmunizationDao.class, mock(CVCImmunizationDao.class));
+        registerMock(CVCMappingDao.class, mock(CVCMappingDao.class));
+        registerMock(CanadianVaccineCatalogueManager.class, mock(CanadianVaccineCatalogueManager.class));
 
         // Security manager returns true for all privilege checks by default
         // Must stub BOTH overloads: hasPrivilege(..., String) and hasPrivilege(..., int)

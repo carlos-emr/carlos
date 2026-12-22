@@ -169,8 +169,9 @@ class ScheduleReferenceLoaderUnitTest {
             ReflectionTestUtils.setField(onCall, "id", 23);
             ScheduleTemplateCode audit = code('C', "FAKE Chart Audit Rounds", "15", "", "N");
             ReflectionTestUtils.setField(audit, "id", 8);
-            when(templateCodeDao.findAll()).thenReturn(List.of(onCall, audit));
+            when(templateCodeDao.findAll()).thenReturn(List.of(onCall, audit), List.of(audit, onCall));
 
+            assertThat(loader.templateCodes().get('C').confirm()).isEqualTo("Onc");
             assertThat(loader.templateCodes().get('C').confirm()).isEqualTo("Onc");
         }
 

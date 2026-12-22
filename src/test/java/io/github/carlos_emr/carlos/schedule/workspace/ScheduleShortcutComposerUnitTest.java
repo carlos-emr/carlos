@@ -80,7 +80,7 @@ class ScheduleShortcutComposerUnitTest {
         assertThat(shortcuts.get("report").url()).isEqualTo("/carlos/report/ViewReportindex");
         assertThat(shortcuts.get("pref")).isEqualTo(new Shortcut("pref", 80,
                 "/carlos/provider/ViewProviderPreference?provider_no=" + SELF
-                        + "&start_hour=7&end_hour=19&every_min=10&mygroup_no=FAKE+Group", 715, 680, false));
+                        + "&start_hour=7&end_hour=19&every_min=10", 715, 680, false));
         assertThat(shortcuts.get("search")).isEqualTo(new Shortcut("search", 83, "/carlos/demographic/ViewSearch",
                 550, 687, false));
         assertThat(shortcuts.get("workflow").url()).isEqualTo("/carlos/oscarWorkflow/WorkFlowList");

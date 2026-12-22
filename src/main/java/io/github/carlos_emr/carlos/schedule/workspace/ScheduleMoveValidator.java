@@ -280,8 +280,8 @@ public class ScheduleMoveValidator {
         LocalDateTime to = moved.date().atTime(moved.end()).plusMinutes(1);
         for (Appointment other : day) {
             String status = other.getStatus() == null ? "" : other.getStatus().trim();
-            // A deleted row is not drawn on any schedule, so it occupies nothing (the range query's
-            // status <> 'D'), as cancelled and no-show bookings do not.
+            // A deleted row is not drawn on any schedule, so it occupies nothing (the range query
+            // leaves it out), as cancelled and no-show bookings do not.
             if (other.getId() == null || other.getId() == id || isGone(other)
                     || ScheduleAppointmentComposer.CANCELLED_STATUSES.contains(status)) {
                 continue;

@@ -6,6 +6,9 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -20,9 +23,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
@@ -103,6 +108,47 @@ class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
 
         assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, sunday, 0, null))
                 .extracting(Appointment::getId).containsExactly(kept.getId());
+    }
+
+    @Test
+    @DisplayName("should keep a visit with no status or a clinic's own d status, as the day sheet does")
+    void shouldKeepRows_whenStatusIsMissingOrLowercaseD() {
+        Appointment noStatus = persist(PROVIDER_A, monday, 9, 0, null, null);
+        Appointment ownStatus = persist(PROVIDER_A, monday, 10, 0, "d", null);
+        persist(PROVIDER_A, monday, 11, 0, "D", null);
+
+        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday,
+                monday, 0, null);
+
+        assertThat(found).extracting(Appointment::getId).containsExactly(noStatus.getId(), ownStatus.getId());
+        assertThat(found).extracting(Appointment::getId).containsExactlyElementsOf(oscarAppointmentDao
+                .searchappointmentday(PROVIDER_A, monday, 0).stream().map(Appointment::getId).toList());
+    }
+
+    @Test
+    @DisplayName("should read a visit or a caller without a program as program 0 when programs are on")
+    void shouldTreatMissingProgramAsZero_whenProgramsAreEnabled() {
+        Appointment noProgram = persist(PROVIDER_A, monday, 9, 0, "t", null);
+        entityManager.createQuery("update Appointment a set a.programId = null where a.id = :id")
+                .setParameter("id", noProgram.getId()).executeUpdate();
+        Appointment programZero = persist(PROVIDER_A, monday, 10, 0, "t", null);
+        Appointment another = persist(PROVIDER_A, monday, 11, 0, "t", null);
+        entityManager.createQuery("update Appointment a set a.programId = 7 where a.id = :id")
+                .setParameter("id", another.getId()).executeUpdate();
+        entityManager.clear();
+        // This release holds programs off whatever carlos.properties says, so the switch is stubbed.
+        CarlosProperties programsOn = spy(CarlosProperties.getInstance());
+        doReturn(true).when(programsOn).isProgramsEnabled();
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(programsOn);
+            for (Integer program : new Integer[]{0, null}) {
+                assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday,
+                        program, null)).extracting(Appointment::getId)
+                        .containsExactly(noProgram.getId(), programZero.getId());
+            }
+            assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday, 7, null))
+                    .extracting(Appointment::getId).containsExactly(another.getId());
+        }
     }
 
     @Test

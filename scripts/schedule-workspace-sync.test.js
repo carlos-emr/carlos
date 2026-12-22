@@ -209,6 +209,65 @@ test('a page on another site opens with noopener and no opener; a CARLOS page ke
   assert.deepEqual([opened[2].name, opened[2].features], ['_blank', 'noopener']);
 });
 
+test('an alert count overtaken by a newer one for the same slot is dropped', async (t) => {
+  const saved = {location: globalThis.location, document: globalThis.document, fetch: globalThis.fetch,
+    DOMParser: globalThis.DOMParser, BroadcastChannel: globalThis.BroadcastChannel};
+  const names = ['popupPage', 'popupPage2', 'popup', 'popUpEncounter', 'popupOscarRx', 'popupInboxManager',
+    'newWindow', 'refresh', 'refresh1', 'applyScheduleNavigationPreference', 'refreshTabAlerts',
+    'callRefreshTabAlerts', 'refreshAllTabAlerts'];
+  const before = Object.fromEntries(names.map(name => [name, globalThis[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(Object.assign({}, saved, before))) {
+      if (value === undefined) delete globalThis[name];
+      else globalThis[name] = value;
+    }
+  });
+  const slot = () => ({shown: '', get firstChild() {return null;},
+    appendChild(fragment) {this.shown = fragment.childNodes.map(node => node.nodeValue).join('');}});
+  const slots = {oscar_new_msg: slot(), oscar_new_lab: slot()};
+  globalThis.location = {href: 'https://emr.fake.example/carlos/schedule/workspace'};
+  globalThis.document = {
+    getElementById: id => slots[id] || null,
+    createTextNode: value => ({nodeType: 3, nodeValue: value}),
+    createDocumentFragment: () => ({childNodes: [], appendChild(child) {this.childNodes.push(child);}})
+  };
+  globalThis.BroadcastChannel = class {};
+  globalThis.DOMParser = class {
+    parseFromString(html) {
+      return {body: element('body', {}, [text(html.replace(/<\/?body>/g, ''))])};
+    }
+  };
+  const requests = [];
+  globalThis.fetch = url => new Promise((resolve, reject) => {
+    requests.push({url, reject, answer: body => resolve({ok: true, redirected: false,
+      headers: {get: () => 'text/html;charset=UTF-8'}, text: async () => body})});
+  });
+  const notices = [];
+  sync.install({config: {contextPath: '/carlos', navigationMode: 'popup'},
+    refresh() {}, reloadPage() {}, notify: kind => notices.push(kind)});
+
+  const older = globalThis.refreshTabAlerts('oscar_new_msg');
+  const newer = globalThis.refreshTabAlerts('oscar_new_msg');
+  const other = globalThis.refreshTabAlerts('oscar_new_lab');
+  requests[1].answer('0');
+  await newer;
+  requests[0].answer('1');
+  await older;
+  requests[2].answer('4');
+  await other;
+  assert.equal(slots.oscar_new_msg.shown, '0', 'the older answer does not replace the newer count');
+  assert.equal(slots.oscar_new_lab.shown, '4', 'another slot counts its own requests');
+
+  const failing = globalThis.refreshTabAlerts('oscar_new_msg');
+  const last = globalThis.refreshTabAlerts('oscar_new_msg');
+  requests[4].answer('3');
+  await last;
+  requests[3].reject(new Error('FAKE network failure'));
+  await failing;
+  assert.equal(slots.oscar_new_msg.shown, '3');
+  assert.deepEqual(notices, [], 'a failure already made good by a newer answer is not reported');
+});
+
 test('install gives the top menu the saved mode and keeps it in step with later changes', (t) => {
   const saved = {location: globalThis.location, document: globalThis.document, BroadcastChannel: globalThis.BroadcastChannel};
   const names = ['popupPage', 'popupPage2', 'popup', 'popUpEncounter', 'popupOscarRx', 'popupInboxManager',
