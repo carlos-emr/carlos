@@ -146,6 +146,14 @@ class Conversions(Folder):
         self.assertEqual([{'item': 'spare_1', 'label': 'Spare 1'}, {'item': 'age'}, {'item': 'height'}], report['unplaced'])
         self.assertEqual([], self.conversion.findings)
 
+    def test_a_place_that_is_left_out_takes_no_room(self):
+        layout = 'name : left, 120, 440, 0, BaseFont.HELVETICA, 8\nheight : left, 121, 441, 0, BaseFont.HELVETICA, 8\nage : left, 300, 440, 0, BaseFont.HELVETICA, 8\n'
+        near = {'edge': 602, 'line': {'within': 4, 'gap': 5}}
+        self.assertEqual(175, self.convert(layout, settings=near, rules=[{'match': 'height', 'omit': True}])['sheets'][0]['marks'][0]['width'], 'up to the age, less the gap')
+        self.assertEqual([], self.conversion.findings)
+        self.convert(layout, settings=near)
+        self.assertIn('no room at 120,440', self.conversion.findings[0], 'a place that is printed still does')
+
     def test_nothing_is_lost_without_a_word(self):
         self.convert('gone : left, 1, 2, 0, BaseFont.HELVETICA, 8\npage : 2\n', rules=[{'match': 'other', 'omit': True}])
         self.assertEqual(['print/one: gone is no question', 'print/one: page is neither a place nor omitted', 'print/one: no place for the rule other'], self.conversion.findings)
