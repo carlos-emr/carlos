@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * One report to render.
@@ -34,10 +35,13 @@ import java.util.Map;
  *        {@link #stored} what the record holds in a form that nobody can read. The paper says so where it would show the result
  * @param remarks words in the language of the form that belong beside an answer, recorded or not: that a result is an earlier one, that a
  *        suggestion is not confirmed, that this site cannot store the answer
- * @param unsaved mark the paper as printed from unsaved answers
+ * @param unsaved questions whose answer is not the one of the record. The paper is marked when one of them is on it, or a value that is made
+ *        of one
+ * @param suggested those of them with a remark that says so. They need no mark where that can be read
  */
 public record ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
-                            List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks, boolean unsaved, String language) {
+                            List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks,
+                            Set<String> unsaved, Set<String> suggested, String language) {
     /** Key in {@code unavailable} of a question or repeating group whose stored text is damaged. No operation can have this name. */
     public static String stored(String linkId) {
         return "stored." + linkId;

@@ -140,7 +140,7 @@ class EditorAccessUnitTest {
         site.operations.get("fake.tell@1").behaviour = (_, _) -> {
             site.operations.get("fake.rate@1").behaviour = (_, _) -> one("value", new BigDecimal("3"));
             try {
-                return site.lifecycle.invoke(site.user, site.session, opened.token(), "rate", Map.of(), null);
+                return site.lifecycle.invoke(site.user, site.session, opened.token(), "rate", Map.of(), null).result();
             } catch (FormRefusal refusal) {
                 throw new IllegalStateException(refusal);
             }

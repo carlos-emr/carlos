@@ -539,7 +539,7 @@ final class BehaviourCompiler {
             Checker.requireInputs(entry, operation.input(), input.keySet());
             Checker.requireAgreement(entry, operation, input);
             result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
-                    Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned)));
+                    Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned), check.message(entry.at("label"), scope)));
         }
         return List.copyOf(result);
     }

@@ -84,6 +84,11 @@ class GenericStore implements FormBackend {
     }
 
     @Override
+    public Optional<RecordRef> latestRef(FormPlan plan, int demographicNo) {
+        return jdbc.read(() -> revisions.latest(plan.id(), demographicNo, null).map(row -> row.ref(plan.id())));
+    }
+
+    @Override
     public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
         if (!ref.source().equals(plan.id())) return Optional.empty();
         return jdbc.read(() -> revisions.find(plan.id(), demographicNo, null, ref.id()).map(row -> record(plan, demographicNo, row, isLatest(plan, demographicNo, row))));

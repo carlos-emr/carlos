@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
@@ -43,16 +44,17 @@ class UncertainSaveUnitTest {
     private static final String FORM = "fake-uncertain";
     /** Another person, another account of the same provider, and the same account after it was given to another provider. */
     private static final List<LoggedInInfo> OTHERS = List.of(FakeClinic.user("202", 22), FakeClinic.user("101", 22), FakeClinic.user("202", 11));
+    private static final String FORM_WITH = """
+            {"id": "%s", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
+             "behaviour": {"operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
+               "effects": [{"id": "told", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]}}
+            """;
     private final FakeClinic site = new FakeClinic();
 
     @BeforeEach
     void install() {
         site.writes("fake.tell@1", Map.of());
-        site.install("""
-                {"id": "fake-uncertain", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
-                 "behaviour": {"operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
-                   "effects": [{"id": "told", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]}}
-                """);
+        site.install(FORM_WITH.formatted(FORM));
     }
 
     private FormRefusal lost(Edit edit, boolean committed) {
@@ -75,7 +77,7 @@ class UncertainSaveUnitTest {
         SaveOutcome repeated = site.save(edit);
 
         assertThat(repeated.replayed()).isEqualTo(committed);
-        assertThat(repeated.effects()).containsExactly(new SaveOutcome.EffectState("told", "done"));
+        assertThat(repeated.effects()).containsExactly(new SaveOutcome.EffectState("told", "an entry without a name in this form", "done"));
         assertThat(site.records()).hasSize(1);
         assertThat(site.chart()).hasSize(1);
         // The window goes on as after any other save.
@@ -105,6 +107,45 @@ class UncertainSaveUnitTest {
         }
         assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, again, edit(edit.request().token()).set("note", "FAKE").request())).code())
                 .isEqualTo(Code.INVALID);
+    }
+
+    /** The reply to a repeated save shows the record. Who may not see or change it any more gets nothing. */
+    @ParameterizedTest
+    @ValueSource(strings = {"_form:w", "_form:r", "patient"})
+    void shouldNotAnswerARepeatedSave_whenTheRightIsGone(String lost) throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE").complete();
+        site.save(edit);
+        if (lost.equals("patient")) site.forms.locked.add(FakeClinic.PATIENT);
+        else site.forms.grants.remove(lost);
+
+        assertThatThrownBy(() -> site.save(edit)).isInstanceOf(SecurityException.class).hasMessageStartingWith("missing required sec object (");
+
+        assertThat(site.records()).hasSize(1);
+        assertThat(site.chart()).hasSize(1);
+    }
+
+    /** "Save" must not count as the reply to "Save and exit": the chart entry of that one would never be made, and nobody would know. */
+    @Test
+    void shouldRefuseAUsedReceipt_forAnythingElseThanTheSameSave() throws FormRefusal {
+        String receipt = "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b12";
+        String token = site.open(FORM, "new").token();
+        site.save(edit(token).receipt(receipt).set("note", "FAKE"));
+        String record = site.open(FORM, "1").token();
+        site.patient = FakeClinic.OTHER_PATIENT;
+        String patient = site.open(FORM, "new").token();
+        site.patient = FakeClinic.PATIENT;
+        site.install(FORM_WITH.formatted("fake-other"));
+        String form = site.open("fake-other", "new").token();
+        site.install(FORM_WITH.formatted(FORM).replace("FAKE note", "FAKE later note"));
+        String release = site.open(FORM, "new").token();
+
+        for (Edit other : List.of(edit(token).complete(), edit(token).page("page-1"), edit(record), edit(form), edit(release))) {
+            assertThat(site.refused(other.receipt(receipt).set("note", "FAKE")).code()).isEqualTo(Code.CONFLICT);
+        }
+        assertThatThrownBy(() -> site.save(edit(patient).receipt(receipt).set("note", "FAKE"))).isInstanceOf(SecurityException.class);
+        assertThat(site.records()).hasSize(1);
+        assertThat(site.chart()).isEmpty();
+        assertThat(site.save(edit(token).receipt(receipt).set("note", "FAKE")).replayed()).isTrue();
     }
 
     @ParameterizedTest

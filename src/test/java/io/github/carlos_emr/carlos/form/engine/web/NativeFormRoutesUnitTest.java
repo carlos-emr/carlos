@@ -120,10 +120,10 @@ class NativeFormRoutesUnitTest {
     }
 
     private SaveOutcome saved(Answers answers, boolean replayed) {
-        return new SaveOutcome(plan, WebFixture.record(plan, answers), "next", "stay", List.of(new SaveOutcome.EffectState("measure", "pending"),
-                new SaveOutcome.EffectState("task", "waiting", Set.of("complete"), List.of("note"))), List.of(new OpenedForm.Notice("warning", "FAKE notice", "/carlos/other")),
+        return new SaveOutcome(plan, WebFixture.record(plan, answers), "next", "stay", List.of(new SaveOutcome.EffectState("measure", "FAKE weight", "pending"),
+                new SaveOutcome.EffectState("task", "FAKE task", "waiting", Set.of("complete"), List.of("note"))), List.of(new OpenedForm.Notice("warning", "FAKE notice", "/carlos/other")),
                 Map.of("note", "second"), Map.of("items", List.of("1", "2")), Map.of("score", Answer.of("17"), "note", Answer.BLANK),
-                Map.of("chart", "/casemgmt/forward?formId=41", "site", "javascript:alert(1)"), replayed);
+                new Answers(Map.of("smokes", Answer.of("false")), Map.of("items", List.of(new Answers.Row("2", Map.of("count", Answer.of("0")))))), Map.of("chart", "/casemgmt/forward?formId=41", "site", "javascript:alert(1)"), replayed);
     }
 
     private static void assertRefused(Exchange exchange, int status, String code) {
@@ -157,11 +157,12 @@ class NativeFormRoutesUnitTest {
         assertThat(reply.get("record").get("page").textValue()).isEqualTo("second");
         assertThat(reply.get("token").textValue()).isEqualTo("next");
         assertThat(reply.get("then").textValue()).isEqualTo("stay");
-        assertThat(reply.get("effects")).isEqualTo(WebFixture.json("[{'id':'measure','state':'pending'},{'id':'task','state':'waiting','on':['complete'],'items':['note']}]"));
+        assertThat(reply.get("effects")).isEqualTo(WebFixture.json("[{'id':'measure','state':'pending','message':'FAKE weight'},{'id':'task','state':'waiting','message':'FAKE task','on':['complete'],'items':['note']}]"));
         assertThat(reply.get("notices")).isEqualTo(WebFixture.json("[{'severity':'warning','text':'FAKE notice','url':'/carlos/other'}]"));
         assertThat(reply.get("rowKeys")).isEqualTo(WebFixture.json("{'items':['1','2']}"));
         assertThat(reply.get("waiting")).isEqualTo(WebFixture.json("{'note':'second'}"));
         assertThat(reply.get("assigned")).isEqualTo(WebFixture.json("{'score':['VALUE','17'],'note':['BLANK','']}"));
+        assertThat(reply.get("stored")).isEqualTo(WebFixture.json("{'values':{'smokes':['VALUE','false']},'rows':{'items':[{'key':'2','values':{'count':['VALUE','0']}}]}}"));
         assertThat(reply.get("links")).isEqualTo(WebFixture.json("{'chart':{'url':'/carlos/casemgmt/forward?formId=41','width':800,'height':600}}"));
         verify(audit).write(WebFixture.USER, FormAudit.Event.SAVED, "fake-visit", "fake-visit", "41", 12, "timed");
     }
@@ -180,7 +181,7 @@ class NativeFormRoutesUnitTest {
     void shouldReturnTheKeysOfTheStoredRows_evenWhenTheyDifferFromThePatch() throws Exception {
         var stored = new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of()))));
         when(forms.save(any(), any(), any())).thenReturn(new SaveOutcome(plan, WebFixture.record(plan, stored), "next", "stay", List.of(), List.of(), Map.of(),
-                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Map.of(), false));
+                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Answers.EMPTY, Map.of(), false));
 
         JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
 
@@ -390,22 +391,22 @@ class NativeFormRoutesUnitTest {
 
     @Test
     void shouldRunANamedOperation_withItsInput() throws Exception {
-        when(forms.invoke(any(), any(), any(), any(), any(), any())).thenReturn(OperationResult.ok(List.of(Map.of("name", "FAKE"))));
+        when(forms.invoke(any(), any(), any(), any(), any(), any())).thenReturn(new FormLifecycle.Invoked(OperationResult.ok(List.of(Map.of("name", "FAKE"))), true));
 
         Exchange exchange = invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent','input':{'text':'ab'}}");
 
         verify(forms).invoke(same(WebFixture.USER), any(), eq("t"), eq("recent"), eq(Map.of("text", "ab")), eq(WebFixture.RECEIPT));
-        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'state':'ok','rows':[{'name':'FAKE'}],'message':null}"));
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'state':'ok','rows':[{'name':'FAKE'}],'message':null,'renewed':true}"));
         verifyNoInteractions(audit);
     }
 
     @Test
     void shouldAuditADeniedOperation_andReturnNoRows() throws Exception {
-        when(forms.invoke(any(), any(), any(), any(), any(), any())).thenReturn(WebFixture.result(OperationResult.State.DENIED, null));
+        when(forms.invoke(any(), any(), any(), any(), any(), any())).thenReturn(new FormLifecycle.Invoked(WebFixture.result(OperationResult.State.DENIED, null), true));
 
         Exchange exchange = invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent'}");
 
-        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'state':'denied','rows':[],'message':null}"));
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'state':'denied','rows':[],'message':null,'renewed':true}"));
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), any(FormAddress.class), eq("operation"));
     }
 

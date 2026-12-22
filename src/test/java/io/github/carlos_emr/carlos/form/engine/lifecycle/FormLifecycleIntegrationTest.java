@@ -67,6 +67,7 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -141,8 +142,7 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/calculations/-", "{'item': 'area', 'value': {'mul': [{'item': 'edgeTop'}, {'result': 'rate', 'field': 'value'}]}}")
                 .set("behaviour", "/operations/orderer", "{'operation': 'directory.orderingPractitioner@1', 'load': 'open'}")
                 .set("behaviour", "/operations/rate", "{'operation': 'fake.rate@1', 'load': 'open'}")
-                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
-                .set("behaviour", "/lifecycle", "{'autosave': {'mode': 'draft', 'seconds': 60}}"), "order");
+                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}"), "order");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
     }
 
@@ -322,6 +322,28 @@ class FormLifecycleIntegrationTest {
         assertThat(count("native_form_draft")).isZero();
     }
 
+    /** The session has ended, by time or because the browser was closed, and nothing was saved. The package says nothing about unsaved work. */
+    @ParameterizedTest
+    @ValueSource(strings = {"new", "saved"})
+    void shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String kind) throws Exception {
+        String record = "new".equals(kind) ? "new" : Integer.toString(order().record().ref().id());
+        String ended = site.open(FORM, record).token();
+        var typed = new AnswerPatch(values("remark", "FAKE caf\u00E9 \u2013 \u20AC\nsecond line", "edgeLeft", "7"), Map.of());
+        site.lifecycle.draft(site.user, site.session, ended, typed);
+        Object stored = everything();
+        site.session.invalidate();
+
+        var session = new MockHttpSession();
+        OpenedForm again = site.lifecycle.open(FakeClinic.user("101", 11), session, request(record));
+        OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request(record));
+
+        assertThat(again.draft().patch()).isEqualTo(typed);
+        assertThat(again.initial()).doesNotContainKey("edgeLeft");
+        assertThat(other.draft()).isNull();
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, session, edit(ended).set("edgeLeft", "8").request())).code()).isEqualTo(Code.INVALID);
+        assertThat(everything()).isEqualTo(stored);
+    }
+
     // 2. One submission gives one record
 
     @Test
@@ -361,12 +383,12 @@ class FormLifecycleIntegrationTest {
     @Test
     void shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit() throws Exception {
         SaveOutcome saved = site.save(start().set("edgeTop", "3"));
-        assertThat(saved.effects()).containsExactly(new EffectState("recordLength", "waiting", Set.of("saveExit"), List.of("edgeTop")));
+        assertThat(saved.effects()).extracting(EffectState::id, EffectState::state, EffectState::on, EffectState::items).containsExactly(tuple("recordLength", "waiting", Set.of("saveExit"), List.of("edgeTop")));
         assertThat(count(CHART)).isZero();
 
         SaveOutcome left = site.save(edit(saved.token()).complete());
 
-        assertThat(left.effects()).containsExactly(new EffectState("recordLength", "done"));
+        assertThat(left.effects()).extracting(EffectState::id, EffectState::state).containsExactly(tuple("recordLength", "done"));
         assertThat(database.rows("SELECT record_id, type, content FROM " + CHART)).containsExactly(Map.of("record_id", Integer.toString(left.record().ref().id()),
                 "type", "FAKELEN", "content", "3"));
         assertThat(changedColumns(saved.record().ref().id(), left.record().ref().id())).isSubsetOf("ID", "formEdited");
@@ -565,16 +587,27 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/effects/-", "{'id': 'openEntry', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'FAKE'},"
                         + " 'assign': {'area': {'number': {'var': 'row', 'field': 'id'}}}}"), "episode");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
+        var asked = new AtomicInteger();
         var requests = new ArrayList<Callable<String>>();
         for (int account = 21; account <= 22; account++) {
             var user = FakeClinic.user("20" + account % 10, account);
             var session = new MockHttpSession();
             Edit edit = edit(site.lifecycle.open(user, session, request("new")).token()).set("edgeLeft", Integer.toString(account));
-            requests.add(() -> site.lifecycle.save(user, session, edit.request()).assigned().get("area").text());
+            requests.add(() -> {
+                try {
+                    return site.lifecycle.save(user, session, edit.request()).assigned().get("area").text();
+                } catch (FormRefusal refusal) {
+                    assertThat(refusal.issues()).singleElement().matches(issue -> issue.confirmable() && issue.check().startsWith("newer:"));
+                    asked.incrementAndGet();
+                    return site.lifecycle.save(user, session, edit.accept(refusal.issues().getFirst().check()).request()).assigned().get("area").text();
+                }
+            });
         }
 
         List<String> numbers = together(requests);
 
+        // Whoever comes second is asked about the other new record, however close they are.
+        assertThat(asked).hasValue(1);
         String only = database.one("SELECT id FROM " + CHART + " WHERE record_id IS NULL AND type = 'FAKE' AND demographic_no = ?", PATIENT);
         assertThat(numbers).containsExactly(only, only);
         // The answer, and the column that another program reads.
@@ -582,6 +615,7 @@ class FormLifecycleIntegrationTest {
                 .allSatisfy(row -> assertThat(row).isEqualTo(Map.of("area", only, "layout_version", only)));
         // The replies were lost.
         assertThat(together(requests)).isEqualTo(numbers);
+        assertThat(asked).hasValue(1);
         assertThat(count(RECORDS)).isEqualTo(2);
         assertThat(count(CHART)).isEqualTo(1);
     }
@@ -727,8 +761,15 @@ class FormLifecycleIntegrationTest {
         Exception failure = catchThrowableOfType(Exception.class, () -> site.save(edit));
 
         assertThat(failure).isNotNull();
-        if (failure instanceof FormRefusal refusal) assertThat(refusal.code()).isEqualTo(how.equals("refused") ? Code.CHECK : how.equals("denied") ? Code.DENIED : Code.UNAVAILABLE);
-        else assertThat(failure).isInstanceOf(SecurityException.class);
+        assertThat(failure).isInstanceOf(FormRefusal.class);
+        FormRefusal refusal = (FormRefusal) failure;
+        if (how.equals("refused") || how.equals("denied")) {
+            // Not DENIED: the user may save the form, and the page leads to the answer that the entry is made of.
+            assertThat(refusal.code()).isEqualTo(Code.CHECK);
+            assertThat(refusal.issues()).extracting(Issue::item, Issue::check, Issue::confirmable)
+                    .containsExactly(tuple("edgeTop", "effect:recordLength", false), tuple("measuredOn", "effect:recordLength", false));
+            assertThat(refusal.getMessage()).contains(how.equals("refused") ? "FAKE The chart refuses this entry." : "You are not allowed to make an entry in the chart");
+        } else assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
         assertThat(everything()).isEqualTo(before);
         assertThat(count("native_form_draft")).isEqualTo(1);
 

@@ -75,6 +75,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -208,6 +209,10 @@ final class FakeClinic {
     final List<Revision> revisions = new ArrayList<>();
     /** What the database makes of a revision. */
     UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
+    /** What the table holds for a question without an answer, such as 0 in the column of a flag. */
+    final Map<String, String> storedAs = new LinkedHashMap<>();
+    /** Room in the columns that the save fills by itself and that hold a number whole or not at all. */
+    final Map<String, Integer> room = new HashMap<>();
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
     /** What the table of the record makes of a text. Like most tables of the earlier program, it holds Western European letters only. */
@@ -474,6 +479,12 @@ final class FakeClinic {
         public void verify(FormPlan plan) { }
 
         @Override
+        public Set<String> withheld(FormPlan plan, Map<String, String> values) {
+            return room.entrySet().stream().filter(column -> values.get(column.getKey()) != null && values.get(column.getKey()).length() > column.getValue())
+                    .map(Map.Entry::getKey).collect(Collectors.toSet());
+        }
+
+        @Override
         public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
             return tables.records.values().stream().filter(record -> record.demographicNo() == demographicNo && record.ref().source().equals(plan.numbering()))
                     .reduce((_, second) -> second);
@@ -511,21 +522,35 @@ final class FakeClinic {
         public StoredRecord append(FormPlan plan, Revision revision) {
             requireTransaction();
             revisions.add(revision);
-            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete(), revision.page());
+            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(plan, revision.answers()), revision.providerNo(), plan.manifest(), revision.complete(), revision.page());
             if (failAfterAppend != null) throw failAfterAppend;
             return readBack.apply(saved);
         }
 
+        @Override
+        public List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
+            return differences.stream().filter(each -> AnswerValues.isRecorded(each.sent()) || !storedAs.containsKey(each.linkId())
+                    || !Answer.of(storedAs.get(each.linkId())).equals(each.stored())).toList();
+        }
+
+        private Map<String, Answer> stored(FormPlan plan, String group, Map<String, Answer> answers) {
+            var values = new LinkedHashMap<>(answers);
+            storedAs.forEach((item, text) -> {
+                if (Objects.equals(plan.questions().get(item).group(), group) && !AnswerValues.isRecorded(values.get(item))) values.put(item, Answer.of(text));
+            });
+            return values;
+        }
+
         /** The store gives new rows their permanent keys. */
-        private Answers keyed(Answers answers) {
+        private Answers keyed(FormPlan plan, Answers answers) {
             var rows = new LinkedHashMap<String, List<Answers.Row>>();
             answers.rows().forEach((group, list) -> {
                 int next = list.stream().map(Answers.Row::key).filter(key -> !key.startsWith("new-")).mapToInt(Integer::parseInt).max().orElse(0);
                 var keyed = new ArrayList<Answers.Row>();
-                for (Answers.Row row : list) keyed.add(row.key().startsWith("new-") ? new Answers.Row(Integer.toString(++next), row.values()) : row);
+                for (Answers.Row row : list) keyed.add(new Answers.Row(row.key().startsWith("new-") ? Integer.toString(++next) : row.key(), stored(plan, group, row.values())));
                 rows.put(group, keyed);
             });
-            return new Answers(answers.values(), rows);
+            return new Answers(stored(plan, null, answers.values()), rows);
         }
 
         private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete, String page) {
