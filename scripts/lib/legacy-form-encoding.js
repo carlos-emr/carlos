@@ -65,7 +65,8 @@ const SAFE_ENCODE_IMPORT = '<%@ page import="io.github.carlos_emr.carlos.utility
  * ctx is one of: TEXT, ATTR (quoted attribute value), ATTR_EVENT (quoted on* attribute), ATTR_UNQUOTED,
  * TAG_BARE (inside a tag, not in an attribute value), CUSTOM_TAG (an attribute of a JSP custom tag such as
  * carlos:encode), CUSTOM_TAG_IN_ATTR (an attribute of a custom tag that is itself inside a quoted attribute value; the
- * entry carries the tag's text as nestedText), CUSTOM_TAG_IN_TAG (the same, bare in the outer tag), JS_STRING (inside a <script> string literal), JS_COMMENT (inside a
+ * entry carries the tag's text as nestedText), CUSTOM_TAG_IN_TAG (the same, bare in the outer tag),
+ * CUSTOM_TAG_IN_SCRIPT (the same in a script), JS_STRING (inside a <script> string literal), JS_COMMENT (inside a
  * <script> comment) or JS_CODE (inside <script>, outside a string or comment).
  */
 function scanOutputs(src) {
@@ -79,6 +80,34 @@ function scanOutputs(src) {
   let closingTag = false;
   let tagStart = -1;
   let scriptComment = null; // '//' or '/*' inside a script block
+  /** Reads a JSP custom tag that starts at i inside another tag or a script. Returns its end, or 0 when there is none. */
+  const customTag = (ctx, attribute) => {
+    const name = src[i] === '<' && /^<([A-Za-z][\w.-]*:[\w.-]+)/.exec(src.slice(i, i + 64));
+    if (!name) return 0;
+    const found = [];
+    let j = i + name[0].length;
+    while (j < src.length) {
+      if (src.startsWith('<%=', j)) {
+        const end = src.indexOf('%>', j + 3);
+        if (end < 0) { j = src.length; break; }
+        const raw = src.slice(j + 3, end);
+        const lead = raw.length - raw.trimStart().length;
+        const expr = raw.trim();
+        found.push({
+          start: j, end: end + 2, exprStart: j + 3 + lead, exprEnd: j + 3 + lead + expr.length,
+          expr, ctx, attr: attribute, tagName: name[1], tagStart: i, outerStart: tagStart,
+        });
+        j = end + 2;
+        continue;
+      }
+      if (src.startsWith('/>', j)) { j += 2; break; }
+      if (src[j] === '>') { j++; break; }
+      j++;
+    }
+    const nestedText = src.slice(i, j);
+    for (const output of found) outputs.push({ ...output, nestedText });
+    return j;
+  };
   while (i < src.length) {
     if (src.startsWith('<%--', i)) {
       const end = src.indexOf('--%>', i);
@@ -114,6 +143,10 @@ function scanOutputs(src) {
     }
     const c = src[i];
     if (mode === 'script') {
+      // For a browser the closing tag ends the script anywhere, also in a comment or a string.
+      if (/^<\/script/i.test(src.slice(i, i + 8))) { mode = 'text'; quote = null; scriptComment = null; continue; }
+      const end = customTag('CUSTOM_TAG_IN_SCRIPT', '');
+      if (end) { i = end; continue; }
       if (scriptComment === '//') { if (c === '\n') scriptComment = null; i++; continue; }
       if (scriptComment === '/*') { if (src.startsWith('*/', i)) { scriptComment = null; i += 2; } else i++; continue; }
       if (quote) {
@@ -122,7 +155,6 @@ function scanOutputs(src) {
         i++;
         continue;
       }
-      if (/^<\/script/i.test(src.slice(i, i + 8))) { mode = 'text'; continue; }
       if (src.startsWith('//', i)) { scriptComment = '//'; i += 2; continue; }
       if (src.startsWith('/*', i)) { scriptComment = '/*'; i += 2; continue; }
       if (c === '"' || c === "'" || c === '`') quote = c;
@@ -132,32 +164,9 @@ function scanOutputs(src) {
     if (mode === 'tag') {
       // A JSP custom tag inside a quoted value (value="<carlos:encode value='<%= v %>' context="htmlAttribute"/>"), or
       // bare in the tag (the state of a tick), prints its own output there: its expressions are that tag's attributes.
-      const nested = c === '<' && /^<([A-Za-z][\w.-]*:[\w.-]+)/.exec(src.slice(i, i + 64));
-      if (nested) {
-        const found = [];
-        const ctx = quote ? 'CUSTOM_TAG_IN_ATTR' : 'CUSTOM_TAG_IN_TAG';
-        let j = i + nested[0].length;
-        while (j < src.length) {
-          if (src.startsWith('<%=', j)) {
-            const end = src.indexOf('%>', j + 3);
-            if (end < 0) { j = src.length; break; }
-            const raw = src.slice(j + 3, end);
-            const lead = raw.length - raw.trimStart().length;
-            const expr = raw.trim();
-            found.push({
-              start: j, end: end + 2, exprStart: j + 3 + lead, exprEnd: j + 3 + lead + expr.length,
-              expr, ctx, attr, tagName: nested[1], tagStart: i, outerStart: tagStart,
-            });
-            j = end + 2;
-            continue;
-          }
-          if (src.startsWith('/>', j)) { j += 2; break; }
-          if (src[j] === '>') { j++; break; }
-          j++;
-        }
-        const nestedText = src.slice(i, j);
-        for (const output of found) outputs.push({ ...output, nestedText });
-        i = j;
+      const end = customTag(quote ? 'CUSTOM_TAG_IN_ATTR' : 'CUSTOM_TAG_IN_TAG', attr);
+      if (end) {
+        i = end;
         // An unquoted attribute value made of the custom tag ends with it.
         if (!quote && afterEquals) { afterEquals = false; attr = ''; }
         continue;
@@ -273,6 +282,12 @@ function classify(src) {
       else if (/\bcontext\s*=\s*["'](htmlAttribute|uriComponent)["']/.test(o.nestedText)) {
         kept.push({ ...o, reason: 'custom tag encoding for this attribute' });
       } else unhandled.push({ ...o, reason: `${o.tagName} inside the ${o.attr || 'quoted'} attribute without an attribute context` });
+      continue;
+    }
+    if (o.ctx === 'CUSTOM_TAG_IN_SCRIPT') {
+      if (isEncoded(o.expr)) unhandled.push({ ...o, reason: `${o.tagName} encodes an already encoded value` });
+      else if (/\bcontext\s*=\s*["']javaScript(Block)?["']/.test(o.nestedText)) kept.push({ ...o, reason: 'custom tag encoding for this script' });
+      else unhandled.push({ ...o, reason: `${o.tagName} inside a script without a script context` });
       continue;
     }
     if (o.ctx === 'CUSTOM_TAG_IN_TAG') {

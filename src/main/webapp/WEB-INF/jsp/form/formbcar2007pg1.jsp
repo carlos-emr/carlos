@@ -1625,7 +1625,6 @@
                     <input type="text" name="pg1_eddByUs" id="pg1_eddByUs" size="10"
                            maxlength="10" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_eddByUs", "")) %>"
                            @oscar.formDB dbType="date"/>
-                    /
                     <input type="checkbox" name="pg1_eddByUsPerf" <%= props.getProperty("pg1_eddByUsPerf", "") %>
                            @oscar.formDB dbType="tinyint(1)"/>
                     US performed
