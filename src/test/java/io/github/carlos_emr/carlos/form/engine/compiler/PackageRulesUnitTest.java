@@ -106,6 +106,9 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'number': {'min': 1}}           | TYPE      | /layout/controls/birthDate/number | does not fit
             /controls/birthDate            | {'date': {'accept': 'partial'}}  | TYPE      | /layout/controls/birthDate/date/accept | holds a full date
             /controls/birthDate            | {'date': {'accept': 'text'}}     | TYPE      | /layout/controls/birthDate/date/accept | holds a full date
+            /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
+            /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
+            /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
             /controls/patientName          | {'control': 'number'}            | TYPE      | | needs "number"
             /pages/0/items/0/items/0       | {'kind': 'script'}               | SCHEMA    | /layout/pages/0/items/0/items/0/kind | must be one of
             /pages/0/items/0/tag           | 'script'                         | SCHEMA    | | must be one of
@@ -203,6 +206,10 @@ class PackageRulesUnitTest {
             /links                         | {'a': {'to': 'http://example.org'}} | SCHEMA   | /links/a/to | must match
             /links                         | {'a': {'to': 'gone'}}            | UNSUPPORTED | /links/a/to | has no link "gone"
             /lifecycle/submissions         | {'save': {}}                     | REFERENCE   | /lifecycle/submissions/save | is a submission of CARLOS
+            /lifecycle/confirmSave         | {'saveExit': 'Save and close?', 'gone': 'Save?'} | REFERENCE | /lifecycle/confirmSave/gone | Unknown submission
+            /lifecycle/confirmSave         | {'text': 'askSave'}              | REFERENCE   | /lifecycle/confirmSave/text | Unknown submission
+            /lifecycle/confirmSave         | 'Save?'                          | SCHEMA      | | must be
+            /lifecycle/confirmSave         | {'save': {'text': 'gone'}}       | REFERENCE   | /lifecycle/confirmSave/save | "gone" is missing
             /lifecycle/completeOn          | ['gone']                         | REFERENCE   | /lifecycle/completeOn/0 | Unknown submission
             /lifecycle                     | {'autosave': {'mode': 'revision'}, 'completeOn': ['save', 'saveExit']} | REFERENCE | /lifecycle/autosave/mode | A timed save is a "save", which completes this form
             """)

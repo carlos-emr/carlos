@@ -114,7 +114,7 @@ final class BehaviourCompiler {
         var order = EvaluationOrder.of(inputs);
         for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
         return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
-                operations(derived), effects(submissions.keySet()), submissions, lifecycle(), links(), List.copyOf(order), browser());
+                operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
     }
 
     // ---- values from the chart
@@ -393,10 +393,13 @@ final class BehaviourCompiler {
         return Collections.unmodifiableMap(result);
     }
 
-    private Lifecycle lifecycle() throws SpecException {
+    private Lifecycle lifecycle(Set<String> submissions) throws SpecException {
         var lifecycle = behaviour.at("lifecycle");
         if (lifecycle.at("initialFocus").exists()) single(lifecycle.at("initialFocus"));
-        check.message(lifecycle.at("confirmSave"), scope);
+        for (var question : lifecycle.at("confirmSave").entries()) {
+            if (!submissions.contains(question.key())) throw question.unknown("submission");
+            check.message(question, scope);
+        }
         var autosave = lifecycle.at("autosave");
         // The clock cannot say that a form is complete, so the server would refuse every timed save.
         if ("revision".equals(autosave.text("mode", "off")) && lifecycle.texts("completeOn").contains("save")) {

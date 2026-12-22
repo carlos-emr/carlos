@@ -98,6 +98,6 @@
                   "properties": {"operation": {"$ref": "common.schema.json#/$defs/id"}}}
       }
     },
-    "attachable": {"$comment": "Offer the saved record as an attachment, printed with this report.", "$ref": "common.schema.json#/$defs/id"}
+    "attachable": {"$comment": "Offer the saved record as an attachment, printed with this report. Only one active package of a site can have it, because an attachment holds the number of a record and not its source.", "$ref": "common.schema.json#/$defs/id"}
   }
 }
