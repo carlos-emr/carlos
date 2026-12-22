@@ -66,6 +66,8 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
 
+`on` of a check or of a requirement names the moments at which it is looked at; without it that is `save`. `leavePage` is the moment before any other page opens, `nextPage` only before a later page opens, by a button or by a direct link. So a form that checks a page at Next lets the clinician go back from an unfinished page. Both look at the questions of the page that is left, and only the browser does so: the server checks `save`, `complete` and `print`.
+
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose` or `ask` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ### Copies

@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -309,5 +310,16 @@ class ComposedPackageUnitTest {
         for (var date : List.of("{'accept': 'text', 'writes': 'MMM yyyy'}", "{'accept': 'partial', 'writes': 'yyyy/MM'}", "{'accept': 'partial', 'writes': 'yyyy'}")) {
             assertThat(compile(SamplePackage.of("visit-check").set("layout", "/controls/patientName", "{'date': " + date + "}")).questions()).containsKey("patientName");
         }
+    }
+
+    @Test
+    @DisplayName("should keep a rule for a later page apart from one for any other page")
+    void shouldKeepMoments_ofChecksAndRequirements() throws SpecException {
+        var behaviour = compile(SamplePackage.of("visit-check")
+                .set("behaviour", "/checks", "[{'id': 'forward', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['nextPage'], 'message': 'Save?'},"
+                        + " {'id': 'both', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['leavePage', 'save'], 'message': 'Save?'}]")
+                .set("behaviour", "/dependencies", "[{'items': ['comments'], 'when': {'missing': {'item': 'visitDate'}}, 'effect': 'require', 'on': ['nextPage']}]")).behaviour();
+        assertThat(behaviour.checks()).extracting(check -> check.on()).containsExactly(Set.of("nextPage"), Set.of("leavePage", "save"));
+        assertThat(behaviour.dependencies()).singleElement().satisfies(rule -> assertThat(rule.on()).containsExactly("nextPage"));
     }
 }
