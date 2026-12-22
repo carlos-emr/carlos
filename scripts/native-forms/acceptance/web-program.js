@@ -239,7 +239,7 @@ class WebProgram {
     savedRow(workflow, id) {
         const table = workflow.table || this.registered(workflow).t;
         return {id, table, aliases: workflow.columns, columns: this.db.columns(table), row: this.db.row(table, id), children: (workflow.children || [])
-            .map(child => ({table: child.table, type: this.db.columns(child.table)[child.value], values: this.db.child(child, id)})).filter(c => c.type)};
+            .filter(child => this.db.columns(child.table)[child.value]).map(child => ({table: child.table, type: this.db.columns(child.table)[child.value], values: this.db.child(child, id)}))};
     }
 
     /** A document that is not requested by opening an address. */

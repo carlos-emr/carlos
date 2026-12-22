@@ -32,7 +32,7 @@
   "F51": {"variants": {"infant": "infant"}, "rules": {"numbers": "p\\d_(ht|wt|hc|bmi)\\d+[wm]", "datesRequired": true}, "pages": ["formrourke2006p1", "formrourke2006p2", "formrourke2006p3", "formrourke2006p4"]},
   "F52": {"variants": {"infant": "infant"}, "rules": {"numbers": "p\\d_(ht|wt|hc|bmi)\\d+[wm]", "datesRequired": true}},
   "F53": {"variants": {"infant": "infant"}, "columns": {"c_startOfGestation": "start_of_gestation"}, "rules": {"numbers": "p\\d_(ht|wt|hc|bmi)\\d+[wm]", "datesRequired": true},
-    "children": [{"table": "form_boolean_value", "owner": "form_id", "match": {"form_name": "formRourke2017"}, "field": "field_name", "value": "value"}]},
+    "children": [{"table": "form_boolean_value", "owner": "form_id", "match": {"form_name": "formRourke2017"}, "field": "field_name", "value": "value"}, {"table": "native_form_note", "owner": "form_id", "match": {"form_class": "Rourke2017"}, "field": "note_key", "value": "note_text"}]},
   "F54": {"variants": {"infant": "infant"}, "rules": {"numbers": "p\\d_(ht|wt|hc|bmi)\\d+[wm]", "datesRequired": true}, "sources": ["formrourke2020complete.jsp", "formRourke2020p1.jsp", "formRourke2020p2.jsp", "formRourke2020p3.jsp", "formRourke2020p4.jsp", "FrmRourke2020Record.java"],
     "children": [{"table": "form_boolean_value", "owner": "form_id", "match": {"form_name": "formRourke2020"}, "field": "field_name", "value": "value"}]},
   "F55": {"direct": "formSatisfactionScale", "table": "formSatisfactionScale"},
