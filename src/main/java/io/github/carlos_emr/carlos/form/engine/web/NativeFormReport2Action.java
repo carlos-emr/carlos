@@ -40,6 +40,8 @@ import java.util.Set;
  */
 public class NativeFormReport2Action extends FormRouteAction {
     private static final Set<String> FIELDS = Set.of("token", "record", "report", "selection", "set", "rows", "refresh");
+    /** Several selections stand in one text, separated by commas. A report has at most 64, with names of at most 128 characters. */
+    private static final int SELECTION = 64 * 129;
     private static final byte[] PDF = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private final transient FormLifecycle forms;
@@ -66,7 +68,7 @@ public class NativeFormReport2Action extends FormRouteAction {
         }
         String report = body.requiredText("report", 128);
         byte[] document = forms.report(call.user(), call.session(), new ReportCommand(address.form(), address.patient(), record, address.source(),
-                token, patch, refresh, report, body.text("selection", 128)));
+                token, patch, refresh, report, body.text("selection", SELECTION)));
         if (document == null || document.length < PDF.length || !Arrays.equals(document, 0, PDF.length, PDF, 0, PDF.length)) {
             throw new IllegalStateException("The report is not a PDF document");
         }

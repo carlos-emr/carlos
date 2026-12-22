@@ -54,6 +54,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -436,6 +438,18 @@ class NativeFormRoutesUnitTest {
                 List.of("size", "seen"), "sheet", null)));
         assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"form.pdf\"");
         verify(audit).write(WebFixture.USER, FormAudit.Event.PRINTED_UNSAVED, "fake-visit", null, null, 12, "sheet");
+    }
+
+    @Test
+    void shouldHandOverEverySelection_ofALongList() throws Exception {
+        when(forms.report(any(), any(), any())).thenReturn(PDF);
+        String chosen = IntStream.range(0, 64).mapToObj(number -> "%0128d".formatted(number)).collect(Collectors.joining(","));
+
+        report("{'record':'41','report':'sheet','selection':'" + chosen + "'}");
+        assertRefused(report("{'record':'41','report':'sheet','selection':'" + chosen + ",more'}"), 400, "invalid");
+
+        verify(forms).report(any(), any(), any());
+        verify(forms).report(same(WebFixture.USER), any(), eq(new ReportCommand("fake-visit", 12, "41", null, null, null, "sheet", chosen)));
     }
 
     @ParameterizedTest
