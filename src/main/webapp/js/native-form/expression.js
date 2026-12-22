@@ -405,6 +405,11 @@ export function equal(a, b) {
 // ---- operators
 
 const present = value => value !== null && value !== undefined;
+/**
+ * Whether a value answers a question. A text of blanks, tabs and line breaks does not: the earlier pages stored that for every
+ * empty text box. This is for conditions, checks and paper. What is stored, compared or shown as history stays as it is.
+ */
+export const isAnswer = value => present(value) && !(typeof value === 'string' && value.trim() === '');
 /** A whole number of the range of an int, or null. */
 function index({units, scale}) {
     const value = strip(units, scale);
@@ -474,10 +479,10 @@ define('where', 'rows, boolean -> rows');
 define('each', 'rows, T -> T[]');
 
 define('not', 'boolean -> boolean', value => value !== true, true);
-define('answered', 'any -> boolean', present, true);
-define('missing', 'any -> boolean', value => !present(value), true);
-define('anyAnswered', 'any+ -> boolean', list => list.some(present));
-define('allAnswered', 'any+ -> boolean', list => list.every(present));
+define('answered', 'any -> boolean', isAnswer, true);
+define('missing', 'any -> boolean', value => !isAnswer(value), true);
+define('anyAnswered', 'any+ -> boolean', list => list.some(isAnswer));
+define('allAnswered', 'any+ -> boolean', list => list.every(isAnswer));
 
 test('eq', 'T, T -> boolean', equal);
 test('ne', 'T, T -> boolean', (a, b) => !equal(a, b));
@@ -509,7 +514,7 @@ some('mean', 'decimal+ -> decimal', values => divide(...total(values), whole(val
 some('min', 'O+ -> O', values => values.reduce((a, b) => compare(b, a) < 0 ? b : a));
 some('max', 'O+ -> O', values => values.reduce((a, b) => compare(b, a) > 0 ? b : a));
 some('first', 'T+ -> T', values => values[0]);
-define('count', 'any+ -> decimal', list => whole(list.filter(value => present(value) && value !== false).length));
+define('count', 'any+ -> decimal', list => whole(list.filter(value => isAnswer(value) && value !== false).length));
 define('at', 'T[], decimal -> T', (list, position) => list[index(position) ?? -1] ?? null);
 
 some('concat', 'text+ -> text', values => joined('', values));

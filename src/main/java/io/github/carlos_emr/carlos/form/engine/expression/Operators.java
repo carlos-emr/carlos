@@ -76,10 +76,10 @@ final class Operators {
         special(table, "each", "rows, T -> T[]");
 
         open(table, "not", "boolean -> boolean", (a, _) -> !Boolean.TRUE.equals(a[0]));
-        open(table, "answered", "any -> boolean", (a, _) -> a[0] != null);
-        open(table, "missing", "any -> boolean", (a, _) -> a[0] == null);
-        strict(table, "anyAnswered", "any+ -> boolean", (a, _) -> list(a[0]).stream().anyMatch(Objects::nonNull));
-        strict(table, "allAnswered", "any+ -> boolean", (a, _) -> list(a[0]).stream().allMatch(Objects::nonNull));
+        open(table, "answered", "any -> boolean", (a, _) -> Values.isAnswer(a[0]));
+        open(table, "missing", "any -> boolean", (a, _) -> !Values.isAnswer(a[0]));
+        strict(table, "anyAnswered", "any+ -> boolean", (a, _) -> list(a[0]).stream().anyMatch(Values::isAnswer));
+        strict(table, "allAnswered", "any+ -> boolean", (a, _) -> list(a[0]).stream().allMatch(Values::isAnswer));
 
         test(table, "eq", "T, T -> boolean", Operators::same);
         test(table, "ne", "T, T -> boolean", (a, b) -> !same(a, b));
@@ -115,7 +115,7 @@ final class Operators {
         some(table, "max", "O+ -> O", values -> values.stream().reduce((a, b) -> compare(b, a) > 0 ? b : a).orElseThrow());
         some(table, "first", "T+ -> T", List::getFirst);
         strict(table, "count", "any+ -> decimal", (a, _) -> BigDecimal.valueOf(
-                list(a[0]).stream().filter(value -> value != null && !Boolean.FALSE.equals(value)).count()));
+                list(a[0]).stream().filter(value -> Values.isAnswer(value) && !Boolean.FALSE.equals(value)).count()));
         strict(table, "at", "T[], decimal -> T", (a, _) -> {
             var index = DecimalArithmetic.whole(number(a[1]));
             return index != null && index >= 0 && index < list(a[0]).size() ? list(a[0]).get(index) : null;
