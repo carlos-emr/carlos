@@ -68,7 +68,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -84,7 +83,6 @@ import org.springframework.mock.web.MockHttpSession;
  * chart data, and an entry in the chart.
  */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class FormLifecycleIntegrationTest {
@@ -147,7 +145,7 @@ class FormLifecycleIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
-        database.close();
+        if (database != null) database.close();
     }
 
     private FormPlan compile(SamplePackage sample, String name) throws Exception {
