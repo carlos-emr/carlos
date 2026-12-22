@@ -104,7 +104,7 @@ The server does not run operations again at save. It uses the results of the ope
 
 A result is remembered with the answers that were sent for it. When a lookup is repeated with the same answers and fails, the earlier rows stay valid. When it is repeated with other answers and fails, the earlier rows are dropped, because they belong to another question. An operation that needs an answer which is not there does not run: its state is failed, and the page says that nothing was looked up.
 
-A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well.
+A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well. The questions of a list whose stored text cannot be read are treated alike; the text itself stands with the values that the form does not show, and the record cannot be edited.
 
 A result that the clinician accepted stays marked (`outdated` in the page data) at every later opening, and a report prints the reason beside the value, as it marks a suggestion that nobody has confirmed. When its chart data can be read again at an opening, the right result is offered as a suggestion that has to be confirmed; only the clinician replaces what was recorded.
 
@@ -113,6 +113,10 @@ A result that the clinician accepted stays marked (`outdated` in the page data) 
 A `page` or `offered` prefill is shown but is not part of a save until its page is saved or the clinician changes it. A result that comes from it waits with it, so a record never holds a new result without the answer behind it. `waiting` in the page data and in the answer of every save names them. The page marks them on the screen and on paper and offers to confirm them; confirming one is sending it unchanged. A suggestion does not answer a question that has to be answered, and a save is refused when a new result was made with one.
 
 A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
+
+In a mapped source every visit can be edited. When a newer record exists and chart values are offered for the older one, a notice names the day of that visit, so that nobody takes the values of today for those of that day.
+
+A record can hold two answers of which only one can be right, because the earlier program allowed it. Both stay, and a notice at the opening names them.
 
 ### Open editors
 
