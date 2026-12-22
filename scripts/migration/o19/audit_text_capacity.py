@@ -98,16 +98,22 @@ def audit(oscar_src, carlos_baseline, manifest):
         original_schema = g.Schema
         g.Schema = SourceCapacitySchema
         try:
-            source = g.load_schema(
+            source_schema = g.load_schema(
                 source_files[province],
                 if_not_exists_mode="union",
-            ).largest
+            )
         finally:
             g.Schema = original_schema
         migration = carlos_baseline / "database/mysql/migration"
         target = g.load_schema(
             g.carlos_migration_files([migration / "common", migration / province])
         ).tables
+        # Clinics can have these histories although OSCAR's scripts do not create them. A baseline from before their
+        # migrations has nothing to compare them with, and the audit of such a baseline has to stay reproducible.
+        for name, columns in g.native_form_schema().tables.items():
+            if name in target:
+                source_schema.remember(name, columns)
+        source = source_schema.largest
         tables = (
             manifest["TABLES"]
             if province == "on"
