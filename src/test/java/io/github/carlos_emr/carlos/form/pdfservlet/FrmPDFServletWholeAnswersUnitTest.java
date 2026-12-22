@@ -408,6 +408,21 @@ class FrmPDFServletWholeAnswersUnitTest {
                 .extracting(Word::page, Word::text).containsExactly(tuple(1, digits));
     }
 
+    /** The last digit of a time was missing on paper, so that 14:35 read 14:3. A time that has no place at 6 points stands on the added page. */
+    @ParameterizedTest
+    @CsvSource({"labReqPrintEncounterForm2010,b_timeCollected1,14:35,1", "labReqPrintEncounterForm2010,b_timeCollected2,1645,1",
+            "labReqPrintEncounterForm2010,b_timeLastDose1,08:15,1", "labReqPrintEncounterForm2010,b_timeLastDose2,20:25,1",
+            "labReqPrintEncounterForm2010,b_timeNextDose1,10:55,1", "labReqPrintEncounterForm2010,b_timeNextDose2,2:35pm,2",
+            "labReqPrintEncounterForm2010,b_childsAgeHours,1435,1", "labReqPrintEncounterForm2010,m_chlamydiaSource,endocervical swab,1",
+            "labReqPrint2010,b_timeCollected1,14:35,1", "labReqPrint2010,b_timeNextDose2,2:35pm,2"})
+    void shouldPrintTheWholeTime_onTheLabRequisitionOf2010(String list, String name, String answer, int page) throws Exception {
+        form("labReqForm2010", list);
+        request.setParameter(name, answer);
+        var words = print();
+        assertThat(words).filteredOn(word -> word.text().equals(answer)).extracting(Word::page).containsExactly(page);
+        assertThat(words).filteredOn(word -> word.text().equals("See (a)")).hasSize(page - 1);
+    }
+
     /** The first three boxes are narrower than the others of the form, and the paper lost the end of a name in them. */
     @ParameterizedTest
     @CsvSource({"Pg1,p1_signature1w", "Pg1,p1_signature1m", "Pg2,p2_signature6m", "Pg4,p4_signature48m"})
