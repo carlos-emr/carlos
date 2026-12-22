@@ -304,7 +304,7 @@ class DefaultOperationCatalogueTest {
         int refused = 0;
         for (var contract : DeclaredOperations.CONTRACTS) {
             for (var port : contract.input().entrySet()) {
-                if (!port.getValue().required() || port.getValue().type() != ValueType.TEXT) continue;
+                if (!port.getValue().required() || port.getValue().type() != ValueType.TEXT || contract.details().contains(port.getKey())) continue;
                 refused++;
                 for (var blank : new String[] {null, "", " \t"}) {
                     var given = new HashMap<String, Object>();

@@ -101,7 +101,7 @@ class MeasurementOperationsTest {
         unit.setVal("kg");
         when(details.findByMeasurementIdsAndKey(List.of(3, 2), "unit")).thenReturn(List.of(unit));
 
-        var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT", "WT", "BP")));
+        var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT", "WT", "BP"), "instructions", List.of("in cm", "any", "any")));
 
         assertThat(result.rows()).containsExactly(
                 Map.of("type", "HT", "value", "170", "instruction", "in cm", "date", LocalDate.of(2020, 1, 1), "entered", LocalDate.of(2026, 3, 1), "id", "3"),
@@ -114,13 +114,16 @@ class MeasurementOperationsTest {
         chart(reading(1, "WAIS", "90", "Waist cm", "2026-02-01", "2026-03-01"), reading(2, "WAIS", "36", "Waist inch", "2026-02-20", "2026-02-20"),
                 reading(3, "WAIS", "91", "Waist cm", "2026-02-10", "2026-02-10"));
         var types = List.of("WAIS");
+        var any = List.of("any");
 
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types)))).containsExactly("36");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", any)))).containsExactly("36");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of("unitless"))))).containsExactly("36");
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of("Waist cm"))))).containsExactly("91");
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of("Waist cm"), "by", "entered")))).containsExactly("90");
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "onOrBefore", LocalDate.of(2026, 2, 10))))).containsExactly("91");
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "onOrBefore", LocalDate.of(2026, 1, 31))))).isEmpty();
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of(""))))).containsExactly("36");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", any, "onOrBefore", LocalDate.of(2026, 2, 10))))).containsExactly("91");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", any, "onOrBefore", LocalDate.of(2026, 1, 31))))).isEmpty();
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of("waist CM"))))).containsExactly("91");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of(""))))).as("none of them is without an instruction").isEmpty();
     }
 
     @Test
@@ -128,8 +131,8 @@ class MeasurementOperationsTest {
         chart(reading(5, "WT", "a", "", "2026-02-01", "2026-02-01"), reading(7, "WT", "b", "", "2026-02-01", "2026-02-01"),
                 reading(6, "WT", "c", "", "2026-02-01", "2026-01-15"));
 
-        assertThat(values(history.execute(fixture.reading(), Map.of("types", List.of("WT"))))).containsExactly("b", "a", "c");
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", List.of("WT"))))).containsExactly("b");
+        assertThat(values(history.execute(fixture.reading(), Map.of("types", List.of("WT"), "instructions", List.of(""))))).containsExactly("b", "a", "c");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", List.of("WT"), "instructions", List.of(""))))).containsExactly("b");
     }
 
     @Test
@@ -137,21 +140,22 @@ class MeasurementOperationsTest {
         chart(reading(1, "HT", "50", "", "2025-01-01", "2025-01-01"), reading(2, "HT", "55", "", "2025-03-01", "2025-03-01"),
                 reading(3, "HC", "38", "", "2025-02-01", "2025-02-01"), reading(4, "HT", "0", "", null, "2025-02-01"));
         var types = List.of("HT", "HC");
+        var instructions = List.of("", "");
 
-        var limited = history.execute(fixture.reading(), Map.of("types", types, "limit", BigDecimal.TWO, "order", "oldest"));
+        var limited = history.execute(fixture.reading(), Map.of("types", types, "instructions", instructions, "limit", BigDecimal.TWO, "order", "oldest"));
         assertThat(values(limited)).containsExactly("38", "55");
         assertThat(limited.rows()).allMatch(row -> Boolean.TRUE.equals(row.get("more")));
 
-        var complete = history.execute(fixture.reading(), Map.of("types", types, "since", LocalDate.of(2025, 1, 1), "until", LocalDate.of(2025, 2, 1)));
+        var complete = history.execute(fixture.reading(), Map.of("types", types, "instructions", instructions, "since", LocalDate.of(2025, 1, 1), "until", LocalDate.of(2025, 2, 1)));
         assertThat(values(complete)).containsExactly("38", "50");
         assertThat(complete.rows()).noneMatch(row -> row.containsKey("more"));
-        assertThatThrownBy(() -> history.execute(fixture.reading(), Map.of("types", types, "limit", BigDecimal.valueOf(1001))))
+        assertThatThrownBy(() -> history.execute(fixture.reading(), Map.of("types", types, "instructions", instructions, "limit", BigDecimal.valueOf(1001))))
                 .isInstanceOf(OperationFailure.class);
     }
 
     @Test
     void shouldGiveNoData_whenReadIsDeniedOrFails() throws Exception {
-        var input = Map.<String, Object>of("types", List.of("WT"));
+        var input = Map.<String, Object>of("types", List.of("WT"), "instructions", List.of("in kg"));
         when(measurements.getMeasurementByType(any(), anyInt(), anyList())).thenThrow(new IllegalStateException("FAKE detail"));
         assertThat(latest.execute(fixture.reading(), input)).isEqualTo(new OperationResult(OperationResult.State.FAILED, List.of(), null));
 
@@ -162,7 +166,11 @@ class MeasurementOperationsTest {
         verify(measurements, times(1)).getMeasurementByType(any(), anyInt(), anyList());
     }
 
+    /** Instruction of each measurement that the clinic has, by its type. */
+    private final Map<String, String> instructions = new HashMap<>();
+
     private MeasurementType type(int id, String type, String instruction, String rule) {
+        instructions.put(type, instruction);
         var configured = new MeasurementType();
         ReflectionTestUtils.setField(configured, "id", id);
         configured.setType(type);
@@ -200,7 +208,11 @@ class MeasurementOperationsTest {
     }
 
     private OperationResult save(String type, String value) throws Exception {
-        return fixture.write(append, Map.of("type", type, "value", value, "date", OperationFixture.TODAY));
+        return save(type, instructions.getOrDefault(type, ""), value);
+    }
+
+    private OperationResult save(String type, String instruction, String value) throws Exception {
+        return fixture.write(append, Map.of("type", type, "instruction", instruction, "value", value, "date", OperationFixture.TODAY));
     }
 
     @ParameterizedTest
@@ -251,7 +263,7 @@ class MeasurementOperationsTest {
     @Test
     void shouldRefuseAmbiguousOrUnknownTypes_insteadOfGuessing() {
         var first = type(3, "WAIS", "in cm", "4");
-        var second = type(4, "WAIS", "in inch", "4");
+        var second = type(4, "WAIS", "in cm", "8");
         when(types.findByType("WAIS")).thenReturn(List.of(first, second));
 
         assertThatThrownBy(() -> save("WAIS", "90")).isInstanceOf(OperationFailure.class).hasMessageContaining("more than one");
@@ -259,6 +271,61 @@ class MeasurementOperationsTest {
         type(5, "WT", "in kg", "77");
         assertThatThrownBy(() -> save("WT", "90")).isInstanceOf(OperationFailure.class).hasMessageContaining("rule");
         verifyNoInteractions(measurements);
+    }
+
+    /** The unit of a value is only in the instruction. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "none", value = {
+            "WT|in lbs|in kg|FAKE WT (WT) \"in lbs\", but this form gives it \"in kg\".",
+            "WT|in lbs|''|FAKE WT (WT) \"in lbs\", but this form gives it without a unit.",
+            "WT|in lbs|none|FAKE WT (WT) \"in lbs\", but this form gives it without a unit.",
+            "WT|in lbs|any|FAKE WT (WT) \"in lbs\", but this form gives it \"any\".",
+            "TEMP|none|in Celsius|FAKE TEMP (TEMP) without a unit, but this form gives it \"in Celsius\"."})
+    void shouldRefuseReading_whenTheClinicMeasuresInAnotherUnit(String type, String clinic, String form, String message) {
+        type(3, type, clinic == null ? "" : clinic, null);
+        var input = new HashMap<String, Object>(Map.of("type", type, "value", "83.4", "date", OperationFixture.TODAY));
+        input.put("instruction", form);
+
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class)
+                .hasMessage("The clinic measures " + message + " Nothing was saved, because the value could be read in the wrong unit.");
+        assertThatThrownBy(() -> repeat(input)).as("also when the form only repeats it").isInstanceOf(OperationFailure.class);
+        input.remove("instruction");
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("instruction");
+        verifyNoInteractions(measurements);
+    }
+
+    @Test
+    void shouldTakeOnlyTheNamedInstruction_whenTheClinicHasSeveral() throws Exception {
+        var pounds = type(3, "WT", "in lbs", null);
+        var plain = type(4, "WT", "", null);
+        var kilograms = type(5, "WT", "In kg", null);
+        when(types.findByType("WT")).thenReturn(List.of(pounds, plain, kilograms));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+
+        save("WT", "in kg", "83.4");
+        save("WT", "", "83.4");
+        assertThatThrownBy(() -> save("WT", "in stone", "13")).hasMessageContaining("\"In kg\" or \"in lbs\" or without a unit, but this form gives it \"in stone\"");
+
+        var stored = ArgumentCaptor.forClass(Measurement.class);
+        verify(measurements, times(2)).addMeasurement(any(), stored.capture());
+        assertThat(stored.getAllValues()).extracting(Measurement::getMeasuringInstruction).containsExactly("In kg", "");
+        verify(types).lockForMeasurementEntry(5);
+        verify(types).lockForMeasurementEntry(4);
+    }
+
+    @Test
+    void shouldAskForTheInstructionBesideTheValue_unlessThePackageSettlesTheUnit() {
+        for (var operation : List.of(latest, history)) {
+            assertThat(operation.explained(Map.of("types", List.of("WT"), "instructions", List.of("in kg")))).isEmpty();
+            assertThat(operation.explained(Map.of("types", List.of("BLDT"), "instructions", List.of("unitless")))).isEmpty();
+            assertThat(operation.explained(Map.of("types", List.of("WT", "HT"), "instructions", List.of("in kg", "any")))).isEqualTo(Map.of("value", "instruction"));
+            assertThat(operation.explained(Map.of())).as("calculated").isEqualTo(Map.of("value", "instruction"));
+        }
+        assertThat(lookup.explained(Map.of("instructions", List.of("any")))).isEqualTo(Map.of("least", "instruction", "most", "instruction"));
+        for (var operation : List.of(latest, history, lookup)) {
+            assertThatThrownBy(() -> operation.checkFixed(Map.of("types", List.of("WT", "HT"), "instructions", List.of("in kg")))).isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("instructions needs one entry for each of the types");
+        }
     }
 
     /** A save that only repeats what the record already said. */
@@ -276,7 +343,7 @@ class MeasurementOperationsTest {
     @CsvSource({"WT,80", "PEFR,410"})
     void shouldLeaveOutRemovedReading_whenTheFormOnlyRepeatsIt(String type, String value) throws Exception {
         type(3, type, "", null);
-        var input = Map.<String, Object>of("type", type, "value", value, "date", LocalDate.of(2026, 2, 14));
+        var input = Map.<String, Object>of("type", type, "instruction", "", "value", value, "date", LocalDate.of(2026, 2, 14));
         when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
         assertThat(repeat(input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "99"))));
 
@@ -301,7 +368,7 @@ class MeasurementOperationsTest {
         when(removed.isRemoved(any())).thenReturn(true);
         when(readings.find(any(SearchCriteria.class))).thenReturn(List.of(reading(31, "WT", "80", "", "2026-02-14", "2026-02-14")));
 
-        var input = Map.<String, Object>of("type", "WT", "value", "80", "date", LocalDate.of(2026, 2, 14));
+        var input = Map.<String, Object>of("type", "WT", "instruction", "", "value", "80", "date", LocalDate.of(2026, 2, 14));
         assertThat(repeat(input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "31"))));
         assertThat(fixture.write(append, input)).isEqualTo(OperationResult.ok(List.of(Map.of("id", "31"))));
         verify(measurements, never()).addMeasurement(any(), any());
@@ -322,7 +389,7 @@ class MeasurementOperationsTest {
     }
 
     private OperationResult saveDefined(List<Map<String, Object>> definitions, String type, String value) throws Exception {
-        var input = new HashMap<String, Object>(Map.of("type", type, "value", value, "date", OperationFixture.TODAY, "definitions", definitions));
+        var input = new HashMap<String, Object>(Map.of("type", type, "instruction", instructions.getOrDefault(type, ""), "value", value, "date", OperationFixture.TODAY, "definitions", definitions));
         DEFINITIONS.stream().filter(each -> each.get("type").equals(type) && each.containsKey("instruction")).forEach(each -> input.put("instruction", each.get("instruction")));
         return fixture.write(append, input);
     }
@@ -389,6 +456,20 @@ class MeasurementOperationsTest {
         verify(refresh).run();
     }
 
+    /** Two forms can need the same missing measurement at once, and the table takes both. */
+    @Test
+    void shouldLookAgainUnderTheLock_beforeItAddsAMeasurement() throws Exception {
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        doAnswer(_ -> type(7, "BG", "in mmol/L", null)).when(types).lockForAddition();
+
+        assertThat(saveDefined("BG", "5.5").rows()).containsExactly(Map.of("id", "99"));
+        assertThat(saveDefined("BG", "5.5").rows()).containsExactly(Map.of("id", "99"));
+
+        verify(types, times(1)).lockForAddition();
+        verify(types, never()).persist(any());
+        verify(types, times(2)).lockForMeasurementEntry(7);
+    }
+
     @Test
     void shouldRefreshTheListOfMeasurementsOnce_howeverManyOneSaveAdds() throws Exception {
         when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
@@ -399,7 +480,7 @@ class MeasurementOperationsTest {
 
         OperationFixture.inTransaction(() -> {
             for (var type : List.of("STEP", "MOOD")) {
-                append.execute(fixture.saved(), Map.of("type", type, "value", "7", "date", OperationFixture.TODAY, "definitions", DEFINITIONS));
+                append.execute(fixture.saved(), Map.of("type", type, "instruction", "", "value", "7", "date", OperationFixture.TODAY, "definitions", DEFINITIONS));
             }
             verifyNoInteractions(refresh);
             return null;
@@ -483,7 +564,7 @@ class MeasurementOperationsTest {
     @Test
     void shouldRefuseWrite_outsideSaveOrWithoutPrivilege() {
         type(3, "WT", "in kg", null);
-        var input = Map.<String, Object>of("type", "WT", "value", "80", "date", OperationFixture.TODAY);
+        var input = Map.<String, Object>of("type", "WT", "instruction", "in kg", "value", "80", "date", OperationFixture.TODAY);
 
         assertThatThrownBy(() -> append.execute(fixture.saved(), input)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> OperationFixture.inTransaction(() -> append.execute(fixture.reading(), input))).isInstanceOf(IllegalStateException.class);
@@ -502,7 +583,7 @@ class MeasurementOperationsTest {
         when(types.findAll()).thenReturn(configured);
         when(rules.findAll()).thenReturn(allowed);
 
-        var result = lookup.execute(fixture.reading(), Map.of("types", List.of("PAIN", "UNKNOWN", "WT", "NOTE")));
+        var result = lookup.execute(fixture.reading(), Map.of("types", List.of("PAIN", "UNKNOWN", "WT", "NOTE"), "instructions", List.of("0 to 5", "", "any", "")));
 
         assertThat(result.rows()).containsExactly(
                 Map.of("type", "PAIN", "name", "FAKE PAIN", "instruction", "0 to 5", "rule", "Integer: 1 to 5", "least", new BigDecimal("1"),
@@ -522,7 +603,7 @@ class MeasurementOperationsTest {
 
         assertThat(values(latest.execute(fixture.reading(), input))).containsExactly("118/78", "110/70");
         assertThat(values(history.execute(fixture.reading(), input))).containsExactly("118/78", "110/70", "120/80");
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", List.of("BP", "BP"), "instructions", List.of("standing", "")))))
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", List.of("BP", "BP"), "instructions", List.of("standing", "any")))))
                 .containsExactly("110/70", "105/65");
     }
 
@@ -530,7 +611,7 @@ class MeasurementOperationsTest {
     @ValueSource(strings = {"onOrBefore", "instructions", "types"})
     void shouldNotReadUnfiltered_whenBoundInputHasNoValue(String name) {
         chart(reading(1, "WT", "80", "in kg", "2026-01-05", "2026-01-05"));
-        var input = new HashMap<String, Object>(Map.of("types", List.of("WT")));
+        var input = new HashMap<String, Object>(Map.of("types", List.of("WT"), "instructions", List.of("in kg")));
         input.put(name, null);
 
         assertThatThrownBy(() -> latest.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessage("Not available: " + name + " has no value.");
@@ -540,7 +621,7 @@ class MeasurementOperationsTest {
     @Test
     void shouldRefuseReading_withoutItsDay() {
         type(3, "WT", "in kg", null);
-        var input = new HashMap<String, Object>(Map.of("type", "WT", "value", "80"));
+        var input = new HashMap<String, Object>(Map.of("type", "WT", "instruction", "in kg", "value", "80"));
 
         assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("date has no value");
         input.put("date", null);

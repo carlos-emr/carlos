@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Each line changes one place of a sound sample, corrects all digests and names the expected refusal. A single quote stands
@@ -315,6 +317,8 @@ class PackageRulesUnitTest {
             prevention.retire@1  | {'types': ['FAKE'], 'episodeType': 'FAKE'} | episodeType needs withExtension
             measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': 0}]} |
             measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': '0'}]} | least of another type
+            measurement.latest@1 | {'types': ['FAKE', 'WT'], 'instructions': ['in cm', 'in kg']} |
+            measurement.latest@1 | {'types': ['FAKE', 'WT'], 'instructions': ['in cm']} | instructions needs one entry for each of the types
             """)
     @DisplayName("should refuse options that do not fit together when the package is installed")
     void shouldRefuse_forOptionsOfAnOperation(String operation, String input, String message) throws SpecException {
@@ -327,6 +331,37 @@ class PackageRulesUnitTest {
         }
         var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
         assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/operations/earlierLengths/input/instructions", "/effects/0/input/instruction"})
+    @DisplayName("should ask with which instruction a measurement is read or written, because it tells the unit")
+    void shouldRefuse_forMeasurementWithoutInstruction(String place) {
+        String input = place.substring(place.lastIndexOf('/') + 1);
+        SamplePackage.of("shape-map").edit("assets/behaviour.json", behaviour -> ((ObjectNode) behaviour.at(place.substring(0, place.lastIndexOf('/')))).remove(input)).write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("needs the input \"" + input + '"').returns(place.substring(0, place.indexOf("/input")), SpecException::pointer);
+    }
+
+    /** The layout of the sample shows the value of each row. Only the way to the instruction differs. */
+    @Test
+    @DisplayName("should refuse a value of any unit that the package reads without its instruction")
+    void shouldRefuseValue_whenItsUnitIsOpenAndNotRead() throws SpecException {
+        String instructions = "/operations/earlierLengths/input/instructions";
+        var sample = SamplePackage.of("shape-map").set("behaviour", instructions, "['any']");
+        sample.write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("leaves open what \"value\" means, so the package has to show \"instruction\" with it")
+                .returns(Code.COVERAGE, SpecException::code).returns("/operations/earlierLengths/input", SpecException::pointer);
+
+        for (String reading : List.of(
+                "{'value': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'instruction'}]}, 0]}}",
+                "{'value': {'result': 'earlierLengths', 'field': 'instruction'}}")) {
+            sample.set("behaviour", "/derived", "{'unit': " + reading + "}").write(directory);
+            assertThat(realOperations().compile(directory).behaviour().derived()).as(reading).containsKey("unit");
+        }
+        sample.set("behaviour", "/derived", "{}").set("behaviour", instructions, "['unitless']").write(directory);
+        assertThat(realOperations().compile(directory).behaviour().derived()).isEmpty();
     }
 
     /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */

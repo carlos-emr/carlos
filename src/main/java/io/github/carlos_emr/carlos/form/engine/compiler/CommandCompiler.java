@@ -291,7 +291,7 @@ final class CommandCompiler {
             throw step.error(Code.REFERENCE, "changes the chart, so it needs a confirm step before it and a record that can be changed");
         }
         requireInputs(step, operation, scope);
-        return Variable.rows(operation);
+        return scope.resultOf(name.text());
     }
 
     private void requireInputs(Cursor step, FormOperation operation, PackageScope scope) throws SpecException {

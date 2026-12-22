@@ -45,7 +45,7 @@ record MeasurementDefinition(MeasurementType measurement, Validations rule, bool
     /** The definition of this measurement in the input, or null. */
     static MeasurementDefinition find(Input input, String type, String instruction) {
         return all(input.values()).stream().filter(each -> each.measurement().getType().equalsIgnoreCase(type)
-                && each.measurement().getMeasuringInstruction().equalsIgnoreCase(Objects.requireNonNullElse(instruction, ""))).findFirst().orElse(null);
+                && each.measurement().getMeasuringInstruction().equalsIgnoreCase(instruction)).findFirst().orElse(null);
     }
 
     /** @throws IllegalArgumentException when the package describes a measurement that cannot be stored or used */

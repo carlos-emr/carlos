@@ -35,7 +35,8 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementTypeOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "measurement.type@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions")
+            .required(ValueType.TEXTS, "types", MeasurementRead.INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions)
+            .explaining(fixed -> MeasurementRead.leavesUnitOpen(fixed) ? Map.of("least", "instruction", "most", "instruction") : Map.of())
             .gives(ValueType.TEXT, "type", "name", "description", "instruction", "rule").gives(ValueType.DECIMAL, "least", "most", "longest")
             .gives(ValueType.BOOLEAN, "numeric").rows();
 
@@ -52,16 +53,16 @@ class MeasurementTypeOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) {
         var wanted = input.column("types");
-        var instructions = input.column("instructions");
+        var instructions = input.column(MeasurementRead.INSTRUCTIONS);
         var configured = types.findAll().stream().filter(type -> type.getType() != null).collect(Collectors.groupingBy(MeasurementType::getType));
         var byId = rules.findAll().stream().collect(Collectors.toMap(rule -> rule.getId().toString(), rule -> rule));
         var rows = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < wanted.size(); i++) {
             var type = Row.blankToNull(wanted.get(i));
-            var instruction = i < instructions.size() ? instructions.get(i) : null;
+            var instruction = instructions.get(i);
             configured.getOrDefault(type == null ? "" : type, List.of()).stream()
-                    .filter(each -> instruction == null || instruction.equals(each.getMeasuringInstruction()))
-                    .findFirst().ifPresent(each -> rows.add(describe(each, byId.get(Row.blankToNull(each.getValidation())))));
+                    .filter(each -> MeasurementRead.fits(instruction, each.getMeasuringInstruction()))
+                    .map(each -> describe(each, byId.get(Row.blankToNull(each.getValidation())))).distinct().forEach(rows::add);
         }
         return rows;
     }
