@@ -225,7 +225,7 @@ class Schemas:
                 names = [self._names(branch, key) for branch, _ in left]
                 if key not in value or not any(names):
                     continue
-                left = [branch for branch, known in zip(left, names) if not known or any(same(value[key], name) for name in known)]
+                left = [branch for branch, known in zip(left, names) if any(same(value[key], name) for name in known or ())]
                 if not left:
                     known = sorted({str(name) for entry in names for name in entry or ()})
                     yield Refused(file, pointer(at, key), f'must be one of {", ".join(known)}')
