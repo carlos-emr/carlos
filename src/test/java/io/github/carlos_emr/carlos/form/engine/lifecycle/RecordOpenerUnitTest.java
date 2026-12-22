@@ -314,6 +314,20 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "1").chartRefresh()).containsExactly(new ChartChange("clinic", "FAKE clinic", "FAKE lo\u2026", "FAKE ot\u2026", Answer.of("FAKE ot\u2026")));
     }
 
+    /** The clinician cannot correct a name that comes from the chart, so a letter that the old table does not know must not stop the save. */
+    @Test
+    void shouldReplaceUnknownLetters_onlyInACopyThatNobodyCanEdit() throws FormRefusal {
+        FormPlan plan = install("snapshot", "\"chartRefresh\": {\"mode\": \"offer\", \"items\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]},");
+        site.facts.putAll(Map.of("patient.name", "FAKE-\u017Bak", "patient.phone", "\u017B 1"));
+
+        OpenedForm opened = site.open(FORM, "new");
+        assertThat(opened.initial()).containsEntry("name", Answer.of("FAKE-?ak")).containsEntry("phone", Answer.of("\u017B 1"));
+        assertThat(texts(opened)).containsExactly("The record cannot hold some characters of the chart. They are replaced with ? in the record, and the chart keeps them: FAKE name.");
+
+        site.existing(plan, values("name", "FAKE-?ak"), Map.of());
+        assertThat(site.open(FORM, "1").chartRefresh()).isEmpty();
+    }
+
     /** Nobody can shorten an answer that nobody can edit, so it must not stop the save. */
     @Test
     void shouldShortenALiveAnswer_thatTheClinicianCannotEdit() throws FormRefusal {

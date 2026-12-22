@@ -36,7 +36,9 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.Locale;
+import java.util.function.IntPredicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Conversion between the answers of one question and one live column. Reading never fails: a stored text that the question
@@ -252,6 +254,23 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             default -> stored.getBytes(StandardCharsets.UTF_8).length;
         };
         if (!isWithin(stored.codePointCount(0, stored.length()), size)) throw new Unfit(StoreRefusal.Reason.TOO_LONG);
+    }
+
+    /** The text with a question mark for every character that this column cannot hold. */
+    String supported(String text) {
+        if (column.kind() != Kind.TEXT) return text;
+        IntPredicate holds = switch (column.charset() == null ? "" : column.charset()) {
+            case "latin1" -> encodable(Charset.forName("windows-1252"));
+            case "ascii" -> encodable(StandardCharsets.US_ASCII);
+            case "utf8", "utf8mb3" -> Character::isBmpCodePoint;
+            default -> _ -> true;
+        };
+        return text.codePoints().mapToObj(each -> holds.test(each) ? Character.toString(each) : "?").collect(Collectors.joining());
+    }
+
+    private static IntPredicate encodable(Charset charset) {
+        var encoder = charset.newEncoder();
+        return each -> encoder.canEncode(Character.toString(each));
     }
 
     private static long encodedLength(String text, Charset charset) throws Unfit {

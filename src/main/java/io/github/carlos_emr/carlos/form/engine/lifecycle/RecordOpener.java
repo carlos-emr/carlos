@@ -245,6 +245,7 @@ public class RecordOpener {
         /** Questions that stay empty because chart information behind them could not be read, by its state. */
         private final Map<OperationResult.State, Set<String>> unknown = new EnumMap<>(OperationResult.State.class);
         private final Set<String> shortened = new LinkedHashSet<>();
+        private final Set<String> replaced = new LinkedHashSet<>();
         private final Set<String> leftOut = new LinkedHashSet<>();
         private final WorkLimit limit = new WorkLimit();
         private final AnswerState state;
@@ -300,6 +301,7 @@ public class RecordOpener {
 
         /** Nothing from the chart is cut or left out without a word. */
         private void tellLengths() {
+            if (!replaced.isEmpty()) warn(notices, base.language(), "notice.chartCharacters", messages.questions(plan, base.language(), replaced));
             if (!shortened.isEmpty()) warn(notices, base.language(), "notice.chartCut", messages.questions(plan, base.language(), shortened));
             if (!leftOut.isEmpty()) warn(notices, base.language(), "notice.chartLeftOut", messages.questions(plan, base.language(), leftOut));
         }
@@ -363,7 +365,9 @@ public class RecordOpener {
             return open;
         }
 
-        private Answer fitting(Question question, Answer answer, String overflow) {
+        private Answer fitting(Question question, Answer given, String overflow) {
+            Answer answer = supported(question, given);
+            if (!answer.equals(given)) replaced.add(question.linkId());
             AnswerValues.Broken broken = AnswerValues.broken(question, answer);
             if (broken == null) return answer;
             String name = messages.question(plan, base.language(), question.linkId(), 0);
@@ -388,6 +392,12 @@ public class RecordOpener {
                     yield answer;
                 }
             };
+        }
+
+        /** An older table cannot hold every character. In a copy that nobody can edit, that must not make the form impossible to save. */
+        private Answer supported(Question question, Answer answer) {
+            if (!question.readOnly() || !answer.isRecorded() || answer.text() == null) return answer;
+            return Answer.of(records.backend(plan).supported(plan, question.linkId(), answer.text()));
         }
 
         /** The answer as the record can hold it, where the package allows to shorten it. */
@@ -478,7 +488,7 @@ public class RecordOpener {
                 // The record holds the shortened text. That alone is no difference to the chart.
                 String overflow = plan.behaviour().prefill().stream().filter(prefill -> prefill.item().equals(each.item()) && prefill.overflow() != null)
                         .map(Behaviour.Prefill::overflow).findFirst().orElse(null);
-                Answer answer = shortened(question, AnswerValues.answer(question, value), overflow);
+                Answer answer = shortened(question, supported(question, AnswerValues.answer(question, value)), overflow);
                 if (AnswerValues.sameValue(question, state.get(each.item()), answer)) continue;
                 if (AnswerValues.broken(question, answer) != null) {
                     warn(notices, base.language(), "notice.chartUnusable", messages.question(plan, base.language(), each.item(), 0));

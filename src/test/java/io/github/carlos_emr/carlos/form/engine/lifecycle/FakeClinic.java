@@ -422,6 +422,12 @@ final class FakeClinic {
                     .reduce((_, second) -> second);
         }
 
+        /** A table of the earlier program that holds Western European letters only. */
+        @Override
+        public String supported(FormPlan plan, String linkId, String text) {
+            return text.replaceAll("[^\\x20-\\xff]", "?");
+        }
+
         @Override
         public Set<String> unavailable(FormPlan plan) {
             return withoutPlace;

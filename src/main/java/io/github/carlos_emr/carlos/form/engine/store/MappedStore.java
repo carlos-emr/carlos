@@ -220,6 +220,13 @@ class MappedStore implements FormBackend {
     }
 
     @Override
+    public String supported(FormPlan plan, String linkId, String text) {
+        String supported = text;
+        for (AnswerColumn column : columns(plan, jdbc.read(() -> readable(plan)), linkId).toList()) supported = column.supported(supported);
+        return supported;
+    }
+
+    @Override
     public List<Difference> unexplained(FormPlan plan, List<Difference> differences) {
         if (differences.isEmpty()) return differences;
         var layout = jdbc.read(() -> readable(plan));

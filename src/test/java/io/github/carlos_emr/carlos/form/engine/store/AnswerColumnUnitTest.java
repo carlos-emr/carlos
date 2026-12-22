@@ -108,6 +108,16 @@ class AnswerColumnUnitTest {
         assertThat(fault(bind(Type.STRING, Codec.TEXT, LATIN, null, null), text)).isEqualTo(reason);
     }
 
+    /** For a copy from the chart that nobody can edit. */
+    @ParameterizedTest
+    @CsvSource({"latin1,FAKE-?\u00F3? \u20AC?", "ascii,FAKE-??? ??", "utf8mb3,FAKE-\u017B\u00F3\u0142 \u20AC?", "utf8mb4,FAKE-\u017B\u00F3\u0142 \u20AC\uD83D\uDE00"})
+    void shouldReplaceCharacters_thatTheColumnCannotHold(String charset, String expected) throws StorageMismatch {
+        var column = bind(Type.STRING, Codec.TEXT, text("varchar", charset, 40, 160, true), null, null);
+        String supported = column.supported("FAKE-\u017B\u00F3\u0142 \u20AC\uD83D\uDE00");
+        assertThat(supported).isEqualTo(expected);
+        assertThat(fault(column, supported)).isNull();
+    }
+
     @Test
     void shouldCountCharactersAndBytes_forEachCharacterSet() throws StorageMismatch {
         var wide = bind(Type.STRING, Codec.TEXT, text("varchar", "utf8mb4", 3, 12, true), null, null);

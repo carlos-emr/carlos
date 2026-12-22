@@ -69,6 +69,14 @@ public interface FormBackend {
     StoredRecord append(FormPlan plan, Revision revision);
 
     /**
+     * The text with a question mark for every character that the column of this question cannot hold. Only for a copy from the
+     * chart that nobody can edit: an answer that somebody can correct is refused instead.
+     */
+    default String supported(FormPlan plan, String linkId, String text) {
+        return text;
+    }
+
+    /**
      * An answer that was read back with another text than the one that was written.
      *
      * @param sent null for a question that was never answered
