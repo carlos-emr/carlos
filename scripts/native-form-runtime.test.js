@@ -33,6 +33,17 @@ describe('typed answers', () => {
         assert.equal(typed({type: 'date'}, ''), 'NULL');
     });
 
+    it('reads year, month and day with dashes in every order, because no order gives them another meaning', () => {
+        const orders = {'year-first': '2026/02/14', 'day-first': '14/02/2026', 'month-first': '02/14/2026'};
+        for (const [order, shown] of Object.entries(orders)) {
+            const control = {date: {order, minYear: 1900}};
+            assert.deepEqual([typed({type: 'date', control}, ' 2026-02-14 '), typed({type: 'string', control}, '2026-02-14')], ['2026-02-14', shown], order);
+            const refused = ['2026-02-30', '2026-13-01', '1899-02-14', '30/02/2026', '05/2026', '26-02-14', ...Object.values(orders).filter(other => other !== shown)];
+            if (order !== 'year-first') refused.push('2026-2-14', '2026.02.14');
+            for (const text of refused) assert.equal(typed({type: 'date', control}, text), 'INVALID', order + ' ' + text);
+        }
+    });
+
     it('keeps a date of a text question in the format of the question', () => {
         const control = {date: {order: 'day-first', separator: '/'}};
         assert.equal(typed({type: 'string', control}, '3-2-2026'), '03/02/2026');
@@ -78,7 +89,9 @@ describe('typed answers', () => {
 describe('appearance of a package', () => {
     it('keeps every selector inside the sheet', () => {
         const {scopedSelector} = appearance;
-        assert.equal(scopedSelector('table td.a, .b > input[type=text]:focus'), '#native-form .nf-sheet table td.pk-a, #native-form .nf-sheet .pk-b>input[type="text"]:focus');
+        assert.equal(scopedSelector('table td.a, .b > input[type=text]:focus'), '#native-form .nf-sheet table td.pk-a, #native-form .nf-sheet .pk-b>:is(input,:where(.nf-copy-input))[type="text"]:focus');
+        // The text that stands for a long field on paper follows the rules of the field, and they win or lose as before.
+        assert.equal(scopedSelector('textarea.a'), '#native-form .nf-sheet :is(textarea,:where(.nf-copy-textarea)).pk-a');
         assert.equal(scopedSelector('tr:not(.a, :first-child)'), '#native-form .nf-sheet tr:not(.pk-a,:first-child)');
         for (const wrong of ['', 'body', '*', 'td{', '#a', 'td::before', '[onclick]', 'td:not(', 'td)', '/* */ td', 'td,', ', td', 'td,,p', '~ p', 'td, + p', 'html td', ':root'])
             assert.throws(() => scopedSelector(wrong), /Unknown selector/, wrong);

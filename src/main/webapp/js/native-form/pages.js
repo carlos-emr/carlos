@@ -77,7 +77,7 @@ export class Pages {
         const nav = dress(el('nav', {class: 'nf-navigation nf-navigation-' + this.style, 'aria-label': say('page.label')}), {classes});
         const bar = {entries: new Map()};
         const isTabs = this.style === 'tabs';
-        const go = id => this.view.commands.start(nav, () => this.view.commands.openPage(id), this.view.commands.isPagingLocal);
+        const go = (id, isNext) => this.view.commands.start(nav, () => this.view.commands.openPage(id, isNext), this.view.commands.isPagingLocal);
         if (this.style !== 'pager') {
             const holder = el(this.style === 'steps' ? 'ol' : 'ul', {class: isTabs ? 'nav nav-tabs' : 'nf-page-links', role: isTabs ? 'tablist' : null});
             const add = (id, text) => {
@@ -93,7 +93,7 @@ export class Pages {
         }
         if (this.style === 'pager' || this.style === 'steps') {
             const step = (message, standard, distance) => button(message === undefined ? say(standard) : this.view.wording(message, {}),
-                () => go(this.neighbour(distance)), 'btn btn-sm btn-outline-secondary');
+                () => go(this.neighbour(distance), distance === 1), 'btn btn-sm btn-outline-secondary');
             bar.previous = step(previous, 'action.previousPage', -1);
             bar.next = step(next, 'action.nextPage', 1);
             if (this.style === 'pager') bar.position = el('span', {class: 'nf-page-position'});

@@ -258,6 +258,17 @@
     white-space: pre-line;
 }
 
+/* The text of a long field, for paper only: like the field on the screen, unless the package has a rule for paper. */
+#native-form :where(.nf-print-copy) {
+    box-sizing: var(--nf-box-sizing);
+    width: var(--nf-width);
+    max-width: 100%;
+    border: var(--nf-border);
+    padding: var(--nf-padding);
+    font: var(--nf-font);
+    text-align: var(--nf-text-align);
+}
+
 #native-form :where(.nf-calendar-button) {
     padding: 0 4px;
     border: 0;
@@ -700,8 +711,10 @@
     color: #fff;
 }
 
-#native-form .nf-print-copy {
-    display: none;
+@media not print {
+    #native-form .nf-print-copy {
+        display: none !important;
+    }
 }
 
 /* ---- paper */
@@ -748,7 +761,9 @@
         white-space: pre-wrap;
     }
 
-    #native-form .nf-page + .nf-page {
+    /* A page that is not printed takes no paper: neither a closed one, nor the others when only the open one is printed. */
+    #native-form .nf-print-all .nf-page:not([hidden]) ~ .nf-page,
+    #native-form .nf-print-current .nf-page:not([hidden], .nf-away) ~ .nf-page {
         break-before: page;
     }
 
@@ -757,16 +772,17 @@
     }
 
     #native-form .nf-sheet .nf-print-copy {
-        display: inline-block;
-        max-width: 100%;
-        border: 1px solid #999;
-        padding: 1px 3px;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
+        position: static !important;
+        height: auto !important;
+        max-height: none !important;
+        overflow: visible !important;
+        overflow-wrap: anywhere !important;
+        white-space: pre-wrap !important;
+        break-inside: auto !important;
+        box-decoration-break: slice;
     }
 
-    .nf-carlos .form-control,
-    .nf-carlos .form-select {
+    #native-form :where(.nf-carlos .form-control, .nf-carlos .form-select) {
         border-color: #999;
         background: none;
     }

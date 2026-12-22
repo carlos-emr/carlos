@@ -903,10 +903,16 @@ export class FormView {
     withoutControl(counts = () => true) {
         const lists = {answers: [], details: []};
         const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
-        for (const cell of this.model.everyCell())
-            if (isRecorded(cell.answer) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden')) add(cell.question.control.group, this.sentenceOf(cell));
+        for (const cell of this.#withoutPlace(counts)) add(cell.question.control.group, this.sentenceOf(cell));
         for (const {label, text, group} of this.data.undisplayed ?? []) add(group, label + ': ' + text);
         return lists;
+    }
+
+    /** Recorded answers whose question has no visible control anywhere. */
+    #withoutPlace(counts) {
+        // A hidden question can have an answer that every record holds and nobody gave. The package names it.
+        const isDefault = ({answer: {text}, question: {control}}) => control.default !== undefined && text === String(control.default);
+        return [...this.model.everyCell()].filter(cell => isRecorded(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden'));
     }
 
     // ---- measuring and printing
@@ -992,46 +998,82 @@ export class FormView {
         const isWide = !style.getPropertyValue('width') && !own;
         sheet.classList.add('nf-measuring');
         if (isWide) style.setProperty('max-width', paperWidth(this.sheetOptions.print));
-        const long = [...this.#controls.values()].flat().filter(control => control.isEntry && control.main.value && isCut(control.main)).map(({main}) => main);
-        const lines = this.#unprinted();
+        const long = [...this.#controls.values()].flat().filter(({isEntry, main}) => isEntry && main.value && !this.#isPaperless(main)).map(({main}) => main).filter(main =>
+            isCut(main) || main.localName === 'textarea' && (this.#growing.has(main) || main.offsetHeight > TALL)).map(main => [main, this.#copyOf(main)]);
+        const {unprinted, isIncomplete} = this.#findUnprinted();
         if (isWide) style.removeProperty('max-width');
         sheet.classList.remove('nf-measuring');
-        for (const input of long) {
+        for (const [input, copy] of long) {
             input.classList.add('nf-print-long');
-            input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
+            input.after(copy);
         }
-        const lists = Object.entries({'print.unshown': lines.answers, 'undisplayed.details': lines.details}).filter(([, texts]) => texts.length);
         const note = (title, values, ...more) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, values)}), ...more);
-        // Without a word one page would look like the whole form.
-        const page = this.#isPart && this.layout.pages.length > 1 ? this.layout.pages.find(({id}) => id === this.pages.current) : null;
-        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...lists.map(([title, texts]) => note(title, {count: texts.length}, listOf(texts))));
+        // Without a word the page would look like the whole form.
+        const page = isIncomplete ? this.layout.pages.find(({id}) => id === this.pages.current) : null;
+        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...unprinted.length ? [note('print.unshown', {count: unprinted.length}, listOf(unprinted))] : []);
     }
 
     get #isPart() { return this.sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one'; }
+
+    /**
+     * The text of a field as text that can go on over several lines and pages, which a field on paper cannot. It has the
+     * classes and styles of the field, so that it looks like the field also where the package has other rules for paper.
+     */
+    #copyOf(main) {
+        const copy = el('span', {class: main.className + ' nf-print-copy nf-copy-' + main.localName, type: main.getAttribute('type'), 'aria-hidden': 'true', text: main.value});
+        copy.style.cssText = main.style.cssText;
+        const seen = getComputedStyle(main);
+        for (const name of ['border', 'box-sizing', 'font', 'padding', 'text-align', 'width']) copy.style.setProperty('--nf-' + name, seen.getPropertyValue(name));
+        if (main.localName === 'textarea') copy.style.setProperty('min-height', this.#growing.has(main) ? main.rows + 'lh' : seen.height);
+        // Only a block can go on at the next page. Beside other content it would push that content away.
+        copy.style.setProperty('display', main.localName === 'textarea' && !hasNeighbours(main) ? 'block' : 'inline-block');
+        return copy;
+    }
+
+    #isPaperless(element) { return this.#paperless.some(selector => element.closest(selector)); }
 
     #endPrint() {
         this.main.querySelectorAll('.nf-print-copy, .nf-print-list').forEach(part => part.remove());
         this.sheet.querySelectorAll('.nf-print-long').forEach(input => input.classList.remove('nf-print-long'));
     }
 
-    /** In words, every recorded answer that belongs to the printed pages and has no visible place on them. */
-    #unprinted() {
+    /**
+     * unprinted: in words, every recorded answer that belongs to the printed pages and has no visible place on them.
+     * isIncomplete: whether the pages that are not printed have an answer that is not on the paper either.
+     */
+    #findUnprinted() {
         const isPart = this.#isPart;
         const isPrinted = cell => !isPart || cell.question.page === this.pages.current;
-        const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#paperless.some(selector => root.closest(selector));
-        const lists = this.withoutControl(isPrinted);
-        const hidden = [];
+        const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#isPaperless(root);
+        const missing = [];
         for (const [cell, controls] of this.#controls) {
             const places = this.#placesOf(cell);
-            if (isRecorded(cell.answer) && isPrinted(cell) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) hidden.push(this.sentenceOf(cell));
+            if (isRecorded(cell.answer) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) missing.push(cell);
         }
-        return {answers: [...hidden, ...lists.answers], details: lists.details};
+        const others = this.#withoutPlace(cell => !isPrinted(cell)).some(({question}) => question.control.group !== 'details');
+        // Mere details, such as an internal number, stay on the screen: they do not belong on a letter or an order.
+        return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted).answers],
+            isIncomplete: others || missing.some(cell => !isPrinted(cell))};
     }
 }
 
 /** An empty box is how "no" looks on such a form, so a hidden one is not reported. */
 const isUnticked = (cell, controls) => cell.value === false && 
     controls.every(({kind, option}) => kind === 'checkbox' || kind === 'radio' && option !== 'no');
+
+/** A field of this height, in pixels, is more than a quarter of a page. Printed in one piece it can leave most of a page empty. */
+const TALL = 240;
+
+/** Whether something else stands in the same line as the element. */
+function hasNeighbours(element) {
+    const {top, bottom} = element.getBoundingClientRect();
+    const range = document.createRange();
+    return [...element.parentNode.childNodes].some(node => {
+        if (node === element || node.classList?.contains('nf-own') || !node.textContent.trim() && node.nodeType === Node.TEXT_NODE) return false;
+        range.selectNode(node);
+        return [...range.getClientRects()].some(box => box.width > 0 && box.bottom > top + 1 && box.top < bottom - 1);
+    });
+}
 
 /** Whether a field shows only a part of its text. */
 const isCut = input => input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2;
