@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import org.springframework.stereotype.Component;
 
@@ -65,6 +66,8 @@ class MappedStore implements FormBackend {
         for (LiveTable table : layout.tables()) {
             if (!table.transactional()) throw new StorageMismatch(Reason.ENGINE, "Relation " + table.name() + " cannot take part in a transaction");
         }
+        verifyComplete(layout);
+        verifyReadOnly(plan);
         if (!layout.unstored().isEmpty()) throw new StorageMismatch(Reason.COLUMN_MISSING, "No column for question " + layout.unstored().iterator().next());
         for (var child : layout.children().values()) {
             if (!layout.groups().isEmpty() && child.child().group() != null && child.identity() == null && child.order() == null) {
@@ -72,6 +75,24 @@ class MappedStore implements FormBackend {
             }
         }
         MappedRowPersister.verifyDefaults(layout);
+    }
+
+    /** An original relation does not tell how a row was saved, so without a column for it a finished record could be edited again. */
+    private static void verifyReadOnly(FormPlan plan) throws StorageMismatch {
+        if (plan.behaviour().lifecycle().readOnlyAfterSave() || plan.storage().record().readOnlyColumn() != null) return;
+        for (var submission : plan.behaviour().submissions().values()) {
+            if (submission.readOnlyAfter()) throw new StorageMismatch(Reason.COLUMN_MISSING, "No column tells that a record is read-only after " + submission.name());
+        }
+    }
+
+    /** A new revision would look complete although the answers in the missing relation are not in it. */
+    static void verifyComplete(MappedLayout layout) throws StorageMismatch {
+        if (!layout.lost().isEmpty()) throw new StorageMismatch(Reason.RELATION_MISSING, "The granted relation for " + String.join(", ", layout.lost()) + " does not exist");
+    }
+
+    @Override
+    public Set<String> unavailable(FormPlan plan) {
+        return jdbc.read(() -> readable(plan).unavailable());
     }
 
     @Override
@@ -165,15 +186,32 @@ class MappedStore implements FormBackend {
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return jdbc.write(() -> {
+            var layout = current(plan);
             try {
                 verify(plan);
             } catch (StorageMismatch mismatch) {
                 throw StoreRefusal.unavailable(mismatch);
             }
-            var layout = readable(plan);
             releases.register(plan, revision.providerNo());
-            return persister.append(plan, layout, revision, revision.base() == null ? null : base(plan, layout, revision));
+            var stored = persister.append(plan, layout, revision, revision.base() == null ? null : base(plan, layout, revision));
+            var submission = plan.behaviour().submissions().get(revision.submission());
+            if (submission != null && submission.readOnlyAfter() && !stored.readOnly()) {
+                throw new StoreRefusal(Code.UNAVAILABLE, "The stored record is not read-only after " + submission.name());
+            }
+            // The caller writes the ledger row in this transaction. The record is the one that a later read gives.
+            return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete());
         });
+    }
+
+    /**
+     * The mapping for a write, with the columns of this moment: a column that was added while CARLOS runs has to be copied too.
+     * Opening a relation in the transaction keeps its definition as it is until the end.
+     */
+    MappedLayout current(FormPlan plan) {
+        for (LiveTable table : readable(plan).tables()) jdbc.sql("SELECT 1 FROM " + table.quoted() + " LIMIT 0").query(Integer.class).list();
+        tables.refresh(inventory.find(plan.storage().source()).orElseThrow().relations().values().stream().map(HistorySource.Relation::table).toList());
+        return readable(plan);
     }
 
     /** The base rows as they are now, under a lock. */

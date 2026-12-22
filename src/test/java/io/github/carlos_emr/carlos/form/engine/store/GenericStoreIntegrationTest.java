@@ -286,7 +286,7 @@ class GenericStoreIntegrationTest {
                 Map.of("medicines", List.of(medicine("r2", "FAKE", null), medicine("new-1", "", "2020-01-01"))));
         var base = new RecordRef("visit-check", 12);
         var draft = new DraftStore.Draft(base, "ab".repeat(32), plan.manifest(), LocalDate.of(2026, 3, 4), LocalDateTime.of(2026, 3, 4, 10, 0, 0, 123_456_000), patch);
-        var fresh = new DraftStore.Draft(null, "", plan.manifest(), LocalDate.of(2026, 3, 5), LocalDateTime.of(2026, 3, 5, 10, 0), AnswerPatch.NONE);
+        var fresh = new DraftStore.Draft(null, null, plan.manifest(), LocalDate.of(2026, 3, 5), LocalDateTime.of(2026, 3, 5, 10, 0), AnswerPatch.NONE);
         database.commit(() -> {
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", new DraftStore.Draft(base, "00", plan.manifest(), LocalDate.of(2026, 3, 3), NOW.withNano(0), AnswerPatch.NONE));
             database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", draft);

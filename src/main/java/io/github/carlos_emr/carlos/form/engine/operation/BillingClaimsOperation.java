@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
@@ -43,9 +44,14 @@ class BillingClaimsOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) {
-        return BillingEmployersOperation.claims(claims, context).filter(claim -> Row.blankToNull(claim.getWcbNo()) != null)
-                .map(claim -> BillingEmployersOperation.employer(claim, "employer").text("number", claim.getWcbNo()).text("diagnosis", claim.getIcd9())
-                        .text("bodyPart", claim.getBp()).text("side", claim.getSide()).text("natureOfInjury", claim.getNoi()).date("injuryDate", claim.getDoi()).map())
-                .distinct().toList();
+        return all(claims, context).stream().filter(claim -> claim.containsKey("number")).distinct().toList();
+    }
+
+    static List<Map<String, Object>> all(WcbDao claims, OperationContext context) {
+        return claims.findByDemographic(context.demographicNo()).stream().sorted(Comparator.comparing(claim -> claim.getId()))
+                .map(claim -> new Row().text("number", claim.getWcbNo()).text("diagnosis", claim.getIcd9()).text("bodyPart", claim.getBp())
+                        .text("side", claim.getSide()).text("natureOfInjury", claim.getNoi()).date("injuryDate", claim.getDoi()).text("employer", claim.getEmpName())
+                        .text("employerAddress", claim.getOpAddress()).text("employerCity", claim.getOpCity()).text("employerArea", claim.getEmpArea())
+                        .text("employerPhone", claim.getEmpPhone()).map()).toList();
     }
 }
