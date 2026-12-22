@@ -33,6 +33,8 @@ public final class FlywayRunnerNotesTest {
             + "(SQL State:  - Error Code: 1305)";
     private static final String ANTENATAL_PROCEDURE = "DB: PROCEDURE carlos.carlos_check_antenatal_89 does not exist "
             + "(SQL State:  - Error Code: 1305)";
+    private static final List<String> NATIVE_FORM_PROCEDURES = List.of(
+            "carlos_check_native_form_store", "carlos_seed_native_form_source", "carlos_index_form_patients");
 
     public static void main(String[] args) {
         RecordingLog sink = new RecordingLog();
@@ -56,10 +58,11 @@ public final class FlywayRunnerNotesTest {
         logger.warn(ALERT_PROCEDURE);
         logger.warn(INVOICE_PROCEDURE);
         logger.warn(ANTENATAL_PROCEDURE);
+        for (String name : NATIVE_FORM_PROCEDURES) logger.warn(PROCEDURE.replace("carlos_cds_provider_index68", name));
         require(sink.events.isEmpty(), "expected existing-object notes must not look like warnings");
         require(summary(notes).equals("schema setup: 1 index(es) and 1 column(s) were already present; "
                 + "kept their existing definitions." + System.lineSeparator()
-                + "schema setup: 15 temporary procedure(s) were already absent before creation."
+                + "schema setup: 18 temporary procedure(s) were already absent before creation."
                 + System.lineSeparator()), "summary must explain the no-ops");
 
         // Only the exact message/state/code combination is an expected note.
@@ -87,6 +90,9 @@ public final class FlywayRunnerNotesTest {
                 ANTENATAL_PROCEDURE.replace("antenatal_89", "antenatal_89_local"),
                 INVOICE_PROCEDURE.replace("1305", "1304"),
                 ANTENATAL_PROCEDURE.replace("State:  ", "State: 45000 "),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_check_native_form_store_clinic"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_seed_native_form_sources"),
+                PROCEDURE.replace("carlos_cds_provider_index68", "carlos_index_form_patients_2"),
                 PROCEDURE.replace("1305", "1304"), INDEX.replace("State:  ", "State: 01000 "),
                 COLUMN.replace("1060", "1062"),
                 "different prefix: " + INDEX, INDEX + " more details", "duplicate key", "DB: other warning");
