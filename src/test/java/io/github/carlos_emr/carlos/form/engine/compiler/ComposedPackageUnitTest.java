@@ -601,6 +601,7 @@ class ComposedPackageUnitTest {
     private static SamplePackage withChosenColleague() {
         return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'colleagues': {'operation': 'directory.provider@1', 'load': 'open', 'input': {}}}")
                 .set("manifest.json", "/requires/operations", "['directory.provider@1']")
+                .set("behaviour", "/dependencies", "[{'items': ['changeNote'], 'when': {'item': 'medicineChanged'}, 'effect': 'require', 'on': ['save'], 'message': {'text': 'changeNoteNeeded'}}]")
                 .set("layout", "/controls/changeNote", "{'control': 'hidden'}").set("layout", "/controls/comments", "{'control': 'hidden'}")
                 .set("behaviour", "/commands/pick", """
                         {'steps': [{'do': 'choose', 'as': 'who', 'title': 'FAKE', 'from': {'where': [{'result': 'colleagues'}, {'answered': {'var': 'row', 'field': 'number'}}]},
