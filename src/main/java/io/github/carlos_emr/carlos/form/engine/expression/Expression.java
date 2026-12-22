@@ -39,8 +39,9 @@ public interface Expression {
     record Reference(Kind kind, String name, String field) {
         /**
          * What a reference reads. {@code ITEM} is an answer of the form or of the same row, {@code COLUMN} a question
-         * of a repeating group over all its rows, {@code GROUP} the rows themselves.
+         * of a repeating group over all its rows, {@code GROUP} the rows themselves, {@code WRITTEN} the text of an answer,
+         * which depends on the answer as {@code ITEM} does but can change while the value stays missing.
          */
-        public enum Kind { ITEM, STORED, FACT, DERIVED, RESULT, PARAMETER, VARIABLE, RECORD, SUBMISSION, GROUP, COLUMN }
+        public enum Kind { ITEM, WRITTEN, STORED, FACT, DERIVED, RESULT, PARAMETER, VARIABLE, RECORD, SUBMISSION, GROUP, COLUMN }
     }
 }

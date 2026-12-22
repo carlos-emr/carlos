@@ -135,6 +135,8 @@ CONTEXT = {
     "zone": ZONE,
     "locale": "en",
     "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": ""},
+    # The text of the same answers. That of "e" is no date, so the answer itself is missing.
+    "written": {"n": "7.50", "s": "Abc", "t": "", "e": "2020-00-15"},
     "stored": {"n": "7", "s": ""},
     "fact": {"patient.birthDate": "1980-02-29", "patient.names": ["Ann", "", "Bo"]},
     "derived": {"score": "12"},
@@ -161,6 +163,8 @@ VECTORS = [
     # references
     (item("n"), "7.50"), (item("m"), MISSING), (item("t"), MISSING), (item("b"), "true"), (item("d"), "2026-01-31"),
     ({"items": ["n", "m"]}, ["7.50", MISSING]), ({"items": ["s", "t"]}, ["Abc", MISSING]),
+    ({"written": "n"}, "7.50"), ({"written": "e"}, "2020-00-15"), ({"written": "t"}, MISSING), ({"written": "m"}, MISSING),
+    (op.and_(op.missing(item("e")), op.answered({"written": "e"})), "true"), (op.gt(op.length({"written": "e"}), 9), "true"),
     ({"stored": "n"}, "7"), ({"stored": "s"}, MISSING), ({"stored": "d"}, MISSING),
     ({"fact": "patient.birthDate"}, "1980-02-29"), ({"fact": "patient.names"}, ["Ann", MISSING, "Bo"]),
     ({"derived": "score"}, "12"), ({"parameter": "mode"}, "review"), ({"var": "note"}, "x"),
@@ -321,7 +325,8 @@ ERRORS = [
     ({"unknown": 1}, "SCHEMA", "/unknown"), ({}, "SCHEMA", ""), ({"add": [1], "sub": [1, 2]}, "SCHEMA", ""), ([1], "SCHEMA", ""),
     ({"add": [[1]]}, "SCHEMA", "/add/0"), ({"item": 5}, "SCHEMA", "/item"), ({"item": "nobody"}, "REFERENCE", "/item"),
     ({"items": []}, "SCHEMA", "/items"), ({"items": ["n", "x"]}, "REFERENCE", "/items/1"), ({"items": ["n", "s"]}, "TYPE", "/items/1"),
-    ({"column": "n"}, "REFERENCE", "/column"), ({"item": "weight"}, "REFERENCE", "/item"), ({"fact": "x"}, "REFERENCE", "/fact"),
+    ({"written": "nobody"}, "REFERENCE", "/written"), ({"written": "weight"}, "REFERENCE", "/written"),
+    (op.add({"written": "n"}, 1), "TYPE", "/add/0"), ({"column": "n"}, "REFERENCE", "/column"), ({"item": "weight"}, "REFERENCE", "/item"), ({"fact": "x"}, "REFERENCE", "/fact"),
     ({"record": "x"}, "REFERENCE", "/record"), ({"record": "constructor"}, "REFERENCE", "/record"), ({"submission": False}, "SCHEMA", "/submission"),
     ({"record": "savedBefore"}, "SCHEMA", "/release"), ({"record": "savedBefore", "release": "1.0"}, "SCHEMA", "/release"),
     ({"record": "savedBefore", "release": "1.02.0"}, "SCHEMA", "/release"), ({"record": "savedBefore", "release": 1}, "SCHEMA", "/release"),

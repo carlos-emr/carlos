@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "episode-note",
+  "edition": "standard",
+  "release": "1.0.0",
+  "title": "FAKE episode note",
+  "language": "en",
+  "region": "CA",
+  "license": "AGPL-3.0-only",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "pages": [
+    {
+      "text": "Episode",
+      "items": [
+        {"id": "episode", "type": "decimal", "text": "FAKE number of the episode", "readOnly": true},
+        {"id": "expectedOn", "type": "date", "text": "FAKE expected on"},
+        {"id": "note", "type": "text", "text": "FAKE note", "maxLength": 500}
+      ]
+    }
+  ]
+}

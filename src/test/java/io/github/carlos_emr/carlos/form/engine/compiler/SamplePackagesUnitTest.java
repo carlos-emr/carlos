@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 class SamplePackagesUnitTest {
     private static final FormPlan VISIT = SamplePackage.plan("visit-check");
     private static final FormPlan SHAPES = SamplePackage.plan("shape-map");
+    private static final FormPlan EPISODES = SamplePackage.plan("episode-note");
 
     @Test
     @DisplayName("should describe the package by its manifest")
@@ -98,6 +99,20 @@ class SamplePackagesUnitTest {
             assertThat(effect.submissions()).containsExactly("saveExit");
             assertThat(effect.input().get("type")).isEqualTo("FAKELEN");
         });
+    }
+
+    /** What is entered in a window reaches the server only under these names. The episode itself is never sent by the page. */
+    @Test
+    @DisplayName("should know what the page may send for an operation, and the answers that take the result of a write")
+    void shouldNameArguments_ofARequest() {
+        var operations = EPISODES.behaviour().operations();
+        assertThat(operations.get("addEntry").arguments()).containsExactlyInAnyOrder("status", "date", "provider", "never", "extension.providerName", "extension.amount");
+        assertThat(operations.get("episodes").arguments()).isEmpty();
+        assertThat(SHAPES.behaviour().operations().get("earlierLengths").arguments()).isEmpty();
+        assertThat(EPISODES.behaviour().effects()).singleElement().satisfies(effect -> assertThat(effect.assign()).containsOnlyKeys("episode"));
+        assertThat(SHAPES.behaviour().effects().getFirst().assign()).isEmpty();
+        assertThat(EPISODES.behaviour().browser().at("/commands/addEntry/steps/0/do").asText()).isEqualTo("enter");
+        assertThat(EPISODES.behaviour().browser().at("/operations/addEntry/writes").asBoolean()).isTrue();
     }
 
     @Test
