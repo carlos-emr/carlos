@@ -111,7 +111,7 @@ public class RecordOpener {
                   Set<String> denied) { }
 
     Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
-        records.requireAccess(user, request.demographicNo(), "r");
+        records.requireAccess(user, request.demographicNo(), records.right(request.formId()), "r");
         var notices = new ArrayList<Notice>();
         RecordLoader.Loaded loaded = find(user, request, notices);
         FormPlan plan = loaded.plan();

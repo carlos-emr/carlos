@@ -121,7 +121,7 @@ public class OperationRunner {
             input.putAll(input(operation, use.input(), context, arguments));
             // Nothing was looked up, so this is not the same as an empty chart.
             if (missing(operation, input) != null) throw new OperationFailure(messages.engine(language, "operation.unanswered"));
-            if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(Missing.DENIED, use, context);
+            if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
             return unavailable(Missing.of(result.state()), use, context);
@@ -149,7 +149,7 @@ public class OperationRunner {
         String language = context.known().language();
         try {
             FormOperation operation = find(id, language);
-            if (!isAllowed(operation, call.user(), call.demographicNo())) {
+            if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) {
                 throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
             }
             for (var each : bound.entrySet()) {
@@ -183,12 +183,12 @@ public class OperationRunner {
     /** Names of the writes for which this user lacks a privilege. */
     Set<String> denied(FormPlan plan, LoggedInInfo user, int demographicNo) {
         return plan.behaviour().operations().values().stream().filter(use -> catalogue.find(use.operation())
-                        .filter(operation -> operation.kind() == FormOperation.Kind.WRITE && !isAllowed(operation, user, demographicNo)).isPresent())
+                        .filter(operation -> operation.kind() == FormOperation.Kind.WRITE && !isAllowed(operation, user, demographicNo, plan.right())).isPresent())
                 .map(Behaviour.OperationUse::name).collect(Collectors.toUnmodifiableSet());
     }
 
-    private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo) {
-        return operation.privileges().stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
+    private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo, String right) {
+        return operation.privileges(right).stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
     }
 
     /** Why the result of another operation is missing that is an input here, null when every input is known. */

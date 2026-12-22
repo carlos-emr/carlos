@@ -142,7 +142,7 @@ public class SaveService {
 
         ledger.lockPatient(opening.demographicNo());
         // The rights can have changed since the form was opened.
-        records.requireAccess(user, opening.demographicNo(), "w");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
         if (!records.mayWrite(user, opening.demographicNo(), plan, opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         if (opening.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
         var earlier = ledger.receipt(receipt);
@@ -171,7 +171,7 @@ public class SaveService {
         Opening opening = editor.opening();
         if (receipt.securityNo() != editor.securityNo() || !receipt.providerNo().equals(editor.providerNo())
                 || receipt.demographicNo() != opening.demographicNo()) {
-            throw new SecurityException("missing required sec object (_form)");
+            throw new SecurityException("missing required sec object (" + opening.plan().right() + ")");
         }
         if (!receipt.command().equals(command)) throw refusal(opening, Code.CONFLICT, "refusal.conflict");
         StoredRecord record = records.backend(opening.plan()).read(opening.plan(), opening.demographicNo(), receipt.result())
