@@ -39,6 +39,15 @@ class Refused(Exception):
     def __init__(self, file, pointer, message):
         super().__init__(f'{file}{"#" + pointer if pointer else ""}: {message}')
 
+    @classmethod
+    def all(cls, problems):
+        """One exception with a line for each problem."""
+        if len(problems) == 1:
+            return problems[0]
+        together = cls('', '', '')
+        together.args = '\n'.join(map(str, problems)),
+        return together
+
 
 def read_json(data, file):
     """UTF-8, no duplicate key, no trailing text, no non-finite number, bounded depth."""
@@ -118,12 +127,13 @@ class Schemas:
         self.files = {path.name: read_json(path.read_bytes(), path.name) for path in sorted(Path(directory).glob('*.schema.json'))}
 
     def errors(self, name, value, file, at=''):
-        """Every violation, in document order."""
-        return list(self._check(self.files[name], name, value, file, at))
+        """Every violation, in document order. The name can end with # and the pointer of a part of the schema."""
+        return list(self._check(*self._target(name, None), value, file, at))
 
     def require(self, name, value, file, at=''):
-        for failure in self._check(self.files[name], name, value, file, at):
-            raise failure
+        failures = self.errors(name, value, file, at)
+        if failures:
+            raise Refused.all(failures)
 
     def _resolve(self, schema, home):
         while isinstance(schema, dict) and '$ref' in schema and not (schema.keys() - {'$ref', '$comment'}):
@@ -218,7 +228,7 @@ class Schemas:
             yield from self._check(rule, home, entry, file, pointer(at, index))
 
     def _one_of(self, branches, home, value, file, at):
-        """Report the error of the branch that the author meant, not that no branch matches."""
+        """Report the errors of the branch that the author meant, or else of the one with the fewest, not that no branch matches."""
         left = [self._resolve(branch, home) for branch in branches]
         if isinstance(value, dict):
             for key in DISCRIMINATORS:
@@ -238,8 +248,12 @@ class Schemas:
             typed = [branch for branch in typed if all(name in value for name in branch[0].get('required', ()))] or typed
         if len(typed) == 1:
             yield from self._check(*typed[0], value, file, at)
-        elif sum(not any(self._check(*branch, value, file, at)) for branch in typed) != 1:
-            yield Refused(file, at, f'must have exactly one of its {len(branches)} forms')
+            return
+        failures = [list(self._check(*branch, value, file, at)) for branch in typed]
+        if failures.count([]) == 1:
+            return
+        nearest = [found for found in failures if len(found) == min(map(len, failures))]
+        yield from nearest[0] if len(nearest) == 1 else [Refused(file, at, f'must have exactly one of its {len(branches)} forms')]
 
     @staticmethod
     def _names(branch, key):

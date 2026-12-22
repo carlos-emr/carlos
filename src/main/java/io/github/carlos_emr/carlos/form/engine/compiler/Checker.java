@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.NullNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
@@ -33,38 +34,69 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Checks and compiles the parts that all files share: expressions, wording, and references to questions and media. */
 final class Checker {
     /** Parts of all expressions of one file. A form of this size can be evaluated several times within the limit of one request. */
     private static final int MAX_PARTS = 20_000;
+    private static final Pattern BLANKS = Pattern.compile("\\s+");
     private static final Pattern PLACE = Pattern.compile("\\{([A-Za-z][A-Za-z0-9_.-]*)}");
 
     private final ExpressionCompiler expressions;
     private final PackageScope scope;
-    private final Map<String, Map<String, String>> locales;
+    private final Map<String, Cursor> locales;
     private final String language;
     private final PackageFiles files;
+    private final Findings findings;
+    private final Expression unknown;
     private final Map<String, Expression> compiled = new LinkedHashMap<>();
     private int parts;
 
-    Checker(ExpressionCompiler expressions, PackageScope scope, Map<String, Map<String, String>> locales, String language, PackageFiles files) {
+    /** @param locales the locale files by language */
+    Checker(ExpressionCompiler expressions, PackageScope scope, Map<String, Cursor> locales, String language, PackageFiles files, Findings findings) throws SpecException {
         this.expressions = expressions;
         this.scope = scope;
         this.locales = locales;
         this.language = language;
         this.files = files;
+        this.findings = findings;
+        this.unknown = expressions.compile(NullNode.getInstance(), scope, null, "", "");
     }
 
     /** A checker for another file, with its own list of expressions and its own limit. */
-    Checker another() {
-        return new Checker(expressions, scope, locales, language, files);
+    Checker another() throws SpecException {
+        return new Checker(expressions, scope, locales, language, files, findings);
+    }
+
+    /** Takes every entry on its own, so that a problem in one does not hide the problems of the others. */
+    void each(Cursor list, Entry entry) {
+        for (var at : list.entries()) findings.attempt(() -> entry.take(at));
+    }
+
+    /** @see Findings#attempt(Cursor, Findings.Step) */
+    void attempt(Cursor usedBy, Findings.Step step) {
+        findings.attempt(usedBy, step);
+    }
+
+    /** Whether everything so far is right, so that a rule about several parts can be checked. */
+    boolean isSound() {
+        return findings.isEmpty();
+    }
+
+    @FunctionalInterface
+    interface Entry {
+        void take(Cursor at) throws SpecException;
     }
 
     /** Names of the package without a row or variables. */
@@ -79,9 +111,18 @@ final class Checker {
 
     // ---- expressions
 
-    /** @return null when there is no such entry */
-    Expression expression(Cursor at, PackageScope scope, ValueType expected) throws SpecException {
+    /** @return null when there is no such entry; for one with a problem, which is kept, a value of any type */
+    Expression expression(Cursor at, PackageScope scope, ValueType expected) {
         if (!at.exists()) return null;
+        var expression = findings.get(() -> compile(at, scope, expected));
+        return expression == null ? unknown : expression;
+    }
+
+    boolean isUnknown(Expression expression) {
+        return expression == unknown;
+    }
+
+    private Expression compile(Cursor at, PackageScope scope, ValueType expected) throws SpecException {
         parts += parts(at.node());
         if (parts > MAX_PARTS) throw at.error(Code.LIMIT, "All expressions of a file together can have " + MAX_PARTS + " parts");
         String pointer = at.pointer();
@@ -90,7 +131,7 @@ final class Checker {
         return expression;
     }
 
-    Expression condition(Cursor at, PackageScope scope) throws SpecException {
+    Expression condition(Cursor at, PackageScope scope) {
         return expression(at, scope, ValueType.BOOLEAN);
     }
 
@@ -103,7 +144,7 @@ final class Checker {
 
     /** Never null. A constant null is no rows either, because nothing would tell what its fields are. */
     Expression rows(Cursor at, PackageScope scope) throws SpecException {
-        var expression = expression(at, scope, ValueType.ROWS);
+        var expression = at.exists() ? compile(at, scope, ValueType.ROWS) : null;
         if (expression == null || expression.type() != ValueType.ROWS) throw at.error(Code.TYPE, "needs the rows of a repeating group or of an operation result");
         return expression;
     }
@@ -120,11 +161,21 @@ final class Checker {
         if (type != ValueType.MISSING && type != question.valueType() && !(text && type == ValueType.TEXT)) {
             throw at.error(Code.TYPE, "gives " + type.name().toLowerCase(Locale.ROOT) + ", but \"" + question.linkId() + "\" takes " + question.valueType().name().toLowerCase(Locale.ROOT));
         }
-        if (question.type() == Question.Type.CHOICE && at.node().isTextual()
-                && question.options().stream().noneMatch(option -> option.code().equals(at.text()))) {
-            throw at.error(Code.REFERENCE, "is not a code of \"" + question.linkId() + '"');
-        }
+        if (question.type() == Question.Type.CHOICE) codes(at, expression, question);
+        if (expression.readsNumber()) this.scope.names().numbers().add(question.linkId());
         return expression;
+    }
+
+    /** The clinician could not save a calculated answer that is no option, and could not correct it either. */
+    private void codes(Cursor at, Expression expression, Question question) {
+        var results = new LinkedHashMap<>(expression.literals());
+        // A derived value that is the whole answer gives its results too.
+        if (at.node().path("derived").isTextual()) results.putAll(compiled.getOrDefault("/derived/" + at.text("derived", null) + "/value", unknown).literals());
+        results.forEach((place, code) -> {
+            if (question.options().stream().noneMatch(option -> option.code().equals(code))) {
+                findings.add(new SpecException(Code.REFERENCE, at.file(), place, "gives \"" + code + "\", which is not a code of \"" + question.linkId() + '"'));
+            }
+        });
     }
 
     private static int parts(JsonNode node) {
@@ -152,20 +203,67 @@ final class Checker {
         if (at.node().isTextual()) return Message.of(at.text());
         if (at.at("value").exists()) return new Message(null, null, shown(at.at("value"), scope), Map.of());
         String key = at.text("text", null);
-        if (!locales.getOrDefault(language, Map.of()).containsKey(key)) {
-            throw at.at("text").error(Code.REFERENCE, "The wording \"" + key + "\" is missing in the locale file for " + language);
-        }
         var values = new LinkedHashMap<String, Expression>();
         for (var value : at.at("with").entries()) values.put(value.key(), shown(value, scope));
-        for (var locale : locales.entrySet()) {
-            var places = PLACE.matcher(locale.getValue().getOrDefault(key, ""));
+        if (!locales.containsKey(language) || !words(language).at(key).exists()) {
+            throw at.at("text").error(Code.REFERENCE, "The wording \"" + key + "\" is missing in the locale file for " + language);
+        }
+        var said = new HashMap<String, Set<String>>();
+        for (var locale : locales.keySet()) {
+            var words = words(locale).at(key);
+            if (!words.exists()) {
+                findings.miss(words(locale), key);
+                continue;
+            }
+            findings.use(words);
+            var places = PLACE.matcher(words.text());
             while (places.find()) {
                 if (!values.containsKey(places.group(1))) {
-                    throw at.error(Code.REFERENCE, "The wording \"" + key + "\" for " + locale.getKey() + " needs a value for {" + places.group(1) + '}');
+                    throw at.error(Code.REFERENCE, "The wording \"" + key + "\" for " + locale + " needs a value for {" + places.group(1) + '}');
                 }
+                said.computeIfAbsent(places.group(1), _ -> new HashSet<>()).add(locale);
+            }
+        }
+        for (var value : at.at("with").entries()) {
+            var languages = said.getOrDefault(value.key(), Set.of());
+            if (languages.isEmpty()) findings.hint(value, "is used by no language of \"" + key + '"');
+            else for (var locale : locales.keySet()) {
+                var words = words(locale).at(key);
+                if (words.exists() && !languages.contains(locale)) findings.hint(words, "does not say {" + value.key() + "}, which another language of this wording says");
             }
         }
         return new Message(null, key, null, values);
+    }
+
+    /** Languages in which the package has words, the one of its questions among them. */
+    Set<String> languages() {
+        var all = new TreeSet<>(locales.keySet());
+        all.add(language);
+        return all;
+    }
+
+    /** Language of the questions. */
+    String language() {
+        return language;
+    }
+
+    /** What a message says in one language. A message with values stands for itself, because nobody knows yet what they are. */
+    String wording(JsonNode message, String language) {
+        if (message.isTextual()) return message.textValue();
+        String key = message.path("text").textValue();
+        if (key == null || message.has("with")) return message.toString();
+        return Stream.of(language, this.language).filter(locales::containsKey).map(locale -> words(locale).text(key, null)).filter(Objects::nonNull).findFirst().orElse(key);
+    }
+
+    /** What a message, the history and a report call the question. Every other space is left out. */
+    String name(Question question, String language) {
+        var label = question.control().source().path("label");
+        String name = question.text() != null && !question.text().isBlank() ? question.text() : label.isMissingNode() ? question.linkId() : wording(label, language);
+        return BLANKS.matcher(name.strip()).replaceAll(" ");
+    }
+
+    private Cursor words(String locale) {
+        return locales.get(locale).at("messages");
     }
 
     // ---- references

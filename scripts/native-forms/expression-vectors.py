@@ -55,9 +55,9 @@ OPERATORS = {
     "first": "T+ -> T", "count": "any+ -> decimal", "at": "T[], decimal -> T",
     "concat": "text+ -> text", "join": "text, text+ -> text", "split": "text, text -> text[]", "lines": "text -> text[]",
     "trim": "text -> text", "upper": "text -> text", "lower": "text -> text",
-    "slice": "text, decimal, decimal? -> text", "padLeft": "text, size, character -> text", "length": "text -> decimal",
+    "slice": "text, decimal, decimal? -> text", "part": "text, decimal, decimal? -> text", "padLeft": "text, size, character -> text", "length": "text -> decimal",
     "replace": "text, text, text -> text", "text": "any -> text", "number": "text -> decimal",
-    "leadingNumber": "text -> decimal", "fixed": "decimal, digits -> text", "format": "date, pattern -> text",
+    "leadingNumber": "text -> decimal", "fixed": "decimal, digits -> text", "format": "date, pattern, language? -> text",
     "date": "decimal, decimal, decimal -> date", "toDate": "text, order -> date", "year": "date -> decimal",
     "month": "date -> decimal", "day": "date -> decimal", "addDays": "date, decimal -> date",
     "addMonths": "date, decimal -> date", "addYears": "date, decimal -> date", "days": "date, date -> decimal",
@@ -156,6 +156,7 @@ CONTEXT = {
 }
 # What saved the first revision of a record. An empty text is the earlier program, and a missing one could not be read.
 FIRST_RELEASES = {"new record": "2.0.0", "earlier program": "", "lower": "1.9.12", "equal": "1.10.0", "higher": "1.10.1", "unreadable": None, "damaged": "1.10"}
+ZONES = ("America/Vancouver", "America/Toronto", "America/Regina")
 MISSING = None
 HISTORY = {"result": "history"}
 UNKNOWN = op.lt(item("m"), 1)
@@ -286,6 +287,7 @@ def texts():
         (op.trim(" \t a b\u00a0\n"), "a b"), (op.trim("   "), MISSING), (op.trim("\u200bx"), "\u200bx"), (op.trim("\u001fx"), "\u001fx"),
         (op.upper("aé ß"), "AÉ SS"), (op.lower("ÀB"), "àb"), (op.upper("i"), "I"),
         (op.slice("abcdef", 0, 3), "abc"), (op.slice("abcdef", 4), "ef"), (op.slice("abc", -5, 99), "abc"), (op.slice("abc", 2, 1), MISSING),
+        (op.part("604-555-0123", 0, 3), "604"), (op.part("604-555-0123", 4), "555-0123"), (op.part(item("t"), 0, 3), MISSING),
         (op.slice("a\U0001F600b", 1, 2), "\U0001F600"), (op.slice("abc", 0.5), MISSING), (op.slice("abc", 5, 9), MISSING),
         (op.padLeft("7", 3, "0"), "007"), (op.padLeft("1234", 3, "0"), "1234"), (op.length("a\U0001F600b"), "3"), (op.length(item("t")), MISSING),
         (op.contains("abc", "b"), "true"), (op.contains("abc", ""), "true"), (op.contains(item("t"), "b"), "false"),
@@ -337,6 +339,7 @@ def days_and_times():
         (op.age(day("2026-01-01"), day("2026-01-01"), "days"), "0"), (op.age(day("2026-01-02"), day("2026-01-01"), "days"), MISSING),
         (op.format(item("d"), "yyyy/MM/dd"), "2026/01/31"), (op.format(day("2006-03-04"), "d-M-yy"), "4-3-06"),
         (op.format(item("d"), "MMM d, yyyy"), "Jan 31, 2026"), (op.format(item("d"), "MMMM"), "January"),
+        (op.format(item("d"), "d MMMM yyyy", "fr"), "31 janvier 2026"), (op.format(item("d"), "MMM", "es"), "ene"), (op.format(item("e"), "MMM", "fr"), MISSING),
         (op.format(day("0099-12-01"), "yyyy yy"), "0099 99"), (op.format(item("e"), "yyyy"), MISSING),
         # times
         (op.minutes("00:00"), "0"), (op.minutes("23:59"), "1439"), (op.minutes("24:00"), MISSING), (op.minutes("0930"), "570"),
@@ -347,7 +350,7 @@ def days_and_times():
         (op.elapsed(day("2026-03-07"), "12:00", day("2026-03-08"), "12:00"), "1380"),
         (op.elapsed(day("2026-03-08"), "02:30", day("2026-03-08"), "04:00"), MISSING),
         (op.elapsed(day("2026-11-01"), "00:30", day("2026-11-01"), "02:30"), "180"),
-        (op.elapsed(day("2026-11-01"), "01:30", day("2026-11-01"), "04:00"), MISSING),
+        (op.elapsed(day("2026-11-01"), "01:30", day("2026-11-01"), "04:00"), "210"),
     ]
 
 
@@ -402,9 +405,11 @@ ERRORS = [
     (op.round(1, 21), "SCHEMA", "/round/1"), (op.round(1, 0.5), "SCHEMA", "/round/1"), (op.round(1, item("n")), "SCHEMA", "/round/1"),
     (op.padLeft("a", 3, "ab"), "SCHEMA", "/padLeft/2"), (op.padLeft("a", 0, "b"), "SCHEMA", "/padLeft/1"),
     (op.toDate("x", "iso"), "SCHEMA", "/toDate/1"), (op.age(item("d"), item("d"), "hours"), "SCHEMA", "/age/2"),
-    (op.format(item("d"), "yyy"), "SCHEMA", "/format/1"), (op.format(item("d"), "HH:mm"), "SCHEMA", "/format/1"), (op.format(item("n"), "yyyy"), "TYPE", "/format/0"),
+    (op.format(item("d"), "yyy"), "SCHEMA", "/format/1"), (op.format(item("d"), "HH:mm"), "SCHEMA", "/format/1"), (op.format(item("d"), "MMMM", "de"), "SCHEMA", "/format/2"), (op.format(item("d"), "MMMM", item("t")), "SCHEMA", "/format/2"), (op.format(item("n"), "yyyy"), "TYPE", "/format/0"),
     (op.rows("nobody"), "REFERENCE", "/rows"), (op.countRows("n"), "REFERENCE", "/countRows"), (op.countRows(item("n")), "TYPE", "/countRows"),
     (op.countRows("visits", 1), "TYPE", "/countRows/1"), (op.each("visits", None), "TYPE", "/each/1"),
+    # Whether the row of the loop is meant or the one of the rule cannot be told.
+    (op.each("visits", {"stored": "weight"}), "REFERENCE", "/each/1/stored"), (op.countRows("visits", op.gt({"stored": "weight"}, 5)), "REFERENCE", "/countRows/1/gt/0/stored"),
     (op.each(HISTORY, item("weight")), "REFERENCE", "/each/1/item"), (op.each(HISTORY, row("x")), "REFERENCE", "/each/1/var"),
     (op.add(op.rows("visits")), "TYPE", "/add"), (op.answered(items(["n"])), "TYPE", "/answered"), (op.at(item("n"), 0), "TYPE", "/at/0"),
     (1234567890123456, "SCHEMA", ""), (0.1234567890123456, "SCHEMA", ""), (op.add(1, 1e-16), "SCHEMA", "/add/1"),
@@ -757,6 +762,12 @@ def completed_ages():
                       + [(on("2023-06-30"), on("2025-06-29")), (on("2022-06-30"), on("2024-06-29")), (on("2023-03-10"), on("2025-01-28")), (on("2023-03-10"), on("2025-01-29"))])
 
 
+def moment(local, zone):
+    """A time that occurs twice is the first of the two (fold 0). One that the clocks skip is another time when it comes back from UTC, and does not exist."""
+    instant = local.replace(tzinfo=ZoneInfo(zone)).astimezone(timezone.utc)
+    return instant if instant.astimezone(ZoneInfo(zone)).replace(tzinfo=None) == local else None
+
+
 # Time between two clinic-local moments, in three notations.
 def passed(start, started, end, ended):
     if None in (start, started, end, ended):
@@ -764,10 +775,9 @@ def passed(start, started, end, ended):
     moments = []
     for day_of, clock in ((start, started), (end, ended)):
         local = datetime.combine(day_of, datetime.strptime(clock, "%H:%M").time())
-        both = {local.replace(tzinfo=ZoneInfo(ZONE), fold=fold).astimezone(timezone.utc) for fold in (0, 1)}
-        if len(both) == 2:
-            return None  # a clock change makes the time ambiguous or impossible
-        moments.append(both.pop())
+        moments.append(moment(local, ZONE))
+    if None in moments:
+        return None
     minutes = int((moments[1] - moments[0]).total_seconds()) // 60
     return minutes if minutes >= 0 else None
 
@@ -861,13 +871,31 @@ def saved_before():
         yield {"expression": op.if_(before("1.10.0"), "1980", "today"), "context": context, "expected": "1980" if before_reference(first, "1.10.0") else "today"}
 
 
+def clock_changes():
+    """The nights of 2025 on which the clocks went forward and back, in two zones of Canada and in one that has no change."""
+    pairs = [("2025-03-07 12:00", "2025-03-08 12:00"), ("2025-03-08 12:00", "2025-03-09 12:00"), ("2025-03-09 01:30", "2025-03-09 03:15"), ("2025-03-09 01:59", "2025-03-09 03:00"),
+             ("2025-03-09 02:30", "2025-03-09 05:15"), ("2025-03-09 01:15", "2025-03-09 02:00"), ("2025-11-01 23:41", "2025-11-02 03:54"), ("2025-11-02 00:41", "2025-11-02 01:54"),
+             ("2025-11-02 01:41", "2025-11-02 01:54"), ("2025-11-02 01:54", "2025-11-02 01:41"), ("2025-11-02 01:59", "2025-11-02 02:00"), ("2025-11-02 01:41", "2025-11-03 10:00"),
+             ("1026-01-02 05:00", "2025-11-02 10:00"), ("2025-11-02 10:00", "1026-01-02 05:00")]
+    for context, zone in enumerate(ZONES, 1 + len(FIRST_RELEASES)):
+        for texts in pairs:
+            start, end = (moment(datetime.strptime(text, "%Y-%m-%d %H:%M"), zone) for text in texts)
+            passes = None if None in (start, end) else str(int((end - start).total_seconds() / 60))
+            yield {"expression": op.elapsed(*[part for text in texts for part in (day(text[:10]), text[11:])]), "context": context, "expected": passes}
+        # A complete time that its day does not have, as docs/native-forms/spec/expressions.md shows it.
+        for on_day, clock in (("2025-03-09", "02:30"), ("2025-03-09", "03:00"), ("2025-11-02", "01:30"), ("2025-03-09", "2:"), ("2025-03-10", "02:30")):
+            is_skipped = clock != "2:" and moment(datetime.strptime(f"{on_day} {clock}", "%Y-%m-%d %H:%M"), zone) is None
+            yield {"expression": op.and_(op.answered(day(on_day)), op.answered(op.minutes(clock)), op.missing(op.elapsed(day(on_day), clock, day(on_day), "12:00"))),
+                   "context": context, "expected": canonical(is_skipped)}
+
+
 def fixtures():
     return {
         "about": "Generated by scripts/native-forms/expression-vectors.py. Values are canonical text, null is missing.",
         "operators": OPERATORS,
         "types": TYPES,
-        "contexts": [CONTEXT, *({"record": {"firstRelease": first}} for first in FIRST_RELEASES.values())],
-        "vectors": [*({"expression": expression, "expected": expected} for subject in OPERATOR_SUBJECTS for expression, expected in subject()), *saved_before()],
+        "contexts": [CONTEXT, *({"record": {"firstRelease": first}} for first in FIRST_RELEASES.values()), *({"zone": zone} for zone in ZONES)],
+        "vectors": [*({"expression": expression, "expected": expected} for subject in OPERATOR_SUBJECTS for expression, expected in subject()), *saved_before(), *clock_changes()],
         "months": [{"locale": locale, "pattern": pattern, "expected": expected} for locale, pattern, expected in MONTHS],
         "errors": [{"expression": expression, "code": code, "pointer": pointer} for expression, code, pointer in ERRORS],
         "calculations": [entry for subject in CALCULATION_SUBJECTS for entry in subject()],

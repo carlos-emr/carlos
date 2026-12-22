@@ -145,7 +145,7 @@ final class RegistrationCompiler {
     private List<Entry> entries(Map<String, Parameter> parameters) throws SpecException {
         var result = new ArrayList<Entry>();
         var ids = new HashSet<String>();
-        for (var entry : registration.at("entries").entries()) {
+        check.each(registration.at("entries"), entry -> {
             if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two entries");
             page(entry.at("page"));
             var values = new LinkedHashMap<String, String>();
@@ -165,7 +165,7 @@ final class RegistrationCompiler {
             }
             result.add(new Entry(entry.text("id", null), entry.text("label", null), Collections.unmodifiableSet(entry.texts("provinces")), common,
                     Collections.unmodifiableMap(byProvince), entry.text("page", null), Collections.unmodifiableMap(values)));
-        }
+        });
         return List.copyOf(result);
     }
 

@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Each line changes one place of a sound sample, corrects all digests and names the expected refusal. A single quote stands
@@ -121,6 +122,9 @@ class PackageRulesUnitTest {
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
             /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
+            /controls/medicineDose         | {'suggestions': ['FAKE once', 'FAKE once a day, in the morning, with a glass of water and food']} | TYPE | /layout/controls/medicineDose/suggestions/1 | is longer than the answer
+            /pages/0/items/1/items/0/for   | 'gone'                           | REFERENCE | | Unknown question
+            /pages/0/items/1/items/0/for   | 'comments'                       | REFERENCE | | is a question of page "followUp"
             /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
@@ -189,17 +193,19 @@ class PackageRulesUnitTest {
             /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
             /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
-            /prefill/0/value               | {'fact': 'patient.hin'}          | COVERAGE    | /prefill/0/overflow | must be "blank" or "refuse" here
+            /prefill/0/value               | {'fact': 'patient.hin'}          | COVERAGE    | /prefill/0/overflow | must be "blank" here
+            /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.hin'}} | COVERAGE | | needs "overflow" with "blank", because
+            /prefill/-                     | {'item': 'comments', 'value': {'fact': 'patient.hin'}, 'overflow': 'cut'} | COVERAGE | /prefill/3/overflow | must be "blank" or "refuse" here
             /prefill/0                     | {'item': 'patientName', 'value': {'join': [' ', 'x', {'fact': 'clinic.phone'}]}, 'overflow': 'cut'} | COVERAGE | /prefill/0/overflow | must be "blank"
             /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
             /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
-            /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
+            /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | /calculations/0 | "totalScore" depends on its own result
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
-            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | `` | "totalScore" depends on its own result
+            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | /calculations/0 | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
             /derived/ageAtVisit/type       | 'date'                           | TYPE        | /derived/ageAtVisit/value | date
             /choices/0/members/0           | 'comments'                       | TYPE        | | not a yes or no question
@@ -208,9 +214,9 @@ class PackageRulesUnitTest {
             /dependencies/0/when           | {'item': 'comfortScore'}         | TYPE        | | boolean
             /checks/1/id                   | 'visitNotAfterToday'             | REFERENCE   | | is used by two checks
             /checks/0/message/text         | 'gone'                           | REFERENCE   | | is missing in the locale file
-            /copies                        | [{'from': 'visitDate', 'to': 'comments'}] | TYPE | /copies/0 | different types
+            /copies                        | [{'from': 'visitDate', 'to': 'comments'}] | TYPE | /copies/0 | both need the same control
             /copies                        | [{'from': 'comfortScore', 'to': 'totalScore'}] | REFERENCE | /copies/0/to | already follows something else
-            /copies                        | [{'from': 'comfortScore', 'to': 'mobilityScore'}, {'from': 'mobilityScore', 'to': 'comfortScore'}] | CYCLE | `` | depends on its own result
+            /copies                        | [{'from': 'comfortScore', 'to': 'mobilityScore'}, {'from': 'mobilityScore', 'to': 'comfortScore'}] | CYCLE | /copies/0 | depends on its own result
             /commands/save                 | {'steps': [{'do': 'exit'}]}      | REFERENCE   | | is a command of CARLOS
             /commands/setToday/steps/0/assign/0/item | 'totalScore'           | REFERENCE   | | is calculated and locked
             /commands/setToday/steps/0/assign/0/item | {'var': 'gone'}        | REFERENCE   | | neither a question nor an argument
@@ -244,6 +250,8 @@ class PackageRulesUnitTest {
             /lifecycle/confirmSave         | {'save': {'text': 'gone'}}       | REFERENCE   | /lifecycle/confirmSave/save/text | "gone" is missing
             /lifecycle/completeOn          | ['gone']                         | REFERENCE   | /lifecycle/completeOn/0 | Unknown submission
             /lifecycle                     | {'autosave': {'mode': 'revision'}, 'completeOn': ['save', 'saveExit']} | REFERENCE | /lifecycle/autosave/mode | A timed save is a "save", which completes this form
+            /lifecycle                     | {'autosave': {'mode': 'revision'}, 'readOnlyAfterSave': true} | REFERENCE | /lifecycle/autosave/mode | Use "draft"
+            /dependencies/-                | {'items': ['medicineDose'], 'when': {'gt': [{'countRows': ['medicines', {'eq': [{'item': 'medicineName'}, {'stored': 'medicineName'}]}]}, 1]}, 'effect': 'enable', 'otherwise': 'clear'} | REFERENCE | /dependencies/2/when/gt/0/countRows/1/eq/1/stored | cannot be read as it was stored
             """)
     @DisplayName("should refuse behaviour that breaks a rule")
     void shouldRefuse_forBehaviour(String place, String json, Code code, String pointer, String message) {
@@ -297,6 +305,7 @@ class PackageRulesUnitTest {
             /operations/earlierLengths/input/types | [1]                      | TYPE      | | fixed JSON of type text
             /operations/earlierLengths/input/limit | {'item': 'area'}         | TYPE      | | fixed JSON of type decimal
             /operations/earlierLengths/input       | {'limit': 1}             | REFERENCE | /operations/earlierLengths | needs the input "types"
+            /operations/earlierLengths             | {'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKELEN']}, 'when': true} | REFERENCE | /operations/earlierLengths/when | belongs to the step of the command
             /operations/write                      | {'operation': 'measurement.append@1', 'input': {'type': 'FAKELEN', 'value': 'x'}} | REFERENCE | | needs "load": "demand"
             /effects/0/operation                   | 'measurement.history@1'  | REFERENCE | | does not write anything
             /effects/0/on/0                        | 'gone'                   | REFERENCE | | Unknown submission
@@ -390,6 +399,46 @@ class PackageRulesUnitTest {
         refuse("shape-map", "storage", place, json, code, pointer, message);
     }
 
+    /** 1/6/2026 is one day or another without the order, and the stored text needs a place on the page. */
+    @Test
+    @DisplayName("should refuse dates with one digit where nobody could tell the day or see the stored text")
+    void shouldRefuseOneDigit_withoutAnOrderOrAPlace() throws SpecException {
+        String good = "{'column': 'measured_on', 'codec': 'dateText', 'format': 'dd/MM/yyyy', 'oneDigit': true}";
+        for (String wrong : List.of(good.replace("'format': 'dd/MM/yyyy', ", ""), good.replace("dd/MM/yyyy", "typed"), good.replace("dateText", "date"))) {
+            refuse("shape-map", "storage", "/fields/measuredOn", wrong, Code.SCHEMA, "/fields/measuredOn/oneDigit", "with the order of day, month and year");
+        }
+        refuse("shape-map", "storage", "/fields/remark", good.replace("measured_on", "remark"), Code.SCHEMA, "/fields/remark/oneDigit", "needs a date question");
+
+        // A package is the whole directory, so these two have their own.
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).write(directory.resolve("good"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("good")).storage().fields().get("measuredOn").oneDigit()).isTrue();
+        assertThat(SamplePackage.plan("shape-map").storage().fields().get("measuredOn").oneDigit()).isFalse();
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).edit("assets/storage.json", storage -> {
+            storage.put("backend", "continued");
+            storage.remove("columns");
+        }).write(directory.resolve("continued"));
+        assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("continued"))))
+                .hasMessageContaining("backend \"mapped\"").returns("/fields/measuredOn/oneDigit", SpecException::pointer).returns(Code.UNSUPPORTED, SpecException::code);
+    }
+
+    /** The save numbers the rows, links them to their record and says who wrote them. An answer in such a column would be replaced. */
+    @ParameterizedTest
+    @ValueSource(strings = {"visit", "chart", "no", "pos", "writer", "changed", "form"})
+    @DisplayName("should refuse a question over a column that every row has for the save")
+    void shouldRefuseAQuestion_overAColumnOfTheRowsThemselves(String column) throws SpecException {
+        var sample = withList().edit("assets/storage.json", storage -> storage.put("backend", "mapped"))
+                .set("storage", "/children", "{'list': {'kind': 'rows', 'owner': 'visit', 'patient': 'chart', 'id': 'no', 'order': 'pos', 'author': 'writer', 'edited': 'changed', 'match': {'form': 'fake'}, 'group': 'medicines'}}");
+        for (var key : Map.of("medicineName", "what", "medicineDose", "dose", "medicineStart", "since", "medicineDaily", "daily").entrySet()) {
+            sample.set("storage", "/fields/" + key.getKey(), "{'child': 'list', 'key': ['" + key.getValue() + "']}");
+        }
+        sample.write(directory.resolve("rows"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("rows")).storage().fields().get("medicineDose").key()).containsExactly("dose");
+
+        sample.set("storage", "/fields/medicineDose/key", "['" + column + "']").write(directory.resolve("own"));
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("own")));
+        assertThat(refusal).hasMessageContaining("\"" + column + "\" has another purpose already").returns("/fields/medicineDose/key", SpecException::pointer).returns(Code.REFERENCE, SpecException::code);
+    }
+
     /** The visit check as a form whose old records hold their medicines as a list in one column. */
     private static SamplePackage withList() {
         var sample = SamplePackage.of("visit-check");
@@ -426,6 +475,13 @@ class PackageRulesUnitTest {
             /children/list/group           | 'gone'                            | REFERENCE   | /children/list | needs the repeating group
             /children/list/column          | 'ID'                              | REFERENCE   | | has another purpose already
             /children/list/column          | 'comments'                        | REFERENCE   | /fields/comments | has another purpose already
+            /children/list/beside          | {'patientName': 'by'}             | REFERENCE   | /fields/patientName | is read beside a list already
+            /children/list/beside          | {'patientName': 'entries'}        | REFERENCE   | /children/list/beside/patientName | holds the list
+            /children/list/beside          | {'comments': 'by'}                | REFERENCE   | /children/list/beside/comments | can be entered by the clinician
+            /children/list/beside          | {'totalScore': 'by'}              | TYPE        | /children/list/beside/totalScore | is not a question with a text
+            /children/list/beside          | {'medicineName': 'by'}            | REFERENCE   | /children/list/beside/medicineName | is in a repeating group
+            /children/list/beside          | {'gone': 'by'}                    | REFERENCE   | /children/list/beside/gone | Unknown question
+            /children/list                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'beside': {'patientName': 'by'}} | SCHEMA | /children/list/beside | needs "at"
             /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
@@ -445,6 +501,22 @@ class PackageRulesUnitTest {
     void shouldRefuse_forListInColumn(String place, String json, Code code, String pointer, String message) {
         withList().set("storage", place, json).write(directory);
         refused("storage", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should read a property around the list with a question that has no field")
+    void shouldTakeQuestion_fromPropertyBesideList() throws SpecException {
+        withList().edit("assets/storage.json", storage -> storage.withObject("/fields").remove("patientName")).set("storage", "/children/list/beside", "{'patientName': 'by'}").write(directory);
+        var storage = SamplePackage.compiler().compile(directory).storage();
+        assertThat(storage.children().get("list").beside()).containsExactly(Map.entry("patientName", "by"));
+        assertThat(storage.fields()).doesNotContainKey("patientName");
+    }
+
+    @Test
+    @DisplayName("should refuse two questions for one property around a list")
+    void shouldRefuseSecondQuestion_forPropertyBesideList() {
+        withList().set("questionnaire", "/item/1/item/3/readOnly", "true").set("storage", "/children/list/beside", "{'patientName': 'by', 'comments': 'by'}").write(directory);
+        refused("storage", "/children/list/beside/comments", "by", Code.COVERAGE, null, "is read by another question already");
     }
 
     @Test

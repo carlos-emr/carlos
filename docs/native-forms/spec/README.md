@@ -2,7 +2,9 @@
 
 [JSON Schemas](../../../src/main/resources/native-forms/spec/v1/) · [Expressions](expressions.md) · [Clinical operations](operations.md) · [Runtime and storage](runtime.md) · [Handoff](../engine-handoff.md)
 
-A native form is a directory of JSON files. CARLOS checks it, compiles it to an immutable plan and interprets that plan. No class, page, script, stylesheet, route, table or setting in CARLOS belongs to one form. The schemas in `src/main/resources/native-forms/spec/v1` are the contract: the same files validate a package at installation and an author's draft on a desk.
+A native form is a directory of JSON files. CARLOS checks it, compiles it to an immutable plan and interprets that plan. No class, page, script, stylesheet, route, table or setting in CARLOS belongs to one form. The schemas in `src/main/resources/native-forms/spec/v1` are the contract: the same files validate a package at installation and an author's draft on a desk. Each key that is not explained here has a `$comment` in its schema.
+
+This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordinary-wishes), [questions](#questions), [layout](#layout), [paper](#paper), [commands](#commands), [copies](#copies), [what a missing key means](#what-a-missing-key-means), [registration](#registration), [a second release](#a-second-release), [compilation](#compilation) and [tools](#author-tools). `src/…` and `scripts/…` are files in the source of CARLOS.
 
 ## Files of a package
 
@@ -23,39 +25,146 @@ Every file must be listed in the manifest, and every listed file must be used. W
 
 Three version numbers are independent: the specification (`1.0.0`), the clinical release of the form (`Questionnaire.version` = `manifest.release`) and the manifest digest that identifies exact bytes.
 
-### Questions
+## Begin
 
-`item[]` is one group per page (`page-1`, `page-2`, …). Its children are questions of type `boolean`, `string`, `text`, `date`, `decimal`, `choice`, or a **repeating group**: `type: group`, `repeats: true`, whose children are questions. Repeating groups do not nest. An information page is a `display` item. This repeating group is an addition to profile 1.0.0: every Questionnaire that was valid before is still valid and means the same. A clinician can add 50 rows. The standard extension `http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs` with a `valueInteger` from 1 to 1000 on the group states another number (`"max"` in `form.json` of the [author tools](#author-tools)).
+Nobody writes the Questionnaire, the attachment or a digest by hand. An author has a directory with short files, and `scripts/native-forms/pack.py` makes the package. Two files are enough: `LICENSE.md` and `form.json`, which holds the identity and the questions (`scripts/native-forms/form.schema.json`).
 
-* `boolean` has three states: yes, no, not answered. A radio button of an original form that owns its own column is a boolean; `behaviour.choices` says which ones exclude each other. A radio group that owns one column is a `choice`; the layout places each option with `{"kind":"field","item":…,"option":code}`.
-* `choice` options are `valueCoding` with system, code and display. The code is what is stored. `controls.<linkId>.choices` gives an option other words by its code, for example `{"phone": {"text": "byTelephone"}}`; an option without an entry shows its `display`. The page uses these words wherever it shows the answer, also for a screen reader, and so does a report sheet that repeats the page. Marks on a paper, exports, the history and the stored copy keep `display`, so that they read the same in every language.
-* `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
-* `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
+```json
+{"format": 1, "id": "sleep-diary", "edition": "2026", "release": "1.0.0", "title": "FAKE sleep diary",
+ "language": "en", "region": "CA", "license": "AGPL-3.0-only", "copyright": "Copyright (c) 2026 FAKE Clinic",
+ "pages": [{"text": "Last night", "items": [
+   {"id": "night", "type": "date", "text": "Night", "required": true},
+   {"id": "hours", "type": "decimal", "text": "Hours of sleep"},
+   {"id": "wokeUp", "type": "boolean", "text": "Did you wake up?"},
+   {"id": "quality", "type": "choice", "text": "How was the night?", "options": [{"code": "good", "display": "Good"}, {"code": "bad", "display": "Bad"}]},
+   {"id": "naps", "type": "group", "text": "Naps", "max": 20, "items": [
+     {"id": "napAt", "type": "string", "text": "At", "maxLength": 20}, {"id": "napMinutes", "type": "decimal", "text": "Minutes"}]}]}]}
+```
+
+```text
+python3 scripts/native-forms/pack.py pack sleep-diary package/sleep-diary
+java -cp … io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check package/sleep-diary
+```
+
+This is a complete form: a page with all questions, a table for the naps, the usual buttons, drafts, history and export. Then add `behaviour.json` for rules, `reports.json` for paper, and `layout.json` last, when the generated page is not enough. `registration.json` gives the form names in other languages and its place in the lists. `src/test/resources/native-forms/samples/authoring/first-form` is a small form that has every ordinary wish of the next section; copy it.
+
+`edition` says which published edition of the clinical form this is, for example `2020`. It stays the same in every release of that edition. A form of your own takes the year in which it was made.
+
+## Ordinary wishes
+
+| Wish | How |
+|---|---|
+| An answer that has to be there at every save | A dependency in `behaviour.json`: `{"items": ["pain"], "when": true, "effect": "require", "on": ["save"]}` |
+| An answer that has to be there only when the form is completed | `"required": true` at the question. An ordinary Save keeps an unfinished form and does not ask for it |
+| An answer that has to be there only under a condition | The dependency above with the condition in `when` |
+| A rule that a completed form has to meet | A check with `"on": ["complete"]`. An ordinary Save leaves it open |
+| Limits of a number | `controls.<id>.number` in `layout.json`: `{"min": 0, "max": 10, "fractionDigits": 1}`. The page and the server both refuse what breaks them, so no check is needed |
+| A unit | Words after the field: `{"kind": "field", "item": "weight"}, " kg"`. On a generated page it belongs into the wording, `"text": "Weight (kg)"` |
+| Something that is shown only for some answers | `when` at the element around it, and a dependency with the effect `show` for the question in it ([Layout](#layout)) |
+| A total | A calculation, shown with the control `readout` |
+| Table with rows that the clinician adds | A question group in `form.json`. A page without `items` shows it as a table with its buttons; in a page of your own use `repeat` and the commands `rowAdd` and `rowRemove` |
+| A table on paper | In the `body` of a report sheet: a `table` with `thead` and, in `tbody`, a `repeat` over the group ([Paper](#paper)) |
+| No buttons on paper | Nothing to do: neither the printed page nor a report has buttons. A button of your own that shall be printed needs a style ([Buttons on paper](#navigation-and-buttons)) |
+| A button that prints the report | A command with the step `{"do": "print", "report": "diary"}`, and a button for it in `actions` of the layout. The standard button Print prints the screen |
+| A second language | Leave `text` out of the questions, give every control a `label` with a key, and write `locale/<language>.json` for each language ([Words](#words-in-the-language-of-the-reader)) |
+| Looking at the form | `node scripts/native-form-browser/server.js <authoring directory>` ([Author tools](#author-tools)) |
+
+## Questions
+
+`item[]` is one group per page (`page-1`, `page-2`, …). Its children are questions of type `boolean`, `string`, `text`, `date`, `decimal`, `choice`, or a **repeating group**: `type: group`, `repeats: true`, whose children are questions. Repeating groups do not nest. An information page is a `display` item. This repeating group is an addition to profile 1.0.0: every Questionnaire that was valid before is still valid and means the same. A clinician can add 50 rows. The standard extension `http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs` with a `valueInteger` from 1 to 1000 on the group states another number (`"max"` in `form.json`). A record with more rows than that keeps all of them; they can be edited and removed, but none can be added. A row that was added is recorded also when it is empty, and counts and prints as a row.
+
+* `required` is looked at only when the form is completed, in a group for every row. Everything else that has to be answered is a dependency with the effect `require`.
+* `boolean` has three states: yes, no, not answered. A tick box that nobody touched is not answered, and unticking it gives back what was there before; only a recorded yes becomes no. Use the control `yesno` for a question that needs a clear yes or no. A second click on the chosen button, or Delete, takes that answer back, so it needs no extra button. A radio button of an original form that owns its own column is a boolean; `behaviour.choices` says which ones exclude each other. A radio group that owns one column is a `choice`; the layout places each option with `{"kind":"field","item":…,"option":code}`.
+* `choice` options are `valueCoding` with system, code and display. The code is what is stored. `controls.<linkId>.choices` gives an option other words by its code, for example `{"phone": {"text": "byTelephone"}}`; an option without an entry shows its `display`. The page uses these words wherever it shows the answer, also for a screen reader, and so does a report sheet that repeats the page. Marks on a paper, exports, the history and the stored copy keep `display`, so that they read the same in every language. A chosen radio button of a `choice` cannot be taken back by clicking it again. Give the form a button with the step `clear`, an option for "not answered", or a `select` with `blank`.
+* `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`. To write a wording once, leave `text` out, put the words into the locale files, give the control `"label": {"text": key}` and use the same key in the layout and in the reports. A `label` that contains a calculated value cannot be a name for the server, the history or the export, so such a question needs a `text` as well. In a message, in the history and on the added page of a report a reader has nothing but this name. So a tick box that is one option of `behaviour.choices` is named with its option, "Breakfast: none" and not "Breakfast": one name for two options that exclude each other is refused, in every language.
+* The page and the server show the `message` of a check or a requirement as it stands, with the number of the row where it is about one. They put no name before it, so it has to say which question it means. In a list the sentence itself leads to the question.
+* `number` of a control has rules and not hints. The page and the server refuse an answer that breaks one, at every save, and name the question; nothing is rounded. `min` and `max` are allowed values themselves, except `min` with `exclusiveMin`. `integerDigits` counts the digits before the point and `fractionDigits` those after it, without zeros at the end: 82.50 fits one digit, 82.55 does not. Do not repeat these rules in `checks`, because the clinician would get two messages. Without them a negative number is accepted, and a number that the column of a mapped form has no room for is refused only at the save.
+* The sign for decimals is the point, on the screen, on paper and in what is stored. On a page in French, Spanish, Polish or Portuguese a `decimal` question also takes one comma, and shows it as a point. In English a comma is refused, because `1,000` is a thousand there. A text question keeps what is typed.
+* `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. In an expression such a question is a date or a number; `written` gives its text. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). A year with its month always has the year first (`1998/06`, `1998-06`), whatever `order` says. For the last two `writes` is what the calendar enters instead of a full date. With `partial` that can be `yyyy`, `yyyy/MM` or `yyyy-MM`, because the control has to read it again; with `text` also for example `MMM yyyy`.
 * A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
 * A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
-* `maxLength` belongs to the question, not to its control. `counter` only shows how much room the paper has.
+* A date in a text column has the codec `dateText` and a `format`. A stored text in any other spelling is shown as it is and has no value. `"oneDigit": true` is for a question whose original page took a day or a month with one digit in the order of `format`: with `dd/MM/yyyy`, `1/6/2026` is then read as 2026-06-01, calculated with and printed in its box. The page shows the stored text beside the date, and it stays in the record until the question is edited. What is written has two digits. An impossible date and a year with two digits stay unread. The option needs the backend `mapped` and a question outside repeating groups.
+* `maxLength` belongs to the question, not to its control, and counts characters. A TEXT column holds 65,535 bytes, and a character takes up to four of them: with a `maxLength` of 16383 every text fits. With a higher number a long text with accents can be refused at the save. `counter` only shows how much room the paper has.
 
-### Layout
+## Layout
 
-`layout.pages[i]` corresponds to `item[i]`. Every question is placed by exactly one `field` node (one per option for a `choice` shown as radio buttons), on its own page. A `mirror` shows or edits the same answer elsewhere. `text`, `value`, `button`, `icon`, `image`, `repeat`, `each`, `plot` and `element` complete the vocabulary. `element` uses a closed tag, attribute and CSS property list. There is no HTML, script, URL or event handler text anywhere.
+`layout.pages[i]` corresponds to `item[i]`. The id of a page is `layout.pages[i].id`: `navigation.initial`, the step `page` and `entries[].page` need it. `page-1`, `page-2` are only its names in the Questionnaire, in `record.page` of a mapped form and in the page data. Its tab shows `layout.pages[i].label`. Without a `layout.json` the pages have these names as their ids. A page without `items` in `form.json` has no questions; a page without `items` in `layout.json` is drawn by CARLOS from its questions.
+
+In a page of your own every question is placed by exactly one `field` node (one per option for a `choice` shown as radio buttons). A `mirror` shows the same answer elsewhere, and edits it with `"editable": true`. `text`, `value`, `button`, `icon`, `image`, `repeat`, `each`, `plot` and `element` complete the vocabulary. `value` shows a value as it is, for a choice its code; a `mirror` shows the words of the option. `element` uses a closed tag, attribute and CSS property list. There is no HTML, script, URL or event handler text anywhere.
+
+`controls.<linkId>` chooses the control of a question and its limits, words and size. `readout` shows an answer as plain text without a field, for a question that nobody types. `label` is the name for a screen reader; without it the `text` of the question is used.
+
+**Shown for some answers only.** The effect `show` of a dependency hides the field, its message, and the `label` element whose `for` names the question. An element around them stays, so give it a `when` with the same condition. `when` alone changes only what is seen: it neither clears nor locks an answer. A recorded answer that is not shown is announced above the form.
 
 `layout.styles` is the form's own appearance. A selector is made of element names, class names, `[type=…]`, `:is() :not() :has() :first-child :last-child :nth-child() :checked :disabled :focus :hover`, and the combinators ` `, `>`, `+`, `~`. It is always applied inside the sheet, so it cannot reach the CARLOS page around it.
+
+The properties that a style can set, on the screen and on paper: `accent-color`, `appearance`, `bottom`, `box-shadow`, `box-sizing`, `caption-side`, `clear`, `color`, `columns`, `cursor`, `direction`, `display`, `empty-cells`, `float`, `gap`, `height`, `hyphens`, `left`, `letter-spacing`, `line-height`, `max-height`, `max-width`, `min-height`, `min-width`, `object-fit`, `opacity`, `order`, `orphans`, `position`, `print-color-adjust`, `quotes`, `resize`, `right`, `row-gap`, `tab-size`, `table-layout`, `top`, `transform`, `transform-origin`, `unicode-bidi`, `vertical-align`, `visibility`, `white-space`, `widows`, `width`, `word-break`, `word-spacing`, `word-wrap`, `writing-mode`, `z-index`, `zoom`, and everything that is called `align…`, `background…`, `border…`, `break…`, `column…`, `flex…`, `font…`, `grid…`, `justify…`, `list-style…`, `margin…`, `outline…`, `overflow…`, `padding…`, `page-break…`, `place…` or `text…`.
+
+A style value can use the functions `rgb`, `rgba`, `hsl`, `hsla`, `calc`, `min`, `max`, `clamp`, `round`, `minmax`, `repeat`, `fit-content`, the linear and radial gradients, and `translate`, `scale`, `rotate`, `skew` and `matrix`. No other function is accepted, because several others load a file. The list is the pattern of `$defs.style` in the layout schema; the browser checks the same one. `position` can be `static`, `relative` or `absolute`. `display: none` and a `visibility` other than `visible` are only for `"media": "print"`: something that is not always shown needs `when`, so that a recorded answer is never hidden without a notice. For the same reason `opacity` and the arguments of `scale` cannot be zero, and neither can the width, height or font size of a `field` or `mirror`, whose `type` attribute belongs to the engine. `src/test/resources/native-forms/style-cases.json` has the shared cases.
 
 `sheet.look` is `carlos` or `plain`. `carlos`, the default, draws controls, tables and tabs like the rest of CARLOS. `plain` starts from the browser's own defaults, for a form whose `styles` describe its complete appearance.
 
 `patientLine` says where CARLOS shows its own line with the name, sex and age of the patient. Without the key it stands above the form on the screen and above every page that the browser prints, so that no sheet can end in the wrong chart. `"patientLine": "screen"` leaves it off the paper. Use it only for a printed page that goes to a third party, such as a letter, an invoice or an order, and only when that page names the patient itself. There is no other value.
 
-A style value can use the functions `rgb`, `rgba`, `hsl`, `hsla`, `calc`, `min`, `max`, `clamp`, `round`, `minmax`, `repeat`, `fit-content`, the linear and radial gradients, and `translate`, `scale`, `rotate`, `skew` and `matrix`. No other function is accepted, because several others load a file. The list is the pattern of `$defs.style` in the layout schema; the browser checks the same one. `position` can be `static`, `relative` or `absolute`. `display: none` and a `visibility` other than `visible` are only for `"media": "print"`: something that is not always shown needs `when`, so that a recorded answer is never hidden without a notice. For the same reason `opacity` and the arguments of `scale` cannot be zero, and neither can the width, height or font size of a `field` or `mirror`, whose `type` attribute belongs to the engine. `src/test/resources/native-forms/style-cases.json` has the shared cases.
+### Words in the language of the reader
 
-**Words in the language of the reader.** A text of the page is literal or `{"text": key}` with a key of the package locale files. That holds as well for the attributes `title`, `placeholder` and `aria-label`, for `blank` of a select, for the entries of `choices` and for the `label` of a suggestion; these five take no values to fill in. A key has to exist in the language of the package. Where the file of another language lacks it, the page shows the words of the package's language.
+A text of the page is literal or `{"text": key}` with a key of the package locale files. That holds as well for the attributes `title`, `placeholder` and `aria-label`, for `blank` of a select, for the entries of `choices` and for the `label` of a suggestion; these five take no values to fill in. A key has to exist in the language of the package. Where the file of another language lacks it, the page shows the words of the package's language, and the [check](#author-tools) gives a hint.
+
+* **Which language.** A window has the language of the signed-in user when the package has a locale file for it, otherwise the language of the package. That is the "form language" of these pages. An expression cannot ask for it.
+* **Values in a sentence.** `{"text": "missing", "with": {"count": …}}` fills in `"missing": "{count} questions are not answered."` A missing value gives nothing. Every other brace and every apostrophe is printed as it is; there is no escape, so a literal `{word}` cannot be written.
+* **Singular and plural** are two keys and two `text` nodes with opposite `when`.
+* **A form in several languages** has no `text` at its questions but a `label` with a key at every control. The caption that a generated page gives a repeating group is its `text` in one language, so a table that needs two is written in `layout.json`.
+* **One language only** have `pages[].text` and the `display` of an option in `form.json` (the tab shows `layout.pages[].label`, and `choices` gives the words of the options), the `text` of a question, and `entries[].label` in the lists of forms. `names` of `registration.json` gives the title of the form for each language, on the page and in the history.
+* **A sentence that goes into an answer** is one text, whatever the language of the window: the value of an option of `choose` is stored as it stands, and an expression does not know the language. For standard sentences in two languages write two commands with one button each, so that the clinician chooses the language of the record and sees what is added.
+
+### Navigation and buttons
 
 `navigation` and `actions` are declarations. `style: custom` means that the page tree contains its own page buttons.
 
 **The first page.** `navigation.initial` is an expression that gives the id of the page that opens first, for example the page of the current trimester. When it is absent, gives nothing, or names a page whose `when` is false, the form opens on the page that the address, the entry or the last save names (`record.page` in the page data, null when none of them names one), and else on the first page that is open.
 
-**Short form.** A new form needs no design work: a page without `items` shows its questions in order with their wording and the default control of their type, repeating groups as tables with Add, Remove, Up and Down, and the standard action bar. The defaults are `yesno` for a boolean, `text`, `textarea`, `date`, `number` for their types, and `select` for a choice, or `radio` when the layout places its options one by one. The generated page has the classes `nf-question`, `nf-label`, `nf-options`, `nf-option`, `nf-rows`, `nf-row-actions` and `nf-row-add`, which a package cannot style: its own class names never meet them. A report sheet with neither `marks` nor `body` lists every question with its answer.
+**Short form.** A new form needs no design work: a page without `items` shows its questions in order with their wording and the default control of their type, repeating groups as tables with Add, Remove, Up and Down, and the standard action bar. The defaults are `yesno` for a boolean, `text`, `textarea`, `date`, `number` for their types, and `select` for a choice, or `radio` when the layout places its options one by one. The generated page has the classes `nf-question`, `nf-label`, `nf-options`, `nf-option`, `nf-rows`, `nf-row-actions` and `nf-row-add`, which a package cannot style: its own class names never meet them. A page is generated completely or not at all.
 
-### Commands
+**The standard action bar** has Save, Save and exit, Print and Exit. Its Print prints the screen, also when the package has a report. A form with a report has its own `actions` with a button for a command that prints it.
+
+**Buttons on paper.** A page that the browser prints leaves out its buttons, whatever their styles for the screen say. A style with `"media": "print"` that sets `display` shows one, such as `{"select": ".stamp", "media": "print", "set": {"display": "inline"}}`. A button with the `appearance` `link` or `plain` looks like the other words of the page and is printed with them.
+
+## Paper
+
+The button Print and the built-in command `print` print the pages as the browser shows them. A report of `reports.json` is a PDF that the server makes from the recorded answers. Its sheets have one of three contents:
+
+* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record. A tick box is printed there as its mark; one that nobody ticked is not listed, and the last line says so.
+* `body`, a document sheet: a page tree like a page of the layout, printed with the recorded answers over as many pages as it needs.
+* `marks` on a `background`: texts, ticks and lines at coordinates of an original paper.
+
+```json
+{"format": 1, "reports": {"diary": {"title": "Walking diary", "file": "walking-diary", "sheets": [{"id": "diary",
+ "styles": [{"select": "th, td", "set": {"border": "1px solid #999999", "padding": "2px 6px"}}],
+ "body": [
+  {"kind": "element", "tag": "h1", "items": ["Walking diary"]},
+  {"kind": "element", "tag": "p", "items": ["Weight: ", {"kind": "field", "item": "weight"}, " kg"]},
+  {"kind": "element", "tag": "table", "items": [
+   {"kind": "element", "tag": "thead", "items": [{"kind": "element", "tag": "tr", "items": [
+    {"kind": "element", "tag": "th", "items": ["Day"]}, {"kind": "element", "tag": "th", "items": ["Minutes"]}]}]},
+   {"kind": "element", "tag": "tbody", "items": [{"kind": "repeat", "group": "walks", "items": [{"kind": "element", "tag": "tr", "items": [
+    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "walkDay"}]},
+    {"kind": "element", "tag": "td", "items": [{"kind": "field", "item": "walkMinutes"}]}]}]}]}]}]}]}}}
+```
+
+**How an answer looks in `body`.** `field` and `mirror` print the same: a tick box as an empty or a crossed square, without its wording, so write that beside it; `yesno` and radio buttons as one circle for each option with its word, the chosen one filled; a text, number, date or list as a framed box with the answer; a `textarea` as a larger box. No answer gives an empty box, an empty square or only empty circles. `value` prints the value itself, for a choice its code.
+
+**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and another `size`, a `background` or a `foot` is refused; a sheet with `marks` can have any size.
+
+* `thead` and `tfoot` are repeated on every page. A row stays on one page unless it is longer than about 25 lines; a longer one goes on behind the page, between two lines of text.
+* A box or circle stays on one line with the word beside it. The rest of a long wording can continue on the next line.
+* Tables are the safe way to put things side by side. An element with `display: inline-block` is never divided, so a high one moves to the next page as a whole, and it loses lines when it is higher than a page. Rules with `"media": "screen"` do not count on paper.
+* A character that no font of CARLOS has is printed as �, and the foot line of that page explains it.
+
+**Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
+
+What the page asks before it prints answers that are not saved, and the marks on such a paper, are in [Paper](runtime.md#paper) of the runtime.
+
+## Commands
 
 Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `previousPage`, `refreshChart`, `help` (name, edition and release of the form), `page` with argument `page`, and `rowAdd`, `rowRemove`, `rowUp`, `rowDown` with argument `group`; the last three belong inside the `repeat` of that group. A package cannot redefine them. Others are written in `behaviour.commands` as a list of steps. `with` passes arguments, so one command can serve many cells:
 
@@ -68,15 +177,35 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 {"kind": "field", "item": "proteinWeek12", "commands": {"doubleClick": {"name": "pick", "with": {"target": "proteinWeek12"}}}}
 ```
 
-`lifecycle.autosave.mode` is `off`, `draft` (private until somebody saves) or `revision`. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it: the clock cannot say that a form is complete.
+**Built-in commands take the same arguments:** `{"name": "rowAdd", "with": {"group": "walks"}}`, `{"name": "page", "with": {"page": "walks"}}`.
+
+**Ways to save.** `save` and `saveExit` are the submissions of CARLOS. `lifecycle.submissions` adds others, for example `{"sign": {"complete": true, "then": "exit", "readOnlyAfter": true}}`. A submission is not a command: a button reaches it with a command that has the step `{"do": "submit", "submission": "sign"}`.
+
+* `complete` says whether this save completes the form. Without it `completeOn` decides, whose default is `["saveExit"]`. Every revision is complete or not by its own submission, so an ordinary Save of a completed record makes it incomplete again.
+* `then` is `stay` (the form remains open) or `exit` (it closes). `continue` is another word for `stay`. The next steps of the command are carried out after a save that succeeded, and not after one that was refused.
+* `readOnlyAfter`: the record cannot be edited after this save.
+
+`lifecycle.autosave.mode` is `draft` (private until somebody saves), `revision` or `off`. A package that says nothing about it has `draft`: when a session ends, what was typed is still there. The page always gets the mode that applies. With `off` everything since the last save is lost with the session. A timed revision is a submission `save`, so `completeOn` cannot list `save` with it, and neither can the package say `readOnlyAfterSave`: the clock cannot know that a form is complete, or that nobody will change it again. `draft` goes with both.
 
 `lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that a step carries out by itself, such as `"save": "changed"` before a print. A save that the user chooses in the [question before a print](runtime.md#paper) asks like the button Save.
 
-`behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
+`behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened. `change` follows only what somebody enters in a field: an answer that a command, a calculation or a copy sets starts no event.
 
 A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.
 
-`on` of a check or of a requirement names the moments at which it is looked at; without it that is `save`. `leavePage` is the moment before any other page opens. `nextPage` is only the command of that name, which is also the Next button of the navigation: going back, a tab and a command with a `page` step do not ask, as on the original pages. Both look at the questions of the page that is left, and only the browser does so: the server checks `save`, `complete` and `print`.
+**When a check and a requirement are looked at.** `on` names the moments; without it that is `save`. Every submission is the moment `save`, Save and exit included, and one that completes the form is the moments `save` and `complete` together. So `"on": ["save"]` holds for completing too, and `"on": ["complete"]` is what an ordinary Save may leave open. A check with both runs once.
+
+`scope` says which answers a check is about. `edited` leaves old answers alone: the check runs only when one of its `items` was changed since the window was opened, so name in `items` every question that `valid` reads. `always` looks whatever was changed. Without the key a check is `always` when it has no `items`, and when `on` has `complete` but not `save`, because a form is often saved today and completed tomorrow; every other check is `edited`. When all `items` belong to one repeating group, the check is made for each row, `item` reads the answer of that row, and the message has its number.
+
+`leavePage` is the moment before any other page opens. `nextPage` is only the command of that name, which is also the Next button of the navigation: going back, a tab and a command with a `page` step do not ask, as on the original pages. Both look at the questions of the page that is left, and only the browser does so: the server checks `save`, `complete` and `print`. An `error` check that looks at a question before Next also stops at an entry that cannot be read. A `confirm` or `warning` check of the package speaks at every Next and at every save, as often as it applies. Only two notices of the engine itself, about a name that was shortened and about a chart that could not be read, are shown once for the same answers.
+
+A check with `change` in `on` runs when the clinician has finished with one of its questions, and when one of them has got a new result. What it finds stands beside that question. Only a check with the severity `error` looks like an error there. At a save `error` refuses, `confirm` asks, and `warning` informs in a dialog that has to be closed before the save goes on.
+
+**Rules that clear.** A dependency with `"otherwise": "clear"` takes an answer away when its condition ends. The condition must not follow from the answers that it clears, neither at once nor through a calculation, a copy or another such rule: the answer would go and come back without end. Two answers that clear each other are refused for the same reason; for yes or no questions there is `choices`. What the form fills in by itself cannot be cleared either, because it would be filled in again: a condition of a calculated answer belongs into the calculation, `{"if": [condition, value, null]}`, and that of a copy into its `when`. A calculation with `"mode": "command"` can be cleared. Answers with the relation `mirror` are one answer in several places, so a rule that clears one of them has to clear all of them, and none of them can be calculated or copied as well: calculate one question and copy it into the others.
+
+**When an operation is loaded.** `when` of an operation belongs to `"load": "open"`: it is asked at the opening, and again after the save that turns a new record into a saved one. With `"load": "demand"` a command decides, so the condition is the `when` of its step.
+
+**Answers that a command sets.** A command can also fill a question with `readOnly`; that is the usual way to let a button and nothing else decide an answer. The server then takes any text for this question, because it cannot see which command sent it. A locked calculation cannot be a target.
 
 The step `help` shows its content in a dialog. With `window` it opens in a window of its own, which stays beside the form and follows the answers.
 
@@ -104,6 +233,10 @@ The step `help` shows its content in a dialog. With `window` it opens in a windo
 
 A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
 
+A command can change answers of every page, also of one that is not open. Nobody sees such a change, so let the command open that page with a step `page`, or say it with `alert`.
+
+When a command fills questions that nobody can type from a row that was chosen, for example the address of a letterhead, assign all of them in one step without `when`, `ifEmpty` and `confirmReplace`, and let nothing else change them. The server then compares them with the rows that it has read itself and refuses every other value.
+
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
 ```json
@@ -116,28 +249,62 @@ The window lists every selection whose `when` is true. The one that has the id o
 
 A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
-### Copies
+## Copies
 
 `behaviour.copies` lets a question follow another one, always or while `when` is true, for example a postal address that is the same as the home address. The question is locked while it follows. **If several copies to one question are active, the first one in the file decides**, on the screen and on the server. A question with an unconditional copy or a calculation has no further copy.
 
-A copy moves the exact text, and nobody can correct the locked question. So the compiler requires that both questions have the same type and, for dates, the same `order` and separator; that the target accepts every text that the source accepts; and that a choice has an option for each answer of the source. Any answer can be copied into plain text of the same type. A calculation converts between notations; a copy does not.
+A copy moves the exact text, and nobody can correct the locked question. So the compiler requires that both questions have the same type and, for dates, the same `order` and separator; that the target accepts every text that the source accepts; and that a choice has an option for each answer of the source. A text with a `date` or `number` control counts as a date or a number here, so it can only be copied into a question with the same control, and not into plain text. A calculation converts between notations; a copy does not.
 
-### Defaults, history and safety rules that no package can change
+## What a missing key means
+
+| Key | Without it |
+|---|---|
+| `when` of a node, page, step, prefill, copy, effect or operation | Always. A `when` whose value is missing counts as false |
+| `prefill.record`, `prefill.overflow` | `always`: saved with the first revision. `refuse`: a longer value is shown and has to be shortened |
+| `chartRefresh.mode` | `offer` |
+| `operations.load` | `open` |
+| `calculations.mode`, `override`, `missing` | `automatic`, `locked`, `clear` |
+| `choices.relation`, `choices.required` | `exclusive`, false |
+| `dependencies.otherwise`, `dependencies.on` | `keep`: the answer stays. `["save"]` |
+| `checks.severity`, `checks.on` | `error`, `["save"]` |
+| `checks.scope` | `always` for a check without `items`, or with `complete` and without `save` in `on`; otherwise `edited` |
+| `lifecycle.completeOn` | `["saveExit"]` |
+| `submissions.<name>.then`, `readOnlyAfter` | `stay`, and what `readOnlyAfterSave` says (false) |
+| `lifecycle.autosave` | `draft`, every 60 seconds |
+| `lifecycle.saveWhen` | `changed`: nothing is saved without a change. A new record can always be saved |
+| `navigation.style`, `show`, `placement`, `saveOnLeave` | `tabs` for more than one page, otherwise `none`. `one`, or `all` when the style is `none`. `top`. `never` |
+| `actions`, `actions.placement` | The standard action bar, `bottom` |
+| `sheet.look`, `sheet.print.pages` | `carlos`, `all` |
+| `date.order`, `date.separator`, `date.accept` | `year-first`; `-` for a `date` and `/` for a text; `date` |
+| `number.signed`, `exclusiveMin` | true, false. Without `min` and `max` every number is accepted |
+| `group.max` in `form.json` | 50 rows |
+| `mirror.editable` | false |
+| `ask.type` | `text` |
+| `reports.shows`, `unplaced.print`, `overflow` of a mark | `saved`, `list`, `continue` |
+| `styles.media` | `all` |
+| `registration.capture`, `menu.offerNew`, `menu.order`, `right` | `snapshot`, true, 0, `_form` |
+| `aliases.paths[].patient`, `record` | `demographic_no`, `formId` |
+| `storage.fields.<id>.codec` | What fits the type of the question and of the column |
+| `unset`, `cleared` in a column of the record | NULL for an answer that nobody gave, or an empty text where the column cannot be NULL. A text that was emptied is an empty text, everything else NULL. A number, date, yes or no in a column that cannot be NULL has no value for "not answered": there the package has to state both |
+| `unset`, `cleared` in a child relation | `absent`: no row. `remove`: the row goes away |
+| `record.author.set`, `record.edited.set`, `record.created.set` | `revision`, `revision`, `create` |
+
+## Safety rules that no package can change
 
 1. Opening, printing, exporting or refusing a record never writes.
 2. Prefill and defaults apply to a new record. A stored record is shown as stored: no recalculation, no recoding, no default.
-3. The browser sends only what the clinician changed. The server applies that patch to the revision it locked, so an untouched answer, an unknown code, an unusual flag and a column without a question are copied byte for byte.
+3. The browser sends only what the clinician changed. The server applies that patch to the revision it locked, so an untouched answer, an unknown code, an unusual flag and a column without a question are copied byte for byte. Only what the package itself hands to the engine is written again: the positions of the rows of a changed list, `columns`, author and edit time.
 4. A stored value that the current definition cannot represent is displayed as stored, marked, and kept until the clinician edits exactly that question.
-5. A calculation runs only when the value of one of its inputs really changed. A stored total without its answers is accepted and kept. A locked calculation is recomputed by the server. A submitted result that differs is refused.
+5. A calculation runs only when the value of one of its inputs really changed. A stored total without its answers is accepted and kept. A locked calculation is recomputed by the server. A submitted result that differs is refused, except the recorded one, in whose place the server stores its own.
 6. A recorded answer that a condition has hidden, a region has collapsed or a report has no place for is announced, never silently dropped.
 7. Identity copied into a record stays as it was recorded. `live` and `chartRefresh` declare anything else.
 8. A failed print, export or lookup is never reported as a failed save, and a failed read is never shown as "no records".
-9. Server messages name the question and the rule in the form language, never only "invalid request".
+9. Messages name the question and the rule in the form language, never only "invalid request".
 10. A package can only restrict access, except that `right` can name `_billing` for a form that belongs to billing (see below). It cannot grant a privilege, name a table, run SQL, call an address or load code.
 
 ## Registration
 
-`entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
+`entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `label` has one language: the lists of forms show it to every user, or the name that the site gives the form in Select Forms. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
 
 **The right of a form.** A form is opened with `_form` and `_demographic`: read to see, print and export a record, write to save one, both for the patient. `"right": "_billing"` in `registration.json` puts `_billing` in the place of `_form`, for a form that was always part of billing. It holds for everything of this form: opening, saving, drafts, paper, export, its pictures and its rows in every list and count. So a user who has only `_billing` sees the records of such forms and no others. There is no third value. An operation or a link that reaches into other forms or another part of the chart keeps its own right; one that only serves the open form, such as a code search, asks for the right of that form ([operations.md](operations.md) says which). `access` can add limits to either right. All presentations of a package have the same right, and a record whose package is not installed needs `_form`.
 
@@ -149,11 +316,21 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 
 A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an entry has to fit its type. It always comes from the address, and is only as trustworthy as that.
 
+## A second release
+
+A new release has the same `id` and `edition`, a higher `release`, and any other wording, options, pages, questions and rules. It takes the new records. **A saved record opens, prints and is edited with the release that wrote it**, which stays installed, so an old answer never stands under new words, and a new question cannot be answered in an old record. Nothing has to be done for this.
+
+Two kinds of records have no release of their own and open with the new one: rows that the earlier program wrote into the source of a mapped form, and records whose release the policy of the site names under `opens` of the new one. For them the new release has to keep every old question with its type, every option and every column. `{"record": "savedBefore", "release": "1.1.0"}` chooses the old words of a single sentence, as a derived value that the page and the paper show; messages, history and export use the `text` of the question, which has no such choice, so a question whose meaning has changed is a new question. A form whose old records need other pages has an alternate ([Registration](#registration)).
+
 ## Compilation
 
-The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that a prefilled text with a `maxLength` says with `overflow` what happens to a longer value when the clinician cannot edit it; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
+The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. It reports every problem that it can find in one run. A file that breaks its schema, and a question or a derived value with a fault, hold back what is built on them, so check again after a correction. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that a prefilled text with a `maxLength` says with `overflow` what happens to a longer value when the clinician cannot edit it; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
 
 A locale file cannot use a name below `form.engine.`: those messages belong to CARLOS.
+
+**It does not judge sense.** It refuses limits that nothing can meet and codes that are no option, but whether a check can ever be true, whether a formula is right and whether a sentence fits its question has to be tried with answers.
+
+**Hints** do not refuse a package. They name words that the file of another language lacks, a `{value}` that a sentence does not use in one of the languages, a key that nothing uses, a question without any name, and questions that have one name together.
 
 ### Limits
 
@@ -176,4 +353,10 @@ A part is one JSON value of an expression: an object, a list, a text or a number
 
 ## Author tools
 
-`scripts/native-forms/pack.py` makes a package from short files, takes one apart and checks one. Its header describes the commands. `form.json` replaces the Questionnaire, `layout.json` the encoded attachment, and all digests are calculated. An alternate presentation inherits every file that it does not replace, the layout included. `java … VerifyFormsMain check <package directory>…` applies the complete compiler to packages that are not installed, `verify <generation directory>` to a whole generation with its grants and conflicts. The exit code is 0 without a problem, 1 with one, 2 when nothing could be checked; `--json` gives the details.
+`scripts/native-forms/pack.py` makes a package from short files (`pack`), takes one apart (`unpack`) and checks one (`check`). Its header describes the commands. `form.json` replaces the Questionnaire, `layout.json` the encoded attachment, and all digests are calculated. An alternate presentation inherits every file that it does not replace, the layout included. It looks at digests, the file list and the schemas, and reports every problem of all files under the name of the author's file. It does not look at the Questionnaire of a finished package, at references, types, expressions and rules: only `VerifyFormsMain check` does.
+
+`java … io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain check <package directory>…` applies the complete compiler to packages that are not installed, also to one that was changed by hand. Its messages name the file and the place in the authoring directory, for example `layout.json#/controls/pain/number/min`; `--json` has that place under `source` and the place in the package beside it. `verify <generation directory>` applies it to a whole generation with its grants and conflicts. It also compares each package with the inventory: the roles of the relations, their identifier, owner and patient columns, their fixed columns and the write mode. Neither command knows the columns of a clinic. A misspelt column of an existing relation is only found where that relation exists, so open a form over existing relations once on a database that has them, before it goes to a clinic. The exit code is 0 without a problem, also with hints, 1 with a problem, 2 when nothing could be checked.
+
+`node scripts/native-form-browser/server.js <authoring directory>` shows the form in a browser, with the scripts and styles of CARLOS and a FAKE patient. Nothing is kept, checks of the server are not made, operations give nothing, and a report is a stand-in: the paper and the scenarios of a form are tried in a test installation.
+
+There are no shared lists and no includes. A long table, or two sheets that repeat each other, is best written with a script that prints the JSON.

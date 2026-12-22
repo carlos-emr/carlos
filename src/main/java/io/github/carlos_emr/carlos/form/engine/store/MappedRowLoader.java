@@ -50,6 +50,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
@@ -65,13 +66,22 @@ class MappedRowLoader {
         this.ledger = ledger;
     }
 
-    /** Every column of the record row and of its child rows, by child role. */
-    record Rows(int id, Map<String, String> record, Map<String, List<Map<String, String>>> children) { }
+    /**
+     * Every column of the record row and of its child rows, by child role.
+     *
+     * @param cells the rows of a child with one value each, by their key. A record can have thousands of them, so nothing looks through all rows for one key
+     */
+    record Rows(int id, Map<String, String> record, Map<String, List<Map<String, String>>> children, Map<String, Map<List<String>, List<Map<String, String>>>> cells) {
+        List<Map<String, String>> cell(String role, List<String> key) {
+            return cells.get(role).getOrDefault(key, List.of());
+        }
+    }
 
     Optional<Rows> load(MappedLayout layout, int demographicNo, int id, boolean lock) {
         var record = select(layout.record(), id, demographicNo, List.of(), lock);
         if (record.isEmpty()) return Optional.empty();
         var children = new LinkedHashMap<String, List<Map<String, String>>>();
+        var cells = new HashMap<String, Map<List<String>, List<Map<String, String>>>>();
         layout.children().forEach((role, child) -> {
             var order = new ArrayList<Column>();
             if (child.order() != null) order.add(child.order());
@@ -79,8 +89,9 @@ class MappedRowLoader {
             var rows = select(child.scope(), id, demographicNo, order, lock);
             if (child.identity() == null && child.order() == null) rows = rows.stream().sorted(Comparator.comparing(row -> row.values().toString())).toList();
             children.put(role, rows);
+            if (child.child().kind() != Child.Kind.ROWS) cells.put(role, rows.stream().collect(Collectors.groupingBy(child::keyOf)));
         });
-        return Optional.of(new Rows(id, record.getFirst(), children));
+        return Optional.of(new Rows(id, record.getFirst(), children, cells));
     }
 
     private List<Map<String, String>> select(Scope scope, int owner, int demographicNo, List<Column> order, boolean lock) {
@@ -156,7 +167,18 @@ class MappedRowLoader {
             groups.put(group, list);
         });
         var unreadable = new HashSet<String>();
-        layout.lists().values().forEach(list -> list(plan, list, rows).ifPresentOrElse(found -> groups.put(list.child().group(), found), () -> unreadable.addAll(list.properties().keySet())));
+        var beside = new HashSet<String>();
+        layout.lists().forEach((role, list) -> content(list, rows).ifPresentOrElse(content -> {
+            groups.put(list.child().group(), list(plan, list, content, id));
+            list.child().beside().forEach((linkId, name) -> {
+                Property property = content.around().get(name);
+                if (property != null) values.put(linkId, answer(plan, linkId, property));
+                beside.add(role + "." + name);
+            });
+        }, () -> {
+            unreadable.addAll(list.properties().keySet());
+            unreadable.addAll(list.child().beside().keySet());
+        }));
         var heading = Heading.of(layout);
         String author = rows.record().get(heading.author());
         String created = rows.record().get(heading.created());
@@ -164,9 +186,21 @@ class MappedRowLoader {
         var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
         var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
-                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
+                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(value -> value.disclosed() && !beside.contains(value.column())).map(KeptValue::shown).toList(),
                 fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
-                unreadable, chain.revisionOrigin(id));
+                unreadable, chain.revisionOrigin(id), oneDigitTexts(layout, rows, values));
+    }
+
+    private static Map<String, String> oneDigitTexts(MappedLayout layout, Rows rows, Map<String, Answer> answers) {
+        var found = new HashMap<String, String>();
+        layout.answers().forEach((linkId, column) -> found.put(linkId, column.oneDigitText(rows.record().get(column.column().name()))));
+        layout.cells().forEach((linkId, cell) -> cell.columns().forEach((place, column) -> {
+            String value = layout.children().get(place).value().name();
+            rows.cell(place, cell.key()).stream().map(row -> column.oneDigitText(row.get(value))).filter(Objects::nonNull).forEach(text -> found.put(linkId, text));
+        }));
+        // Two rows with different days are shown as stored already.
+        found.entrySet().removeIf(text -> text.getValue() == null || answers.get(text.getKey()).state() != State.VALUE);
+        return found;
     }
 
     /**
@@ -191,36 +225,44 @@ class MappedRowLoader {
 
     private static Answer cell(MappedLayout layout, Rows rows, CellAnswer cell) {
         var found = new ArrayList<Answer>();
+        var texts = new ArrayList<String>();
         for (String place : cell.places()) {
-            ChildTable child = layout.children().get(place);
-            for (var row : rows.children().get(place)) {
-                if (child.keyOf(row).equals(cell.key())) found.add(cell.columns().get(place).read(row.get(child.value().name())));
+            String value = layout.children().get(place).value().name();
+            AnswerColumn column = cell.columns().get(place);
+            for (var row : rows.cell(place, cell.key())) {
+                Answer answer = column.read(row.get(value));
+                String asStored = column.oneDigitText(row.get(value));
+                found.add(answer);
+                texts.add(asStored != null ? asStored : answer.text() == null ? "" : answer.text());
             }
         }
         if (found.isEmpty()) return null;
         if (found.stream().distinct().count() == 1) return found.getFirst();
         // Two rows disagree about one answer. Both are shown and kept until the question is edited.
-        return new Answer(State.UNREPRESENTED, String.join(" | ", found.stream().map(answer -> answer.text() == null ? "" : answer.text()).toList()));
+        return new Answer(State.UNREPRESENTED, String.join(" | ", texts));
     }
 
-    /** The rows that a column of the record holds as text; empty when it cannot be read as a whole. A property that was not stored has no answer. */
-    private static Optional<List<Answers.Row>> list(FormPlan plan, ListColumn list, Rows rows) {
-        return content(list, rows).map(content -> {
-            var found = new ArrayList<Answers.Row>();
-            var keys = positions(content.rows().size(), rows.id());
-            for (int i = 0; i < keys.size(); i++) {
-                var row = content.rows().get(i);
-                var answers = new LinkedHashMap<String, Answer>();
-                list.properties().forEach((linkId, name) -> {
-                    Property property = row.get(name);
-                    if (property != null) answers.put(linkId, property.structure() ? new Answer(State.UNREPRESENTED, property.text()) : AnswerText.of(plan.questions().get(linkId), property.text()));
-                });
-                found.add(new Answers.Row(keys.get(i), answers));
-            }
-            return found;
-        });
+    /** The rows that a column of the record holds as text. A property that was not stored has no answer. */
+    private static List<Answers.Row> list(FormPlan plan, ListColumn list, ListParser.Content content, int id) {
+        var found = new ArrayList<Answers.Row>();
+        var keys = positions(content.rows().size(), id);
+        for (int i = 0; i < keys.size(); i++) {
+            var row = content.rows().get(i);
+            var answers = new LinkedHashMap<String, Answer>();
+            list.properties().forEach((linkId, name) -> {
+                Property property = row.get(name);
+                if (property != null) answers.put(linkId, answer(plan, linkId, property));
+            });
+            found.add(new Answers.Row(keys.get(i), answers));
+        }
+        return found;
     }
 
+    private static Answer answer(FormPlan plan, String linkId, Property property) {
+        return property.structure() ? new Answer(State.UNREPRESENTED, property.text()) : AnswerText.of(plan.questions().get(linkId), property.text());
+    }
+
+    /** Empty when the text cannot be read as a whole. */
     private static Optional<ListParser.Content> content(ListColumn list, Rows rows) {
         String stored = rows.record().get(list.column().name());
         return stored == null || list.column().kind() != Kind.BINARY ? ListParser.read(stored, list.child().at()) : ListParser.read(HexFormat.of().parseHex(stored), list.child().at());
@@ -265,14 +307,14 @@ class MappedRowLoader {
                     known == null ? KeptGroup.ANSWERS : known.group(), null, null));
         }
         layout.children().forEach((role, child) -> {
-            var children = rows.children().get(role);
-            if (child.child().kind() == Child.Kind.ROWS) keptRows(layout, role, child, children, rows.id(), kept);
-            else keptCells(layout, role, child, children, kept);
+            if (child.child().kind() == Child.Kind.ROWS) keptRows(layout, role, child, rows.children().get(role), rows.id(), kept);
+            else keptCells(layout, role, child, rows, kept);
         });
         return kept;
     }
 
-    private static void keptCells(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, List<KeptValue> kept) {
+    private static void keptCells(MappedLayout layout, String role, ChildTable child, Rows all, List<KeptValue> kept) {
+        var rows = all.children().get(role);
         var silent = Arrays.asList(child.order(), child.author(), child.edited());
         var claimed = new HashSet<List<String>>();
         for (CellAnswer cell : layout.cells().values()) if (cell.places().contains(role)) claimed.add(cell.key());
@@ -286,7 +328,7 @@ class MappedRowLoader {
                 boolean isValue = column.equals(child.value());
                 if (isStructure(child, column) || child.key().contains(column)) continue;
                 // An answer that is stored twice shows both texts as one. Each of them is kept as well.
-                if (isValue && isAnswer && rows.stream().filter(other -> child.keyOf(other).equals(key)).count() == 1) continue;
+                if (isValue && isAnswer && all.cell(role, key).size() == 1) continue;
                 kept.add(new KeptValue(place + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
                         !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), KeptGroup.ANSWERS, null, null));
             }

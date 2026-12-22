@@ -50,8 +50,8 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
     record View(Answers answers, List<Undisplayed> undisplayed) { }
 
     /** First content of a record that continues a source which is not written any more. */
-    static Snapshot of(StoredRecord source, List<KeptValue> kept) {
-        return new Snapshot(source.answers().values(), source.answers().rows(), Map.of(), kept);
+    static Snapshot of(Answers source, List<KeptValue> kept) {
+        return new Snapshot(source.values(), source.rows(), Map.of(), kept);
     }
 
     String json(FormPlan plan) {
