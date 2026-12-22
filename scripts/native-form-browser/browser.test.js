@@ -1753,10 +1753,11 @@ describe('drafts and timed saves', () => {
     });
 
     it('never stores in time what a save would ask about, until the clinician has confirmed it', async () => {
-        const data = pageData(directory('kite-club'), KITE);
+        // One edit makes the doubtful pair. Between two of them a timed save could store the first one, and rightly so.
+        const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {wind: ['VALUE', '9'], gust: ['VALUE', '10']}, rows: {}}});
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
-        await fill(page, {wind: '9', gust: '8'});
+        await fill(page, {gust: '8'});
         await waitForState(page, 'Not saved in the record');
         assert.equal(backend.bodies('nativeSave').length, 0);
         await button(page, 'Save').click();
@@ -2603,6 +2604,24 @@ describe('printing and reports', () => {
         await dialog(page).getByText('Save the form before you print this report.').waitFor();
         assert.deepEqual(backend.bodies('nativeSave'), []);
         assert.equal(backend.bodies('nativeReport').length, 1);
+    });
+
+    it('says with the button of a question whether the answer is only printed or also saved', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '3', gust: '2'});
+        const offered = async name => {
+            await button(page, name).click();
+            await dialog(page).getByText('The gust is lower than the wind.').waitFor();
+            const labels = await dialog(page).getByRole('button').allTextContents();
+            await answer(page, 'Cancel');
+            return labels;
+        };
+        assert.deepEqual(await offered('PDF'), ['Cancel', 'Print anyway']);
+        assert.deepEqual(await offered('Kept'), ['Cancel', 'Save anyway']);
+        assert.deepEqual(await offered('Save'), ['Cancel', 'Save anyway']);
+        assert.deepEqual(backend.requests.map(({kind}) => kind), []);
     });
 
     it('saves before a report of the record, and prints nothing that is not saved', async () => {

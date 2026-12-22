@@ -480,13 +480,14 @@ export class Commands {
         const {current} = pages;
         if (!model.readOnly) {
             const here = cell => view.pageOf(cell) === current;
-            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page')});
+            const isSaving = pages.saveOnLeave === 'always' && model.isDirty;
+            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page'), isSaving});
             if (!already) return false;
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
                         {label: say('action.save'), value: 'save', primary: true, focus: true}]});
-                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already})) return false;
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : []})) return false;
             }
         }
         pages.show(id, true);
@@ -497,12 +498,12 @@ export class Commands {
     async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;
         if (!model.readOnly) {
-            const already = await session.examine(['print'], {title: say('problem.print')});
-            if (!already) return false;
             const wrong = model.problems();
             // CARLOS would refuse to save them, and the paper would wait for it in vain.
-            if (wrong.length ? !isAsked && !await session.askToPrint(wrong, say('action.print'))
-                : (save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true, already})) return false;
+            const isSaving = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
+            if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
+            if (isSaving && !await session.save('save', {isStep: true, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
