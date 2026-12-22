@@ -95,8 +95,8 @@ export function setStyle(target, declarations, important) {
     }
 }
 
-/** Constructed style sheet with the rules of a package, in their order. */
-export function packageStyles(rules) {
+/** Constructed style sheet with the rules of a package, in their order, for the document of the given window. */
+export function packageStyles(rules, {CSSStyleSheet, CSSMediaRule} = globalThis) {
     const sheet = new CSSStyleSheet();
     const media = {screen: null, print: null};
     for (const rule of rules ?? []) {

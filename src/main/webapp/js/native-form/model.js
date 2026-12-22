@@ -893,7 +893,7 @@ export class FormModel {
     }
 
     /**
-     * What is wrong at the given events (change, save, complete, print, leavePage, open).
+     * What is wrong at the given events (change, save, complete, print, leavePage, nextPage, open).
      *
      * @param counts test for the questions that matter, for one page only
      * @return array of {kind, id, severity, message, params, cells}: message is one of the package, otherwise the engine names the kind

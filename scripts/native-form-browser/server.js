@@ -119,7 +119,7 @@ class Backend {
         if (route === 'form/native' && form) {
             const record = form.record && url.searchParams.get('formId') !== 'new' ? form.record : form.data.record;
             const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
-            return send(200, 'text/html; charset=utf-8', page({...form.data, record, editor: {token: form.data.editor.token && token}}));
+            return send(200, 'text/html; charset=utf-8', page({...form.data, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));
