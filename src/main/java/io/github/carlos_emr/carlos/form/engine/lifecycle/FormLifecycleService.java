@@ -130,7 +130,7 @@ public class FormLifecycleService implements FormLifecycle {
             // The record is saved. Only this window cannot go on, or it has no links.
             MiscUtils.getLogger().warn("The editor cannot continue after a save: {}", failure.getClass().getName());
         }
-        return new SaveOutcome(saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
+        return new SaveOutcome(saved.next().plan(), saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
                 saved.assigned(), links, saved.replayed());
     }
 
