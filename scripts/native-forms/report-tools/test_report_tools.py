@@ -185,7 +185,7 @@ class Scales(Folder):
     """A sheet of 600 by 800 points as an image of 1200 by 1600: a line for 0, 5 and 10 at 100, 200 and 300 across, for 0, 25 and 50 at 400, 300 and 200 down."""
     GOOD = {'x': {'min': 0, 'max': 10, 'from': 100, 'to': 300}, 'y': {'min': 0, 'max': 50, 'from': 400, 'to': 200}}
 
-    def result(self, measured={'x': {'0': 100, '5': 200, '10': 300}, 'y': {'0': 400, '25': 300, '50': 200}}, **changed):
+    def result(self, measured={'x': {'0': 100, '5': 200, '10': 300}, 'y': {'0': 400, '25': 300, '50': 200}}, size=(600, 800), **changed):
         image = Image.new('RGB', (1200, 1600), 'white')
         draw = ImageDraw.Draw(image)
         for x in (100, 200, 300):
@@ -194,7 +194,7 @@ class Scales(Folder):
             draw.line([(200, 2 * y), (600, 2 * y)], fill='black', width=2)
         image.save(self.root / 'page.png')
         plot = {axis: {**own, **changed.get(axis, {})} for axis, own in self.GOOD.items()}
-        self.file('reports.json', {'reports': {'a': {'sheets': [{'size': [600, 800], 'background': {'asset': 'page.png'}, 'marks': [{'kind': 'plot', 'plot': 'chart'}]}]}},
+        self.file('reports.json', {'reports': {'a': {'sheets': [{'size': [300, 400], 'background': {'asset': 'page.png', 'size': list(size)}, 'marks': [{'kind': 'plot', 'plot': 'chart'}]}]}},
                                    'plots': {'chart': plot}})
         self.file('scales.json', {'chart': measured})
         with contextlib.redirect_stdout(io.StringIO()) as out:
@@ -205,6 +205,7 @@ class Scales(Folder):
         fine, words = self.result()
         self.assertTrue(fine, words)
         self.assertEqual(2, words.count('3 have a grid line'))
+        self.assertFalse(self.result(size=(1200, 1600))[0], 'the places count in the size of the background')
 
     def test_a_scale_that_does_not_belong_to_the_paper_is_reported(self):
         # Four points to the left are a fifth of a unit. One wrong end leaves the other end where it was.
