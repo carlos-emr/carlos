@@ -209,7 +209,7 @@ class PackageRulesUnitTest {
             /lifecycle/confirmSave         | {'saveExit': 'Save and close?', 'gone': 'Save?'} | REFERENCE | /lifecycle/confirmSave/gone | Unknown submission
             /lifecycle/confirmSave         | {'text': 'askSave'}              | REFERENCE   | /lifecycle/confirmSave/text | Unknown submission
             /lifecycle/confirmSave         | 'Save?'                          | SCHEMA      | | must be
-            /lifecycle/confirmSave         | {'save': {'text': 'gone'}}       | REFERENCE   | /lifecycle/confirmSave/save | "gone" is missing
+            /lifecycle/confirmSave         | {'save': {'text': 'gone'}}       | REFERENCE   | /lifecycle/confirmSave/save/text | "gone" is missing
             /lifecycle/completeOn          | ['gone']                         | REFERENCE   | /lifecycle/completeOn/0 | Unknown submission
             /lifecycle                     | {'autosave': {'mode': 'revision'}, 'completeOn': ['save', 'saveExit']} | REFERENCE | /lifecycle/autosave/mode | A timed save is a "save", which completes this form
             """)
