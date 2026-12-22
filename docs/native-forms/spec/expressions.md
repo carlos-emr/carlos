@@ -1,6 +1,6 @@
 # Expressions
 
-One small typed language is used for conditions, calculations, prefill, display, storage constants and print. A Java and a JavaScript interpreter evaluate it. Both run the same [fixtures](../../../src/test/resources/native-forms/expressions.json). There is no `eval`, no regular expression from a package and no access to anything that is not listed here.
+One small typed language is used for conditions, calculations, prefill, display, storage constants and print. A Java and a JavaScript interpreter evaluate it. Both run the same fixtures, `src/test/resources/native-forms/expressions.json` in the source of CARLOS, which also show each operator with its result. There is no `eval`, no regular expression from a package and no access to anything that is not listed here.
 
 An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with exactly one operator or reference as its key; `result` and `var` can also have a `field`. A number literal has at most 15 digits and 15 decimals.
 
@@ -17,7 +17,7 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"stored": "linkId"}` | Answer in the revision that the window continues: the one that was opened, and after a save the one that it has written. Missing for a new record. A question of a repeating group can only be asked for in a rule for a question of the same group, and means the row of that rule: inside `where`, `each` and `countRows` over the group it is refused |
 | `{"fact": "patient.birthDate"}` | [Chart fact](operations.md#facts) |
 | `{"derived": "name"}` | Value of `behaviour.derived` |
-| `{"result": "operation"}`, `{"result": "operation", "field": "name"}` | Output of an operation that is loaded with the record: its rows, or one field |
+| `{"result": "operation"}`, `{"result": "operation", "field": "name"}` | Output of an operation that is loaded with the record: its rows, or one field of the first row, missing when there is no row |
 | `{"parameter": "name"}` | Declared launch parameter |
 | `{"var": "name"}` | Command argument or step result. `{"var": "found", "field": "date"}` reads one field |
 | `{"var": "row", "field": "date"}` | Inside `where`, `each` and `countRows`: one field of the current row |
@@ -51,6 +51,8 @@ Arguments are written as a list, or as a single value for one argument. An opera
 | Times | `minutes` `[time]` completed minutes after midnight of `H:MM`, `HH:MM`, `HH:MM:SS` or `HHMM` text. `elapsed` `[date1, time1, date2, time2]` minutes between two clinic-local moments in the clinic time zone. It can be negative, and is missing when a clock change makes one of the times ambiguous or impossible |
 | Rows | Rows are the name of a repeating group (`"visits"` or `{"rows": "visits"}`), an operation result, or a variable. `where` `[rows, condition]` gives rows, `countRows` `[rows, condition?]` a number, `each` `[rows, expression]` a list. Missing rows are no rows |
 
+**A missing condition is not met.** In `when` of a node, a page, a step or a dependency, a value that is missing counts as false: nothing is shown or carried out, and the dependency does not apply. A `when` that is absent is true. In `valid` of a check a missing value counts as valid, and in `refuseWhen` of a report as no reason to refuse. So no `if` is needed around a comparison.
+
 **A text without a word is no answer.** The original pages stored blanks, tabs and a line break for a text box that nobody had filled in. `answered`, `missing`, `anyAnswered`, `allAnswered` and `count` take a text for an answer only when `trim` leaves something of it. So nothing is asked for it, and a condition on it does not hold. A question that has to be answered and an answer on paper follow the same rule (`Values.isAnswer`, `isAnswer` of `expression.js`). The value itself is not changed: `item`, `written`, `eq`, `first`, `concat` and `join` still give the text as it is stored, the record keeps it, and history and export show it. `{"trim": …}` gives missing for it.
 
 **A number of somebody is there completely or not at all.** A part of the number of a person, a practice, a claim or a telephone is the number of somebody else. [Numbers of somebody](operations.md#numbers-of-somebody) lists the facts and results that are such numbers. The compiler follows them through every operator, derived value, row and variable, and through every question that takes one, and refuses a `slice` of it: a `slice` shortens. Comparing with a slice is allowed, as in `{"eq": [{"slice": [{"fact": "patient.hin"}, 0, 1]}, "9"]}`, because nobody sees the part. Where a part is meant, such as an area code or the groups of a printed number, the package says so with `part`: `{"part": [{"fact": "patient.phone"}, 0, 3]}`. `part` is not for a text that is too long for its place. A list that `split` makes needs neither of them.
@@ -59,7 +61,7 @@ Arguments are written as a list, or as a single value for one argument. An opera
 
 A result that is an empty text is missing. The literal `""` stays a text: use it only for a result that has to be stored as blank.
 
-**Arithmetic.** Decimal, not binary. `add`, `sub`, `mul`, `idiv` and `mod` are exact, and every result is then rounded half even to 34 significant digits and 40 decimals; a result of 10^30 or more is missing. `pow` with a whole exponent from 0 to 64 is exact. Any other exponent needs a positive base and gives 12 significant digits; both interpreters calculate it with the same decimal steps, not with `Math.pow`. A calculated number has no trailing zeros unless `fixed` made it a text.
+**Arithmetic.** Decimal, not binary. `add`, `sub`, `mul`, `idiv` and `mod` are exact, and every result is then rounded half even to 34 significant digits and 40 decimals; a result of 10^30 or more is missing. `pow` with a whole exponent from 0 to 64 is exact. Any other exponent needs a positive base and gives 12 significant digits; both interpreters calculate it with the same decimal steps, not with `Math.pow`. A number that was calculated has no zeros at the end of its decimals. One that was only taken over, by `item`, `number`, `min`, `max`, `first` or a branch of `if`, keeps those that it was written with: `{"number": "82.50"}` is 82.50. The two are equal, and `fixed` writes as many decimals as it is told.
 
 Exact arithmetic can differ from binary arithmetic by one unit of the last digit where the exact value lies halfway: a body mass index of exactly 18.75 is 18.8 here, as on the original pages, while the first native version of the forms squared the height and showed 18.7. Compare a converted calculation with the original page's own formula, not with a later copy of it.
 
