@@ -1316,6 +1316,17 @@ describe('commands of a package', () => {
         faults = [];
     });
 
+    it('leaves what somebody has typed in a question that it only fills when it is empty, also when that is no value yet', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.commands = {suggest: {steps: [{do: 'assign', assign: [{item: 'distance', value: '5', ifEmpty: true}, {item: 'hours', value: '2', ifEmpty: true}]}]}};
+        data.layout.pages[0].items.push({kind: 'button', command: 'suggest', label: 'FAKE suggest'});
+        const page = await openData(data);
+        await fill(page, {distance: '7x'});
+        await button(page, 'FAKE suggest').click();
+        await eventualValue(page, 'hours', '2');
+        assert.equal(await field(page, 'distance').inputValue(), '7x');
+    });
+
     it('ticks and clears a long list with one click, but ticks nothing that a filter has taken off the screen', async () => {
         const data = pageData(directory('kite-club'), KITE);
         const names = [...Array(13).keys()].map(number => (number < 5 ? 'FAKE red ' : 'FAKE blue ') + number);
@@ -3947,6 +3958,22 @@ describe('chart information that is not available', () => {
             await eventually(async () => assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line2: 'FAKE a'}, {force: '800', lift: '14'}]));
             await saved(page);
             assert.equal(backend.bodies('nativeInvoke').length, 0, 'the server has read it by itself');
+        });
+
+        it('is no edit in a question that always shows the value of the chart, so nothing is unsaved and nobody is asked at the end', async () => {
+            const data = pageData(directory('kite-club'), {answers, record, results: {earlier: EARLIER, drag: DRAG}, types: KITE.types});
+            const value = {text: {countRows: [{result: 'earlier'}]}};
+            data.behaviour.live = [{item: 'line1', value}];
+            data.behaviour.calculations.push({item: 'line1', value, override: 'allowed', missing: 'keep'});
+            const page = await openData(data, {assets: directory('kite-club')});
+            await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+            await fill(page, {line2: 'FAKE a'});
+            await saveWith(page, {earlier: {...EARLIER, rows: EARLIER.rows.slice(1)}});
+            await eventualValue(page, 'line1', '1');
+            await saved(page);
+            assert.doesNotMatch(await state(page).textContent(), /Unsaved/);
+            await button(page, 'Exit').click();
+            await page.waitForSelector('body[data-closed]');
         });
 
         it('is not what was read before the save when nobody could read it after the save', async () => {

@@ -992,7 +992,16 @@ export class FormModel {
             return;
         }
         this.#mark(cell, false, seen);
+        const isUnedited = !cell.isEdited;
         this.#replace(cell, this.#resultOf(node, cell), seen);
+        // As at an opening, the value of the chart in a live question is no edit. The next save stores it with the rest.
+        if (isUnedited && cell.isChanged && this.#isLiveValue(cell)) cell.reset(cell.answer);
+    }
+
+    /** Whether the question always shows the value of the chart, and shows it now. */
+    #isLiveValue(cell) {
+        const live = list(this.data.behaviour?.live).find(({item}) => item === cell.id);
+        return live !== undefined && !this.lack(live.value) && sameValue(cell.value, cell.valueOf(answer(textOf(cell.question, this.value(live.value)) ?? '')));
     }
 
     /** What the calculation gives now. */

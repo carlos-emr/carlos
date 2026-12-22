@@ -399,7 +399,7 @@ export class Commands {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
             .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
-            .filter(({cell, ifEmpty}) => !ifEmpty || !isAnswered(cell.answer));
+            .filter(({cell, ifEmpty}) => !ifEmpty || cell.answer.state !== 'INVALID' && !isAnswered(cell.answer));
         if (confirmReplace !== undefined && !await this.#mayReplace(changes, confirmReplace, scope)) return false;
         await this.#assign(changes, scope);
         return true;

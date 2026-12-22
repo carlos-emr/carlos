@@ -187,6 +187,35 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual([shown(form, 'change'), form.resultState(form.cell('change')), form.remarksOf(last)], ['5', null, []]);
     });
 
+    it('takes the value of the chart in a live question for no edit, whenever it arrives, and sends it with the next save', () => {
+        const last = {result: 'last', field: 'value'};
+        const make = live => {
+            const form = open({questions: {state: 'string', note: 'string'}, types: {results: {last: {value: 'text'}}}, results: {last: {state: 'ok', rows: []}},
+                behaviour: {live, calculations: [{item: 'state', value: last, override: 'allowed', missing: 'keep'}]}});
+            enter(form, 'note', 'x');
+            form.saved(form.snapshot(), SAVED);
+            return form;
+        };
+        const arrives = (form, value) => form.setResult('last', form.typedResult('last', {state: 'ok', rows: [{value}]}));
+        const seen = form => [shown(form, 'state'), form.isDirty, form.patch().set];
+        const form = make([{item: 'state', value: last}]);
+        arrives(form, '1');
+        assert.deepEqual(seen(form), ['1', false, {state: '1'}]);
+        enter(form, 'state', '3');
+        assert.deepEqual(seen(form), ['3', true, {state: '3'}]);
+        enter(form, 'state', '1');
+        assert.deepEqual(seen(form), ['1', false, {state: '1'}]);
+        form.saved(form.snapshot(), SAVED);
+        assert.deepEqual(seen(form), ['1', false, {}]);
+        const other = make([]);
+        arrives(other, '1');
+        assert.deepEqual(seen(other), ['1', true, {state: '1'}], 'any other result that nobody has saved is a change');
+        const typed = make([{item: 'state', value: last}]);
+        enter(typed, 'state', '3');
+        arrives(typed, '1');
+        assert.deepEqual(seen(typed), ['1', true, {state: '1'}], 'the clinician has to see that something else took the place of the entry');
+    });
+
     it('treats a question without a place at this site as unavailable, never as unanswered', () => {
         const score = {add: [{item: 'a'}, {item: 'b'}]};
         const data = {questions: {a: {type: 'decimal', required: true}, b: 'decimal', sum: 'decimal', note: 'string'}, groups: {visits: {items: {weight: 'decimal'}}}, values: {b: VALUE('2'), sum: VALUE('5')},
