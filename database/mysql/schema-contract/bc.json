@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "7f2fd6efa0faa5840ae589216f16182cc8b1ea1ebf1e5c40fdb4b9e342d598f1",
+ "migration_sha256": "3d126be7d2c03cdec14a2a1e15d46387de8ac31c83f5d9179b68ff5c6fd0137e",
  "province": "bc",
  "schema": {
   "checks": [
@@ -191220,11 +191220,33 @@
     "NO"
    ],
    [
+    "form2MinWalk",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formAdfV2",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formAdfV2",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191242,11 +191264,33 @@
     "NO"
    ],
    [
+    "formAlpha",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formAnnual",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formAnnual",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191264,11 +191308,33 @@
     "NO"
    ],
    [
+    "formAnnualV2",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCAR",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCAR",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191286,6 +191352,17 @@
     "NO"
    ],
    [
+    "formBCAR2007",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCAR2012",
     "PRIMARY",
     0,
@@ -191297,11 +191374,33 @@
     "NO"
    ],
    [
+    "formBCAR2012",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCAR2020",
     "id",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCAR2020",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191451,11 +191550,33 @@
     "NO"
    ],
    [
+    "formBCClientChartChecklist",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCHP",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCHP",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191473,11 +191594,33 @@
     "NO"
    ],
    [
+    "formBCINR",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBCNewBorn",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBCNewBorn",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191495,11 +191638,33 @@
     "NO"
    ],
    [
+    "formBCNewBorn2008",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formBPMH",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formBPMH",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191517,11 +191682,33 @@
     "NO"
    ],
    [
+    "formCESD",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formCaregiver",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formCaregiver",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191539,11 +191726,33 @@
     "NO"
    ],
    [
+    "formConsult",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formCostQuestionnaire",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formCostQuestionnaire",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191561,11 +191770,33 @@
     "NO"
    ],
    [
+    "formCounseling",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formDischargeSummary",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formDischargeSummary",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191583,6 +191814,17 @@
     "NO"
    ],
    [
+    "formECARES",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formFalls",
     "PRIMARY",
     0,
@@ -191594,11 +191836,33 @@
     "NO"
    ],
    [
+    "formFalls",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formGripStrength",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formGripStrength",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191638,11 +191902,33 @@
     "NO"
    ],
    [
+    "formGrowthChart",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formHomeFalls",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formHomeFalls",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191660,6 +191946,17 @@
     "NO"
    ],
    [
+    "formImmunAllergy",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formIntakeInfo",
     "PRIMARY",
     0,
@@ -191671,11 +191968,33 @@
     "NO"
    ],
    [
+    "formIntakeInfo",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formInternetAccess",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formInternetAccess",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191726,11 +192045,33 @@
     "NO"
    ],
    [
+    "formLabReq",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formLateLifeFDIDisability",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formLateLifeFDIDisability",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191748,11 +192089,33 @@
     "NO"
    ],
    [
+    "formLateLifeFDIFunction",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formMMSE",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formMMSE",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191770,11 +192133,33 @@
     "NO"
    ],
    [
+    "formMentalHealth",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formMentalHealthForm1",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formMentalHealthForm1",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191792,11 +192177,33 @@
     "NO"
    ],
    [
+    "formMentalHealthForm14",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formMentalHealthForm42",
     "PRIMARY",
     0,
     1,
     "id",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formMentalHealthForm42",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191814,11 +192221,33 @@
     "NO"
    ],
    [
+    "formNoShowPolicy",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formPalliativeCare",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formPalliativeCare",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191836,11 +192265,33 @@
     "NO"
    ],
    [
+    "formPeriMenopausal",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formRhImmuneGlobulin",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formRhImmuneGlobulin",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191858,6 +192309,17 @@
     "NO"
    ],
    [
+    "formRourke",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formRourke2006",
     "PRIMARY",
     0,
@@ -191869,11 +192331,33 @@
     "NO"
    ],
    [
+    "formRourke2006",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formRourke2009",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formRourke2009",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191935,11 +192419,33 @@
     "NO"
    ],
    [
+    "formSF36",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formSF36Caregiver",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formSF36Caregiver",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191957,11 +192463,33 @@
     "NO"
    ],
    [
+    "formSatisfactionScale",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formSelfAdministered",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formSelfAdministered",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -191979,11 +192507,33 @@
     "NO"
    ],
    [
+    "formSelfAssessment",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formSelfEfficacy",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formSelfEfficacy",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -192001,11 +192551,33 @@
     "NO"
    ],
    [
+    "formSelfManagement",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formTreatmentPref",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formTreatmentPref",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -192039,6 +192611,17 @@
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formWCB",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
@@ -192089,6 +192672,17 @@
     "NO"
    ],
    [
+    "form_hsfo2_visit",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formchf",
     "PRIMARY",
     0,
@@ -192100,11 +192694,33 @@
     "NO"
    ],
    [
+    "formchf",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "formreceptionassessment",
     "PRIMARY",
     0,
     1,
     "ID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "formreceptionassessment",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
