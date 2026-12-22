@@ -990,6 +990,28 @@ describe('a record that is made together with something else in the chart', () =
         assert.deepEqual(backend.bodies('nativeSave')[1].set, {note: 'FAKE more'});
     });
 
+    it('offers an entry as soon as its save has made the episode, and leaves the number of it to the server', async () => {
+        const page = await openEpisode({results: {episodes: {state: 'ok', rows: [], message: null}, colleagues: {state: 'ok', rows: [{number: '101', formattedName: 'FAKE-Fern, Ann'}], message: null}},
+            facts: {'provider.number': '101'}, types: {facts: {today: 'date', 'provider.number': 'text'}}});
+        const entry = button(page, 'FAKE add entry');
+        assert.equal(await entry.count(), 0, 'no episode yet');
+        backend.next('nativeSave', async carryOut => {
+            const [status, reply] = await carryOut();
+            return [status, {...reply, assigned: {episode: ['VALUE', '17']}}];
+        });
+        await fill(page, {note: 'FAKE note'});
+        await button(page, 'Save').click();
+        await saved(page);
+        await entry.click();
+        await dialog(page).getByRole('combobox', {name: 'FAKE provider', exact: true}).selectOption('FAKE-Fern, Ann');
+        await dialog(page).getByRole('button', {name: 'FAKE save entry', exact: true}).click();
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        const asked = backend.bodies('nativeInvoke');
+        assert.equal(asked.some(({operation}) => operation === 'episodes'), false, 'the number is known without another read');
+        const [{input, token}] = asked.filter(({operation}) => operation === 'addEntry');
+        assert.deepEqual([token, input], ['token-1', {status: 'given', date: '2026-06-15', provider: '101', never: false, 'extension.amount': null}]);
+    });
+
     it('says before the first save that it has no address yet', async () => {
         const data = pageData(EPISODE);
         assert.deepEqual(data.links, {});
@@ -1214,7 +1236,7 @@ describe('a window for entries', () => {
         await page.getByText('FAKE 15 June').waitFor();
         await notice(page, 'CARLOS has confirmed this step').waitFor();
         const [{input}] = writes();
-        assert.deepEqual(input, {status: 'given', date: '2026-06-15', provider: '101', never: true, 'extension.episodeId': '17', 'extension.amount': '1.50'});
+        assert.deepEqual(input, {status: 'given', date: '2026-06-15', provider: '101', never: true, 'extension.amount': '1.50'});
         assert.equal(await state(page).textContent(), '');
         assert.equal(await page.evaluate(() => document.activeElement.textContent), 'FAKE add entry');
         // The next window knows nothing of the one before.
@@ -1255,7 +1277,7 @@ describe('a window for entries', () => {
         await provider.selectOption('FAKE-Fern, Ann');
         await enter(page);
         await gone(page);
-        assert.deepEqual(writes()[0].input, {status: 'given', date: '2026-06-01', provider: '101', never: false, 'extension.episodeId': '17', 'extension.amount': null});
+        assert.deepEqual(writes()[0].input, {status: 'given', date: '2026-06-01', provider: '101', never: false, 'extension.amount': null});
     });
 
     it('asks before entries are lost, whichever way the window is left, and otherwise does not', async () => {
