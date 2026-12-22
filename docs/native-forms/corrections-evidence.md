@@ -113,10 +113,9 @@ of the routine was run in node or Python. No server, database or browser was use
 
 ### COR-88 · BC labour and birth summary: elapsed times
 
-* `calculateDiffDateTime` checks neither the dates nor their order before it writes: OSCAR 19 `formbcbirthsummo.jsp` 429–457, original CARLOS 453–487. It is called by a double click on six fields (`calc1` to `calc3`, `calcRup`, `calcLOS`, `calcPPLOS`, OSCAR 19 373–428).
-* OSCAR Pro was not compared for this row.
+* `calculateDiffDateTime` checks neither the dates nor their order before it writes. 1st edition: OSCAR 19 `formbcbirthsummo.jsp` 433–457, original CARLOS 463–487, OSCAR Pro from 435. 2008 edition, `formbcbirthsummo2008.jsp`: from 485, 521 and 487. A double click on six fields calls it (1st edition, OSCAR 19: `calc1` to `calc3`, `calcRup`, `calcLOS`, `calcPPLOS`, 373–428).
 * Source: The form contradicts itself: a stage of labour cannot end before it begins, and a stay without a start has no length.
-* How it was checked: Lines opened in OSCAR 19. The function was replayed in node with an end before the start and with an empty date by a second reader.
+* How it was checked: The function of all three systems and both editions was run in node, with the same result six times. 13:03 to 08:00 of the same day: −6 hours, −3 minutes. No start: 1,108,178 hours. No end: −1,108,174 hours. 22:10 to 03:13 of the next day: 5 hours, 3 minutes, which is right. The double click itself was not tried in a browser.
 
 ### COR-87 · Medication history (`bpmh`): family physician
 
