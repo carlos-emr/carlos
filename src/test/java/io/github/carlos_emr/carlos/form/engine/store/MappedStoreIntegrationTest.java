@@ -91,7 +91,7 @@ class MappedStoreIntegrationTest {
     /** A row with values that earlier releases have left behind and that a conversion through the driver would change. */
     private int legacyWideRow() {
         int id = database.sql("""
-                INSERT INTO formFakeWide (demographic_no, provider_no, formCreated, formEdited, w_latin, w_utf3, w_utf4, w_char, w_flag, w_nullflag, w_word, w_int, w_dec, w_double, w_float,
+                SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR INSERT INTO formFakeWide (demographic_no, provider_no, formCreated, formEdited, w_latin, w_utf3, w_utf4, w_char, w_flag, w_nullflag, w_word, w_int, w_dec, w_double, w_float,
                     w_free, w_date, w_stamp, w_moment, w_time, w_dmy, w_code, w_number, w_opaque, x_note, x_hidden, x_bits, x_zero, x_year, x_enum, x_blob, x_required, x_count, x_moment, x_fine)
                 VALUES (?, 7, '0000-00-00', '2019-11-03 01:30:00', 'é  ', 'line 1\\r\\nline 2 é "q" ''s''', '\\u{1F600} \\\\ 100% ', 'ab', 2, NULL, 'x', -5, 1.50, 0.1, 0.1,
                     'about 4', '0000-00-00', '2020-02-31 00:00:00', '2020-01-02 03:04:05', '27:00:00', '1/2/2020', 'z', 7, x'00FF27', 'FAKE kept note', 'FAKE hidden', b'10101',
@@ -134,7 +134,7 @@ class MappedStoreIntegrationTest {
         assertThat(answers).containsEntry("w_latin", Answer.of("é  ")).containsEntry("w_char", Answer.of("ab")).containsEntry("w_nullflag", Answer.NULL)
                 .containsEntry("w_flag", kept("2")).containsEntry("w_word", kept("x")).containsEntry("w_free", kept("about 4")).containsEntry("w_date", kept("0000-00-00"))
                 .containsEntry("w_stamp", kept("2020-02-31 00:00:00")).containsEntry("w_time", Answer.of("27:00:00")).containsEntry("w_dmy", kept("1/2/2020"))
-                .containsEntry("w_code", kept("z")).containsEntry("w_number", kept("7")).containsEntry("w_dec", Answer.of("1.50")).containsEntry("w_double", Answer.of("0.1"))
+                .containsEntry("w_code", kept("z")).containsEntry("w_number", kept("7")).containsEntry("w_dec", Answer.of("1.50")).containsEntry("w_double", Answer.of("0.1")).containsEntry("w_float", Answer.of("0.1"))
                 .containsEntry("w_utf4", Answer.of("\uD83D\uDE00 \\ 100% ")).containsEntry("f001", Answer.NULL).containsEntry("f002", Answer.BLANK).containsEntry("f004", Answer.of("\u00A0\u20AC3"));
     }
 
@@ -162,7 +162,7 @@ class MappedStoreIntegrationTest {
         answers.put("w_int", Answer.of("-32768"));
         answers.put("w_dec", Answer.of("-999.99"));
         answers.put("w_double", Answer.of("0.1"));
-        answers.put("w_float", Answer.of("0.5"));
+        answers.put("w_float", Answer.of("36.6"));
         answers.put("w_free", Answer.of("007.50"));
         answers.put("w_date", Answer.of("2024-02-29"));
         answers.put("w_stamp", Answer.of("2024-02-29"));
@@ -185,7 +185,7 @@ class MappedStoreIntegrationTest {
         assertThat(database.one("SELECT CONCAT(w_flag, w_nullflag) FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("10");
         assertThat(saved.created()).isEqualTo(LocalDate.of(2026, 3, 4).atStartOfDay());
         assertThat(saved.edited()).isEqualTo(LocalDateTime.of(2026, 3, 4, 10, 20, 30));
-        assertThat(saved.answers().values()).containsEntry("w_moment", Answer.of("2024-02-29 09:05:00")).containsEntry("w_dmy", Answer.of("2024-02-29"));
+        assertThat(saved.answers().values()).containsEntry("w_float", Answer.of("36.6")).containsEntry("w_moment", Answer.of("2024-02-29 09:05:00")).containsEntry("w_dmy", Answer.of("2024-02-29"));
     }
 
     /** Each of these would be changed without a word by a server with {@code sql_mode=''}. */
@@ -268,13 +268,19 @@ class MappedStoreIntegrationTest {
         FormPlan plan = wide();
         int id = legacyWideRow();
         read(plan, id);
-        database.sql("ALTER TABLE formFakeWide ADD COLUMN x_later varchar(20) DEFAULT 'none', DROP COLUMN x_hidden");
+        database.sql("ALTER TABLE formFakeWide ADD COLUMN x_later varchar(20) DEFAULT 'none'");
         database.sql("UPDATE formFakeWide SET formEdited = formEdited, x_later = 'FAKE later ' WHERE ID = ?", id);
-        database.tables.forget();
 
+        // Opened with the columns of before. The save sees the new one and nothing is written without it.
+        assertThat(refusal(plan, read(plan, id), Map.of("w_int", Answer.of("3"))).code()).isEqualTo(Code.ALTERED);
         var saved = save(plan, read(plan, id), Map.of("w_int", Answer.of("3")), Map.of());
 
         assertThat(database.one("SELECT x_later FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE later ");
+        assertThat(saved.undisplayed()).contains(new StoredRecord.Undisplayed("x_later", null, "FAKE later "));
+
+        database.sql("ALTER TABLE formFakeWide DROP COLUMN x_later, DROP COLUMN x_hidden");
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, id)).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(read(plan, id).answers().values()).containsEntry("w_word", kept("x"));
     }
 
     @Test
@@ -333,7 +339,7 @@ class MappedStoreIntegrationTest {
     }
 
     private List<Map<String, String>> childBytes(String table, int owner) {
-        return database.bytes(table, "shape_id = " + owner + " ORDER BY id").stream().map(row -> {
+        return database.bytes(table, "shape_id = " + owner + " ORDER BY " + table + ".id").stream().map(row -> {
             var copy = new TreeMap<>(row);
             copy.remove("id");
             copy.remove("shape_id");
@@ -348,7 +354,7 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("circleSeen", kept("2")).containsEntry("squareSeen", Answer.NULL).containsEntry("edgeTop", Answer.of("top \u4E2D "))
                 .containsEntry("edgeLeft", Answer.BLANK).containsEntry("shapeSize", kept("9")).containsEntry("area", kept("about 4")).containsEntry("measuredOn", kept("0000-00-00"));
-        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far");
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "FAKE far");
         var original = database.only(SHAPES, "ID = " + id);
 
         var saved = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
@@ -431,6 +437,52 @@ class MappedStoreIntegrationTest {
         var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), Map.of("layout_version", "2"));
         assertThat(database.one(places, gone.ref().id())).isEqualTo("00");
         assertThat(refusal(plan, small, Map.of("edgeTop", Answer.of("l".repeat(101)))).items()).containsExactly(new Item("edgeTop", null, Reason.TOO_LONG));
+    }
+
+    private FormPlan shapesWithOptionalCells() {
+        return FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/children/cells/optional", "true"), directory);
+    }
+
+    @Test
+    void shouldSayUnavailable_whenGrantedRelationIsGone() throws Exception {
+        shapes();
+        FormPlan plan = shapesWithOptionalCells();
+        int id = legacyShape(PATIENT);
+        var base = read(plan, id);
+        assertThat(database.mapped.unavailable(plan)).isEmpty();
+        database.sql("RENAME TABLE formFakeShapeCells TO formFakeShapeCellsAway");
+        try {
+            // The first statement finds out that the relation is gone.
+            assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, id)).code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(read(plan, id).answers().values()).doesNotContainKeys("edgeTop", "edgeLeft").containsEntry("circleSeen", kept("2"));
+            assertThat(database.mapped.unavailable(plan)).containsExactlyInAnyOrder("edgeTop", "edgeLeft");
+            database.mapped.verifyReadable(plan);
+            assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.RELATION_MISSING));
+            assertThat(refusal(plan, read(plan, id), Map.of("remark", Answer.of("new"))).code()).isEqualTo(Code.UNAVAILABLE);
+            // An inventory that is applied again does not turn the loss into a site that never had the relation.
+            database.grant("/native-forms/samples/inventory.json");
+            assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOf(StorageMismatch.class);
+        } finally {
+            database.sql("RENAME TABLE formFakeShapeCellsAway TO formFakeShapeCells");
+        }
+        database.mapped.verify(plan);
+        assertThat(read(plan, id)).isEqualTo(base);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldSaveOtherAnswers_whenSiteNeverHadRelation() throws Exception {
+        database.script("/native-forms/samples/tables.sql");
+        database.sql("DROP TABLE formFakeShapeCells");
+        database.grant("/native-forms/samples/inventory.json");
+        FormPlan plan = shapesWithOptionalCells();
+
+        database.mapped.verify(plan);
+        assertThat(database.mapped.unavailable(plan)).containsExactlyInAnyOrder("edgeTop", "edgeLeft");
+        var saved = save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2"));
+
+        assertThat(saved.answers().values()).containsEntry("remark", Answer.of("r")).doesNotContainKey("edgeTop");
+        assertThat(refusal(plan, saved, Map.of("edgeTop", Answer.of("x"))).items()).containsExactly(new Item("edgeTop", null, Reason.NOT_AVAILABLE));
     }
 
     @Test
@@ -534,14 +586,14 @@ class MappedStoreIntegrationTest {
         assertThat(medicines(first)).containsExactly("1|FAKE A|1|0|-", "2|FAKE B|2|0|-");
         database.sql("UPDATE formFakeVisitMedicines SET source_note = 'FAKE hidden ' WHERE visit_id = ? AND position = 2", first.ref().id());
         first = read(plan, first.ref().id());
-        assertThat(first.answers().rows().get("medicines")).extracting(Answers.Row::key).containsExactly("1", "2");
-        assertThat(first.undisplayed()).containsExactly(new StoredRecord.Undisplayed("medicines[2].source_note", null, "FAKE hidden "));
+        assertThat(keys(first)).isEqualTo(database.rows("SELECT id FROM formFakeVisitMedicines WHERE visit_id = ? ORDER BY position", first.ref().id()).stream().map(row -> row.get("id")).toList());
+        assertThat(first.undisplayed()).containsExactly(new StoredRecord.Undisplayed("medicines[" + keys(first).get(1) + "].source_note", null, "FAKE hidden "));
 
         var rows = first.answers().rows().get("medicines");
         var second = save(plan, first, new Answers(first.answers().values(), Map.of("medicines", List.of(rows.get(1), medicine("new-1", "FAKE C", "3")))));
 
         assertThat(medicines(second)).containsExactly("2|FAKE B|2|0|FAKE hidden ", "3|FAKE C|3|0|-");
-        assertThat(second.answers().rows().get("medicines")).extracting(Answers.Row::key).containsExactly("2", "3");
+        assertThat(keys(second)).hasSize(2).doesNotContainAnyElementsOf(keys(first));
         assertThat(medicines(first)).hasSize(2);
 
         var turned = second.answers().rows().get("medicines");
@@ -549,6 +601,44 @@ class MappedStoreIntegrationTest {
         assertThat(medicines(third)).containsExactly("1|FAKE C|3|0|-", "2|FAKE B|2|0|FAKE hidden ");
         var none = save(plan, third, new Answers(third.answers().values(), Map.of("medicines", List.of())));
         assertThat(medicines(none)).isEmpty();
+    }
+
+    /** What a window does that stays open: it moves, removes and adds rows, saves, and edits one of them with the keys of that save. */
+    @Test
+    void shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd() {
+        FormPlan plan = visits();
+        for (boolean numbered : new boolean[] {true, false}) {
+            // Without a number of their own the rows are told apart by their position.
+            if (!numbered) database.sql("ALTER TABLE formFakeVisitMedicines DROP COLUMN id, ADD UNIQUE KEY place (visit_id, position)");
+            var first = save(plan, null, new Answers(Map.of("comments", Answer.of("c")),
+                    Map.of("medicines", List.of(medicine("new-1", "FAKE A", "1"), medicine("new-2", "FAKE B", "2"), medicine("new-3", "FAKE C", "3")))));
+            var rows = first.answers().rows().get("medicines");
+
+            var second = save(plan, first, new Answers(first.answers().values(), Map.of("medicines", List.of(rows.get(2), medicine("new-4", "FAKE D", "4"), rows.get(0)))));
+            assertThat(lines(second)).containsExactly("FAKE C|3", "FAKE D|4", "FAKE A|1");
+            assertThat(keys(second)).hasSize(3).doesNotHaveDuplicates().doesNotContainAnyElementsOf(keys(first));
+
+            // A window that still has the keys of the first revision cannot reach any row.
+            for (String old : keys(first)) {
+                assertThatThrownBy(() -> save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(medicine(old, "FAKE A", "9")))))).isInstanceOf(IllegalArgumentException.class);
+            }
+            var edited = second.answers().rows().get("medicines");
+            var third = save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(edited.get(0), edited.get(1), medicine(keys(second).get(2), "FAKE A", "1.5")))));
+            var fourth = save(plan, third, Map.of("comments", Answer.of("only this")), Map.of());
+
+            assertThat(lines(third)).containsExactly("FAKE C|3", "FAKE D|4", "FAKE A|1.5");
+            assertThat(lines(fourth)).isEqualTo(lines(third));
+            assertThat(keys(fourth)).doesNotContainAnyElementsOf(keys(third));
+            assertThat(lines(first)).containsExactly("FAKE A|1", "FAKE B|2", "FAKE C|3");
+        }
+    }
+
+    private List<String> lines(StoredRecord record) {
+        return database.rows("SELECT CONCAT(name, '|', dose) AS line FROM formFakeVisitMedicines WHERE visit_id = ? ORDER BY position", record.ref().id()).stream().map(row -> row.get("line")).toList();
+    }
+
+    private static List<String> keys(StoredRecord record) {
+        return record.answers().rows().get("medicines").stream().map(Answers.Row::key).toList();
     }
 
     @Test

@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import org.springframework.stereotype.Component;
 
@@ -65,6 +66,7 @@ class MappedStore implements FormBackend {
         for (LiveTable table : layout.tables()) {
             if (!table.transactional()) throw new StorageMismatch(Reason.ENGINE, "Relation " + table.name() + " cannot take part in a transaction");
         }
+        verifyComplete(layout);
         if (!layout.unstored().isEmpty()) throw new StorageMismatch(Reason.COLUMN_MISSING, "No column for question " + layout.unstored().iterator().next());
         for (var child : layout.children().values()) {
             if (!layout.groups().isEmpty() && child.child().group() != null && child.identity() == null && child.order() == null) {
@@ -72,6 +74,16 @@ class MappedStore implements FormBackend {
             }
         }
         MappedRowPersister.verifyDefaults(layout);
+    }
+
+    /** A new revision would look complete although the answers in the missing relation are not in it. */
+    static void verifyComplete(MappedLayout layout) throws StorageMismatch {
+        if (!layout.lost().isEmpty()) throw new StorageMismatch(Reason.RELATION_MISSING, "The granted relation for " + String.join(", ", layout.lost()) + " does not exist");
+    }
+
+    @Override
+    public Set<String> unavailable(FormPlan plan) {
+        return jdbc.read(() -> readable(plan).unavailable());
     }
 
     @Override
@@ -165,15 +177,25 @@ class MappedStore implements FormBackend {
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return jdbc.write(() -> {
+            var layout = current(plan);
             try {
                 verify(plan);
             } catch (StorageMismatch mismatch) {
                 throw StoreRefusal.unavailable(mismatch);
             }
-            var layout = readable(plan);
             releases.register(plan, revision.providerNo());
             return persister.append(plan, layout, revision, revision.base() == null ? null : base(plan, layout, revision));
         });
+    }
+
+    /**
+     * The mapping for a write, with the columns of this moment: a column that was added while CARLOS runs has to be copied too.
+     * Opening a relation in the transaction keeps its definition as it is until the end.
+     */
+    MappedLayout current(FormPlan plan) {
+        for (LiveTable table : readable(plan).tables()) jdbc.sql("SELECT 1 FROM " + table.quoted() + " LIMIT 0").query(Integer.class).list();
+        tables.refresh(inventory.find(plan.storage().source()).orElseThrow().relations().values().stream().map(HistorySource.Relation::table).toList());
+        return readable(plan);
     }
 
     /** The base rows as they are now, under a lock. */
