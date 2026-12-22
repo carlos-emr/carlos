@@ -76,7 +76,7 @@ This is a complete form: a page with all questions, a table for the naps, the us
 * `required` is looked at only when the form is completed, in a group for every row. Everything else that has to be answered is a dependency with the effect `require`.
 * `boolean` has three states: yes, no, not answered. A tick box that nobody touched is not answered, and unticking it gives back what was there before; only a recorded yes becomes no. Use the control `yesno` for a question that needs a clear yes or no. A second click on the chosen button, or Delete, takes that answer back, so it needs no extra button. A radio button of an original form that owns its own column is a boolean; `behaviour.choices` says which ones exclude each other. A radio group that owns one column is a `choice`; the layout places each option with `{"kind":"field","item":…,"option":code}`.
 * `choice` options are `valueCoding` with system, code and display. The code is what is stored. `controls.<linkId>.choices` gives an option other words by its code, for example `{"phone": {"text": "byTelephone"}}`; an option without an entry shows its `display`. The page uses these words wherever it shows the answer, also for a screen reader, and so does a report sheet that repeats the page. Marks on a paper, exports, the history and the stored copy keep `display`, so that they read the same in every language. A chosen radio button of a `choice` cannot be taken back by clicking it again. Give the form a button with the step `clear`, an option for "not answered", or a `select` with `blank`.
-* `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`. To write a wording once, leave `text` out, put the words into the locale files, give the control `"label": {"text": key}` and use the same key in the layout and in the reports. A `label` that contains a calculated value cannot be a name for the server, the history or the export, so such a question needs a `text` as well.
+* `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`. To write a wording once, leave `text` out, put the words into the locale files, give the control `"label": {"text": key}` and use the same key in the layout and in the reports. A `label` that contains a calculated value cannot be a name for the server, the history or the export, so such a question needs a `text` as well. In a message, in the history and on the added page of a report a reader has nothing but this name. So a tick box that is one option of `behaviour.choices` is named with its option, "Breakfast: none" and not "Breakfast": one name for two options that exclude each other is refused, in every language.
 * The page and the server show the `message` of a check or a requirement as it stands, with the number of the row where it is about one. They put no name before it, so it has to say which question it means. In a list the sentence itself leads to the question.
 * `number` of a control has rules and not hints. The page and the server refuse an answer that breaks one, at every save, and name the question; nothing is rounded. `min` and `max` are allowed values themselves, except `min` with `exclusiveMin`. `integerDigits` counts the digits before the point and `fractionDigits` those after it, without zeros at the end: 82.50 fits one digit, 82.55 does not. Do not repeat these rules in `checks`, because the clinician would get two messages. Without them a negative number is accepted, and a number that the column of a mapped form has no room for is refused only at the save.
 * The sign for decimals is the point, on the screen, on paper and in what is stored. On a page in French, Spanish, Polish or Portuguese a `decimal` question also takes one comma, and shows it as a point. In English a comma is refused, because `1,000` is a thousand there. A text question keeps what is typed.
@@ -133,7 +133,7 @@ A text of the page is literal or `{"text": key}` with a key of the package local
 
 The button Print and the built-in command `print` print the pages as the browser shows them. A report of `reports.json` is a PDF that the server makes from the recorded answers. Its sheets have one of three contents:
 
-* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record.
+* neither `marks` nor `body`, as in `"sheets": [{"id": "all"}]`: every question with its answer, one below the other. That is enough for a copy of the record. A tick box is printed there as its mark; one that nobody ticked is not listed, and the last line says so.
 * `body`, a document sheet: a page tree like a page of the layout, printed with the recorded answers over as many pages as it needs.
 * `marks` on a `background`: texts, ticks and lines at coordinates of an original paper.
 
@@ -153,7 +153,12 @@ The button Print and the built-in command `print` print the pages as the browser
 
 **How an answer looks in `body`.** `field` and `mirror` print the same: a tick box as an empty or a crossed square, without its wording, so write that beside it; `yesno` and radio buttons as one circle for each option with its word, the chosen one filled; a text, number, date or list as a framed box with the answer; a `textarea` as a larger box. No answer gives an empty box, an empty square or only empty circles. `value` prints the value itself, for a choice its code.
 
-**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and `size` cannot change that; a sheet with `marks` can have any size. `thead` is repeated on every page, and a row is not split between two pages.
+**The sheet.** A document sheet is printed on upright US Letter with margins of 10 mm, and another `size`, a `background` or a `foot` is refused; a sheet with `marks` can have any size.
+
+* `thead` and `tfoot` are repeated on every page. A row stays on one page unless it is longer than about 25 lines; a longer one goes on behind the page, between two lines of text.
+* A box or circle stays on one line with the word beside it. The rest of a long wording can continue on the next line.
+* Tables are the safe way to put things side by side. An element with `display: inline-block` is never divided, so a high one moves to the next page as a whole, and it loses lines when it is higher than a page. Rules with `"media": "screen"` do not count on paper.
+* A character that no font of CARLOS has is printed as �, and the foot line of that page explains it.
 
 **Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
 
@@ -227,6 +232,10 @@ The step `help` shows its content in a dialog. With `window` it opens in a windo
 * Without `operation` the button only closes the window, and the entries are values for the next steps.
 
 A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
+
+A command can change answers of every page, also of one that is not open. Nobody sees such a change, so let the command open that page with a step `page`, or say it with `alert`.
+
+When a command fills questions that nobody can type from a row that was chosen, for example the address of a letterhead, assign all of them in one step without `when`, `ifEmpty` and `confirmReplace`, and let nothing else change them. The server then compares them with the rows that it has read itself and refuses every other value.
 
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
@@ -321,7 +330,7 @@ A locale file cannot use a name below `form.engine.`: those messages belong to C
 
 **It does not judge sense.** It refuses limits that nothing can meet and codes that are no option, but whether a check can ever be true, whether a formula is right and whether a sentence fits its question has to be tried with answers.
 
-**Hints** do not refuse a package. They name words that the file of another language lacks, a `{value}` that a sentence does not use in one of the languages, a key that nothing uses, and a question without any name.
+**Hints** do not refuse a package. They name words that the file of another language lacks, a `{value}` that a sentence does not use in one of the languages, a key that nothing uses, a question without any name, and questions that have one name together.
 
 ### Limits
 

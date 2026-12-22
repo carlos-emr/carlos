@@ -48,7 +48,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * Names that the whole package can use.
      *
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
-     * @param numberFacts whether a fact is the number of a person, a practice or a telephone
+     * @param numberFacts whether a fact is a number of somebody or a code
      * @param numbers questions and derived values that hold such a number
      * @param release release of the package
      */
@@ -56,7 +56,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
                  Map<String, ValueType> derived, Numbers numbers, Map<String, FormOperation> operations, Map<String, ValueType> parameters, String release) { }
 
     /**
-     * Questions, by link id, and derived values that hold the number of a person, a practice or a telephone, because something gives them one.
+     * Questions, by link id, and derived values that hold a number of somebody or a code, because something gives them one.
      * A rule can read a question before that is known. Its presentation is then compiled a second time.
      */
     static final class Numbers {
@@ -84,7 +84,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * A command argument, a step result or a row.
      *
      * @param type type of the whole value, null when only its fields can be read
-     * @param numbers whether a field, or for null the whole value, is the number of a person, a practice or a telephone
+     * @param numbers whether a field, or for null the whole value, is a number of somebody or a code
      * @param question what an argument of type {@code item} names, otherwise null
      */
     record Variable(ValueType type, Function<String, ValueType> fields, Predicate<String> numbers, Question question) {

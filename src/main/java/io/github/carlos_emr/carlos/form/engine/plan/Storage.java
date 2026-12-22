@@ -111,7 +111,7 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * Column that a save sets by itself. It is a copy for lists and reports, and no answer is read from it.
      *
      * @param longest greatest number of characters of a text that the package can shorten, otherwise 0. The column of a site has to hold as many
-     * @param isWhole whether the number of a person, a practice or a telephone is in the text, so that nothing of it may be left out. When the
+     * @param isWhole whether a number of somebody or a code is in the text, so that nothing of it may be left out. When the
      *                column of the site cannot hold it, the save leaves the column empty and says so
      */
     public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest, boolean isWhole) { }

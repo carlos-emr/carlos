@@ -19,19 +19,30 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Kind;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Lookup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -51,6 +62,8 @@ final class CommandCompiler {
     private final Parts parts;
     private final Set<String> used = new HashSet<>();
     private final Set<String> signatures = new HashSet<>();
+    /** Questions that are given to a command as an argument. */
+    private final Set<String> arguments = new HashSet<>();
     private final ArrayDeque<Use> waiting = new ArrayDeque<>();
     private NodeCompiler pages;
 
@@ -104,6 +117,7 @@ final class CommandCompiler {
             var value = with.at(argument.key());
             if (argument.text().equals("item")) {
                 var question = target(value, scope);
+                arguments.add(question.linkId());
                 variables.put(argument.key(), Variable.of(question));
                 signature.append('|').append(kind(question));
             } else {
@@ -150,6 +164,76 @@ final class CommandCompiler {
             var use = waiting.remove();
             check.attempt(use.place == use.command ? null : use.place, () -> steps(use.command, use.scope));
         }
+    }
+
+    /**
+     * What the used commands take from the rows of an operation, as far as the server can compare it with the rows that it has read
+     * for the page. A step is left out as soon as a correct answer could be another one: after a refusal that is wrong nobody could save.
+     *
+     * @param rules the compiled behaviour, whose rules can change an answer too
+     */
+    List<Lookup> lookups(Behaviour rules) {
+        var others = new HashSet<>(arguments);
+        others.addAll(rules.calculations().keySet());
+        others.addAll(rules.live().keySet());
+        rules.copies().forEach(copy -> others.add(copy.to()));
+        rules.effects().forEach(effect -> others.addAll(effect.assign().keySet()));
+        rules.choices().forEach(choice -> others.addAll(choice.members()));
+        rules.dependencies().stream().filter(rule -> rule.clear() || rule.effect() != Dependency.Effects.REQUIRE).forEach(rule -> others.addAll(rule.items()));
+        var found = new ArrayList<Lookup>();
+        for (var name : used) {
+            var loaded = new HashMap<String, String>();
+            for (var step : commands.at(name).at("steps").entries()) {
+                // A choice that is not always asked for leaves nothing behind, and the answers are then emptied without a row.
+                if (step.at("as").exists()) {
+                    boolean isOneRow = !step.at("when").exists() && !step.flag("multiple", false);
+                    loaded.put(step.text("as", null), isOneRow ? loadedRows(step.at("from").node(), rules.browser().path("operations")) : null);
+                }
+                if (step.text("do", "").equals("clear")) step.at("items").entries().forEach(item -> others.add(item.text()));
+                if (!step.text("do", "").equals("assign")) continue;
+                var hidden = step.at("assign").entries().stream().filter(entry -> isUntyped(entry.at("item").text())).toList();
+                var lookup = step.at("confirmReplace").exists() ? null : lookup(hidden, loaded);
+                if (lookup != null) found.add(lookup);
+                else hidden.forEach(entry -> others.add(entry.at("item").text()));
+            }
+        }
+        // Two steps that share only some answers can leave a mixture of two rows. A step that is left out is one more source for the others.
+        List<Lookup> mixed;
+        do {
+            mixed = found.stream().filter(lookup -> !Collections.disjoint(lookup.values().keySet(), others)
+                    || found.stream().map(other -> other.values().keySet()).anyMatch(items -> !items.equals(lookup.values().keySet()) && !Collections.disjoint(items, lookup.values().keySet()))).toList();
+            mixed.forEach(lookup -> others.addAll(lookup.values().keySet()));
+        } while (found.removeAll(mixed));
+        return List.copyOf(found);
+    }
+
+    /** An answer of the record itself that the clinician cannot type. */
+    private boolean isUntyped(String linkId) {
+        var question = check.scope().names().questions().get(linkId);
+        return question != null && !question.isEditable() && question.group() == null;
+    }
+
+    /** @return the operation whose rows can be chosen, or null when the page can have other rows than its opening */
+    private static String loadedRows(JsonNode from, JsonNode operations) {
+        if (from.has("where")) return loadedRows(from.path("where").path(0), operations);
+        var operation = operations.path(from.path("result").asText(""));
+        return operation.path("load").asText("").equals("open") && !operation.has("when") && operation.path("input").isEmpty() ? from.get("result").textValue() : null;
+    }
+
+    private Lookup lookup(List<Cursor> entries, Map<String, String> loaded) {
+        var values = new LinkedHashMap<String, Expression>();
+        var read = new HashSet<String>();
+        for (var entry : entries) {
+            var value = check.compiled().get(entry.at("value").pointer());
+            if (value == null || entry.at("when").exists() || entry.flag("ifEmpty", false) || values.put(entry.at("item").text(), value) != null) return null;
+            for (var reference : value.references()) {
+                if (reference.kind() != Reference.Kind.VARIABLE) return null;
+                read.add(reference.name());
+            }
+        }
+        if (read.size() != 1) return null;
+        String variable = read.iterator().next();
+        return loaded.get(variable) == null ? null : new Lookup(loaded.get(variable), variable, Collections.unmodifiableMap(values));
     }
 
     private void steps(Cursor command, PackageScope arguments) throws SpecException {
@@ -327,7 +411,7 @@ final class CommandCompiler {
         return entered;
     }
 
-    /** @param numbers takes the field when it suggests or offers the number of a person, a practice or a telephone */
+    /** @param numbers takes the field when it suggests or offers a number of somebody or a code */
     private ValueType field(Cursor field, PackageScope scope, Set<String> numbers) throws SpecException {
         check.message(field.at("label"), scope);
         check.message(field.at("unit"), scope);
@@ -351,7 +435,7 @@ final class CommandCompiler {
         return type;
     }
 
-    /** @return whether a choice is the number of a person, a practice or a telephone */
+    /** @return whether a choice is a number of somebody or a code */
     private boolean choices(Cursor field, PackageScope scope) throws SpecException {
         var from = field.at("from");
         if (!from.exists() && !field.at("options").exists()) throw field.error(Code.SCHEMA, "needs \"options\" or \"from\"");

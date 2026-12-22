@@ -34,7 +34,7 @@ class MeasurementHistoryOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.history@1").needs("_measurement", "r")
             .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions").optional(ValueType.DATE, "since", "until")
             .option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order")
-            .gives(ValueType.TEXT, "type", "value", "unit", "instruction", "comments", "id").gives(ValueType.DATE, "date", "entered")
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", "unit", "instruction", "comments", "id").gives(ValueType.DATE, "date", "entered")
             .gives(ValueType.BOOLEAN, "more").rows();
 
     MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {

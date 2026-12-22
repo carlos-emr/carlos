@@ -517,7 +517,7 @@ public class RecordOpener {
                 Question question = plan.questions().get(item);
                 Object value = expression.evaluate(context);
                 // The clinician cannot shorten what he cannot edit, so a long text must not make the form impossible to save.
-                // A part of a health number is the number of somebody else, so the box is empty then, also when an earlier number was in it.
+                // A part of a health number is the number of somebody else, and a part of a code another code, so the box is empty then, also when an earlier number was in it.
                 boolean isNumber = expression.readsNumber();
                 Answer answer = value == null ? Answer.NULL
                         : fitting(question, AnswerValues.answer(question, value), !question.readOnly() ? null : isNumber ? "blank" : "cut");

@@ -36,8 +36,8 @@ import java.util.stream.Collectors;
  * all in one run and does not find the next one only after the last one is corrected.
  */
 final class Findings {
-    /** So many missing wordings a hint names. The author adds them and sees the next ones. */
-    private static final int NAMED = 20;
+    /** So many texts or questions a hint names. The author corrects them and sees the next ones. */
+    static final int NAMED = 20;
 
     /** The same place can be compiled several times, for example for every use of a command. */
     private final Map<List<Object>, SpecException> problems = new LinkedHashMap<>();
