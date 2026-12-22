@@ -66,7 +66,7 @@ function compareWords(a, b, tolerance = 3, near = 20) {
     }
     result.extra = [...waiting.values()].flat();
     result.missing = result.missing.filter(word => {
-        const other = result.extra.find(e => distance(word, e) <= 2 * tolerance && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
+        const other = result.extra.find(e => distance(word, e) <= near && Math.min(word.text.length, e.text.length) > 2 && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
         if (other) { result.extra.splice(result.extra.indexOf(other), 1); result.cut.push({...word, toText: other.text}); }
         return !other;
     });

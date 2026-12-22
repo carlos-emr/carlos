@@ -326,6 +326,14 @@ test('a numbered correction counts only if the new form holds exactly the answer
     assert.deepEqual([result().status, result().findings.map(f => f.differenceId)], ['fail', [undefined]]);
 });
 
+test('an answer counts as kept on a page that nobody opened, if the page shows what is stored', () => {
+    const page = {pages: {two: {reopened: {day: '22/12/2026'}}}, record: {row: {day: '2026-12-22'}}}, other = {...page, record: {row: {day: '2026-07-15'}}};
+    assert.equal(checks.heldAsTyped(page, 'reopened', 'day'), true);
+    assert.equal(checks.heldAsTyped(other, 'reopened', 'day'), false);
+    const padded = {pages: {one: {shown: {note: 'FAKE'}}}, findings: [{check: 'reopened', control: 'note', kind: 'spaces'}]};
+    assert.deepEqual([checks.heldAsTyped(padded, 'reopened', 'note', ['spaces']), checks.heldAsTyped(padded, 'reopened', 'note')], [true, false]);
+});
+
 test('every rule for a comparison with a numbered correction says what the new form must hold', () => {
     const open = require('./native-forms/acceptance/intended.json').filter(r => r.id.startsWith('COR-') && r.evidence !== 'run' && !r.programs.some(p => p.includes('-vs-')))
         .filter(r => ['row', 'reopened'].some(check => !r.checks || r.checks.includes(check))).filter(r => r.becomes !== 'typed' && !(r.actual && r.controls && r.workflows));

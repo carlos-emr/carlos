@@ -147,10 +147,16 @@ function checkUntouched(older, newer, touched) {
     return findings;
 }
 
-/** Whether a program stored (check row) or showed again (check reopened) exactly the answer that stood on its screen at Save. */
-function heldAsTyped({pages = {}, findings = []}, check, name) {
-    const control = name.replace(/^[^.]*\./, ''), own = check === 'row' ? 'stored' : check;
-    return Object.values(pages).some(p => p.shown && control in p.shown) && !findings.some(f => f.check === own && (f.control || f.column) === control);
+/**
+ * Whether a program stored (check row) or showed again (check reopened) exactly the answer that stood on its screen at Save.
+ * On a page that nobody opened before the save, the stored value takes the place of the screen. apart: kinds of findings that do not count.
+ */
+function heldAsTyped({pages = {}, findings = [], record}, check, name, apart = []) {
+    const control = name.replace(/^[^.]*\./, ''), own = check === 'row' ? 'stored' : check, all = Object.values(pages);
+    if (findings.some(f => f.check === own && (f.control || f.column) === control && !apart.includes(f.kind))) return false;
+    if (all.some(p => p.shown && control in p.shown)) return true;
+    const again = all.find(p => p.reopened && control in p.reopened), stored = record?.row?.[control];
+    return check === 'reopened' && !!again && typeof stored === 'string' && (again.reopened[control] === stored || isoDate(stored) !== null && isoDate(again.reopened[control]) === isoDate(stored));
 }
 
 /** Same answers for the same inputs in two programs. Names that only one program has are findings of their own. */

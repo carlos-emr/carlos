@@ -168,7 +168,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
         // The case "history" opens an earlier record; what was typed into it stands in the case that saved it.
         const typedInto = (side, e) => scenario === 'history' && e?.record && [...names].map(n => load(path.join(folders[side], n))).find(o => o?.scenario !== 'history' && o?.record?.id === e.record.id) || e;
         const sources = [a, b].map((e, side) => typedInto(side, e));
-        for (const f of result.findings) if (f.check === 'row' || f.check === 'reopened') [f.wasTyped, f.asTyped] = sources.map(e => checks.heldAsTyped(e, f.check, f.control));
+        for (const f of result.findings) if (f.check === 'row' || f.check === 'reopened') [f.wasTyped, f.asTyped] = sources.map((e, side) => checks.heldAsTyped(e, f.check, f.control, side ? [] : ['spaces']));
         const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second, pair], kind: 'comparison'});
         const record = evidence.write(root, workflow, {kind: 'comparison', workflow: workflow.id, label: workflow.label, wave: workflow.wave, region, variant, program: pair, scenario,
             builds: [a, b].map(e => e && e.build), settings, settingsUnderTest: under, started, harness, ...result, status: result.status || evidence.statusOf(findings, result.compared > 0), findings, finished: new Date().toISOString()}, files);
