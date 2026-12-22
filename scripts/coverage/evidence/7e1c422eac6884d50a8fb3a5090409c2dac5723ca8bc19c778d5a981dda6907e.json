@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "70ea89bc9edd97ded3c13f5e478da1c56e1047c7",
+  "comparisonSha256": "0ce63cc39169d48b59d8786f61a05030d994ced9798c15132dbbcaaae08f6372",
+  "baselineCommit": "5ef842ab687a306426a87bfa5d60a8a55c4ae062",
+  "baselineSourceTree": "70ea89bc9edd97ded3c13f5e478da1c56e1047c7",
+  "baselineReportSha256": "abf887ea2d2edb21a6c04f9c5176fa9d6f5137c1d8f96000da051cdbea3b36a7",
+  "baselineLane": "Focused appointment, billing and schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptStatusData.java": {
+      "executableLines": 127,
+      "lines": 85.04,
+      "instructions": 90.75,
+      "branches": 76.6,
+      "sourceBlob": "72f887d0fe63d30d7a114b84dc07f9716d118bab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 557,
+      "lines": 92.82,
+      "instructions": 90.47,
+      "branches": 81.65,
+      "sourceBlob": "9590bd8cb635cb6a67cb23533be184eff5bcae2b"
+    }
+  }
+}
