@@ -42,7 +42,7 @@ class PreventionAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
             .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").required(ValueType.DATE, "date").detail(ValueType.TEXT, "extension.*")
             .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
-            .option(ValueType.TEXT, "withExtension", "episodeType")
+            .option(ValueType.TEXT, "withExtension", "episodeType").together("episodeType", "withExtension")
             .gives(ValueType.TEXT, "id").single();
     /** Length of the column that names a detail. */
     private static final int LONGEST_KEY = 20;

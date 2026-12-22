@@ -44,7 +44,7 @@ public class SiteSettings {
     private static final Pattern CREDENTIAL = Pattern.compile("pass|pwd|secret|token|cred|private|key|salt|cert|login|user_?name", Pattern.CASE_INSENSITIVE);
     private static final Set<String> SCHEMES = Set.of("http", "https");
     private static final Pattern PATH = Pattern.compile("[a-zA-Z0-9/._~-]*");
-    private static final Pattern TOPIC = Pattern.compile("[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*");
+    private static final Pattern TOPIC = Pattern.compile("[a-zA-Z0-9_-]++(?:/[a-zA-Z0-9_-]++)*+");
     private static final Pattern SEPARATOR = Pattern.compile("[\\r\\n,;]");
 
     /** Name and number of the one clinician in whose name the site orders. */

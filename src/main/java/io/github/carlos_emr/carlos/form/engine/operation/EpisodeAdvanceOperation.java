@@ -31,8 +31,8 @@ import org.springframework.stereotype.Component;
 /**
  * Opens an episode, or brings the open one with {@code id} to another state. State {@code C} closes it for good. The due
  * date of an open episode is only replaced when {@code setsDueDate} says so, because other screens change it too. With
- * {@code setsDueDate} and no {@code dueDate} it is removed. A due date whose year cannot be meant is never stored; it counts
- * as none, so that it does not stop the save of the other answers.
+ * {@code setsDueDate} and no {@code dueDate} it is removed. A due date whose year cannot be meant changes nothing, and the
+ * clinician is told; it does not stop the save of the other answers.
  */
 @Component
 class EpisodeAdvanceOperation extends ClinicalOperation {
@@ -53,13 +53,14 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         var state = input.text("state");
         if (!input.texts("states").contains(state)) throw new OperationFailure("The episode cannot be brought to this state.");
         var due = Row.stored(EpisodeCurrentOperation.usable(input.date("dueDate")));
+        boolean sets = input.flag("setsDueDate", false) && !hasUnusableDate(input);
 
         var id = input.text("id");
         if (id != null) {
             var episode = EpisodeCurrentOperation.open(episodes, context, type, id);
             episode.setCurrentState(state);
             var stored = Row.day(episode.getCompletionDate());
-            if (input.flag("setsDueDate", false)) episode.setCompletionDate(due);
+            if (sets) episode.setCompletionDate(due);
             // The database driver reads a zero date as a day of the year 1. The update would write that day into the chart.
             else if (stored != null && stored.getYear() <= 1) episode.setCompletionDate(null);
             episodes.merge(episode);
@@ -78,5 +79,15 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         episode.setCreateDateTime(new Date());
         episodes.persist(episode);
         return List.of(new Row().text("id", episode.getId().toString()).map());
+    }
+
+    private static boolean hasUnusableDate(Input input) {
+        return input.date("dueDate") != null && EpisodeCurrentOperation.usable(input.date("dueDate")) == null;
+    }
+
+    @Override
+    OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
+        boolean stores = input.text("id") == null || input.flag("setsDueDate", false);
+        return stores && hasUnusableDate(input) ? new OperationResult.Remark("dueDateUnusable", input.date("dueDate")) : null;
     }
 }

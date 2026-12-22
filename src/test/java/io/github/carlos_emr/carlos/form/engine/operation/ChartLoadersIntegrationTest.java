@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
 import java.sql.DriverManager;
@@ -120,6 +121,30 @@ class ChartLoadersIntegrationTest {
 
         assertThat(details.medicationReasons(List.of(801, 802, 803, 804))).containsExactlyInAnyOrderEntriesOf(Map.of(
                 801, "FAKE plain words FAKE note\nFAKE OTHER DIAGNOSIS", 802, "icd9 FAK9\nSnomedCore 123", 803, "FAKE only text"));
+    }
+
+    @Test
+    void shouldFindRemovedReading_whoeverEnteredIt() {
+        sql.update("INSERT INTO measurementsDeleted (type, demographicNo, providerNo, dataField, measuringInstruction, comments, dateObserved, dateEntered, dateDeleted, originalId) "
+                + "VALUES ('WT', ?, '202', '80', 'in kg', 'FAKE note', '2026-03-01', '2026-03-01 10:15:00', '2026-03-02 08:00:00', 1)", PATIENT);
+
+        assertThat(details.isRemoved(reading(PATIENT, "80", "FAKE note", 1))).isTrue();
+        assertThat(details.isRemoved(reading(OTHER, "80", "FAKE note", 1))).isFalse();
+        assertThat(details.isRemoved(reading(PATIENT, "80.0", "FAKE note", 1))).isFalse();
+        assertThat(details.isRemoved(reading(PATIENT, "80", "fake NOTE", 1))).isFalse();
+        assertThat(details.isRemoved(reading(PATIENT, "80", "FAKE note", 2))).isFalse();
+    }
+
+    private static Measurement reading(int patient, String value, String comments, int day) {
+        var reading = new Measurement();
+        reading.setDemographicId(patient);
+        reading.setProviderNo("101");
+        reading.setType("WT");
+        reading.setMeasuringInstruction("in kg");
+        reading.setDataField(value);
+        reading.setComments(comments);
+        reading.setDateObserved(Row.stored(LocalDate.of(2026, 3, day)));
+        return reading;
     }
 
     private void report(int message, int patient, String identifier, String status, String time, String value) {

@@ -43,11 +43,14 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 @Tag("unit")
 @DisplayName("Medication and allergy operations")
@@ -120,6 +123,29 @@ class MedicationOperationsTest {
                 Map.entry("atc", "C10AA00"), Map.entry("provider", "101")));
         assertThat(column(read(Map.of("scope", "current", "capitals", true)), "summary")).containsExactly("Fake-statin 10 Mg Take 1 Tablet Daily Qty:30");
         assertThat(read(Map.of("scope", "current", "inEffect", true))).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void shouldJoinLines_withOneSpace(String text, String expected) {
+        assertThat(Row.oneLine(text, false)).isEqualTo(expected);
+    }
+
+    static Stream<Arguments> shouldJoinLines_withOneSpace() {
+        var gap = " ".repeat(200_000);
+        return Stream.of(Arguments.of("a\n\n \r\n\tb", "a b"), Arguments.of("\n a  b \u2028c\n", "a  b c"), Arguments.of(" \n ", null), Arguments.of("", null), Arguments.of(null, null),
+                Arguments.of("a" + gap + "b", "a" + gap + "b"), Arguments.of("a" + gap + "\nb", "a b"));
+    }
+
+    /** The compiler refuses such a package as well. */
+    @Test
+    void shouldRefuseList_withoutItsScope() throws Exception {
+        var blank = new HashMap<String, Object>(Map.of("scope", " "));
+        for (var input : List.of(Map.<String, Object>of(), blank)) {
+            assertThatThrownBy(() -> list.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class);
+        }
+        assertThat(list.execute(fixture.reading(), Map.of("scope", "gone")).state()).isEqualTo(OperationResult.State.FAILED);
+        verifyNoInteractions(prescriptions);
     }
 
     @Test
@@ -253,13 +279,32 @@ class MedicationOperationsTest {
                 .hasMessageNotContaining("FAKE");
     }
 
+    /** The page read the chart again: what is unchanged kept its older rows, so no row has the version of the new list. */
+    @ParameterizedTest
+    @CsvSource({"true, false", "true, true", "false, false"})
+    void shouldProveReviewByItsRows_withoutVersionOfTheList(boolean isComplete, boolean isListStale) throws Exception {
+        chart(structured(1, "OD"), structured(2, "BID"));
+        var input = reviewed(read(Map.of("scope", "current", "review", true)));
+        input.remove("listVersion");
+        if (!isComplete) chart(structured(1, "OD"), structured(2, "BID"), structured(3, "OD"));
+        if (isListStale) input.put("listVersion", "0".repeat(64));
+
+        if (isComplete && !isListStale) {
+            assertThat(fixture.write(review, input).rows().getFirst()).containsEntry("medications", BigDecimal.TWO);
+        } else {
+            assertThatThrownBy(() -> fixture.write(review, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("medications");
+        }
+    }
+
     @Test
     void shouldReviewEmptyList_withoutVersion() throws Exception {
         chart();
         assertThat(fixture.write(review, Map.of()).rows()).containsExactly(Map.of("id", "none", "medications", BigDecimal.ZERO));
 
         chart(structured(1, "OD"));
-        assertThatThrownBy(() -> fixture.write(review, Map.of())).isInstanceOf(OperationFailure.class);
+        for (var nothing : List.of(Map.<String, Object>of(), Map.<String, Object>of("versions", List.of(), "products", List.of()))) {
+            assertThatThrownBy(() -> fixture.write(review, nothing)).isInstanceOf(OperationFailure.class);
+        }
     }
 
     @Test

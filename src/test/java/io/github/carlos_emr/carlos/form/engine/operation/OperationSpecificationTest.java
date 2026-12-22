@@ -28,13 +28,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Properties;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The page that authors of packages read must say what the program does. */
 @Tag("unit")
@@ -42,6 +46,7 @@ import org.junit.jupiter.api.Test;
 class OperationSpecificationTest {
     private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
     private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
+    private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"");
     private static final Pattern NAME = Pattern.compile("`([^`]+)`");
 
     private final String page = read();
@@ -91,6 +96,22 @@ class OperationSpecificationTest {
         ChartFacts.names().forEach(name -> declared.put(name, lower(ChartFacts.declared(name.replace("<key>", "example")))));
 
         assertThat(written).isEqualTo(declared);
+    }
+
+    /** A remark is found by its key only when it is needed, so a missing text would be noticed too late. */
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "fr", "es", "pt_BR", "pl"})
+    void shouldHaveText_forEveryRemark(String language) throws IOException {
+        var texts = new Properties();
+        try (var file = Files.newInputStream(Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
+            texts.load(file);
+        }
+        var keys = new TreeSet<String>();
+        try (var sources = Files.list(Path.of("src/main/java", OperationResult.class.getPackageName().split("[.]")))) {
+            for (var source : sources.toList()) REMARK.matcher(Files.readString(source)).results().forEach(found -> keys.add(found.group(1)));
+        }
+        assertThat(keys).contains("measurementRemoved", "dueDateUnusable");
+        for (var key : keys) assertThat(texts.getProperty("form.engine.operation." + key)).as(key).contains("{0}").doesNotContain("\ufffd");
     }
 
     private List<List<String>> table(String heading) {

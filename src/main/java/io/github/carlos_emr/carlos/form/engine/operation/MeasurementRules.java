@@ -23,13 +23,17 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.Validations;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementTypes;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** The clinic's measurement types and the rule that it configured for each of them. The rules are those of the measurement screens. */
 @Component
@@ -40,10 +44,23 @@ class MeasurementRules {
 
     private final MeasurementTypeDao types;
     private final ValidationsDao rules;
+    private final TransactionSynchronization refresh;
 
+    @Autowired
     MeasurementRules(MeasurementTypeDao types, ValidationsDao rules) {
+        this(types, rules, () -> MeasurementTypes.getInstance().reInit());
+    }
+
+    /** @param refresh reads the list of measurements again that the flowsheets keep in memory */
+    MeasurementRules(MeasurementTypeDao types, ValidationsDao rules, Runnable refresh) {
         this.types = types;
         this.rules = rules;
+        this.refresh = new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                refresh.run();
+            }
+        };
     }
 
     /** @throws OperationFailure when the clinic has no such type, or the type alone does not say which instruction is meant */
@@ -58,6 +75,21 @@ class MeasurementRules {
         return matching.stream().min(Comparator.comparing(MeasurementType::getId)).orElseThrow();
     }
 
+    boolean has(MeasurementType measurement) {
+        return !types.findByTypeAndMeasuringInstruction(measurement.getType(), measurement.getMeasuringInstruction()).isEmpty();
+    }
+
+    /** Gives the clinic a measurement of the package. An equal rule is used again. */
+    void add(MeasurementDefinition definition) {
+        var measurement = definition.measurement();
+        var rule = rules.findByDefinition(definition.rule()).stream().findFirst().orElse(definition.rule());
+        if (rule.getId() == null) rules.persist(rule);
+        measurement.setValidation(rule.getId().toString());
+        types.persist(measurement);
+        // The same object is only kept once, however many measurements this save adds.
+        TransactionSynchronizationManager.registerSynchronization(refresh);
+    }
+
     /** Configured rule, or null when the type accepts everything. */
     Validations rule(MeasurementType type) throws OperationFailure {
         var id = Row.blankToNull(type.getValidation());
@@ -68,8 +100,7 @@ class MeasurementRules {
     }
 
     /** @throws OperationFailure with the limit that the value breaks, but without the value */
-    void check(MeasurementType type, String value) throws OperationFailure {
-        var rule = rule(type);
+    void check(MeasurementType type, Validations rule, String value) throws OperationFailure {
         var name = Objects.requireNonNullElse(Row.blankToNull(type.getTypeDisplayName()), type.getType());
         int length = value.codePointCount(0, value.length());
         if (length > LONGEST) throw new OperationFailure(name + " is longer than " + LONGEST + " characters.");
@@ -121,7 +152,8 @@ class MeasurementRules {
     }
 
     private static boolean isPressure(MeasurementType type, Validations rule) {
-        return "BP".equalsIgnoreCase(type.getType()) || rule != null && "Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName()));
+        return "BP".equalsIgnoreCase(type.getType()) || rule != null
+                && ("Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName())) || MeasurementDefinition.PRESSURE.equals(rule.getRegularExp()));
     }
 
     private static boolean validPressure(String value) {
