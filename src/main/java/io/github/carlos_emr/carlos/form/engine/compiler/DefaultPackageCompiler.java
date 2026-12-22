@@ -250,7 +250,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             hintNames(definition, layoutCheck);
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
-                    Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules,
+                    Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules.with(commands.lookups(rules)),
                     storage, reports, source.wordings(), alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
                     Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()));

@@ -229,6 +229,8 @@ A button whose command writes is not offered in a record that is only read, nor 
 
 A command can change answers of every page, also of one that is not open. Nobody sees such a change, so let the command open that page with a step `page`, or say it with `alert`.
 
+When a command fills questions that nobody can type from a row that was chosen, for example the address of a letterhead, assign all of them in one step without `when`, `ifEmpty` and `confirmReplace`, and let nothing else change them. The server then compares them with the rows that it has read itself and refuses every other value.
+
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
 ```json

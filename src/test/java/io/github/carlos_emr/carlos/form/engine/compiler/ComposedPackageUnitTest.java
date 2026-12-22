@@ -597,6 +597,61 @@ class ComposedPackageUnitTest {
         assertThat(operations.at("/earlierLengths/when")).isEqualTo(SamplePackage.parse(condition));
     }
 
+    /** Two answers that nobody can type and that a command takes from one row of a list. */
+    private static SamplePackage withChosenColleague() {
+        return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'colleagues': {'operation': 'directory.provider@1', 'load': 'open', 'input': {}}}")
+                .set("layout", "/controls/changeNote", "{'control': 'hidden'}").set("layout", "/controls/comments", "{'control': 'hidden'}")
+                .set("behaviour", "/commands/pick", """
+                        {'steps': [{'do': 'choose', 'as': 'who', 'title': 'FAKE', 'from': {'where': [{'result': 'colleagues'}, {'answered': {'var': 'row', 'field': 'number'}}]},
+                                    'label': {'var': 'row', 'field': 'formattedName'}},
+                          {'do': 'assign', 'assign': [{'item': 'changeNote', 'value': {'upper': {'var': 'who', 'field': 'formattedName'}}},
+                                                      {'item': 'comments', 'value': {'var': 'who', 'field': 'number'}}, {'item': 'patientName', 'value': {'fact': 'patient.name'}}]}]}""")
+                .set("behaviour", "/events", "[{'on': 'change', 'items': ['nextVisitWeeks'], 'command': 'pick'}]");
+    }
+
+    @Test
+    @DisplayName("should tell the server which answers a command takes together from one row")
+    void shouldKeepLookup_ofAnswersNobodyTypes() throws SpecException {
+        var lookups = compile(withChosenColleague()).behaviour().lookups();
+        assertThat(lookups).singleElement().satisfies(lookup -> {
+            assertThat(lookup.operation()).isEqualTo("colleagues");
+            assertThat(lookup.variable()).isEqualTo("who");
+            assertThat(lookup.values()).containsOnlyKeys("changeNote", "comments");
+        });
+        assertThat(compile(SamplePackage.of("visit-check")).behaviour().lookups()).isEmpty();
+    }
+
+    /** The server refuses what is not here, so an answer that can also come from somewhere else must not be here. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /operations/colleagues/when                | {'not': {'record': 'isNew'}}
+            /operations/colleagues/input/query         | {'item': 'patientName'}
+            /commands/pick/steps/0/when                | {'answered': {'item': 'patientName'}}
+            /commands/pick/steps/1/confirmReplace      | 'Replace?'
+            /commands/pick/steps/1/assign/0/when       | {'answered': {'item': 'patientName'}}
+            /commands/pick/steps/1/assign/0/ifEmpty    | true
+            /commands/pick/steps/1/assign/0/value      | {'item': 'patientName'}
+            /commands/pick/steps/-                     | {'do': 'clear', 'items': ['comments']}
+            /commands/pick/steps/-                     | {'do': 'assign', 'assign': [{'item': 'comments', 'value': 'FAKE'}]}
+            /copies                                    | [{'from': 'patientName', 'to': 'comments'}]
+            /dependencies                              | [{'items': ['comments'], 'when': {'answered': {'item': 'patientName'}}, 'effect': 'enable', 'otherwise': 'clear'}]
+            """)
+    @DisplayName("should leave out a step whose answers can also be other ones")
+    void shouldLeaveLookupOut_whenAnotherValueIsPossible(String place, String json) throws SpecException {
+        assertThat(compile(withChosenColleague().set("behaviour", place, json)).behaviour().lookups()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should leave out a step that shares an answer with one that is left out")
+    void shouldLeaveLookupOut_afterAnotherOne() throws SpecException {
+        String step = "{'steps': [{'do': 'choose', 'as': 'one', 'title': 'FAKE', 'from': {'result': 'colleagues'}, 'label': {'var': 'row', 'field': 'formattedName'}},"
+                + " {'do': 'assign', 'assign': [%s]}]}";
+        var content = withChosenColleague().set("behaviour", "/commands/name", step.formatted("{'item': 'changeNote', 'value': {'var': 'one', 'field': 'formattedName'}}"))
+                .set("behaviour", "/events/-", "{'on': 'change', 'items': ['nextVisitWeeks'], 'command': 'name'}");
+        assertThat(compile(content).behaviour().lookups()).hasSize(2);
+        assertThat(compile(content.set("behaviour", "/commands/pick/steps/-", "{'do': 'clear', 'items': ['comments']}")).behaviour().lookups()).isEmpty();
+    }
+
     /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */
     @Test
     @DisplayName("should ask what happens to a long prefilled text that the clinician cannot edit, and only then")

@@ -143,7 +143,7 @@ final class BehaviourCompiler {
         var dependencies = dependencies();
         if (check.isSound()) requireEnd(choices, dependencies);
         return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices, dependencies, copies, checks(submissions.keySet()),
-                operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
+                operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser(), List.of());
     }
 
     // ---- values from the chart
