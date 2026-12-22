@@ -46,7 +46,7 @@ import java.util.function.Consumer;
  *
  * @param facts every chart fact that the package mentions or that its reports always print
  * @param browserFacts those that the browser needs
- * @param results names of operations whose output an expression reads
+ * @param results names of operations whose output an expression reads, or whose rows a save compares with the answers of a command
  * @param commandTargets questions that a command of the package can change
  * @param sources for each calculated question, everything that can give it another value: the answers, groups and
  *        operation results behind it, through derived values, copies and other calculations
@@ -89,6 +89,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
                 if (reference.kind() == Kind.RESULT) results.add(reference.name());
             }
         }
+        plan.behaviour().lookups().forEach(lookup -> results.add(lookup.operation()));
         var sources = new HashMap<String, Set<Reference>>();
         plan.behaviour().calculations().keySet().forEach(item -> sources(plan, "item:" + item, sources));
         var byItem = new HashMap<String, Set<Reference>>();

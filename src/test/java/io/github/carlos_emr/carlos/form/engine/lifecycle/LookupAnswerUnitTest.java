@@ -131,6 +131,21 @@ class LookupAnswerUnitTest {
         assertThat(site.save(picked("b", "FAKE Clinic B", "2 FAKE Street")).record().answers().values()).containsAllEntriesOf(values("code", "b"));
     }
 
+    /** The page has a button to read the directory again. What it gives then is what the clinician chooses from. */
+    @Test
+    void shouldCompareWithTheRows_ofASecondTry() throws FormRefusal {
+        FakeClinic.Behaviour works = directory.behaviour;
+        directory.behaviour = (_, _) -> {
+            throw new OperationFailure("FAKE failure");
+        };
+        String token = site.open(FORM, "new").token();
+        directory.behaviour = works;
+        assertThat(site.lifecycle.invoke(site.user, site.session, token, "sites", Map.of(), null).result().rows()).hasSize(3);
+
+        assertThat(site.refused(edit(token).set("code", "b").set("name", "FAKE Clinic A").set("street", "2 FAKE Street")).code()).isEqualTo(Code.CHECK);
+        assertThat(site.save(edit(token).set("code", "b").set("name", "FAKE Clinic B").set("street", "2 FAKE Street")).record().ref().id()).isEqualTo(1);
+    }
+
     @Test
     void shouldRefuseAnyEntry_whenTheUserMayNotReadTheDirectory() throws FormRefusal {
         site.forms.grants.remove("_fakeSites:r");
