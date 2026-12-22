@@ -1563,6 +1563,28 @@ describe('the chart around the form', () => {
         await page.locator('.nf-notice.alert-warning', {hasText: 'FAKE warning'}).waitFor();
     });
 
+    it('lists what is recorded and has no visible control, with the mere details folded and last, also on paper', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {legacy: ['VALUE', 'FAKE 1']}, rows: {}},
+            undisplayed: [{label: 'FAKE clinic', text: 'FAKE Hill', group: 'details'}, {label: 'FAKE finding', text: 'yes', group: 'answers'}, {label: 'FAKE rest', text: 'x'}]});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const notice = page.locator('[data-notice=undisplayed]');
+        assert.deepEqual(await notice.locator('.nf-notice-text > ul > li').allTextContents(), ['Old number: FAKE 1', 'FAKE finding: yes', 'FAKE rest: x']);
+        assert.equal(await notice.locator('details').evaluate(details => details.open), false);
+        assert.deepEqual(await notice.locator('details li').allTextContents(), ['FAKE clinic: FAKE Hill']);
+        assert.match(await notice.locator('summary').textContent(), /: 1$/);
+        await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+        await page.emulateMedia({media: 'print'});
+        assert.deepEqual(await page.locator('.nf-print-list').evaluateAll(all => all.map(list => [...list.querySelectorAll('li')].map(line => line.textContent))),
+            [['Old number: FAKE 1', 'FAKE finding: yes', 'FAKE rest: x'], ['FAKE clinic: FAKE Hill']]);
+        data.layout.controls.legacy.group = 'details';
+        data.undisplayed = [];
+        const only = await openData(data, {assets: directory('kite-club')});
+        assert.deepEqual(await only.locator('[data-notice=undisplayed] details li').allTextContents(), ['Old number: FAKE 1']);
+        assert.equal(await only.locator('[data-notice=undisplayed] p').count(), 0);
+        const fresh = await openData({...data, record: {...data.record, id: null, isNew: true}, answers: {values: {}, rows: {}}, initial: {legacy: ['VALUE', 'FAKE 2']}}, {assets: directory('kite-club')});
+        assert.equal(await fresh.locator('[data-notice=undisplayed]').count(), 0, 'nothing is recorded yet');
+    });
+
     it('offers the text for the note, and leaves it readable when the note cannot take it', async () => {
         const data = pageData(directory('river-walk'));
         data.behaviour.lifecycle.encounterText = {text: 'noteText', with: {km: {item: 'distance'}}};

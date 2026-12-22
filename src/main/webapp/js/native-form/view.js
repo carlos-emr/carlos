@@ -19,7 +19,7 @@
  */
 import {className, dress, dressControl, packageStyles, paperStyles, paperWidth, scopedSelector, TAGS} from './appearance.js';
 import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
-import {el, freeId, icon} from './dom.js';
+import {el, freeId, icon, listOf} from './dom.js';
 import {fill, say, show, wording} from './messages.js';
 import {expression, isRecorded, lengthOf} from './model.js';
 import {Pages} from './pages.js';
@@ -830,7 +830,7 @@ export class FormView {
             }}}));
         const colour = {info: 'info', success: 'success', warning: 'warning', error: 'danger'}[severity];
         const notice = el('div', {class: 'nf-notice alert alert-' + colour, 'data-notice': id, role: severity === 'error' ? 'alert' : 'status'},
-            el('div', {class: 'nf-notice-text'}, el('p', {}, icon({info: 'circle-info', success: 'circle-check'}[severity] ?? 'triangle-exclamation'), ' ' + text), ...more),
+            el('div', {class: 'nf-notice-text'}, text && el('p', {}, icon({info: 'circle-info', success: 'circle-check'}[severity] ?? 'triangle-exclamation'), ' ' + text) || null, ...more),
             buttons.length ? el('div', {class: 'nf-notice-buttons'}, ...buttons) : null);
         if (old) old.replaceWith(notice);
         else this.notices.append(notice);
@@ -888,6 +888,19 @@ export class FormView {
             more: [el('ul', {}, ...hidden.map(cell => el('li', {}, this.sentenceOf(cell) + ' ',
                 canShow(cell) ? el('button', {type: 'button', class: 'nf-link', text: say('hidden.show'), on: {click: () => this.focus(cell)}}) : null)))]
         });
+    }
+
+    /**
+     * In words, what is recorded and has no control that could show it. The package puts into {@code details} what only
+     * repeats patient, clinic, clinician or technical details; everything else belongs beside the answers.
+     */
+    withoutControl(counts = () => true) {
+        const lists = {answers: [], details: []};
+        const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
+        for (const cell of this.model.everyCell())
+            if (isRecorded(cell.answer) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden')) add(cell.question.control.group, this.sentenceOf(cell));
+        for (const {label, text, group} of this.data.undisplayed ?? []) add(group, label + ': ' + text);
+        return lists;
     }
 
     // ---- measuring and printing
@@ -966,8 +979,8 @@ export class FormView {
             input.classList.add('nf-print-long');
             input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
         }
-        if (lines.length) sheet.after(el('div', {class: 'nf-print-list'}, el('p', {text: say('print.unshown', {count: lines.length})}),
-            el('ul', {}, ...lines.map(text => el('li', {text})))));
+        const lists = Object.entries({'print.unshown': lines.answers, 'undisplayed.details': lines.details}).filter(([, texts]) => texts.length);
+        sheet.after(...lists.map(([title, texts]) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, {count: texts.length})}), listOf(texts))));
     }
 
     #endPrint() {
@@ -977,17 +990,17 @@ export class FormView {
 
     /** In words, every recorded answer that belongs to the printed pages and has no visible place on them. */
     #unprinted() {
-        const {model, sheet} = this;
+        const {sheet} = this;
         const isPart = sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one';
+        const isPrinted = cell => !isPart || cell.question.page === this.pages.current;
         const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#paperless.some(selector => root.closest(selector));
-        const lines = [];
-        for (const cell of model.everyCell()) {
-            if (!isRecorded(cell.answer) || isPart && cell.question.page !== this.pages.current) continue;
-            const controls = this.controlsOf(cell);
-            if (controls.length && isUnticked(cell, controls) || this.#placesOf(cell).some(isOnPaper)) continue;
-            lines.push(this.sentenceOf(cell));
+        const lists = this.withoutControl(isPrinted);
+        const hidden = [];
+        for (const [cell, controls] of this.#controls) {
+            const places = this.#placesOf(cell);
+            if (isRecorded(cell.answer) && isPrinted(cell) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) hidden.push(this.sentenceOf(cell));
         }
-        return [...lines, ...(this.data.undisplayed ?? []).map(({label, text}) => label + ': ' + text)];
+        return {answers: [...hidden, ...lists.answers], details: lists.details};
     }
 }
 

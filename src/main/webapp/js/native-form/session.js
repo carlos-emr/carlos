@@ -19,7 +19,7 @@
  */
 import {answerText, canonicalAnswer} from './controls.js';
 import {confirm, inform, isDialogOpen, showDialog} from './dialogs.js';
-import {el, uuid} from './dom.js';
+import {el, listOf, uuid} from './dom.js';
 import {clock, dateTime, say} from './messages.js';
 import {isRecorded, NULL, received} from './model.js';
 import {Server, showFile} from './server.js';
@@ -71,9 +71,10 @@ export class Session {
         const {data, model, view} = this;
         for (const [index, {severity, text}] of (data.notices ?? []).entries()) view.notice('server-' + index, {severity, text});
         this.#tellUnavailable();
-        const {undisplayed = []} = data;
-        if (undisplayed.length) view.notice('undisplayed', {text: say('undisplayed.title', {count: undisplayed.length}),
-            more: [el('ul', {}, ...undisplayed.map(({label, text}) => el('li', {text: label + ': ' + text})))]});
+        // Of a new form nothing is recorded yet.
+        const {answers, details} = view.withoutControl(() => !data.record.isNew);
+        if (answers.length || details.length) view.notice('undisplayed', {text: answers.length ? say('undisplayed.title', {count: answers.length}) : '',
+            more: [answers.length ? listOf(answers) : null, details.length ? el('details', {}, el('summary', {text: say('undisplayed.details', {count: details.length})}), listOf(details)) : null]});
         if (!model.readOnly) {
             this.#offerDraft();
             this.#offerChart();

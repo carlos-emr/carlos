@@ -97,6 +97,7 @@ export const ENGLISH = Object.freeze({
     'page.leave': 'Continue without saving',
     'hidden.title': 'Recorded answers that are not shown now: {count}',
     'hidden.show': 'Show',
+    'undisplayed.details': 'Details that are kept with the record: {count}',
     'undisplayed.title': 'Recorded values without a question on this form: {count}',
     'state.unsaved': 'Unsaved changes',
     'state.saving': 'Saving…',

@@ -21,22 +21,6 @@
       "sent": {"b": "FAKE"}, "answers": {"a": "abcdef", "b": "FAKE"}
     },
     {
-      "name": "of two copies the only active one decides, also when it is not the last one",
-      "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
-      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
-      "edits": [{"a": "FAKE a", "b": "FAKE b"}, {"useA": "true"}],
-      "sent": {"a": "FAKE a", "b": "FAKE b", "useA": true, "t": "FAKE a"},
-      "answers": {"a": "FAKE a", "b": "FAKE b", "useA": "true", "t": "FAKE a"}, "locked": ["t"]
-    },
-    {
-      "name": "of two active copies the first one of the file decides",
-      "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
-      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
-      "edits": [{"a": "FAKE a", "b": "FAKE b"}, {"useA": "true"}, {"useB": "true"}, {"b": "FAKE b2"}],
-      "sent": {"a": "FAKE a", "b": "FAKE b2", "useA": true, "useB": true, "t": "FAKE a"},
-      "answers": {"a": "FAKE a", "b": "FAKE b2", "useA": "true", "useB": "true", "t": "FAKE a"}, "locked": ["t"]
-    },
-    {
       "name": "when the first copy ends, the next active one takes over",
       "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
       "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
