@@ -293,7 +293,7 @@
 			<element kind="textField" blankWhenNull="true" uuid="a6b1e82a-f330-49db-b4fa-6f3ec2ea6468" positionType="FixRelativeToBottom" x="350" y="190" width="259" height="119">
 				<expression><![CDATA[$P{c_famHistory}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="1a5f0621-0b2d-46f6-85e6-8bbab3032b8c" x="680" y="222" width="440" height="22">
+			<element kind="textField" blankWhenNull="true" uuid="1a5f0621-0b2d-46f6-85e6-8bbab3032b8c" x="680" y="222" width="440" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_pName}]]></expression>
 			</element>
 			<element kind="textField" blankWhenNull="true" uuid="1b730795-e3e8-47f1-b6b3-72e328201b12" x="1287" y="220" width="190" height="22">

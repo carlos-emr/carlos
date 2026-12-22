@@ -193,7 +193,7 @@ final class NodeCompiler {
     }
 
     /** Options with a button of their own. */
-    private static Set<String> options(Question question) {
+    private static LinkedHashSet<String> options(Question question) {
         var result = new LinkedHashSet<String>();
         if (question.type() == Type.CHOICE && question.control().control().equals("radio")) question.options().forEach(option -> result.add(option.code()));
         if (question.type() == Type.BOOLEAN && question.control().control().equals("yesno")) result.addAll(List.of("yes", "no"));
@@ -208,7 +208,7 @@ final class NodeCompiler {
             if (fields.contains("")) continue;
             var missing = options(question);
             missing.removeAll(fields);
-            for (var option : missing) throw pages.error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field for the option \"" + option + '"');
+            if (!missing.isEmpty()) throw pages.error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field for the option \"" + missing.getFirst() + '"');
         }
     }
 }

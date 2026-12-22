@@ -21,7 +21,8 @@
   The page of every native form. It knows no form: js/native-form/runtime.js builds the title bar, the pages and the
   actions in <main> from the data block. The page has no inline script or style, see the policy in NativeForm2Action.
 
-  Request attribute: nativeForm (FormPage) from form/native. Its JSON is already escaped for a script element.
+  Request attributes: nativeForm (FormPage) from form/native, whose JSON is already escaped for a script element, and
+  confidentiality, see printed-end.jspf.
 
   Every script is pinned to its exact content. The module links load all parts of the runtime at once and pin them too,
   because the integrity of a script does not cover what it imports. NativeFormViewsUnitTest checks the list; after a
@@ -47,7 +48,7 @@
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/date-picker.js" integrity="sha384-X4msJHkFjg2TTPZWYI2MwHd9S8vjV9CnwPBXC2M4N4O6MVnesUdsqq6G1p9REQsJ">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dialogs.js" integrity="sha384-7urGftHnE0dy+kkrZGeCQeaE9W8Lgi2A2/UqpHi9YjKUx5qV4wvAhHdtBa9C1X/P">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dom.js" integrity="sha384-FlokiXKBSxkjFhWQ5IWbh1Q/hHjAylW+5UKkyhiiYPthnVCoBymppWZsHV6KEFQP">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/expression.js" integrity="sha384-3baViFUVld6viWQj6MVjv8YVd878aE2UVMHGxZf/QwuZAVaiVj/qhj+sgqIN4IjV">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/expression.js" integrity="sha384-sHiBiMSke6u6/tKpsyFBrfkto5ShVhB3rmY9l9VV22bcmYv691TW63YjCgaR0KU+">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/lookup.js" integrity="sha384-PqPoavrJ77wVJbEGaRkr5KHLTkHxUmHg5Yu3x84/roTyUrqELlvua56kF+aXimBa">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/messages.js" integrity="sha384-E6QrpJC4cq+2iMSlZrc9TzaMaYsPIYygFjWTsEp2glg2QwDKUTtfbHVaF4pXZx6R">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/model.js" integrity="sha384-xy4TlAN/YQlsRDgB6n0s9dc+fAGHlBr8OqjwJdGHlGnioQMLo79c1Z8GJzQlW0ut">
@@ -62,6 +63,7 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <header class="native-form-patient" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
 <main id="native-form"></main>
+<%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 <noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.nativeForm.noScript()}"/></p></noscript>
 <script type="application/json" id="native-form-data">${requestScope.nativeForm.json()}</script>
 </body>

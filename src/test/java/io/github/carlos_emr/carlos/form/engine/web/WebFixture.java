@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -103,12 +104,13 @@ final class WebFixture {
                         "page", new Registration.Parameter("text", 40, Set.of())), null, false, List.of(), Set.of(), null, null);
         var behaviour = new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), List.of(), List.of(), List.of(), List.of(),
                 Map.of("recent", new Behaviour.OperationUse("recent", "fake.recent@1", Map.of(), true, null, null)), List.of(), Map.of(), null,
-                Map.of("chart", new Behaviour.Link("chart", Map.of(), null, 800, 600), "site", new Behaviour.Link("site", Map.of(), null, 0, 0)), List.of(),
+                Map.of("chart", new Behaviour.Link("chart", Map.of(), null, 800, 600), "site", new Behaviour.Link("site", Map.of(), null, 0, 0),
+                        "view", new Behaviour.Link("form.view", Map.of(), null, 0, 0)), List.of(),
                 json("{'checks':[]}"));
         var report = json("{'title':{'text':'printTitle'},'selections':{'all':{'label':'All','sheets':['a'],'when':{'isNew':true}}}}");
         var reports = new Reports(Map.of("sheet", new Reports.Report("sheet", new Message(null, "printTitle", null, Map.of()), "fake-sheet", true, report, Map.of())),
                 json("{'plot':{}}"), Map.of());
-        var storage = new Storage(Storage.Backend.GENERIC, source, null, Map.of(), Map.of(), Map.of(), List.of(), false);
+        var storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(), List.of(), false);
         return new FormPlan(id, "2026", "1.2.0", "1.0.0", "FAKE visit form", "en", null, manifest, questions, groups, pages, json("{'pages':[]}"), Map.of(),
                 registration, behaviour, storage, reports, Map.of("en", Map.of("printTitle", "Print", "form.engine.page.history", "FAKE own wording"),
                 "fr", Map.of("printTitle", "Imprimer")), alternates, Set.of(), Map.of());
@@ -131,10 +133,13 @@ final class WebFixture {
                 undisplayed, "f".repeat(64), true, false, complete, new StoredRecord.Beginning(MANIFEST, "1.0.0"));
     }
 
+    /** Half past nine in the morning in Toronto, with the fraction that a real clock has. */
+    static final Instant NOW = Instant.parse("2026-01-31T14:30:00.987Z");
+
     static OpenedForm opened(FormPlan plan, StoredRecord record) {
         return new OpenedForm(plan, "visit", "first", PATIENT, record, Map.of("note", Answer.of("FAKE prefill")), Map.of(), List.of(), Set.of(), "editor-token", null,
                 Map.of(), Map.of(), Map.of(),
-                Map.of(), List.of(), List.of(), null, LocalDate.of(2026, 1, 31), ZONE, "en");
+                Map.of(), List.of(), List.of(), null, LocalDate.of(2026, 1, 31), NOW, ZONE, "en");
     }
 
     static OperationResult result(OperationResult.State state, String message) {

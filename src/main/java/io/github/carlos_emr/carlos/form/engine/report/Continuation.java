@@ -37,8 +37,14 @@ final class Continuation {
 
     /** Keeps the complete text and returns the reference to print in its place. */
     String keep(String label, String text) {
-        String reference = "*" + (overflowing.size() + 1);
+        String reference = "(" + letters(overflowing.size()) + ")";
         overflowing.add(new Entry(reference, label, text));
         return reference;
+    }
+
+    /** a to z, then aa, ab and so on. Never a digit: a sign with a number beside a printed unit would be read as a value. */
+    private static String letters(int index) {
+        String last = Character.toString('a' + index % 26);
+        return index < 26 ? last : letters(index / 26 - 1) + last;
     }
 }

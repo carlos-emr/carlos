@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-"""Run the 1.0.59.102 and .103 upgrade cases on a disposable local MariaDB server."""
+"""Run the 1.0.59.101, .102 and .103 upgrade cases on a disposable local MariaDB server."""
 import itertools
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,6 +12,10 @@ import unittest
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1] / 'database/mysql/migration'
+REQUISITION = (ROOT / 'on/V1.0.59.101__preserve_labreq07_order_fields.sql').read_text()
+REQUISITION_TABLE = re.search(r'CREATE TABLE `formLabReq07` \(.*?\n\)[^;]*;', (ROOT / 'on/V1.0.1__on_schema.sql').read_text(), re.DOTALL).group()
+OSCAR_REQUISITION = (ROOT.parent / 'updates/update-2009-01-26.sql').read_text()
+CLINICIAN = {'copyLname': 32, 'copyFname': 32, 'copyAddress': 100}
 INVOICE = (ROOT / 'common/V1.0.59.102__preserve_optional_invoice_history.sql').read_text()
 ANTENATAL = (ROOT / 'on/V1.0.59.103__preserve_antenatal_2020_history.sql').read_text()
 BCAR = ('formBCAR2020', 'formBCAR2020Data', 'formBCAR2020Text')
@@ -39,6 +44,51 @@ class HistoryUpgrade(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, 'Expected an explicit refusal')
             self.assertIn(refusal, result.stderr)
         return result.stdout.splitlines()
+
+    def requisition(self):
+        """Every column of every row as text."""
+        names = self.sql("SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'formLabReq07' ORDER BY ORDINAL_POSITION")
+        rows = self.sql('SELECT ' + ', '.join(f"COALESCE(HEX(CONVERT(CAST(`{name}` AS CHAR) USING utf8mb4)), '-')" for name in names) + ' FROM formLabReq07 ORDER BY ID')
+        return [dict(zip(names, row.split('\t'))) for row in rows]
+
+    def clinician(self):
+        return self.sql(
+            "SELECT CONCAT_WS(' ', COLUMN_TYPE, CHARACTER_SET_NAME, COLLATION_NAME, IS_NULLABLE, COLUMN_DEFAULT) FROM information_schema.COLUMNS "
+            "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'formLabReq07' AND COLUMN_NAME IN ('copyLname', 'copyFname', 'copyAddress')")
+
+    def test_clinician_fields_of_an_oscar_requisition_are_widened_without_changing_a_row(self):
+        for charset, mode in itertools.product(('utf8mb4', 'latin1'), ('', 'TRADITIONAL')):
+            with self.subTest(charset=charset, mode=mode):
+                self.sql(REQUISITION_TABLE + f'ALTER TABLE formLabReq07 CONVERT TO CHARACTER SET {charset};' + OSCAR_REQUISITION)
+                texts = {name: ("FAKE \u00c9'\"\\ \u20ac  " + 'x' * size)[:size] for name, size in CLINICIAN.items()}
+                values = ', '.join("CONVERT(X'" + text.encode().hex() + "' USING utf8mb4)" for text in texts.values())
+                # The identifier 0, an impossible and an empty date, and a second row in which nothing was recorded.
+                self.sql("SET sql_mode='ALLOW_INVALID_DATES,NO_AUTO_VALUE_ON_ZERO,STRICT_ALL_TABLES';"
+                         'INSERT INTO formLabReq07 (ID, demographic_no, formCreated, birthDate, formEdited, copy2clinician, copyLname, copyFname, copyAddress) '
+                         f"VALUES (0, 7, '2020-02-31', '0000-00-00', '2011-11-06 01:30:00', 1, {values}), (9, 7, NULL, NULL, '2012-01-02 03:04:05', NULL, NULL, '', NULL)")
+                before = self.requisition()
+                self.assertEqual(before[0]['copyLname'], texts['copyLname'].encode().hex().upper())
+
+                self.assertEqual(self.sql(f"SET sql_mode='{mode}'; SET @given = @@sql_mode;{REQUISITION}SELECT @@sql_mode = @given"), ['1'])
+
+                after = self.requisition()
+                self.assertEqual(self.clinician(), ['mediumtext utf8mb4 utf8mb4_general_ci YES NULL'] * 3)
+                added = after[0].keys() - before[0].keys()
+                self.assertEqual(added, {'psa_free', 'psa_total', 'psa_insured', 'psa_uninsured', 'fobt_nonCCC', 'fobt_CCC'})
+                self.assertEqual([{name: text for name, text in row.items() if name not in added} for row in after], before)
+                self.assertEqual({row[name] for row in after for name in added}, {'-'})
+                definition = self.sql('SHOW CREATE TABLE formLabReq07')
+                self.sql(f"SET sql_mode='{mode}';" + REQUISITION)
+                self.assertEqual(self.sql('SHOW CREATE TABLE formLabReq07'), definition)
+                self.assertEqual(self.requisition(), after)
+                self.sql('DROP TABLE formLabReq07')
+
+    def test_clinician_fields_are_never_made_narrower(self):
+        self.sql(REQUISITION_TABLE + 'ALTER TABLE formLabReq07 ADD copyAddress LONGTEXT CHARACTER SET latin1;'
+                 "INSERT INTO formLabReq07 (demographic_no, copyAddress) VALUES (7, REPEAT('x', 17000000))")
+        self.sql(REQUISITION)
+        self.assertEqual(sorted(self.clinician()), ['longtext utf8mb4 utf8mb4_general_ci YES NULL'] + ['mediumtext utf8mb4 utf8mb4_general_ci YES NULL'] * 2)
+        self.assertEqual(self.sql("SELECT LENGTH(copyAddress), copyAddress = REPEAT('x', 17000000) FROM formLabReq07"), ['17000000\t1'])
 
     def test_fresh_and_repeated_creation(self):
         self.sql(INVOICE + ANTENATAL)

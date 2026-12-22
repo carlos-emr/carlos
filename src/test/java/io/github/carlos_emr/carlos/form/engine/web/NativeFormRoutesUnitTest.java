@@ -23,10 +23,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -56,6 +59,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -98,6 +102,12 @@ class NativeFormRoutesUnitTest {
     private Exchange draft(String body) throws Exception {
         Exchange exchange = Exchange.post("/form/nativeDraft", body);
         assertThat(new NativeFormDraft2Action(forms, audit).execute()).isEqualTo("none");
+        return exchange;
+    }
+
+    private Exchange window(String body) throws Exception {
+        Exchange exchange = Exchange.post("/form/nativeWindow", body);
+        assertThat(new NativeFormWindow2Action(forms, audit).execute()).isEqualTo("none");
         return exchange;
     }
 
@@ -160,13 +170,17 @@ class NativeFormRoutesUnitTest {
         verify(audit).write(WebFixture.USER, FormAudit.Event.REPLAYED, "fake-visit", "fake-visit", "41", 12, null);
     }
 
+    /** The page takes the keys of its rows from the stored record, never from what it had sent itself. */
     @Test
-    void shouldReportNoRowKeys_whenTheSavedRowsDoNotMatchThePatch() throws Exception {
-        when(forms.save(any(), any(), any())).thenReturn(saved(new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of())))), false));
+    void shouldReturnTheKeysOfTheStoredRows_evenWhenTheyDifferFromThePatch() throws Exception {
+        var stored = new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of()))));
+        when(forms.save(any(), any(), any())).thenReturn(new SaveOutcome(WebFixture.record(plan, stored), "next", "stay", List.of(), List.of(), Map.of(),
+                Map.of("items", List.of("5"), "others", List.of()), false));
 
         JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
 
-        assertThat(reply.get("keys").isEmpty()).isTrue();
+        assertThat(reply.get("rowKeys")).isEqualTo(WebFixture.json("{'items':['5'],'others':[]}"));
+        assertThat(reply.has("keys")).isFalse();
     }
 
     @ParameterizedTest
@@ -176,6 +190,26 @@ class NativeFormRoutesUnitTest {
             "{'token':'t','token':'u','receipt':'" + WebFixture.RECEIPT + "','submission':'save'}"})
     void shouldRefuseAnIncompleteOrUnknownBody_beforeTheLifecycle(String body) throws Exception {
         assertRefused(save(body), 400, "invalid");
+
+        verifyNoInteractions(forms);
+    }
+
+    /** Even the question whether the editor belongs to this chart is asked only for a request that is whole. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "draft|{'action':'discard'}", "draft|{'token':'t'}", "draft|{'token':'t','action':'delete'}", "draft|{'token':'t','action':'keep','set':{'note':1.5}}",
+            "draft|{'token':'t','action':'keep','rows':[]}", "draft|{'token':'t','action':'discard','demographicNo':'13'}",
+            "invoke|{'receipt':'RECEIPT','operation':'recent'}", "invoke|{'token':'t','receipt':'RECEIPT'}", "invoke|{'token':'t','operation':'recent'}",
+            "invoke|{'token':'t','receipt':'1','operation':'recent'}", "invoke|{'token':'t','receipt':'RECEIPT','operation':'recent','input':{'n':1e999999}}",
+            "window|{'open':true}", "window|{'token':'t'}", "window|{'token':'t','open':'true'}", "window|{'token':'t','open':null}"})
+    void shouldRefuseAnIncompleteBodyOfEveryRoute_beforeTheLifecycle(String route, String text) throws Exception {
+        String body = text.replace("RECEIPT", WebFixture.RECEIPT);
+
+        assertRefused(switch (route) {
+            case "draft" -> draft(body);
+            case "invoke" -> invoke(body);
+            default -> window(body);
+        }, 400, "invalid");
 
         verifyNoInteractions(forms);
     }
@@ -211,7 +245,7 @@ class NativeFormRoutesUnitTest {
 
         Exchange exchange = save(SAVE);
 
-        Map<String, Integer> documented = Map.of("INVALID", 400, "DENIED", 403, "NOT_FOUND", 404, "STALE", 409, "CONFLICT", 409, "CHECK", 422, "REPORT", 422, "UNAVAILABLE", 503);
+        Map<String, Integer> documented = Map.of("INVALID", 400, "DENIED", 403, "NOT_FOUND", 404, "STALE", 409, "CONFLICT", 409, "CHECK", 422, "REPORT", 422, "UNCERTAIN", 500, "UNAVAILABLE", 503);
         String name = code == FormRefusal.Code.NOT_FOUND ? "notFound" : code.name().toLowerCase(java.util.Locale.ROOT);
         assertRefused(exchange, documented.get(code.name()), name);
         assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'error':{'code':'" + name + "','message':'FAKE message',"
@@ -273,7 +307,7 @@ class NativeFormRoutesUnitTest {
     @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "post", "OPTIONS"})
     void shouldRefuseEveryOtherMethod_beforeAnythingRuns(String method) throws Exception {
         for (FormRouteAction action : List.of(new NativeFormSave2Action(forms, audit), new NativeFormDraft2Action(forms, audit), new NativeFormInvoke2Action(forms, audit),
-                new NativeFormReport2Action(forms, audit, catalog))) {
+                new NativeFormWindow2Action(forms, audit), new NativeFormReport2Action(forms, audit, catalog))) {
             Exchange exchange = Exchange.post("/form/x", SAVE);
             exchange.request.setMethod(method);
 
@@ -283,6 +317,48 @@ class NativeFormRoutesUnitTest {
             assertThat(exchange.response.getHeader("Allow")).isEqualTo("POST");
         }
         verifyNoInteractions(forms, audit, catalog);
+    }
+
+    /** The log takes the form and the patient from the address, so an address that names another chart is refused and nothing runs. */
+    @Test
+    void shouldRefuseTheEditorOfAnotherChart_beforeItIsUsed() throws Exception {
+        doThrow(new FormRefusal(FormRefusal.Code.NOT_FOUND, "FAKE")).when(forms).requireSame(any(), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
+
+        for (Exchange exchange : List.of(save(SAVE), draft("{'token':'t','action':'discard'}"), window("{'token':'t','open':true}"),
+                invoke("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','operation':'recent'}"))) {
+            assertRefused(exchange, 404, "notFound");
+        }
+
+        verify(forms, times(4)).requireSame(same(WebFixture.USER), any(), eq("t"), eq("fake-visit"), eq(WebFixture.PATIENT));
+        verifyNoMoreInteractions(forms);
+    }
+
+    /** The browser gets the answer for a record that does not exist. Only the log says that there is one that this user may not see. */
+    @Test
+    void shouldLogThatAHiddenFormWasRefused_withoutTellingTheBrowser() throws Exception {
+        FormRefusal hidden = mock(FormRefusal.class);
+        when(hidden.code()).thenReturn(FormRefusal.Code.NOT_FOUND);
+        when(hidden.isHidden()).thenReturn(true);
+        when(hidden.getMessage()).thenReturn("FAKE not found");
+        when(forms.save(any(), any(), any())).thenThrow(hidden);
+
+        Exchange exchange = save(SAVE);
+
+        assertRefused(exchange, 404, "notFound");
+        assertThat(exchange.response.getContentAsString()).doesNotContain("denied", "hidden");
+        verify(audit).write(same(WebFixture.USER), any(FormAudit.Event.class), any(FormAddress.class), eq("denied"));
+    }
+
+    // Window
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldPassOn_whetherThePageIsStillOpen(boolean open) throws Exception {
+        Exchange exchange = window("{'token':'t','open':" + open + "}");
+
+        verify(forms).window(same(WebFixture.USER), any(), eq("t"), eq(open));
+        assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'open':" + open + "}"));
+        verifyNoInteractions(audit);
     }
 
     // Draft

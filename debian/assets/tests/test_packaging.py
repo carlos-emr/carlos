@@ -17,6 +17,7 @@ Run (from the repository root):
 """
 
 import ast
+import hashlib
 import importlib.util
 import os
 import re
@@ -47,6 +48,78 @@ class TestCdsPublishedDocumentMode(unittest.TestCase):
             document.chmod(0o640)
             self.assertEqual(gate.native_document_proof(document, root),
                              (document.stat().st_size, gate.digest(document)))
+
+
+class TestFormPackagesInTheBackup(unittest.TestCase):
+    """A saved form opens only with the release that wrote it."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp(prefix="forms-backup-"))
+        self.addCleanup(shutil.rmtree, self.home)
+        self.text = BACKUP.read_text(encoding="utf-8")
+
+    def shell(self, script, *arguments, tables="3", rows=""):
+        """Runs `script` with the settings and functions of the backup, and with a database that answers `rows`."""
+        parts = [re.search(r"^# The last value of a setting.*?(?=^LOG_TAG=)", self.text, re.M | re.S)]
+        parts += [re.search(rf"^{name}\(\) \{{\n.*?^\}}\n", self.text, re.M | re.S)
+                  for name in ("has_earlier_release", "missing_forms")]
+        self.assertNotIn(None, parts)
+        database = 'mariadb() { case "$*" in *information_schema*) echo "${TABLES}" ;; *) printf "%s" "${ROWS}" ;; esac; }\n'
+        return subprocess.run(
+            ["bash", "-euo", "pipefail", "-c", database + "".join(part.group() for part in parts) + script, "-", *arguments],
+            env={"PATH": os.environ["PATH"], "CONF_DIR": str(self.home), "VERIFY_DB": "drill", "TABLES": tables, "ROWS": rows},
+            capture_output=True, text=True, check=True).stdout.splitlines()
+
+    def missing(self, listing, *needed, tables="3"):
+        return self.shell('MYSQL_ARGS=(--fake); missing_forms "$1"', "\n".join(map(str, listing)), tables=tables,
+                          rows="".join("\t".join(line) + "\n" for line in needed))
+
+    def settings(self, name, text):
+        (self.home / name).write_text(text, encoding="utf-8")
+
+    def earlier(self, place):
+        path = self.home / place / "fake-before" / "manifest.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("FAKE", encoding="utf-8")
+        return path
+
+    def test_the_directories_are_backed_up_without_unfinished_copies(self):
+        self.assertIn('for place in "${FORMS_DIR}" "${EARLIER_FORMS}" "${EARLIER_FORMS}.archive" "${EARLIER_CATALOG}"',
+                      self.text)
+        self.assertIn("${FORMS_DIR}/generations/.*", backup_excludes())
+
+    def test_the_settings_of_carlos_name_the_directories(self):
+        show = 'printf "%s\\n" "${FORMS_DIR}" "${EARLIER_FORMS}" "${EARLIER_CATALOG}"'
+        self.assertEqual(self.shell(show), ["/var/lib/carlos-emr/native-forms", "", ""])
+        self.settings("carlos.properties", "carlosXforms.root=/no\n#carlos.forms.root=/no\ncarlos.forms.root = /new/\n"
+                      "structured_forms_root=/old\nstructured_forms_catalog=/old.json\n")
+        self.assertEqual(self.shell(show), ["/new", "/old", "/old.json"])
+        self.settings("carlos-emr.env", 'CARLOS_JAVA_OPTS="-Xmx2g -Dcarlos.forms.root=/first -Dcarlos.forms.root=/option"\n')
+        self.assertEqual(self.shell(show), ["/option", "/option", "/old.json"])
+
+    def test_the_drill_finds_a_missing_release(self):
+        root = "/var/lib/carlos-emr/native-forms/generations/20260102030405-abcdefabcdef/packages/"
+        listing = ["/etc/carlos-emr/carlos.properties", root + "fake-visit/1.0.0-" + "a" * 12 + "/manifest.json",
+                   root + "fake-visit/1.1.0-" + "b" * 12 + "/LICENSE.md"]
+        self.assertEqual(self.missing(listing, ("package", "fake-visit", "a" * 64)), [])
+        self.assertEqual(self.missing(listing, *(("package", form, digit * 64) for form, digit in (
+            ("fake-visit", "a"), ("fake-visit", "b"), ("fake-other", "a")))),
+            ["fake-visit " + "b" * 64, "fake-other " + "a" * 64])
+
+    def test_a_site_that_never_installed_a_form_package(self):
+        """Its ledger has records of the forms that CARLOS had before. They are not in the directory of the packages."""
+        listing = ["/etc/carlos-emr/carlos.properties"]
+        used = self.earlier("before")
+        records = [("earlier", "fake-before", digest) for digest in (hashlib.sha256(b"FAKE").hexdigest(), "c" * 64, "d" * 64)]
+        for tables in ("1", "3"):  # before and after the migration that the packages need
+            self.assertEqual(self.missing(listing, *records, tables=tables), [])
+        self.assertEqual(self.missing(listing, tables="0"), [])
+        self.settings("carlos.properties", f"structured_forms_root={self.home}/before\n")
+        archived = self.earlier("before.archive/" + "c" * 64)
+        # The host has two of the three, so the backup must have them. Nobody can expect the third in it.
+        self.assertEqual(self.missing(listing, *records), [f"fake-before {digest}" for _, _, digest in records[:2]])
+        self.assertEqual(self.missing([used, *listing], *records), ["fake-before " + "c" * 64])
+        self.assertEqual(self.missing([used, archived, *listing], *records), [])
 
 
 def backup_excludes():

@@ -815,7 +815,7 @@ The nightly timer produces three encrypted restic snapshots:
           account's replication right (never read from the datadir, which is
           0700 mysql:mysql). MariaDB's mariadb-binlog has no --raw, so these
           are decoded SQL and replay with "mariadb < file".
-  files   patient documents and the configuration
+  files   patient documents, the installed form packages and the configuration
 
 Together those support point-in-time recovery, not just "last night".
 
@@ -876,6 +876,16 @@ sequence has been exercised end to end (DROP DATABASE and back):
   sudo rsync -a /var/backups/carlos-emr/dr-files/var/lib/carlos-emr/CarlosDocument/ \
       /var/lib/carlos-emr/CarlosDocument/
   sudo chown -R carlos:carlos /var/lib/carlos-emr/CarlosDocument
+  #    The form packages, if there are any (owned by root, so that the
+  #    application cannot change them). A saved form opens only with the
+  #    release that wrote it:
+  sudo rsync -a /var/backups/carlos-emr/dr-files/var/lib/carlos-emr/native-forms/ \
+      /var/lib/carlos-emr/native-forms/
+  sudo chown -R root:carlos /var/lib/carlos-emr/native-forms
+  #    The same for the directories that structured_forms_root and
+  #    structured_forms_catalog in carlos.properties name, if this site used
+  #    the forms that CARLOS had before the packages, and for
+  #    <structured_forms_root>.archive.
   #    Restore the AES key line into the freshly-generated carlos.properties
   #    (copy encryption.util.secret.key from the restored copy, or restore the
   #    whole file if this host has no newer local settings):
@@ -947,6 +957,9 @@ sequence has been exercised end to end (DROP DATABASE and back):
   #    run any manual DDL as `mariadb carlos` (not cross-schema) or it will be
   #    absent from the replay.
   sudo carlos-ctl db-validate
+  #    Every form release that a restored record names must be installed
+  #    (records of the forms before the packages are only a note):
+  sudo carlos-ctl forms status
   # If drugref2 is also gone (a decommissioned host, a fresh rebuild): it has
   # no backup leg BY DESIGN — the dataset rebuilds from the packaged seed:
   #   sudo mariadb -e 'DROP DATABASE IF EXISTS drugref2'   # only if half-present

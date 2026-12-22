@@ -56,11 +56,24 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
 
     public record Moment(String column, String codec, boolean perRevision, boolean oncePerSecond, String item) { }
 
+    /**
+     * Place of answers that have no column of their own in the record.
+     *
+     * @param column column of the record that holds a {@link Kind#LIST}, otherwise null
+     * @param at property that holds the list when the stored text is an object, or null
+     */
     public record Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                         String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
-                        String longer, boolean optional) {
-        /** Shape of a child relation. */
-        public enum Kind { FLAGS, CELLS, ROWS }
+                        String longer, boolean optional, String column, String at) {
+        /** Child relation of the record. */
+        public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
+                     String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
+                     String longer, boolean optional) {
+            this(name, kind, owner, patient, match, key, value, id, order, group, author, edited, maxCharacters, maxBytes, longer, optional, null, null);
+        }
+
+        /** Shape of a child relation, except that a list has none: it is JSON text in a column of the record, and only read. */
+        public enum Kind { FLAGS, CELLS, ROWS, LIST }
     }
 
     /** Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it. */

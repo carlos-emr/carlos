@@ -59,28 +59,28 @@ class ChartWritesUnitTest {
 
     @BeforeEach
     void install() {
-        site.install(PlanReader.of("""
-                {"id": "fake-writes", "pages": [{"items": [
-                   {"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "remind", "type": "string", "text": "FAKE reminder"},
-                   {"id": "note", "type": "text", "text": "FAKE note", "required": true},
-                   {"id": "tests", "type": "group", "items": [{"id": "test", "type": "string", "text": "FAKE test"}, {"id": "order", "type": "boolean"}]}]}],
-                 "behaviour": {
-                   "checks": [{"id": "pulse-range", "items": ["pulse"], "valid": {"or": [{"missing": {"item": "pulse"}}, {"lt": [{"item": "pulse"}, 300]}]},
-                      "on": ["print"], "message": "FAKE pulse cannot be printed"}],
-                   "operations": {"measureNow": {"operation": "fake.measure@1", "input": {"type": "FAKE", "value": {"item": "pulse"}}}},
-                   "effects": [
-                     {"id": "pulse", "operation": "fake.measure@1", "on": ["save", "saveExit"], "edited": ["pulse"], "when": {"answered": {"item": "pulse"}},
-                      "input": {"type": "FAKE", "value": {"item": "pulse"}}},
-                     {"id": "reminder", "operation": "fake.task@1", "on": ["saveExit"], "when": {"answered": {"item": "remind"}}, "input": {"text": {"item": "remind"}}},
-                     {"id": "tests", "operation": "fake.task@1", "on": ["saveExit"], "row": "tests", "when": {"item": "order"}, "input": {"text": {"item": "test"}}}],
-                   "lifecycle": {"autosave": {"mode": "revision"}, "encounterText": {"text": "summary", "with": {"pulse": {"item": "pulse"}}}}},
-                 "messages": {"summary": "FAKE pulse {pulse}"},
-                 "reports": {"reports": {"current": {"shows": "current", "selections": [{"id": "first"}]}, "stored": {"shows": "saved"}}}}
-                """, "9".repeat(64)));
         measure = site.writes("fake.measure@1", Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "value", port(ValueType.DECIMAL, true)), WRITE);
         task = site.writes("fake.task@1", Map.of("text", port(ValueType.TEXT, true)));
         site.writes("encounter.append@1", Map.of("text", port(ValueType.TEXT, true)));
         site.forms.grants.add("_fakeMeasure:w");
+        site.install("""
+                {"id": "fake-writes", "pages": [{"items": [
+                   {"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "remind", "type": "string", "text": "FAKE reminder"},
+                   {"id": "note", "type": "text", "text": "FAKE note", "required": true},
+                   {"id": "tests", "type": "group", "text": "FAKE tests", "items": [{"id": "test", "type": "string", "text": "FAKE test"}, {"id": "order", "type": "boolean"}]}]}],
+                 "behaviour": {
+                   "checks": [{"id": "pulse-range", "items": ["pulse"], "valid": {"or": [{"missing": {"item": "pulse"}}, {"lt": [{"item": "pulse"}, 300]}]},
+                      "on": ["print"], "message": "FAKE pulse cannot be printed"}],
+                   "operations": {"measureNow": {"operation": "fake.measure@1", "load": "demand", "input": {"type": "FAKE", "value": {"item": "pulse"}}}},
+                   "effects": [
+                     {"id": "pulse", "operation": "fake.measure@1", "on": ["save", "saveExit"], "edited": ["pulse"], "when": {"answered": {"item": "pulse"}},
+                      "input": {"type": "FAKE", "value": {"item": "pulse"}}},
+                     {"id": "reminder", "operation": "fake.task@1", "on": ["saveExit"], "when": {"answered": {"item": "remind"}}, "input": {"text": {"item": "remind"}}},
+                     {"id": "tests", "operation": "fake.task@1", "on": ["saveExit"], "edited": ["test", "order"], "when": {"item": "order"}, "input": {"text": {"item": "test"}}}],
+                   "lifecycle": {"autosave": {"mode": "revision"}, "encounterText": {"text": "summary", "with": {"pulse": {"item": "pulse"}}}}},
+                 "messages": {"summary": "FAKE pulse {pulse}"},
+                 "reports": {"reports": {"current": {"shows": "current", "selections": {"first": {"label": "FAKE first", "sheets": ["all"]}}}, "stored": {"shows": "saved"}}}}
+                """);
     }
 
     private Edit start() throws FormRefusal {

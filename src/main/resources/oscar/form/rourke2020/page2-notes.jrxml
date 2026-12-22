@@ -10,7 +10,7 @@
     <field name="answer" class="java.lang.String"/>
     <pageHeader height="66">
         <element kind="textField" x="0" y="0" width="540" height="20" bold="true" fontSize="14"><expression><![CDATA[$P{noteTitle}]]></expression></element>
-        <element kind="textField" x="0" y="25" width="540" height="18" blankWhenNull="true"><expression><![CDATA[$P{c_pName}]]></expression></element>
+        <element kind="textField" x="0" y="25" width="540" height="18" blankWhenNull="true" textAdjust="ScaleFont"><expression><![CDATA[$P{c_pName}]]></expression></element>
         <element kind="textField" x="0" y="44" width="540" height="18"><expression><![CDATA["Date of birth: " + ($P{c_birthDate} == null ? "" : $P{c_birthDate})]]></expression></element>
     </pageHeader>
     <detail>

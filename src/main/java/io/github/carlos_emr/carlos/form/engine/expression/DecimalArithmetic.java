@@ -120,7 +120,7 @@ final class DecimalArithmetic {
     private static BigDecimal real(BigDecimal base, BigDecimal exponent) {
         int digits = base.precision() - 1;
         var mantissa = base.unscaledValue().multiply(ONE).divide(BigInteger.TEN.pow(digits));
-        var log = logarithm(mantissa).add(LN10.multiply(BigInteger.valueOf(digits - base.scale())));
+        var log = logarithm(mantissa).add(LN10.multiply(BigInteger.valueOf((long) digits - base.scale())));
         var power = log.multiply(exponent.unscaledValue()).divide(BigInteger.TEN.pow(exponent.scale()));
         if (power.compareTo(ONE.multiply(BigInteger.valueOf(70))) > 0) return null;
         if (power.compareTo(ONE.multiply(BigInteger.valueOf(-100))) < 0) return BigDecimal.ZERO;

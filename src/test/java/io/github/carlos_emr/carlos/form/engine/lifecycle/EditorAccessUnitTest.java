@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.value
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -62,11 +63,12 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("unit")
 class EditorAccessUnitTest {
     private static final String FORM = "fake-access";
-    private static final String MANIFEST = "1".repeat(64);
     private final FakeClinic site = new FakeClinic();
 
     private FormPlan install(String access) {
-        return site.install(PlanReader.of("""
+        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of()).gives(Map.of("value", ValueType.DECIMAL));
+        site.writes("fake.tell@1", Map.of());
+        return site.install("""
                 {"id": "fake-access", "pages": [{"items": [{"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "result", "type": "decimal", "text": "FAKE result"},
                    {"id": "note", "type": "text", "text": "FAKE note"}]}],
                  "registration": {"access": ACCESS},
@@ -74,13 +76,11 @@ class EditorAccessUnitTest {
                    "operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
                    "effects": [{"id": "tell", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]},
                  "reports": {"reports": {"print": {}}}}
-                """.replace("ACCESS", access), MANIFEST));
+                """.replace("ACCESS", access));
     }
 
     private void install() {
         install("{}");
-        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
-        site.writes("fake.tell@1", Map.of());
     }
 
     private static FormRefusal refusal(ThrowingCallable request) {
@@ -184,8 +184,6 @@ class EditorAccessUnitTest {
     @Test
     void shouldAlsoNeedTheRights_thatThePackageAsksFor() throws FormRefusal {
         install("{\"require\": [{\"object\": \"_fakeCare\", \"read\": true, \"write\": true}]}");
-        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
-        site.writes("fake.tell@1", Map.of());
         assertHidden(refusal(() -> site.open(FORM, "new")));
 
         site.forms.grants.addAll(Set.of("_fakeCare:r", "_fakeCare:w"));
@@ -200,7 +198,10 @@ class EditorAccessUnitTest {
 
     /** Nobody learns from the answer that there is something to hide. Only the audit gets to know it. */
     private void assertHidden(FormRefusal refusal) {
-        FormRefusal unknown = refusal(() -> site.open(FORM, "987"));
+        assertHidden(refusal, refusal(() -> site.open(FORM, "987")));
+    }
+
+    private static void assertHidden(FormRefusal refusal, FormRefusal unknown) {
         assertThat(unknown.isHidden()).isFalse();
         assertThat(refusal.isHidden()).isTrue();
         assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND).isEqualTo(unknown.code());
@@ -223,9 +224,7 @@ class EditorAccessUnitTest {
     /** A right can be withdrawn while a window is open. */
     @Test
     void shouldAskForTheRightsAgain_withEveryRequestOfAnEditor() throws FormRefusal {
-        install("{\"require\": [{\"object\": \"_fakeSecret\", \"write\": true}]}");
-        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
-        site.writes("fake.tell@1", Map.of());
+        install("{\"require\": [{\"object\": \"_fakeSecret\", \"read\": true, \"write\": true}]}");
         site.forms.grants.addAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
         String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
         site.forms.grants.removeAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
@@ -247,9 +246,12 @@ class EditorAccessUnitTest {
     void shouldFollowTheRuleOfTheSite_alsoForANewRecord() throws FormRefusal {
         install();
         String token = site.open(FORM, "new").token();
+        FormRefusal unknown = refusal(() -> site.open(FORM, "987"));
         site.forms.describe(FORM, new HistorySource.Access(List.of("_fakeSecret"), Set.of(), false), HistorySource.Listing.LISTED);
 
-        assertHidden(refusal(() -> site.open(FORM, "new")));
+        // The whole form is closed to this user now, so the audit names every request for it, also one for a record that does not exist.
+        assertHidden(refusal(() -> site.open(FORM, "new")), unknown);
+        assertHidden(refusal(() -> site.open(FORM, "987")), unknown);
         assertThat(site.refused(edit(token).set("note", "FAKE")).code()).isEqualTo(Code.DENIED);
         site.forms.grants.add("_fakeSecret:r");
         assertThat(site.save(edit(token).set("note", "FAKE")).record()).isNotNull();
@@ -259,8 +261,6 @@ class EditorAccessUnitTest {
     @Test
     void shouldLetOnlyTheAuthorIn_whenThePackageSaysSo() throws FormRefusal {
         install("{\"authorOnly\": true}");
-        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
-        site.writes("fake.tell@1", Map.of());
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
         assertThat(site.open(FORM, "1").token()).isNotNull();
 
@@ -272,8 +272,7 @@ class EditorAccessUnitTest {
     @Test
     void shouldPresentAnAlternate_onlyForItsOrigin() throws FormRefusal {
         FormPlan plan = install("{}");
-        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
-        FormPlan alternate = PlanReader.of("{\"id\": \"fake-access\", \"pages\": [{\"items\": [{\"id\": \"note\", \"type\": \"text\", \"text\": \"FAKE earlier note\"}]}]}", MANIFEST);
+        FormPlan alternate = site.compile("{\"id\": \"fake-access\", \"pages\": [{\"items\": [{\"id\": \"note\", \"type\": \"text\", \"text\": \"FAKE earlier note\"}]}]}");
         site.existing(site.install(with(plan, alternate, "carlos")), values("note", "FAKE"), Map.of());
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
 
