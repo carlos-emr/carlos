@@ -133,6 +133,12 @@ For questions about documentation:
 2. Review related documentation in this directory
 3. Consult the test framework guides in [test/](test/)
 
+## Licence
+
+Documentation added since February 2026 is under [CC BY 4.0](../LICENSES/CC-BY-4.0.txt), copyright
+CARLOS Contributors. Code samples keep the licence of the code they come from. Older documents and
+material from other organizations keep their own terms. [`REUSE.toml`](REUSE.toml) lists what is covered.
+
 ---
 
 *Last Updated: April 2026*
