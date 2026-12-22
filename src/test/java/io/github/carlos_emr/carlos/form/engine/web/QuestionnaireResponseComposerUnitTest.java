@@ -77,13 +77,13 @@ class QuestionnaireResponseComposerUnitTest {
                  "questionnaire":"%1$sQuestionnaire/fake-visit|1.2.0","status":"completed","subject":{"reference":"Patient/12"},
                  "authored":"2026-01-31T10:15:07-05:00","author":{"reference":"Practitioner/101"},
                  "item":[
-                  {"linkId":"first","item":[
+                  {"linkId":"page-1","item":[
                    {"linkId":"note","text":"FAKE note","answer":[{"valueString":"line 1\\n  line 2 \u00e9 \ud83e\ude7a <b>&\\""}]},
                    {"linkId":"seen","text":"FAKE seen","answer":[{"valueBoolean":false}]},
                    {"linkId":"visitDate","text":"FAKE visitDate","answer":[{"valueDate":"2026-01-31"}]},
                    {"linkId":"score","text":"FAKE score","answer":[{"valueDecimal":7.0}]},
                    {"linkId":"size","text":"FAKE size","answer":[{"valueCoding":{"system":"urn:fake:size","code":"l","display":"Large"}}]}]},
-                  {"linkId":"second","item":[
+                  {"linkId":"page-2","item":[
                    {"linkId":"items","text":"FAKE items","item":[
                     {"linkId":"itemName","text":"FAKE itemName","answer":[{"valueString":"second key first"}]},
                     {"linkId":"itemScore","text":"FAKE itemScore","answer":[{"valueDecimal":-0.50}]}]},
@@ -129,7 +129,7 @@ class QuestionnaireResponseComposerUnitTest {
 
         JsonNode items = export(WebFixture.record(plan, answers)).get("item");
 
-        assertThat(items).isEqualTo(WebFixture.json("[{'linkId':'second','item':[{'linkId':'closing','text':'FAKE closing','answer':[{'valueString':'x'}]}]}]"));
+        assertThat(items).isEqualTo(WebFixture.json("[{'linkId':'page-2','item':[{'linkId':'closing','text':'FAKE closing','answer':[{'valueString':'x'}]}]}]"));
     }
 
     @Test

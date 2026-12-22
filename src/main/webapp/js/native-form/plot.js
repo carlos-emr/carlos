@@ -79,6 +79,12 @@ function sources({title, series}) {
     return found;
 }
 
+/** What the results behind a plot say themselves about entries that it does not have: this user may not see them, or a reading has another unit. */
+function unshownBehind(model, expressions) {
+    const results = [...new Set(expressions.flatMap(source => [...model.operationsOf(source)]))].map(name => model.results.get(name));
+    return [...new Set(results.filter(result => result?.message && result.state !== 'failed').map(({message}) => message))];
+}
+
 /** What is recorded in the questions of a coordinate, though it may give no value, such as a word in a question for a weight. */
 function recordedText(model, json, place) {
     const items = [...expression(json).keys].filter(key => key.startsWith('item:')).map(key => model.cell(key.slice(5), place.row));
@@ -188,7 +194,7 @@ export function drawPlot(view, plot, place) {
         const missing = withValue.filter(point => !point.at);
         const isLacking = points.some(point => point.isLacking) || expressions.some(source => view.model.lack(source, place));
         outside.textContent = [isLacking ? say('plot.unavailable') : withValue.length ? '' : say('plot.empty'),
-            missing.length ? say('plot.outside', {list: missing.map(point => point.words).join('; ')}) : ''].filter(Boolean).join(' ');
+            ...unshownBehind(view.model, expressions), missing.length ? say('plot.outside', {list: missing.map(point => point.words).join('; ')}) : ''].filter(Boolean).join(' ');
         outside.hidden = outside.textContent === '';
     }, place.owner);
     return figure;

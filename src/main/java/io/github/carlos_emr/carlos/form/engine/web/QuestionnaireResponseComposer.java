@@ -89,8 +89,10 @@ final class QuestionnaireResponseComposer {
         if (authored != null) response.setAuthoredElement(new DateTimeType(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(authored.withNano(0).atZone(zone))));
         if (record.author() != null && record.author().matches("[A-Za-z0-9.-]{1,64}")) response.setAuthor(new Reference("Practitioner/" + record.author()));
 
+        int number = 0;
         for (FormPlan.Page page : plan.pages()) {
-            var item = new QuestionnaireResponseItemComponent().setLinkId(page.id());
+            // The Questionnaire numbers its pages. The id of the page is a name of the layout, which no other program reads.
+            var item = new QuestionnaireResponseItemComponent().setLinkId("page-" + ++number);
             children(plan, page.id(), record.answers(), item.getItem());
             if (item.hasItem()) response.addItem(item);
         }

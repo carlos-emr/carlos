@@ -84,9 +84,11 @@ public class SiteSettings {
         return values.stream().flatMap(SEPARATOR::splitAsStream).map(String::strip).filter(entry -> !entry.isEmpty()).distinct().toList();
     }
 
+    /** A setting that cannot be read is a failure and not a missing setting. UserPropertyDAO.getStringValue makes no difference between the two. */
     String user(String providerNo, String key) {
         require(key);
-        return Row.blankToNull(users.getStringValue(providerNo, key));
+        var setting = users.getProp(providerNo, key);
+        return setting == null ? null : Row.blankToNull(setting.getValue());
     }
 
     Practitioner orderingPractitioner() {

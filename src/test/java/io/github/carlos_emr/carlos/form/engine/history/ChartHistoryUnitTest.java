@@ -677,6 +677,69 @@ class ChartHistoryUnitTest {
     }
 
     @Nested
+    @DisplayName("Records that the user may not see")
+    class Withheld {
+        private static final HistorySource.Access EXTRA = new HistorySource.Access(List.of("_fakeExtra"), Set.of(), false);
+
+        @Test
+        void shouldNameTheChart_onlyWhenARestrictedRelationHasRecordsOfIt() {
+            site.describe("a", EXTRA, HistorySource.Listing.LISTED);
+            site.row(8, "a", 1, "2020-01-01", "101", null);
+            assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+
+            site.row("a", 2, "2020-01-02");
+            assertThat(site.history().withheld(site.user, CHART, "a")).containsExactly(CHART);
+            assertThat(site.history().records(site.user, CHART, "a")).isEmpty();
+
+            site.grants.add("_fakeExtra:r");
+            assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"RELATION_MISSING,false", "UNAVAILABLE,true", "COLUMN_MISSING,true"})
+        void shouldNotGuess_whenTheRestrictedRelationCannotBeRead(StorageMismatch.Reason reason, boolean fails) {
+            site.describe("a", EXTRA, HistorySource.Listing.LISTED);
+            site.failures.put("a", new StorageMismatch(reason, "x"));
+
+            if (fails) assertThatThrownBy(() -> site.history().withheld(site.user, CHART, "a")).isInstanceOf(HistoryUnavailable.class);
+            else assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+        }
+
+        /** The rule of the author, of the installed form, of a removed one, and a chart merged into this one that is closed to the user. */
+        @Test
+        void shouldKnowEveryRule_thatHidesARecord() {
+            site.describe("own", new HistorySource.Access(List.of(), Set.of(), true), HistorySource.Listing.LISTED);
+            site.row(CHART, "own", 1, "2020-01-01", "101", null);
+            assertThat(site.history().withheld(site.user, CHART, "own")).isEmpty();
+            site.row(CHART, "own", 2, "2020-01-02", "999", null);
+            assertThat(site.history().withheld(site.user, CHART, "own")).containsExactly(CHART);
+
+            site.install("note", null, new Registration.Access(List.of(), Set.of(), true), entry("note", "FAKE note", true, 1));
+            site.saved(new RecordRef("note", 3), "note", "m-note", "2020-01-02", "999");
+            assertThat(site.history().withheld(site.user, CHART, "note")).containsExactly(CHART);
+
+            site.releaseAccess.put("gone", EXTRA);
+            site.saved(new RecordRef("gone", 4), "gone", "m-gone", "2020-01-02", "101");
+            assertThat(site.history().withheld(site.user, CHART, "gone")).containsExactly(CHART);
+
+            site.describe("a");
+            site.row(8, "a", 5, "2020-01-02", "101", null);
+            site.merged.put(CHART, List.of(8));
+            assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+            site.locked.add(8);
+            assertThat(site.history().withheld(site.user, CHART, "a")).containsExactly(8);
+        }
+
+        @Test
+        void shouldRefuse_withoutTheRightOfTheForm() {
+            site.describe("a");
+            site.grants.remove("_form:r");
+
+            assertThatThrownBy(() -> site.history().withheld(site.user, CHART, "a")).isInstanceOf(SecurityException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("Forms that can be started")
     class Offers {
         @Test
@@ -691,6 +754,35 @@ class ChartHistoryUnitTest {
             site.province = "BC";
             assertThat(labels(site.chart())).containsExactly("FAKE three", "FAKE two", "FAKE one");
             assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=new");
+        }
+
+        /** The province is for a site that says nothing. The list of the site itself was always followed in every province. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"ON", "BC"})
+        void shouldFollowTheSiteBeforeTheProvince_whenItHasARowOfTheForm(String here) {
+            site.province = here;
+            site.install("note", null, FREE, new Registration.Entry("one", "FAKE one", Set.of("BC"), new Registration.Menu(true, 20), Map.of(), null, Map.of()));
+            assertThat(labels(site.chart())).isEqualTo("BC".equals(here) ? List.of("FAKE one") : List.of());
+
+            site.register("FAKE own name", "../form/one?demographic_no=", null, 5);
+            assertThat(site.chart().offered()).containsExactly(
+                    new ChartForms.Offer("note", "one", "FAKE own name", 5, "/form/native?form=note&entry=one&demographic_no=7&formId=new"));
+
+            site.registered.clear();
+            site.register("FAKE own name", "../form/one?demographic_no=", null, 0);
+            assertThat(site.chart().offered()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"ON,note-alias,one", "BC,note-alias,two", "NS,note-alias,one", "ON,FAKE west,two", "BC,FAKE east,one"})
+        void shouldTakeTheEntryOfTheProvince_forARowThatNamesOnlyTheForm(String here, String name, String entry) {
+            site.province = here;
+            site.install("note", null, FREE, new Registration.Entry("one", "FAKE east", Set.of("ON"), new Registration.Menu(false, 1), Map.of(), null, Map.of()),
+                    new Registration.Entry("two", "FAKE west", Set.of("BC"), new Registration.Menu(false, 2), Map.of(), null, Map.of()));
+            site.register(name, "../form/fakeOther?demographic_no=", null, 5);
+
+            assertThat(site.chart().offered()).extracting(ChartForms.Offer::label, ChartForms.Offer::url).containsExactly(
+                    tuple(name, "/form/native?form=note&entry=" + entry + "&demographic_no=7&formId=new"));
         }
 
         @Test

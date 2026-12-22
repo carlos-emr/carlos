@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.K
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -48,6 +49,7 @@ import java.util.function.Consumer;
  * @param facts every chart fact that the package mentions or that its reports always print
  * @param browserFacts those that the browser needs
  * @param results names of operations whose output an expression reads, or whose rows a save compares with the answers of a command
+ * @param drawn those that a plot shows, also through derived values
  * @param commandTargets questions that a command of the package can change
  * @param sources for each calculated question, everything that can give it another value: the answers, groups and
  *        operation results behind it, through derived values, copies and other calculations
@@ -57,7 +59,7 @@ import java.util.function.Consumer;
  * @param givenByTheForm questions that can have a recorded answer although nobody has seen their page: values of the chart that
  *        every save writes, prefilled answers of a new record, results and copies
  */
-record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> results, Set<String> commandTargets, Map<String, Set<Reference>> sources,
+record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> results, Set<String> drawn, Set<String> commandTargets, Map<String, Set<Reference>> sources,
                  Map<String, Set<String>> loaded, Set<String> deciding, Set<String> givenByTheForm) {
     // Compares plans by identity: the hash of a plan would read the whole package.
     private static final Cache<FormPlan, PlanIndex> KNOWN = Caffeine.newBuilder().weakKeys().build();
@@ -105,9 +107,11 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
         behaviour.prefill().stream().filter(prefill -> "always".equals(prefill.record())).forEach(prefill -> given.add(prefill.item()));
         var loaded = new LinkedHashMap<String, Set<String>>();
         behaviour.operations().values().stream().filter(Behaviour.OperationUse::onOpen).forEach(use -> loaded.put(use.name(), results(behaviour, use.when(), use.input())));
+        var plotted = new LinkedHashMap<String, Object>();
+        if (plan.reports() != null) plan.reports().expressions().forEach((pointer, expression) -> { if (pointer.startsWith(Reports.PLOTS)) plotted.put(pointer, expression); });
         var deciding = new HashSet<String>();
         behaviour.effects().forEach(effect -> results(behaviour, effect.when(), effect.input()).forEach(name -> addWithSources(name, loaded, deciding)));
-        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), Set.copyOf(targets), Collections.unmodifiableMap(byItem),
+        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), results(behaviour, null, plotted), Set.copyOf(targets), Collections.unmodifiableMap(byItem),
                 Collections.unmodifiableMap(loaded), Set.copyOf(deciding), Set.copyOf(given));
     }
 

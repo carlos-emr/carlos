@@ -1181,6 +1181,81 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(pdf)).last().asString().contains(REASON);
         }
 
+        /** A curve with missing points must never look complete, also when others could be read. Two charts that overlap say it once. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSayWhy_onAChartWithoutThePointsOfWithheldRecords(boolean some) throws Exception {
+            String plot = "{x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: LOW, to: HIGH}, series: [{points: POINTS}]}";
+            String read = plot.replace("POINTS", "{from: {result: 'list'}, x: 1, y: 2}");
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'below'}, {kind: 'plot', plot: 'above'}]},
+                      {id: 'c', size: [600, 800], marks: [{kind: 'plot', plot: 'above'}, {kind: 'plot', plot: 'apart'}]},
+                      {id: 'b', size: [600, 800], marks: [{kind: 'plot', plot: 'other'}]}]}}, plots: {above: ABOVE, below: BELOW, apart: APART, other: OTHER}}"""
+                    .replace("ABOVE", read.replace("LOW", "300").replace("HIGH", "100"))
+                    .replace("BELOW", read.replace("LOW", "700").replace("HIGH", "250"))
+                    .replace("APART", read.replace("LOW", "700").replace("HIGH", "500"))
+                    .replace("OTHER", plot.replace("LOW", "300").replace("HIGH", "100").replace("POINTS", "[{x: 1, y: 2, label: 'FAKE point'}]")), Map.of(), folder);
+            if (some) form.results.put("list", List.of(Map.of("name", "FAKE")));
+            else form.unavailable.put("list", REASON);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+
+            byte[] pdf = print(form, Map.of());
+
+            List<String> pages = PrintedPdf.pages(pdf);
+            assertThat(pages.getFirst()).containsOnlyOnce("FAKE Some measurements are not shown.").doesNotContain(WORDS);
+            assertThat(pages.get(2)).doesNotContain("FAKE Some", WORDS);
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("FAKE Some measurements are not shown.")).allSatisfy(run -> assertThat(run.x()).isEqualTo(100))
+                    .extracting(Run::y).satisfiesExactly(overlapping -> assertThat(overlapping).isBetween(700f, 710f),
+                            above -> assertThat(above).isBetween(700f, 710f), apart -> assertThat(apart).isBetween(300f, 310f));
+            assertThat(pages).hasSize(some ? 3 : 4);
+        }
+
+        /** A plot inside another one is covered by the words above the outer one, also when it names the two reads the other way round. */
+        @Test
+        void shouldSayBothReasonsOnce_whenAPlotInsideAnotherNamesTheReadsInReverse() throws Exception {
+            String series = "{points: {from: {result: 'OF'}, x: 1, y: 2}}";
+            String list = series.replace("OF", "list");
+            String readings = series.replace("OF", "readings");
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'outer'}, {kind: 'plot', plot: 'inner'}]}]}},
+                     plots: {outer: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 600, to: 200}, series: [OUTER]},
+                             inner: {x: {min: 0, max: 10, from: 100, to: 300}, y: {min: 0, max: 50, from: 600, to: 400}, series: [INNER]}}}"""
+                    .replace("OUTER", list + ", " + readings).replace("INNER", readings + ", " + list), Map.of(), folder);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+            form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            var unread = new ReportContext.Unread(form.unavailable, form.plan);
+            var expressions = List.copyOf(form.plan.reports().expressions().values());
+
+            assertThat(unread.unshown(expressions)).isEqualTo("FAKE Some measurements are not shown. WT: This reading is in lbs. This box is in kg.")
+                    .isEqualTo(unread.unshown(expressions.reversed()));
+            assertThat(PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ')).containsOnlyOnce("FAKE Some measurements are not shown.")
+                    .containsOnlyOnce("WT: This reading is in lbs. This box is in kg.");
+        }
+
+        /** Hidden records and a reading in another unit are two reasons, and neither of them takes the place of the other or of a failed read. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSayBothReasons_onAChartOfTwoReads(boolean failed) throws Exception {
+            String series = "{points: {from: {result: 'OF'}, x: 1, y: 2}}";
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}},
+                     plots: {p: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 400, to: 200}, series: [SERIES]}}}"""
+                    .replace("SERIES", series.replace("OF", "readings") + ", " + series.replace("OF", "list")), Map.of(), folder);
+            form.unavailable.put("list", REASON);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+            if (failed) form.unavailable.put("readings", "FAKE failure");
+            else {
+                form.results.put("readings", List.of(Map.of("name", "FAKE")));
+                form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            }
+
+            String page = PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ');
+
+            assertThat(page).containsOnlyOnce("FAKE Some measurements are not shown.");
+            if (failed) assertThat(page).containsOnlyOnce(WORDS).doesNotContain("lbs");
+            else assertThat(page).containsOnlyOnce("WT: This reading is in lbs. This box is in kg.").doesNotContain(WORDS);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"requires: ['list'], sheets: [{id: 'a', marks: []}]",
                 "checks: [{refuseWhen: {gt: [{countRows: [{result: 'list'}]}, 3]}, message: 'FAKE limit'}], sheets: [{id: 'a', marks: []}]",

@@ -280,6 +280,11 @@ public class EctFormData {
                 .toArray(PatientForm[]::new);
     }
 
+    /** Whether {@link #getPatientFormsFromLocalAndRemote} leaves out records of this chart that the user may not see. */
+    public static boolean hasWithheldForms(LoggedInInfo loggedInInfo, int demographicNo, String table) {
+        return history().withheld(loggedInInfo, demographicNo, table).contains(demographicNo);
+    }
+
     /** Answer for a page that only says whether a patient has a form. Its readers often have no access to forms. */
     public enum Completion {
         YES("msgFormCompleted"), NO("msgFormNotCompleted"), NO_ACCESS("msgFormNoAccess"), UNREADABLE("msgFormUnreadable");

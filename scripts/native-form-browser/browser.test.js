@@ -4458,6 +4458,26 @@ describe('chart information that is not available', () => {
         assert.equal(await other.locator('.nf-plot-point').count(), 0);
     });
 
+    it('says in a plot why it lacks the points that this user may not see, also when it has others', async () => {
+        const WORDS = 'FAKE Some measurements are not <b>shown</b> here.';
+        const text = async result => (await openKite({results: {earlier: result, drag: DRAG}})).locator('.nf-plot').innerText();
+        assert.ok(!(await text(EARLIER)).includes(WORDS));
+        const some = await text({...EARLIER, message: WORDS});
+        assert.equal(some.split(WORDS).length, 2, 'once, as text');
+        assert.doesNotMatch(some, /not available/);
+        assert.ok((await text({state: 'denied', rows: [], message: WORDS})).includes(WORDS));
+
+        // A reading in another unit is another reason. Neither sentence takes the place of the other.
+        const UNIT = 'WT: This reading is in lbs. This box is in kg.';
+        const data = pageData(directory('kite-club'), {...KITE, results: {earlier: {state: 'denied', rows: [], message: WORDS}, drag: {state: 'ok', rows: [{}], message: UNIT}}});
+        const [plot] = Object.values(data.plots);
+        plot.series.push({points: [{x: 1, y: {result: 'drag', field: 'value'}, label: 'FAKE drag'}]});
+        const both = await openData(data, {assets: directory('kite-club')});
+        const said = await both.locator('.nf-plot').innerText();
+        assert.deepEqual([said.split(WORDS).length, said.split(UNIT).length], [2, 2], said);
+        for (const words of [WORDS, UNIT]) await both.locator('.nf-notice', {hasText: words}).waitFor();
+    });
+
     it('takes nothing from an operation that failed: no answer, no choice of nothing, no unknown condition', async () => {
         // Without words of its own, such as after a lost connection.
         const data = pageData(directory('kite-club'), {answers, record, results: {earlier: {...FAILED, message: null}, drag: DRAG}, types: KITE.types});
