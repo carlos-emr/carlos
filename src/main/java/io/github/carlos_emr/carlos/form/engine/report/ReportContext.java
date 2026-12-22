@@ -67,6 +67,11 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return asked.stream().map(reasons::get).distinct().toList();
         }
 
+        /** Whether the paper already says that this could not be read. */
+        boolean isAsked(String name) {
+            return asked.contains(name);
+        }
+
         private void ask(String name) {
             if (!reasons.containsKey(name)) return;
             met = true;
@@ -101,7 +106,7 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
                     case RESULT -> found.add(reference.name());
                     case RECORD -> { if (reference.name().equals("savedBefore")) found.add(ORIGIN); }
                     case DERIVED -> collect(derived(reference.name()), found);
-                    case ITEM, STORED, COLUMN, GROUP -> {
+                    case ITEM, WRITTEN, STORED, COLUMN, GROUP -> {
                         found.add(ReportRequest.stored(reference.name()));
                         Question question = plan.questions().get(reference.name());
                         if (question != null && question.group() != null) found.add(ReportRequest.stored(question.group()));
@@ -155,6 +160,14 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
     public Object item(String linkId) {
         unread.askStored(linkId);
         return outer.item(linkId);
+    }
+
+    /** A text that is no value of its question could be read. A database date without a day says nothing, in expressions as well. */
+    @Override
+    public String written(String linkId) {
+        String text = outer.written(linkId);
+        if (text == null) unread.askStored(linkId);
+        return text == null || text.startsWith("0000-00-00") ? null : text;
     }
 
     @Override
