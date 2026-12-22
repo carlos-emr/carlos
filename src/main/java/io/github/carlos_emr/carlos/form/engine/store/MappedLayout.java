@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Field;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.FixedColumn;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Moment;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
@@ -158,6 +159,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             for (var child : storage.children().entrySet()) resolveChild(child.getKey(), child.getValue());
             var fields = withMoments();
             for (Field field : fields.values()) resolveField(table, field);
+            verifyPage(table);
             var unstored = new HashSet<>(plan.questions().keySet());
             unstored.removeAll(fields.keySet());
             return new MappedLayout(source, storage, record, answers, cells, groups, children, fixed(table), unavailable, lost, unstored, technical(table));
@@ -178,6 +180,24 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                 fixed.put(value.column(), AnswerColumn.bind(question, field, column, false, 0, 0));
             }
             return fixed;
+        }
+
+        /** The column has to give back the code of each page as it was written. */
+        private void verifyPage(LiveTable table) throws StorageMismatch {
+            SavedPage page = storage.record().page();
+            if (page == null) return;
+            Column column = column(table, page.column());
+            if (!column.writable()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " cannot be written");
+            var text = new Question(column.name(), Question.Type.STRING, null, null, null, List.of(), false, true, 0, null);
+            var target = AnswerColumn.bind(text, new Field(column.name(), column.name(), null, List.of(), null, null, null, null, null, null, false, Set.of(), false), column, false, 0, 0);
+            for (var code : page.codes().entrySet()) {
+                try {
+                    if (target.write(Answer.of(code.getValue())).text().equals(code.getValue())) continue;
+                } catch (AnswerColumn.Unfit unfit) {
+                    // Reported below like a code that comes back changed.
+                }
+                throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " cannot hold the code of page " + code.getKey());
+            }
         }
 
         /** A question on the creation or edit date uses the column of that moment. */
@@ -276,6 +296,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             if (record.author() != null) names.add(column(table, record.author()).name());
             for (Moment moment : moments()) names.add(column(table, moment.column()).name());
             if (record.readOnlyColumn() != null) names.add(column(table, record.readOnlyColumn()).name());
+            if (record.page() != null) names.add(column(table, record.page().column()).name());
             for (String name : storage.columns().keySet()) names.add(column(table, name).name());
             Relation granted = source.relations().get("record");
             names.addAll(granted.match().keySet());

@@ -194,11 +194,45 @@ class AnswerColumnUnitTest {
     }
 
     @Test
-    void shouldRefuseTrailingBlank_forFixedLengthColumn() throws StorageMismatch {
-        var column = bind(Type.STRING, Codec.TEXT, text("char", "latin1", 5, 5, true), null, null);
+    void shouldLeaveOutBlanksAtTheEnd_forFixedLengthColumn() throws Exception {
+        var column = bind(Type.STRING, Codec.TEXT, text("char", "latin1", 3, 3, true), null, null);
 
-        assertThat(fault(column, "ab ")).isEqualTo(Reason.UNSUPPORTED_CHARACTER);
-        assertThat(fault(column, " ab")).isNull();
+        assertThat(column.write(Answer.of("90 "))).isEqualTo(Cell.of("90"));
+        assertThat(column.write(Answer.of("120   "))).isEqualTo(Cell.of("120"));
+        assertThat(column.write(Answer.of("  "))).isEqualTo(Cell.of(""));
+        assertThat(column.makes(Answer.of("90 "), Answer.of("90"), true)).isTrue();
+        assertThat(column.makes(Answer.of("  "), Answer.BLANK, false)).isTrue();
+        assertThat(column.makes(Answer.of("90 "), Answer.of("9"), true)).isFalse();
+        assertThat(column.makes(Answer.of(" 90"), Answer.of("90"), true)).isFalse();
+    }
+
+    /** The database drops no other white space, and in a column of variable length not even the blank. */
+    @Test
+    void shouldKeepEveryOtherWhiteSpace_forText() throws Exception {
+        var fixed = bind(Type.STRING, Codec.TEXT, text("char", "latin1", 3, 3, true), null, null);
+        var variable = bind(Type.STRING, Codec.TEXT, text("varchar", "latin1", 3, 3, true), null, null);
+
+        for (String text : new String[] {" 90", "90\t", "90\n", "90\u00A0", "9 0"}) {
+            assertThat(fixed.write(Answer.of(text))).isEqualTo(Cell.of(text));
+            assertThat(fixed.makes(Answer.of(text), Answer.of(text.strip()), true)).as(text).isFalse();
+        }
+        assertThat(fault(fixed, "9 0 1")).isEqualTo(Reason.TOO_LONG);
+        assertThat(variable.write(Answer.of("90 "))).isEqualTo(Cell.of("90 "));
+        assertThat(variable.makes(Answer.of("90 "), Answer.of("90"), true)).isFalse();
+        assertThat(fault(variable, "120 ")).isEqualTo(Reason.TOO_LONG);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DATE,date", "DATE,datetime", "STRING,time"})
+    void shouldRequireAnswer_forDateThatCannotBeNull(Type type, String column) throws Exception {
+        var required = bind(type, null, number(column, false, 0, -1, false), null, null);
+
+        for (Answer empty : new Answer[] {Answer.NULL, Answer.BLANK}) {
+            assertThat(catchThrowableOfType(Unfit.class, () -> required.write(empty)).reason).isEqualTo(Reason.CANNOT_BE_EMPTY);
+        }
+        assertThat(catchThrowableOfType(Unfit.class, required::unset).reason).isEqualTo(Reason.CANNOT_BE_EMPTY);
+        // A zero is an answer that a number can give. The package has to choose it.
+        assertThatThrownBy(() -> bind(Type.DECIMAL, null, number("int", false, 10, 0, false), null, null)).isInstanceOf(StorageMismatch.class);
     }
 
     @ParameterizedTest

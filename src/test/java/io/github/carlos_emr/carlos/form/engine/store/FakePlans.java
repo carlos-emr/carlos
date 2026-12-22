@@ -75,8 +75,20 @@ final class FakePlans {
                 .edit(SamplePackage.QUESTIONNAIRE, questionnaire -> questionnaire.put("version", release)), directory.resolve(sample + release));
     }
 
-    /** One record relation with a question for each conversion, many plain texts, and columns that have no question. */
     static FormPlan wide() {
+        return wide(wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null));
+    }
+
+    static Storage.RecordColumns wideRecord(Storage.Moment created, Storage.SavedPage page) {
+        return new Storage.RecordColumns("ID", "demographic_no", "provider_no", true, created, new Storage.Moment("formEdited", "timestamp", true, true, null), null, Set.of(), page);
+    }
+
+    /**
+     * One record relation with a question for each conversion, many plain texts, and columns that have no question.
+     *
+     * @param more questions without any rule for an empty answer, on columns of the same name or on the date of creation
+     */
+    static FormPlan wide(Storage.RecordColumns record, Question... more) {
         var questions = new ArrayList<Question>();
         var fields = new LinkedHashMap<String, Storage.Field>();
         add(questions, fields, question("w_latin", Type.STRING), Codec.TEXT, null, "blank");
@@ -102,8 +114,10 @@ final class FakePlans {
         add(questions, fields, question("w_number", Type.CHOICE, "1", "2"), Codec.CODE, "null", "null");
         add(questions, fields, question("w_opaque", Type.STRING), Codec.OPAQUE, "null", "null");
         for (String filler : fillers()) add(questions, fields, question(filler, Type.STRING), Codec.TEXT, "blank", "null");
-        var record = new Storage.RecordColumns("ID", "demographic_no", "provider_no", true, new Storage.Moment("formCreated", "date", false, false, null),
-                new Storage.Moment("formEdited", "timestamp", true, true, null), null, Set.of(), null);
+        for (Question question : more) {
+            if (question.linkId().equals(record.created().item())) questions.add(question);
+            else add(questions, fields, question, null, null, null);
+        }
         var storage = new Storage(Storage.Backend.MAPPED, "fakeWide", record, Map.of(), fields, Map.of(), List.of(new Storage.Retained("x_note", Message.of("FAKE note"), KeptGroup.ANSWERS, Set.of(), null),
                 new Storage.Retained("x_hidden", Message.of("FAKE hidden"), KeptGroup.DETAILS, Set.of(), null)), false);
         return with(SamplePackage.plan("shape-map"), "cd".repeat(32), questions, storage);

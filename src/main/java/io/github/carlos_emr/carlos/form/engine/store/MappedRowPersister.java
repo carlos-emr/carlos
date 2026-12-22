@@ -55,6 +55,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.xml.parsers.ParserConfigurationException;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
@@ -203,7 +204,7 @@ class MappedRowPersister {
                 CellAnswer cell = layout.cells().get(linkId);
                 if (column == null && cell == null) {
                     if (isEdited(before.get(linkId), answer) && answer.state() != State.NULL) faults.add(new Item(linkId, null, Reason.NOT_AVAILABLE));
-                } else if (base == null || isEdited(before.get(linkId), answer)) {
+                } else if (base == null ? !isStampedLater(linkId, answer) : isEdited(before.get(linkId), answer)) {
                     AnswerColumn target = column != null ? column : cell.columns().get(cell.places().getFirst());
                     if (base != null && target.field().immutable()) {
                         faults.add(new Item(linkId, null, Reason.NOT_AVAILABLE));
@@ -214,6 +215,12 @@ class MappedRowPersister {
                     }
                 }
             }
+        }
+
+        /** The save gives the date of creation or of the edit to a new record that has none. */
+        private boolean isStampedLater(String linkId, Answer answer) {
+            return (answer == null || answer.state() == State.NULL || answer.state() == State.BLANK)
+                    && Stream.of(storage.record().created(), storage.record().edited()).anyMatch(moment -> moment != null && linkId.equals(moment.item()));
         }
 
         private Optional<Cell> decide(AnswerColumn column, Answer answer, String linkId, String rowKey) {
@@ -314,6 +321,8 @@ class MappedRowPersister {
             if (record.author() != null && (base == null || record.authorPerRevision())) written.put(record.author(), author(layout.column(record.author())));
             if (record.created() != null) stampMoment(record.created(), revision.recorded());
             if (record.edited() != null) stampMoment(record.edited(), edited);
+            String code = record.page() == null || revision.page() == null ? null : record.page().codes().get(revision.page());
+            if (code != null) written.put(record.page().column(), code);
             for (var column : storage.columns().values()) {
                 if (base != null && !column.perRevision()) continue;
                 if (!revision.values().containsKey(column.column())) throw new IllegalArgumentException("No value for column " + column.column());

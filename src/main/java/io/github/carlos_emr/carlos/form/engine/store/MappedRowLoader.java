@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Child;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Retained;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
@@ -117,7 +118,14 @@ class MappedRowLoader {
         String origin = pin.map(FormLedgerDao.Pin::origin).orElse("unknown");
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
                 pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null, ledger.chain(layout.record().table().name(), demographicNo).beginning(id));
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null, ledger.chain(layout.record().table().name(), demographicNo).beginning(id), page(storage.record().page(), rows));
+    }
+
+    /** Every other text in the column is kept and names no page. */
+    private static String page(SavedPage saved, Rows rows) {
+        if (saved == null) return null;
+        String stored = rows.record().get(saved.column());
+        return saved.codes().entrySet().stream().filter(code -> code.getValue().equals(stored)).map(Map.Entry::getKey).findFirst().orElse(null);
     }
 
     private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows) {
@@ -238,11 +246,20 @@ class MappedRowLoader {
     }
 
     private static String fingerprint(MappedLayout layout, Rows rows) {
-        var digest = new Fingerprint().add(layout.record().table().name()).add(rows.record());
+        var texts = new ArrayList<String>(List.of(layout.record().table().name()));
+        add(texts, rows.record());
         rows.children().forEach((role, children) -> {
-            digest.add(role).add(Integer.toString(children.size()));
-            children.forEach(digest::add);
+            texts.add(role);
+            texts.add(Integer.toString(children.size()));
+            children.forEach(row -> add(texts, row));
         });
-        return digest.hex();
+        return Fingerprint.of(texts);
+    }
+
+    private static void add(List<String> texts, Map<String, String> row) {
+        row.forEach((name, text) -> {
+            texts.add(name);
+            texts.add(text);
+        });
     }
 }

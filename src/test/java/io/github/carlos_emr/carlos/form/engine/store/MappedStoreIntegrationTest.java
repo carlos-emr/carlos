@@ -29,6 +29,9 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
+import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
@@ -52,6 +55,8 @@ import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Rows of FAKE original relations before and after a save, seen by SQL of its own, under each {@code sql_mode}. */
@@ -201,7 +206,7 @@ class MappedStoreIntegrationTest {
         var refused = new LinkedHashMap<String, Map<Answer, Reason>>();
         refused.put("w_latin", Map.of(Answer.of("12345678901"), Reason.TOO_LONG, Answer.of("\uD83D\uDE00"), Reason.UNSUPPORTED_CHARACTER, Answer.of("\u4E2D"), Reason.UNSUPPORTED_CHARACTER));
         refused.put("w_utf3", Map.of(Answer.of("a\uD83D\uDE00"), Reason.UNSUPPORTED_CHARACTER, Answer.of("\uD83D"), Reason.UNSUPPORTED_CHARACTER, Answer.of("\u4E2D".repeat(21846)), Reason.TOO_LONG));
-        refused.put("w_char", Map.of(Answer.of("ab "), Reason.UNSUPPORTED_CHARACTER, Answer.of("abcdef"), Reason.TOO_LONG));
+        refused.put("w_char", Map.of(Answer.of("abcdef"), Reason.TOO_LONG, Answer.of("ab def "), Reason.TOO_LONG));
         refused.put("w_int", Map.of(Answer.of("32768"), Reason.OUT_OF_RANGE, Answer.of("-32769"), Reason.OUT_OF_RANGE, Answer.of("1.5"), Reason.WRONG_TYPE, Answer.of("99999999999999999999"), Reason.OUT_OF_RANGE));
         refused.put("w_dec", Map.of(Answer.of("1.005"), Reason.OUT_OF_RANGE, Answer.of("1000"), Reason.OUT_OF_RANGE));
         refused.put("w_double", Map.of(Answer.of("0.12345678901234567890"), Reason.OUT_OF_RANGE));
@@ -220,6 +225,129 @@ class MappedStoreIntegrationTest {
 
         assertThat(refusal(plan, base, Map.of("w_int", Answer.of("x"), "w_dec", Answer.of("1000"))).items()).hasSize(2);
         assertThat(database.one("SELECT COUNT(*) FROM formFakeWide")).isEqualTo("1");
+    }
+
+    /** Three characters for a blood pressure. The earlier programs stored "90 " here like every other answer. */
+    @Test
+    void shouldSaveWithoutBlanksAtTheEnd_inRealFixedLengthColumn() {
+        database.table("CREATE TABLE formFakeAnnual LIKE formAnnual");
+        database.grant(FakePlans.source("fakeAnnual", "formFakeAnnual", "append"));
+        var record = FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null);
+        FormPlan plan = FakePlans.with(SamplePackage.plan("shape-map"), "ce".repeat(32), List.of(FakePlans.question("bplTop", Type.STRING)), new Storage(Storage.Backend.MAPPED, "fakeAnnual",
+                record, Map.of(), Map.of("bplTop", FakePlans.field("bplTop", Codec.TEXT, null, null)), Map.of(), List.of(), false));
+        assertThat(database.one("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'formFakeAnnual' AND COLUMN_NAME = 'bplTop'")).isEqualTo("char(3)");
+
+        var sent = StoreDatabase.revision(null, new Answers(Map.of("bplTop", Answer.of("90 ")), Map.of()), Map.of(), NOW);
+        var saved = database.save(database.mapped, plan, sent);
+
+        assertThat(database.one("SELECT HEX(bplTop) FROM formFakeAnnual WHERE ID = ?", saved.ref().id())).isEqualTo("3930");
+        assertThat(read(plan, saved.ref().id()).answers().values()).isEqualTo(Map.of("bplTop", Answer.of("90")));
+        assertThat(database.mapped.unexplained(plan, sent, List.of(new FormBackend.Difference("bplTop", Answer.of("90 "), Answer.of("90"), true)))).isEmpty();
+        assertThat(database.mapped.unexplained(plan, sent, List.of(new FormBackend.Difference("bplTop", Answer.of("90 "), Answer.of("9"), true)))).hasSize(1);
+        var emptied = save(plan, saved, Map.of("bplTop", Answer.of("   ")), Map.of());
+        assertThat(database.rows("SELECT bplTop FROM formFakeAnnual WHERE ID = ?", emptied.ref().id())).containsExactly(row("bplTop", ""));
+    }
+
+    /** A new date is asked for. An old zero date is a stored value: it stays until somebody enters a date. */
+    @Test
+    void shouldKeepZeroDate_untilItIsAnswered() {
+        wide();
+        database.sql("SET STATEMENT sql_mode='' FOR ALTER TABLE formFakeWide ADD w_day date NOT NULL DEFAULT '0000-00-00', ADD w_since datetime NOT NULL DEFAULT '0000-00-00 00:00:00'");
+        database.tables.forget();
+        FormPlan plan = FakePlans.wide(FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null), FakePlans.question("w_day", Type.DATE), FakePlans.question("w_since", Type.DATE));
+        var day = new Item("w_day", null, Reason.CANNOT_BE_EMPTY);
+        var since = new Item("w_since", null, Reason.CANNOT_BE_EMPTY);
+        assertThat(refusal(plan, null, Map.of("w_int", Answer.of("5"))).items()).containsExactlyInAnyOrder(day, since);
+        int id = legacyWideRow();
+        var original = database.only(WIDE, "ID = " + id);
+        var base = read(plan, id);
+        assertThat(base.answers().values()).containsEntry("w_day", kept("0000-00-00")).containsEntry("w_since", kept("0000-00-00 00:00:00"));
+
+        var other = save(plan, base, Map.of("w_int", Answer.of("12")), Map.of());
+        assertThat(differences(original, database.only(WIDE, "ID = " + other.ref().id()))).containsExactlyInAnyOrder("ID", "provider_no", "formEdited", "w_int", "x_sum");
+        assertThat(other.answers().values()).containsEntry("w_day", kept("0000-00-00")).containsEntry("w_since", kept("0000-00-00 00:00:00"));
+
+        for (Answer empty : List.of(Answer.NULL, Answer.BLANK)) {
+            assertThat(refusal(plan, base, Map.of("w_day", empty)).items()).containsExactly(day);
+            assertThat(refusal(plan, base, Map.of("w_since", empty)).items()).containsExactly(since);
+        }
+        var dated = save(plan, base, Map.of("w_day", Answer.of("2024-02-29")), Map.of());
+        assertThat(database.rows("SELECT CAST(w_day AS CHAR) AS w_day, CAST(w_since AS CHAR) AS w_since FROM formFakeWide WHERE ID = ?", dated.ref().id()))
+                .containsExactly(row("w_day", "2024-02-29", "w_since", "0000-00-00 00:00:00"));
+    }
+
+    @Test
+    void shouldStampDateOfNewRecord_whenItsColumnCannotBeEmpty() {
+        wide();
+        database.sql("ALTER TABLE formFakeWide MODIFY formCreated date NOT NULL");
+        database.tables.forget();
+        FormPlan plan = FakePlans.wide(FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, "w_created"), null), FakePlans.question("w_created", Type.DATE));
+
+        var stamped = save(plan, null, Map.of("w_int", Answer.of("5")), Map.of());
+        var emptied = save(plan, null, Map.of("w_created", Answer.BLANK), Map.of());
+        var chosen = save(plan, null, Map.of("w_created", Answer.of("2024-02-29")), Map.of());
+
+        assertThat(List.of(stamped, emptied, chosen)).extracting(record -> database.one("SELECT CAST(formCreated AS CHAR) FROM formFakeWide WHERE ID = ?", record.ref().id()))
+                .containsExactly("2026-03-04", "2026-03-04", "2024-02-29");
+        assertThat(refusal(plan, chosen, Map.of("w_created", Answer.NULL)).items()).containsExactly(new Item("w_created", null, Reason.CANNOT_BE_EMPTY));
+    }
+
+    private static final Storage.SavedPage PAGES = new Storage.SavedPage("c_page", Map.of("first", "pg1", "second", "pg2"));
+
+    private FormPlan paged(String column) {
+        wide();
+        database.sql("ALTER TABLE formFakeWide ADD c_page " + column);
+        database.tables.forget();
+        return FakePlans.wide(FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), PAGES));
+    }
+
+    private StoredRecord saveOn(FormPlan plan, StoredRecord base, String page) {
+        return database.save(database.mapped, plan, new Revision(PATIENT, base, changed(base, Map.of("w_int", Answer.of("5"))), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en", page));
+    }
+
+    @Test
+    void shouldKeepPageOfLastSave_inItsColumn() {
+        FormPlan plan = paged("varchar(4) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT 'pg1'");
+
+        var created = saveOn(plan, null, "second");
+        var copied = saveOn(plan, created, null);
+        var moved = saveOn(plan, copied, "first");
+        // A page without a code, for example one that a later release has added.
+        var unnamed = saveOn(plan, saveOn(plan, null, "second"), "third");
+        var preset = saveOn(plan, null, null);
+
+        assertThat(List.of(created, copied, moved, unnamed, preset)).extracting(StoredRecord::page).containsExactly("second", "second", "first", "second", "first");
+        assertThat(List.of(created, copied, moved, unnamed, preset)).extracting(record -> database.one("SELECT c_page FROM formFakeWide WHERE ID = ?", record.ref().id()))
+                .containsExactly("pg2", "pg2", "pg1", "pg2", "pg1");
+        assertThat(read(plan, moved.ref().id()).page()).isEqualTo("first");
+        assertThat(read(plan, preset.ref().id())).isEqualTo(preset);
+    }
+
+    @Test
+    void shouldNameNoPage_forOtherTextOfItsColumn() {
+        FormPlan plan = paged("varchar(4) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT NULL");
+        int id = legacyWideRow();
+
+        for (String text : new String[] {"PG1", "pg1 ", "pg\u00E9", "", null}) {
+            database.sql("UPDATE formFakeWide SET formEdited = formEdited, c_page = ? WHERE ID = ?", text, id);
+            var base = read(plan, id);
+            assertThat(base.page()).as(text).isNull();
+            assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::column).doesNotContain("c_page");
+            var next = saveOn(plan, base, null);
+            assertThat(next.page()).isNull();
+            assertThat(database.one("SELECT n.c_page <=> b.c_page AND CAST(n.c_page AS BINARY) <=> CAST(b.c_page AS BINARY) FROM formFakeWide n JOIN formFakeWide b ON b.ID = ? WHERE n.ID = ?", id, next.ref().id())).isEqualTo("1");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"varchar(2),COLUMN_TYPE", "date,COLUMN_TYPE", "int,COLUMN_TYPE", "varchar(10) AS (w_latin) VIRTUAL,COLUMN_TYPE"})
+    void shouldReportMismatch_whenColumnCannotHoldThePage(String column, StorageMismatch.Reason reason) {
+        FormPlan plan = paged(column);
+
+        assertThat(catchThrowableOfType(StorageMismatch.class, () -> database.mapped.verify(plan)).reason()).isEqualTo(reason);
+        database.sql("ALTER TABLE formFakeWide DROP c_page");
+        database.tables.forget();
+        assertThat(catchThrowableOfType(StorageMismatch.class, () -> database.mapped.verify(plan)).reason()).isEqualTo(StorageMismatch.Reason.COLUMN_MISSING);
     }
 
     @Test
@@ -286,6 +414,23 @@ class MappedStoreIntegrationTest {
         database.sql("ALTER TABLE formFakeWide DROP COLUMN x_later, DROP COLUMN x_hidden");
         assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, id)).code()).isEqualTo(Code.UNAVAILABLE);
         assertThat(read(plan, id).answers().values()).containsEntry("w_word", kept("x"));
+    }
+
+    /** The names of a live relation are the only ones that become part of a statement. This one has everything that could end it. */
+    @Test
+    void shouldReadAndCopy_whenLiveNameHoldsSql() {
+        FormPlan plan = wide();
+        int id = legacyWideRow();
+        String name = "x`; DROP TABLE formFakeWide; -- '\" ? :p";
+        String quoted = "`" + name.replace("`", "``") + "`";
+        database.sql("ALTER TABLE formFakeWide ADD COLUMN " + quoted + " varchar(20) DEFAULT NULL");
+        database.sql("UPDATE formFakeWide SET formEdited = formEdited, " + quoted + " = 'FAKE odd' WHERE ID = ?", id);
+        database.tables.forget();
+
+        var saved = save(plan, read(plan, id), Map.of("w_int", Answer.of("3")), Map.of());
+
+        assertThat(saved.undisplayed()).contains(new StoredRecord.Undisplayed(name, null, "FAKE odd"));
+        assertThat(database.one("SELECT " + quoted + " FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE odd");
     }
 
     @Test

@@ -97,8 +97,10 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             case TEXT, DATE_TEXT, FLAG_TEXT -> false;
         };
         if (!typeFits || !columnFits || codec == Codec.FLAG_TEXT && field.yes() == null) throw bound.mismatch("cannot hold the question");
-        bound.emptied(field.cleared(), false);
-        if (!bound.emptied(field.unset(), true).present() && !child && !column.nullable() && !column.defaulted()) throw bound.mismatch("has no default for an unanswered");
+        if (!bound.needsAnswer(field.cleared())) bound.emptied(field.cleared(), false);
+        if (!bound.needsAnswer(field.unset()) && !bound.emptied(field.unset(), true).present() && !child && !column.nullable() && !column.defaulted()) {
+            throw bound.mismatch("has no default for an unanswered");
+        }
         if (codec == Codec.FLAG_TEXT && field.no() == null && !column.nullable()) throw bound.mismatch("cannot be NULL for an unchosen answer");
         return bound;
     }
@@ -153,14 +155,14 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         if (codec == Codec.OPAQUE) throw new Unfit(StoreRefusal.Reason.NOT_AVAILABLE);
         if (answer.state() == State.BLANK && column.kind() == Kind.TEXT && field.cleared() == null && !child) return Cell.of("");
         if (answer.state() != State.VALUE) return empty(field.cleared(), false);
-        String stored = encode(answer.text());
+        String stored = withoutPadding(encode(answer.text()));
         if (stored != null) checkFits(stored);
         if (!keeps(answer, read(stored))) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
         return Cell.of(stored);
     }
 
     /** What an unanswered question becomes in a new record. */
-    Cell unset() {
+    Cell unset() throws Unfit {
         return empty(field.unset(), true);
     }
 
@@ -187,6 +189,14 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         Answer expected = read(written);
         if (!expected.isRecorded()) return stored == null || !stored.isRecorded();
         return stored != null && expected.state() == stored.state() && (expected.equals(stored) || stores(column, expected.text(), stored.text()));
+    }
+
+    /** A CHAR column drops the blanks at the end, and only those. Every other white space of an answer is stored or refused. */
+    private String withoutPadding(String text) {
+        if (text == null || !column.type().equals("char")) return text;
+        int end = text.length();
+        while (end > 0 && text.charAt(end - 1) == ' ') end--;
+        return text.substring(0, end);
     }
 
     private String encode(String text) throws Unfit {
@@ -248,8 +258,6 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     }
 
     private void checkText(String stored) throws Unfit {
-        // A CHAR column drops trailing blanks.
-        if (column.type().equals("char") && stored.endsWith(" ")) throw new Unfit(StoreRefusal.Reason.UNSUPPORTED_CHARACTER);
         long size = switch (column.charset() == null ? "" : column.charset()) {
             case "latin1" -> encodedLength(stored, Charset.forName("windows-1252"));
             case "ascii" -> encodedLength(stored, StandardCharsets.US_ASCII);
@@ -290,7 +298,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     }
 
     private boolean keeps(Answer written, Answer read) {
-        if (written.equals(read)) return true;
+        if (read.equals(Answer.of(withoutPadding(written.text())))) return true;
         if (written.equals(Answer.NO) && field.no() == null) return read.equals(Answer.NULL);
         if (read.state() != State.VALUE) return false;
         if (codec == Codec.TIME || codec == Codec.TIMESTAMP) return true;
@@ -311,7 +319,13 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return FRACTION.matcher(clock).replaceFirst("$1");
     }
 
-    private Cell empty(String rule, boolean unset) {
+    /** A date that must exist has no value that says "not answered": the zero date reads like a wrong answer. Without a rule the answer is required. */
+    private boolean needsAnswer(String rule) {
+        return rule == null && !child && !column.nullable() && (column.kind() == Kind.DATE || column.kind() == Kind.DATETIME || column.kind() == Kind.TIME);
+    }
+
+    private Cell empty(String rule, boolean unset) throws Unfit {
+        if (needsAnswer(rule)) throw new Unfit(StoreRefusal.Reason.CANNOT_BE_EMPTY);
         try {
             return emptied(rule, unset);
         } catch (StorageMismatch checkedWhenBound) {
