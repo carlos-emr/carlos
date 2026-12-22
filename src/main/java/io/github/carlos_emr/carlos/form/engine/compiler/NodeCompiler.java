@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
+import io.github.carlos_emr.carlos.form.engine.report.RepeatedAnswers;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.HashMap;
@@ -102,7 +103,9 @@ final class NodeCompiler {
             case "text" -> check.message(node.at("text"), scope);
             case "field", "mirror" -> field(node, place);
             case "value" -> {
-                Checker.questions(check.shown(node.at("value"), scope), scope, shown);
+                var value = check.shown(node.at("value"), scope);
+                if (place.use == Use.PAPER) shown.addAll(RepeatedAnswers.ofValues(List.of(node.at("value").node())));
+                else Checker.questions(value, scope, shown);
                 check.message(node.at("empty"), scope);
             }
             case "button" -> {

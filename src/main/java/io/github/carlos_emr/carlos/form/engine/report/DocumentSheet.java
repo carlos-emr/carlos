@@ -25,10 +25,10 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderRequ
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderResult;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.dto.HtmlPdfRenderSource;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
-import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Place;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
+import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * A sheet written in the layout vocabulary, printed as a document. The page tree becomes escaped markup without script or
@@ -56,18 +57,26 @@ final class DocumentSheet {
     private static final String CHECKED = "\u2612";
     private static final String UNCHECKED = "\u2610";
     private static final String CHOSEN = "\u25c9";
-    /** A shorter text can stand on a page by chance, so it only counts where it is expected. */
+    private static final String NOT_CHOSEN = "\u25cb";
+    /** A shorter text can stand on a page by chance, so it only counts near the place where it is expected. */
     private static final int DISTINCTIVE = 6;
+    private static final int NEAR = 80;
 
-    /** Text that must be found in the finished pages before the answers behind it count as printed. */
-    private record Expected(String text, Runnable proven) { }
+    /**
+     * Text of the document in its order, without white space.
+     *
+     * @param proven what the text proves when it is found in the finished pages, null for wording and empty boxes
+     */
+    private record Piece(String text, Runnable proven) { }
 
     private final ReportValues values;
     private final PrintedAnswers printed;
     private final Artwork artwork;
     private final StringBuilder html = new StringBuilder();
-    private final List<Expected> expected = new ArrayList<>();
+    private final List<Piece> pieces = new ArrayList<>();
     private final List<String> plots = new ArrayList<>();
+    /** Element around the nodes that are being written. */
+    private String parent = "";
 
     DocumentSheet(ReportValues values, PrintedAnswers printed, Artwork artwork) {
         this.values = values;
@@ -108,22 +117,27 @@ final class DocumentSheet {
         return text.toString();
     }
 
-    private void nodes(Located nodes, EvaluationContext scope, Row row) {
+    private void nodes(Located nodes, ReportContext scope, Row row) {
         nodes.items().forEach(node -> node(node, scope, row));
     }
 
-    private void node(Located node, EvaluationContext scope, Row row) {
+    private void node(Located node, ReportContext scope, Row row) {
         if (node.node().isTextual()) {
             text(node.node().asText());
             return;
         }
-        if (!values.holds(node, "when", scope)) return;
+        Holds holds = values.holds(node, "when", scope);
+        if (holds == Holds.UNREAD) unread();
+        if (holds != Holds.YES) return;
         switch (node.text("kind", "")) {
             case "element" -> {
                 String tag = node.text("tag", "span");
                 open(tag, node, scope, "");
                 if (EMPTY_ELEMENTS.contains(tag)) return;
+                String outer = parent;
+                parent = tag;
                 nodes(node.at("items"), scope, row);
+                parent = outer;
                 html.append("</").append(tag).append('>');
             }
             case "text" -> text(values.message(node.at("text"), scope));
@@ -149,24 +163,49 @@ final class DocumentSheet {
     }
 
     @SuppressWarnings("unchecked")
-    private void each(Located node, EvaluationContext scope, Row row) {
+    private void each(Located node, ReportContext scope, Row row) {
         Object found = values.evaluate(node.at("from"), scope);
+        if (found == ReportValues.UNREAD) {
+            unread();
+            return;
+        }
         var rows = found == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) found;
         if (rows.isEmpty()) nodes(node.at("empty"), scope, row);
-        rows.forEach(entry -> nodes(node.at("items"), new RowContext(scope, node.text("as", "row"), entry), row));
+        rows.forEach(entry -> nodes(node.at("items"), scope.with(node.text("as", "row"), entry), row));
     }
 
+    /** Says at the place itself that something could not be read, in an element that may stand there. */
+    private void unread() {
+        String text = values.word("unread");
+        String around = switch (parent) {
+            case "table", "thead", "tbody", "tfoot" -> "<tr><td>%s</td></tr>";
+            case "tr" -> "<td>%s</td>";
+            case "ul", "ol" -> "<li>%s</li>";
+            default -> "<span>%s</span>";
+        };
+        html.append(around.formatted(SafeEncode.forHtmlContent(text)));
+        expect(text, null);
+    }
+
+    /** Wording. In an element of its own it is drawn between the boxes beside it and not before them. */
     private void text(String text) {
-        html.append(SafeEncode.forHtmlContent(text));
+        if (text.isBlank()) html.append(SafeEncode.forHtmlContent(text));
+        else html.append("<nf-text>").append(SafeEncode.forHtmlContent(text)).append("</nf-text>");
+        expect(text, null);
     }
 
-    private void open(String tag, Located node, EvaluationContext scope, String more) {
+    private void expect(String text, Runnable proven) {
+        String compact = PrintedAnswers.compact(text);
+        if (!compact.isEmpty()) pieces.add(new Piece(compact, proven));
+    }
+
+    private void open(String tag, Located node, ReportContext scope, String more) {
         html.append('<').append(tag);
         for (var attribute : node.node().path("attributes").properties()) attribute(attribute.getKey(), attribute.getValue().asText());
         var classes = new ArrayList<String>();
         node.node().path("classes").forEach(name -> classes.add(name.asText()));
         for (Located conditional : node.at("styleWhen").items()) {
-            if (values.holds(conditional, "when", scope)) conditional.node().path("classes").forEach(name -> classes.add(name.asText()));
+            if (values.holds(conditional, "when", scope) == Holds.YES) conditional.node().path("classes").forEach(name -> classes.add(name.asText()));
         }
         if (!classes.isEmpty()) attribute("class", String.join(" ", classes));
         if (node.has("style")) attribute("style", declarations(node.node().get("style"), false));
@@ -177,19 +216,22 @@ final class DocumentSheet {
         html.append(' ').append(name).append("=\"").append(SafeEncode.forHtmlAttribute(value)).append('"');
     }
 
-    private void value(Located node, EvaluationContext scope, Row row) {
-        String text = values.text(node.at("value"), scope);
+    private void value(Located node, ReportContext scope, Row row) {
+        Located source = node.at("value");
+        Object value = values.evaluate(source, scope);
+        String text = values.text(source, value);
         open("span", node, scope, "");
         html.append(node.flag("lines", false) ? "<span class=\"nf-lines\">" : "<span>");
         if (text.isBlank()) text(values.message(node.at("empty"), scope));
         else {
-            text(text);
-            expected.add(new Expected(text, () -> printed.text(node, values.expression(node.at("value")), text, row)));
+            html.append(SafeEncode.forHtmlContent(text));
+            expect(text, value == ReportValues.UNREAD ? null : () -> printed.text(source.node(), scope, row));
         }
+        if (printed.isRemarked(values.expression(source), row)) text(" " + PrintedAnswers.REMARK);
         html.append("</span></span>");
     }
 
-    private void field(Located node, EvaluationContext scope, Row row) {
+    private void field(Located node, ReportContext scope, Row row) {
         Question question = Objects.requireNonNull(values.plan().questions().get(node.text("item", "")), "Unknown question in a report");
         // Outside its group a question of a group has no single answer; the rows are listed instead.
         List<Place> places = question.group() != null && (row == null || !question.group().equals(row.group())) ? List.of() : printed.places(question, row);
@@ -218,25 +260,26 @@ final class DocumentSheet {
             case "hidden" -> { }
             default -> written(node, scope, question, place, values.shown(question, answer));
         }
+        // Each choice of a question can be a field of its own; the words follow every one of them.
+        text(printed.remark(question, row));
     }
 
-    private void tick(Located node, EvaluationContext scope, String type, boolean on, Place place) {
+    private void tick(Located node, ReportContext scope, String type, boolean on, Place place) {
         open("input", node, scope, " type=\"" + type + "\"" + (on ? " checked=\"checked\"" : ""));
-        if (place != null && (on || "checkbox".equals(type))) expected.add(new Expected("radio".equals(type) ? CHOSEN : on ? CHECKED : UNCHECKED, () -> printed.add(place)));
+        boolean radio = "radio".equals(type);
+        expect(radio ? on ? CHOSEN : NOT_CHOSEN : on ? CHECKED : UNCHECKED, place != null && (on || !radio) ? () -> printed.add(place) : null);
     }
 
-    private void written(Located node, EvaluationContext scope, Question question, Place place, String text) {
+    private void written(Located node, ReportContext scope, Question question, Place place, String text) {
         JsonNode control = question.control() == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : question.control().source();
         if (text.indexOf('\n') >= 0 || "textarea".equals(ReportValues.control(question))) {
             open("textarea", node, scope, "");
             // The parser drops one line break behind the start tag, so an answer that begins with one needs a second.
-            html.append('\n');
-            text(text);
-            html.append("</textarea>");
+            html.append('\n').append(SafeEncode.forHtmlContent(text)).append("</textarea>");
         } else {
             open("input", node, scope, (control.has("size") ? " size=\"" + control.get("size").asInt() + "\"" : "") + " type=\"text\" value=\"" + SafeEncode.forHtmlAttribute(text) + "\"");
         }
-        if (place != null && !text.isBlank()) expected.add(new Expected(text, () -> printed.add(place)));
+        expect(text, place == null ? null : () -> printed.add(place));
     }
 
     private byte[] print(HtmlPdfRenderService renderer) throws ReportRefused {
@@ -257,20 +300,58 @@ final class DocumentSheet {
         }
     }
 
-    /** Follows the document: every expected text must stand behind the one before it. */
+    /**
+     * Follows the document through its finished pages. Answers count when they stand there complete, in order, and with nothing
+     * else between the wording before and behind them. Finding the text of an answer somewhere proves nothing.
+     */
     private void prove(byte[] pdf) {
-        String text;
+        String paper;
         try {
-            text = VisibleText.of(pdf);
+            paper = VisibleText.of(pdf);
         } catch (IOException error) {
             throw new java.io.UncheckedIOException(error);
         }
         int from = 0;
-        for (Expected wanted : expected) {
-            String compact = PrintedAnswers.compact(wanted.text());
-            int found = text.indexOf(compact, from);
-            if (found >= 0) from = found + compact.length();
-            if (found >= 0 || compact.length() >= DISTINCTIVE && text.contains(compact)) wanted.proven().run();
+        var answers = new ArrayList<Piece>();
+        for (Piece piece : pieces) {
+            if (piece.proven() != null) {
+                answers.add(piece);
+                continue;
+            }
+            int expected = from + answers.stream().mapToInt(answer -> answer.text().length()).sum();
+            int at = expected <= paper.length() && paper.startsWith(piece.text(), expected) && isRow(paper.substring(from, expected), answers) ? expected : paper.indexOf(piece.text(), from);
+            // Wording that a style hides or changes is passed over; the answers around it still have to stand side by side.
+            if (at < 0 || piece.text().length() < DISTINCTIVE && at > expected + NEAR) continue;
+            proven(paper.substring(from, at), answers).forEach(answer -> answer.proven().run());
+            from = at + piece.text().length();
+            answers.clear();
         }
+        proven(paper.substring(from), answers).forEach(answer -> answer.proven().run());
+    }
+
+    private static boolean isRow(String text, List<Piece> answers) {
+        return text.equals(answers.stream().map(Piece::text).collect(Collectors.joining()));
+    }
+
+    /** The answers that make up a text. When a style hides some of them, the others count only if no other choice gives the same text. */
+    private static List<Piece> proven(String text, List<Piece> answers) {
+        if (isRow(text, answers)) return answers;
+        // ways[i][at]: how many choices from answer i on give the text from at on; more than one is as good as none
+        var ways = new int[answers.size() + 1][text.length() + 1];
+        ways[answers.size()][text.length()] = 1;
+        for (int i = answers.size() - 1; i >= 0; i--) {
+            String own = answers.get(i).text();
+            for (int at = 0; at <= text.length(); at++) {
+                ways[i][at] = Math.min(2, ways[i + 1][at] + (text.startsWith(own, at) ? ways[i + 1][at + own.length()] : 0));
+            }
+        }
+        if (ways[0][0] != 1) return List.of();
+        var found = new ArrayList<Piece>();
+        for (int i = 0, at = 0; i < answers.size(); i++) {
+            if (ways[i + 1][at] == 1) continue;
+            found.add(answers.get(i));
+            at += answers.get(i).text().length();
+        }
+        return found;
     }
 }

@@ -23,13 +23,28 @@ import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.List;
+import java.util.Map;
 
 /**
  * One report to render.
  *
  * @param selection null for every sheet
- * @param undisplayed recorded values without a question, listed on the continuation page
+ * @param undisplayed recorded values without a visible question, all of them; a package cannot hide one
+ * @param unavailable operations of the package that were not read, with the reason in the language of the form. The paper says so
+ *        where it would show their result
+ * @param remarks words in the language of the form that belong beside an answer, recorded or not: that a result is an earlier one, that a
+ *        suggestion is not confirmed, that this site cannot store the answer
  * @param unsaved mark the paper as printed from unsaved answers
  */
 public record ReportRequest(FormPlan plan, String report, String selection, Answers answers, EvaluationContext context,
-                            List<String> undisplayed, boolean unsaved, String language) { }
+                            List<Kept> undisplayed, Map<String, String> unavailable, Map<Cell, String> remarks, boolean unsaved, String language) {
+    /**
+     * A stored value without a visible question.
+     *
+     * @param details only repeats the patient, the clinic, the clinician or technical details of the record; listed last
+     */
+    public record Kept(String label, String text, boolean details) { }
+
+    /** Answer of one question, in the row with this key of its repeating group. {@code row} is null outside a group. */
+    public record Cell(String item, String row) { }
+}

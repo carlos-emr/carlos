@@ -58,6 +58,9 @@ final class ReportFixture {
     final FormPlan plan;
     final Map<String, Object> facts = new HashMap<>();
     final Map<String, List<Map<String, Object>>> results = new HashMap<>();
+    /** Reasons by operation. Its rows are missing, as the engine gives them to an expression. */
+    final Map<String, String> unavailable = new HashMap<>();
+    final Map<ReportRequest.Cell, String> remarks = new HashMap<>();
     LocalDate edited = LocalDate.of(2026, 12, 3);
 
     /**
@@ -144,9 +147,9 @@ final class ReportFixture {
         return request(report, selection, answers, List.of(), false, "en");
     }
 
-    ReportRequest request(String report, String selection, Map<String, Object> answers, List<String> undisplayed, boolean unsaved, String language) {
+    ReportRequest request(String report, String selection, Map<String, Object> answers, List<ReportRequest.Kept> undisplayed, boolean unsaved, String language) {
         Answers stored = answers(answers);
-        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unsaved, language);
+        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unavailable, remarks, unsaved, language);
     }
 
     /** Reads the answers as the engine does: a blank, null or unrepresented answer is missing. */
@@ -196,7 +199,7 @@ final class ReportFixture {
 
         @Override
         public Object result(String operation, String field) {
-            return results.get(operation);
+            return unavailable.containsKey(operation) ? null : results.get(operation);
         }
 
         @Override

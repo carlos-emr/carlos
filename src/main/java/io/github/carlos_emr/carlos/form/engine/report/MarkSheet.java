@@ -20,10 +20,10 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
-import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
+import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.text.Bidi;
 import java.util.List;
@@ -40,6 +40,8 @@ final class MarkSheet {
     /** A drawn line may leave the page by this much before it counts as cut off. */
     private static final float EDGE = 1;
     private static final float REFERENCE_SIZE = 7;
+    private static final float SMALLEST = 4;
+    private static final String REMARK = " " + PrintedAnswers.REMARK;
     /** Greatest width of text without a box that is not written level. */
     private static final float UNLIMITED = 10_000;
     private static final Color PAPER = Color.WHITE;
@@ -90,12 +92,16 @@ final class MarkSheet {
                 .filter(plot -> plot.has("background")).map(plot -> plot.at("background")).findFirst().orElse(null);
     }
 
-    void draw(Located marks, EvaluationContext scope, Row row, float shift) {
+    void draw(Located marks, ReportContext scope, Row row, float shift) {
         for (Located mark : marks.items()) {
             String kind = mark.text("kind", "");
-            if (!values.holds(mark, "when", scope)) continue;
             float x = mark.number("x", 0) * scaleX;
             float y = y(mark.number("y", 0) + shift);
+            Holds holds = values.holds(mark, "when", scope);
+            if (holds == Holds.UNREAD) unread(mark, shift);
+            // An empty box does not say why it is empty.
+            else if (holds == Holds.NO && "mark".equals(kind) && printed.isEmptyWithRemark(values.expression(mark.at("when")), row)) sign(mark, x, y);
+            if (holds != Holds.YES) continue;
             switch (kind) {
                 case "text" -> text(mark, scope, row, x, y);
                 case "mark" -> tick(mark, row, x, y);
@@ -133,9 +139,20 @@ final class MarkSheet {
         return ReportFont.of(report.node().path("font"), mark.node().path("font"), scale);
     }
 
-    private void text(Located mark, EvaluationContext scope, Row row, float x, float y) {
-        String complete = values.text(mark.at("value"), scope).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
-        if (complete.isBlank()) return;
+    private void text(Located mark, ReportContext scope, Row row, float x, float y) {
+        Located source = mark.at("value");
+        Object value = values.evaluate(source, scope);
+        if (value == ReportValues.UNREAD) {
+            unread(mark, x, y);
+            return;
+        }
+        String complete = values.text(source, value).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+        Expression expression = values.expression(source);
+        boolean remarked = printed.isRemarked(expression, row);
+        if (complete.isBlank()) {
+            if (remarked) sign(mark, x, y);
+            return;
+        }
         ReportFont font = font(mark, scaleY);
         boolean wrap = mark.flag("wrap", mark.has("height"));
         String text = wrap ? complete : complete.strip().replace('\n', ' ');
@@ -143,28 +160,59 @@ final class MarkSheet {
         float room = mark.has("width") ? mark.number("width", 0) * scaleX : rotate == 0 ? toEdge(mark, x) : UNLIMITED;
         float leading = mark.has("leading") ? mark.number("leading", 0) * scaleY : font.size * 1.2f;
         float smallest = Math.min(font.size, mark.has("minSize") ? mark.number("minSize", 0) * scaleY : font.size);
+        if (remarked) {
+            // The sign may stand beyond the box, so that the value keeps all its room.
+            text += REMARK;
+            room += font.width(REMARK) * font.size;
+        }
         var fitted = FittedText.of(text, font, smallest, leading, room, mark.has("height") ? mark.number("height", 0) * scaleY : UNLIMITED, wrap);
-        Expression expression = values.expression(mark.at("value"));
         String overflow = mark.text("overflow", "continue");
         String anchor = mark.text("anchor", "baseline");
         if (fitted.fits() || "allow".equals(overflow)) {
-            // Text beyond the edge of the paper is not printed, so it proves nothing and the answer stays missing.
-            if (place(fitted, font, mark, x, y, anchor)) printed.text(mark, expression, text, row);
+            // Text beyond the edge of the paper or in its colour is not printed, so it proves nothing and the answer stays missing.
+            if (place(fitted, font, mark, x, y, anchor) && !PAPER.equals(font.colour)) printed.text(source.node(), scope, row);
             return;
         }
-        var answers = new java.util.LinkedHashSet<>(printed.declared(mark, row));
-        answers.addAll(printed.read(expression, row));
+        List<PrintedAnswers.Place> answers = printed.about(mark, expression, row);
         if ("refuse".equals(overflow)) {
-            continuation.refused.addAll(PrintedAnswers.ids(List.copyOf(answers)));
+            continuation.refused.addAll(PrintedAnswers.ids(answers));
             if (answers.isEmpty()) continuation.refused.add(mark.pointer());
             return;
         }
         String label = answers.stream().map(place -> values.label(place.question())).distinct().collect(Collectors.joining(" / "));
         if (row != null) label += " (" + values.word("row", row.number()) + ")";
-        String reference = continuation.keep(label, complete);
+        String reference = continuation.keep(label, remarked ? complete + REMARK : complete);
         float size = Math.min(font.size, REFERENCE_SIZE);
         place(new FittedText(List.of(reference), size, size, font.width(reference) * size, font.ascent(size) + font.descent(size), true), font, mark, x, y, anchor);
-        printed.text(mark, expression, text, row);
+        printed.text(source.node(), scope, row);
+    }
+
+    /** Says it at the place of a mark, or of the first one inside it. */
+    private void unread(Located mark, float shift) {
+        if (mark.has("plot")) unread(ChartPlot.source(values, mark.text("plot", "")));
+        else if (mark.has("marks")) mark.at("marks").items().stream().findFirst().ifPresent(inner -> unread(inner, shift));
+        else unread(mark, mark.number("x", 0) * scaleX, y(mark.number("y", 0) + shift));
+    }
+
+    private void unread(Located plot) {
+        float[] art = art(plot);
+        unread(Located.NONE, plot.at("x").number("from", 0) * width / art[0],
+                height - Math.min(plot.at("y").number("from", 0), plot.at("y").number("to", 0)) * height / art[1]);
+    }
+
+    /**
+     * An empty place would mean "none" when something could not be read. The words may run over the art next to them. What could
+     * not be read, and why, stands on the last page.
+     */
+    private void unread(Located mark, float x, float y) {
+        ReportFont font = ReportFont.plain(REFERENCE_SIZE);
+        float room = mark.has("width") ? mark.number("width", 0) * scaleX : toEdge(mark, x);
+        place(FittedText.of(values.word("unread"), font, SMALLEST, font.size, room, UNLIMITED, false), font, mark, x, y, mark.text("anchor", "baseline"));
+    }
+
+    private void sign(Located mark, float x, float y) {
+        ReportFont font = ReportFont.plain(mark.number("size", REFERENCE_SIZE) * scaleY);
+        place(FittedText.of(PrintedAnswers.REMARK, font, font.size, font.size, UNLIMITED, UNLIMITED, false), font, mark, x, y, mark.text("anchor", "baseline"));
     }
 
     private float toEdge(Located mark, float x) {
@@ -240,12 +288,12 @@ final class MarkSheet {
                 case "x" -> "X";
                 default -> "\u2713";
             };
-            var own = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("size", mark.number("size", 10))
-                    .put("colour", mark.text("colour", "#000000"));
-            ReportFont font = ReportFont.of(own, own, scaleY);
+            ReportFont font = ReportFont.plain(size, ReportFont.colour(mark.text("colour", "#000000")));
             onPaper = place(FittedText.of(drawn, font, size, size, UNLIMITED, UNLIMITED, false), font, mark, x, y, mark.text("anchor", "baseline"));
         }
-        if (onPaper) printed.tick(mark, values.expression(mark.at("when")), row);
+        Expression condition = values.expression(mark.at("when"));
+        if (printed.isRemarked(condition, row)) sign(mark, x + size, y);
+        if (onPaper && !PAPER.equals(ReportFont.colour(mark.text("colour", "#000000")))) printed.tick(mark.at("when").node(), condition, row);
     }
 
     private void stroke(Located mark, double weight, Runnable path) {
@@ -273,31 +321,40 @@ final class MarkSheet {
             canvas.stroke();
         });
         boolean visible = mark.has("fill") && !PAPER.equals(ReportFont.colour(mark.text("fill", ""))) && x + wide > 0 && x < width && bottom + high > 0 && bottom < height;
-        if (visible && mark.has("when")) printed.tick(mark, values.expression(mark.at("when")), row);
+        if (visible && mark.has("when")) printed.tick(mark.at("when").node(), values.expression(mark.at("when")), row);
     }
 
-    void plot(String id, EvaluationContext scope) {
+    void plot(String id, ReportContext scope) {
         Located source = ChartPlot.source(values, id);
-        float[] art = source.has("background") ? artwork.size(source.at("background")) : new float[] {width, height};
+        float[] art = art(source);
         var plot = new ChartPlot(values, source, scope);
         plot.draw(canvas, width / art[0], height / art[1], height);
+        if (plot.isUnread()) unread(source);
         continuation.notOnChart.addAll(plot.notDrawn());
     }
 
+    private float[] art(Located plot) {
+        return plot.has("background") ? artwork.size(plot.at("background")) : new float[] {width, height};
+    }
+
     @SuppressWarnings("unchecked")
-    private void rows(Located mark, EvaluationContext scope, float shift) {
+    private void rows(Located mark, ReportContext scope, float shift) {
         Object found = values.evaluate(mark.at("from"), scope);
+        if (found == ReportValues.UNREAD) {
+            unread(mark, shift);
+            return;
+        }
         var rows = found == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) found;
         String group = group(values.expression(mark.at("from")));
         List<Row> keys = group == null ? List.of() : printed.rows(group, scope.rows(group), rows);
         int most = mark.node().path("max").asInt(Integer.MAX_VALUE);
         for (int i = 0; i < rows.size(); i++) {
-            EvaluationContext inside = group == null ? new RowContext(scope, "row", rows.get(i)) : scope.at(rows.get(i));
+            ReportContext inside = scope.inRow(rows.get(i), "row", group != null);
             if (i < most) draw(mark.at("marks"), inside, group == null ? null : keys.get(i), shift + i * mark.number("step", 0));
             else if ("refuse".equals(mark.text("overflow", "continue"))) continuation.refused.add(group == null ? mark.pointer() : group);
             // A row of answers that has no line on the paper is found missing in the end; a row of an operation is kept here.
             else if (group == null) continuation.keep(values.word("row", i + 1), mark.at("marks").items().stream()
-                    .filter(inner -> "text".equals(inner.text("kind", "")) && values.holds(inner, "when", inside))
+                    .filter(inner -> "text".equals(inner.text("kind", "")) && values.holds(inner, "when", inside) == Holds.YES)
                     .map(inner -> values.text(inner.at("value"), inside)).filter(text -> !text.isBlank()).collect(Collectors.joining(" \u00b7 ")));
         }
     }

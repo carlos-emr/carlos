@@ -24,37 +24,48 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.report.RepeatedAnswers.Part;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
- * Proof that a report is complete. It collects which answers were really drawn, judged by the text or tick that reached the
- * paper, and names every recorded answer that is still missing. What the package says about its own coverage is not used,
- * except the reviewed {@code item} list of a mark whose value is a rewording of the answer.
+ * Proof that a report is complete. An answer counts as printed only when this very answer reached the paper as itself and
+ * complete. Every other recorded answer is missing and named here. What the package says about its own coverage is not used.
  */
 final class PrintedAnswers {
+    /** Sign where a mark sheet has no room for a remark. The words stand on the last page. */
+    static final String REMARK = "\u2020";
+
     /** An occurrence of a repeating group, or null for the single answers of the record. */
     record Row(String group, String key, int number) { }
 
     /** One stored answer. */
     record Place(Question question, Row row, Answer answer) { }
 
-    private final ReportValues values;
     private final FormPlan plan;
     private final Answers answers;
+    private final Map<Cell, String> remarks;
+    private final Set<Cell> said = new HashSet<>();
     private final Set<String> drawn = new HashSet<>();
+    /** Parts of a date that stand on the paper already. */
+    private final Map<String, Set<Part>> parts = new HashMap<>();
 
-    PrintedAnswers(ReportValues values, Answers answers) {
-        this.values = values;
-        this.plan = values.plan();
+    PrintedAnswers(FormPlan plan, Answers answers, Map<Cell, String> remarks) {
+        this.plan = plan;
         this.answers = answers;
+        this.remarks = remarks;
     }
 
     /** All stored answers in Questionnaire order, the rows of a group one after the other. */
@@ -100,19 +111,54 @@ final class PrintedAnswers {
                 .filter(place -> place.answer() != null).toList();
     }
 
-    /** Answers that the package says this mark stands for, in addition to what its expression reads. */
-    List<Place> declared(Located mark, Row row) {
-        var places = new ArrayList<Place>();
-        for (JsonNode item : mark.node().path("item")) {
-            Question question = plan.questions().get(item.asText());
-            if (question != null) places.addAll(places(question, row));
-        }
-        return places;
+    /** Answers that a mark is about: those that it names and those that its expression reads. Only for headings and messages. */
+    List<Place> about(Located mark, Expression expression, Row row) {
+        var places = new LinkedHashSet<Place>();
+        for (JsonNode item : mark.node().path("item")) places.addAll(places(plan.questions().get(item.asText()), row));
+        reads(expression).forEach(question -> places.addAll(places(question, row)));
+        return List.copyOf(places);
     }
 
-    List<Place> read(Expression expression, Row row) {
-        return expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN).map(reference -> plan.questions().get(reference.name()))
-                .filter(Objects::nonNull).flatMap(question -> places(question, row).stream()).toList();
+    private List<Question> reads(Expression expression) {
+        return expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN)
+                .map(reference -> plan.questions().get(reference.name())).filter(Objects::nonNull).distinct().toList();
+    }
+
+    /** Whether an expression uses an answer with a remark, also through a derived value. */
+    boolean isRemarked(Expression expression, Row row) {
+        if (remarks.isEmpty()) return false;
+        return reads(expression).stream().anyMatch(question -> cells(question, row).anyMatch(remarks::containsKey))
+                || expression.references().stream().filter(reference -> reference.kind() == Kind.DERIVED).map(reference -> plan.behaviour().derived().get(reference.name()))
+                        .filter(Objects::nonNull).anyMatch(derived -> isRemarked(derived, null));
+    }
+
+    boolean isEmptyWithRemark(Expression expression, Row row) {
+        return isRemarked(expression, row) && reads(expression).stream().flatMap(question -> places(question, row).stream()).noneMatch(place -> place.answer().isRecorded());
+    }
+
+    /** Remarks to print in words behind the only place of an answer; they are not repeated on the last page. */
+    String remark(Question question, Row row) {
+        var words = new LinkedHashSet<String>();
+        cells(question, row).filter(remarks::containsKey).forEach(cell -> {
+            said.add(cell);
+            words.add(remarks.get(cell));
+        });
+        return words.isEmpty() ? "" : " (" + String.join("; ", words) + ")";
+    }
+
+    /** Remarks that no page has in words, by question in Questionnaire order. */
+    Map<Cell, String> openRemarks() {
+        var open = new LinkedHashMap<Cell, String>();
+        for (Question question : plan.questions().values()) {
+            cells(question, null).filter(cell -> remarks.containsKey(cell) && !said.contains(cell)).forEach(cell -> open.put(cell, remarks.get(cell)));
+        }
+        return open;
+    }
+
+    private Stream<Cell> cells(Question question, Row row) {
+        if (question.group() == null) return Stream.of(new Cell(question.linkId(), null));
+        return row != null && row.group().equals(question.group()) ? Stream.of(new Cell(question.linkId(), row.key()))
+                : rows(question.group()).stream().map(own -> new Cell(question.linkId(), own.key()));
     }
 
     void add(Place place) {
@@ -120,44 +166,28 @@ final class PrintedAnswers {
     }
 
     /**
-     * Text was drawn. It proves an answer only if it contains the answer as it is stored, as a reader sees it, or as the
-     * expression words exactly this answer. A total proves nothing about the answers it was calculated from.
+     * The complete text of a value was drawn. That proves the answers that the value repeats and no other: the digit of a total
+     * can be the digit of an answer by chance.
      */
-    void text(Located mark, Expression expression, String text, Row row) {
-        declared(mark, row).forEach(this::add);
-        String drawnText = compact(text);
-        for (Place place : read(expression, row)) {
-            if (place.answer().isRecorded() && shows(drawnText, mark.node().path("value"), expression, place)) add(place);
+    void text(JsonNode value, ReportContext scope, Row row) {
+        RepeatedAnswers.ofValue(value, scope, (linkId, parts) -> {
+            Question question = plan.questions().get(linkId);
+            if (question == null) return;
+            for (Place place : places(question, row)) {
+                if (place.answer().state() != Answer.State.VALUE) continue;
+                Set<Part> shown = this.parts.computeIfAbsent(key(place), key -> EnumSet.noneOf(Part.class));
+                shown.addAll(parts);
+                if (shown.containsAll(RepeatedAnswers.WHOLE)) add(place);
+            }
+        });
+    }
+
+    /** A tick was drawn. It proves an answer only when nothing else could have caused it. */
+    void tick(JsonNode condition, Expression compiled, Row row) {
+        if (reads(compiled).size() != 1) return;
+        for (String linkId : RepeatedAnswers.ofCondition(condition)) {
+            places(plan.questions().get(linkId), row).stream().filter(place -> place.answer().state() == Answer.State.VALUE).forEach(this::add);
         }
-    }
-
-    private boolean shows(String text, JsonNode source, Expression expression, Place place) {
-        String stored = place.answer().text();
-        if (text.contains(compact(stored)) || text.contains(compact(values.shown(place.question(), place.answer())))) return true;
-        if (place.answer().state() == Answer.State.UNREPRESENTED) return false;
-        return switch (place.question().type()) {
-            case BOOLEAN -> expression.references().size() == 1;
-            case DATE -> text.contains(stored.substring(2, 4)) && text.contains(String.valueOf(Integer.parseInt(stored.substring(8))));
-            case CHOICE -> source.findValue(stored) instanceof JsonNode wording && wording.isTextual() && !wording.asText().isBlank()
-                    && text.contains(compact(wording.asText()));
-            case STRING, TEXT, DECIMAL -> false;
-        };
-    }
-
-    /** A tick was drawn. It proves a flag, or the exact code or text that its condition compares with. */
-    void tick(Located mark, Expression condition, Row row) {
-        declared(mark, row).forEach(this::add);
-        var literals = new HashSet<String>();
-        literals(mark.node().path("when"), literals);
-        for (Place place : read(condition, row)) {
-            if (place.answer().state() == Answer.State.VALUE
-                    && (place.question().type() == Question.Type.BOOLEAN || literals.contains(place.answer().text()))) add(place);
-        }
-    }
-
-    private static void literals(JsonNode node, Set<String> found) {
-        if (node.isTextual()) found.add(node.asText());
-        node.forEach(child -> literals(child, found));
     }
 
     /** Recorded answers that no page shows. An empty check box is the printed form of an unticked one. */

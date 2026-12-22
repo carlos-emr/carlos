@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import java.awt.Color;
@@ -45,13 +44,14 @@ final class ChartPlot {
     private final Located plot;
     private final List<Series> series = new ArrayList<>();
     private final List<Continuation.Entry> notDrawn = new ArrayList<>();
+    private boolean unread;
 
     static Located source(ReportValues values, String id) {
         return new Located(values.plan().reports().plots(), "/plots").at(id);
     }
 
     @SuppressWarnings("unchecked")
-    ChartPlot(ReportValues values, Located plot, EvaluationContext scope) {
+    ChartPlot(ReportValues values, Located plot, ReportContext scope) {
         this.values = values;
         this.plot = plot;
         for (Located source : plot.at("series").items()) {
@@ -63,23 +63,36 @@ final class ChartPlot {
                 continue;
             }
             Object rows = values.evaluate(wanted.at("from"), scope);
+            if (rows == ReportValues.UNREAD) {
+                unread = true;
+                continue;
+            }
             boolean answers = MarkSheet.group(values.expression(wanted.at("from"))) != null;
             int number = 1;
             for (var row : rows == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) rows) {
-                add(points, source, wanted, answers ? scope.at(row) : new RowContext(scope, "row", row), number++);
+                add(points, source, wanted, scope.inRow(row, "row", answers), number++);
             }
         }
+    }
+
+    /** Whether something is missing because it could not be read. */
+    boolean isUnread() {
+        return unread;
     }
 
     List<Continuation.Entry> notDrawn() {
         return notDrawn;
     }
 
-    /** A null in {@code points} interrupts a joined line where a point is missing. */
-    private void add(List<Point> points, Located source, Located point, EvaluationContext scope, int row) {
+    /** A null in {@code points} interrupts a joined line: the gap of a visit without a value is part of the finding. */
+    private void add(List<Point> points, Located source, Located point, ReportContext scope, int row) {
         Object x = values.evaluate(point.at("x"), scope);
         Object y = values.evaluate(point.at("y"), scope);
-        if (y == null && !recorded(point.at("y"), scope)) return;
+        unread |= x == ReportValues.UNREAD || y == ReportValues.UNREAD;
+        if (y == null && !recorded(point.at("y"), scope)) {
+            points.add(null);
+            return;
+        }
         Double across = position(plot.at("x"), x);
         Double up = position(plot.at("y"), y);
         if (across != null && up != null && !outside(across, up)) {
@@ -93,7 +106,7 @@ final class ChartPlot {
         notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, point, scope) + ", " + axis("y", y, point, scope)));
     }
 
-    private String axis(String name, Object value, Located point, EvaluationContext scope) {
+    private String axis(String name, Object value, Located point, ReportContext scope) {
         String label = values.message(plot.at(name).at("label"), scope);
         String text = switch (value) {
             case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
@@ -105,7 +118,7 @@ final class ChartPlot {
     }
 
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
-    private boolean recorded(Located coordinate, EvaluationContext scope) {
+    private boolean recorded(Located coordinate, ReportContext scope) {
         var answers = answers(coordinate);
         return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.stored(name) != null);
     }
@@ -148,7 +161,13 @@ final class ChartPlot {
         return false;
     }
 
+    /** Places on the art by series, in points from its upper left corner; null where a joined line is interrupted. */
+    List<List<float[]>> places() {
+        return series.stream().map(each -> each.points().stream().map(point -> point == null ? null : new float[] {place("x", point.x()), place("y", point.y())}).toList()).toList();
+    }
+
     void draw(PdfContentByte canvas, float scaleX, float scaleY, float height) {
+        var places = places().iterator();
         for (Series drawn : series) {
             float size = drawn.source().number("size", 3) * scaleY;
             Color colour = ReportFont.colour(drawn.source().text("colour", "#000000"));
@@ -157,8 +176,8 @@ final class ChartPlot {
             canvas.setColorFill(colour);
             canvas.setLineWidth(1);
             float[] last = null;
-            for (Point point : drawn.points()) {
-                float[] here = point == null ? null : new float[] {place("x", point.x()) * scaleX, height - place("y", point.y()) * scaleY};
+            for (float[] place : places.next()) {
+                float[] here = place == null ? null : new float[] {place[0] * scaleX, height - place[1] * scaleY};
                 if (here != null) {
                     if (last != null && drawn.source().flag("join", false)) {
                         canvas.moveTo(last[0], last[1]);
