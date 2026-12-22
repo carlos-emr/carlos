@@ -367,7 +367,8 @@ function instant(date, time, zone) {
 
 function elapsed(from, fromTime, to, toTime, zone) {
     const [start, end] = [instant(from, fromTime, zone), instant(to, toTime, zone)];
-    const passed = start === null || end === null ? NaN : (end - start) / 60000;
+    if (start === null || end === null) return null;
+    const passed = (end - start) / 60000;
     return Number.isInteger(passed) ? whole(passed) : null;
 }
 
