@@ -137,7 +137,7 @@ The number of one row of a source, for example the number under which the patien
 In: `=type: text`, `id?: text`.
 One row: text `id` `state` `providerNumber`; date `startDate` `dueDate`; boolean `closed`.
 
-The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended.
+The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended. A date before the year 1900 is not given: it is a zero date or a typing mistake.
 
 ### `document.linked@1` (read, `_lab` r)
 
@@ -262,7 +262,7 @@ Marks one prevention of the named types as deleted.
 In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate?: date`, `=setsDueDate?: boolean`.
 One row: text `id`.
 
-Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`; with `setsDueDate` and no `dueDate` in the package it is removed.
+Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`; with `setsDueDate` and no `dueDate` in the package it is removed. A due date before the year 1900 or after 9999 counts as no due date. Give the question a range, so that the user sees the mistake.
 
 ### `encounter.append@1` (write, `_form` w)
 

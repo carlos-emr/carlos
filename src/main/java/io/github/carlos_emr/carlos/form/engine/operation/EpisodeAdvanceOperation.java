@@ -31,7 +31,8 @@ import org.springframework.stereotype.Component;
 /**
  * Opens an episode, or brings the open one with {@code id} to another state. State {@code C} closes it for good. The due
  * date of an open episode is only replaced when {@code setsDueDate} says so, because other screens change it too. With
- * {@code setsDueDate} and without {@code dueDate} in the package it is removed.
+ * {@code setsDueDate} and without {@code dueDate} in the package it is removed. A due date whose year cannot be meant is
+ * never stored; it counts as none, so that it does not stop the save of the other answers.
  */
 @Component
 class EpisodeAdvanceOperation extends ClinicalOperation {
@@ -51,15 +52,16 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         var type = input.text("type");
         var state = input.text("state");
         if (!input.texts("states").contains(state)) throw new OperationFailure("The episode cannot be brought to this state.");
-        var due = input.date("dueDate");
-        if (due != null && (due.getYear() < 1900 || due.getYear() > 9999)) throw new OperationFailure("The due date of the episode is not valid.");
+        var due = Row.stored(EpisodeCurrentOperation.usable(input.date("dueDate")));
 
         var id = input.text("id");
         if (id != null) {
-            var episode = EpisodeCurrentOperation.find(episodes, context, type, id);
-            if (EpisodeCurrentOperation.CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
+            var episode = EpisodeCurrentOperation.open(episodes, context, type, id);
             episode.setCurrentState(state);
-            if (input.flag("setsDueDate", false)) episode.setCompletionDate(Row.stored(due));
+            var stored = Row.day(episode.getCompletionDate());
+            if (input.flag("setsDueDate", false)) episode.setCompletionDate(due);
+            // The database driver reads a zero date as a day of the year 1. The update would write that day into the chart.
+            else if (stored != null && stored.getYear() <= 1) episode.setCompletionDate(null);
             episodes.merge(episode);
             return List.of(new Row().text("id", id).map());
         }
@@ -72,7 +74,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
         episode.setProviderNo(context.user().getLoggedInProviderNo());
         episode.setDemographicNo(patient);
         episode.setCurrentState(state);
-        episode.setCompletionDate(Row.stored(due));
+        episode.setCompletionDate(due);
         episode.setCreateDateTime(new Date());
         episodes.persist(episode);
         return List.of(new Row().text("id", episode.getId().toString()).map());
