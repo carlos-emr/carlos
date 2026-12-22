@@ -154,7 +154,7 @@ class ListParserUnitTest {
         for (var property : object.properties()) {
             var value = property.getValue();
             var read = found.get(property.getKey());
-            assertThat(read.structure()).isEqualTo(value.isContainer());
+            assertThat(read.structure()).isEqualTo(value.isContainerNode());
             if (value.isTextual() || value.isNull()) assertThat(read.text()).isEqualTo(value.textValue());
             else assertThat(JSON.readTree(read.text())).isEqualTo(value);
         }

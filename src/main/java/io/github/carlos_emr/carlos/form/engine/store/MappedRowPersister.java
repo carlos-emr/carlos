@@ -199,6 +199,7 @@ class MappedRowPersister {
                 if (!plan.questions().containsKey(linkId) || plan.questions().get(linkId).group() != null) throw new IllegalArgumentException("No single question " + linkId);
             }
             for (String linkId : plan.questions().keySet()) {
+                if (isSavedPage(linkId)) continue;
                 Answer answer = after.get(linkId);
                 AnswerColumn column = layout.answers().get(linkId);
                 CellAnswer cell = layout.cells().get(linkId);
@@ -224,6 +225,11 @@ class MappedRowPersister {
         private boolean isStampedLater(String linkId, Answer answer) {
             return isItem(storage.record().created(), linkId) && answer == null
                     || isItem(storage.record().edited(), linkId) && (answer == null || answer.state() == State.NULL || answer.state() == State.BLANK);
+        }
+
+        /** The save writes the code of its own page, whatever the answers say about the last one. */
+        private boolean isSavedPage(String linkId) {
+            return storage.record().page() != null && linkId.equals(storage.record().page().item());
         }
 
         private static boolean isItem(Moment moment, String linkId) {
@@ -486,7 +492,7 @@ class MappedRowPersister {
             StoredRecord stored = loader.record(plan, layout, rows, patient, id, true);
             // The last word has the answer itself, whatever the comparisons of rows above have missed.
             before.forEach((linkId, answer) -> {
-                if (!isEdited(answer, after.get(linkId)) && !answer.equals(stored.answers().values().get(linkId))) throw altered(linkId);
+                if (!isSavedPage(linkId) && !isEdited(answer, after.get(linkId)) && !answer.equals(stored.answers().values().get(linkId))) throw altered(linkId);
             });
             return stored;
         }

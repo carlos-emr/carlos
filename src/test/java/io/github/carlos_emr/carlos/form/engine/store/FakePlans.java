@@ -86,7 +86,7 @@ final class FakePlans {
     /**
      * One record relation with a question for each conversion, many plain texts, and columns that have no question.
      *
-     * @param more questions without any rule for an empty answer, on columns of the same name or on the date of creation
+     * @param more questions without any rule for an empty answer, on columns of the same name, on the date of creation or on the page of the last save
      */
     static FormPlan wide(Storage.RecordColumns record, Question... more) {
         var questions = new ArrayList<Question>();
@@ -115,7 +115,8 @@ final class FakePlans {
         add(questions, fields, question("w_opaque", Type.STRING), Codec.OPAQUE, "null", "null");
         for (String filler : fillers()) add(questions, fields, question(filler, Type.STRING), Codec.TEXT, "blank", "null");
         for (Question question : more) {
-            if (question.linkId().equals(record.created().item())) questions.add(question);
+            boolean hasOwnColumn = question.linkId().equals(record.created().item()) || record.page() != null && question.linkId().equals(record.page().item());
+            if (hasOwnColumn) questions.add(question);
             else add(questions, fields, question, null, null, null);
         }
         var storage = new Storage(Storage.Backend.MAPPED, "fakeWide", record, Map.of(), fields, Map.of(), List.of(new Storage.Retained("x_note", Message.of("FAKE note"), KeptGroup.ANSWERS, Set.of(), null),
