@@ -351,25 +351,46 @@ class PackageRulesUnitTest {
         assertThat(refusal).hasMessageContaining("needs the input \"" + input + '"').returns(place.substring(0, place.indexOf("/input")), SpecException::pointer);
     }
 
-    /** The layout of the sample shows the value of each row. Only the way to the instruction differs. */
-    @Test
-    @DisplayName("should refuse a value of any unit that the package reads without its instruction")
-    void shouldRefuseValue_whenItsUnitIsOpenAndNotRead() throws SpecException {
-        String instructions = "/operations/earlierLengths/input/instructions";
-        var sample = SamplePackage.of("shape-map").set("behaviour", instructions, "['any']");
+    /** The layout of the sample shows the value of each row. Only the way to the other field differs. */
+    @ParameterizedTest
+    @CsvSource({"'', reading", "cm, otherUnit"})
+    @DisplayName("should refuse a value of any unit that the package reads without what tells its unit")
+    void shouldRefuseValue_whenItsUnitIsOpenAndNotRead(String unit, String field) throws SpecException {
+        String input = "/operations/earlierLengths/input/";
+        var sample = SamplePackage.of("shape-map").set("behaviour", input + "instructions", "['any']").set("behaviour", input + "units", "['" + unit + "']");
         sample.write(directory);
         var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
-        assertThat(refusal).hasMessageContaining("leaves open what \"value\" means, so the package has to show \"instruction\" with it")
+        assertThat(refusal).hasMessageContaining("leaves open what \"value\" means, so the package has to read \"" + field + "\" as well")
                 .returns(Code.COVERAGE, SpecException::code).returns("/operations/earlierLengths/input", SpecException::pointer);
 
         for (String reading : List.of(
-                "{'value': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'instruction'}]}, 0]}}",
-                "{'value': {'result': 'earlierLengths', 'field': 'instruction'}}")) {
-            sample.set("behaviour", "/derived", "{'unit': " + reading + "}").write(directory);
+                "{'value': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'FIELD'}]}, 0]}}",
+                "{'value': {'result': 'earlierLengths', 'field': 'FIELD'}}")) {
+            sample.set("behaviour", "/derived", "{'unit': " + reading.replace("FIELD", field) + "}").write(directory);
             assertThat(realOperations().compile(directory).behaviour().derived()).as(reading).containsKey("unit");
         }
-        sample.set("behaviour", "/derived", "{}").set("behaviour", instructions, "['unitless']").write(directory);
+        sample.set("behaviour", "/derived", "{}").set("behaviour", input + "instructions", "['unitless']").write(directory);
         assertThat(realOperations().compile(directory).behaviour().derived()).isEmpty();
+    }
+
+    /** The label of the list alone is not enough: the step that takes the value over would empty the box without a word. */
+    @Test
+    @DisplayName("COR-194: should refuse a command that takes over a measured value without a look at its unit")
+    void shouldRefuseACommand_thatDoesNotAskWhyAValueIsMissing() throws SpecException {
+        String assign = "{'do': 'assign', 'assign': [{'item': 'edgeTop', 'value': {'number': {'var': 'chosen', 'field': 'value'}}}]}";
+        String choose = "{'do': 'choose', 'from': {'result': 'earlierLengths'}, 'label': {'var': 'row', 'field': 'reading'}, 'as': 'chosen'}";
+        String alert = "{'do': 'alert', 'when': {'answered': {'var': 'chosen', 'field': 'otherUnit'}}, 'stop': true, 'message': {'value': {'concat':"
+                + " ['This reading is in ', {'var': 'chosen', 'field': 'otherUnit'}, '. This box is in cm.']}}}";
+        var sample = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/input", "{'types': ['FAKELEN'], 'instructions': ['any'], 'units': ['cm']}")
+                .set("behaviour", "/derived", "{'unit': {'value': {'result': 'earlierLengths', 'field': 'otherUnit'}}}")
+                .set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + assign + "]}");
+        sample.write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("takes \"value\" of \"earlierLengths\" without a look at \"otherUnit\", which says why it can be missing")
+                .returns(Code.COVERAGE, SpecException::code).returns("/commands/take", SpecException::pointer);
+
+        sample.set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + alert + ", " + assign + "]}").write(directory);
+        assertThat(realOperations().compile(directory).behaviour().commands()).containsKey("take");
     }
 
     /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */

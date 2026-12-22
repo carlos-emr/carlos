@@ -101,8 +101,8 @@ These facts and results are the number of a person, a practice, a claim or a tel
 
 ### `measurement.latest@1` (read, `_measurement` r)
 
-In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=by?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `unit` `instruction` `comments` `id` `time`; date `date` `entered`.
+In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=units?: texts`, `=by?: text`, `=wordings?: rows`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`.
 
 The latest reading of each type, in the order of `types`. `by` is `observed` (default) or `entered`.
 
@@ -116,10 +116,29 @@ Small and capital letters, accents and blanks at the end make no other type, as 
 |---|---|
 | `"in kg"` | Only those with this instruction. Capital letters, blanks and a full stop at the end make no difference, so `In  KG.` is the same |
 | `""` | Only those that have none |
-| `"any"` | All. A package that reads their `value` also has to read their `instruction`, and shows both together or uses only the values that have the unit of its question. The compiler refuses it otherwise |
+| `"any"` | All. The package says in `units` in which unit its question is, and a reading in another unit is given without a `value` |
 | `"unitless"` | All, for values that have no unit, for example a blood group or yes and no |
 
 A type can be named several times, with a different instruction each time. A value is never converted.
+
+**The number of a reading in another unit cannot be taken over.** With `any`, `units` has one entry for each type: the unit of the question, such as `kg`, or an empty text when it has none or the instruction of the type is not `any`. A weight of `154` that was filed `in lbs` then has these fields for a question in kg:
+
+| Field | Here | Content |
+|---|---|---|
+| `value` | missing | The number, when the reading names no unit or the one of the question |
+| `otherUnit` | `lbs` | The unit that the reading names, only when it is another one |
+| `reading` | `154 in lbs` | Value and unit as they were filed, for a list or a text beside the question. Always present |
+
+So a list, a button, a suggestion, a calculation or a point of a plot cannot use the number, and the clinician types the value. A reading whose instruction names no unit, such as `without shoes`, is given as before. `measurement.latest@1` also says it itself: `WT: This reading is in lbs. This box is in kg.` The compiler asks for the other field: a package that reads `value` also has to read `otherUnit`, or `reading` for a type with an empty unit. The same is true of each command by itself, because a step that assigns a missing `value` empties the answer:
+
+```json
+[{"do": "choose", "from": {"result": "weights"}, "label": {"join": [": ", {"text": {"var": "row", "field": "date"}}, {"var": "row", "field": "reading"}]}, "as": "chosen"},
+ {"do": "alert", "when": {"answered": {"var": "chosen", "field": "otherUnit"}}, "stop": true,
+  "message": {"value": {"concat": ["This reading is in ", {"var": "chosen", "field": "otherUnit"}, ". This box is in kg."]}}},
+ {"do": "assign", "assign": [{"item": "weight", "value": {"number": {"var": "chosen", "field": "value"}}}]}]
+```
+
+CARLOS knows the units of weight (`kg`, `g`, `mg`, `µg`, pounds, ounces, stone), of length (`mm`, `cm`, `m`, inches, feet), of temperature (`°C`, `°F`) and the usual ones of laboratories (such as `mmol/L`, `mg/dL`, `%`), each with its common spellings. It compares only units of the same quantity: the `cm` in `at 2 cm above navel` is no other unit for a weight. An instruction that names two of them, such as `kg or lbs`, does not settle the unit, so its number is not given either.
 
 **A clinic can have its own words for the same unit.** `wordings` lists those that the form accepts: `[{"type": "WT", "instruction": "kg"}]` takes a weight whose instruction is `kg` for one `in kg`. List only what means the same unit: nothing else is guessed, and `in lbs` never belongs there. An empty `instruction` accepts readings that name none, for a value that can only have one unit, such as a heart rate.
 
@@ -127,10 +146,10 @@ A type can be named several times, with a different instruction each time. A val
 
 ### `measurement.history@1` (read, `_measurement` r)
 
-In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `unit` `instruction` `comments` `id` `time`; date `date` `entered`; boolean `more`.
+In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=units?: texts`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`; boolean `more`.
 
-Dated readings. `types`, `instructions` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+Dated readings. `types`, `instructions`, `units` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
 
 **Readings that belong together**, such as the height and the weight of one visit, have the same `date` and the same `time`. The same day alone is not enough: a child can be weighed twice on it.
 

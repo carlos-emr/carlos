@@ -48,10 +48,10 @@ class OtherUnitUnitTest {
         real(chart.history());
         site.install("""
                 {"id": "fake-visit", "pages": [{"items": [{"id": "weight", "type": "decimal", "text": "FAKE weight"}, {"id": "height", "type": "decimal", "text": "FAKE height"},
-                    {"id": "sum", "type": "decimal", "text": "FAKE sum"}, {"id": "note", "type": "string", "text": "FAKE note"},
-                    {"id": "visits", "type": "group", "text": "FAKE visits", "items": [{"id": "weighed", "type": "string", "text": "FAKE weight"}, {"id": "shown", "type": "string", "text": "FAKE reading"}]}]}],
+                    {"id": "sum", "type": "decimal", "text": "FAKE sum"}, {"id": "note", "type": "string", "text": "FAKE note"}]}],
                  "behaviour": {
-                   "operations": {"last": {"operation": "measurement.latest@1", "load": "open", "input": {"types": ["WT", "HT"], "instructions": ["any", "any"], "units": ["kg", "cm"]}},
+                   "operations": {"weight": {"operation": "measurement.latest@1", "load": "open", "input": {"types": ["WT"], "instructions": ["any"], "units": ["kg"]}},
+                                  "height": {"operation": "measurement.latest@1", "load": "open", "input": {"types": ["HT"], "instructions": ["any"], "units": ["cm"]}},
                                   "all": {"operation": "measurement.history@1", "load": "open", "input": {"types": ["WT"], "instructions": ["any"], "units": ["kg"]}}},
                    BEHAVIOUR
                    "lifecycle": {"autosave": {"mode": "revision"}}}}
@@ -62,15 +62,13 @@ class OtherUnitUnitTest {
         site.reads(operation.id(), operation::execute, operation.input(), operation.privileges().toArray(FormOperation.Privilege[]::new)).lists(operation.output());
     }
 
-    /** The value of the one row of a type, as a number. */
-    private static String last(String type) {
-        return """
-                {"number": {"at": [{"each": [{"where": [{"result": "last"}, {"eq": [{"var": "row", "field": "type"}, "%s"]}]}, {"var": "row", "field": "value"}]}, 0]}}""".formatted(type);
+    private static String last(String name) {
+        return "{\"number\": {\"result\": \"" + name + "\", \"field\": \"value\"}}";
     }
 
     private static String filledIn(String record) {
         return """
-                "prefill": [{"item": "weight", "value": %s, "record": "%s"}, {"item": "height", "value": %s, "record": "%2$s"}],""".formatted(last("WT"), record, last("HT"));
+                "prefill": [{"item": "weight", "value": %s, "record": "%s"}, {"item": "height", "value": %s, "record": "%2$s"}],""".formatted(last("weight"), record, last("height"));
     }
 
     @Test
@@ -112,7 +110,7 @@ class OtherUnitUnitTest {
     @DisplayName("is not offered as a newer value of the chart")
     void shouldNotOfferTheReading_toASavedRecord() throws FormRefusal {
         install("in lbs", "154", """
-                "chartRefresh": {"mode": "offer", "items": [{"item": "weight", "value": %s}, {"item": "height", "value": %s}]},""".formatted(last("WT"), last("HT")));
+                "chartRefresh": {"mode": "offer", "items": [{"item": "weight", "value": %s}, {"item": "height", "value": %s}]},""".formatted(last("weight"), last("height")));
         SaveOutcome saved = site.save(edit(site.open(FORM, "new").token()).set("weight", "69.5").set("height", "170"));
 
         assertThat(site.open(FORM, Integer.toString(saved.record().ref().id())).chartRefresh()).extracting(OpenedForm.ChartChange::item).containsExactly("height");
@@ -123,9 +121,9 @@ class OtherUnitUnitTest {
     void shouldNotCalculate_withTheReading() throws FormRefusal {
         String sum = """
                 "calculations": [{"item": "sum", "value": {"add": [%s, 1]}}],""";
-        install("in lbs", "154", sum.formatted(last("WT")));
+        install("in lbs", "154", sum.formatted(last("weight")));
         assertThat(site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).record().answers().values()).doesNotContainValue(Answer.of("155"));
-        install("in kg", "70", sum.formatted(last("WT")));
+        install("in kg", "70", sum.formatted(last("weight")));
         assertThat(site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).record().answers().values()).containsEntry("sum", Answer.of("71"));
     }
 
@@ -135,7 +133,7 @@ class OtherUnitUnitTest {
         install("in lbs", "154", "");
         String token = site.open(FORM, "new").token();
 
-        OperationResult button = site.lifecycle.invoke(site.user, site.session, token, "last", Map.of(), null).result();
+        OperationResult button = site.lifecycle.invoke(site.user, site.session, token, "weight", Map.of(), null).result();
         assertThat(button.message()).isEqualTo(POUNDS);
         assertThat(button.rows().getFirst()).doesNotContainKey("value").containsEntry("otherUnit", "lbs").containsEntry("reading", "154 in lbs");
         OperationResult list = site.lifecycle.invoke(site.user, site.session, token, "all", Map.of(), null).result();
