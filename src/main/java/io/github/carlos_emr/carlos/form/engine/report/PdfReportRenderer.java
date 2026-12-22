@@ -146,13 +146,13 @@ public class PdfReportRenderer implements ReportRenderer {
             if (holds != Holds.YES) continue;
             nothing = false;
             if (sheet.has("marks")) {
-                new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
+                new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context());
             } else if (sheet.has("body")) {
                 var document = new DocumentSheet(values, printed, artwork, documents);
                 append(paper, sheet.text("id", ""), document.render(sheet), document.pages(), AnswerTables.whose(values, source));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
-                    new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).plot(plot, values.context());
+                    new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).drawPlot(plot, values.context());
                 }
             } else {
                 var tables = new AnswerTables(values, printed, paper);

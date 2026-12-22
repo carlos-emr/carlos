@@ -302,7 +302,7 @@ final class ReportFixture {
         }
     }
 
-    /** Facts are text, or a date when their name says so; an operation called {@code list} has rows with the text fields {@code name} and {@code dose}. */
+    /** Facts are text, or a date when their name says so; the operations {@code list} and {@code readings} have rows with the text fields {@code name} and {@code dose}. */
     private record Scope(Map<String, Question> questions, String group) implements ExpressionScope {
         @Override
         public ValueType item(String linkId) {
@@ -338,7 +338,7 @@ final class ReportFixture {
 
         @Override
         public ValueType result(String operation, String field) {
-            return "list".equals(operation) ? field == null ? ValueType.ROWS : ValueType.TEXT : null;
+            return Set.of("list", "readings").contains(operation) ? field == null ? ValueType.ROWS : ValueType.TEXT : null;
         }
 
         @Override
