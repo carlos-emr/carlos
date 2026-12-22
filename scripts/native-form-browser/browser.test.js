@@ -1758,6 +1758,38 @@ describe('words in the language of the reader', () => {
         assert.deepEqual(names, names.map(([name]) => [name, 1]));
     });
 
+    for (const look of ['carlos', 'plain']) it('begin on the line of their circle, however narrow the column is: look ' + look, async () => {
+        const data = pageData(directory('river-walk'), {answers: {values: {wet: ['VALUE', 'true'], path: ['VALUE', 'B']}, rows: {}}, record: {id: '7', isNew: false}});
+        data.questions.path.options = [{code: 'G', display: 'FAKE Gravel'}, {code: 'B', display: 'FAKE Boards, and in the wood the bare ground'}];
+        const place = (item, text) => ({kind: 'element', tag: 'p', items: [text + ' ', {kind: 'field', item}]});
+        data.layout.pages = [{id: 'walk', label: 'FAKE', items: [place('wet', 'FAKE Has there been rain when walking in the last 7 days?'), place('path', 'FAKE What was the path made of?')]}];
+        Object.assign(data.layout.controls, {wet: {control: 'yesno'}, path: {control: 'radio'}});
+        data.layout.sheet = {...data.layout.sheet, look};
+        const page = await openData(data);
+        for (const media of ['screen', 'print']) {
+            await page.emulateMedia({media});
+            // Otherwise a filled circle at the end of a line stands beside the word of the answer before it.
+            const apart = await page.locator('.nf-page').evaluate(sheet => {
+                const found = [];
+                const radios = [...sheet.querySelectorAll('input[type=radio]')];
+                if (radios.length !== 4) return radios.length;
+                for (let width = 60; width < 700; width += 3) {
+                    sheet.style.width = width + 'px';
+                    for (const radio of radios) {
+                        const text = document.createTreeWalker(radio.closest('label'), NodeFilter.SHOW_TEXT).nextNode();
+                        const word = new Range();
+                        word.setStart(text, text.data.search(/\S/));
+                        word.setEnd(text, text.data.search(/\S/) + 1);
+                        if (word.getBoundingClientRect().top >= radio.getBoundingClientRect().bottom - 1) found.push(`${width}: ${text.data}`);
+                    }
+                }
+                return found;
+            });
+            assert.deepEqual(apart, [], media);
+        }
+        assert.deepEqual(await page.getByRole('radio').evaluateAll(radios => radios.map(({labels}) => labels[0].textContent.trim())), ['Yes', 'No', 'FAKE Gravel', 'FAKE Boards, and in the wood the bare ground']);
+    });
+
     it('come from the messages for options, the empty choice, a tooltip and a suggestion, and the answer stays its code', async () => {
         const page = await openFrench(({layout}) => {
             layout.navigation = {...layout.navigation, show: 'all'};

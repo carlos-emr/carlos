@@ -41,6 +41,15 @@ export const button = (label, listener, classes = 'btn btn-sm btn-secondary', at
 
 export const listOf = texts => el('ul', {}, ...texts.map(text => el('li', {text})));
 
+/**
+ * A circle or a box and its words, for the inside of a label. No line ends between it and the first word, on the screen or on
+ * paper: a filled circle at the end of a line would stand beside the word of another answer.
+ */
+export function withWords(input, text) {
+    const [, first, rest] = /^(\s*\S*)([^]*)$/.exec(text);
+    return [el('span', {class: 'nf-together'}, input, ' ' + first), rest || null];
+}
+
 const ids = new Map();
 /** Id that this page has not used yet: the wanted one, or the same with a number. */
 export function freeId(wanted) {

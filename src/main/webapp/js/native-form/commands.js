@@ -18,7 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 import {confirm, inform, showDialog, tickButtons} from './dialogs.js';
-import {button, el, freeId, isKey, isTextEntry} from './dom.js';
+import {button, el, freeId, isKey, isTextEntry, withWords} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
@@ -492,7 +492,7 @@ export class Commands {
         const isNow = ({value}) => now.some(entry => equal(entry, value));
         let close;
         const list = el('ul', {class: 'nf-choice-list'}, ...choices.map((choice, index) => el('li', {}, multiple
-            ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), ' ' + choice.label)
+            ? el('label', {}, ...withWords(el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), choice.label))
             : button(choice.label, () => close({value: choice.value}), 'btn btn-sm btn-outline-secondary nf-choice-button' + (isNow(choice) ? ' active' : ''),
                 {'aria-current': isNow(choice) ? 'true' : null, disabled: choice.isLacking}))));
         const body = [tickButtons([...list.querySelectorAll('input')]), list, ...remarks.map(text => el('p', {text}))].filter(Boolean);

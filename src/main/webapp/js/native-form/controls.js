@@ -18,7 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate, parseDecimal, parseValue} from './expression.js';
-import {el, freeId, icon} from './dom.js';
+import {el, freeId, icon, withWords} from './dom.js';
 import {pickDate} from './date-picker.js';
 import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
 import {currentLanguage, say, words} from './messages.js';
@@ -299,7 +299,7 @@ export class Control {
 
     #radios(options) {
         this.#group = el('span', {class: 'nf-choices', role: 'radiogroup'},
-            ...options.map(([value, label]) => el('label', {class: 'nf-choice'}, this.#radio(value), ' ' + label)));
+            ...options.map(([value, label]) => el('label', {class: 'nf-choice'}, ...withWords(this.#radio(value), label))));
         return this.#group;
     }
 

@@ -45,7 +45,7 @@ final class Artwork {
     private final Map<String, Image> images = new HashMap<>();
 
     /** What decides which places of a page the art prints on. */
-    record Ink(String sha256, int page, float width, float height) { }
+    record Ink(String sha256, int page, float width, float height, PageInk.Edge edge) { }
 
     /**
      * @param inks outlives this report, because looking at the art takes much longer than printing it
@@ -57,13 +57,13 @@ final class Artwork {
         this.paper = paper;
     }
 
-    /** What the art prints at the lower edge of a page of this size. */
-    PageInk ink(Located background, float width, float height) {
+    /** What the art prints at one edge of a page of this size. */
+    PageInk ink(Located background, float width, float height, PageInk.Edge edge) {
         String path = background.text("asset", "");
         int page = page(background);
-        return inks.get(new Ink(asset(path).sha256(), page, width, height), _ -> {
+        return inks.get(new Ink(asset(path).sha256(), page, width, height, edge), _ -> {
             try {
-                return isPdf(path) ? PageInk.ofPdf(content(path), page, width, height) : PageInk.ofImage(content(path), width, height);
+                return isPdf(path) ? PageInk.ofPdf(content(path), page, width, height, edge) : PageInk.ofImage(content(path), width, height, edge);
             } catch (IOException error) {
                 throw new UncheckedIOException(path + " cannot be read", error);
             }

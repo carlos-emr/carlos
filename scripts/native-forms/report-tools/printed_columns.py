@@ -47,7 +47,7 @@ def picture(file, page=1):
     if file.suffix != '.pdf':
         return Image.open(file).convert('RGB'), []
     with tempfile.TemporaryDirectory() as made:
-        subprocess.run(['pdftoppm', '-r', str(72 * PIXELS), '-f', str(page), '-l', str(page), '-singlefile', '-png', str(file), f'{made}/page'], check=True)
+        subprocess.run(['pdftoppm', '-q', '-r', str(72 * PIXELS), '-f', str(page), '-l', str(page), '-singlefile', '-png', str(file), f'{made}/page'], check=True)
         image = Image.open(f'{made}/page.png').convert('RGB')
     text = subprocess.run(['pdftotext', '-f', str(page), '-l', str(page), '-bbox', str(file), '-'], check=True, capture_output=True, text=True).stdout
     width, height = (float(value) for value in re.search(r'<page width="([\d.]+)" height="([\d.]+)"', text).groups())
@@ -118,3 +118,8 @@ class Paper:
         left = max((right for _, right in beside if right <= x + near), default=-air)
         right = min((left for left, right in beside if left > x + near), default=self.width + air)
         return left + air, right - air
+
+    def inside(self, x, y, size, least):
+        """x, or where the ruled column begins that stands less than this behind it: a print can begin a text in front of the left line of its own box."""
+        behind = min(((left, right) for left, right in self.lines(y, size) if left > x + BESIDE * self.point), default=None)
+        return x if behind is None or behind[0] - x >= least else round(behind[1] + AIR * self.point, 2)

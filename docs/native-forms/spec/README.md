@@ -4,7 +4,7 @@
 
 A native form is a directory of JSON files. CARLOS checks it, compiles it to an immutable plan and interprets that plan. No class, page, script, stylesheet, route, table or setting in CARLOS belongs to one form. The schemas in `src/main/resources/native-forms/spec/v1` are the contract: the same files validate a package at installation and an author's draft on a desk. Each key that is not explained here has a `$comment` in its schema.
 
-This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordinary-wishes), [questions](#questions), [layout](#layout), [paper](#paper), [commands](#commands), [copies](#copies), [what a missing key means](#what-a-missing-key-means), [registration](#registration), [a second release](#a-second-release), [compilation](#compilation) and [tools](#author-tools). `src/…` and `scripts/…` are files in the source of CARLOS.
+This page follows the way of an author: [begin](#begin), [ordinary wishes](#ordinary-wishes), [questions](#questions), [layout](#layout), [paper](#paper), [commands](#commands), [copies](#copies), [what a missing key means](#what-a-missing-key-means), [registration](#registration), [a second release](#a-second-release), [later versions of CARLOS](#later-versions-of-carlos), [compilation](#compilation) and [tools](#author-tools). `src/…` and `scripts/…` are files in the source of CARLOS.
 
 ## Files of a package
 
@@ -191,8 +191,6 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that a step carries out by itself, such as `"save": "changed"` before a print. A save that the user chooses in the [question before a print](runtime.md#paper) asks like the button Save.
 
-A check with `change` in `on` runs when the clinician has finished with one of its questions, and when one of them has got a new result. What it finds stands beside that question. Only a check with the severity `error` looks like an error there.
-
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened. `change` follows only what somebody enters in a field: an answer that a command, a calculation or a copy sets starts no event.
 
 A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.
@@ -327,6 +325,18 @@ A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an en
 A new release has the same `id` and `edition`, a higher `release`, and any other wording, options, pages, questions and rules. It takes the new records. **A saved record opens, prints and is edited with the release that wrote it**, which stays installed, so an old answer never stands under new words, and a new question cannot be answered in an old record. Nothing has to be done for this.
 
 Two kinds of records have no release of their own and open with the new one: rows that the earlier program wrote into the source of a mapped form, and records whose release the policy of the site names under `opens` of the new one. For them the new release has to keep every old question with its type, every option and every column. `{"record": "savedBefore", "release": "1.1.0"}` chooses the old words of a single sentence, as a derived value that the page and the paper show; messages, history and export use the `text` of the question, which has no such choice, so a question whose meaning has changed is a new question. A form whose old records need other pages has an alternate ([Registration](#registration)).
+
+## Later versions of CARLOS
+
+**From the first CARLOS release that contains this engine, every later engine of the specification v1 opens every installed package that the engine of an earlier CARLOS release accepted.** A saved record opens with the release that wrote it, so an update that refused this release would close the records of its patients.
+
+* A new rule can refuse a package when it is packed or checked (`pack.py`, `VerifyFormsMain check`) or installed for the first time. For a package that is installed already, the same fault is a hint.
+* What an accepted package uses stays: its keys, operators, facts, the version of each operation, and the [limits](#limits), which can only grow.
+* A change that cannot keep this needs a new version of the specification.
+
+**Packages made before that first release have no such promise.** An engine of that time can refuse a package that the engine of the day before accepted. The records of such a release are kept, and they open again when a corrected release of the form is installed that names the refused one under `opens`.
+
+`src/test/resources/native-forms/accepted/<SHA-256 of manifest.json>/` holds packages that a released engine accepted, byte for byte, and `AcceptedPackagesUnitTest` compiles each of them as an installed one. The folder comes with the first release; until then the test is skipped. With each CARLOS release, add the packages that use something that no package there uses yet. Never change one and never take one away: when the test refuses one, the engine has to change.
 
 ## Compilation
 

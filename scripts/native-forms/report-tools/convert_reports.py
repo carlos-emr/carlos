@@ -259,7 +259,11 @@ class Conversion:
             mark['x'] = {'left': left, 'center': (left + right) / 2, 'right': right}[align]
             width = right - left
             if self.paper and 'box' not in rule and 'rotate' not in mark:
-                low, high = self.paper.column(mark['x'], round(top + min(tall, max(leading, size)), 2), size)
+                line = round(top + min(tall, max(leading, size)), 2)
+                if align == 'left' and 'right' not in rule:
+                    mark['x'] = self.paper.inside(left, line, size, width / 2)
+                    width = right - mark['x']
+                low, high = self.paper.column(mark['x'], line, size)
                 width = min(width, {'left': rule.get('right', high) - mark['x'], 'center': 2 * min(mark['x'] - low, high - mark['x']), 'right': mark['x'] - low}[align])
             mark['width'] = round(rule.get('width', width), 2)
             if tall >= 2 * max(leading, size) and not rule.get('single'):

@@ -26,11 +26,15 @@ import org.openpdf.text.Element;
 
 /**
  * Finds room for what stands at the foot of every page: the confidentiality statement of the site and the line with the number
- * of the page. Both stay in the margin below the form, smaller if they have to, and never over anything that is printed.
+ * of the page. Both stay in the margin below the form, smaller if they have to, and never over anything that is printed. What
+ * the reader has to know of the whole paper, such as that its answers are not saved, stands in this line and in the upper margin.
  */
 final class FootLines {
     private static final float LARGEST = 6.5f;
     private static final float SMALLEST = 4.5f;
+    /** In the upper margin, where a person looks first. */
+    static final float LARGEST_HEAD = 11;
+    private static final float SMALLEST_HEAD = 6.5f;
     static final String SEPARATOR = " \u00b7 ";
     private static final float STEP = 0.5f;
     /** Set solid, so that a long statement also finds room under a form that leaves 6 mm. */
@@ -64,29 +68,59 @@ final class FootLines {
     private final List<Area> taken;
     private final float width;
     private final Point wanted;
+    private final String strong;
+    private final ReportFont bold = ReportFont.bold(LARGEST);
     private final ReportFont font = ReportFont.plain(LARGEST);
     private float lowest;
 
-    /** @param wanted place of the page line that the package names, null without one */
-    FootLines(PageInk ink, List<Area> taken, float width, Point wanted) {
+    /**
+     * @param wanted place of the page line that the package names, null without one
+     * @param strong words that are printed bold, empty without any
+     */
+    FootLines(PageInk ink, List<Area> taken, float width, Point wanted, String strong) {
         this.ink = ink;
         this.taken = new ArrayList<>(taken);
         this.width = width;
         this.wanted = wanted;
+        this.strong = strong;
+    }
+
+    /**
+     * Bold words in the upper margin, or null when it has no room for them.
+     *
+     * @param ink of the upper edge
+     * @param taken areas of the page
+     */
+    static Block head(PageInk ink, List<Area> taken, float width, float height, String words) {
+        // The upper margin is the lower one of a page that stands on its head.
+        List<Area> turned = taken.stream().map(area -> new Area(area.left(), height - area.top(), area.right(), height - area.bottom())).toList();
+        var lines = new FootLines(ink, turned, width, null, words);
+        Block block = largest(lines, LARGEST_HEAD, SMALLEST_HEAD, size -> lines.block(List.of(words), size));
+        return block == null ? null : lines.upright(block, height);
+    }
+
+    /** At the very edge of the paper, whatever is printed there. Only for words without which the paper would be taken for another one. */
+    static Block edge(float width, float height, String words) {
+        return new Block(List.of(words), SMALLEST_HEAD, new Point(width / 2, height - LOWEST - ReportFont.bold(SMALLEST_HEAD).capital(SMALLEST_HEAD), Element.ALIGN_CENTER));
+    }
+
+    private Block upright(Block block, float height) {
+        float bottom = block.first().y() - font.descent(block.size());
+        return new Block(block.lines(), block.size(), new Point(block.first().x(), height - bottom - font.capital(block.size()), block.first().align()));
     }
 
     /** The number is more important than the statement, which then stands on the pages that have room for it. */
     Result place(String statement, String page) {
-        List<Block> found = statement.isEmpty() ? null : largest(size -> both(statement, page, size));
+        List<Block> found = statement.isEmpty() ? null : largest(this, LARGEST, SMALLEST, size -> both(statement, page, size));
         if (found != null) return new Result(found, true);
-        Block number = largest(size -> number(page, size));
+        Block number = largest(this, LARGEST, SMALLEST, size -> number(page, size));
         return new Result(number == null ? List.of() : List.of(number), number != null && statement.isEmpty());
     }
 
-    private <T> T largest(Function<Float, T> lines) {
+    private static <T> T largest(FootLines page, float from, float to, Function<Float, T> lines) {
         for (float edge : new float[] {PRINTABLE, LOWEST}) {
-            lowest = edge;
-            for (float size = LARGEST; size >= SMALLEST; size -= STEP) {
+            page.lowest = edge;
+            for (float size = from; size >= to; size -= STEP) {
                 T found = lines.apply(size);
                 if (found != null) return found;
             }
@@ -99,7 +133,7 @@ final class FootLines {
         float room = (width - 2 * SIDE) / size;
         List<String> lines = font.wrap(statement, room);
         var together = new ArrayList<>(lines);
-        if (font.width(lines.getLast() + SEPARATOR + page) <= room) together.set(lines.size() - 1, lines.getLast() + SEPARATOR + page);
+        if (width(lines.getLast() + SEPARATOR + page) <= room) together.set(lines.size() - 1, lines.getLast() + SEPARATOR + page);
         else together.add(page);
         Block one = together.size() == 1 ? number(together.getFirst(), size) : block(together, size);
         if (one != null) return List.of(one);
@@ -141,12 +175,16 @@ final class FootLines {
         return new Block(lines, size, new Point(x, bottom + font.descent(size) + (lines.size() - 1) * size * LEADING, align));
     }
 
+    private float width(String line) {
+        return font.width(line) + (strong.isEmpty() || !line.contains(strong) ? 0 : bold.width(strong) - font.width(strong));
+    }
+
     private float height(int lines, float size) {
         return font.capital(size) + font.descent(size) + (lines - 1) * size * LEADING;
     }
 
     private Area area(Block block) {
-        float wide = (float) block.lines().stream().mapToDouble(font::width).max().orElse(0) * block.size();
+        float wide = (float) block.lines().stream().mapToDouble(this::width).max().orElse(0) * block.size();
         float x = block.first().x();
         float left = switch (block.first().align()) {
             case Element.ALIGN_LEFT -> x;

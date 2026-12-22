@@ -19,7 +19,7 @@
  */
 import {canonicalAnswer} from './controls.js';
 import {confirm, inform, isDialogOpen, showDialog, tickButtons} from './dialogs.js';
-import {el, freeId, listOf, uuid} from './dom.js';
+import {el, freeId, listOf, uuid, withWords} from './dom.js';
 import {clock, dateTime, say} from './messages.js';
 import {isRecorded, NULL, received, same} from './model.js';
 import {isConfirmation, Server, showFile} from './server.js';
@@ -1172,7 +1172,7 @@ export class Session {
         const ticked = () => boxes.filter(box => box.checked).map(({value}) => value);
         const hint = el('p', {class: 'nf-error', role: 'status', id: freeId('nf-print')});
         const list = el('fieldset', {class: 'nf-entry-section', 'aria-describedby': hint.id}, el('legend', {text: say('print.pages')}), tickButtons(boxes),
-            ...boxes.map((box, index) => el('div', {}, el('label', {}, box, ' ' + view.wording(offered[index].label, {})))));
+            ...boxes.map((box, index) => el('div', {}, el('label', {}, ...withWords(box, view.wording(offered[index].label, {}))))));
         return showDialog({title, body: [list, ...missing, hint], buttons: [{label: say('dialog.cancel'), value: null},
             {label: say('action.print'), primary: true, accept: () => ticked().length ? ticked().join(',') : false}], opened: dialog => {
             const print = dialog.querySelector('.nf-dialog-buttons').lastChild;
