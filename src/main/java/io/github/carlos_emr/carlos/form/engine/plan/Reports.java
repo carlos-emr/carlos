@@ -31,6 +31,8 @@ import java.util.stream.Stream;
  * by its JSON pointer in {@link #expressions()}.
  */
 public record Reports(Map<String, Report> reports, JsonNode plots, Map<String, Expression> expressions) {
+    /** How the pointer of an expression of a plot begins. */
+    public static final String PLOTS = "/plots/";
 
     public record Report(String id, Message title, String file, boolean showsUnsaved, JsonNode source, Map<String, Selection> selections) {
         /** @param names ids of selections with a comma between them, as many as the user chose. Empty when one of them does not exist */

@@ -140,6 +140,10 @@ public class OperationRunner {
             if (missing(operation, input) != null) return unanswered(use, context);
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
+            // The words of the package for a refusal are not said here: they may name the form that the user may not see.
+            if (result.remark() != null && PlanIndex.of(context.known().plan()).drawn().contains(use.name())) {
+                return new OperationResult(result.state(), result.rows(), text(result.remark(), language), result.remark());
+            }
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
             return unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {

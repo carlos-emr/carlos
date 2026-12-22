@@ -209,7 +209,8 @@ class AvailabilityPageUnitTest {
         var rows = CSVFormat.EXCEL.parse(new StringReader(text)).getRecords();
         assertThat(rows).hasSize(2);
         assertThat(rows.get(1).toList()).containsExactly("Installed form", "\t=HYPERLINK(\"x\")", "one, \"two\"", "1.0.0", "Saved records only", "Yes", "Faulty package",
-                "Yes", "3", "2026-01-02 03:04", "", "line\nbreak", "The supplier must correct the package. Until then, install the last release that worked.");
+                "Yes", "3", "2026-01-02 03:04", "", "line\nbreak", "Install a corrected release of this form. Saved records of this release are kept and open again when the new release is installed for them (--opens)."
+                        + " The command \"carlos-ctl forms status\" names the release and the whole command.");
     }
 
     /** A missing text would break the CSV file and show a key on the page. */

@@ -51,6 +51,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -109,6 +110,15 @@ public class ChartHistory implements FormHistory {
         return new ChartForms(List.of(), reading.records(), reading.problems);
     }
 
+    @Override
+    public Set<Integer> withheld(LoggedInInfo user, int demographicNo, String formOrSource) {
+        Reading reading = new Reading(user, demographicNo);
+        reading.withheld = new TreeSet<>();
+        reading.read(reading.selection(formOrSource));
+        if (!reading.problems.isEmpty()) throw new HistoryUnavailable(reading.problems.getFirst());
+        return reading.withheld;
+    }
+
     /** Forms and sources that a request names. */
     private record Selection(Set<String> forms, Set<String> sources) { }
 
@@ -123,6 +133,8 @@ public class ChartHistory implements FormHistory {
         private final Map<String, Handler> handlers = new HashMap<>();
         private final Map<RecordRef, HistoryEntry> found = new LinkedHashMap<>();
         private final List<HandlerProblem> problems = new ArrayList<>();
+        /** Charts with records that this user may not see, null when nobody asks: restricted relations are not read then. */
+        private Set<Integer> withheld;
 
         private Reading(LoggedInInfo user, int demographicNo) {
             this.user = user;
@@ -205,15 +217,15 @@ public class ChartHistory implements FormHistory {
             for (String merged : attempt("merged charts", () -> merges.getTail(demographicNo), new ArrayList<String>())) {
                 int other = Integer.parseInt(merged);
                 FormAccess.Chart otherRights = access.chart(user, other);
-                if (needed.stream().anyMatch(otherRights::readable)) read(other, otherRights, only);
+                if (withheld != null || needed.stream().anyMatch(otherRights::readable)) read(other, otherRights, only);
             }
         }
 
         private void read(int chart, FormAccess.Chart chartRights, Selection only) {
             List<HistorySource> readable = sources.values().stream()
                     .filter(source -> only == null ? listed(source) : only.sources().contains(source.key()))
-                    .filter(source -> chartRights.mayList(source.access(), right(handler(source).plan())))
-                    .filter(source -> handler(source).plan() == null || chartRights.mayList(handler(source).plan()))
+                    .filter(source -> withheld != null || chartRights.mayList(source.access(), right(handler(source).plan()))
+                            && (handler(source).plan() == null || chartRights.mayList(handler(source).plan())))
                     .toList();
             attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
                 HistorySource source = sources.get(key);
@@ -247,8 +259,9 @@ public class ChartHistory implements FormHistory {
          * installed form needs it or somebody asks for it. The administration report lists every one.
          */
         private boolean matters(StorageMismatch failure, HistorySource source, Selection only) {
-            return failure.reason() != StorageMismatch.Reason.RELATION_MISSING || only != null || handler(source).plan() != null
-                    || registered(source).isPresent();
+            if (failure.reason() != StorageMismatch.Reason.RELATION_MISSING) return true;
+            // Nothing can be withheld from a relation that is not there.
+            return withheld == null && (only != null || handler(source).plan() != null || registered(source).isPresent());
         }
 
         private Optional<SiteForms.Row> registered(HistorySource source) {
@@ -274,11 +287,8 @@ public class ChartHistory implements FormHistory {
             if (found.containsKey(ref) && record.manifest() == null) return;
             Handler handler = handler(record, source);
             FormPlan plan = handler.plan();
-            if (!chartRights.mayRead(source == null ? null : source.access(), right(plan), record.author())) return;
-            if (plan != null) {
-                if (!chartRights.mayRead(plan, record.author())) return;
-            } else if (record.formKey() != null && !directory.releaseAccess(record.formKey())
-                    .map(rule -> chartRights.mayRead(rule, Registration.FORM, record.author())).orElse(true)) {
+            if (!mayRead(record, source, plan, chartRights)) {
+                if (withheld != null) withheld.add(chart);
                 return;
             }
             String label = source != null ? label(source, plan) : plan != null ? title(plan) : directory.releaseLabel(record.formKey()).orElse(record.formKey());
@@ -291,6 +301,13 @@ public class ChartHistory implements FormHistory {
                     .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart, handler.problem() != null));
             found.put(ref, new HistoryEntry(ref, chart, problem == null && plan != null ? plan.id() : null, label, record.created(), record.edited(),
                     record.author(), record.latest(), record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
+        }
+
+        private boolean mayRead(RecordSummary record, HistorySource source, FormPlan plan, FormAccess.Chart chartRights) {
+            if (!chartRights.mayRead(source == null ? null : source.access(), right(plan), record.author())) return false;
+            if (plan != null) return chartRights.mayRead(plan, record.author());
+            return record.formKey() == null || directory.releaseAccess(record.formKey())
+                    .map(rule -> chartRights.mayRead(rule, Registration.FORM, record.author())).orElse(true);
         }
 
         /** The site's own name first, because clinicians know it from the menu. */
@@ -331,15 +348,16 @@ public class ChartHistory implements FormHistory {
 
         private List<ChartForms.Offer> offers() {
             List<ChartForms.Offer> offers = new ArrayList<>();
-            Map<String, SiteForms.Row> placed = site.placed(catalog);
             String here = province.get();
+            Map<String, SiteForms.Row> placed = site.placed(catalog, here);
             for (FormPlan plan : catalog.active().values()) {
                 Registration registration = plan.registration();
                 if (!rights.mayList(plan)) continue;
                 List<ChartForms.Offer> entries = new ArrayList<>();
                 for (Registration.Entry entry : registration.entries()) {
-                    if (!entry.provinces().isEmpty() && !entry.provinces().contains(here)) continue;
                     SiteForms.Row row = placed.get(SiteForms.key(plan.id(), entry.id()));
+                    // What the site has put into its own list counts in every province.
+                    if (row == null && !SiteForms.isFor(entry, here)) continue;
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
                     if (menu != null && !menu.offerNew()) continue;
                     entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),

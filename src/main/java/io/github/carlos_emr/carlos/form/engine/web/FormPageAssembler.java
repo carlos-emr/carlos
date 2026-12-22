@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.TreeMap;
 import org.springframework.stereotype.Component;
 
 /** Turns an opened form into the page data of the specification (runtime.md, "Page data"). It decides nothing. */
@@ -110,6 +111,8 @@ public class FormPageAssembler {
         opened.unavailable().stream().sorted().forEach(unavailable::add);
         ArrayNode unreadable = data.putArray("unreadable");
         if (opened.record() != null) opened.record().unreadable().stream().sorted().forEach(unreadable::add);
+        ObjectNode storedTexts = data.putObject("storedTexts");
+        if (opened.record() != null) new TreeMap<>(opened.record().oneDigitTexts()).forEach(storedTexts::put);
         data.set("facts", value(opened.facts()));
         ObjectNode results = data.putObject("results");
         opened.results().forEach((name, result) -> results.set(name, result(result)));
