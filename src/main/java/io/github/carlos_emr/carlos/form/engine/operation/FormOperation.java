@@ -79,6 +79,19 @@ public interface FormOperation {
         return Set.of();
     }
 
+    /**
+     * What the clinician has to know about the entry of an earlier save of the same record, after the answers behind it were
+     * changed or removed. It is asked in the transaction of the save that changes them, after its writes. An operation that says
+     * something here must accept that the same entry is made again.
+     *
+     * @param before input for the earlier answers
+     * @param now input of this save, null when it makes no entry in the place of the earlier one
+     * @return null when nothing has to be said, for example because the chart does not have such an entry
+     */
+    default OperationResult.Remark leftBehind(OperationContext context, Map<String, Object> before, Map<String, Object> now) {
+        return null;
+    }
+
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */
     List<Privilege> privileges();
 

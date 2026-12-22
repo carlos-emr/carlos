@@ -90,7 +90,7 @@ class PreventionStatesIntegrationTest {
             var patients = mock(DemographicManager.class);
             when(patients.getDemographic(any(LoggedInInfo.class), any(Integer.class))).thenReturn(new Demographic());
             var preventions = chart.connect(new PreventionDaoImpl());
-            var daos = Map.of("preventionDao", preventions, "preventionExtDao", chart.connect(new PreventionExtDaoImpl()), "partialDateDao", chart.connect(new PartialDateDaoImpl()));
+            var daos = Map.<String, Object>of("preventionDao", preventions, "preventionExtDao", chart.connect(new PreventionExtDaoImpl()), "partialDateDao", chart.connect(new PartialDateDaoImpl()));
             beans.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(call -> call.getArgument(0) == DemographicManager.class ? patients
                     : daos.values().stream().filter(((Class<?>) call.getArgument(0))::isInstance).findFirst().orElse(null));
             var original = new HashMap<String, Object>();

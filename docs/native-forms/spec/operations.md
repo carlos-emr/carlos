@@ -311,7 +311,7 @@ Changes: `measurement.history@1` `measurement.latest@1` `measurement.type@1`.
 
 The clinic's own rule for the type decides what is accepted. The chart keeps the same reading of a day once, whoever saves the form again. A reading that was removed from the chart does not come back because the form is saved again: `leftOut` is then the name of the measurement, the clinician is told, and the form is saved. A reading that the clinician enters or changes in this window is added, also when an equal one was removed before.
 
-A form only adds readings. It never changes or removes one, so a value that is corrected after it was filed is in the chart twice, and a value that is removed from the form stays in the chart. Such a reading is corrected or removed in the measurements of the chart.
+A form only adds readings. It never changes or removes one, so a value that is corrected after it was filed is in the chart twice, and a value that is removed from the form stays in the chart. Such a reading is corrected or removed in the measurements of the chart. When an effect has filed the earlier value of this record and the chart still has it, the clinician reads after the save that it is still there, with its value and its day. After a reading that a command files, and after a change that was first saved by the timer and in another window by the clinician, nobody is told.
 
 `definitions` is for a package that brings its own measurements. A clinic that has the `type` of an entry neither with its `instruction` nor with one of the `wordings` gets it with the first reading, and the rule of the entry decides. Where the clinic has the measurement, its own rule decides, unless the entry says `replaces`.
 

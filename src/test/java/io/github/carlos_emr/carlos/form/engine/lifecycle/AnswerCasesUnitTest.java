@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -171,6 +172,8 @@ class AnswerCasesUnitTest {
             if (ports.isEmpty()) operation.lists(Map.of("name", ValueType.TEXT));
             else operation.gives(Map.of("dose", ValueType.DECIMAL));
         });
+        each.path("behaviour").path("effects").forEach(effect -> site.writes(effect.path("operation").asText(), Map.of("text", FakeClinic.port(ValueType.TEXT, true)))
+                .changing(site.operations.keySet().toArray(String[]::new)));
         each.path("stores").properties().forEach(entry -> site.storedAs.put(entry.getKey(), entry.getValue().asText()));
         String token = opened(site.install(form(each).toString()), each);
 
@@ -196,7 +199,10 @@ class AnswerCasesUnitTest {
             if (!asks.isEmpty()) {
                 assertThat(site.refused(first).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
             }
+            step.path("renewed").properties().forEach(entry -> answers.put(entry.getKey(), entry.getValue()));
             SaveOutcome saved = site.save(filled(token, step, entries).accept(asks.toArray(String[]::new)));
+            assertThat(saved.results().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().state() == OperationResult.State.OK)))
+                    .isEqualTo(step.path("renewed").properties().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().has("gives"))));
             Answers recorded = saved.record().answers();
             step.path("shown").properties().forEach(entry -> {
                 if (!entry.getValue().isObject()) assertThat(recorded.values().getOrDefault(entry.getKey(), Answer.NULL)).as(entry.getKey()).isEqualTo(stored(entry.getValue()));

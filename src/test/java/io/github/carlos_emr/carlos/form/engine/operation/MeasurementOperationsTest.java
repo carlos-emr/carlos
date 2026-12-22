@@ -435,6 +435,35 @@ class MeasurementOperationsTest {
         verify(measurements, times(1)).addMeasurement(any(), any());
     }
 
+    /** A form for a school visit and one for a wound: the value of a day was corrected, or taken out of the form. */
+    @ParameterizedTest
+    @CsvSource({"WT, In kg., 84.3, FAKE weight", "WNDL, '', 12, WNDL"})
+    void shouldTellThatTheEarlierReadingStays_afterACorrectionOrARemoval(String code, String instruction, String value, String name) {
+        type(3, code, instruction, null).setTypeDisplayName(name.equals(code) ? " " : name);
+        when(readings.find(any(SearchCriteria.class))).thenReturn(List.of(reading(31, code, value, instruction, "2026-02-14", "2026-02-14")));
+        var before = new HashMap<String, Object>(Map.of("type", code, "instruction", instruction.toLowerCase(Locale.ROOT), "value", value, "date", LocalDate.of(2026, 2, 14)));
+        var now = new HashMap<>(before);
+        now.put("value", "9");
+        var context = fixture.saved();
+
+        var expected = new OperationResult.Remark("measurementStays", List.of(name, value, "2026-02-14"));
+        assertThat(append.leftBehind(context, before, now)).isEqualTo(expected);
+        assertThat(append.leftBehind(context, before, null)).isEqualTo(expected);
+        var asked = ArgumentCaptor.forClass(SearchCriteria.class);
+        verify(readings, times(2)).find(asked.capture());
+        assertThat(asked.getValue()).returns(OperationFixture.PATIENT, SearchCriteria::getDemographicNo).returns(code, SearchCriteria::getType).returns(value, SearchCriteria::getDataField)
+                .returns(Row.stored(LocalDate.of(2026, 2, 14)), SearchCriteria::getDateObserved);
+
+        assertThat(append.leftBehind(context, before, new HashMap<>(before))).as("nothing has changed").isNull();
+        for (var changed : List.of(Map.of("instruction", "in lbs"), Map.of("comments", "FAKE"), Map.of("value", "84"))) {
+            var other = new HashMap<>(before);
+            other.putAll(changed);
+            assertThat(append.leftBehind(context, other, now)).as("the chart has another reading: " + changed).isNull();
+        }
+        before.put("date", null);
+        assertThat(append.leftBehind(context, before, now)).as("nothing was filed without a day").isNull();
+    }
+
     @Test
     void shouldAddReading_whenTheClinicianEnteredWhatWasRemovedBefore() throws Exception {
         type(3, "WT", "in kg", null);

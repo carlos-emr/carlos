@@ -67,6 +67,8 @@ describe('answers in the browser and on the server', () => {
         });
     };
 
+    const dose = (form, operation, gives) => form.typedResult(operation, gives ? {state: 'ok', rows: [{dose: gives}]} : {state: 'failed', rows: [], message: null});
+
     for (const {name, pages, behaviour, stored, storedRows = {}, stores = {}, unavailable = [], steps} of saves) it(name, () => {
         const results = Object.fromEntries(Object.keys(behaviour.operations ?? {}).map(id => [id, {state: unavailable.includes(id) ? 'failed' : 'ok', rows: []}]));
         const all = pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]));
@@ -74,9 +76,8 @@ describe('answers in the browser and on the server', () => {
         const rows = Object.fromEntries(Object.entries(storedRows).map(([id, list]) => [id, list.map((values, index) => ({key: String(index + 1), values: texts(values)}))]));
         const form = open({questions: Object.fromEntries(all.filter(([, {type}]) => type !== 'group')), groups, rows,
             pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, types: {results: Object.fromEntries(Object.keys(results).map(id => [id, {dose: 'decimal'}]))}, record: {isNew: !stored}, values: texts(stored)});
-        steps.forEach(({edits = {}, rows: order = {}, lookups = [], submission = 'save', refused = [], asks = [], shown: expected = {}}, index) => {
-            for (const {operation, gives, renewed} of lookups)
-                form.setResult(operation, form.typedResult(operation, gives ? {state: 'ok', rows: [{dose: gives}]} : {state: 'failed', rows: [], message: null}), renewed);
+        steps.forEach(({edits = {}, rows: order = {}, lookups = [], submission = 'save', refused = [], asks = [], shown: expected = {}, renewed: again = {}}, index) => {
+            for (const {operation, gives, renewed} of lookups) form.setResult(operation, dose(form, operation, gives), renewed);
             for (const [id, keys] of Object.entries(order)) arrange(form, id, keys);
             for (const [id, given] of Object.entries(edits)) {
                 if (!groups[id]) enter(form, id, given);
@@ -92,6 +93,7 @@ describe('answers in the browser and on the server', () => {
                 if (!groups[id]) assert.equal(shown(form, id) ?? null, value, id + ' after step ' + index);
                 else for (const [number, values] of Object.entries(value)) for (const [item, text] of Object.entries(values)) assert.equal(shown(form, item, form.rows(id)[number - 1]), text, item + ' of row ' + number);
             }
+            for (const [operation, {gives}] of Object.entries(again)) form.setResult(operation, dose(form, operation, gives));
         });
     });
 

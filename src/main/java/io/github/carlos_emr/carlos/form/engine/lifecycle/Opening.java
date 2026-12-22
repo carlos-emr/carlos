@@ -34,6 +34,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,7 +73,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
         refresh = Map.copyOf(refresh);
         if (first == null) first = new Lookups(results, asked);
         drafts = List.copyOf(drafts);
-        if (window == null) window = Window.of(shown(record, initial));
+        if (window == null) window = Window.of(shown(record, initial), record == null ? Answers.EMPTY : record.answers());
     }
 
     /**
@@ -158,6 +159,34 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
     Opening with(Map<String, OperationResult> newResults, Map<String, Map<String, Object>> newAsked) {
         return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, outdated, unavailable,
                 initial, waiting, facts, newResults, newAsked, refresh, first, drafts, window);
+    }
+
+    /** The window after a save with what lookups have found meanwhile, except where the save itself has read what it changed. */
+    Opening joining(Opening now) {
+        var newResults = new HashMap<>(now.results());
+        var newAsked = new HashMap<>(now.asked());
+        for (String name : renewed()) {
+            newResults.put(name, results.get(name));
+            newAsked.put(name, asked.get(name));
+        }
+        return with(newResults, newAsked);
+    }
+
+    /**
+     * The same window after a save, with what its own entries have changed in the chart. That is news, whatever these operations
+     * had said before: a recorded result that is made of one is calculated again.
+     *
+     * @param again results of the operations that were read again
+     */
+    Opening renewed(Map<String, OperationResult> again, Map<String, Map<String, Object>> askedAgain) {
+        var newResults = new HashMap<>(results);
+        newResults.putAll(again);
+        var newAsked = new HashMap<>(asked);
+        newAsked.putAll(askedAgain);
+        var others = new HashMap<>(results);
+        others.keySet().removeAll(again.keySet());
+        return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, outdated, unavailable,
+                initial, waiting, facts, newResults, newAsked, refresh, new Lookups(others, asked), drafts, window);
     }
 
     Opening withDrafts(List<KeptDraft> now) {

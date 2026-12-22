@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
@@ -102,6 +103,23 @@ class MeasurementAppendOperation extends ClinicalOperation {
         }
         if (isMissing) rules.add(definition);
         return List.of(new Row().text("id", measurements.addMeasurement(context.user(), reading).getId().toString()).map());
+    }
+
+    /** A form only adds readings, so the earlier one stays until somebody corrects or removes it in the measurements. */
+    @Override
+    OperationResult.Remark earlierEntry(OperationContext context, Input before, Input now) {
+        var fields = List.of("type", "value", "date", "instruction", "comments");
+        if (now != null && fields.stream().allMatch(name -> Objects.equals(before.values().get(name), now.values().get(name)))) return null;
+        var value = before.text("value");
+        var date = before.date("date");
+        if (value == null || date == null) return null;
+        var wanted = MeasurementRead.Wanted.of(before.text("type"), before.text("instruction"), before);
+        var comments = Objects.requireNonNullElse(before.text("comments"), "");
+        boolean isThere = readings.find(new SearchCriteria(context.demographicNo(), wanted.type(), value, null, null, Row.stored(date))).stream()
+                .anyMatch(each -> value.equals(each.getDataField()) && wanted.fits(each.getMeasuringInstruction()) && comments.equals(Objects.requireNonNullElse(each.getComments(), "")));
+        if (!isThere) return null;
+        var name = types.findByType(wanted.type()).stream().map(MeasurementType::getTypeDisplayName).map(Row::blankToNull).filter(Objects::nonNull).findFirst().orElse(wanted.type());
+        return new OperationResult.Remark("measurementStays", name, value, date);
     }
 
     private static void requireTables(Map<String, Object> values) {

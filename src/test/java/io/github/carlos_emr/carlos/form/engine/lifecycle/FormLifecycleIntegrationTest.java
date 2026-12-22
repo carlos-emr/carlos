@@ -77,8 +77,10 @@ import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Opening and saving through every service down to the rows of a real MariaDB, under each {@code sql_mode}. The rows are
@@ -757,6 +759,56 @@ class FormLifecycleIntegrationTest {
         measure.behaviour = writes;
         assertThat(site.save(edit).replayed()).isFalse();
         assertThat(List.of(count(RECORDS), count("native_form_ledger"), count(CHART), count("native_form_draft"))).containsExactly(2, 2, 1, 0);
+    }
+
+    /**
+     * What an entry has changed is read again in the transaction of the save. An operation that refuses leaves the save as it is.
+     * After an error of the database, also one that somebody has caught, the commit would fail, so the save fails before.
+     */
+    @ParameterizedTest
+    @CsvSource({"works, OK", "refused, FAILED", "denied, DENIED", "database,", "caught,"})
+    void shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String how, State expected) throws Exception {
+        var transaction = new TransactionTemplate(database.transactions());
+        FakeClinic.Behaviour works = (_, _) -> OperationResult.ok(JdbcClient.create(database.dataSource()).sql("SELECT content FROM " + CHART + " WHERE demographic_no = ?").param(PATIENT)
+                .query(String.class).list().stream().map(content -> Map.<String, Object>of("value", content)).toList());
+        FakeOperation history = site.reads("measurement.history@1", works, Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true),
+                "instructions", new FormOperation.Port(ValueType.TEXTS, true, true), "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)),
+                new FormOperation.Privilege("_fakeHistory", "r")).lists(Map.of("date", ValueType.DATE, "value", ValueType.TEXT));
+        measure.changing("measurement.history@1");
+        site.forms.grants.add("_fakeHistory:r");
+        compile(SamplePackage.of(FORM).set("behaviour", "/effects/0/on", "['save']")
+                .set("behaviour", "/effects/0/when", "{'and': [{'answered': {'item': 'edgeTop'}}, {'eq': [{'countRows': {'result': 'earlierLengths'}}, 0]}]}"), "again");
+        Edit edit = start().set("edgeTop", "3");
+        Object before = everything();
+        switch (how) {
+            case "refused" -> history.behaviour = (_, _) -> {
+                throw new OperationFailure("FAKE failure");
+            };
+            case "denied" -> site.forms.grants.remove("_fakeHistory:r");
+            case "database", "caught" -> history.behaviour = (_, _) -> {
+                // As a DAO with a transaction of its own rules, which takes part in the one of the save.
+                try {
+                    return transaction.execute(_ -> OperationResult.ok(List.of(Map.of("value", JdbcClient.create(database.dataSource()).sql("SELECT x FROM formFakeNowhere").query(String.class).single()))));
+                } catch (DataAccessException failure) {
+                    if (how.equals("database")) throw failure;
+                    throw new OperationFailure("FAKE failure");
+                }
+            };
+            default -> { }
+        }
+
+        if (expected == null) {
+            assertThat(site.refused(edit)).returns(Code.UNAVAILABLE, FormRefusal::code).message().contains("Nothing was saved now.");
+            assertThat(everything()).isEqualTo(before);
+            history.behaviour = works;
+        }
+        SaveOutcome saved = site.save(edit);
+
+        assertThat(saved.replayed()).isFalse();
+        assertThat(saved.results().get("earlierLengths")).returns(expected == null ? State.OK : expected, OperationResult::state)
+                .returns(expected == null || expected == State.OK ? List.of(Map.of("value", "3")) : List.of(), OperationResult::rows);
+        assertThat(List.of(count(RECORDS), count("native_form_ledger"), count(CHART))).containsExactly(1, 1, 1);
+        assertThat(database.one("SELECT content FROM " + CHART)).isEqualTo("3");
     }
 
     @Test

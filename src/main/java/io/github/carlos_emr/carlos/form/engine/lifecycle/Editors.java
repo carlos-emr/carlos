@@ -175,7 +175,7 @@ public class Editors {
             window.saved = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
             // A lookup that finished during the save belongs to the next editor.
             Opening now = window.current.opening();
-            window.current = editor(user, now == saved.opening() ? next : next.with(now.results(), now.asked()));
+            window.current = editor(user, now == saved.opening() ? next : next.joining(now));
             opened.windowOf.put(window.current.token(), opened.windowOf.get(saved.token()));
             return window.current.token();
         }

@@ -34,9 +34,10 @@ import java.util.Map;
  * submission has not seen it, and an entry in the chart that belongs to a later submission has not been made.
  *
  * @param opened answers that were shown when the window was opened
+ * @param recorded those of them that the record had
  * @param handled answers at the moment when an effect was last carried out, for those that were
  */
-record Window(Answers opened, Map<Step, Answers> handled) {
+record Window(Answers opened, Answers recorded, Map<Step, Answers> handled) {
     /** Key of a row that has been removed. No store and no browser gives it to a row. */
     private static final String REMOVED = "removed";
 
@@ -47,8 +48,23 @@ record Window(Answers opened, Map<Step, Answers> handled) {
         handled = Map.copyOf(handled);
     }
 
-    static Window of(Answers opened) {
-        return new Window(opened, Map.of());
+    static Window of(Answers opened, Answers recorded) {
+        return new Window(opened, recorded, Map.of());
+    }
+
+    /**
+     * Steps of an effect that an earlier save can have carried out, each with the answers of that time.
+     *
+     * @param group repeating group when it is carried out for each row, otherwise null
+     */
+    Map<Step, Answers> earlier(String effect, String group) {
+        var found = new LinkedHashMap<Step, Answers>();
+        if (group == null) found.put(new Step(effect, null, null), recorded);
+        else recorded.rows().getOrDefault(group, List.of()).stream().filter(row -> !row.key().equals(REMOVED)).forEach(row -> found.put(new Step(effect, group, row.key()), recorded));
+        handled.forEach((step, answers) -> {
+            if (step.effect().equals(effect)) found.put(step, answers);
+        });
+        return found;
     }
 
     Answers since(Step step) {
@@ -71,8 +87,11 @@ record Window(Answers opened, Map<Step, Answers> handled) {
             Step now = rename(step, keys);
             if (now != null) next.put(now, known.computeIfAbsent(answers, each -> rename(stored(each, sent, saved), keys)));
         });
-        for (Step step : done) next.put(rename(step, keys), shown);
-        return new Window(rename(stored(opened, sent, saved), keys), next);
+        for (Step step : done) {
+            Step now = rename(step, keys);
+            if (now != null) next.put(now, shown);
+        }
+        return new Window(rename(stored(opened, sent, saved), keys), rename(stored(recorded, sent, saved), keys), next);
     }
 
     /**

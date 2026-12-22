@@ -54,6 +54,16 @@ abstract class ClinicalOperation implements FormOperation {
         return null;
     }
 
+    /** See {@link FormOperation#leftBehind}. */
+    OperationResult.Remark earlierEntry(OperationContext context, Input before, Input now) {
+        return null;
+    }
+
+    @Override
+    public final OperationResult.Remark leftBehind(OperationContext context, Map<String, Object> before, Map<String, Object> now) {
+        return earlierEntry(context, new Input(before), now == null ? null : new Input(now));
+    }
+
     /** What the rows of a read do not say about the chart, or null. */
     String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         return rows.stream().noneMatch(row -> Boolean.TRUE.equals(row.get(WITHHELD))) ? null : "Some entries of the chart are not shown, because you may not read them.";
@@ -78,6 +88,7 @@ abstract class ClinicalOperation implements FormOperation {
         } catch (SecurityException | AccessDeniedException _) {
             return denied();
         } catch (RuntimeException failure) {
+            if (context.receipt() != null) throw failure;
             // The text of the exception can name the patient, so only its class is logged.
             MiscUtils.getLogger().error("Form operation {} failed: {}", id(), failure.getClass().getName());
             return new OperationResult(OperationResult.State.FAILED, List.of(), null);
