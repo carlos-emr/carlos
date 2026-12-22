@@ -32,10 +32,25 @@ public interface FormBackend {
     /** Checks the granted relations and columns against the live schema. */
     void verify(FormPlan plan) throws StorageMismatch;
 
+    /**
+     * Checks only what is needed to show saved records. It can pass when {@link #verify} fails, for example because
+     * a relation cannot take part in a transaction or the site has not granted writes.
+     */
+    default void verifyReadable(FormPlan plan) throws StorageMismatch {
+        verify(plan);
+    }
+
     Optional<StoredRecord> latest(FormPlan plan, int demographicNo);
 
     /** Empty when the record does not exist or belongs to another patient. */
     Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref);
+
+    /**
+     * Newest revision of the line this record belongs to: its instance in the engine tables; in a mapped source the
+     * newest row of the patient for a longitudinal form, otherwise the newest successor by ledger source_id, or the
+     * record itself.
+     */
+    RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref);
 
     /** Reads the base record again with a row lock. */
     Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref);
