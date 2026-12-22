@@ -95,6 +95,11 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
             requireDeclared("operations", operations);
             requireDeclared("settings", settings);
+            for (var alternate : alternates.entrySet()) {
+                if (!plans.get(alternate.getKey()).right().equals(plan.right())) {
+                    throw alternate.getValue().registration.at("right").error(Code.REFERENCE, "differs from the first presentation. One form has one right");
+                }
+            }
             requireReadableHistory(primary, plan);
             for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
             requireReachable(primary, plan);
@@ -180,11 +185,13 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var pages = layout(source.layout, layoutCheck, nodes);
 
             boolean primary = alternates.values().stream().noneMatch(alternate -> alternate == source);
-            var registration = new RegistrationCompiler(layoutCheck.another(), source.registration, pageIds,
-                    primary ? alternates.keySet() : keys(manifest.at("alternates")), keys(source.reports.at("reports"))).compile();
+            var registrations = new RegistrationCompiler(layoutCheck.another(), source.registration, pageIds,
+                    primary ? alternates.keySet() : keys(manifest.at("alternates")), keys(source.reports.at("reports")));
+            var registration = registrations.compile();
             var behaviour = new BehaviourCompiler(behaviourCheck, source.behaviour, catalogue);
             behaviour.events(commands);
             var rules = behaviour.compile(derived, submissions);
+            registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
             var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
             var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands).compile();
             commands.finish(nodes);
@@ -227,7 +234,10 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                 for (var suggestion : control.at("suggestions").entries()) {
                     var value = suggestion.at("value").exists() ? suggestion.at("value") : suggestion;
                     if (limit > 0 && value.text().codePointCount(0, value.text().length()) > limit) throw value.error(Code.TYPE, "is longer than the answer can be");
+                    check.message(suggestion.at("label"), scope);
                 }
+                check.message(control.at("blank"), scope);
+                for (var words : control.at("choices").entries()) check.message(words, scope);
                 check.message(control.at("placeholder"), scope);
                 check.message(control.at("label"), scope);
                 check.message(control.at("counter").at("message"), scope);

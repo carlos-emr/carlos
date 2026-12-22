@@ -30,6 +30,14 @@ public interface EvaluationContext {
 
     List<Object> column(String linkId);
 
+    /**
+     * Text of a current answer outside repeating groups exactly as it was written or stored, also when it is no value of its
+     * type and {@link #item} is therefore missing.
+     */
+    default String written(String linkId) {
+        throw new UnsupportedOperationException("This context does not know the text of an answer");
+    }
+
     /** Answer in the revision that was opened. */
     Object stored(String linkId);
 
@@ -46,7 +54,7 @@ public interface EvaluationContext {
 
     /**
      * {@code isNew}, {@code isReadOnly}, {@code created}, {@code edited}, {@code author}, {@code id}, {@code isLatest}, {@code page},
-     * {@code origin} of the first revision and {@code revisionOrigin} of the open one, and {@code firstRelease}: the release that saved the first revision, which for a new record is the release of the package itself.
+     * {@code origin} of the first revision, and {@code firstRelease}: the release that saved the first revision, which for a new record is the release of the package itself.
      * It is an empty text for the earlier program, and null when it could not be read.
      */
     Object record(String name);

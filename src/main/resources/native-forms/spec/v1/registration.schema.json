@@ -69,8 +69,9 @@
                        "maxLength": {"type": "integer", "minimum": 1, "maximum": 4000},
                        "values": {"type": "array", "maxItems": 256, "items": {"type": "string", "maxLength": 255}}}}
     },
+    "right": {"$comment": "Security object that opens the form, read to see a record and write to save one, both for the patient. _billing takes the place of _form for a form that belongs to billing. Absent: _form.", "enum": ["_form", "_billing"]},
     "access": {
-      "$comment": "Extra restrictions. A package can only tighten the _form and _demographic rules of the host.",
+      "$comment": "Extra restrictions on top of the right of the form and of _demographic. A package can only tighten them.",
       "type": "object", "additionalProperties": false,
       "properties": {
         "require": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["object"],

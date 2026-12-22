@@ -1,7 +1,7 @@
 {
   "format": 1,
   "derived": {
-    "open": {"type": "text", "value": {"at": [{"each": [{"result": "episodes"}, {"var": "row", "field": "id"}]}, 0]}}
+    "open": {"type": "text", "value": {"first": [{"at": [{"each": [{"result": "episodes"}, {"var": "row", "field": "id"}]}, 0]}, {"text": {"stored": "episode"}}]}}
   },
   "calculations": [{"item": "episode", "value": {"number": {"derived": "open"}}, "missing": "keep"}],
   "operations": {
@@ -17,7 +17,7 @@
     "addEntry": {
       "operation": "prevention.append@1",
       "load": "demand",
-      "input": {"type": "FAKE", "unlisted": true, "withExtension": "episodeId", "episodeType": "FAKE", "extension": {"episodeId": {"derived": "open"}}},
+      "input": {"type": "FAKE", "unlisted": true, "withExtension": "episodeId", "episodeType": "FAKE", "extension.episodeId": {"derived": "open"}},
       "unavailable": "The entry was not saved."
     }
   },

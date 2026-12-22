@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
@@ -121,7 +122,14 @@ final class StorageCompiler {
             if (codes.containsValue(code.text())) throw code.error(Code.REFERENCE, "is the code of another page already");
             codes.put(code.key(), code.text());
         }
-        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes));
+        var item = page.at("item");
+        if (item.exists()) {
+            var question = check.question(item);
+            if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
+            if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
+            if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but every save writes the code of its page");
+        }
+        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes), item.text());
     }
 
     private Moment moment(Cursor moment, boolean perRevision) throws SpecException {
@@ -182,7 +190,8 @@ final class StorageCompiler {
             result.put(question.linkId(), field);
         }
         for (var question : questions.values()) {
-            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())) {
+            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
+                    && (record.page() == null || !question.linkId().equals(record.page().item()))) {
                 throw storage.at("fields").error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field");
             }
         }
