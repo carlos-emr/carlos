@@ -343,10 +343,12 @@ final class BehaviourCompiler {
             var operation = catalogue.find(entry.text("operation", null)).orElseThrow(() -> unknownOperation(entry));
             if (operation.kind() != FormOperation.Kind.WRITE) throw entry.at("operation").error(Code.REFERENCE, "does not write anything");
             for (var submission : entry.at("on").entries()) if (!submissions.contains(submission.text())) throw submission.unknown("submission");
-            var input = check.inputs(entry.at("input"), operation.input(), scope);
+            var edited = check.questions(entry.at("edited"));
+            var place = check.place(edited);
+            var input = check.inputs(entry.at("input"), operation.input(), place);
             Checker.requireInputs(entry, operation.input(), input.keySet());
-            result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), scope),
-                    Set.copyOf(check.questions(entry.at("edited"))), Collections.unmodifiableMap(input)));
+            result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
+                    Collections.unmodifiableMap(input)));
         }
         return List.copyOf(result);
     }

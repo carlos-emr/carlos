@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.value
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
@@ -52,7 +53,8 @@ class UnavailableCalculationUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        weight = site.reads("fake.weight@1", (_, _) -> one("kilo", new BigDecimal("50")), Map.of(), new FormOperation.Privilege("_fakeWeight", "r")).gives(Map.of("kilo", ValueType.DECIMAL));
+        plan = site.install("""
                 {"id": "fake-dose", "pages": [{"items": [
                   {"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
                   {"id": "twice", "type": "decimal", "text": "FAKE double dose"}, {"id": "typed", "type": "decimal", "text": "FAKE typed dose"},
@@ -63,8 +65,7 @@ class UnavailableCalculationUnitTest {
                     {"item": "twice", "value": {"mul": [{"item": "dose"}, 2]}},
                     {"item": "typed", "value": {"mul": [{"item": "perKilo"}, {"result": "weight", "field": "kilo"}]}, "override": "allowed"}],
                   "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
-                """, "a".repeat(64)));
-        weight = site.reads("fake.weight@1", (_, _) -> one("kilo", new BigDecimal("50")), Map.of(), new FormOperation.Privilege("_fakeWeight", "r"));
+                """);
         site.forms.grants.add("_fakeWeight:r");
     }
 
@@ -75,8 +76,8 @@ class UnavailableCalculationUnitTest {
     }
 
     private Edit openSaved() throws FormRefusal {
-        site.existing(plan, values("perKilo", "2", "dose", "90", "twice", "180", "typed", "95", "note", "FAKE old"), Map.of());
-        return edit(site.open(FORM, "1").token());
+        var record = site.existing(plan, values("perKilo", "2", "dose", "90", "twice", "180", "typed", "95", "note", "FAKE old"), Map.of());
+        return edit(site.open(FORM, Integer.toString(record.id())).token());
     }
 
     private Map<String, Answer> save(Edit edit) throws FormRefusal {
@@ -119,7 +120,8 @@ class UnavailableCalculationUnitTest {
             assertThat(entry.receipt()).hasToString(edit.receipt);
             assertThat(entry.record().id()).isEqualTo(2);
             assertThat(entry.providerNo()).isEqualTo("101");
-            assertThat(entry.result()).isEqualTo("[{\"check\":\"calculation:dose\"},{\"check\":\"calculation:twice\"},{\"check\":\"calculation:typed\"}]");
+            assertThat(entry.result()).isEqualTo("[{\"check\":\"calculation:dose\"},{\"check\":\"calculation:twice\"},{\"check\":\"calculation:typed\"},"
+                    + "{\"outdated\":\"dose\",\"state\":\"FAILED\"},{\"outdated\":\"twice\",\"state\":\"FAILED\"},{\"outdated\":\"typed\",\"state\":\"FAILED\"}]");
         });
     }
 
@@ -166,7 +168,7 @@ class UnavailableCalculationUnitTest {
         // A missing input is not a failure, whether or not the chart data is there.
         assertThat(save(openSaved().set("perKilo", null))).containsEntry("dose", Answer.NULL).containsEntry("twice", Answer.NULL);
         fails();
-        assertThat(save(edit(site.open(FORM, "1").token()).set("perKilo", null))).containsEntry("dose", Answer.NULL).containsEntry("twice", Answer.NULL);
+        assertThat(save(openSaved().set("perKilo", null))).containsEntry("dose", Answer.NULL).containsEntry("twice", Answer.NULL);
         assertThat(save(edit(site.open(FORM, "new").token()).set("note", "FAKE"))).containsOnlyKeys("note");
     }
 
