@@ -218,6 +218,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 | `self-assessment` | 3 | 3 | from 255 characters |
 | `self-management` | 5 | 5 | `mentalStressScore` 10, `communicate1` 1, `communicate2` 1, `communicate3` 1 |
 | `sf36` | 37 | 37 | from 255 characters |
+* Requisition 2010, chosen letterhead: the order has 60 characters for the name of the clinic, 100 for the address, 40 for the city and 10 for the postal code. The address of a programme can have 255. `formlabreq10.jsp`, `switchProvider`: OSCAR 19 from 362, OSCAR Pro from 435, original CARLOS from 361. New form: the test “says what of a chosen letterhead the order cannot keep” passed when we ran it in Node.
 
 ### COR-100 · WorkSafeBC report (`bc-wcb`): empty date of injury
 
@@ -299,6 +300,30 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * A new installation of OSCAR 19 can lack the table of the edition 2012: `release/patch19.sql` 1748–1782 deletes `formBCAR` and `formBCAR2012` and their rows in the menu while they are empty. The first version of the query then stopped with an error and said nothing about the edition 2007 either. Now each edition is asked by itself. Run on MariaDB with the 46 made-up rows, with both kinds of `sql_mode`: the same 17 rows as before, and without the table 2012 the 3 rows of 2007.
 * Other old forms keep answers in number columns too. That search is not finished.
 
+### COR-166 · Rourke 2017 in original CARLOS: stored ticks that are not shown and get lost
+
+* The page asks for the record with a whole number: `FrmRourke2017Record.java` 107, `rourke2017Dao.find(existingID)`. `AbstractDaoImpl.java` has two functions of this name, for an object (419) and for a whole number (424). `Rourke2017Dao.java` reads the ticks from `form_boolean_value` only in its own `find(Object)` (57–69). So the page gets the row of `formRourke2017` without any tick. Line 206 asks in the same way, for the growth chart, which uses no ticks. The PDF is made from the same reading (425–429).
+* The page then sets “Not Discussed” at every question where it sees no answer: `formrourke2017complete.jsp` 502–553, called when the page opens. A save writes only what the page sends (`createBooleanValueMapFromFormProperties`, `FormRourke2017.java` 1933). The automatic save starts after a key or a change in the form (`forms-timed-autosave.js`).
+* OSCAR 19 and OSCAR Pro have only the function for an object (`AbstractDao.java` 112 and 172), so the same line reads the ticks there. `Rourke2020Dao.java` of CARLOS has the function for a whole number (63).
+* Which versions: a second reviewer read these lines in all 24 published pre-releases (2026.08.0-alpha1 to beta10) and at the head of `release/2026.08` on 21 December 2026 (9c9d87315): the fault is in all of them. We read 9c9d87315 and the state d09ece3da. By the source a visit that came from OSCAR 19 is concerned too, because its ticks are in the same table; that was not run. Corrected in `main` with f335a459eea (#7368), and in this pull request with ad03032a85f. The differences register has it as A05.
+* Source: The program contradicts itself. The answers are in its own table, the page says that there are none, and Rourke 2020 of the same program and OSCAR 19 show them.
+* How it was checked: a second reviewer ran original CARLOS (d09ece3da) in a browser, BC, with a made-up patient, and we read the log and the rows of the database. One visit with 233 answers and 203 times “Not Discussed”:
+
+| Step | Stored afterwards |
+| --- | --- |
+| Opened | 233 answers in the database, none on the page |
+| Printed | the paper has no mark; the same print of OSCAR 19 has 446 (counted by us in the two PDF files) |
+| Left open for 35 seconds without a change, closed | no new version |
+| Opened, nothing changed, “Save” | new version: no answer, 434 times “Not Discussed” |
+| Opened, nothing changed, “Save and Exit” | the same |
+| Opened, one word typed, nothing pressed | the same, by the automatic save after 20 to 30 seconds |
+| The first version opened again | unchanged in the database, still without answers on the page |
+
+* The same steps with Rourke 2020 in the same program kept all 225 answers. In OSCAR 19 a saved Rourke 2017 visit showed its ticks again; the steps above are still being run there.
+* The CDS export reads the ticks directly from the table (`CdsExportRourkeChartComposer.java` 134–152), so it gives each version as it is stored: the first one with its answers, a later one without them. Read, not run.
+* The corrected original page and the new form were not run by us for this. The test `Rourke2017ChoicesIntegrationTest` of this pull request reads the ticks through the page's way in; read, not run by us.
+* The query: ten made-up cases on MariaDB 11.8, among them two patients whose versions alternate, a visit without a date of creation, a visit that was repaired, one that was repaired in part, a changed answer, a single real “Not Discussed” and rows of Rourke 2020 with the same number. It was also run, for reading only, on the database of the comparison: it lists the versions above with 233 lost answers. 2,000 versions with 868,000 rows took 53 and 36 seconds for the two lists on a busy machine.
+
 ### COR-155 · Rh immune globulin: reason “Other” without a text
 
 * The page copies the text of the box beside “Other” into the reason, also when it is empty: `addRhInjection.jsp` OSCAR 19 206–207, OSCAR Pro 208–209, original CARLOS 215–216.
@@ -345,6 +370,21 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * The 2007 edition prints the text of the sex and has no ticks, so only the birth date concerns it.
 * Source: The order contradicts itself. The correction only says so. It does not choose one of the two.
 * How it was checked: Lines and print maps opened in all three; the originals were not run. New behaviour: package commits 78b5b34 and 4b371dc. We ran the unit tests of both forms, and all passed (32 and 40). For this row, in `requisition.cjs`: “tells two ticks, and a tick against the sex, on the page and before the print, and leaves the saved order as it is”, “says that a tick without a recorded sex cannot be verified, and prints it without a question” and the group “two dates of birth”. The papers of 4b371dc were printed in the same way as for COR-138, and we opened these: two dates of birth (both editions), the boxes as saved and the other date on an additional page; 29 February 2019 (both), as saved, on one page; ticks at F and M (2010), both on the paper; sex F with a tick at M (2010), the tick on the paper and the sex on an additional page. A tick without a recorded sex was not printed; the package test covers it.
+
+### COR-167 · Lab requisition 2007 and 2010: saved tick for “fecal occult blood”
+
+* The box is in a comment of the page: OSCAR 19 `formlabreq07.jsp` 962–963 and `formlabreq10.jsp` 1077, original CARLOS 1040 and 1145, OSCAR Pro 968 and 1264. The column `m_fecalOccultBlood` is there (OSCAR 19 `oscarinit_on.sql` 1562 and 2919). A save stores 0 for a tick that the page does not send, so the tick goes away at the next save.
+* The paper of 2007: `labReqPrint07.txt` 115 puts a cross at 244,651, on the words “Specimen Collection Time”.
+* Source: The form contradicts itself. The record has an answer that the page does not show, and the cross stands on other words.
+* How it was checked: Lines opened, the original pages were not run. New behaviour: package commit 5e577ae, not published yet. The test “a stored tick for fecal occult blood is on no box: the page and the additional page name the test (COR-167)” passed for both editions when we ran it in Node.
+
+### COR-168 · Lab requisition 2007 and 2010: chart number with its caption
+
+* The page puts the caption in the language of the browser, a colon and the number into one box: `formlabreq10.jsp` OSCAR 19 634–642, original CARLOS 649–656; `formlabreq07.jsp` OSCAR 19 524–531. The column has 20 characters, the chart number of the patient up to 10.
+* The captions: “Chart No.” (10 characters with the colon), French “No de dossier” in OSCAR 19 and “No dossier” in CARLOS, Spanish “Número de Expediente” (21 with the colon), Polish “Nr karty”, Portuguese “Nº do gráfico”. With the colon a number of 10 characters just fits in English (20). In French and Portuguese its end is cut, and in Spanish nothing of the number is left.
+* When the record is read, only the caption in the language of the server is taken off: `FrmLabReq10Record.java` OSCAR 19 119–124, OSCAR Pro 118–123, original CARLOS 116–121; `FrmLabReq07Record.java` OSCAR 19 and OSCAR Pro 121–126, original CARLOS 114–119.
+* Source: The number in the patient's chart, and the English page.
+* How it was checked: Lines opened and characters counted, not run. New behaviour: package commit 5e577ae, not published yet. The tests “caption of a stored chart number (COR-168)” passed for both editions when we ran them in Node. A new order stores the English caption and the number; the captions of all five languages are taken off when an old one is shown.
 
 ### COR-139 · Vascular tracker: results without a ticked diagnosis
 
@@ -502,6 +542,13 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Texts were typed in six of them: the letterhead, `bc-ar-2012`, `bc-inr`, `bc-birth-sum-2008`, `bc-newborn` and `bc-newborn-2008`. In the other nine nobody typed anything.
 * Not affected: the boxes with this calendar in the growth charts, the WorkSafeBC report and the invoice are read-only (the invoice was only read in the source). Position hazard and the lab requisitions do not load the calendar.
 * The new form: its page code was run outside a browser with the same nine texts for a date with the year first. The first three were accepted as 14 and 4 February 2026. The other six were refused with “Enter a valid date as YYYY/MM/DD.”, and the typed text stayed.
+
+### COR-169 · BC labour and birth summary 2008: “Decision at” with a time that nobody entered
+
+* The calendar of the box is set to show a time, although the format has only a date: original CARLOS `formbcbirthsummo2008.jsp` 1888–1895 (`showsTime: true`, `%d/%m/%Y`). The calendar of CARLOS (see COR-95) then writes date and time into the box. OSCAR 19 1585 and OSCAR Pro 1587 have the same setting, but their calendar leaves the typed text alone.
+* The box takes 10 characters, but a script can write more. The column takes 20 (`delDecisionDate varchar(20)`). On paper the date begins at 90 and the box for the time (`delDecisionHrs`) at 165 (`bclb2008PrintCfgPg1.txt` 113 and 114).
+* Source: The form's own box for the time, its own format, and OSCAR 19.
+* How it was checked: a second reviewer ran both programs in a browser, BC, with a made-up patient. In seven cases original CARLOS stored the date with “ 00:00” and showed it so again; OSCAR 19 stored it as typed. We read the results and looked at the picture of the paper: in original CARLOS “04/11/2026 00:00” stands directly in front of the hours. New behaviour: package commit 615de30, not published yet; the test that ends with “(COR-169)” in `births-paper.test.js`: run by us in Node, passed.
 
 ### COR-123 · BC newborn record, edition before 2008: a time that nobody entered
 
@@ -683,7 +730,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 * The boxes `name`, `sex` and `p_birthdate` are locked (`readonly`): `formSelfAssessment.jsp` OSCAR 19 115–117, OSCAR Pro 116–118, original CARLOS 122–126. A new record gets only the number of the patient and the date of the day, `FrmSelfAssessmentRecord.java` OSCAR 19 46–48, original CARLOS 51–53. The table has the three columns (OSCAR 19 `oscarinit.sql` 10562–10564).
 * Source: The boxes ask for something that the program knows, and nobody else can fill them.
-* How it was checked: Lines opened, not run. New form: the three are locked and empty as well (`form.json` 15–17, read).
+* How it was checked: Lines opened, not run. The new form had the three locked and empty as well. New behaviour: package commit 00e3b04, not in a published package yet. The test “takes name, sex and date of birth from the chart; these boxes are locked and nothing filled them before (COR-163)” passed when we ran it in Node, with made-up data.
 
 ### COR-158 · Text boxes that gain blanks
 
@@ -833,14 +880,14 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The number in the patient's chart, and the first print of the same order.
 * How it was checked: Lines opened, not run. A database that is not strict cuts the text; a strict one refuses the save. New form: package `lab-req`, `behaviour.json`, the number is cut to the width of the column (read). A second reviewer ran it with a made-up number of 12 characters: 10 on the page and on the paper.
 * The rule was decided on 22 December 2026 for all forms and for health numbers, practitioner numbers, chart numbers and telephone numbers.
-* The first part is built: the engine refuses a form that cuts a number that names a person (commit 944cb0fbe39, not in the pull request yet). So `lab-req` has to be changed before it can be used with that engine. The package that we have still cuts, and its tests for this rule fail, as expected. The wider column is not built either.
+* The first part is built: the engine refuses a form that cuts a number that names a person (commit 944cb0fbe39, not in the pull request yet). The newer packages of all three requisitions leave the box empty and name the number. Their tests passed when we ran them in Node. The wider column is a step of the database (`V1.0.59.108`, engine commit fecd07ffdc4, not in the pull request yet; read, not run by us). The package still takes only 10 characters. So a longer number stays off the paper, with a notice, until the package is made again for the wider column.
 
 ### COR-45 · Lab requisition, oldest edition (`lab-req`): “Other” tests of haematology and immunology
 
 * `labReqPrint.txt` has no place for h_other and i_other in any of the three. Screen: OSCAR 19 `formlabreq.jsp` 693–696 and 756–759, OSCAR Pro 695–698 and 758–761, original CARLOS 710–714 and 775–779. HTML print: original CARLOS `formlabreqprint.jsp` 467–469 and 529–531.
 * Source: The paper newReqLab.pdf has the area “Other test, one per line”; the form's own HTML print shows both rows.
 * How it was checked: Lines opened; the print map searched in all three. The question before the print was read in the package and in its browser test (`lab-req.test.js`). We did not run that test. The paper of package commit 4b371dc has the test at its place. The print program names it a second time on an additional page. The order is right, and the second mention is being taken out.
-* The empty line of Microbiology: a box and a line without a caption, OSCAR 19 `formlabreq.jsp` 804–808 and `formlabreq07.jsp` 955–959. Its text was printed before too, so nothing was missing there. The questions are `m_otherSwabs-unticked` and `m_otherSwabs-unnamed` in `lab-req`, `m_blank-unticked` and `m_blank-unnamed` in `lab-req-2007`; read in the packages.
+* The empty line of Microbiology: a box and a line without a caption, OSCAR 19 `formlabreq.jsp` 804–808 and `formlabreq07.jsp` 955–959. Its text was printed before too, so nothing was missing there. The questions are `m_otherSwabs-unticked` and `m_otherSwabs-unnamed` in `lab-req`, `m_blank-unticked` and `m_blank-unnamed` in `lab-req-2007` and `lab-req-2010`. Their tests passed when we ran them in Node.
 
 ### COR-118 · Lab requisition, oldest edition (`lab-req`), PDF: hepatitis A and B
 
@@ -1100,6 +1147,13 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * How it was checked: Lines opened in the message files of the three programs. The pages were not run in these languages. Nobody who speaks them has read the words for this page.
 * New behaviour: package commit 1080447. The four tests “COR-96” in `alpha.test.js` passed when we ran them in Node: new visits in French, Spanish and Polish, visits that were saved before, and no change in English and Portuguese.
 
+### COR-170 · Antenatal psychosocial assessment (`alpha`) in Portuguese: question about self-esteem
+
+* The text `formAlpha.msgSelfEsteemConcerns` is “Auto-estima (CA, WA)”: OSCAR 19 `oscarResources_pt_BR.properties` 3563, original CARLOS 4166. OSCAR Pro has the English question there (2385). The other languages have the question.
+* Words for the correction that need no new translation: `provider.formALPHAprint.selfEsteem.q1` of the older print page, original CARLOS 3596: “Quais preocupações você tem sobre tornar-se/ser mãe?”.
+* Source: The form in its other languages.
+* How it was checked: Lines opened, the page was not run in Portuguese. Nobody who speaks it has read the words for this page. New behaviour: package commit 615de30, not published yet; the test “COR-170” in `alpha.test.js`: run by us in Node, passed.
+
 ### COR-67 · WorkSafeBC report (`bc-wcb`): estimated time off work
 
 * OSCAR 19 `billing/CA/BC/formwcb.jsp` 710–711, original CARLOS 762, OSCAR Pro 720. Correction page: OSCAR 19 `billingTeleplanCorrectionWCB.jsp` 565–567.
@@ -1238,14 +1292,14 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Original CARLOS `formSF36.jsp` 755 shows the text `form.sf36.q4Prompt`, “… as a result of your physical health?” (`oscarResources_en.properties` 12998). The right text is there as `form.sf36.q5Prompt` (13003), and no page uses it. It is the same in the other four languages.
 * OSCAR 19 `formSF36.jsp` 694–699 and OSCAR Pro 699: “… as a result of any emotional problems”. The caregiver form of CARLOS has it right too, `formSF36caregiver.jsp` 788. The differences register has this as A08.
 * Source: The form's own unused text, and the other editions of the same form.
-* How it was checked: Lines opened. New form: the sheet for new visits and the one for old visits were read; the old one says “The original wording of question 5 is unknown” (`alternates/unmarked`).
+* How it was checked: Lines opened. New form: the sheet for new visits and the one for old visits were read; the old one says “The original wording of question 5 is unknown” (`alternates/unmarked`). The old sheet is only for a visit whose origin is not known. So a visit that the import has marked as coming from OSCAR 19 shows the words of OSCAR 19: package commit 00e3b04, not in a published package yet. The test “asks about emotional problems in a new visit, and a visit of unknown origin says that its words are unknown (COR-164)” passed when we ran it in Node.
 
 ### COR-165 · Function scale of the elderly in Polish
 
-* `form.lateLifeFDI.function.aLittle` and `form.lateLifeFDI.function.some` are both “Troche”: original CARLOS `oscarResources_pl.properties` 13003 and 13004. The new form has the same two words (`locale/pl.json`). French, Spanish and Portuguese have two different words. OSCAR 19 has this page in English only.
+* `form.lateLifeFDI.function.aLittle` and `form.lateLifeFDI.function.some` are both “Troche”: original CARLOS `oscarResources_pl.properties` 13003 and 13004. The first package of the new form had the same two words (`locale/pl.json`). French, Spanish and Portuguese have two different words. OSCAR 19 has this page in English only.
 * On three pages the new form leaves the heading “A little” in English in all languages. This was found with it and is corrected together with it.
 * Source: The two answers count differently, so they cannot have the same name.
-* How it was checked: Lines opened, not run.
+* How it was checked: Lines opened, the original page was not run in Polish. New behaviour: package commit 00e3b04, not in a published package yet. The two answers read “Troche (A Little)” and “Troche (Some)”. The tests of the package passed when we ran them in Node.
 
 ### COR-107 · “Save and Exit” asks although all is answered
 
@@ -1307,11 +1361,11 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 ### Faults of the pull request itself
 
-* Ticks of the study forms: the layouts have a print rule that takes away the tick which the browser draws (`appearance: none`), and nothing draws another one. The engine draws a tick only in boxes that are locked. We counted the rule by a script: 20 layouts of these 16 forms, because four of them have a second layout for old visits. The same rule was tried in Chromium on a small page: on paper the ticked and the empty box looked the same, and the locked one had its tick. We looked at the picture. The forms themselves were not printed.
+* Ticks of the study forms: the layouts have a print rule that takes away the tick which the browser draws (`appearance: none`), and nothing draws another one. The engine draws a tick only in boxes that are locked. We counted the rule by a script: 20 layouts of these 16 forms, because four of them have a second layout for old visits. The same rule was tried in Chromium on a small page: on paper the ticked and the empty box looked the same, and the locked one had its tick. We looked at the picture. The forms themselves were not printed. Corrected with engine commit 58d22fcaa8d, not in the pull request yet; not printed by us.
 * BC antenatal record 2020: the new form left a question empty when its only rule was “take it from the chart each time”. The author of the correction describes this in commit 16a4a55b9, and says there that it was not run yet. That the pull request has 027282862 and not 16a4a55b9 was looked up in its history.
 * Medication history: since 85dc5e1f3b2 the texts of a medicine are in a class that `BpmhDrug` extends, and the print of the original page asked only for what `BpmhDrug` declares itself, `PDFController.java` 780 (`getDeclaredMethods`). Lines opened in 981eea7fe. 24 tests of the original print found it. With bbd32bb4ee9 all 758 tests of this form passed, by the report of its author.
 * Print that is refused: `JasperTextGuard` came with the new forms and stops the print instead of leaving a text out. Lines opened in 981eea7fe (`BcarPdf.java` 101, `Rourke2020PdfReport.java` 188). “C-section” is named in the message of commit dec56a86f; we did not run it in this state.
-* Study number: it stands beside the buttons, and the engine does not print this row. In OSCAR 19 `formfalls.jsp` 226 it is part of the page. Read, not printed.
+* Study number: it stands beside the buttons, and the engine does not print this row. In OSCAR 19 `formfalls.jsp` 226 it is part of the page. Read, not printed. Corrected with engine commit 440596ab0b7, not in the pull request yet. The package test for the study numbers of 18 forms passed when we ran it in Node; the paper was not printed by us.
 
 ## Open questions
 
@@ -1341,7 +1395,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 **Q-17.** Original CARLOS `V1.0.2__on_data.sql` 17875–17877; the other seven hold `checked`.
 
-**Q-18.** Original CARLOS `V1.0.2__on_data.sql` 17971–17972 (twice `stool c+s x1`), “Gastro” 17949–17950 (`c+s` and `c+p`).
+**Q-18.** Original CARLOS `V1.0.2__on_data.sql` 17971–17972 (twice `stool c+s x1`), “Gastro” 17949–17950 (`c+s` and `c+p`). New form: the test for “Ibs” passed in both editions when we ran it in Node: the page says that the shortcut names the test twice and filled it in once.
 
 **Q-19.** Original CARLOS `formchf.jsp` 513 (`labType=CHF`). In `V1.0.2__on_data.sql` the name CHF appears once, in the list of forms (17214), and never as a lab shortcut.
 
@@ -1377,7 +1431,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 **Q-35.** Lines opened in OSCAR 19 `formannualmaleV2.jsp` 1056, 1248 and 1298–1303; `formannualfemaleV2.jsp` 1102 and 1300. The items were not compared one by one with current guidance.
 
-**Q-36.** Lines opened in OSCAR 19 `formcaregiver.jsp` 133–146 (runs only when a “Yes” box is clicked) and 475–479. A “No” that replaces a total: a second reviewer ran the function of both programs beside the new form. A saved total of 8 without ticks stays 8 in both when question 3 gets “No”, and becomes 0 in the new form.
+**Q-36.** Lines opened in OSCAR 19 `formcaregiver.jsp` 133–146 (runs only when a “Yes” box is clicked) and 475–479. A “No” that replaces a total: a second reviewer ran the function of both programs beside the new form. A saved total of 8 without ticks stays 8 in both when question 3 gets “No”, and becomes 0 in the new form. Since package commit 00e3b04, not in a published package yet, a typed or saved total stays. The test “is not replaced by a No” passed when we ran it in Node.
 
 **Q-58.** `calculateScore`, see COR-108: a question without a tick adds nothing.
 
@@ -1390,6 +1444,8 @@ of the routine was run in node or Python. Where a running program, a browser or 
 **Q-62.** See COR-101.
 
 **Q-63.** See COR-134. Each save makes a new row, and the versions of one record have the same patient and the same `formCreated`. A 0 in the very first version can only come from a person, because the program stores nothing for an open question there. A 0 after a version without an answer comes from the program if page 1 or 3 was saved, and from the program or from a person if page 2 was saved. The score and the date of the scale on the sheet (`ar2_labEdinScore`, `ar2_labEdinDate`, on pages 2 and 3) are typed by hand and speak for a scale that was done, and so do the follow-up ticks beside them. The notice for clinics is `review/edinburgh-scale-zeros.md`.
+
+**Q-71.** See COR-166. Each save adds a row to `formRourke2017`, and nothing deletes or changes an older one: the run above left the first version as it was. The new form was not looked at for this question.
 
 **Q-64.** What the forms write besides their own record, and what each program asks for. “Forms” is `_form`, “w” means the right to write, “r” to read. Every new form also needs the right to read the patient. Lines opened; nothing was run with other roles. The WorkSafeBC report stands in the table only for comparison. It is no question: its original asked for the right to billing alone, and the new form does the same from package commit e43b354 on, with the next version of the engine. We read the commit; its browser tests were not run by us.
 
@@ -1407,7 +1463,16 @@ of the routine was run in node or Python. Where a running program, a browser or 
 **Q-67.** Every save adds a row: `FrmRecordHelp.java` OSCAR 19 88–94, original CARLOS 172–181. The list of records is sorted by the number of the row, newest first (OSCAR 19 `EctFormData.java` 198). Lines opened. New forms: `docs/native-forms/spec/runtime.md`, “Which record is changed”; the words are `form.engine.notice.newer` and `form.engine.rule.newer` in `oscarResources_en.properties`. The test `shouldAsk_beforeAnOlderRowBecomesTheNewest` (`FormLifecycleIntegrationTest`) was read, not run by us.
 A related rule, no question: when the laboratory corrects a result while the form is open, the save stores what the clinician saw, and the next opening shows the corrected one (the same page of the specification, read).
 
-**Q-69.** By a second reviewer, from the source of the engine: the number has no value, the page says “The study number could not be read.”, and the record gets an empty text, not “N/A”, which means that the patient is not in the study. Not run.
+**Q-69.** By a second reviewer, from the source of the engine: the number has no value, the page says “The study number could not be read.”, and the record gets an empty text, not “N/A”, which means that the patient is not in the study. Not run. “Try again”: package commit 00e3b04, not in a published package yet. The tests for 18 forms passed when we ran them in Node.
+
+**Q-70.** The columns `refused` and `never` of `preventions` are `char(1) DEFAULT '0'` and may be empty (NULL): OSCAR 19 `oscarinit.sql` 12513 and 12515, original CARLOS `V1__baseline_schema.sql` 10122 and 10124.
+
+* The import: `scan_primitive_columns` in `scripts/migration/o19/generate_manifests.py` 1117 lists the columns that the Java class of CARLOS cannot read when they are NULL, and the import program writes an empty text into them (`primitive_fallback`, `o19etl.py` 565–595 of `carlos-ctl`). `deleted`, `never` and `refused` of `preventions` are on the list (`o19map_schema.json`, state of this pull request, 25423).
+* The dashboards, `src/main/resources/indicatorXMLTemplates`, compare `p.refused = 0`: `breast cancer.xml` 73, `cervical_cancer.xml` 74, `childhood_immunization.xml` 87, 98, 109, 120, 131 and 142, `colorectal_cancer.xml` 77 and 91, `flu_immuzation.xml` 62, `pneumococcal_immunization.xml` 58, `smoking.xml` 113 and 149, `childhood_immunization_bonus.xml` 90, 102, 114, 126, 138 and 150, `flu_immunization_bonus.xml` 70. OSCAR 19 has the same lines. The bonus pages for breast, cervical and colorectal cancer use `IFNULL(…, -1) = 0`, with the same effect. No template looks at `never`. They all compare `deleted = 0` too, so an entry whose mark for “deleted” was NULL is counted after the import as well.
+* Run by us in MariaDB 11.8 with made-up rows: `'' = 0` is true and `NULL = 0` is not. The part of the influenza query that looks for the vaccine finds the row with the empty text and not the one with NULL.
+* The screen: `PreventionData.java` of CARLOS 510 and 676 gives “0”, given, for everything that is not refused, ineligible or done elsewhere; OSCAR 19 313 and 591 does the same. But OSCAR 19 cannot read a NULL there at all. We ran its version of Hibernate alone: it refuses to put NULL into this field. By that, the page with the preventions of such a patient ends with an error in OSCAR 19. The page itself was not run. So such rows should be rare.
+* The list for other programs: `PreventionTo1.java` 168 throws “Unknown prevention status”, and the list is made in one go (`AbstractConverter.java` 61–66), so one such row stops the list of the patient. Read, not run. The new forms: `PreventionListOperation.java`, state `unknown` (read).
+* To count them in OSCAR 19 before the import: `SELECT COUNT(*) FROM preventions WHERE refused IS NULL OR refused NOT IN ('0','1','2','3')`.
 
 **Q-66.** The function of OSCAR 19 was copied out and run alone, see COR-05: 29 February 1964, seen on 28 February 2026 “61 years” and on 1 March “62 years”; 29 February 2024, seen on 28 February 2026 “24 months”. Original CARLOS compares month and day in the same way: `UtilDateUtilities.java` 185; `Demographic.java` 1451–1495 with `Utility.java` 727–798 and 823–846. So do OSCAR 19 `UtilDateUtilities.java` 277–300 and `DateUtils.java` 748–751. Read. The age of the mother at the due date, `calcAgeAtEDD` of the antenatal records 2007 and 2012 (OSCAR 19 `formbcar2007pg1.jsp` 513–535, `formbcar2012pg1.jsp` 473–495), was run alone in Node: born on 29 February 1996, due on 28 February 2027 gives 30, due on 1 March gives 31.
 The other way in CARLOS: `CivilAgeCalculator.java`, a class of December 2026 that calls itself “Provisional rule pending clinical review”, used by the pages of Rourke 2017 and 2020. The reference `d09ece3da` does not have it. `getNumMonths` (OSCAR 19 `UtilDateUtilities.java` 240–253) adds one month after the other and also stops at the last day of a month; read.
@@ -1415,7 +1480,7 @@ New forms: decided on 22 December 2026 to do as the originals; engine commit 210
 
 **Q-65.** See COR-148. A right list can have two numbers when charts are merged: OSCAR 19 reads the medicines and allergies of the charts that were merged into the opened one too, each with the number of its own chart (`DrugMergedDemographicDao.java` 52, `AllergyMergedDemographicDao.java` 49, called by `BpmhFormHandler.java` 466 and 631). `DemographicMerged.java` allows several steps (146–160) and an undo (`deleted`). The query follows up to four steps from each side. Read, not run in the program.
 
-**Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314. Tangible help: `tangibleScore`, OSCAR 19 273–280, original CARLOS 280–287, OSCAR Pro 274–281. It counts the ticked “Yes” boxes and asks for no lowest number of answers. The three functions were run in node: one “Yes” and six empty rows give 1, seven times “No” gives 0. The page asks for “Yes or No for each category” (716) and gives a range of 0 to 7. The score for cognitive symptoms of the same form does refuse more than two missing answers (257–271). New form: package commit f3d7ef6, test “Q-37”, run by us without a server, passed. An answer that is taken back: a second reviewer ran both. “Yes” at emotional support, ticked and taken back, gives 0 in the original and no score in a new record; in a saved record the new form gives 0.
+**Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314. Tangible help: `tangibleScore`, OSCAR 19 273–280, original CARLOS 280–287, OSCAR Pro 274–281. It counts the ticked “Yes” boxes and asks for no lowest number of answers. The three functions were run in node: one “Yes” and six empty rows give 1, seven times “No” gives 0. The page asks for “Yes or No for each category” (716) and gives a range of 0 to 7. The score for cognitive symptoms of the same form does refuse more than two missing answers (257–271). New form: package commit f3d7ef6, test “Q-37”, run by us without a server, passed. An answer that is taken back: a second reviewer ran both. “Yes” at emotional support, ticked and taken back, gives 0 in the original and no score in a new record; in a saved record the new form gives 0. Since package commit 00e3b04, not in a published package yet, the score goes away with the last answer of its part, also in a saved record. The test for this passed when we ran it in Node.
 
 **Q-38.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 289–300 and 303–314, replayed for 5.5 and 18.5 (score 1). The columns are `int(4)`. SQL statements on a test database stored 5.5 as 6, 18.5 as 19 and 47.5 as 48. This was not done with the database driver of the original program. By this reading an old record can have 6 hours beside the score for “none”; no such record was seen. New form: package commit f3d7ef6, test “Q-38”, run by us without a server, passed.
 
