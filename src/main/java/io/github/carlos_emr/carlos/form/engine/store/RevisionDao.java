@@ -214,7 +214,7 @@ class RevisionDao {
                 // Earlier years are outside the range of the column type.
                 case DATE -> date = LocalDate.parse(answer.text()).getYear() < 1000 ? null : answer.text();
                 case CHOICE -> code = answer.text().codePointCount(0, answer.text().length()) > CODE_LENGTH ? null : answer.text();
-                case BOOLEAN, STRING, TEXT -> { }
+                default -> { } // BOOLEAN, STRING and TEXT have no typed column of their own.
             }
         }
         return Arrays.asList(linkId, rowKey, Integer.toString(ordinal), answer.state().name(), answer.text(), decimal, date, code);
