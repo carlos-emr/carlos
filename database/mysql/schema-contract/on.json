@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "679d3dc64ca8c256b64751ebc26ae2e927f2e344afbc967be600e2a916e059ca",
+ "migration_sha256": "c850a232a737e485c9a1514ec783568ad58c2b05cefe05c51338a6e2160980c1",
  "province": "on",
  "schema": {
   "checks": [
@@ -42963,7 +42963,7 @@
    [
     "formConsult",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -43083,7 +43083,7 @@
    [
     "formConsult",
     "p_healthcard",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -44055,7 +44055,7 @@
    [
     "formCounseling",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -53319,7 +53319,7 @@
    [
     "formInvoice",
     "c_phn",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -53871,7 +53871,7 @@
    [
     "formLabReq",
     "healthNumber",
-    "varchar(10)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -54183,7 +54183,7 @@
    [
     "formLabReq",
     "practitionerNo",
-    "varchar(14)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -54339,7 +54339,7 @@
    [
     "formLabReq",
     "version",
-    "char(2)",
+    "char(3)",
     "YES",
     "NULL",
     "",
@@ -55023,7 +55023,7 @@
    [
     "formLabReq07",
     "healthNumber",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -55611,7 +55611,7 @@
    [
     "formLabReq07",
     "patientChartNo",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -55695,7 +55695,7 @@
    [
     "formLabReq07",
     "practitionerNo",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -56607,7 +56607,7 @@
    [
     "formLabReq10",
     "hcType",
-    "varchar(4)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -56619,7 +56619,7 @@
    [
     "formLabReq10",
     "healthNumber",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -57231,7 +57231,7 @@
    [
     "formLabReq10",
     "patientChartNo",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -57315,7 +57315,7 @@
    [
     "formLabReq10",
     "practitionerNo",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -154847,6 +154847,17 @@
     0,
     1,
     "studyID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "rehabStudy2004",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",
