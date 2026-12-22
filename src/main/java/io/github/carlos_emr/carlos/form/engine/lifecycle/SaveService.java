@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
-import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
 import io.github.carlos_emr.carlos.form.engine.store.DraftStore;
