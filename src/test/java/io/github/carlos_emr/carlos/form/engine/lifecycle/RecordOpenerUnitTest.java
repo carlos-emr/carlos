@@ -298,6 +298,37 @@ class RecordOpenerUnitTest {
         assertThat(site.refused(edit(site.open(FORM, "1").token()).refresh("note")).code()).isEqualTo(Code.INVALID);
     }
 
+    /** A record that holds the shortened text is not out of date. A text that nobody could save is named and not offered. */
+    @Test
+    void shouldCompareTheShortenedText_withTheRecord() throws FormRefusal {
+        FormPlan plan = install("snapshot", """
+                "chartRefresh": {"mode": "offer", "items": [{"item": "clinic", "value": {"fact": "clinic.name"}}, {"item": "phone", "value": {"fact": "patient.phone"}}]},""");
+        site.facts.putAll(Map.of("clinic.name", "FAKE long clinic", "patient.phone", "555-123-4567 x89"));
+        site.existing(plan, values("clinic", "FAKE lo\u2026", "phone", "555-0199"), Map.of());
+
+        OpenedForm same = site.open(FORM, "1");
+        assertThat(same.chartRefresh()).isEmpty();
+        assertThat(texts(same)).containsExactly("The chart value for FAKE phone does not fit this question, so it was not filled in.");
+
+        site.facts.putAll(Map.of("clinic.name", "FAKE other clinic", "patient.phone", "555-0199"));
+        assertThat(site.open(FORM, "1").chartRefresh()).containsExactly(new ChartChange("clinic", "FAKE clinic", "FAKE lo\u2026", "FAKE ot\u2026", Answer.of("FAKE ot\u2026")));
+    }
+
+    /** Nobody can shorten an answer that nobody can edit, so it must not stop the save. */
+    @Test
+    void shouldShortenALiveAnswer_thatTheClinicianCannotEdit() throws FormRefusal {
+        FormPlan plan = site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "\"live\": {\"name\": {\"fact\": \"patient.name\"}},")
+                .replace("\"FAKE name\", ", "\"FAKE name\", \"maxLength\": 6, "), "c".repeat(64)));
+        site.existing(plan, values("name", "FAKE-O"), Map.of());
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(texts(opened)).containsExactly("The chart has more text than this form can save. The text was shortened for the record: FAKE name.");
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("name", Answer.of("FAKE-S"));
+        assertThat(texts(site.open(FORM, "2"))).hasSize(1);
+        assertThat(site.open(FORM, "2").initial()).isEmpty();
+    }
+
     @Test
     void shouldOnlyInform_whenThePackageWarnsAboutChartValues() throws FormRefusal {
         FormPlan plan = install("snapshot", "\"chartRefresh\": {\"mode\": \"warn\", \"items\": [{\"item\": \"weight\", \"value\": {\"fact\": \"chart.weight\"}}]},");
@@ -383,6 +414,22 @@ class RecordOpenerUnitTest {
         String next = site.open(FORM, "1").token();
         draft(next, "note", "FAKE again");
         site.lifecycle.draft(site.user, site.session, next, null);
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    /** Work of an earlier day is offered. As long as the clinician has not decided about it, no save removes it. */
+    @Test
+    void shouldLeaveTheOfferedDraft_untilTheClinicianHasDecided() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        draft(site.open(FORM, "1").token(), "remark", "FAKE yesterday");
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.draft().patch().values()).isEqualTo(values("remark", "FAKE yesterday"));
+
+        SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE two").keepDraft());
+        assertThat(site.drafts()).hasSize(1);
+        assertThat(site.open(FORM, "2").draft().patch().values()).isEqualTo(values("remark", "FAKE yesterday"));
+
+        site.save(edit(first.token()).set("remark", "FAKE yesterday"));
         assertThat(site.drafts()).isEmpty();
     }
 

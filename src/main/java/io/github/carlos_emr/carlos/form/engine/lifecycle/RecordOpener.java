@@ -374,13 +374,9 @@ public class RecordOpener {
             int limit = question.maxLength();
             String text = answer.text();
             return switch (overflow == null ? "refuse" : overflow) {
-                case "cut" -> {
+                case "cut", "ellipsis" -> {
                     shortened.add(question.linkId());
-                    yield Answer.of(text.substring(0, text.offsetByCodePoints(0, limit)));
-                }
-                case "ellipsis" -> {
-                    shortened.add(question.linkId());
-                    yield Answer.of(text.substring(0, text.offsetByCodePoints(0, limit - 1)) + ELLIPSIS);
+                    yield shortened(question, answer, overflow);
                 }
                 case "blank" -> {
                     leftOut.add(question.linkId());
@@ -392,6 +388,16 @@ public class RecordOpener {
                     yield answer;
                 }
             };
+        }
+
+        /** The answer as the record can hold it, where the package allows to shorten it. */
+        private static Answer shortened(Question question, Answer answer, String overflow) {
+            if (!"cut".equals(overflow) && !"ellipsis".equals(overflow)) return answer;
+            AnswerValues.Broken broken = AnswerValues.broken(question, answer);
+            if (broken == null || !"length".equals(broken.key())) return answer;
+            String text = answer.text();
+            return Answer.of("cut".equals(overflow) ? text.substring(0, text.offsetByCodePoints(0, question.maxLength()))
+                    : text.substring(0, text.offsetByCodePoints(0, question.maxLength() - 1)) + ELLIPSIS);
         }
 
         /** Results that follow from the prefilled values. Opening a record never touches a result whose answers it holds. */
@@ -453,7 +459,8 @@ public class RecordOpener {
                 if (context.unavailable(expression) != null) return;
                 Question question = plan.questions().get(item);
                 Object value = expression.evaluate(context);
-                Answer answer = value == null ? Answer.NULL : fitting(question, AnswerValues.answer(question, value), null);
+                // The clinician cannot shorten what he cannot edit, so a long text must not make the form impossible to save.
+                Answer answer = value == null ? Answer.NULL : fitting(question, AnswerValues.answer(question, value), question.readOnly() ? "cut" : null);
                 if (answer != null && !AnswerValues.sameValue(question, state.get(item), answer)) state.set(item, answer);
             });
         }
@@ -468,8 +475,15 @@ public class RecordOpener {
                 Object value = each.value().evaluate(context);
                 // Nothing in the chart is no reason to offer to erase what was recorded.
                 if (value == null) continue;
-                Answer answer = AnswerValues.answer(question, value);
-                if (AnswerValues.broken(question, answer) != null || AnswerValues.sameValue(question, state.get(each.item()), answer)) continue;
+                // The record holds the shortened text. That alone is no difference to the chart.
+                String overflow = plan.behaviour().prefill().stream().filter(prefill -> prefill.item().equals(each.item()) && prefill.overflow() != null)
+                        .map(Behaviour.Prefill::overflow).findFirst().orElse(null);
+                Answer answer = shortened(question, AnswerValues.answer(question, value), overflow);
+                if (AnswerValues.sameValue(question, state.get(each.item()), answer)) continue;
+                if (AnswerValues.broken(question, answer) != null) {
+                    warn(notices, base.language(), "notice.chartUnusable", messages.question(plan, base.language(), each.item(), 0));
+                    continue;
+                }
                 String label = each.label() == null ? messages.question(plan, base.language(), each.item(), 0)
                         : messages.text(plan, base.language(), each.label(), context);
                 changes.add(new ChartChange(each.item(), label, messages.answer(question, base.language(), state.get(each.item())),

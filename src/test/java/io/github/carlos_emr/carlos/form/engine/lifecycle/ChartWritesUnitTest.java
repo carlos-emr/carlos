@@ -42,6 +42,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -151,7 +152,8 @@ class ChartWritesUnitTest {
         SaveOutcome timed = site.save(edit(site.open(FORM, "new").token()).set("pulse", "72").timed());
 
         assertThat(timed.record().answers().values()).containsEntry("pulse", Answer.of("72"));
-        assertThat(timed.effects()).isEmpty();
+        // It says that the value is not in the chart yet, and which saves write it.
+        assertThat(timed.effects()).containsExactly(new EffectState("pulse", "waiting", Set.of("save", "saveExit"), List.of("pulse")));
         assertThat(site.chart()).isEmpty();
         assertThat(site.refused(edit(timed.token()).timed()).getMessage()).isEqualTo("There is nothing new to save.");
         assertThat(site.refused(edit(timed.token()).set("pulse", "x").timed()).issues()).extracting(Issue::item).containsExactly("pulse");
