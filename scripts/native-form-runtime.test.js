@@ -74,7 +74,7 @@ describe('appearance of a package', () => {
 
     it('refuses declarations that could leave the sheet or load something', () => {
         const target = {style: {setProperty() { }}};
-        appearance.setStyle(target, {'background-color': 'rgba(0, 0, 0, 0.5)', 'position': 'absolute', 'width': 'calc((100% - 2em) / 3)', 'transform': 'translateX(2px) rotate(90deg)'});
+        appearance.setStyle(target, {'background-color': 'rgba(0, 0, 0, 0.5)', 'position': 'absolute', 'width': 'calc((100% - 2em) / 3)', 'transform': 'translateX(2px) rotate(90deg)', 'height': 'round(up, 100ch, 1px)'});
         for (const [name, value] of [['background', 'url(x)'], ['position', 'fixed'], ['position', 'sticky'], ['color', 'red;top:0'], ['--x', '1'], ['width', 'expression(1)'], ['background-image', 'image-set("a")'], ['background', 'red Image-Set ("a")'], ['background', 'cross-fade(a)'], ['width', 'env(x)'], ['width', 'calc(1px + var(--x))'], ['color', '\\75rl(a)']])
             assert.throws(() => appearance.setStyle(target, {[name]: value}), /Unknown style/, name + ' ' + value);
     });
