@@ -50,6 +50,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -454,13 +455,16 @@ public class RecordOpener {
             }
             Set<String> open = openPages();
             var prefilled = new HashSet<>(waiting.keySet());
+            Map<String, Set<String>> sources = PlanEvaluator.sourcesOfResults(plan);
             for (String item : plan.behaviour().order()) {
+                Question question = plan.questions().get(item);
+                if (question == null || question.group() != null || !AnswerValues.isRecorded(filled.get(item))) continue;
                 Behaviour.Calculation calculation = plan.behaviour().calculations().get(item);
-                if (calculation == null || plan.questions().get(item).group() != null || !AnswerValues.isRecorded(filled.get(item))) continue;
-                boolean typed = !calculation.locked() && AnswerValues.isRecorded(base.stored().values().get(item));
-                boolean follows = PlanIndex.of(plan).sources().get(item).stream().anyMatch(source -> (source.kind() == Kind.ITEM || source.kind() == Kind.WRITTEN) && prefilled.contains(source.name()));
+                // A copy that does not apply now has kept its answer.
+                boolean typed = calculation != null && !calculation.locked() && AnswerValues.isRecorded(base.stored().values().get(item));
+                boolean follows = !Collections.disjoint(sources.getOrDefault(item, Set.of()), prefilled);
                 if (follows && !typed) prefilled.add(item);
-                if (follows && !typed || open.contains(plan.questions().get(item).page())) state.set(item, filled.get(item));
+                if (follows && !typed || calculation != null && open.contains(question.page())) state.set(item, filled.get(item));
             }
         }
 

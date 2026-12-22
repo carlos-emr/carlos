@@ -95,6 +95,30 @@ class ChartOfferUnitTest {
         assertThat(site.save(edit(token).set("phone", "555-0111").refresh("phone")).record().answers().values()).containsEntry("phone", Answer.of("555-0111"));
     }
 
+    /** The clinician took the chart value, saw that it is wrong and typed the recorded one again. */
+    @Test
+    void shouldKeepTheRecordedAnswer_whenItWasTypedAgainAfterTheOffer() throws FormRefusal {
+        String token = visit("offer").token();
+
+        SaveOutcome saved = site.save(edit(token).set("phone", "555-0199").set("note", "FAKE").refresh("phone"));
+
+        assertThat(saved.record().answers().values()).containsEntry("phone", Answer.of("555-0199"));
+        print(saved.token(), new AnswerPatch(values("phone", "555-0199"), Map.of()), "phone");
+        assertThat(site.printed.getLast().answers().values()).containsEntry("phone", Answer.of("555-0199"));
+    }
+
+    /** The list of the page stays as it was opened, so the same value can be accepted once more after another one was saved. */
+    @Test
+    void shouldTakeTheSameOfferAgain_afterAnotherAnswerWasSaved() throws FormRefusal {
+        SaveOutcome first = site.save(edit(visit("offer").token()).refresh("phone", "name"));
+        SaveOutcome other = site.save(edit(first.token()).set("phone", "555-0111"));
+
+        SaveOutcome again = site.save(edit(other.token()).set("phone", "555-0100").set("name", "FAKE-New").refresh("phone", "name"));
+
+        assertThat(again.record().answers().values()).containsEntry("phone", Answer.of("555-0100")).containsEntry("name", Answer.of("FAKE-New"));
+        assertThat(site.save(edit(again.token()).set("note", "FAKE")).record().answers().values()).containsEntry("phone", Answer.of("555-0100"));
+    }
+
     /** The clinician accepted what was on the screen. The newer value is offered at the next opening. */
     @Test
     void shouldStoreTheValueThatWasOffered_whenTheChartHasChangedSince() throws FormRefusal {

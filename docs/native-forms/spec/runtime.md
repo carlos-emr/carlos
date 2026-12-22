@@ -112,7 +112,9 @@ A result that the clinician accepted stays marked (`outdated` in the page data) 
 
 ### Prefilled answers that are not saved yet
 
-A `page` or `offered` prefill is shown but is not part of a save until its page is saved or the clinician changes it. A result that comes from it waits with it, so a record never holds a new result without the answer behind it. `waiting` in the page data and in the answer of every save names them. The page marks them on the screen and on paper and offers to confirm them; confirming one is sending it unchanged. A suggestion does not answer a question that has to be answered, and a save is refused when a new result was made with one.
+A `page` or `offered` prefill is shown but is not part of a save until its page is saved or the clinician changes it. A result that comes from it waits with it, so a record never holds a new result without the answer behind it. `waiting` in the page data and in the answer of every save names them. The page marks them on the screen and on paper and offers to confirm them; confirming one is sending it unchanged. A suggestion does not answer a question that has to be answered, and a save is refused when a new result was made with one. When a suggestion becomes an answer with a save and a result of it cannot be calculated, the save asks with `calculation:<linkId>`, as after an edit.
+
+What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that a calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read both.
 
 A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
 
@@ -230,7 +232,7 @@ A link with `"record": true` names the open record in the parameter `formId`. A 
  "accepted": ["check id"], "refresh": ["linkId whose chart value was accepted"], "timed": false, "keepDraft": false}
 ```
 
-`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `refresh` names what was accepted of the chart values that this window was offered. The server stores the value that it offered, also when the chart has changed since; the next opening offers the newer one. This is the only way to change a read-only answer, and `set` holds only what was typed after it. The body of `form/nativeReport` for unsaved answers has the same field. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
+`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `refresh` names what was accepted of the chart values that this window was offered. The server stores the value that it offered, also when the chart has changed since; the next opening offers the newer one. An offer can be accepted again after another answer was saved in the same window. This is the only way to change a read-only answer, and `set` holds only what was typed after it. A value in `set` wins, also when it is the recorded one: the clinician typed it over the accepted value. The body of `form/nativeReport` for unsaved answers has the same field. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
 
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},

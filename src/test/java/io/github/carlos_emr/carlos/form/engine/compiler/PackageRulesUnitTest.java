@@ -190,6 +190,7 @@ class PackageRulesUnitTest {
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
             /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
             /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
+            /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
@@ -321,6 +322,16 @@ class PackageRulesUnitTest {
         }
         var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
         assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
+    }
+
+    /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */
+    @Test
+    void shouldRefuseASuggestionForASavedRecord_thatRowsCalculateWith() {
+        SamplePackage.of("visit-check").set("behaviour", "/calculations/-", "{'item': 'medicineDose', 'value': {'text': {'item': 'comfortScore'}}}")
+                .set("behaviour", "/prefill/-", "{'item': 'comfortScore', 'value': 1, 'record': 'page'}").write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
+        assertThat(refusal).hasMessageContaining("is read by the calculation or copy of \"medicineDose\", which is not made again in the rows of a saved record");
+        assertThat(refusal.pointer()).isEqualTo("/prefill/3/item");
     }
 
     @Test

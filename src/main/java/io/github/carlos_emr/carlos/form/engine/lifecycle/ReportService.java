@@ -108,7 +108,7 @@ public class ReportService {
         open.addAll(evaluator.unresolved(resolved.work()));
         open.forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
         if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
-        Set<String> suggested = SaveService.stillWaiting(opening, resolved.work(), null).keySet();
+        Set<String> suggested = SaveService.suggested(opening, resolved.work()).keySet();
         var remarks = remarks(opening, resolved.work().outdated().keySet(), suggested, evaluator.waitingResults(resolved.work(), suggested), answers);
         return render(opening, report, command.selection(), now.current(), remarks, unsaved);
     }

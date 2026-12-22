@@ -503,6 +503,30 @@ public class PlanEvaluator {
         return found;
     }
 
+    /**
+     * Results that cannot be calculated from suggestions which this save stores. The page has shown the suggestions since the
+     * opening, so nothing has changed behind these results, but nobody was asked about them yet.
+     *
+     * @param confirmed suggestions that become answers with this save
+     * @param held what this save leaves out
+     */
+    void missingResults(Evaluation work, Set<String> confirmed, Set<String> held) {
+        if (confirmed.isEmpty()) return;
+        var behind = new HashSet<>(confirmed);
+        var sources = sourcesOfResults(work.plan());
+        for (String item : work.plan().behaviour().order()) {
+            if (held.contains(item) || Collections.disjoint(sources.getOrDefault(item, Set.of()), behind)) continue;
+            behind.add(item);
+            Behaviour.Calculation calculation = work.plan().behaviour().calculations().get(item);
+            if (calculation == null || !calculation.automatic()) continue;
+            for (Place place : work.places(item)) {
+                boolean settled = work.submitted().containsKey(place) || work.calculated().contains(place) || !work.hasInput(PlanIndex.of(work.plan()).sources().get(item), place);
+                Missing missing = settled ? null : work.unknown(calculation.value(), place.row());
+                if (missing != null) work.unresolved().putIfAbsent(place, missing);
+            }
+        }
+    }
+
     /** Results of this save that were made with a suggestion which is not part of it. The clinician has to decide about it first. */
     List<Issue> basedOnSuggestions(Evaluation work, Set<String> held) {
         var issues = new LinkedHashMap<String, Issue>();
@@ -520,7 +544,7 @@ public class PlanEvaluator {
     }
 
     /** Single questions behind every calculated or copied one. */
-    private static Map<String, Set<String>> sourcesOfResults(FormPlan plan) {
+    static Map<String, Set<String>> sourcesOfResults(FormPlan plan) {
         var all = new LinkedHashMap<String, Set<String>>();
         PlanIndex.of(plan).sources().forEach((item, sources) -> sources.stream().filter(source -> source.kind() == Kind.ITEM || source.kind() == Kind.WRITTEN)
                 .forEach(source -> all.computeIfAbsent(item, _ -> new LinkedHashSet<>()).add(source.name())));
