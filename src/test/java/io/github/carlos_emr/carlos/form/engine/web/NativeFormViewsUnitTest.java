@@ -138,7 +138,8 @@ class NativeFormViewsUnitTest {
         }
 
         assertThat(found).containsExactly("form/native NativeForm2Action", "form/nativeAsset NativeFormAsset2Action", "form/nativeDraft NativeFormDraft2Action",
-                "form/nativeExport NativeFormExport2Action", "form/nativeInvoke NativeFormInvoke2Action", "form/nativeReport NativeFormReport2Action",
+                "form/nativeExport NativeFormExport2Action", "form/nativeHandlers NativeHandlers2Action",
+                "form/nativeHistory NativeHistory2Action", "form/nativeInvoke NativeFormInvoke2Action", "form/nativeReport NativeFormReport2Action",
                 "form/nativeSave NativeFormSave2Action");
     }
 

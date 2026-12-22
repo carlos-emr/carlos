@@ -39,9 +39,9 @@
     <title><carlos:encode value="${requestScope.nativeForm.title()}"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-rs3VTZ08vKTWDbug/ql28425cZJkZD/5+abVmiC0LfXNrKOkh8x3Pa5IXXLkao6M">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-F3sxmECk35Py3hDSyMWs4JnHP3odam397E4UrHG862pZKuz+R2g02ccbsk2jpIJw">
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-LqDC4WCeB7iHm4jmhmm8IGVKAUKOyRc1UfTkkk0keUy9uP0b9eYL05CMCkPbTtiE">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-gkVL3K2AUY4LwLMlKOWOkOBbbpI7vSWjfau4kUrMzN3SxG+fWOdn+SB02tM1s9Ac">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-/bonK7WzbYlvN8Z8fSJpAB3bpWwUTlmKj63bmPVfcRvWord8qZp2b+gRWM99i4zm">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/controls.js" integrity="sha384-+hK7OwiIll5rthqWex6Q5ODpi7HqF2rx1v5vfWaLwn+skxSBIWmQVmYXsxMRdveZ">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/date-picker.js" integrity="sha384-QVEkBp4gtBGvUg0/YxJnDM/gy+VXpHpt+dHsJtTKGP/ajWtvkYGdAtuXLVVrM3XS">
