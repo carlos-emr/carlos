@@ -77,6 +77,7 @@ export const ENGLISH = Object.freeze({
     'problem.partialDate': 'Enter a valid date as {pattern}, or only the year, or the year followed by the month.',
     'problem.dateRange': 'Enter a year from {min} to {max}.',
     'problem.number': 'Enter a number, with a point for decimals.',
+    'problem.integer': 'Enter a whole number.',
     'problem.fraction': 'Enter at most {fraction} digits after the decimal point.',
     'problem.whole': 'Enter at most {whole} digits before the decimal point.',
     'problem.negative': 'Enter a number that is not negative.',

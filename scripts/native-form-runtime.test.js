@@ -60,6 +60,11 @@ describe('typed answers', () => {
         assert.equal(typed({type: 'string', control: {number: {accept: 'text'}}}, 'about 5'), 'about 5');
     });
 
+    it('asks for a whole number where a number has no decimals', () => {
+        const problem = fractionDigits => controls.typedAnswer({question: {id: 'q', type: 'decimal', options: [], control: {number: {fractionDigits}}}, base: ABSENT}, '7.25').problem;
+        assert.deepEqual([problem(0), problem(1)], ['Enter a whole number.', 'Enter at most 1 digits after the decimal point.']);
+    });
+
     it('sends a number in a text question as it was typed, unless the server knows it only in full', () => {
         for (const [text, result] of [['.5', '0.5'], ['5.', '5'], ['+.5', '0.5'], ['-.50', '-0.50'], ['07.50', '07.50'], ['+3', '+3'], ['.', 'INVALID']])
             assert.equal(typed({type: 'string', control: {number: {}}}, text), result, text);

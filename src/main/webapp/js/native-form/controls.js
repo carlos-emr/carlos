@@ -79,7 +79,7 @@ function numberAnswer(question, text) {
     const against = limit => compareDecimals(number, parseDecimal(String(limit)));
     const problem = signed === false && against(0) < 0 ? say('problem.negative')
         : whole.length > integerDigits ? say('problem.whole', {whole: integerDigits})
-        : fraction.length > fractionDigits ? say('problem.fraction', {fraction: fractionDigits})
+        : fraction.length > fractionDigits ? fractionDigits === 0 ? say('problem.integer') : say('problem.fraction', {fraction: fractionDigits})
         : min !== undefined && exclusiveMin && against(min) <= 0 ? say('problem.above', {min})
         : min !== undefined && against(min) < 0 ? say('problem.minimum', {min})
         : max !== undefined && against(max) > 0 ? say('problem.maximum', {max}) : null;
