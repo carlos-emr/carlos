@@ -440,7 +440,7 @@ class ChartHistoryUnitTest {
             List.of("a", "b").forEach(site::describe);
             site.installFor("_form", "note", "a");
             site.installFor("_billing", "bill", "b");
-            site.register("FAKE unchanged", "../form/formfake.jsp?demographic_no=", "form_c", 1);
+            site.register("FAKE unchanged", "../fake/page.jsp?demographic_no=", "form_c", 1);
             List.of("a", "b", "form_c").forEach(key -> site.row(key, 1, "2020-01-01"));
             site.grants.removeAll(Set.of("_form:r", "_form:w"));
             site.grants.add(right + ":r");
