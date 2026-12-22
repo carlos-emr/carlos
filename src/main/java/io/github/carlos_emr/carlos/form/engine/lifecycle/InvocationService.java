@@ -125,7 +125,7 @@ public class InvocationService {
     }
 
     /** Whether this account has already done something under this receipt. */
-    @Transactional(readOnly = true)
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean isKnown(LoggedInInfo user, String receipt) {
         UUID id = SaveService.receipt(receipt);
         int account = Editors.account(user);
