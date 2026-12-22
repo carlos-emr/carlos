@@ -96,6 +96,8 @@ class Block {
  */
 export class FormView {
     #watchers = new Map();
+    /** For each button of a command, whether this user can use it now. */
+    #offers = new Set();
     #controls = new Map();
     #controlOf = new WeakMap();
     #labels = new Map();
@@ -197,6 +199,9 @@ export class FormView {
             owner.add(() => updates.delete(update));
         }
     }
+
+    /** After an error the model tells nobody of a change any more. */
+    updateOffers() { for (const update of this.#offers) update(); }
 
     #watchExpressions(sources, update, owner) {
         this.watch(new Set(sources.filter(source => source !== undefined).flatMap(source => [...expression(source).keys])), update, owner);
@@ -409,8 +414,11 @@ export class FormView {
         if (isText) return button;
         const offer = this.commands.offer(command, place);
         // A save can leave a record that is only read.
+        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command));
+        this.#offers.add(show);
+        place.owner.add(() => this.#offers.delete(show));
         this.watch(new Set(['record', ...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]), () => {
-            this.hide(button, 'offer', !this.commands.isUsable(command));
+            show();
             button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place);
         }, place.owner);
         this.#expander(button, command);

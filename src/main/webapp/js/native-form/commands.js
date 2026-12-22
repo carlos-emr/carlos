@@ -97,8 +97,8 @@ export class Commands {
     isUsable(command) {
         const definition = this.#definition(command);
         const writes = (definition?.steps ?? []).map(({operation}) => operation).filter(operation => this.operations[operation]?.writes);
-        // An entry in the chart needs an editor, and the privileges of this user for it.
-        if (writes.length && (!this.session.token || writes.some(operation => this.data.denied?.includes(operation)))) return false;
+        // An entry in the chart needs an editor, answers that can be trusted, and the privileges of this user for it.
+        if (writes.length && (!this.session.canWrite || writes.some(operation => this.data.denied?.includes(operation)))) return false;
         return !this.model.readOnly || (definition ? definition.readOnly === true : BUILT_IN[command.name ?? command]);
     }
 

@@ -131,6 +131,9 @@ export class Session {
         this.#changed();
     }
 
+    /** Whether this window can still make an entry in the chart. */
+    get canWrite() { return Boolean(this.token) && !this.#isStopped; }
+
     /** Whether something is lost, or nobody knows whether it was done, when the window goes away now. */
     get #wouldLose() {
         return !this.#isLeaving && (this.model.isDirty || this.#isSending || this.#attempt !== null || this.#waiting.length > 0 ||
@@ -675,6 +678,7 @@ export class Session {
         if (!this.model.isBroken) return this.view.notice('failed', {severity: 'error', text: say('fatal.command', {detail: error.message})});
         if (this.#isStopped) return;
         this.#isStopped = true;
+        this.view.updateOffers();
         this.view.setState(say('state.unsaved'), true);
         this.view.notice('stopped', {severity: 'error', text: say('fatal.stopped', {detail: error.message}), canClose: false, more: [this.#changes()]});
     }

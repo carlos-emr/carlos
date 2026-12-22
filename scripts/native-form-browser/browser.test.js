@@ -1020,6 +1020,18 @@ describe('a record that is made together with something else in the chart', () =
         await button(page, 'Save').click();
         await notice(page, 'FAKE read this').waitFor();
         await eventually(async () => assert.equal(await entry(page).isVisible(), false));
+        // And after an error in the middle of an edit: what the page shows may differ from what an entry would take.
+        const faulty = await openEpisode(open);
+        await faulty.evaluate(() => {
+            const {classList} = document.querySelector('.nf-state');
+            classList.toggle = () => { delete classList.toggle; throw new Error('FAKE fault'); };
+        });
+        await fill(faulty, {note: 'FAKE note'});
+        await faulty.getByRole('alert').getByText(/The form stopped because of an error.*FAKE fault/).waitFor();
+        assert.equal(await entry(faulty).isVisible(), false);
+        assert.equal(backend.bodies('nativeInvoke').length, 0);
+        assert.ok(faults.length > 0 && faults.every(text => text.includes('FAKE fault')), faults.join('; '));
+        faults = [];
     });
 });
 
