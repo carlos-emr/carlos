@@ -231,10 +231,13 @@ public class PlanEvaluator {
                 if (!PlanIndex.of(work.plan()).commandTargets().contains(place.item())) issues.put(place, issue(work, place, "rule.readOnly"));
             }
         }
-        for (Behaviour.Lookup lookup : work.plan().behaviour().lookups()) {
+        List<Behaviour.Lookup> lookups = work.plan().behaviour().lookups();
+        for (Behaviour.Lookup lookup : lookups) {
             List<Place> changed = lookup.values().keySet().stream().map(item -> new Place(item, null))
                     .filter(place -> work.submitted().containsKey(place) && work.isChanged(place) && !work.decided().containsKey(place)).toList();
-            if (!changed.isEmpty() && !isFromOneRow(work, lookup)) changed.forEach(place -> issues.putIfAbsent(place, issue(work, place, "rule.notListed")));
+            // Several commands can fill the same questions, each from its own directory.
+            boolean isListed = changed.isEmpty() || lookups.stream().anyMatch(each -> each.values().keySet().equals(lookup.values().keySet()) && isFromOneRow(work, each));
+            if (!isListed) changed.forEach(place -> issues.putIfAbsent(place, issue(work, place, "rule.notListed")));
         }
         for (Behaviour.Dependency dependency : work.plan().behaviour().dependencies()) {
             if (dependency.effect() != Effects.LOCK) continue;

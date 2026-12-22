@@ -71,6 +71,7 @@ class LookupAnswerUnitTest {
                  "behaviour": {"prefill": [{"item": "name", "value": {"fact": "clinic.name"}}],
                    "chartRefresh": {"mode": "offer", "items": [{"item": "name", "value": {"fact": "clinic.name"}}]},
                    "operations": {"sites": {"operation": "fake.sites@1", "load": "open"}},
+                   "events": [{"on": "change", "items": ["note"], "command": "pick"}],
                    "commands": {"pick": {"steps": [{"do": "choose", "title": "FAKE site", "from": {"result": "sites"}, "label": {"var": "row", "field": "name"}, "as": "site"},
                      {"do": "assign", "assign": [{"item": "code", "value": {"var": "site", "field": "code"}}, {"item": "name", "value": {"var": "site", "field": "name"}},
                        {"item": "street", "value": {"slice": [{"var": "site", "field": "street"}, 0, 20]}}]}]}}}}
@@ -129,6 +130,27 @@ class LookupAnswerUnitTest {
             throw new OperationFailure("FAKE failure");
         };
         assertThat(site.save(picked("b", "FAKE Clinic B", "2 FAKE Street")).record().answers().values()).containsAllEntriesOf(values("code", "b"));
+    }
+
+    @Test
+    void shouldAcceptAnEntry_ofEitherDirectory() throws FormRefusal {
+        site.reads("fake.units@1", (_, _) -> OperationResult.ok(List.of(entry("u", "FAKE Unit", "5 FAKE Street"))), Map.of())
+                .lists(Map.of("code", ValueType.TEXT, "name", ValueType.TEXT, "street", ValueType.TEXT));
+        String pick = """
+                "%s": {"steps": [{"do": "choose", "title": "FAKE", "from": {"result": "%s"}, "label": {"var": "row", "field": "name"}, "as": "site"},
+                  {"do": "assign", "assign": [{"item": "code", "value": {"var": "site", "field": "code"}}, {"item": "name", "value": {"var": "site", "field": "name"}}]}]}""";
+        FormPlan both = site.install("""
+                {"id": "fake-order", "pages": [{"items": [{"id": "code", "type": "string", "text": "FAKE code"}, {"id": "name", "type": "string", "text": "FAKE name"}, {"id": "note", "type": "string", "text": "FAKE note"}]}],
+                 "controls": {"code": {"control": "hidden"}, "name": {"control": "hidden"}},
+                 "behaviour": {"operations": {"sites": {"operation": "fake.sites@1", "load": "open"}, "units": {"operation": "fake.units@1", "load": "open"}},
+                   "events": [{"on": "change", "items": ["note"], "command": "site"}, {"on": "change", "items": ["note"], "command": "unit"}],
+                   "commands": {%s, %s}}}
+                """.formatted(pick.formatted("site", "sites"), pick.formatted("unit", "units")));
+        assertThat(both.behaviour().lookups()).hasSize(2);
+
+        assertThat(site.save(edit(site.open(FORM, "new").token()).set("code", "u").set("name", "FAKE Unit")).record().ref().id()).isEqualTo(1);
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("code", "a").set("name", "FAKE Clinic A")).record().ref().id()).isEqualTo(2);
+        assertThat(site.refused(edit(site.open(FORM, "2").token()).set("code", "u")).code()).isEqualTo(Code.CHECK);
     }
 
     /** The page has a button to read the directory again. What it gives then is what the clinician chooses from. */
