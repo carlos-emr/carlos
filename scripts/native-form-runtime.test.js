@@ -263,6 +263,14 @@ describe('wording', () => {
         }
     });
 
+    it('begins a refusal with the words that CARLOS uses itself, so that they are not said twice', () => {
+        for (const language of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+            const texts = bundle(language);
+            const plain = key => texts.get(key).replaceAll('’', "'");
+            for (const key of ['refusal.check', 'refusal.staleConfirm']) assert.ok(plain(key).startsWith(plain('save.refused').replace(/\.$/, '')), language + ' ' + key);
+        }
+    });
+
     it('is defined for every key that the runtime names', () => {
         for (const [name, text] of sources()) for (const [, key] of text.matchAll(/say\('([a-zA-Z.-]+[a-zA-Z])'[,)]/g)) assert.ok(Object.hasOwn(messages.ENGLISH, key), name + ' ' + key);
     });

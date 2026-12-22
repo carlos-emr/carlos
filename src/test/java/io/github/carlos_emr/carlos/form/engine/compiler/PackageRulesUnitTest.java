@@ -486,6 +486,10 @@ class PackageRulesUnitTest {
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/area/unset             | 'zero'                           | TYPE      | | a 0 would look like an answer
+            /fields/area/cleared           | 'zero'                           | TYPE      | | a 0 would look like an answer
+            /fields/shapeSize/cleared      | 'zero'                           | TYPE      | | a 0 would look like an answer
+            /fields/remark/unset           | 'zero'                           | TYPE      | | a 0 would look like an answer
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/layout_version2       | {'set': 'create', 'value': {'join': [', ', {'fact': 'patient.lastName'}, 'x']}} | COVERAGE | /columns/layout_version2/value | needs "slice" with the length of the column
             /columns/layout_version2       | {'set': 'revision', 'codec': 'text', 'value': {'slice': [{'fact': 'patient.lastName'}, 3]}} | COVERAGE | /columns/layout_version2/value | needs "slice"

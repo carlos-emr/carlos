@@ -77,3 +77,11 @@ export function isKey(event, wanted) {
 
 export const isTextEntry = target => target instanceof HTMLElement &&
     (target.matches('textarea, input:not([type=checkbox], [type=radio], [type=button])') || target.isContentEditable);
+
+/**
+ * Whether a key that is held down would press something again. Between two repetitions a window can open or close, so the next
+ * one would press what has the focus by then: the answer to a question that nobody has read, or Save a second time.
+ */
+export const isHeldPress = ({key, repeat, target}) => repeat && target instanceof HTMLElement &&
+    (key === 'Enter' ? !target.matches('textarea') && !target.isContentEditable
+        : key === ' ' && !isTextEntry(target) && target.matches('button, input, select, summary, a, [role=button]'));

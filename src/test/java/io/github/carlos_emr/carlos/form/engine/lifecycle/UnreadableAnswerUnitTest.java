@@ -109,7 +109,6 @@ class UnreadableAnswerUnitTest {
 
     @Test
     void shouldNotAsk_whenNothingBehindTheScoreChanged() throws FormRefusal {
-        // The condition reads the answer as an empty one, as before: the hidden question keeps what it has.
         assertThat(site.save(openSaved().set("note", "FAKE")).record().answers().values()).containsEntry("score", Answer.of("50")).containsEntry("tired", SEVEN);
         assertThat(site.open(FORM, "2").outdated()).isEmpty();
     }

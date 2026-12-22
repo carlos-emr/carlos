@@ -233,13 +233,95 @@
       "answers": {"one": "7", "x": "12"}
     },
     {
-      "name": "a condition reads an answer that cannot be read as an empty one",
+      "name": "an answer is kept when the stored answer that decides about its question cannot be read",
       "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "note", "type": "string"}],
       "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
       "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a"},
       "edits": [{"note": "FAKE"}],
       "sent": {"note": "FAKE"},
       "answers": {"one": "7", "a": "FAKE a", "note": "FAKE"}
+    },
+    {
+      "name": "a question stays open when the stored answer that decides about it cannot be read",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"]},
+      "edits": [{"a": "FAKE a"}],
+      "sent": {"a": "FAKE a"},
+      "answers": {"one": "7", "a": "FAKE a"}
+    },
+    {
+      "name": "the same when a derived value reads the answer that cannot be read",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "two", "type": "boolean"}, {"id": "a", "type": "string"}],
+      "behaviour": {"derived": {"both": {"type": "boolean", "value": {"and": [{"item": "one"}, {"item": "two"}]}}}, "dependencies": [{"items": ["a"], "when": {"derived": "both"}, "effect": "enable", "otherwise": "clear"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "two": "true"},
+      "edits": [{"a": "FAKE a"}],
+      "sent": {"a": "FAKE a"},
+      "answers": {"one": "7", "two": "true", "a": "FAKE a"}
+    },
+    {
+      "name": "the answer is cleared when the deciding one is given again and takes its question out of the form",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a"},
+      "edits": [{"one": "false"}],
+      "sent": {"one": false, "a": null},
+      "answers": {"one": "false"}
+    },
+    {
+      "name": "the answer stays when the deciding one is given again and its question belongs to the form",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a"},
+      "edits": [{"one": "true"}],
+      "sent": {"one": true},
+      "answers": {"one": "true", "a": "FAKE a"}
+    },
+    {
+      "name": "nothing is locked by a stored answer that cannot be read",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"not": {"item": "one"}}, "effect": "lock"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a"},
+      "edits": [{"a": "FAKE b"}],
+      "sent": {"a": "FAKE b"},
+      "answers": {"one": "7", "a": "FAKE b"}
+    },
+    {
+      "name": "an answer is asked for and not demanded when the stored answer that decides about it cannot be read",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "note", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "require"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"]},
+      "edits": [{"note": "FAKE"}],
+      "sent": {"note": "FAKE"},
+      "asks": ["required:a"],
+      "answers": {"one": "7", "note": "FAKE"}
+    },
+    {
+      "name": "the answer is demanded once the deciding one is given again",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "note", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "require"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"]},
+      "edits": [{"note": "FAKE"}, {"one": "true"}],
+      "refused": ["a"]
+    },
+    {
+      "name": "nothing is copied when the stored answer that decides about it cannot be read, also not by a later copy",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "two", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "t", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "one"}}, {"from": "b", "to": "t", "when": {"item": "two"}}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "two": "true", "a": "FAKE a", "b": "FAKE b", "t": "FAKE t"},
+      "edits": [{"a": "FAKE new a"}, {"b": "FAKE new b"}],
+      "sent": {"a": "FAKE new a", "b": "FAKE new b"},
+      "answers": {"one": "7", "two": "true", "a": "FAKE new a", "b": "FAKE new b", "t": "FAKE t"}
+    },
+    {
+      "name": "the copy begins once the deciding answer is given again",
+      "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "t", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "one"}}, {"from": "b", "to": "t", "when": {"not": {"item": "one"}}}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a", "b": "FAKE b", "t": "FAKE t"},
+      "edits": [{"one": "true"}],
+      "sent": {"one": true, "t": "FAKE a"},
+      "answers": {"one": "true", "a": "FAKE a", "b": "FAKE b", "t": "FAKE a"},
+      "locked": ["t"]
     },
     {
       "name": "a result behind a derived value follows its answers also while that value stays the same",
@@ -501,6 +583,28 @@
       },
       "unavailable": ["allergies"],
       "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit", "refused": ["x"]}, {"edits": {"x": "5"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "a page stays open when the stored answer that decides about it cannot be read",
+      "pages": [{"id": "first", "items": [{"id": "one", "type": "boolean"}, {"id": "y", "type": "string"}]}, {"id": "second", "when": {"item": "one"}, "items": [{"id": "x", "type": "decimal", "required": true}]}],
+      "behaviour": {},
+      "stored": {"one": ["UNREPRESENTED", "7"]},
+      "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit", "refused": ["x"]}, {"edits": {"one": "false"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "an answer that cannot be read decides nothing after a save either",
+      "pages": [{"items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"one": ["UNREPRESENTED", "7"], "a": "FAKE a"},
+      "steps": [{"edits": {"note": "FAKE"}, "shown": {"a": "FAKE a"}}, {"edits": {"one": "false"}, "shown": {"one": "false", "a": null}}]
+    },
+    {
+      "name": "an answer that cannot be read decides nothing in its own row only",
+      "pages": [{"items": [{"id": "rows", "type": "group", "max": 3, "items": [{"id": "one", "type": "boolean"}, {"id": "a", "type": "string"}]}]}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "one"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {},
+      "storedRows": {"rows": [{"one": ["UNREPRESENTED", "7"], "a": "FAKE a"}, {"one": "true", "a": "FAKE b"}]},
+      "steps": [{"edits": {"rows": {"1": {"a": "FAKE new"}, "2": {"one": "false"}}}, "shown": {"rows": {"1": {"a": "FAKE new"}, "2": {"a": null}}}}, {"edits": {"rows": {"1": {"one": "false"}}}, "shown": {"rows": {"1": {"a": null}}}}]
     },
     {
       "name": "nothing is copied, and nothing locked, under a condition that is unknown",
