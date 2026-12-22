@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 168,
-    "lines": 99.4,
-    "instructions": 99.68,
-    "branches": 92.76,
-    "sourceBlob": "93100a4304fd64e280bc19f47ea2ca52c42bf1ac"
+    "executableLines": 170,
+    "lines": 99.41,
+    "instructions": 99.69,
+    "branches": 93.12,
+    "sourceBlob": "c81dfb4c8f8bf8ce3143e7e71e5e221380c2d24c"
   },
-  "evidenceSha256": "9b6eb190c1970bdb53ccf5b83aca466d66d3ac95ac3ed740c17b89bcc25faa7a"
+  "evidenceSha256": "35df984b7822d4696f66216f65db268cc1adacb9231cbbb52e5b87352b22fbef"
 }

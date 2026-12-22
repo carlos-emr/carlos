@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 70,
-    "lines": 74.29,
-    "instructions": 72.05,
-    "branches": 81.82,
-    "sourceBlob": "4f9525644dfd450ce00a1ff8194a2f28831cabd5"
+    "executableLines": 75,
+    "lines": 76.0,
+    "instructions": 73.65,
+    "branches": 84.62,
+    "sourceBlob": "54c6618fd4b2a8f510fa5fd36817b755589d8c06"
   },
-  "evidenceSha256": "b31d0e6c58a64989673c1443e4cf1c7ce45a9f5de378b9e85c62753448452abd"
+  "evidenceSha256": "35df984b7822d4696f66216f65db268cc1adacb9231cbbb52e5b87352b22fbef"
 }

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleReferenceLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 37,
+    "executableLines": 38,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 96.88,
-    "sourceBlob": "548fad01f4d906bb24a569c14bca130260a115d9"
+    "branches": 100.0,
+    "sourceBlob": "1d14aed4fed89878ac6b0518ebb2f810dafef12c"
   },
-  "evidenceSha256": "b31d0e6c58a64989673c1443e4cf1c7ce45a9f5de378b9e85c62753448452abd"
+  "evidenceSha256": "35df984b7822d4696f66216f65db268cc1adacb9231cbbb52e5b87352b22fbef"
 }
