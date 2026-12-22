@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DemographicConverter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 142,
+    "executableLines": 144,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "00907255ce8182d4f101bd5e0a2322891f7b57e3"
+    "sourceBlob": "c56c0f36cc2b054265038e7e2c88275b7856e88e"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

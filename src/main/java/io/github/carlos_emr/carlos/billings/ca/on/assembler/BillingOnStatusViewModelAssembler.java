@@ -566,7 +566,7 @@ public class BillingOnStatusViewModelAssembler {
             paidTotal = paidTotal.add(bTemp);
             adjTotal = adjTotal.add(adj);
 
-            int qty = ch1Obj.getNumItems();
+            String qty = ch1Obj.getNumItems().stripTrailingZeros().toPlainString();
 
             // Cache the equality once — the loop runs once per ch1 row and
             // we both branch on it AND advance invoiceNo when it flips.

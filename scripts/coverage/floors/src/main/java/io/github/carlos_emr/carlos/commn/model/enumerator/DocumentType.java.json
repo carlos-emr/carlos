@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/DocumentType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 16,
+    "lines": 68.75,
+    "instructions": 67.06,
+    "branches": 0.0,
+    "sourceBlob": "291f117a9ab79e02040596dfc172822b637576cc"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

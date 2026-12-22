@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/fhir/OlisFhirQueryClient.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 304,
+    "lines": 70.39,
+    "instructions": 73.93,
+    "branches": 49.81,
+    "sourceBlob": "83710955c170db8192e983aa7c3d71dce23550c0"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

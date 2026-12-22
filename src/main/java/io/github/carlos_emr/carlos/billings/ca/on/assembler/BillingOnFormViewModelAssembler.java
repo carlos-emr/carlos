@@ -550,7 +550,7 @@ public class BillingOnFormViewModelAssembler {
             String v = request.getParameter(name);
             if (v != null) echoes.put(name, v);
         }
-        // Service-code grid (FIELD_SERVICE_NUM = 12 inputs).
+        // Service-code grid (FIELD_SERVICE_NUM rows, twelve).
         for (int i = 0; i < io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants.FIELD_SERVICE_NUM; i++) {
             for (String prefix : new String[]{"serviceCode", "serviceUnit", "serviceAt"}) {
                 String name = prefix + i;

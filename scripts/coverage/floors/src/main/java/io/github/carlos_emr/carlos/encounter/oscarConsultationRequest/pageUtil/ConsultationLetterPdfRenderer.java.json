@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterPdfRenderer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 457,
+    "executableLines": 459,
     "lines": 90.37,
     "instructions": 92.86,
     "branches": 72.03,
-    "sourceBlob": "9c1c2375cf0543e3df9009eaa431ce7145fa6ec5"
+    "sourceBlob": "b98c8d3e12190ea88c4781c8bbdb8d11687aa245"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

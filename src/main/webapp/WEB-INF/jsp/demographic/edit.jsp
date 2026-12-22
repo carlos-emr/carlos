@@ -115,7 +115,7 @@
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
         <title><fmt:message key="demographic.demographiceditdemographic.title"/></title>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
 
         <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="true">
             <link rel="stylesheet" type="text/css" href="${ pageContext.request.contextPath }/css/healthCareTeam.css"/>
@@ -147,7 +147,7 @@
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-7GeFR9h4kQttCJS1JM/wb8qvMbo9M/UIQxivx3xr9ktY3Py0juzHMJ9UeGFuAs1l"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/popup.js" integrity="sha384-6YHUk/C2Pr7AeEImmAjJzjQ75286pUo/FJ+nbU5r1Vkynp8HGqZHGrH6H/eog1/f"></script>
 
@@ -200,7 +200,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-POuY8kWNtoWX3dAlvamHBKGI76nuFy7LlK5XabPkDLUcKtOZfJIA3G05Eops6loc"></script>
             <% } %>
         </security:oscarSec>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-PzwJAz5EHs1rM0huZp8LlsKe9RpQ3gtCD8vFTlG74gM8XF3tey21VTVL/wrLD+Ii"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-ZaiPJk/DUVgNAKINfX7hdMr/ptd/Qji0DpNUwQy1osapbTKhB/m8dYZVuUA1iDCk"
                 data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
                 data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
                 data-context-path="${pageContext.request.contextPath}"></script>
@@ -208,13 +208,13 @@
             <%
             if("true".equals(oscarProps.getProperty("iso3166.2.enabled"))) {
             %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-YfQT6jJrdQnEuBQiUYrn7pfMEmA96DkYagpjE1F8fUYLbB3ubX963KGkjOoluRdK"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-cIBbJu0yFB4Hbq9CPJnJEwTmeU8VlsEVjlutEaZDB0dabx/HACEm4zPSSkpXF26h"
                 data-province="<carlos:encode value='<%= demographic.getProvince() %>' context="htmlAttribute"/>"
                 data-residential-province="<carlos:encode value='<%= demographic.getResidentialProvince() %>' context="htmlAttribute"/>"
                 data-default-province="${carlos:forHtmlAttribute(recordScripts.defaultProvince)}"
                 data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
-        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-GyPmXvkBZrcv4k/et8wbb3g34auraKefiSDVWdxEuQrOSALgJdL/9GFHDpAU3/A4"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
                 data-context-path="${pageContext.request.contextPath}"></script>
     </head>
     <body data-record-load="record"

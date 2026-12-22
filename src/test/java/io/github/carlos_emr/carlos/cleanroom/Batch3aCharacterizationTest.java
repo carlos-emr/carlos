@@ -55,7 +55,6 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
-import jakarta.persistence.LockModeType;
 import jakarta.persistence.NoResultException;
 import jakarta.persistence.TypedQuery;
 import java.lang.reflect.Modifier;
@@ -303,12 +302,15 @@ class Batch3aCharacterizationTest extends CarlosUnitTestBase {
         @Test
         void shouldAcquirePessimisticWriteLock_whenFindingForUpdate() {
             HRMDocument expected = new HRMDocument();
-            when(mockEntityManager.find(HRMDocument.class, 77, LockModeType.PESSIMISTIC_WRITE))
-                    .thenReturn(expected);
+            when(mockQuery.getResultList()).thenReturn(List.of(77));
+            when(mockEntityManager.find(HRMDocument.class, 77)).thenReturn(expected);
 
             HRMDocumentDao dao = createDocumentDao();
             assertThat(dao.findForUpdate(77)).isSameAs(expected);
-            verify(mockEntityManager).find(HRMDocument.class, 77, LockModeType.PESSIMISTIC_WRITE);
+            assertThat(capturedQueryStrings)
+                    .anyMatch(sql -> sql.contains("HRMDocument") && sql.contains("FOR UPDATE"));
+            verify(mockQuery).setParameter("id", 77);
+            verify(mockEntityManager).find(HRMDocument.class, 77);
         }
 
         @Test

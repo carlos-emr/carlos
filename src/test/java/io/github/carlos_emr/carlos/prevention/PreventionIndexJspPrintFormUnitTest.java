@@ -73,9 +73,25 @@ class PreventionIndexJspPrintFormUnitTest {
         int count = 0;
         while (boxes.find()) {
             count++;
-            assertThat(boxes.group(1)).isEqualTo("<carlos:encode value='<%= prevName %>' context=\"htmlAttribute\"/>");
+            String variable = count == 3 ? "prevType" : "prevName";
+            assertThat(boxes.group(1)).isEqualTo("<carlos:encode value='<%= " + variable + " %>' context=\"htmlAttribute\"/>");
         }
-        assertThat(count).isEqualTo(2);
+        assertThat(count).isEqualTo(3);
+        assertThat(jsp).contains("onchange=\"syncPrintSelection(this)\"", "box.value === source.value",
+                "box.checked = source.checked");
+    }
+
+    @Test
+    @DisplayName("should flag uncertain history in the visible, hidden and classic lists and skip empty review sets")
+    void shouldFlagUncertainHistoryInAllLists() {
+        assertThat(jsp).contains("prevention.cvc.reviewHeading", "pageData.getPreventionData(key).isEmpty()");
+        String[] sections = jsp.split("class=\"preventionSection\"");
+        assertThat(sections).hasSize(4);
+        for (int i = 1; i < sections.length; i++) {
+            String section = sections[i];
+            assertThat(section.substring(0, section.indexOf("class=\"headPrevention\"")))
+                    .contains("h.get(\"catalogueUncertain\")", "<fmt:message key=\"prevention.cvc.catalogueUncertain\"/>");
+        }
     }
 
     @Test

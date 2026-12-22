@@ -33,11 +33,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +49,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,6 +62,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -391,6 +396,44 @@ class MessengerGroupManagerMembershipUnitTest {
             assertThat(contacts).singleElement()
                     .satisfies(c -> assertThat(c.getId().getClinicLocationNo()).isZero());
         }
+    }
+
+    /** One Messenger read of groups or members, as a caller makes it. */
+    @FunctionalInterface
+    private interface MessengerRead {
+        void run(MessengerGroupManager manager, LoggedInInfo loggedInInfo);
+    }
+
+    private static Stream<Arguments> messengerReads() {
+        return Stream.of(
+                read("getGroups", MessengerGroupManager::getGroups),
+                read("getAllMembers", MessengerGroupManager::getAllMembers),
+                read("getAllLocalMembers", MessengerGroupManager::getAllLocalMembers),
+                read("getAllGroupsWithMembers", MessengerGroupManager::getAllGroupsWithMembers),
+                read("getGroupMembers", (manager, info) -> manager.getGroupMembers(info, GROUP_ID)),
+                read("getMemberData(GroupMembers)", (manager, info) -> manager.getMemberData(info, row(1, GROUP_ID))),
+                read("getMemberData(ContactIdentifier)", (manager, info) -> manager.getMemberData(info, contact())),
+                read("getLocalMember", (manager, info) -> manager.getLocalMember(info, PROVIDER_NO)));
+    }
+
+    /** One Messenger read, named after the manager method it calls so each case's report says which refused. */
+    private static Arguments read(String method, MessengerRead read) {
+        return Arguments.of(Named.of(method, read));
+    }
+
+    /**
+     * Every read of groups and members checks {@code _msg} read, and its refusal names {@code _msg}:
+     * the message tells an administrator which permission to grant, and {@code _admin} would not help.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("messengerReads")
+    void shouldNameMsgInTheRefusal_whenMessengerReadIsMissing(MessengerRead read) {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_msg", SecurityInfoManager.READ, null)).thenReturn(false);
+
+        assertThatThrownBy(() -> read.run(manager, loggedInInfo))
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_msg)");
+        verifyNoInteractions(groupsDao, groupMembersDao, providerManager, oscarCommLocationsDao);
     }
 
     @Nested

@@ -46,6 +46,8 @@ public record PreventionBlockDto(BlockStatus status, List<Item> items) implement
         DUE,
         /** An imported record's date is not exact; the timing needs review before anything is shown. */
         TIMING_REVIEW,
+        /** The saved name does not identify one catalogue concept. */
+        CATALOGUE_REVIEW,
         /** The newest record is up to date (or completed externally). */
         UP_TO_DATE,
         /** The patient declined. */

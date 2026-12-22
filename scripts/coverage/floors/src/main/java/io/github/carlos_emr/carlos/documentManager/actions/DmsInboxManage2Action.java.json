@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManage2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 653,
+    "executableLines": 725,
     "lines": 73.51,
     "instructions": 74.87,
     "branches": 58.81,
-    "sourceBlob": "18f245cd9e9bae5f5a4d54a98306a3ac22e1135c"
+    "sourceBlob": "3cd56de0e425822903929b5fbc4c4aeb090e4ee7"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }
