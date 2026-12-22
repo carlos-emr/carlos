@@ -39,11 +39,21 @@ test('shouldLeaveOutABox_whenItsAbsenceSaysNothing', () => {
   ]), { carlosShownTicks: '' });
 });
 
-/** Removing a comment can join the two halves of another one, so this goes on until nothing changes. */
-function withoutComments(source) {
-  const rest = source.replace(/<%--[\s\S]*?--%>|<!--[\s\S]*?-->/g, '');
-  return rest === source ? rest : withoutComments(rest);
+/** The text outside of all comments of one kind. A comment without an end is a fault of the page. */
+function without(open, close, source) {
+  let kept = '';
+  let from = 0;
+  for (let start = source.indexOf(open); start >= 0; start = source.indexOf(open, from)) {
+    const end = source.indexOf(close, start + open.length);
+    assert.ok(end >= 0, `${open} has no end`);
+    kept += source.slice(from, start);
+    from = end + close.length;
+  }
+  return kept + source.slice(from);
 }
+
+/** The page as the browser reads it: the server removes its own comments first. */
+const withoutComments = source => without('<!--', '-->', without('<%--', '--%>', source));
 
 for (const page of PAGES) {
   const source = withoutComments(fs.readFileSync(path.join(WEB, 'WEB-INF', 'jsp', 'form', `${page}.jsp`), 'utf8'));
