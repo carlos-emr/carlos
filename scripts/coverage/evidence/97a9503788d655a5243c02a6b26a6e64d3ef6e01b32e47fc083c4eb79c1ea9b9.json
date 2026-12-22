@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bb344c6d635d659f6bd531c22d66786e6505b793",
+  "comparisonSha256": "8b35414d4ce45bbc7631b1a9679985be8d95bf937808c11e01849e24636ecedf",
+  "baselineCommit": "1f26359a9dc799c49c3a2e16d0610600c66c64a7",
+  "baselineSourceTree": "bb344c6d635d659f6bd531c22d66786e6505b793",
+  "baselineReportSha256": "813edfe1038f5db413c4c0d2bed4b5655620ae1c3f76ab9c4a60faa279943df0",
+  "baselineLane": "Full Java 25 Maven Surefire H2 suite with JaCoCo 0.8.16 for #5482 (JDOM2 removal, PR #7446): 61253 tests, 0 failures or errors, 619 skips all routed, on ca2a73b847, whose src/main and pom.xml equal the recorded HEAD. JaCoCo data from a focused Surefire run of the eleven Task 8d test classes (54 tests, 0 failures) at that HEAD was appended against byte-identical production classes. Each floor is the lower of the whole-file and changed-line (against the reviewed base) figure, truncated to 0.01. Separate MariaDB and migration runs are excluded. Higher existing thresholds are retained.",
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": {
+      "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The rules it documents are exercised by the package's unit tests.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserSecurityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/JdomRemovalPolicyUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": "d96508dac1d896d78ae1cd445a483e625698101c"
+  },
+  "refusalLineMappings": {},
+  "note": "JDOM2 removal (#5482, PR #7446): the CARLOS XML tree package and every source the port changes, measured on the PR revision",
+  "files": {
+    "src/main/java/io/github/carlos_emr/SxmlMisc.java": {
+      "executableLines": 95,
+      "lines": 80.0,
+      "instructions": 80.36,
+      "branches": 78.04,
+      "sourceBlob": "02c19f80ac57b4652c76629974ef5636ab5f6ff1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/FlowSheetCustom2Action.java": {
+      "executableLines": 467,
+      "lines": 95.28,
+      "instructions": 94.74,
+      "branches": 83.41,
+      "sourceBlob": "144220f7c5857b52940d3d10a8bc757f48a24c96"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/db/ArchiveDeletedRecords.java": {
+      "executableLines": 36,
+      "lines": 100.0,
+      "instructions": 97.31,
+      "branches": 90.0,
+      "sourceBlob": "0b730acf7ded855697be28ad1733fbabb992d9ba"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decisionSupport/model/DSGuidelineFactory.java": {
+      "executableLines": 100,
+      "lines": 86.0,
+      "instructions": 81.74,
+      "branches": 75.0,
+      "sourceBlob": "c431171e1fd0100952e236d7bff80f4a3af54c39"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/decisionSupport/prevention/DSPreventionDrools.java": {
+      "executableLines": 182,
+      "lines": 84.06,
+      "instructions": 77.79,
+      "branches": 71.31,
+      "sourceBlob": "b0165d14e11f3bf3a7bfef4c9f669d249943b481"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": {
+      "executableLines": 114,
+      "lines": 88.88,
+      "instructions": 87.05,
+      "branches": 75.0,
+      "sourceBlob": "6b3713361ff9b45111667d4f50d6ce60d8debab4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": {
+      "executableLines": 79,
+      "lines": 89.87,
+      "instructions": 81.81,
+      "branches": 66.0,
+      "sourceBlob": "af0e05dfcad7034b1d6e96beecac49dcc366ef31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRuntimeIdentity.java": {
+      "executableLines": 126,
+      "lines": 76.92,
+      "instructions": 77.35,
+      "branches": 50.0,
+      "sourceBlob": "1f749e2851f6023b0c1202fa2c2b4ce144489d59"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementTemplateFlowSheetConfig.java": {
+      "executableLines": 597,
+      "lines": 59.79,
+      "instructions": 59.69,
+      "branches": 53.19,
+      "sourceBlob": "efca8f16e33fc561b73b78e43da1188006496291"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/ExportMeasurementType.java": {
+      "executableLines": 31,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c50411f3aa818c70f369174860003e9826bad873"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/data/ImportMeasurementTypes.java": {
+      "executableLines": 37,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "37de29d9a5a681cb2cc4ac6703268d6b2050f0f5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/Recommendation.java": {
+      "executableLines": 77,
+      "lines": 94.11,
+      "instructions": 94.18,
+      "branches": 85.29,
+      "sourceBlob": "bc6bf59f666b5ee91696c5291651433edb3075ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/RecommendationCondition.java": {
+      "executableLines": 59,
+      "lines": 69.49,
+      "instructions": 72.36,
+      "branches": 65.21,
+      "sourceBlob": "ce7d965fddc7ce8daf1e12a2f13d9c152178c224"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetColour.java": {
+      "executableLines": 40,
+      "lines": 88.23,
+      "instructions": 89.69,
+      "branches": 80.0,
+      "sourceBlob": "8b11ad174b65158137cb00d5a2943339e8acbcc7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/util/TargetCondition.java": {
+      "executableLines": 51,
+      "lines": 83.33,
+      "instructions": 87.73,
+      "branches": 75.86,
+      "sourceBlob": "c2782f88f9edce4ef32b76679ae3944b5505e296"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2Action.java": {
+      "executableLines": 932,
+      "lines": 22.31,
+      "instructions": 24.71,
+      "branches": 27.38,
+      "sourceBlob": "83fa3a910271ac71cfc465c4f176db3743fae2d4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/hl7/handlers/PhsStarHandler.java": {
+      "executableLines": 658,
+      "lines": 30.39,
+      "instructions": 32.84,
+      "branches": 24.81,
+      "sourceBlob": "2f79170c0af7f052fb93ddfa3940f92ef7cf9242"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/audit/OneIdSecurityAuditService.java": {
+      "executableLines": 31,
+      "lines": 100.0,
+      "instructions": 92.7,
+      "branches": 58.33,
+      "sourceBlob": "02bf4df7320ec143d308349fdc10a841053155fb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "executableLines": 165,
+      "lines": 83.03,
+      "instructions": 86.06,
+      "branches": 82.5,
+      "sourceBlob": "ebafbaefc6052a332788696eff319ac2c22da0bf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/HandlerClassFactory.java": {
+      "executableLines": 43,
+      "lines": 69.76,
+      "instructions": 72.48,
+      "branches": 70.0,
+      "sourceBlob": "1e1faef46dcf8600a1fbcae77bd87f4d572145ad"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/DrugPriceLookup.java": {
+      "executableLines": 69,
+      "lines": 90.9,
+      "instructions": 78.43,
+      "branches": 25.0,
+      "sourceBlob": "dbcf210d5f3899cf9c48a6981173f71349935f3c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/LimitedUseLookup.java": {
+      "executableLines": 66,
+      "lines": 92.42,
+      "instructions": 96.05,
+      "branches": 90.9,
+      "sourceBlob": "906b770f2ebdaa30e9caffd8f0a291c68e07474b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RenalDosingFactory.java": {
+      "executableLines": 55,
+      "lines": 96.36,
+      "instructions": 98.03,
+      "branches": 75.0,
+      "sourceBlob": "1d1fbd24d76f682aaf2881c15b3c68992786c91e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java": {
+      "executableLines": 165,
+      "lines": 90.3,
+      "instructions": 91.54,
+      "branches": 83.33,
+      "sourceBlob": "80c5e0f92f89909e828c931a344ea8e1bbf5a795"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManager.java": {
+      "executableLines": 216,
+      "lines": 78.24,
+      "instructions": 79.34,
+      "branches": 54.16,
+      "sourceBlob": "d38569228c674117d9ad2c2262fc88df7dd45ec7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportManager.java": {
+      "executableLines": 305,
+      "lines": 91.14,
+      "instructions": 90.96,
+      "branches": 86.7,
+      "sourceBlob": "39d1706136f903b74181c43df7ef8f337e6ef5fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateSqlValidator.java": {
+      "executableLines": 46,
+      "lines": 89.47,
+      "instructions": 96.55,
+      "branches": 92.5,
+      "sourceBlob": "6a2da601287fdd3b545efbbf034c747d5b08beeb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java": {
+      "executableLines": 138,
+      "lines": 88.4,
+      "instructions": 91.82,
+      "branches": 85.59,
+      "sourceBlob": "49abc4279a3d9bba664a725cb813a4f26fcd8619"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/util/UtilXML.java": {
+      "executableLines": 172,
+      "lines": 27.9,
+      "instructions": 27.2,
+      "branches": 19.51,
+      "sourceBlob": "2d6add0bfb478877c662c724746dfc90c3204ab4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/OntarioMD.java": {
+      "executableLines": 102,
+      "lines": 85.71,
+      "instructions": 90.58,
+      "branches": 65.62,
+      "sourceBlob": "f69fb578bcdcedbea52304ec51d523ad28a6de6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/XmlUtils.java": {
+      "executableLines": 271,
+      "lines": 54.98,
+      "instructions": 56.26,
+      "branches": 47.91,
+      "sourceBlob": "e4804f58c228207013779fede5322ee893ea67fa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlAttribute.java": {
+      "executableLines": 22,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "fdd7ba2e60437a80e97fa832d1c8cfdccde0cf5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlCdata.java": {
+      "executableLines": 8,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c9489a8ddab60b10b9abfa42e84114bead3d304d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlCharacters.java": {
+      "executableLines": 43,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "a227760b77203f6ae318eeeb1c8cef20449194c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlComment.java": {
+      "executableLines": 9,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "69e1abaf5eaf1e1ca523cc8a74209346d0d06895"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlContent.java": {
+      "executableLines": 0,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "86f13d32fe4dd7bb05df51cdd050a22e18829cf2"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlDocument.java": {
+      "executableLines": 63,
+      "lines": 98.41,
+      "instructions": 99.6,
+      "branches": 97.61,
+      "sourceBlob": "140d65210f65303ec3e19717bed81f1de31b0b48"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlElement.java": {
+      "executableLines": 236,
+      "lines": 99.57,
+      "instructions": 99.91,
+      "branches": 99.34,
+      "sourceBlob": "974b820baebd704ff711e36b7f3e2464aa2e5258"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlFormat.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ac14f1539f2721e9f192ee7571c9e69ea46a85dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlNamespace.java": {
+      "executableLines": 27,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "9bbae6358ce74168a302443ddcbfab4502aa041f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlProcessingInstruction.java": {
+      "executableLines": 17,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "ae76cdad91736a59647e43e11e4a9bcbda823ff5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlText.java": {
+      "executableLines": 6,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7f74fd07c4eb5e33cc9774a7e88e4f31e51851d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParser.java": {
+      "executableLines": 101,
+      "lines": 90.09,
+      "instructions": 93.73,
+      "branches": 87.5,
+      "sourceBlob": "acd50618957fe027f68324c5e20b642fe1effac4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriter.java": {
+      "executableLines": 236,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.6,
+      "sourceBlob": "7589c134482d0c51195fd8563169829cb4e76fb4"
+    }
+  }
+}

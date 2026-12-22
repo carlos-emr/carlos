@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlNamespace.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 28,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "668779a5db4b67691d9e370315079ce9e90276ac"
+  },
+  "evidenceSha256": "410024b5151ad1087133aa82bdf797a92795de60c44baa4fd03542cad0858490"
+}

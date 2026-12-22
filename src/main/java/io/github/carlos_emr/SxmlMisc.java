@@ -59,8 +59,8 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * </ul>
  * 
  * <p><strong>Note:</strong> This is a legacy utility class. For robust XML processing,
- * consider using standard Java XML APIs like DOM, SAX, or StAX, or libraries like
- * JDOM or XOM.</p>
+ * consider using standard Java XML APIs like DOM, SAX, or StAX, or a library like
+ * XOM.</p>
  */
 public class SxmlMisc extends Properties {
     private static final Pattern ELEMENT_NAME = Pattern.compile("[a-zA-Z0-9_-]+");

@@ -56,12 +56,14 @@ public class OneIdSecurityAuditService {
     /**
      * Constructs the audit service with its single-entity DAO and UTC clock.
      *
-     * <p>The clock is named. The HRM, OLIS, ONE ID and eReferral contexts each define a {@link Clock}
-     * bean; an unqualified one resolves only because {@code oneIdClock} is marked primary, and before
-     * that mark the whole application context failed to start.</p>
+     * <p>The clock is explicitly qualified because this class is component-scanned and autowired by
+     * type while the context defines one {@code Clock} per integration ({@code oneIdClock},
+     * {@code hrmClock}, {@code olisClock}, {@code smartClock}). Even though {@code oneIdClock} is
+     * marked {@code primary="true"} in the WAR context, keeping {@code @Qualifier("oneIdClock")}
+     * guarantees unambiguous resolution in standalone Spring test contexts as well.
      *
      * @param auditDao OneIdSecurityAuditDao audit table DAO
-     * @param clock    Clock injectable UTC clock ({@code oneIdClock})
+     * @param clock    Clock injectable UTC clock (the {@code oneIdClock} bean)
      */
     public OneIdSecurityAuditService(OneIdSecurityAuditDao auditDao, @Qualifier("oneIdClock") Clock clock) {
         this.auditDao = Objects.requireNonNull(auditDao, "auditDao");

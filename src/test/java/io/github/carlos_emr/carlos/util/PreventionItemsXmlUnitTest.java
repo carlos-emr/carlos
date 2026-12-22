@@ -33,10 +33,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,17 +63,17 @@ class PreventionItemsXmlUnitTest {
                 .getResourceAsStream("oscar/prevention/PreventionItems.xml")) {
             assertThat(is).as("PreventionItems.xml should be available on classpath").isNotNull();
 
-            SAXBuilder parser = new SAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
-            List<Element> items = root.getChildren("item");
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
+            List<XmlElement> items = root.getChildren("item");
 
             assertThat(items).as("Should contain prevention items").isNotEmpty();
 
-            for (Element item : items) {
-                List<Attribute> attributes = item.getAttributes();
+            for (XmlElement item : items) {
+                List<XmlAttribute> attributes = item.getAttributes();
                 Map<String, String> attributeMap = new HashMap<>();
-                for (Attribute attr : attributes) {
+                for (XmlAttribute attr : attributes) {
                     attributeMap.put(attr.getName(), attr.getValue());
                 }
                 assertThat(attributeMap).containsKey("name");

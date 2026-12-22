@@ -44,6 +44,27 @@ Both forms are equivalent for new CARLOS files; pick one per file and do not mix
 short form is **only** for files CARLOS created. A file inherited from OSCAR or OpenO keeps its
 original notice in full (see below), and a short form must never replace an existing header.
 
+### Files under `scripts/`
+
+New files in `scripts/` use **AGPL-3.0-or-later**, on one line after any `#!` line:
+
+```python
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+```
+
+List a file that cannot hold a comment in [`scripts/REUSE.toml`](../scripts/REUSE.toml).
+
+### Documentation
+
+New pages in `docs/` use **CC BY 4.0**:
+
+```html
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+```
+
+Code samples in a page keep the licence of the code they come from.
+
 ## When Modifying Existing Files
 
 When making **functional changes** (not just namespace changes) to existing files:

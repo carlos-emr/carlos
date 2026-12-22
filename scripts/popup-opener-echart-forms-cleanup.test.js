@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const {installOwnedFormCleanup,workflow}=require('./popup-opener-echart-forms-playwright-checks');

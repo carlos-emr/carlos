@@ -70,22 +70,26 @@ class RichTextLetterPrintAssetRegressionTest {
     @DisplayName("should post the legacy print flag and serialize the letter through saveRTL when present")
     void shouldSerializeThroughSaveRtl_whenPostingPrintFlag() throws IOException {
         String script = read(PRINT_CONTROL_JS);
-        // Comment-blind, whitespace-free and quote-neutral, so these hold however the script is
-        // formatted and whether it quotes with ' or ".
-        String code = executableCode(script).replaceAll("\\s+", "").replace('\'', '"');
+        // printControl.js is a Track 1 clean-room rewrite (batch 4b), so these pins name what must
+        // execute, in either quote style, rather than the wording of the replaced implementation.
+        // scripts/eform-client-libraries.test.js drives the same flow in a simulated page.
+        String code = executableCode(script);
 
-        // The legacy print flag is posted as a hidden input named print, set to true just before
-        // the submit.
-        assertThat(code).contains("id:\"printHolder\",name:\"print\"");
-        assertThat(code).contains("jQuery(\"#printHolder\").val(\"true\");");
+        // The hidden holder is posted under the legacy name "print", and it is "true" when the
+        // form is submitted.
+        assertThat(code).containsPattern("id:\\s*([\"'])printHolder\\1,\\s*name:\\s*([\"'])print\\2");
+        assertThat(code).containsPattern(
+                "jQuery\\(([\"'])#printHolder\\1\\)\\.val\\(([\"'])true\\2\\);[\\s\\S]*\\.submit\\(\\)");
         // The hidden inputs must be created on an emptiness test, not on a jQuery object's truthiness.
-        assertThat(code).contains("if(jQuery(\"#printHolder\").length===0)");
-        // The old guard must not survive as executable code, however the fix is described in a comment.
-        assertThat(code).doesNotContain("if(printHolder==null||!printHolder)");
-        assertThat(code).contains("typeofsaveRTL===\"function\"");
+        assertThat(code).containsPattern("jQuery\\(([\"'])#printHolder\\1\\)\\.length === 0");
+        // Whitespace-insensitive and comment-blind: the old guard must not survive as executable code,
+        // however the file is reformatted or the fix is described in a comment.
+        assertThat(code.replaceAll("\\s+", ""))
+                .doesNotContain("if(printHolder==null||!printHolder)");
+        assertThat(code).containsPattern("typeof saveRTL === ([\"'])function\\1");
         // Raw fallback stays for non-letter forms that declare #Letter without the RTL serializer.
-        assertThat(code).contains("varletterField=jQuery(\"#Letter\");")
-                .contains("letterField.val(editControlContents(\"edit\"));");
+        assertThat(code).containsPattern("jQuery\\(([\"'])#Letter\\1\\)");
+        assertThat(code).containsPattern("\\.val\\(editControlContents\\(([\"'])edit\\1\\)\\)");
     }
 
     @Test

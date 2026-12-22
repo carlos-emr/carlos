@@ -241,6 +241,21 @@ The save and execution paths validate report criteria, including criteria loaded
 - Do not look repetitions of a generic message up by HAPI's segment names (`"OBR" + n`); use
   `GenericSegmentNames`. See `docs/hapi-hl7v2-xml-hardening.md`.
 
+## XML Trees
+
+- Parse XML you will edit or write back through `XmlUtils.createSecureXmlTreeParser()` into the CARLOS
+  tree (`utility.xml.tree`: `XmlDocument`, `XmlElement`, `toXml(XmlFormat)`). It is the JDK SAX parser
+  with every `DOCTYPE` refused, no external entity or DTD, XInclude off and the JDK limits kept.
+- The writer's output is a stored-data contract (flowsheets, report templates, archived rows, exports,
+  the OntarioMD request), pinned by `XmlTreeWriterUnitTest` and the goldens in
+  `src/test/resources/xml/tree-parity/`. Never edit a golden to pass a test; fix the code. Do not use the
+  JDK DOM to write such text: it sorts attributes.
+- Tree nodes and parsers are not thread-safe: never keep an `XmlDocument`, `XmlElement` or `XmlTreeParser`
+  in a static or shared field. `JdomRemovalPolicyUnitTest` fails a one-line `private`/`protected`/`public`/`static` field (generics
+  included); reviewers check package-private (even `final`-only) fields and JSP `<%! %>` declarations. Never log XML content.
+- No JDOM: the `ban-obsolete-jdom` enforcer rule and `JdomRemovalPolicyUnitTest` (`src/main/java`, JSPs, `src/test/java`, `pom.xml`) fail the build on it.
+  See `docs/xml-tree.md`.
+
 ## Generic DAO Paging Order
 
 - `AbstractDaoImpl.findAll(offset, limit)` always orders by the entity identifier, read from the

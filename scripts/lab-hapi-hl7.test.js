@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Pins the synthetic hostile HL7 v2 XML that lab-hapi-hl7-playwright-checks.js uploads (#5414)
 // and the loopback listener it counts requests on, so the check cannot pass by uploading
 // messages that no longer ask the parser for anything.

@@ -3068,7 +3068,7 @@
         }
       },
       "file": "choices-01.xml",
-      "sha256": "8a945b449fe004c715d81f9d5fa8ed76e7b73b6bc8504012f2bed7e6a2c0fd71"
+      "sha256": "dd77b9602971bbe2984c22e15a1929e139f92f167a491c5189a3a7ba3bee6a23"
     },
     {
       "fields": {
@@ -4994,7 +4994,7 @@
         }
       },
       "file": "choices-02.xml",
-      "sha256": "b6c5c660e26f37d58715f7daca5b8108ce569efc844dcd389a88df510a589e93"
+      "sha256": "3aedfeb37b37c0b329abc1b08939503cc201fa1d057b80cd46b9a295161ea5ba"
     },
     {
       "fields": {
@@ -6884,7 +6884,7 @@
         }
       },
       "file": "choices-03.xml",
-      "sha256": "6cc6dab4ee4c16e1005ad52e86b1ce5adcae92073213e083fdb64a605637edbd"
+      "sha256": "442d213767448703e2bdb93811d26808006757278f4d11c95e5c018de15e67bc"
     },
     {
       "fields": {
@@ -8714,7 +8714,7 @@
         }
       },
       "file": "choices-04.xml",
-      "sha256": "01301ad38b4aa9e0e8350c7dd551bcdafda8f7b9adf5b8ac5bbd6daee6bc02ac"
+      "sha256": "4b0ae319b4da366076d5d5e992878608b78116edbb3656174fdbc87c701548a2"
     }
   ],
   "kind": "synthetic-schema-and-parser-structure",
