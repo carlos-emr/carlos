@@ -215,8 +215,8 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     private void checkNumber(BigDecimal value) throws Unfit {
         BigDecimal plain = value.stripTrailingZeros();
         boolean fits = column.scale() < 0 || plain.scale() <= column.scale() && plain.precision() - plain.scale() <= column.precision() - column.scale();
-        if (fits && column.type().equals("double")) fits = new BigDecimal(Double.toString(value.doubleValue())).compareTo(value) == 0;
-        if (fits && column.type().equals("float")) fits = new BigDecimal(Float.toString(value.floatValue())).compareTo(value) == 0;
+        if (fits && column.type().equals("double")) fits = Double.isFinite(value.doubleValue()) && new BigDecimal(Double.toString(value.doubleValue())).compareTo(value) == 0;
+        if (fits && column.type().equals("float")) fits = Float.isFinite(value.floatValue()) && new BigDecimal(Float.toString(value.floatValue())).compareTo(value) == 0;
         if (!fits) throw new Unfit(StoreRefusal.Reason.OUT_OF_RANGE);
     }
 

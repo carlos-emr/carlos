@@ -60,21 +60,25 @@ public class SourceInventory {
                        'id', found.id_column, 'patient', found.patient_column, 'created', found.created_column,
                        'edited', found.edited_column, 'author', found.author_column)))),
                    '{}', 'revisions', 'listed', 'none', 'system'
-              FROM (SELECT t.TABLE_NAME AS relation, MIN(e.form_name) AS label,
+              FROM (SELECT c.relation, MIN(e.form_name) AS label,
                            JSON_ARRAYAGG(DISTINCT e.form_name ORDER BY e.form_name) AS form_names,
-                           MAX(IF(c.EXTRA LIKE '%auto_increment%', c.COLUMN_NAME, NULL)) AS id_column,
-                           MAX(IF(LOWER(c.COLUMN_NAME) = 'demographic_no' AND c.DATA_TYPE IN ('int', 'bigint'), c.COLUMN_NAME, NULL)) AS patient_column,
-                           MAX(IF(LOWER(c.COLUMN_NAME) = 'formcreated', c.COLUMN_NAME, NULL)) AS created_column,
-                           MAX(IF(LOWER(c.COLUMN_NAME) = 'formedited', c.COLUMN_NAME, NULL)) AS edited_column,
-                           MAX(IF(LOWER(c.COLUMN_NAME) = 'provider_no', c.COLUMN_NAME, NULL)) AS author_column
+                           MAX(c.id_column) AS id_column, MAX(c.patient_column) AS patient_column, MAX(c.created_column) AS created_column,
+                           MAX(c.edited_column) AS edited_column, MAX(c.author_column) AS author_column
                       FROM encounterForm e
-                      JOIN information_schema.TABLES t
-                        ON t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' AND BINARY t.TABLE_NAME = BINARY e.form_table
-                      JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME
-                     WHERE t.TABLE_NAME NOT LIKE 'native\\\\_form\\\\_%' AND e.form_name <> '' AND e.form_table REGEXP '^[A-Za-z][A-Za-z0-9_]{0,63}$'
-                     GROUP BY t.TABLE_NAME) found
+                      JOIN (SELECT TABLE_NAME AS relation,
+                                   MAX(IF(EXTRA LIKE '%auto_increment%', COLUMN_NAME, NULL)) AS id_column,
+                                   MAX(IF(LOWER(COLUMN_NAME) = 'demographic_no' AND DATA_TYPE IN ('int', 'bigint'), COLUMN_NAME, NULL)) AS patient_column,
+                                   MAX(IF(LOWER(COLUMN_NAME) = 'formcreated', COLUMN_NAME, NULL)) AS created_column,
+                                   MAX(IF(LOWER(COLUMN_NAME) = 'formedited', COLUMN_NAME, NULL)) AS edited_column,
+                                   MAX(IF(LOWER(COLUMN_NAME) = 'provider_no', COLUMN_NAME, NULL)) AS author_column
+                              FROM information_schema.COLUMNS
+                             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME NOT LIKE 'native\\\\_form\\\\_%'
+                             GROUP BY TABLE_NAME
+                            HAVING id_column IS NOT NULL AND patient_column IS NOT NULL) c ON BINARY c.relation = BINARY e.form_table
+                     WHERE e.form_name <> '' AND e.form_table REGEXP '^[A-Za-z][A-Za-z0-9_]{0,63}$'
+                     GROUP BY c.relation) found
               LEFT JOIN native_form_source known ON known.source_key = found.relation
-             WHERE known.source_key IS NULL AND found.id_column IS NOT NULL AND found.patient_column IS NOT NULL
+             WHERE known.source_key IS NULL
             """;
     private final StoreJdbc jdbc;
     private final LiveTableLoader tables;

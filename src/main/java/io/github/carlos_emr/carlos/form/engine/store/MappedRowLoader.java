@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Component;
 
 /** Reads complete rows of mapped relations as exact texts and presents them as answers. */
@@ -141,7 +142,7 @@ class MappedRowLoader {
             var keys = rows.stream().map(row -> row.get(column.name())).toList();
             if (keys.stream().allMatch(key -> key != null) && Set.copyOf(keys).size() == rows.size()) return keys;
         }
-        return java.util.stream.IntStream.rangeClosed(1, rows.size()).mapToObj(Integer::toString).toList();
+        return IntStream.rangeClosed(1, rows.size()).mapToObj(Integer::toString).toList();
     }
 
     private static List<Undisplayed> undisplayed(FormPlan plan, MappedLayout layout, Rows rows) {
