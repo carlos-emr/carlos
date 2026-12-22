@@ -505,6 +505,39 @@ class MappedStoreIntegrationTest {
         }
     }
 
+    /** An old record can say by this code on which edition of the form it was written, so a condition has to read it. */
+    @Test
+    void shouldShowStoredPage_inTheQuestionThatReadsIt() {
+        paged("varchar(12) CHARACTER SET latin1 COLLATE latin1_swedish_ci DEFAULT NULL");
+        FormPlan plan = FakePlans.wide(FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), new Storage.SavedPage("c_page", PAGES.codes(), "w_page")), FakePlans.question("w_page", Type.STRING));
+        for (String text : new String[] {"pg1", "edition 1998", "pg2/", "", null}) {
+            int id = legacyWideRow();
+            database.sql("UPDATE formFakeWide SET formEdited = formEdited, c_page = ? WHERE ID = ?", text, id);
+            Answer shown = text == null ? Answer.NULL : text.isEmpty() ? Answer.BLANK : Answer.of(text);
+            var base = read(plan, id);
+            assertThat(base.answers().values()).containsEntry("w_page", shown);
+            assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::column).doesNotContain("c_page");
+
+            // The answers of the save still have the last page. Turning a page is no edit of an answer.
+            var moved = saveOn(plan, base, "second");
+            assertThat(moved.answers().values()).containsEntry("w_page", Answer.of("pg2"));
+            assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("pg2"))).isEmpty();
+            assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("pg1"))).hasSize(1);
+
+            var kept = saveOn(plan, base, "third");
+            assertThat(kept.answers().values()).containsEntry("w_page", shown);
+            assertThat(unexplainedPage(plan, base, "third", Answer.of("typed"), shown)).isEmpty();
+            assertThat(unexplainedPage(plan, base, "third", shown, Answer.of("other"))).hasSize(1);
+        }
+        var first = database.save(database.mapped, plan, new Revision(PATIENT, null, new Answers(Map.of("w_int", Answer.of("5"), "w_page", Answer.of("pg2")), Map.of()), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en", "first"));
+        assertThat(first.answers().values()).containsEntry("w_page", Answer.of("pg1"));
+    }
+
+    private List<FormBackend.Difference> unexplainedPage(FormPlan plan, StoredRecord base, String page, Answer sent, Answer stored) {
+        var revision = new Revision(PATIENT, base, base.answers(), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en", page);
+        return database.mapped.unexplained(plan, revision, List.of(new FormBackend.Difference("w_page", sent, stored, false)));
+    }
+
     /** Earlier programs stored the address part of the page together with its slash and opened that page. The column stays as it is. */
     @ParameterizedTest
     @ValueSource(strings = {"pg2", "pg2 ", " pg2", "pg2/", " pg2/ ", "pg2///"})
