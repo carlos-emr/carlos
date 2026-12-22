@@ -211,7 +211,7 @@ final class ReportFixture {
 
         @Override
         public Object record(String name) {
-            return "edited".equals(name) ? edited : null;
+            return "edited".equals(name) ? edited : "id".equals(name) ? "7" : null;
         }
 
         @Override
@@ -245,7 +245,7 @@ final class ReportFixture {
         }
     }
 
-    /** Facts are text; an operation called {@code list} has rows with the text fields {@code name} and {@code dose}. */
+    /** Facts are text, or a date when their name says so; an operation called {@code list} has rows with the text fields {@code name} and {@code dose}. */
     private record Scope(Map<String, Question> questions, String group) implements ExpressionScope {
         @Override
         public ValueType item(String linkId) {
@@ -271,7 +271,7 @@ final class ReportFixture {
 
         @Override
         public ValueType fact(String name) {
-            return ValueType.TEXT;
+            return name.endsWith("Date") ? ValueType.DATE : ValueType.TEXT;
         }
 
         @Override
