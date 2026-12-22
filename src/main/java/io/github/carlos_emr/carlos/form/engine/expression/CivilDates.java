@@ -123,12 +123,14 @@ final class CivilDates {
         }
     }
 
-    /** Completed units. An anniversary that a shorter month lacks falls on its last day. */
+    /**
+     * Completed units. A birthday that a month lacks falls on the first day of the next one: born on 29 February, a year older on
+     * 1 March. The chart header and the original pages count it in this way.
+     */
     static BigDecimal age(LocalDate birth, LocalDate on, String unit) {
         if (on.isBefore(birth)) return null;
         long days = ChronoUnit.DAYS.between(birth, on);
-        long months = ChronoUnit.MONTHS.between(YearMonth.from(birth), YearMonth.from(on));
-        if (birth.plusMonths(months).isAfter(on)) months--;
+        long months = ChronoUnit.MONTHS.between(birth, on);
         return BigDecimal.valueOf(switch (unit) {
             case "days" -> days;
             case "weeks" -> days / 7;
