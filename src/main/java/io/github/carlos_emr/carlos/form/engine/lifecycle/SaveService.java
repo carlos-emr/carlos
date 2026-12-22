@@ -29,12 +29,14 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
 import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore.Delivery;
 import io.github.carlos_emr.carlos.form.engine.store.DraftStore;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
+import io.github.carlos_emr.carlos.form.engine.store.FormBackend.Difference;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger.Receipt;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
@@ -204,9 +206,7 @@ public class SaveService {
             if (refusal.code() != StoreRefusal.Code.NOT_STORABLE) throw refusal;
             throw refused(opening, evaluator.notStorable(stored, refusal.items()), false);
         }
-        if (saved.demographicNo() != opening.demographicNo() || !isSame(plan, answers, saved.answers())) {
-            throw new IllegalStateException("The stored revision of form " + plan.id() + " differs from the submitted one");
-        }
+        verify(plan, opening, answers, saved);
         List<EffectState> effects = request.timed() ? List.of()
                 : effects(submission, stored, opening.call(user, saved.ref(), receipt.toString()), receipt);
         RecordRef previous = base == null ? null : base.ref();
@@ -313,22 +313,35 @@ public class SaveService {
                 ? "pending" : "done";
     }
 
-    /** The backend has compared the exact values already. This makes sure that no answer is missing, exchanged or changed in meaning. */
-    private static boolean isSame(FormPlan plan, Answers sent, Answers stored) {
+    /**
+     * The backend has compared the exact values already. This makes sure that no answer is missing, exchanged or changed in
+     * meaning, except where the package declares what a column holds instead.
+     */
+    private void verify(FormPlan plan, Opening opening, Answers sent, StoredRecord saved) {
+        var different = new ArrayList<Difference>();
         for (var question : plan.questions().values()) {
-            if (question.group() == null && !AnswerValues.sameValue(question, sent.values().get(question.linkId()), stored.values().get(question.linkId()))) return false;
+            if (question.group() == null) compare(question, sent.values(), saved.answers().values(), different);
         }
+        boolean complete = saved.demographicNo() == opening.demographicNo();
         for (var group : plan.groups().values()) {
             List<Answers.Row> one = sent.rows().getOrDefault(group.linkId(), List.of());
-            List<Answers.Row> two = stored.rows().getOrDefault(group.linkId(), List.of());
-            if (one.size() != two.size()) return false;
-            for (int i = 0; i < one.size(); i++) {
-                for (String item : group.items()) {
-                    if (!AnswerValues.sameValue(plan.questions().get(item), one.get(i).values().get(item), two.get(i).values().get(item))) return false;
-                }
+            List<Answers.Row> two = saved.answers().rows().getOrDefault(group.linkId(), List.of());
+            complete &= one.size() == two.size();
+            for (int i = 0; i < one.size() && i < two.size(); i++) {
+                for (String item : group.items()) compare(plan.questions().get(item), one.get(i).values(), two.get(i).values(), different);
             }
         }
-        return true;
+        List<Difference> unexplained = records.backend(plan).unexplained(plan, different);
+        if (!complete || !unexplained.isEmpty()) {
+            throw new IllegalStateException("The stored revision of form " + plan.id() + " differs from the submitted one: "
+                    + unexplained.stream().map(Difference::linkId).distinct().toList());
+        }
+    }
+
+    private static void compare(Question question, Map<String, Answer> sent, Map<String, Answer> stored, List<Difference> different) {
+        Answer one = sent.get(question.linkId());
+        Answer two = stored.get(question.linkId());
+        if (!AnswerValues.sameValue(question, one, two)) different.add(new Difference(question.linkId(), one, two));
     }
 
     /** Null when the text is not a UUID in its normal form. */

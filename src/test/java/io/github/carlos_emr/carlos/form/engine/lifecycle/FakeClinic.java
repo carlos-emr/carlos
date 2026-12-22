@@ -71,6 +71,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -175,6 +176,8 @@ final class FakeClinic {
     int isolation;
     /** Thrown by the next append after it has written. */
     RuntimeException failAfterAppend;
+    /** What the database makes of a revision. */
+    UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
     /** Patient whose forms {@link #open} opens. */
@@ -415,7 +418,7 @@ final class FakeClinic {
             requireTransaction();
             StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest());
             if (failAfterAppend != null) throw failAfterAppend;
-            return saved;
+            return readBack.apply(saved);
         }
 
         /** The store gives new rows their permanent keys. */

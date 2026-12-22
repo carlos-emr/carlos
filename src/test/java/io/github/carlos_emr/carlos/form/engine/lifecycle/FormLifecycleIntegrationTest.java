@@ -72,6 +72,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
@@ -138,7 +139,7 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/calculations/-", "{'item': 'area', 'value': {'mul': [{'item': 'edgeTop'}, {'result': 'rate', 'field': 'value'}]}}")
                 .set("behaviour", "/operations/orderer", "{'operation': 'directory.orderingPractitioner@1', 'load': 'open'}")
                 .set("behaviour", "/operations/rate", "{'operation': 'fake.rate@1', 'load': 'open'}")
-                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
+                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
                 .set("behaviour", "/lifecycle", "{'autosave': {'mode': 'draft', 'seconds': 60}}"), "order");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
     }
@@ -244,6 +245,19 @@ class FormLifecycleIntegrationTest {
         assertThat(children(CELLS, second.ref().id())).isEqualTo(children(CELLS, first.ref().id()));
         assertThat(open(second.ref().id()).record().answers()).isEqualTo(second.answers());
         assertThat(count(RECORDS)).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none,0,false", "false,0,false", "true,1,true"})
+    void shouldStoreAFlag_asThePackageDeclares(String sent, String column, String answer) throws Exception {
+        Edit edit = start().set("edgeTop", "3");
+        StoredRecord saved = site.save(sent == null ? edit : edit.set("outline", sent)).record();
+
+        assertThat(database.one("SELECT outline FROM " + RECORDS + " WHERE ID = ?", saved.ref().id())).isEqualTo(column);
+        assertThat(open(saved.ref().id()).record().answers().values()).containsEntry("outline", Answer.of(answer));
+        // The next save leaves it as it is.
+        StoredRecord next = site.save(edit(open(saved.ref().id()).token()).set("shapeSize", "3")).record();
+        assertThat(changedColumns(saved.ref().id(), next.ref().id())).doesNotContain("outline");
     }
 
     // 2. One submission gives one record

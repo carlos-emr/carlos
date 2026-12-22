@@ -162,6 +162,25 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return empty(field.unset(), true);
     }
 
+    /** Whether {@code stored} is what the rules of this column make of {@code sent}. {@code sent} is null for a question that was never answered. */
+    boolean makes(Answer sent, Answer stored) {
+        if (sent != null && sent.state() == State.VALUE) {
+            try {
+                return reads(write(sent), stored);
+            } catch (Unfit changed) {
+                return false;
+            }
+        }
+        return reads(unset(), stored) || reads(empty(field.cleared(), false), stored);
+    }
+
+    private boolean reads(Cell cell, Answer stored) {
+        // The database decides what a column gets that is left out.
+        if (!cell.present()) return !child || stored == null || !stored.isRecorded();
+        Answer expected = read(cell.text());
+        return expected.equals(stored) || !expected.isRecorded() && (stored == null || !stored.isRecorded());
+    }
+
     private String encode(String text) throws Unfit {
         return switch (codec) {
             case FLAG -> text.equals("true") ? "1" : "0";

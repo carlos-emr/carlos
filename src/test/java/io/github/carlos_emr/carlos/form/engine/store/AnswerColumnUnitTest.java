@@ -102,6 +102,29 @@ class AnswerColumnUnitTest {
         assertThat(loose.write(Answer.NO)).isEqualTo(Cell.of(""));
     }
 
+    /** What a save may read back. {@code none} is an untouched question, {@code cleared} one that the clinician emptied. */
+    @ParameterizedTest
+    @CsvSource({"BOOLEAN,none,0,true", "BOOLEAN,cleared,0,true", "BOOLEAN,none,1,false", "BOOLEAN,none,2,false", "BOOLEAN,true,0,false", "BOOLEAN,true,1,true",
+            "BOOLEAN,false,0,true", "BOOLEAN,false,,false", "BOOLEAN,true,,false", "DECIMAL,0,0,true", "DECIMAL,0,,false", "DECIMAL,0,1,false", "DECIMAL,7,0,false"})
+    void shouldAcceptOnlyWhatThePackageDeclares_forAnUnansweredFlag(Type type, String sent, String stored, boolean expected) throws StorageMismatch {
+        var column = bind(type, null, number("int", false, 10, 0, true), type == Type.BOOLEAN ? "zero" : null, type == Type.BOOLEAN ? "zero" : null);
+        Answer answer = sent.equals("none") ? null : sent.equals("cleared") ? Answer.NULL : Answer.of(sent);
+
+        assertThat(column.makes(answer, column.read(stored))).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldNotTakeAZeroForNoAnswer_whenThePackageDoesNotSaySo() throws StorageMismatch {
+        var flag = bind(Type.BOOLEAN, null, number("tinyint", false, 3, 0, true), "null", "null");
+        var number = bind(Type.DECIMAL, null, number("int", false, 10, 0, true), "null", "null");
+
+        assertThat(flag.makes(null, Answer.NULL)).isTrue();
+        assertThat(flag.makes(null, Answer.NO)).isFalse();
+        assertThat(number.makes(null, Answer.of("0"))).isFalse();
+        assertThat(number.makes(Answer.NULL, Answer.of("0"))).isFalse();
+        assertThat(number.makes(Answer.of("0"), Answer.of("0"))).isTrue();
+    }
+
     @ParameterizedTest
     @CsvSource({"abcdefghij,", "abcdefghijk,TOO_LONG", "\u20AC,", "\u4E2D,UNSUPPORTED_CHARACTER", "\uD83D\uDE00,UNSUPPORTED_CHARACTER"})
     void shouldCheckTextOfLatinColumn_beforeWriting(String text, Reason reason) throws StorageMismatch {

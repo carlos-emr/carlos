@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Every revision is a complete new row, with its child rows, in the relations that the original form used. */
@@ -196,6 +197,26 @@ class MappedStore implements FormBackend {
         for (LiveTable table : readable(plan).tables()) jdbc.sql("SELECT 1 FROM " + table.quoted() + " LIMIT 0").query(Integer.class).list();
         tables.refresh(inventory.find(plan.storage().source()).orElseThrow().relations().values().stream().map(HistorySource.Relation::table).toList());
         return readable(plan);
+    }
+
+    @Override
+    public List<Difference> unexplained(FormPlan plan, List<Difference> differences) {
+        if (differences.isEmpty()) return differences;
+        var layout = jdbc.read(() -> readable(plan));
+        var record = layout.storage().record();
+        return differences.stream().filter(difference -> {
+            // The day of the record is filled in when the clinician left it empty.
+            boolean stamped = Stream.of(Optional.ofNullable(record.created()), Optional.ofNullable(record.edited())).flatMap(Optional::stream)
+                    .anyMatch(moment -> difference.linkId().equals(moment.item()));
+            if (stamped && (difference.sent() == null || !difference.sent().isRecorded())) return false;
+            return columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored()));
+        }).toList();
+    }
+
+    private static Stream<AnswerColumn> columns(FormPlan plan, MappedLayout layout, String linkId) {
+        String group = plan.questions().get(linkId).group();
+        if (group != null) return layout.groups().containsKey(group) ? Stream.ofNullable(layout.groups().get(group).columns().get(linkId)) : Stream.empty();
+        return layout.cells().containsKey(linkId) ? layout.cells().get(linkId).columns().values().stream() : Stream.ofNullable(layout.answers().get(linkId));
     }
 
     /** The base rows as they are now, under a lock. */

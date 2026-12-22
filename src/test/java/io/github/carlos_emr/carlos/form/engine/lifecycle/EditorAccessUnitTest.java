@@ -31,6 +31,8 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +53,7 @@ import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
 
@@ -231,6 +234,22 @@ class EditorAccessUnitTest {
     }
 
     // What a failure tells
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"FAKE one,FAKE two", "FAKE one,none", "none,FAKE two"})
+    void shouldUndoTheSave_whenAnAnswerIsReadBackDifferently(String sent, String stored) throws FormRefusal {
+        install();
+        site.readBack = record -> new StoredRecord(record.ref(), record.demographicNo(), record.author(), record.created(), record.edited(), record.manifest(),
+                record.origin(), new Answers(stored == null ? Map.of() : values("note", stored), Map.of()), record.undisplayed(), record.fingerprint(),
+                record.latest(), record.readOnly(), record.complete());
+        FakeClinic.Edit edit = edit(site.open(FORM, "new").token());
+
+        FormRefusal refusal = site.refused(sent == null ? edit : edit.set("note", sent));
+
+        assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(refusal.getMessage()).doesNotContain("FAKE");
+        assertThat(site.records()).isEmpty();
+    }
 
     @Test
     void shouldNotRepeatAnswers_inTheLogOrTheRefusal() throws FormRefusal {
