@@ -155,6 +155,8 @@ class Runner {
             const refusal = entry.saved.unchanged ? entry.saved.reason : !entry.saved.id && (entry.saved.dialogs || []).findLast(text => text.startsWith('alert')) || undefined;
             // No blank record can exist then. A refusal of answers leaves the case open, but two programs can agree on it.
             if (refusal && (entry.saved.unchanged || scenario === 'blank')) return {status: 'absent', refusal, reason: `${name} cannot be saved: ${refusal}`, proof: 'the answer of the opened page to Save', findings, pages, browser: program.noise(), files};
+            // Text that does not fit may be refused, as long as the page says so.
+            if (refusal && scenario === 'too-long') return {status: 'pass', refusal, reason: `${name} refuses it: ${refusal}`, findings, pages, browser: program.noise(), files};
             if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; refused = refusal; break; }
             if (entry.saved.status >= 400) findings.push({check: 'saved', control: name, kind: 'error-after-storing', expected: 'an answer that confirms the save', actual: `HTTP ${entry.saved.status}`});
             if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});

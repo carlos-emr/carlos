@@ -86,7 +86,7 @@ function checkStored(controls, shown, record) {
             continue;
         }
         const kind = difference(control, value, place.type, place.value);
-        if (kind) findings.push({check: 'stored', control: control.key, kind, expected: value, actual: place.value});
+        if (kind) findings.push({check: 'stored', control: control.key, kind, ...kind === 'truncated' && {box: control.type}, expected: value, actual: place.value});
     }
     // A tick that is missing in its own column and present in another one is the same mistake seen twice.
     const lost = findings.filter(f => f.kind === 'lost' && f.expected === true), appeared = findings.filter(f => f.kind === 'appeared' && f.expected === false);
@@ -103,7 +103,7 @@ function checkShown(check, controls, before, after) {
         if (control.type === 'hidden' || !(control.key in before)) continue;
         const want = before[control.key], got = after[control.key];
         if (want === got || typeof want === 'string' && typeof got === 'string' && lines(want) === lines(got)) continue;
-        const finding = {check, control: control.key, expected: want, actual: got === undefined ? null : got};
+        const finding = {check, control: control.key, ...typeof want === 'string' && {box: control.type}, expected: want, actual: got === undefined ? null : got};
         if (got === undefined) findings.push({...finding, kind: 'control-missing'});
         else if (isoDate(want, control.dateFormat) && isoDate(want, control.dateFormat) === isoDate(got, control.dateFormat)) notes.push({...finding, kind: 'date-format'});
         else findings.push({...finding, kind: want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed'});
