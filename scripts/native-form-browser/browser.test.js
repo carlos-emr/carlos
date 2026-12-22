@@ -65,6 +65,8 @@ const openWalk = options => open('river-walk', options);
 const openKite = options => open('kite-club', {...KITE, ...options});
 
 const field = (page, item) => page.locator(`#native-form [data-item="${item}"]`).first();
+/** Ids of the pages of the form that can be seen. */
+const visible = page => page.evaluate(() => [...document.querySelectorAll('.nf-page')].filter(section => section.offsetParent).map(section => section.dataset.page));
 const button = (page, name) => page.getByRole('button', {name, exact: true}).first();
 const dialog = page => page.locator('dialog.nf-dialog[open]');
 const answer = async (page, name) => {
@@ -2524,7 +2526,7 @@ describe('what a later save of the same window still knows', () => {
         await page.locator('.nf-notice', {hasText: 'this was not entered in the chart: task'}).waitFor();
     });
 
-    it('asks the same question about the same answers once, and always tells the server', async () => {
+    it('asks the question of a package at every save, as the old pages do, and always tells the server', async () => {
         const page = await openWalk();
         await fill(page, {distance: '20', hours: '5'});
         await button(page, 'Save').click();
@@ -2532,13 +2534,112 @@ describe('what a later save of the same window still knows', () => {
         await saved(page);
         await fill(page, {guide: 'FAKE guide'});
         await button(page, 'Save').click();
+        await dialog(page).getByText('More than 12 km. Is that right?').waitFor();
+        await answer(page, 'Cancel');
+        assert.equal(backend.requests.length, 1);
+        await button(page, 'Save').click();
+        await answer(page, 'Save anyway');
         await eventually(() => assert.equal(backend.requests.length, 2));
-        assert.deepEqual(backend.bodies('nativeSave')[1].accepted, ['longWalk']);
+        assert.deepEqual(backend.bodies('nativeSave').map(({accepted}) => accepted), [['longWalk'], ['longWalk']]);
         await fill(page, {distance: '21'});
         await button(page, 'Save').click();
         await dialog(page).getByText('More than 12 km. Is that right?').waitFor();
         await answer(page, 'Cancel');
         assert.equal(backend.requests.length, 2);
+    });
+
+    describe('of a package that asks and tells at every step', () => {
+        const QUESTION = 'FAKE Something is missing. Go on?';
+        const HINT = 'FAKE The kite is wet.';
+        const make = async (more = {}) => {
+            const data = pageData(directory('kite-club'), KITE);
+            data.layout.navigation = {style: 'tabs', saveOnLeave: 'never', ...more};
+            data.layout.pages.forEach(page => { delete page.when; });
+            data.behaviour.events = [];
+            data.layout.actions = {items: ['nextPage', 'previousPage', 'save'].map(command => ({kind: 'button', command}))};
+            // As in a converted form: the question looks at more than the one answer that it names.
+            data.behaviour.checks = [{id: 'missing', items: ['line1'], valid: {answered: {item: 'tail'}}, on: ['nextPage', 'save'], scope: 'always', severity: 'confirm', message: QUESTION},
+                {id: 'wet', items: ['line1'], valid: false, on: ['nextPage', 'save'], scope: 'always', severity: 'warning', message: HINT}];
+            const page = await openData(data, {assets: directory('kite-club')});
+            page.pressed = async (name, ...answers) => {
+                await button(page, name).click();
+                for (const [text, choice] of answers) {
+                    await dialog(page).getByText(text).waitFor();
+                    await answer(page, choice);
+                }
+            };
+            return page;
+        };
+        const opens = (page, id) => eventually(async () => assert.deepEqual(await visible(page), [id]));
+
+        it('asks and tells at every next page, also for the same answers', async () => {
+            const page = await make();
+            for (let time = 0; time < 2; time++) {
+                await page.pressed('Next', [HINT, 'OK'], [QUESTION, 'Continue']);
+                await opens(page, 'crew');
+                await page.pressed('Previous');
+                await opens(page, 'flight');
+            }
+            await page.pressed('Next', [HINT, 'OK'], [QUESTION, 'Cancel']);
+            assert.deepEqual(await visible(page), ['flight']);
+            assert.equal(await dialog(page).count(), 0);
+        });
+
+        it('asks and tells once for a next page and the save that belongs to it', async () => {
+            const page = await make({saveOnLeave: 'always'});
+            await fill(page, {line1: 'FAKE'});
+            await page.pressed('Next', [HINT, 'OK'], [QUESTION, 'Save anyway']);
+            await opens(page, 'crew');
+            assert.deepEqual(backend.bodies('nativeSave').map(({accepted}) => accepted), [['missing']]);
+        });
+
+        it('does not ask again for a request that is repeated, but for what was typed after it', async () => {
+            const page = await make();
+            const isUnknown = page.locator('[data-notice=save]', {hasText: 'did not confirm'});
+            const again = () => page.locator('[data-notice=save]').getByRole('button', {name: 'Try again'}).click();
+            await fill(page, {line1: 'FAKE'});
+            backend.next('nativeSave', unavailable, lost, lost);
+            await page.pressed('Save', [HINT, 'OK'], [QUESTION, 'Save anyway']);
+            await again();
+            await isUnknown.waitFor();
+            await again();
+            await saved(page);
+            await fill(page, {line1: 'FAKE two'});
+            backend.next('nativeSave', lost, lost);
+            await page.pressed('Save', [HINT, 'OK'], [QUESTION, 'Save anyway']);
+            await isUnknown.waitFor();
+            await fill(page, {line1: 'FAKE three'});
+            await page.pressed('Save', [HINT, 'OK'], [QUESTION, 'Save anyway']);
+            await saved(page);
+            const bodies = backend.bodies('nativeSave');
+            assert.deepEqual(bodies.map(({set}) => set.line1), [...Array(4).fill('FAKE'), ...Array(3).fill('FAKE two'), 'FAKE three']);
+            assert.deepEqual(bodies.map(({accepted}) => accepted), bodies.map(() => ['missing']));
+        });
+    });
+
+    it('holds the clinician at the next button for an entry that cannot be read, with the words of the check for that button', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.navigation = {style: 'tabs', saveOnLeave: 'never'};
+        data.layout.pages.forEach(page => { delete page.when; });
+        data.behaviour.events = [];
+        data.layout.actions = {items: ['nextPage', 'previousPage'].map(command => ({kind: 'button', command}))};
+        const range = item => ({id: item + '-range', items: [item], valid: {or: [{missing: {item}}, {le: [{item}, 10]}]}, on: ['nextPage', 'save'], severity: 'error', message: 'FAKE between 0 and 10'});
+        data.behaviour.checks = [range('wind')];
+        const page = await openData(data, {assets: directory('kite-club')});
+        const isAt = id => eventually(async () => assert.deepEqual(await visible(page), [id]));
+        for (const entry of ['11', 'a', '-']) {
+            await fill(page, {wind: entry});
+            await button(page, 'Next').click();
+            await page.locator('.nf-problems li', {hasText: 'FAKE between 0 and 10'}).waitFor();
+            assert.deepEqual([await visible(page), await page.locator('.nf-problems li').count()], [['flight'], 1], entry);
+            await page.getByRole('tab', {name: 'Crew'}).click();
+            await isAt('crew');
+            await page.getByRole('tab', {name: 'Flight'}).click();
+            await isAt('flight');
+        }
+        await fill(page, {wind: '3', gust: 'a'});
+        await button(page, 'Next').click();
+        await isAt('crew');
     });
 
     it('requires nothing on a page that is closed, and everything on it once it is open', async () => {
@@ -3523,7 +3624,6 @@ describe('navigation', () => {
         Object.assign(data.layout, {navigation}, more);
         return data;
     };
-    const visible = page => page.evaluate(() => [...document.querySelectorAll('.nf-page')].filter(section => section.offsetParent).map(section => section.dataset.page));
 
     it('turns pages with a pager', async () => {
         const page = await openData(walk({style: 'pager', placement: 'both', next: 'Onwards', previous: 'Back'}));
@@ -4444,6 +4544,34 @@ describe('the chart around the form', () => {
         assert.deepEqual(await other.locator('[data-notice=undisplayed] li').allTextContents(), ['Old number: FAKE 3']);
         const fresh = await openData({...data, record: {...data.record, id: null, isNew: true}, answers: {values: {}, rows: {}}, initial: {legacy: ['VALUE', 'FAKE 2']}}, {assets: directory('kite-club')});
         assert.equal(await fresh.locator('[data-notice=undisplayed]').count(), 0, 'nothing is recorded yet');
+    });
+
+    it('does not list an answer again that a value of the package shows, neither on the screen nor on paper', async () => {
+        const shows = {kind: 'value', value: {item: 'legacy'}};
+        const make = change => {
+            const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {legacy: ['VALUE', 'FAKE 1']}, rows: {}}});
+            change(data);
+            return openData(data, {assets: directory('kite-club')});
+        };
+        const onPage = node => data => data.layout.pages[0].items.push(node);
+        const inBar = data => { data.layout.actions = {items: ['Old number: ', shows]}; };
+        const paragraph = more => ({kind: 'element', tag: 'p', items: ['Old number: ', shows], ...more});
+        const listed = 'Old number: FAKE 1';
+        for (const [name, change, onScreen, onPaper] of [
+            ['a value on the page', onPage(paragraph()), [], []],
+            ['a value with a fallback', onPage({...shows, value: {first: [{item: 'legacy'}, 'none']}, classes: ['x']}), [], []],
+            ['a value in the bar with the buttons', inBar, [], [listed]],
+            ['a value that paper leaves out', data => { onPage(paragraph({classes: ['away']}))(data); data.layout.styles = [{select: '.away', media: 'print', set: {display: 'none'}}]; }, [], [listed]],
+            ['a value that is not shown', onPage(paragraph({when: false})), [listed], [listed]],
+            ['a value that shows something else', onPage({kind: 'value', value: {concat: [{item: 'legacy'}, ' and more']}}), [listed], [listed]],
+            ['no value', () => {}, [listed], [listed]]
+        ]) {
+            const page = await make(change);
+            assert.deepEqual(await page.locator('[data-notice=undisplayed] li').allTextContents(), onScreen, name);
+            await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
+            assert.deepEqual(await page.locator('.nf-print-list li').allTextContents(), onPaper, name + ', on paper');
+            await page.close();
+        }
     });
 
     it('offers the text for the note, and leaves it readable when the note cannot take it', async () => {

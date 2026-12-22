@@ -100,6 +100,8 @@ export class FormView {
     /** For each button of a command, whether this user can use it now. */
     #offers = new Set();
     #controls = new Map();
+    /** For each question the values of the package that are made of its answer. */
+    #values = new Map();
     #controlOf = new WeakMap();
     #labels = new Map();
     #reasons = new WeakMap();
@@ -354,6 +356,10 @@ export class FormView {
         const isPlain = !lines && !style && !classes && !attributes;
         const target = isPlain ? document.createTextNode('') : dress(el('span', {class: lines ? 'nf-lines' : ''}), node);
         const sources = [value, when, ...typeof empty === 'object' ? Object.values(empty.with ?? {value: empty.value}) : []];
+        for (const key of expression(value).keys) {
+            const cell = key.startsWith('item:') ? this.model.cell(key.slice(5), place.row) : null;
+            if (cell) this.#remember(this.#values, cell, target, place.owner);
+        }
         this.#watchExpressions(sources, () => {
             const isShown = this.model.holds(when, place);
             target.textContent = isShown ? this.textAt(value, place) || this.wording(empty, place) : '';
@@ -1012,20 +1018,30 @@ export class FormView {
     /**
      * In words, what is recorded and has no control that could show it. The package puts into {@code details} what only
      * repeats patient, clinic, clinician or technical details; everything else belongs beside the answers.
+     *
+     * @param counts test for the questions that matter
+     * @param isSeen whether what stands in this element can be read, here or on paper
      */
-    withoutControl(counts = () => true) {
+    withoutControl(counts = () => true, isSeen = element => !element.closest('[hidden]')) {
         const lists = {answers: [], details: []};
         const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
-        for (const cell of this.#withoutPlace(counts)) add(cell.question.control.group, this.sentenceOf(cell));
+        for (const cell of this.#withoutPlace(counts, isSeen)) add(cell.question.control.group, this.sentenceOf(cell));
         for (const {label, text, group} of this.data.undisplayed ?? []) if (isAnswer(text)) add(group, label + ': ' + text);
         return lists;
     }
 
-    /** Recorded answers whose question has no visible control anywhere. */
-    #withoutPlace(counts) {
+    /** Whether a value of the package stands where it can be read, with exactly the answer of the question. */
+    #isValue(cell, isSeen) {
+        const texts = [cell.answer.text, answerText(cell, cell.answer)].map(text => text.trim());
+        return (this.#values.get(cell) ?? []).some(target => texts.includes(target.textContent.trim()) && isSeen(target.closest ? target : target.parentElement));
+    }
+
+    /** Recorded answers whose question has no visible control anywhere, and that no value on the page shows. */
+    #withoutPlace(counts, isSeen) {
         // A hidden question can have an answer that every record holds and nobody gave. The package names it.
         const isDefault = ({answer: {text}, question: {control}}) => control.default !== undefined && text === String(control.default);
-        return [...this.model.everyCell()].filter(cell => isAnswered(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden'));
+        return [...this.model.everyCell()].filter(cell => isAnswered(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden') &&
+            !this.#isValue(cell, isSeen));
     }
 
     // ---- measuring and printing
@@ -1176,15 +1192,18 @@ export class FormView {
     #findUnprinted() {
         const isPart = this.#isPart;
         const isPrinted = cell => !isPart || cell.question.page === this.pages.current;
-        const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#isPaperless(root);
+        const isPrintedPart = element => element.getClientRects().length > 0 && !this.#isPaperless(element);
+        const isOnPaper = ({root}) => isPrintedPart(root);
+        // The bar with the buttons stays on the screen, with everything in it.
+        const isSeen = element => isPrintedPart(element) && !element.closest('.nf-actions');
         const missing = [];
         for (const [cell, controls] of this.#controls) {
             const places = this.#placesOf(cell);
             if (isAnswered(cell.answer) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) missing.push(cell);
         }
-        const others = this.#withoutPlace(cell => !isPrinted(cell)).some(({question}) => question.control.group !== 'details');
+        const others = this.#withoutPlace(cell => !isPrinted(cell), isSeen).some(({question}) => question.control.group !== 'details');
         // Mere details, such as an internal number, stay on the screen: they do not belong on a letter or an order.
-        return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted).answers],
+        return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted, isSeen).answers],
             contradictions: this.model.contradictions().filter(cells => cells.some(isPrinted)).map(cells => cells.map(cell => this.nameOf(cell)).join(', ')),
             isIncomplete: others || missing.some(cell => !isPrinted(cell))};
     }

@@ -631,6 +631,26 @@ describe('rules', () => {
         assert.deepEqual(kinds(form, ['save']), [], 'a comparison without a value is neither true nor false');
     });
 
+    it('takes an entry that cannot be read for a wrong one before the next page, where a check looks at its question', () => {
+        const range = {valid: {or: [{missing: {item: 'a'}}, {le: [{item: 'a'}, 10]}]}, items: ['a'], message: 'm'};
+        const formWith = on => open({questions: {a: 'decimal', b: 'decimal'}, behaviour: {checks: [{id: 'range', ...range, on}, {id: 'all', ...range, valid: {answered: {item: 'b'}}, on: ['nextPage'], severity: 'confirm', scope: 'always'}]}});
+        const form = formWith(['nextPage', 'save']);
+        const next = ['leavePage', 'nextPage'];
+        const mistype = one => one.edit([[one.cell('a'), model.invalid('x', 'no number')]]);
+        for (const [entry, found] of [['11', ['check range', 'check all']], ['3', ['check all']]]) {
+            enter(form, 'a', entry);
+            assert.deepEqual(kinds(form, next), found, entry);
+        }
+        mistype(form);
+        assert.deepEqual(kinds(form, next), ['invalid a', 'check range', 'check all']);
+        assert.equal(form.findings(next).find(({id}) => id === 'range').message, 'm');
+        assert.deepEqual(kinds(form, ['leavePage']), ['invalid a'], 'the way back is free');
+        assert.deepEqual(kinds(form, ['save']), ['invalid a'], 'a save says what is wrong with the entry itself');
+        const other = formWith(['save']);
+        mistype(other);
+        assert.deepEqual(kinds(other, next), ['invalid a', 'check all'], 'the package does not look at it there');
+    });
+
     it('ends a circle of rules with an error, not with an endless loop', () => {
         assert.throws(() => open({questions: {a: 'decimal', b: 'decimal'}, behaviour: {calculations: [{item: 'a', value: {item: 'b'}}, {item: 'b', value: {item: 'a'}}]}}), /Circular calculation/);
     });
