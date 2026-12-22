@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Field;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.FixedColumn;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Moment;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
@@ -47,6 +48,7 @@ import java.util.Set;
  * @param answers questions with a column of the record, by link id
  * @param cells questions with a child row of their own, by link id
  * @param groups repeating groups by link id
+ * @param lists repeating groups that the record holds in a column of its own, by role
  * @param fixed columns that the server sets, by column name
  * @param unavailable questions whose relation or column does not exist in this source, so that an answer can neither be shown nor stored
  * @param lost relations that the site has granted and that do not exist any more. Their answers are missing, not empty
@@ -54,7 +56,7 @@ import java.util.Set;
  * @param technical columns of the record that hold no answer
  */
 record MappedLayout(HistorySource source, Storage storage, Scope record, Map<String, AnswerColumn> answers, Map<String, CellAnswer> cells,
-                    Map<String, RowGroup> groups, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> lost, Set<String> unstored,
+                    Map<String, RowGroup> groups, Map<String, ListColumn> lists, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> lost, Set<String> unstored,
                     Set<String> technical) {
 
     /** Rows of one relation that belong to one owner and patient. {@code owner} is the identifier for the record itself. */
@@ -99,6 +101,9 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
 
     record RowGroup(String child, Map<String, AnswerColumn> columns) { }
 
+    /** @param properties name in the stored list by link id */
+    record ListColumn(Child child, Column column, Map<String, String> properties) { }
+
     /** Record rows of a source as the inventory describes them, without a package. */
     static Scope scope(LiveTable table, Relation record) throws StorageMismatch {
         return new Scope(table, Resolver.column(table, record.id()), Resolver.column(table, record.patient()), Resolver.match(table, record.match()));
@@ -136,6 +141,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         private final Map<String, AnswerColumn> answers = new LinkedHashMap<>();
         private final Map<String, CellAnswer> cells = new LinkedHashMap<>();
         private final Map<String, RowGroup> groups = new LinkedHashMap<>();
+        private final Map<String, ListColumn> lists = new LinkedHashMap<>();
         private final Map<String, ChildTable> children = new LinkedHashMap<>();
         private final Set<String> unavailable = new LinkedHashSet<>();
         private final Set<String> lost = new LinkedHashSet<>();
@@ -155,12 +161,16 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             LiveTable table = table(granted.table());
             Scope record = scope(table, granted);
             if (!record.owner().automatic()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + columns.id() + " does not number its rows");
-            for (var child : storage.children().entrySet()) resolveChild(child.getKey(), child.getValue());
+            for (var child : storage.children().entrySet()) {
+                if (child.getValue().kind() == Child.Kind.LIST) resolveList(child.getKey(), child.getValue(), table);
+                else resolveChild(child.getKey(), child.getValue());
+            }
             var fields = withMoments();
             for (Field field : fields.values()) resolveField(table, field);
+            verifyPage(table);
             var unstored = new HashSet<>(plan.questions().keySet());
             unstored.removeAll(fields.keySet());
-            return new MappedLayout(source, storage, record, answers, cells, groups, children, fixed(table), unavailable, lost, unstored, technical(table));
+            return new MappedLayout(source, storage, record, answers, cells, groups, lists, children, fixed(table), unavailable, lost, unstored, technical(table));
         }
 
         private Map<String, AnswerColumn> fixed(LiveTable table) throws StorageMismatch {
@@ -178,6 +188,24 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                 fixed.put(value.column(), AnswerColumn.bind(question, field, column, false, 0, 0));
             }
             return fixed;
+        }
+
+        /** The column has to give back the code of each page as it was written. */
+        private void verifyPage(LiveTable table) throws StorageMismatch {
+            SavedPage page = storage.record().page();
+            if (page == null) return;
+            Column column = column(table, page.column());
+            if (!column.writable()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " cannot be written");
+            var text = new Question(column.name(), Question.Type.STRING, null, null, null, List.of(), false, true, 0, null);
+            var target = AnswerColumn.bind(text, new Field(column.name(), column.name(), null, List.of(), null, null, null, null, null, null, false, Set.of(), false), column, false, 0, 0);
+            for (var code : page.codes().entrySet()) {
+                try {
+                    if (target.write(Answer.of(code.getValue())).text().equals(code.getValue())) continue;
+                } catch (AnswerColumn.Unfit unfit) {
+                    // Reported below like a code that comes back changed.
+                }
+                throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " cannot hold the code of page " + code.getKey());
+            }
         }
 
         /** A question on the creation or edit date uses the column of that moment. */
@@ -201,6 +229,14 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             if (storage.record().created() != null) moments.add(storage.record().created());
             if (storage.record().edited() != null) moments.add(storage.record().edited());
             return moments;
+        }
+
+        /** It has no relation of its own, so there is nothing that a site could grant or leave out. */
+        private void resolveList(String role, Child child, LiveTable table) throws StorageMismatch {
+            Column column = column(table, child.column());
+            if (column.kind() != Kind.TEXT && column.kind() != Kind.BINARY) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " is not a text");
+            if (!plan.groups().containsKey(child.group())) throw new StorageMismatch(Reason.COLUMN_MISSING, "Child " + role + " has no repeating group");
+            lists.put(role, new ListColumn(child, column, new LinkedHashMap<>()));
         }
 
         private void resolveChild(String role, Child child) throws StorageMismatch {
@@ -246,13 +282,17 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         private void resolveChildField(Question question, Field field) throws StorageMismatch {
             Child child = storage.children().get(field.child());
             if (child == null) throw new StorageMismatch(Reason.NOT_GRANTED, "No child " + field.child());
-            if (!children.containsKey(field.child())) {
+            if (child.kind() != Child.Kind.LIST && !children.containsKey(field.child())) {
                 unavailable.add(field.linkId());
                 return;
             }
-            boolean rows = child.kind() == Child.Kind.ROWS;
+            boolean rows = child.kind() == Child.Kind.ROWS || child.kind() == Child.Kind.LIST;
             if (rows ? !child.group().equals(question.group()) || field.key().size() != 1 : question.group() != null || field.key().size() != child.key().size()) {
                 throw new StorageMismatch(Reason.COLUMN_TYPE, "Question " + field.linkId() + " does not fit child " + field.child());
+            }
+            if (child.kind() == Child.Kind.LIST) {
+                lists.get(field.child()).properties().put(field.linkId(), field.key().getFirst());
+                return;
             }
             if (rows) {
                 Column column = column(children.get(field.child()).table(), field.key().getFirst());
@@ -276,6 +316,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             if (record.author() != null) names.add(column(table, record.author()).name());
             for (Moment moment : moments()) names.add(column(table, moment.column()).name());
             if (record.readOnlyColumn() != null) names.add(column(table, record.readOnlyColumn()).name());
+            if (record.page() != null) names.add(column(table, record.page().column()).name());
             for (String name : storage.columns().keySet()) names.add(column(table, name).name());
             Relation granted = source.relations().get("record");
             names.addAll(granted.match().keySet());

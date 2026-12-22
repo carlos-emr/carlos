@@ -92,7 +92,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("form")).isEqualTo(WebFixture.json("{'id':'fake-visit','edition':'2026','release':'1.2.0','title':'FAKE visit','language':'en','manifest':'"
                 + WebFixture.MANIFEST + "','entry':'visit'}"));
         assertThat(data.get("record")).isEqualTo(WebFixture.json("{'id':null,'isNew':true,'isReadOnly':false,'isLatest':true,'created':null,'edited':null,'author':null,"
-                + "'origin':'carlos','complete':null,'page':'second','firstRelease':'1.2.0'}"));
+                + "'origin':'carlos','revisionOrigin':'carlos','complete':null,'page':'second','firstRelease':'1.2.0'}"));
         assertThat(data.get("editor")).isEqualTo(WebFixture.json("{'token':'tok','readingToken':null}"));
         assertThat(data.get("urls")).isEqualTo(WebFixture.json("{'save':'/carlos/form/nativeSave?form=fake-visit&demographic_no=12',"
                 + "'draft':'/carlos/form/nativeDraft?form=fake-visit&demographic_no=12','invoke':'/carlos/form/nativeInvoke?form=fake-visit&demographic_no=12',"
@@ -135,7 +135,7 @@ class FormPageAssemblerUnitTest {
         ObjectNode data = pages.data(opened(plan, record, "tok", Map.of(), draft, "en"), "", "history");
 
         assertThat(data.get("record")).isEqualTo(WebFixture.json("{'id':'41','isNew':false,'isReadOnly':false,'isLatest':true,'created':'2026-01-30T09:05:00',"
-                + "'edited':'2026-01-31T10:15:07','author':'101','origin':'carlos','complete':null,'page':'second','firstRelease':'1.0.0'}"));
+                + "'edited':'2026-01-31T10:15:07','author':'101','origin':'carlos','revisionOrigin':'carlos','complete':null,'page':'second','firstRelease':'1.0.0'}"));
         assertThat(data.get("answers")).isEqualTo(WebFixture.json("{'values':{'note':['VALUE','FAKE']},'rows':{'items':[{'key':'7','values':{'itemName':['NULL',null]}}]}}"));
         // The administrator's column name is not shown to a clinician.
         assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':null,'text':'kept','group':'answers'},"
@@ -207,6 +207,34 @@ class FormPageAssemblerUnitTest {
         for (String view : List.of("edit", "print")) {
             assertThat(pages.data(opened(plan, record, null, Map.of(), null, "en"), "/carlos", view).get("notices")).hasSize(1);
         }
+    }
+
+    /** The earlier program wrote the first revision, and the open one was written here. */
+    @Test
+    void shouldTellTheOriginOfTheRecord_fromThatOfTheOpenRevision() {
+        StoredRecord first = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
+        var edited = new StoredRecord(first.ref(), first.demographicNo(), first.author(), first.created(), first.edited(), first.manifest(), "oscar19", first.answers(),
+                first.undisplayed(), first.fingerprint(), true, false, null, new StoredRecord.Beginning(null, null), null, Set.of(), "carlos");
+
+        JsonNode record = pages.data(opened(plan, edited, "tok", Map.of(), null, "en"), "", "edit").get("record");
+
+        assertThat(record.get("origin").textValue()).isEqualTo("oscar19");
+        assertThat(record.get("revisionOrigin").textValue()).isEqualTo("carlos");
+        assertThat(record.get("firstRelease").isNull()).isTrue();
+    }
+
+    /** Without an answer it would look like a question that nobody has answered. */
+    @Test
+    void shouldNameAQuestion_whoseStoredTextIsDamaged() {
+        StoredRecord first = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
+        var damaged = new StoredRecord(first.ref(), first.demographicNo(), first.author(), first.created(), first.edited(), first.manifest(), "carlos", first.answers(),
+                List.of(new StoredRecord.Undisplayed("fake_list", "FAKE list", "[\"one")), first.fingerprint(), true, true, null, first.beginning(), null, Set.of("second", "first"));
+
+        ObjectNode data = pages.data(opened(plan, damaged, null, Map.of(), null, "en"), "", "edit");
+
+        assertThat(data.get("unreadable")).isEqualTo(WebFixture.json("['first','second']"));
+        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':'FAKE list','text':'[\\"one','group':'answers'}]"));
+        assertThat(pages.data(opened(plan, null, "t", Map.of(), null, "en"), "", "edit").get("unreadable")).isEmpty();
     }
 
     private static StoredRecord savedAt(LocalDateTime edited) {

@@ -88,7 +88,7 @@ class PackageTool(unittest.TestCase):
         form['pages'][0]['text'] = 'Earlier visit'
         (copy / 'alternates/earlier').mkdir(parents=True)
         (copy / 'alternates/earlier/form.json').write_text(json.dumps({'pages': form['pages']}))
-        registration = json.loads((copy / 'registration.json').read_text()) | {'presentations': [{'alternate': 'earlier', 'origins': ['2019']}]}
+        registration = json.loads((copy / 'registration.json').read_text()) | {'presentations': [{'alternate': 'earlier', 'origins': ['oscar19']}]}
         (copy / 'registration.json').write_text(json.dumps(registration))
         self.assertEqual(0, self.run_tool('pack', copy, self.root / 'package'), self.errors.getvalue())
         manifest = json.loads((self.root / 'package/manifest.json').read_text())
@@ -98,6 +98,22 @@ class PackageTool(unittest.TestCase):
         self.assertEqual(0, self.run_tool('unpack', self.root / 'package', self.root / 'source'))
         self.assertEqual(['alternates/earlier/form.json'], [path for path in tree(self.root / 'source') if path.startswith('alternates/')])
         self.assertEqual({'pages'}, set(json.loads((self.root / 'source/alternates/earlier/form.json').read_text())))
+
+    def test_the_manifest_lists_the_settings_that_layout_and_behaviour_read(self):
+        copy = self.copy(AUTHORING / 'visit-check')
+        layout, behaviour = (json.loads((copy / name).read_text()) for name in ('layout.json', 'behaviour.json'))
+        layout['pages'][0]['items'].append({'kind': 'value', 'value': {'concat': [{'fact': 'site.setting.clinic_no'}, {'fact': 'clinic.name'}]}})
+        behaviour['prefill'].append({'item': 'comments', 'value': {'fact': 'user.setting.signature'}})
+        (copy / 'layout.json').write_text(json.dumps(layout))
+        (copy / 'behaviour.json').write_text(json.dumps(behaviour))
+        self.assertEqual(0, self.run_tool('pack', copy, self.root / 'package'), self.errors.getvalue())
+        path = self.root / 'package/manifest.json'
+        manifest = json.loads(path.read_text())
+        self.assertEqual(['site.setting.clinic_no', 'user.setting.signature'], manifest['requires']['settings'])
+        self.assertNotIn('settings', json.loads((PACKED / 'visit-check/manifest.json').read_text())['requires'])
+        del manifest['requires']['settings']
+        path.write_text(json.dumps(manifest))
+        self.refused(self.root / 'package', 'manifest.json#/requires/settings: must be ["site.setting.clinic_no","user.setting.signature"]')
 
     def test_a_package_directory_is_replaced_only_on_request_and_only_as_a_whole(self):
         target = self.root / 'package'

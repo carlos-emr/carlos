@@ -55,7 +55,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final String SAVED_BEFORE = "savedBefore";
     private static final Map<String, ValueType> RECORD = Map.of("isNew", ValueType.BOOLEAN, "isReadOnly", ValueType.BOOLEAN,
             "isLatest", ValueType.BOOLEAN, "created", ValueType.DATE, "edited", ValueType.DATE, "author", ValueType.TEXT,
-            "id", ValueType.TEXT, "origin", ValueType.TEXT, "page", ValueType.TEXT);
+            "id", ValueType.TEXT, "origin", ValueType.TEXT, "revisionOrigin", ValueType.TEXT, "page", ValueType.TEXT);
 
     @Override
     public Expression compile(JsonNode source, ExpressionScope scope, ValueType expected, String file, String pointer)

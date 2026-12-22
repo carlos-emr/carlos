@@ -110,6 +110,8 @@ public class FormPageAssembler {
         opened.outdated().forEach(place -> outdated.addObject().put("item", place.item()).put("row", place.row()));
         ArrayNode unavailable = data.putArray("unavailable");
         opened.unavailable().stream().sorted().forEach(unavailable::add);
+        ArrayNode unreadable = data.putArray("unreadable");
+        if (opened.record() != null) opened.record().unreadable().stream().sorted().forEach(unreadable::add);
         data.set("facts", value(opened.facts()));
         ObjectNode results = data.putObject("results");
         opened.results().forEach((name, result) -> results.set(name, result(result)));
@@ -159,7 +161,7 @@ public class FormPageAssembler {
 
     private static ObjectNode newRecord(OpenedForm opened) {
         ObjectNode node = JSON.objectNode().putNull("id").put("isNew", true).put("isReadOnly", opened.token() == null).put("isLatest", true);
-        return node.putNull("created").putNull("edited").putNull("author").put("origin", "carlos").putNull("complete").put("page", opened.page())
+        return node.putNull("created").putNull("edited").putNull("author").put("origin", "carlos").put("revisionOrigin", "carlos").putNull("complete").put("page", opened.page())
                 .put("firstRelease", opened.plan().release());
     }
 
@@ -172,7 +174,7 @@ public class FormPageAssembler {
     static ObjectNode record(StoredRecord record, String page) {
         return JSON.objectNode().put("id", Integer.toString(record.ref().id())).put("isNew", false).put("isReadOnly", record.readOnly())
                 .put("isLatest", record.latest()).put("created", moment(record.created())).put("edited", moment(record.edited()))
-                .put("author", record.author()).put("origin", record.origin()).put("complete", record.complete()).put("page", page)
+                .put("author", record.author()).put("origin", record.origin()).put("revisionOrigin", record.revisionOrigin()).put("complete", record.complete()).put("page", page)
                 .put("firstRelease", record.beginning().release());
     }
 

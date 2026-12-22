@@ -167,8 +167,9 @@ class Row {
 }
 
 /**
- * What an expression can read at one place of the form. The scope is {row, items, variables, submission}: the row of a
- * repeating group, the questions and the values that a command received, and the submission that is being checked.
+ * What an expression can read at one place of the form. The scope is {row, items, variables, submission, moment}: the row of
+ * a repeating group, the questions and the values that a command received, the submission that is being checked, and the
+ * facts of the moment for a command or a check. Everything else keeps the day on which the form was opened.
  */
 class Context {
     constructor(model, scope) {
@@ -192,7 +193,7 @@ class Context {
         return cell ? cell.valueOf(cell.opened) : null;
     }
 
-    fact(name) { return this.model.facts.get(name) ?? null; }
+    fact(name) { return this.scope.moment?.[name] ?? this.model.facts.get(name) ?? null; }
 
     derived(name) { return this.model.derived.get(name) ?? null; }
 
@@ -255,6 +256,7 @@ function sameValue(one, other) {
 
 export class FormModel {
     #listeners = new Set();
+    #openedAt = Date.now();
     #newRows = 0;
     #turn = null;
     // Operations whose result is another one than at opening, as far as stored results are concerned.
@@ -274,6 +276,8 @@ export class FormModel {
         this.facts = typedMap(data.facts, data.types?.facts);
         this.parameters = typedMap(data.parameters, data.types?.parameters);
         this.results = new Map(Object.entries(data.results ?? {}).map(([name, result]) => [name, this.typedResult(name, result)]));
+        // Said at the opening, not hours later by the first save.
+        if (data.clinic?.now && Number.isNaN(Date.parse(data.clinic.now))) throw new Error('Unknown time ' + data.clinic.now);
         this.setRecord(record);
         this.single = new Map();
         for (const question of this.questions.values()) {
@@ -413,6 +417,25 @@ export class FormModel {
         return [...found];
     }
 
+    /** The operations whose rows an expression uses, also through derived and calculated values. */
+    operationsOf(json) {
+        const sources = [...expression(json).keys].flatMap(key => {
+            const id = key.slice(key.indexOf(':') + 1);
+            if (key.startsWith('derived:')) return [...this.derivedNodes.get(id)?.sources ?? []];
+            return key.startsWith('item:') ? [...this.calculations.get(id)?.sources ?? []] : [key];
+        });
+        return new Set(sources.filter(source => source.startsWith('result:')).map(source => source.slice(7)));
+    }
+
+    /**
+     * What the unavailable operations in an expression say themselves about it, such as the wording of the package. Null when
+     * one of them says nothing, or when something else is missing: then the page has to find the words.
+     */
+    ownWords(json) {
+        const missing = [...this.operationsOf(json)].map(name => this.results.get(name)).filter(result => UNAVAILABLE.has(result?.state));
+        return missing.length && missing.every(({message}) => message) ? [...new Set(missing.map(({message}) => message))] : null;
+    }
+
     /** Whether a condition is true and somebody knows it. */
     holds(json, scope) {
         return this.isTrue(json, scope) && !this.lack(json, scope);
@@ -423,6 +446,28 @@ export class FormModel {
         const types = this.data.types?.results?.[name];
         return {state, message, rows: list(rows).map(row =>
             Object.fromEntries(Object.entries(row).map(([field, value]) => [field, typed(types?.[field], value)])))};
+    }
+
+    /** The day of the clinic as yyyy-MM-dd and its time as HH:MM: those of the server at the opening and what has passed since. */
+    #clock() {
+        const {today, now, timeZone} = this.data.clinic ?? {};
+        if (!now) return {day: today};
+        // The clock of the computer may be wrong, but it goes on while the computer sleeps, unlike performance.now().
+        const passed = Math.max(0, Date.now() - this.#openedAt);
+        const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {timeZone, calendar: 'gregory', numberingSystem: 'latn', hourCycle: 'h23',
+            year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit'}).formatToParts(Date.parse(now) + passed).map(({type, value}) => [type, value]));
+        const day = [parts.year, parts.month, parts.day].join('-');
+        return {day: day < today ? today : day, time: parts.hour + ':' + parts.minute};
+    }
+
+    /** The day of the clinic now, as yyyy-MM-dd. */
+    get today() { return this.#clock().day; }
+
+    /** The facts that a command or a check reads as they are now. */
+    get moment() {
+        const {day, time} = this.#clock();
+        // Without the time of the server nobody can say which day it is by now.
+        return time === undefined ? {} : {today: parseValue('date', day), 'now.time': time};
     }
 
     setRecord(record) {
@@ -927,6 +972,16 @@ export class FormModel {
     }
 
     /** Whether a row of the group could be stored at this site. */
+    /** What to call the questions that are unavailable: a group that is unavailable as a whole has one name. */
+    unavailableNames() {
+        const names = [...this.unavailable].map(id => {
+            const question = this.question(id);
+            const whole = question.group && !this.isGroupAvailable(question.group) && this.group(question.group).text;
+            return whole || question.text || id;
+        });
+        return [...new Set(names)];
+    }
+
     isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
 
     /** Adds an empty row at the end; null when the group is full. */
@@ -985,6 +1040,7 @@ export class FormModel {
      */
     findings(events, {submission, counts = () => true} = {}) {
         const found = [];
+        const {moment} = this;
         const add = finding => { if (!finding.cells.length || finding.cells.some(counts)) found.push({severity: 'error', ...finding}); };
         const isOpen = cell => { const gate = this.gate(cell); return gate.enabled && gate.shown; };
         const missing = new Set();
@@ -1030,7 +1086,7 @@ export class FormModel {
                 // A count of a list that could not be read is zero. That would answer the check, and nobody has looked.
                 if (this.lackOfResult(check.valid, {row}) !== null)
                     add({kind: 'unchecked', id: 'unchecked:' + id, severity: severity === 'warning' ? severity : 'confirm', reason: this.#reasonIn(expression(check.valid).keys, row), row, cells});
-                else if (this.value(check.valid, {row, submission}) === false) add({kind: 'check', id, severity, message, row, cells});
+                else if (this.value(check.valid, {row, submission, moment}) === false) add({kind: 'check', id, severity, message, row, cells, moment});
             }
         }
         return found;

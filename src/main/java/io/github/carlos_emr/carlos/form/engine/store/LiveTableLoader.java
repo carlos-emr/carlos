@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 @Component
 class LiveTableLoader {
     private final StoreJdbc jdbc;
-    private final Map<String, Optional<LiveTable>> known = new ConcurrentHashMap<>();
+    private final Map<String, LiveTable> known = new ConcurrentHashMap<>();
 
     LiveTableLoader(StoreJdbc jdbc) {
         this.jdbc = jdbc;
@@ -48,10 +48,10 @@ class LiveTableLoader {
     }
 
     Optional<LiveTable> find(String name) {
-        var cached = known.get(name);
-        if (cached != null) return cached;
+        LiveTable cached = known.get(name);
+        if (cached != null) return Optional.of(cached);
         load(List.of(name));
-        return known.getOrDefault(name, Optional.empty());
+        return Optional.ofNullable(known.get(name));
     }
 
     /** Reads these relations again. The caller's transaction already uses them, so that nobody can change them before its end. */
@@ -64,7 +64,7 @@ class LiveTableLoader {
         var missing = names.stream().filter(name -> !known.containsKey(name)).distinct().toList();
         if (missing.isEmpty()) return;
         jdbc.read(() -> {
-            for (String name : missing) describe(name).ifPresent(table -> known.put(name, Optional.of(table)));
+            for (String name : missing) describe(name).ifPresent(table -> known.put(name, table));
             return null;
         });
     }

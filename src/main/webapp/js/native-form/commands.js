@@ -189,8 +189,40 @@ export class Commands {
             this.#runAll(['save'], {}, event);
     }
 
-    opened() {
-        this.#runAll((this.#events.get('open ') ?? []).map(({command}) => command), {});
+    opened() { this.#runAll(this.#ofOpening, {isOpening: true}); }
+
+    get #ofOpening() { return (this.#events.get('open ') ?? []).map(({command}) => command); }
+
+    /** Operations that the opening of the record as it is now would read, and that nobody has read in this window. */
+    notRead() {
+        return Object.entries(this.operations).filter(([name, {load, when}]) =>
+            load !== 'demand' && when !== undefined && !this.model.results.has(name) && this.model.holds(when)).map(([name]) => name);
+    }
+
+    /** Commands of the opening that use what one of these operations gives. */
+    #waitingFor(operations) {
+        const isReference = value => typeof (value.result ?? value.derived ?? value.item) === 'string' && Object.keys(value).every(key => ['result', 'derived', 'item', 'field'].includes(key));
+        const uses = value => typeof value === 'object' && value !== null &&
+            (isReference(value) ? operations.some(name => this.model.operationsOf(value).has(name)) : Object.values(value).some(uses));
+        return this.#ofOpening.filter(command => this.#isUsable(command) && uses(this.#definition(command)?.steps));
+    }
+
+    /**
+     * Whether those commands would change an answer that is not saved. At the opening there is none. Later one of them could
+     * put a value of the chart in the place of what was typed, or beside it, where the two belong to different days.
+     */
+    wouldReplace(operations) {
+        const {model} = this;
+        return this.#waitingFor(operations).some(command => this.#definition(command).steps.some(step => {
+            const named = step.do === 'assign' ? step.assign.map(({item}) => item) : step.do === 'clear' ? step.items
+                : step.do === 'calculate' ? step.items ?? [...model.calculations.keys()] : [];
+            return named.map(item => typeof item === 'string' ? item : command.with?.[item.var]).some(item => model.cells(item).some(cell => cell.isEdited));
+        }));
+    }
+
+    /** Runs the commands of the opening again that waited for these operations. */
+    async arrived(operations) {
+        for (const command of this.#waitingFor(operations)) await this.execute(command, {isOpening: true});
     }
 
     #check(cell) {
@@ -213,10 +245,12 @@ export class Commands {
         if (!this.#isUsable(command)) return false;
         const definition = this.#definition(command);
         if (!definition) return this.#builtIn(name, given, place);
-        const scope = {row: place.row, items: {}, variables: {...place.variables}};
+        // All steps see the same day, that of the start.
+        const {moment} = this.model;
+        const scope = {row: place.row, items: {}, variables: {...place.variables}, isOpening: place.isOpening, moment};
         for (const [argument, type] of Object.entries(definition.arguments ?? {})) {
             const value = given[argument];
-            if (type !== 'item') scope.variables[argument] = value === undefined ? null : this.model.value(value, place);
+            if (type !== 'item') scope.variables[argument] = value === undefined ? null : this.model.value(value, {...place, moment});
             else if (value !== undefined) scope.items[argument] = this.#target(value, place);
         }
         let isTold = false;
@@ -224,11 +258,19 @@ export class Commands {
             // A step under a condition that nobody knows is left out like one whose condition is false, but not silently.
             if (this.model.lack(step.when, scope) && !isTold) {
                 isTold = true;
-                await inform(say('dialog.unavailable'));
+                await this.#tellLack(step.when, scope);
             }
             if (this.model.holds(step.when, scope) && await STEPS[step.do].call(this, step, scope) === false) return false;
         }
         return true;
+    }
+
+    /** Whether the page has just said above the form, in the words of the operation, what an expression lacks. */
+    #isTold(json, {isOpening}) { return isOpening === true && json !== undefined && this.model.ownWords(json) !== null; }
+
+    /** Says why a step is left out. */
+    async #tellLack(json, scope) {
+        if (!this.#isTold(json, scope)) await inform(this.model.ownWords(json) ?? say('dialog.unavailable'));
     }
 
     /** Question that a step names, or that the command received. */
@@ -257,7 +299,7 @@ export class Commands {
 
     /** A calculated value for a question. A value that needs what is missing, or what nobody can read, is none: lack says why. */
     #valueFor(cell, json, scope) {
-        return {cell, value: this.model.value(json, scope), lack: this.model.lackOfResult(json, scope)};
+        return {cell, value: this.model.value(json, scope), lack: this.model.lackOfResult(json, scope), isTold: this.#isTold(json, scope)};
     }
 
     /** Applies values that a command calculated as one edit of the clinician. */
@@ -274,14 +316,14 @@ export class Commands {
         model.edit(edits);
         edits.forEach(([cell]) => view.settled(cell));
         const told = [...locked.map(cell => say('problem.locked', {question: view.nameOf(cell)})),
-            ...changes.filter(({lack}) => lack).map(({cell, lack}) => view.nameOf(cell) + ': ' + say(lack === 'unreadable' ? 'answer.notCalculatedUnreadable' : 'answer.notCalculatedHint'))];
+            ...changes.filter(({lack, isTold}) => lack && !isTold).map(({cell, lack}) => view.nameOf(cell) + ': ' + say(lack === 'unreadable' ? 'answer.notCalculatedUnreadable' : 'answer.notCalculatedHint'))];
         return told.length ? inform(told) : undefined;
     }
 
     async assign({assign, confirmReplace}, scope) {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
-            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable'} : {}}))
+            .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
             .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
         const replaces = ({cell, value, lack}) => !lack && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
@@ -354,7 +396,7 @@ export class Commands {
     /** Says that a list cannot be shown, because "nothing was found" would be a different answer. */
     async #isLacking(from, scope) {
         if (this.model.lack(from, scope) === null) return false;
-        await inform(say('dialog.unavailable'));
+        await this.#tellLack(from, scope);
         return true;
     }
 
@@ -449,12 +491,17 @@ export class Commands {
             await inform(say('open.unavailable'));
             return false;
         }
-        if (saved && !this.session.record.id) {
+        const {id} = this.session.record;
+        const address = new URL(target.url, location.href);
+        // An address that already has a formId is also good for a form that was never saved.
+        if (!id && (saved || target.record && !address.searchParams.has('formId'))) {
             await inform(say('open.needsSave'));
             return false;
         }
         if (saved && this.model.isDirty && !await confirm(say('open.unsaved'))) return false;
-        const popup = openWindow(target);
+        // Every save gives the record another number. The one in the address is that of the opening.
+        if (target.record && id) address.searchParams.set('formId', id);
+        const popup = openWindow({...target, url: address.href});
         if (!popup) {
             await inform(say('open.blocked'));
             return false;

@@ -294,7 +294,7 @@ export class Control {
         const {writes} = control.date ?? {};
         const {language} = view.model.data.form;
         const near = day || !isRecorded(cell.answer) ? null : monthNamed(cell.answer.text, writes, language);
-        const chosen = await pickDate({value: formatValue(day), near: formatValue(near), today: view.today, minYear, maxYear, at});
+        const chosen = await pickDate({value: formatValue(day), near: formatValue(near), today: view.model.today, minYear, maxYear, at});
         if (chosen === null) return;
         const picked = parseValue('date', chosen);
         this.enter(chosen === '' ? '' : writes ? formatDate(picked, writes, language) : showDate(cell.question, picked));

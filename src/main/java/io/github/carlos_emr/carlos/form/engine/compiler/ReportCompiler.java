@@ -247,6 +247,7 @@ final class ReportCompiler {
             var type = "date".equals(plot.at(name).text("type", "decimal")) ? ValueType.DATE : ValueType.DECIMAL;
             check.expression(point.at(name), scope, type);
         }
+        check.condition(point.at("when"), scope);
         check.message(point.at("label"), scope);
     }
 }

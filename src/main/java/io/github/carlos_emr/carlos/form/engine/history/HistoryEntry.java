@@ -57,7 +57,7 @@ public record HistoryEntry(RecordRef ref, int demographicNo, String formId, Stri
     /** Address for a list that stays on the screen: a revision that is saved in the meantime is opened instead of this one. */
     public String latestUrl() {
         if (!latest || problem != null) return url;
-        return formId == null ? url.replaceFirst("[0-9]+$", "latest")
+        return formId == null ? url.substring(0, url.lastIndexOf('=') + 1) + "latest"
                 : "/form/native?form=" + URLEncoder.encode(formId, StandardCharsets.UTF_8) + "&demographic_no=" + demographicNo + "&formId=latest";
     }
 }

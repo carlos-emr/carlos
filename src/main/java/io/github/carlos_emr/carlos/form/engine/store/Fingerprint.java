@@ -24,25 +24,19 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
-import java.util.Map;
+import java.util.List;
 
 /** SHA-256 over texts with their lengths, so that NULL, an empty text and two neighbouring texts all differ. */
 final class Fingerprint {
-    private final MessageDigest digest = sha256();
+    private Fingerprint() { }
 
-    Fingerprint add(String text) {
-        byte[] bytes = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
-        digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(text == null ? -1 : bytes.length).flip());
-        digest.update(bytes);
-        return this;
-    }
-
-    Fingerprint add(Map<String, String> row) {
-        row.forEach((name, text) -> add(name).add(text));
-        return this;
-    }
-
-    String hex() {
+    static String of(List<String> texts) {
+        var digest = sha256();
+        for (String text : texts) {
+            byte[] bytes = text == null ? new byte[0] : text.getBytes(StandardCharsets.UTF_8);
+            digest.update(ByteBuffer.allocate(Integer.BYTES).putInt(text == null ? -1 : bytes.length).flip());
+            digest.update(bytes);
+        }
         return HexFormat.of().formatHex(digest.digest());
     }
 

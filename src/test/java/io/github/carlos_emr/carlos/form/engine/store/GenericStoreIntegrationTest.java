@@ -320,6 +320,81 @@ class GenericStoreIntegrationTest {
         assertThat(database.drafts.find(129, PATIENT, "visit-check")).containsExactly(fresh);
     }
 
+    /** Two windows of one user on the same record have one place for a draft. Neither may lose what was typed in it without a word. */
+    @Test
+    void shouldKeepDraftOfOtherWindow_untilItIsTakenOver() {
+        var base = new RecordRef("visit-check", 12);
+        LocalDateTime start = LocalDateTime.of(2026, 3, 4, 10, 0, 0, 123_456_000);
+        for (RecordRef record : new RecordRef[] {null, base}) {
+            var first = draft(record, "first", start);
+            var second = draft(record, "second", start.plusNanos(1_000));
+            var later = draft(record, "later", start.plusMinutes(1));
+            assertThat(keep(first, null)).isTrue();
+            assertThat(keep(second, null)).isFalse();
+            assertThat(keep(second, start.minusNanos(1_000))).isFalse();
+            assertThat(drafts(record)).containsExactly(first);
+
+            // The first window goes on. The second one has taken over the draft and is refused from then on.
+            assertThat(keep(later, first.kept())).isTrue();
+            assertThat(keep(second, first.kept())).isFalse();
+            assertThat(drafts(record)).containsExactly(later);
+            // The answer to the last request was lost and the window sends it again.
+            assertThat(keep(later, later.kept())).isTrue();
+
+            assertThat(discard(record, first.kept())).isFalse();
+            assertThat(drafts(record)).containsExactly(later);
+            assertThat(discard(record, later.kept())).isTrue();
+            assertThat(discard(record, later.kept())).isFalse();
+            assertThat(drafts(record)).isEmpty();
+            // The draft that this window names was discarded elsewhere. What is typed here is still worth keeping.
+            assertThat(keep(second, later.kept())).isTrue();
+            assertThat(drafts(record)).containsExactly(second);
+        }
+        assertThat(database.drafts.find(128, PATIENT, "visit-check")).hasSize(2);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_draft WHERE demographic_no = ?", PATIENT)).isEqualTo("2");
+    }
+
+    /** One statement decides: a check before it would let both windows find the place free. */
+    @Test
+    void shouldKeepOneDraft_whenTwoWindowsSaveAtOnce() throws Exception {
+        LocalDateTime start = LocalDateTime.of(2026, 3, 4, 10, 0);
+        try (var windows = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            for (int round = 0; round < 20; round++) {
+                LocalDateTime kept = start.plusMinutes(round);
+                LocalDateTime before = round == 0 ? null : drafts(null).getFirst().kept();
+                var gate = new java.util.concurrent.CyclicBarrier(2);
+                var saves = new java.util.ArrayList<java.util.concurrent.Future<Boolean>>();
+                for (int window = 1; window <= 2; window++) {
+                    var draft = draft(null, "window " + window, kept.plusSeconds(window));
+                    saves.add(windows.submit(() -> {
+                        gate.await();
+                        return keep(draft, before);
+                    }));
+                }
+                boolean one = saves.get(0).get();
+                boolean two = saves.get(1).get();
+                assertThat(one ^ two).as("round %d", round).isTrue();
+                assertThat(drafts(null)).containsExactly(draft(null, one ? "window 1" : "window 2", kept.plusSeconds(one ? 1 : 2)));
+            }
+        }
+    }
+
+    private DraftStore.Draft draft(RecordRef base, String text, LocalDateTime kept) {
+        return new DraftStore.Draft(base, base == null ? null : Integer.toHexString(text.hashCode()), plan.manifest(), kept.toLocalDate(), kept, new AnswerPatch(Map.of("comments", Answer.of(text)), Map.of()));
+    }
+
+    private List<DraftStore.Draft> drafts(RecordRef base) {
+        return database.drafts.find(128, PATIENT, "visit-check").stream().filter(draft -> java.util.Objects.equals(draft.base(), base)).toList();
+    }
+
+    private boolean keep(DraftStore.Draft draft, LocalDateTime replaces) {
+        return database.commit(() -> database.drafts.keep(128, PROVIDER, PATIENT, "visit-check", draft, replaces));
+    }
+
+    private boolean discard(RecordRef base, LocalDateTime kept) {
+        return database.commit(() -> database.drafts.discard(128, PATIENT, "visit-check", base, kept));
+    }
+
     @Test
     void shouldStoreDeliveryOnce_perEffect() {
         var receipt = java.util.UUID.randomUUID();

@@ -67,6 +67,6 @@ public record Registration(Map<String, String> names, List<Entry> entries, Set<S
 
     public record Privilege(String object, boolean read, boolean write) { }
 
-    /** Alternate questionnaire for records of the listed origins. */
+    /** Alternate questionnaire for records that began at one of the listed origins: {@code carlos}, {@code oscar19} or {@code unknown}. */
     public record Presentation(String alternate, Set<String> origins, Expression when) { }
 }

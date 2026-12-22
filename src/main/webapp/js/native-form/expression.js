@@ -367,7 +367,8 @@ function instant(date, time, zone) {
 
 function elapsed(from, fromTime, to, toTime, zone) {
     const [start, end] = [instant(from, fromTime, zone), instant(to, toTime, zone)];
-    const passed = start === null || end === null ? NaN : (end - start) / 60000;
+    if (start === null || end === null) return null;
+    const passed = (end - start) / 60000;
     return Number.isInteger(passed) ? whole(passed) : null;
 }
 
@@ -482,7 +483,7 @@ test('eq', 'T, T -> boolean', equal);
 test('ne', 'T, T -> boolean', (a, b) => !equal(a, b));
 test('contains', 'text, text -> boolean', (a, b) => a.includes(b));
 test('startsWith', 'text, text -> boolean', (a, b) => a.startsWith(b));
-test('consistsOf', 'text, text -> boolean', (a, b) => Array.from(a).every(character => b.includes(character)));
+test('consistsOf', 'text, text -> boolean', (a, b) => [...a].every(character => b.includes(character)));
 define('lt', 'O, O -> boolean', (a, b) => compare(a, b) < 0);
 define('le', 'O, O -> boolean', (a, b) => compare(a, b) <= 0);
 define('gt', 'O, O -> boolean', (a, b) => compare(a, b) > 0);
@@ -558,7 +559,7 @@ export const operators = () => Object.fromEntries([...TABLE].map(([name, {signat
 const MISSING = 'null';
 const RECORD = {
     isNew: 'boolean', isReadOnly: 'boolean', isLatest: 'boolean', created: 'date', edited: 'date',
-    author: 'text', id: 'text', origin: 'text', page: 'text'
+    author: 'text', id: 'text', origin: 'text', revisionOrigin: 'text', page: 'text'
 };
 const COMPARISONS = new Set(['eq', 'ne', 'lt', 'le', 'gt', 'ge']);
 const NAMED = {item: 'item', column: 'column', stored: 'item', fact: 'fact', derived: 'derived', parameter: 'parameter'};

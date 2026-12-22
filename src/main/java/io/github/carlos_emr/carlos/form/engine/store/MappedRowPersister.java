@@ -55,6 +55,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.xml.parsers.ParserConfigurationException;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
@@ -203,7 +204,7 @@ class MappedRowPersister {
                 CellAnswer cell = layout.cells().get(linkId);
                 if (column == null && cell == null) {
                     if (isEdited(before.get(linkId), answer) && answer.state() != State.NULL) faults.add(new Item(linkId, null, Reason.NOT_AVAILABLE));
-                } else if (base == null || isEdited(before.get(linkId), answer)) {
+                } else if (base == null ? !isStampedLater(linkId, answer) : isEdited(before.get(linkId), answer)) {
                     AnswerColumn target = column != null ? column : cell.columns().get(cell.places().getFirst());
                     if (base != null && target.field().immutable()) {
                         faults.add(new Item(linkId, null, Reason.NOT_AVAILABLE));
@@ -214,6 +215,19 @@ class MappedRowPersister {
                     }
                 }
             }
+        }
+
+        /**
+         * The save gives the date of the edit to every new record that has none, and the date of creation when nobody has touched
+         * that question. A date of creation that the clinician has removed must not come back as a date that nobody entered.
+         */
+        private boolean isStampedLater(String linkId, Answer answer) {
+            return isItem(storage.record().created(), linkId) && answer == null
+                    || isItem(storage.record().edited(), linkId) && (answer == null || answer.state() == State.NULL || answer.state() == State.BLANK);
+        }
+
+        private static boolean isItem(Moment moment, String linkId) {
+            return moment != null && linkId.equals(moment.item());
         }
 
         private Optional<Cell> decide(AnswerColumn column, Answer answer, String linkId, String rowKey) {
@@ -312,18 +326,30 @@ class MappedRowPersister {
                         .forEach(column -> written.putIfAbsent(column.column(), column.defaultValue()));
             }
             if (record.author() != null && (base == null || record.authorPerRevision())) written.put(record.author(), author(layout.column(record.author())));
-            if (record.created() != null) stampMoment(record.created(), revision.recorded());
+            if (record.created() != null) stampMoment(record.created(), createdAt());
             if (record.edited() != null) stampMoment(record.edited(), edited);
+            String code = record.page() == null || revision.page() == null ? null : record.page().codes().get(revision.page());
+            if (code != null) written.put(record.page().column(), code);
             for (var column : storage.columns().values()) {
                 if (base != null && !column.perRevision()) continue;
-                if (!revision.values().containsKey(column.column())) throw new IllegalArgumentException("No value for column " + column.column());
+                if (!revision.values().containsKey(column.column())) {
+                    // The copy of the base already has it. The value of this save could not be read.
+                    if (base != null) continue;
+                    throw new IllegalArgumentException("No value for column " + column.column());
+                }
                 put(written, layout.column(column.column()), fixed(layout.fixed().get(column.column()), revision.values().get(column.column())));
             }
             if (base == null) addImplicit(layout.record().table(), written);
         }
 
+        /** A new record belongs to the day on which its form was opened, also when it is saved after midnight. A column with the time has the moment of the save. */
+        private LocalDateTime createdAt() {
+            boolean opened = base == null && revision.openedOn() != null && hasDayOnly(storage.record().created());
+            return opened ? revision.openedOn().atStartOfDay() : revision.recorded();
+        }
+
         private void stampMoment(Moment moment, LocalDateTime time) {
-            boolean answered = moment.item() != null && (base != null || after.containsKey(moment.item()) && after.get(moment.item()).state() == State.VALUE);
+            boolean answered = moment.item() != null && (base != null || !isStampedLater(moment.item(), after.get(moment.item())));
             if (!answered && (base == null || moment.perRevision())) written.put(moment.column(), format(layout.column(moment.column()), moment.codec(), time));
         }
 
@@ -350,6 +376,10 @@ class MappedRowPersister {
         private void stamp(ChildTable child, Map<String, String> values) {
             if (child.author() != null) values.put(child.author().name(), author(child.author()));
             if (child.edited() != null) values.put(child.edited().name(), format(child.edited(), null, edited));
+        }
+
+        private boolean hasDayOnly(Moment moment) {
+            return layout.column(moment.column()).kind() == Kind.DATE || "date".equals(moment.codec());
         }
 
         private String format(Column column, String codec, LocalDateTime time) {

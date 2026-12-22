@@ -569,6 +569,20 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
         }
     }
 
+    /** The name with its alias can be longer than the line of the note sheet at its usual size. */
+    @Test
+    void shouldPrintTheCompleteName_onTheNoteSheet() throws Exception {
+        String name = "FAKE-WOLFESCHLEGELSTEINHAUSENBERGERDORFF, MARGARET WILHELMINA ALEXANDRA (FAKE-PEGGY ANNE)";
+        Properties values = recordProperties(name);
+        values.setProperty("p2_development2m", "FAKE note");
+        try (PDDocument pdf = Loader.loadPDF(print(values, List.of(2)))) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+            PDFTextStripper text = new PDFTextStripper();
+            text.setStartPage(2);
+            assertThat(text.getText(pdf)).contains(name, "FAKE note");
+        }
+    }
+
     @Test
     void shouldKeepLongNotes_whenContinuationOverflowsOnePage() throws Exception {
         Properties values = recordProperties("FAKE-LONG-NOTES");

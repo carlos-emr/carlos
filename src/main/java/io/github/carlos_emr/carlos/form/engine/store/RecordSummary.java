@@ -21,6 +21,15 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import java.time.LocalDateTime;
 
-/** One saved revision without its answers. {@code formKey} is null for a historical source that no engine release has written. */
+/**
+ * One saved revision without its answers.
+ *
+ * @param formKey null for a historical source that no engine release has written
+ * @param origin the same as {@link StoredRecord#origin()}. {@code unknown} also when the ledger cannot tell
+ */
 public record RecordSummary(RecordRef ref, String formKey, LocalDateTime created, LocalDateTime edited, String author, String manifest,
-                            String origin, Boolean complete, boolean latest) { }
+                            String origin, Boolean complete, boolean latest) {
+    RecordSummary from(String first) {
+        return new RecordSummary(ref, formKey, created, edited, author, manifest, first, complete, latest);
+    }
+}

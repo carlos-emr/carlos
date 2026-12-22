@@ -216,14 +216,16 @@ class RecordDirectoryDao implements RecordDirectory {
             superseded.add(revision.origin());
             if (!revision.newest()) superseded.add(revision.summary().ref().id());
         });
+        var chain = new RecordChain(source.relations().get("record").table(), pins.stream().map(pin -> new RecordChain.Link(pin.record(), pin.base(), pin.origin(), null)).toList());
         var records = new ArrayList<RecordSummary>();
         for (Listed row : rows) {
             var pin = Optional.ofNullable(pinned.get(row.id()));
             records.add(new RecordSummary(new RecordRef(source.key(), row.id()), pin.map(FormLedgerDao.Pin::formKey).orElse(null), AnswerText.moment(row.created()), AnswerText.moment(row.edited()),
-                    row.author(), pin.map(FormLedgerDao.Pin::manifest).orElse(null), pin.map(FormLedgerDao.Pin::origin).orElse("unknown"), null, false));
+                    row.author(), pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin(chain, row.id()), null, false));
         }
-        continued.forEach(revision -> records.add(revision.summary()));
-        records.sort(NEWEST_FIRST);
+        continued.forEach(revision -> records.add(revision.origin() == 0 ? revision.summary() : revision.summary().from(origin(chain, revision.origin()))));
+        // A frozen source takes no more rows, so the records of this engine are newer than all of them, whatever date an old row has.
+        records.sort(Comparator.comparing((RecordSummary record) -> source.write() != Write.FROZEN || record.ref().id() < source.firstNewId()).thenComparing(NEWEST_FIRST));
         // A damaged ledger row cannot say what is newest. The records stay in the list, but none of them is called the latest.
         var damaged = pins.stream().filter(pin -> pin.base() >= pin.record()).map(FormLedgerDao.Pin::record).collect(Collectors.toSet());
         superseded.addAll(damaged);
@@ -232,6 +234,15 @@ class RecordDirectoryDao implements RecordDirectory {
         Set<Integer> latest = source.countsRevisions() ? Set.copyOf(newest.stream().limit(damaged.isEmpty() ? 1 : 0).toList()) : Set.copyOf(newest);
         return new SourceRecords(records.stream().map(record -> new RecordSummary(record.ref(), record.formKey(), record.created(), record.edited(), record.author(), record.manifest(),
                 record.origin(), record.complete(), latest.contains(record.ref().id()))).toList(), null);
+    }
+
+    /** The list must also show records whose ledger rows are damaged. */
+    private static String origin(RecordChain chain, int record) {
+        try {
+            return chain.origin(record);
+        } catch (StoreRefusal unclear) {
+            return RecordChain.UNKNOWN;
+        }
     }
 
     @Override

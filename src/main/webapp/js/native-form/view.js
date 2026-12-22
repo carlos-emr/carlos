@@ -122,16 +122,25 @@ export class FormView {
     #paperless = [];
     #stale = new Set();
     #replaced = new Map();
+    /** Calendar buttons of each question. */
+    #calendars = new Map();
+    /** Questions whose calendar button the package places itself. */
+    #placed = new Set();
 
     constructor(data, model, main) {
         this.data = data;
         this.model = model;
         this.main = main;
-        this.today = data.clinic?.today;
         this.layout = known(data.layout, LAYOUT, 'layout');
         this.sheetOptions = known(this.layout.sheet, ['style', 'print', 'look'], 'sheet');
         this.look = this.sheetOptions.look ?? 'carlos';
         if (!['carlos', 'plain'].includes(this.look)) throw new Error('Unknown look');
+        const find = node => {
+            if (!node || typeof node !== 'object') return;
+            if (node.kind === 'icon' && node.calendar && node.when === undefined) this.#placed.add(node.calendar);
+            Object.values(node).forEach(find);
+        };
+        find(this.layout.pages);
     }
 
     // ---- page
@@ -358,8 +367,9 @@ export class FormView {
             hidden: []}[control.kind] ?? ['form-control', 'form-control-sm']);
         dressControl(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
         main.dataset.kind = control.kind;
-        if (control.kind === 'date' && control.editable && (date?.picker ?? (this.look === 'carlos' || date?.typed === false)))
-            control.parts.push(calendarButton(() => control, this.nameOf(cell)));
+        // Two buttons for the same calendar would look like two different things.
+        if (control.kind === 'date' && control.editable && (date?.picker ?? (!this.#placed.has(cell.id) && (this.look === 'carlos' || date?.typed === false))))
+            control.parts.push(this.#calendar(cell, calendarButton(() => control, this.nameOf(cell)), place));
         if (counter && control.isEntry) control.parts.push(this.#counter(control, counter));
         if (suggestions && control.isEntry && control.editable) {
             const list = new Suggestions(control, suggestions);
@@ -412,7 +422,7 @@ export class FormView {
         let target = dress(picture, {classes: node.classes, attributes: node.attributes, style: node.style});
         if (node.calendar) {
             const cell = this.#cell(node.calendar, place);
-            target = calendarButton(() => this.controlsOf(cell).find(control => control.isEntry && control.editable), this.nameOf(cell), name, node.icon);
+            target = this.#calendar(cell, calendarButton(() => this.controlsOf(cell).find(control => control.isEntry && control.editable), this.nameOf(cell), name, node.icon), place);
             target.replaceChildren(picture);
         } else if (name) {
             picture.removeAttribute('aria-hidden');
@@ -421,6 +431,19 @@ export class FormView {
         }
         this.#shape(target, {when: node.when}, place);
         return target;
+    }
+
+    #calendar(cell, button, place) {
+        this.#remember(this.#calendars, cell, button, place.owner);
+        this.#allow(cell, button);
+        return button;
+    }
+
+    /** Where the answer cannot be changed, a calendar has nothing to offer. */
+    #allow(cell, button) {
+        const {locked, enabled} = this.model.gate(cell);
+        this.hide(button, 'locked', locked);
+        button.disabled = !enabled;
     }
 
     drawImage(node, place) {
@@ -453,9 +476,11 @@ export class FormView {
                 if (block.last.nextSibling !== next) next.before(...block.nodes);
                 next = block.first;
             }
-            if (empty && !rows.length && !vacant) {
+            // A list that nobody can read is not an empty one.
+            const isKnown = this.model.isGroupAvailable(group);
+            if ((empty || !isKnown) && !rows.length && !vacant) {
                 vacant = new Block();
-                vacant.last.before(...this.render(empty, {...place, owner: vacant.owner}));
+                vacant.last.before(...isKnown ? this.render(empty, {...place, owner: vacant.owner}) : [lackWords((items ?? []).concat(empty ?? []).find(node => node.tag)?.tag)]);
                 end.before(...vacant.nodes);
             } else if (rows.length && vacant) {
                 vacant.remove();
@@ -712,6 +737,7 @@ export class FormView {
             for (const label of control.labels ?? []) if (this.look === 'carlos' && control.option === undefined) label.classList.toggle('nf-required', control.gate.required);
             question?.querySelector('legend')?.classList.toggle('nf-required', control.gate.required);
         }
+        for (const button of this.#calendars.get(cell) ?? []) this.#allow(cell, button);
         for (const update of this.#counters.get(cell) ?? []) update();
         this.#showError(cell);
         if (this.model.gate(cell).shown) this.#hiddenAtOpening.delete(cell);
@@ -739,9 +765,9 @@ export class FormView {
     }
 
     /** Text of a finding of the model for people. */
-    textOf({kind, message, text, params, row, cells, submission, reason}) {
+    textOf({kind, message, text, params, row, cells, submission, moment, reason}) {
         if (kind === 'invalid') return text;
-        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
+        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission, moment});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
         if (kind === 'unknown' || kind === 'unchecked') {
