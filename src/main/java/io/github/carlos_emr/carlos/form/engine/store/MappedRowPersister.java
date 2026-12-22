@@ -366,7 +366,8 @@ class MappedRowPersister {
             if (column.codec() == Storage.Codec.INTEGER && value != null && (value.equals("true") || value.equals("false"))) text = value.equals("true") ? "1" : "0";
             if (column.codec() == Storage.Codec.TIMESTAMP && value != null && AnswerText.isDate(value)) text = value + " 00:00:00";
             try {
-                return column.write(Answer.of(text));
+                // Nobody can edit this copy, so a character that an older column does not know must not stop the save.
+                return column.write(Answer.of(text == null ? null : column.supported(text)));
             } catch (Unfit unfit) {
                 throw new StoreRefusal(Code.UNAVAILABLE, "COLUMN_TYPE: column " + column.column().name() + " cannot hold the value that the package sets");
             }

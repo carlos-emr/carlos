@@ -203,7 +203,10 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                 };
                 var question = new Question(value.column(), type, null, null, null, List.of(), false, true, 0, null);
                 var field = new Field(value.column(), value.column(), null, List.of(), value.codec(), "1", "0", column.nullable() ? "null" : null, null, null, false, Set.of(), false);
-                fixed.put(value.column(), AnswerColumn.bind(question, field, column, false, 0, 0));
+                var target = AnswerColumn.bind(question, field, column, false, 0, 0);
+                // Otherwise the form would work until a patient has a longer name, and then nobody could save it.
+                if (!target.holdsAny(value.longest())) throw new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " is shorter than the longest text that the package sets");
+                fixed.put(value.column(), target);
             }
             return fixed;
         }

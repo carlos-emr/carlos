@@ -124,6 +124,7 @@ migration/
            V1.0.59.104__native_form_store.sql
            V1.0.59.105__index_patients_of_form_history.sql
            V1.0.59.106__index_releases_of_form_ledger.sql
+           V1.0.59.107__index_patients_of_rehabilitation_study.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -157,7 +158,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.106`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.107`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -264,7 +265,11 @@ table that an import adds later gets no index from here. `native_form_answer` an
 original page saves, CARLOS asks through it whether the engine has already written into the
 same table. It changes no row and can be repeated.
 
-The next available version is `V1.0.59.107`.
+`common/V1.0.59.107` gives `rehabStudy2004` the index `idx_native_form_patient` too. Its name
+does not begin with `form`, and a new installation registers it after migration 105. It changes
+no row and can be repeated.
+
+The next available version is `V1.0.59.108`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed

@@ -751,7 +751,7 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("circleSeen", kept("2")).containsEntry("squareSeen", Answer.NULL).containsEntry("edgeTop", Answer.of("top \u4E2D "))
                 .containsEntry("edgeLeft", Answer.BLANK).containsEntry("shapeSize", kept("9")).containsEntry("area", kept("about 4")).containsEntry("measuredOn", kept("0000-00-00"));
-        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far");
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far", "1");
         var original = database.only(SHAPES, "ID = " + id);
 
         var saved = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
@@ -973,6 +973,69 @@ class MappedStoreIntegrationTest {
                 .containsExactly(new StoredRecord.Undisplayed("x_score", null, "0"), new StoredRecord.Undisplayed("x_box", null, "0"));
         database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_declared = 1 WHERE ID = ?", id);
         assertThat(read(plan, id).undisplayed()).contains(new StoredRecord.Undisplayed("x_declared", "Box", "1"));
+    }
+
+    /** Nobody has typed it, but it is stored, for example a name that the chart had at that time. */
+    @Test
+    void shouldShowColumn_thatTheSaveSets() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_name varchar(12), ADD x_sex varchar(2)");
+        database.tables.forget();
+        var content = SamplePackage.of("shape-map").set("storage", "/columns/x_name", "{'set':'create','value':{'slice':[{'fact':'patient.lastName'},0,12]}}")
+                .set("storage", "/columns/x_sex", "{'set':'create','value':{'slice':[{'fact':'patient.sex'},0,2]}}").set("storage", "/retained/-", "{'column':'x_sex','label':'Sex','group':'details'}");
+        FormPlan plan = FakePlans.compile(content, directory);
+        var name = new StoredRecord.Undisplayed("x_name", null, "FAKE-One", false, KeptGroup.DETAILS);
+        var sex = new StoredRecord.Undisplayed("x_sex", "Sex", "F", false, KeptGroup.DETAILS);
+
+        // The constant 2 in layout_version is the same in every record of this package and says nothing.
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2", "x_name", "FAKE-One", "x_sex", "F"));
+        assertThat(first.undisplayed()).containsExactly(name, sex);
+        assertThat(save(plan, first, Map.of("remark", Answer.of("two")), Map.of()).undisplayed()).containsExactly(name, sex);
+
+        // Another program has written another word there.
+        assertThat(read(plan, legacyShape(PATIENT)).undisplayed()).contains(new StoredRecord.Undisplayed("layout_version", null, "1", false, KeptGroup.DETAILS));
+    }
+
+    /** Otherwise only the patient with a long name would find out, and nobody could save the form for this patient. */
+    @Test
+    void shouldNotOfferForm_whenColumnIsShorterThanTheTextOfThePackage() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_name varchar(60) CHARACTER SET latin1, ADD x_wide varchar(60) CHARACTER SET utf8mb4, ADD x_small tinytext CHARACTER SET utf8mb4, ADD x_free text CHARACTER SET utf8mb4");
+        database.tables.forget();
+        // A tinytext has 255 bytes. A character can need four of them.
+        for (var column : Map.of("x_name", 60, "x_wide", 60, "x_small", 63, "x_free", 16383).entrySet()) {
+            for (int more = 0; more <= 1; more++) {
+                FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/columns/" + column.getKey(),
+                        "{'set':'create','value':{'slice':[{'fact':'patient.lastName'},0," + (column.getValue() + more) + "]}}"), directory.resolve(column.getKey() + more));
+                if (more == 0) {
+                    database.mapped.verify(plan);
+                    String longest = "\u00E9".repeat(column.getValue());
+                    int id = save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2", column.getKey(), longest)).ref().id();
+                    assertThat(database.one("SELECT " + column.getKey() + " FROM formFakeShapes WHERE ID = ?", id)).isEqualTo(longest);
+                } else {
+                    assertThatThrownBy(() -> database.mapped.verify(plan)).as(column.getKey()).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> {
+                        assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_TYPE);
+                        assertThat(mismatch.getMessage()).contains(column.getKey());
+                    });
+                }
+            }
+        }
+    }
+
+    /** The name of a patient can have letters that an old table does not know. The chart has them, and nobody can edit this copy. */
+    @Test
+    void shouldSaveQuestionMark_forCharacterThatASetColumnCannotHold() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_name varchar(12) CHARACTER SET latin1");
+        database.tables.forget();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/columns/x_name", "{'set':'create','value':{'slice':[{'fact':'patient.lastName'},0,12]}}"), directory);
+
+        var saved = save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2", "x_name", "FAKE-\u0141\u00E9\uD83D\uDE00"));
+
+        assertThat(database.one("SELECT x_name FROM formFakeShapes WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE-?\u00E9?");
+        assertThat(saved.undisplayed()).containsExactly(new StoredRecord.Undisplayed("x_name", null, "FAKE-?\u00E9?", false, KeptGroup.DETAILS));
+        // What a clinician types is refused as before.
+        assertThat(refusal(plan, saved, Map.of("remark", Answer.of("\u0141"))).items()).containsExactly(new Item("remark", null, Reason.UNSUPPORTED_CHARACTER));
     }
 
     @Test

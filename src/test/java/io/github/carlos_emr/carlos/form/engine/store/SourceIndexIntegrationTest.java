@@ -184,6 +184,20 @@ class SourceIndexIntegrationTest {
         assertThat(database.rows("SELECT COUNT(*), MAX(created_at) FROM native_form_ledger")).isEqualTo(before);
     }
 
+    /** The study registry of the rehabilitation forms is asked for one patient too, but its name does not say that it belongs to a form. */
+    @Test
+    void shouldIndexPatient_ofRehabilitationStudy() throws Exception {
+        String statement = "ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)";
+        assertThat(migration("V1.0.59.107__index_patients_of_rehabilitation_study.sql")).endsWith("\n" + statement + ";\n");
+
+        for (int i = 0; i < 2; i++) database.sql(statement);
+
+        assertThat(database.rows("SELECT COLUMN_NAME AS name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'rehabStudy2004' AND INDEX_NAME = ?", OURS))
+                .extracting(column -> column.get("name")).containsExactly("demographic_no");
+        // A site without the table.
+        database.sql(statement.replace("rehabStudy2004", "formFakeNowhere"));
+    }
+
     private String migration(String file) throws Exception {
         // The narrow test runner starts elsewhere and puts the test resources of the same tree on the class path.
         Path root = Path.of(getClass().getResource("/native-forms/samples/inventory.json").toURI());

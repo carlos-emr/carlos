@@ -98,7 +98,8 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
     /** Conversion between a column and an answer. */
     public enum Codec { TEXT, FLAG, INTEGER, DECIMAL, DATE, TIMESTAMP, TIME, DATE_TEXT, CODE, FLAG_TEXT, OPAQUE }
 
-    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec) { }
+    /** @param longest greatest number of characters of a text value, 0 for any other. The column of a site has to hold as many */
+    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest) { }
 
     /**
      * Column without a question, also one that a save sets by itself. A recorded value that differs from {@code defaultValue} is

@@ -67,6 +67,11 @@ public record FormPlan(String id, String edition, String release, String specifi
         return registration == null ? Registration.FORM : registration.right();
     }
 
+    /** Whether the line with the patient's name also stands above the printed pages. Otherwise the page names the patient itself. */
+    public boolean printsPatientLine() {
+        return layout == null || !layout.path("patientLine").asText().equals("screen");
+    }
+
     /** Repeating group. */
     public record Group(String linkId, String text, String page, List<String> items, int maximum) { }
 
