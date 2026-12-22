@@ -84,7 +84,7 @@ final class MarkSheet {
         var foot = sheet.at("foot");
         canvas = paper.sheet(sheet.text("id", ""), width, height, false, background == null ? PageInk.none() : artwork.ink(background, width, height), sheet.has("foot")
                 ? new FootLines.Point(foot.number("x", 0) * scaleX, y(foot.number("y", 0)), align(foot, "center")) : null);
-        if (background != null) artwork.draw(background, paper, width, height);
+        if (background != null) artwork.draw(background, width, height);
     }
 
     private Located plotArt(Located sheet) {

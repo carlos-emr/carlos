@@ -28,7 +28,10 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
        database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md
+       docs/native-forms/corrections-evidence.md
+       docs/native-forms/corrections-for-review.md
        docs/native-forms/fhir/native-questionnaire.json
+       docs/native-forms/review/*
        docs/native-forms/schema/*.schema.json
        docs/native-forms/stable-2026-differences.md
        docs/native-forms/storage/contracts.py
@@ -39,27 +42,35 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        scripts/VerifyNativeFormProfiles.java
        scripts/VerifyNativeForms.java
        scripts/ci/NativeRourkeRoundTrip.java
+       scripts/deployment-xml.test.js
+       scripts/fixtures/nginx-proxy-params-legacy.conf
        scripts/form-bc-newborn-labels.test.js
        scripts/form-choice-history.test.js
        scripts/lib/native-clinical-browser-checks.cjs
        scripts/lib/native-form-browser-checks.cjs
        scripts/lib/native-manual-save-browser-checks.cjs
        scripts/lib/native-specialized-browser-checks.cjs
+       scripts/migration/o19/fixtures/legacy-invoice.sql
        scripts/native-chf-egfr.test.js
        scripts/native-form-age.test.js
+       scripts/native-form-browser/*
        scripts/native-form-chart-refresh.test.js
        scripts/native-form-dependencies.py
+       scripts/native-form-expression.test.js
        scripts/native-form-fhir-example.py
        scripts/native-form-fhir-schema.cjs
        scripts/native-form-fhir-schema.test.js
        scripts/native-form-integrity.test.js
        scripts/native-form-manual.test.js
+       scripts/native-form-model.test.js
        scripts/native-form-packages-playwright-checks.cjs
        scripts/native-form-pixel-check.py
        scripts/native-form-questionnaire.py
        scripts/native-form-rules.test.js
+       scripts/native-form-runtime.test.js
        scripts/native-form-screen-checks.cjs
        scripts/native-form-specifications.py
+       scripts/native-forms-acceptance.test.js
        scripts/native-forms-acceptance/*.py
        scripts/native-forms-pilot-single-chart.test.js
        scripts/native-forms-pilot/*.cjs
@@ -67,7 +78,10 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        scripts/native-forms-pilot/*.md
        scripts/native-forms-pilot/*.patch
        scripts/native-forms-pilot/*.py
+       scripts/native-forms-pilot/cds/*
+       scripts/native-forms-pilot/overlay/*
        scripts/native-forms-recovery/*
+       scripts/native-forms/*
        scripts/native-reference-links.test.js
        scripts/native-rourke-roundtrip.sh
        scripts/native-vascular-submission.test.js
@@ -76,24 +90,32 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/main/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecks.java
        src/main/java/io/github/carlos_emr/carlos/form/LegacyLabOrder.java
        src/main/java/io/github/carlos_emr/carlos/form/NativeFormArchive.java
+       src/main/java/io/github/carlos_emr/carlos/form/OriginalFormTable.java
        src/main/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistory.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthHistory.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeGrowthPages.java
        src/main/java/io/github/carlos_emr/carlos/form/RourkeLegacyDisplay.java
+       src/main/java/io/github/carlos_emr/carlos/form/engine/*
        src/main/java/io/github/carlos_emr/carlos/form/structured/*.java
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
+       src/main/resources/native-forms/*
+       src/main/resources/native-forms/pre-profile-manifests.sha256
+       src/main/webapp/WEB-INF/jsp/form/engine/*
        src/main/webapp/WEB-INF/jsp/form/structured/*.jsp
        src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
-       src/main/resources/native-forms/pre-profile-manifests.sha256
        src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
+       src/main/webapp/css/native-form/*
        src/main/webapp/css/native-forms/*.css
+       src/main/webapp/js/native-form/*
        src/main/webapp/js/native-forms/*.js
        src/main/webapp/share/javascript/forms/form-choice-history.js
        src/main/webapp/share/javascript/forms/form-revision-autosave.js
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/encounter/data/EctFormDataHistoryUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/BCAR2020FormSaveMariaDbIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/BcNewbornSignaturesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionJasperPageSelectionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionLabCoverageUnitTest.java
@@ -107,8 +129,10 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/form/FrmRourkePdfDelegationUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/LegacyLabOrderUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/NativeQuestionnaireJspRegressionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/OriginalFormTableUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/Rourke2009ChoiceHistoryIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/RourkeGrowthPagesUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/engine/*
        src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
@@ -123,6 +147,7 @@ Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/olis/dao/OlisPersistenceUnitTest.java
        src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features-questionnaire.json
+       src/test/resources/native-forms/*
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only
 
@@ -135,6 +160,10 @@ Comment:
  and their rationale are derived. It is combinable with the GPL-2+ application
  it packages because it is an aggregate, not a derived work: nothing in
  debian/ links against the application.
+
+Files: debian/assets/tests/test_flyway_expected_notes.py
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-only
 
 Files: debian/assets/tomcat/server.xml
        debian/assets/tomcat/context.xml

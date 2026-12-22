@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 import org.openpdf.text.Element;
 
 /**
@@ -32,13 +33,16 @@ final class FootLines {
     private static final float SMALLEST = 4.5f;
     static final String SEPARATOR = " \u00b7 ";
     private static final float STEP = 0.5f;
-    private static final float LEADING = 1.12f;
+    /** Set solid, so that a long statement also finds room under a form that leaves 6 mm. */
+    private static final float LEADING = 1;
     /** Free paper at the left and right edge. */
     private static final float SIDE = 18;
-    /** Many printers leave this much of the lower edge white, so the lines stand above it wherever the form has room there. */
+    /** Many printers leave this much of the lower edge white, so the lines get smaller before they stand below it. */
     private static final float PRINTABLE = 12;
     private static final float LOWEST = 2;
     private static final float CLEAR = 1;
+    /** Distance to what stands on the same line, so that nobody reads both as one text. */
+    private static final float ASIDE = 12;
 
     /** A point of alignment on a baseline. */
     record Point(float x, float y, int align) { }
@@ -61,6 +65,7 @@ final class FootLines {
     private final float width;
     private final Point wanted;
     private final ReportFont font = ReportFont.plain(LARGEST);
+    private float lowest;
 
     /** @param wanted place of the page line that the package names, null without one */
     FootLines(PageInk ink, List<Area> taken, float width, Point wanted) {
@@ -72,17 +77,21 @@ final class FootLines {
 
     /** The number is more important than the statement, which then stands on the pages that have room for it. */
     Result place(String statement, String page) {
-        if (!statement.isEmpty()) {
+        List<Block> found = statement.isEmpty() ? null : largest(size -> both(statement, page, size));
+        if (found != null) return new Result(found, true);
+        Block number = largest(size -> number(page, size));
+        return new Result(number == null ? List.of() : List.of(number), number != null && statement.isEmpty());
+    }
+
+    private <T> T largest(Function<Float, T> lines) {
+        for (float edge : new float[] {PRINTABLE, LOWEST}) {
+            lowest = edge;
             for (float size = LARGEST; size >= SMALLEST; size -= STEP) {
-                List<Block> found = both(statement, page, size);
-                if (found != null) return new Result(found, true);
+                T found = lines.apply(size);
+                if (found != null) return found;
             }
         }
-        for (float size = LARGEST; size >= SMALLEST; size -= STEP) {
-            Block found = number(page, size);
-            if (found != null) return new Result(List.of(found), statement.isEmpty());
-        }
-        return new Result(List.of(), false);
+        return null;
     }
 
     /** Together, or each where it finds room. */
@@ -120,7 +129,7 @@ final class FootLines {
                 Block block = at(lines, size, x, bottom, align);
                 if (isFree(area(block), true)) return block;
             }
-            for (float bottom = Math.min(PRINTABLE - STEP, highest); bottom >= LOWEST; bottom -= STEP) {
+            for (float bottom = Math.min(PRINTABLE - STEP, highest); bottom >= lowest; bottom -= STEP) {
                 Block block = at(lines, size, x, bottom, align);
                 if (isFree(area(block), true)) return block;
             }
@@ -133,7 +142,7 @@ final class FootLines {
     }
 
     private float height(int lines, float size) {
-        return font.ascent(size) + font.descent(size) + (lines - 1) * size * LEADING;
+        return font.capital(size) + font.descent(size) + (lines - 1) * size * LEADING;
     }
 
     private Area area(Block block) {
@@ -144,14 +153,15 @@ final class FootLines {
             case Element.ALIGN_RIGHT -> x - wide;
             default -> x - wide / 2;
         };
-        float top = block.first().y() + font.ascent(block.size());
+        float top = block.first().y() + font.capital(block.size());
         return new Area(left, top - height(block.lines().size(), block.size()), left + wide, top);
     }
 
     /** @param margin whether the paper below the text has to be free as well: a gap between two lines of the form is not its margin */
     private boolean isFree(Area area, boolean margin) {
-        float left = area.left() - 2 * CLEAR;
-        float right = area.right() + 2 * CLEAR;
+        float aside = margin ? ASIDE : 2 * CLEAR;
+        float left = area.left() - aside;
+        float right = area.right() + aside;
         float bottom = margin ? 0 : area.bottom() - CLEAR;
         float top = area.top() + CLEAR;
         return area.left() >= 0 && area.right() <= width && ink.isFree(left, bottom, right, top)

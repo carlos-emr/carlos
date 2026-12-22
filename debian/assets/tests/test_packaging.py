@@ -17,6 +17,7 @@ Run (from the repository root):
 """
 
 import ast
+import hashlib
 import importlib.util
 import os
 import re
@@ -26,6 +27,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKUP = ROOT / "debian" / "assets" / "bin" / "carlos-emr-backup"
@@ -36,7 +38,8 @@ class TestCdsPublishedDocumentMode(unittest.TestCase):
     def test_installed_qualification_accepts_only_shared_group_readable_documents(self):
         spec = importlib.util.spec_from_file_location("packaged_cds_document_gate", ROOT / "scripts/ci/run-cds-performance.py")
         gate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gate)
+        with mock.patch.object(sys, "path", [str(ROOT / "scripts/ci"), *sys.path]):  # it imports its neighbours
+            spec.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             document = root / "owned-synthetic-report.pdf"
@@ -47,6 +50,305 @@ class TestCdsPublishedDocumentMode(unittest.TestCase):
             document.chmod(0o640)
             self.assertEqual(gate.native_document_proof(document, root),
                              (document.stat().st_size, gate.digest(document)))
+
+
+FAKE_TOOLS = {
+    # Lists a snapshot as restic does: a link is a link, and nothing behind it is taken.
+    "restic": """
+state="${HOME_DIR}/snapshots"; mkdir -p "${state}"; command="$1"; shift
+places=(); tag=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --tag) tag="$2"; shift ;;
+        --host|--exclude|--keep-*) shift ;;
+        --target) target="$2"; shift ;;
+        *) places+=("$1") ;;
+    esac
+    shift
+done
+case "${command} ${tag}" in
+    "cat ") [ -e "${state}/config" ] ;;
+    "init ") touch "${state}/config" ;;
+    "backup files") printf '%s\\n' "${places[@]}" > "${state}/places"; find "${places[@]}" > "${state}/files" ;;
+    "backup db") cp "${places[@]}" "${state}/db.sql" ;;
+    "restore db") cp "${state}/db.sql" "${target}/" ;;
+    "ls files") cat "${state}/files" ;;
+esac
+""",
+    "mariadb": """
+case "$*" in
+    *"table_name IN ('native_form_ledger'"*) echo "${TABLES}" ;;
+    *docfilename*) printf '%s' "${DOCUMENTS}" ;;
+    *native_form_ledger*) printf '%s' "${RELEASES}" ;;
+    *"table_name='"*) echo 1 ;;
+    *demographic*) echo 5 ;;
+    *"SHOW BINARY LOGS"*) echo "bin.000001 1" ;;
+    *-e*) : ;;
+    *) cat > /dev/null ;;
+esac
+""",
+    "mariadb-dump": "echo '-- Dump completed'",
+    "mail": 'printf "%s: " "$2"; cat',
+    "curl": 'printf "%s\\n" "$@" >> "${HOME_DIR}/webhook"',
+}
+
+
+class TestLicencesOfTheSources(unittest.TestCase):
+    """debian/copyright names every file whose own header says AGPL-3.0-only; "Files: *" gives it another licence."""
+
+    @staticmethod
+    def attributions():
+        """The paragraphs in their order: the patterns, where "*" also matches "/", and the licence."""
+        for paragraph in re.split(r"\n\s*\n", (ROOT / "debian/copyright").read_text(encoding="utf-8")):
+            files = re.search(r"^Files:((?:.*\n)(?:[ \t]+.*\n)*)", paragraph + "\n", re.M)
+            licence = re.search(r"^License: *(\S+)", paragraph, re.M)
+            if files and licence:
+                patterns = [re.escape(glob).replace(r"\*", ".*").replace(r"\?", ".") for glob in files[1].split()]
+                yield re.compile("(?:" + "|".join(patterns) + r")\Z"), licence[1]
+
+    def test_every_file_with_the_header_is_named(self):
+        attributions = list(self.attributions())
+        self.assertGreater(len(attributions), 3)
+        header, seen, wrong = re.compile(r"SPDX-License-Identifier: *AGPL-3\.0-only\b"), 0, []
+        for top in ("database", "debian", "docs", "scripts", "src"):
+            for directory, folders, names in os.walk(ROOT / top):
+                folders[:] = [name for name in folders if name not in ("node_modules", "__pycache__", "target")]
+                for path in (Path(directory, name) for name in names):
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                    with path.open("rb") as content:
+                        if not header.search(content.read(3000).decode("utf-8", "replace")):
+                            continue
+                    seen, name = seen + 1, path.relative_to(ROOT).as_posix()
+                    given = [licence for patterns, licence in attributions if patterns.match(name)][-1]
+                    if given != "AGPL-3.0-only":
+                        wrong.append(f"{name}: {given}")
+        self.assertGreater(seen, 500)
+        self.assertEqual([], sorted(wrong))
+
+
+class FakeSite(unittest.TestCase):
+    """Runs the whole backup script in a directory of its own, with a repository and a database that are not real."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp(prefix="carlos-backup-")).resolve()
+        self.addCleanup(shutil.rmtree, self.home)
+        self.store = self.home / "lib/CarlosDocument"
+        self.forms = self.home / "lib/native-forms"
+        for place in ("bin", "backups", "etc", "disk", "lib/CarlosDocument/carlos/document", "lib/native-forms"):
+            (self.home / place).mkdir(parents=True)
+        for name, body in FAKE_TOOLS.items():
+            tool = self.home / "bin" / name
+            tool.write_text("#!/bin/bash\n" + body, encoding="utf-8")
+            tool.chmod(0o755)
+        script = BACKUP.read_text(encoding="utf-8")
+        for place, here in (("/etc/carlos-emr", "etc"), ("/var/backups/carlos-emr", "backups"),
+                            ("/var/lib/carlos-emr", "lib"), ("/var/log/carlos-emr", "log")):
+            script = script.replace(place, str(self.home / here))
+        self.script = self.home / "bin" / "carlos-emr-backup"
+        self.script.write_text(script, encoding="utf-8")
+        self.settings("backup.env", "RESTIC_REPOSITORY=/fake\nRESTIC_PASSWORD=fake\nCARLOS_BACKUP_ALERT_EMAIL=fake\n")
+        self.settings("carlos.properties", "")
+        self.documents, self.releases, self.tables = [], [], "3"
+
+    def settings(self, name, text):
+        (self.home / "etc" / name).write_text(text, encoding="utf-8")
+
+    def document(self, name, place=None):
+        path = (place or self.store / "carlos/document") / name
+        path.write_text("FAKE", encoding="utf-8")
+        self.documents.append(name)
+        return path
+
+    def call(self, command):
+        done = subprocess.run(
+            ["bash", str(self.script), command], capture_output=True, text=True, check=False,
+            env={"PATH": f"{self.home / 'bin'}:{os.environ['PATH']}", "HOME_DIR": str(self.home), "TABLES": self.tables,
+                 "DOCUMENTS": "".join(name + "\n" for name in self.documents),
+                 "RELEASES": "".join("\t".join(line) + "\n" for line in self.releases)})
+        self.output = done.stdout + done.stderr
+        return done
+
+    def run_script(self, command):
+        """Returns what the alerts say. A run without one has the stamp that a success leaves, and no other run has it."""
+        stamp = self.home / "backups" / {"run": ".last-success", "verify": ".last-verify"}[command]
+        stamp.unlink(missing_ok=True)
+        done = self.call(command)
+        alerts = [line for line in done.stdout.splitlines() if line.startswith("[CARLOS EMR] ")]
+        self.assertEqual((done.returncode == 0, stamp.exists()), (not alerts, not alerts), self.output)
+        for alert in alerts:  # a site without mail reads the reason in the journal
+            self.assertIn(alert.removeprefix("[CARLOS EMR] "), done.stderr)
+        return "\n".join(alerts)
+
+    def both(self, expected):
+        """The nightly run and the drill must both say it."""
+        for command in ("run", "verify"):
+            with self.subTest(command=command):
+                self.assertIn(expected, self.run_script(command))
+
+    def passes(self):
+        self.assertEqual((self.run_script("run"), self.run_script("verify")), ("", ""))
+
+    def places(self):
+        listed = (self.home / "snapshots/places").read_text(encoding="utf-8").splitlines()
+        return [str(Path(place).relative_to(self.home)) for place in listed]
+
+
+class TestTheAddressOfTheRepository(FakeSite):
+    def test_its_password_is_in_no_text(self):
+        for secret in ("FAKE-word", "FAKE-w/rd", "FAKE-w@rd"):
+            with self.subTest(secret=secret):
+                self.settings("backup.env", f"RESTIC_REPOSITORY='rest:https://fake-user:{secret}@fake.host/carlos'\n"
+                              "RESTIC_PASSWORD=fake\nCARLOS_BACKUP_ALERT_EMAIL=fake\n"
+                              "CARLOS_BACKUP_ALERT_WEBHOOK=https://fake.host/\n")
+                (self.home / "backups/.repo-known").unlink(missing_ok=True)
+                (self.home / "snapshots/config").unlink(missing_ok=True)
+                texts = [self.run_script("run") + self.output]
+                (self.home / "snapshots/config").unlink()
+                texts += [self.run_script("run"), self.output]
+                self.call("status")
+                texts += [self.output, (self.home / "webhook").read_text(encoding="utf-8")]
+                for text in texts:
+                    self.assertIn("rest:https://fake.host/carlos", text)
+                    self.assertNotIn(secret, text)
+                    self.assertNotIn("fake-user", text)
+
+
+class TestDocumentsInTheBackup(FakeSite):
+    def test_a_site_without_documents_and_a_site_with_all_of_them(self):
+        self.passes()
+        self.document("20260102030405fake letter.pdf")
+        self.document("20260102030406FAKE-\u00e9.pdf")
+        self.passes()
+        self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "lib/native-forms"])
+
+    def test_the_disk_of_the_documents_is_not_mounted(self):
+        """The mount point is there and empty, so the snapshot has the path of the store."""
+        for number in range(3):
+            self.document(f"fake{number}.pdf")
+        shutil.rmtree(self.store)
+        self.store.mkdir()
+        self.both("has the files of only 0 of 3 documents")
+        # What arrives while the disk is away does not hide the rest.
+        (self.store / "fake0.pdf").write_text("FAKE", encoding="utf-8")
+        self.both("has the files of only 1 of 3 documents")
+        self.store.joinpath("fake0.pdf").unlink()
+        self.store.rmdir()
+        self.assertIn(f"{self.store} is not there", self.run_script("run"))
+
+    def test_the_store_is_a_link(self):
+        self.document("fake.pdf")
+        shutil.move(self.store, self.home / "disk/documents")
+        self.store.symlink_to(self.home / "disk/documents")
+        self.passes()
+        self.assertEqual(self.places()[:2], ["lib/CarlosDocument", "disk/documents"])
+        shutil.rmtree(self.home / "disk/documents")
+        self.assertIn(f"{self.store} is not there", self.run_script("run"))
+
+    def test_a_link_inside_the_store_leads_out_of_it(self):
+        self.document("fake.pdf")
+        (self.store / "carlos/also").symlink_to("document")
+        self.passes()
+        (self.store / "carlos/also").unlink()
+        shutil.move(self.store / "carlos/document", self.home / "disk/document")
+        (self.store / "carlos/document").symlink_to(self.home / "disk/document")
+        self.both("1 symbolic link(s)")
+
+    def test_the_snapshot_is_older_than_the_documents(self):
+        self.document("before.pdf")
+        self.passes()
+        self.document("after.pdf")
+        self.assertIn("lacks the files of 1 of 2 documents, and this host has them", self.run_script("verify"))
+        self.assertNotIn(".pdf", self.output)
+
+    def test_a_few_documents_whose_file_was_lost_long_ago(self):
+        for number in range(3):
+            self.document(f"fake{number}.pdf")
+        self.documents.append("lost.pdf")
+        self.passes()
+        self.assertIn("1 of 4 documents have no file", self.output)
+        self.assertNotIn("lost.pdf", self.output)
+
+
+class TestFormPackagesInTheBackup(FakeSite):
+    """A saved form opens only with the release that wrote it."""
+
+    def release(self, form, version, digest):
+        place = self.forms / "generations/20260102030405-abcdefabcdef/packages" / form / f"{version}-{digest[:12]}"
+        place.mkdir(parents=True)
+        (place / "manifest.json").write_text("FAKE", encoding="utf-8")
+
+    def earlier(self, place):
+        path = self.home / place / "fake-before" / "manifest.json"
+        path.parent.mkdir(parents=True)
+        path.write_text("FAKE", encoding="utf-8")
+        return path
+
+    def test_the_settings_of_carlos_name_the_directories(self):
+        for place in ("new", "old", "old.archive", "option"):
+            (self.home / place).mkdir()
+        (self.home / "old.json").touch()
+        for separator in ("=", " = ", ":", " : ", " "):  # CARLOS reads the file with java.util.Properties
+            with self.subTest(separator=separator):
+                self.settings("carlos.properties", "".join(
+                    f"{name}{separator}{self.home}/{value}\n" for name, value in (
+                        ("carlosXforms.root", "no"), ("#carlos.forms.root", "no"), ("carlos.forms.rootless", "no"),
+                        ("carlos.forms.root", "new/"), ("structured_forms_root", "old"),
+                        ("structured_forms_catalog", "old.json"))))
+                self.passes()
+                self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "new", "old", "old.archive", "old.json"])
+        self.settings("carlos-emr.env", f'CARLOS_JAVA_OPTS="-Xmx2g -Dcarlos.forms.root=/no -Dcarlos.forms.root={self.home}/option"\n')
+        self.passes()
+        self.assertEqual(self.places(), ["lib/CarlosDocument", "etc", "option", "old.json"])
+
+    def test_a_directory_that_a_setting_names_is_not_there(self):
+        for name in ("carlos.forms.root", "structured_forms_root", "structured_forms_catalog"):
+            with self.subTest(name=name):
+                self.settings("carlos.properties", f"{name}: {self.home}/disk/forms\n")
+                self.assertIn(f"{self.home}/disk/forms is not there", self.run_script("run"))
+        self.settings("carlos.properties", "")
+        self.forms.rmdir()  # no setting, and no package was ever installed
+        self.passes()
+        self.forms.symlink_to(self.home / "disk/forms")
+        self.assertIn(f"{self.forms} is not there", self.run_script("run"))
+
+    def test_unfinished_copies_are_left_out(self):
+        self.assertIn("${FORMS_DIR}/generations/.*", backup_excludes())
+
+    def test_a_missing_release_is_found(self):
+        self.release("fake-visit", "1.0.0", "a" * 64)
+        self.releases = [("package", "fake-visit", "a" * 64)]
+        self.passes()
+        (self.forms / f"generations/20260102030405-abcdefabcdef/packages/fake-visit/1.1.0-{'b' * 12}").mkdir()
+        self.releases += [("package", "fake-visit", "b" * 64), ("package", "fake-other", "a" * 64)]
+        self.both(f"saved records need: fake-visit {'b' * 64}, fake-other {'a' * 64}")
+
+    def test_a_site_that_never_installed_a_form_package(self):
+        """Its ledger has records of the forms that CARLOS had before. They are not in the directory of the packages."""
+        used = self.earlier("before")
+        digests = [hashlib.sha256(b"FAKE").hexdigest(), "c" * 64, "d" * 64]
+        self.releases = [("earlier", "fake-before", digest) for digest in digests]
+        for self.tables in ("0", "1", "3"):  # without the ledger, and before and after the migration of the packages
+            self.passes()
+        self.settings("carlos.properties", f"structured_forms_root={self.home}/before\n")
+        # The host has two of the three, so the backup must have them. Nobody can expect the third in it.
+        self.earlier("before.archive/" + "c" * 64)
+        self.passes()
+        files = self.home / "snapshots/files"
+        listing = files.read_text(encoding="utf-8")
+        files.write_text(listing.replace(f"{used}\n", ""), encoding="utf-8")
+        self.assertIn(f"saved records need: fake-before {digests[0]}", self.run_script("verify"))
+        files.write_text(listing.replace("c" * 64, "e" * 64), encoding="utf-8")
+        self.assertIn(f"saved records need: fake-before {digests[1]}", self.run_script("verify"))
+        shutil.move(self.home / "before", self.home / "disk/before")
+        (self.home / "before").symlink_to(self.home / "disk/before")
+        self.passes()
+
+    def test_the_disk_of_the_earlier_forms_is_not_mounted(self):
+        self.settings("carlos.properties", f"structured_forms_root={self.home}/disk\n")
+        self.passes()
+        self.releases = [("earlier", "fake-before", "c" * 64)]
+        self.both("saved records need: fake-before " + "c" * 64)
 
 
 def backup_excludes():
@@ -79,7 +381,7 @@ def postrm_shredded_names():
     return re.findall(r"-name '([^']+)'", m.group(1))
 
 
-class TestSecretsAreNotBackedUp(unittest.TestCase):
+class TestSecretsAreNotBackedUp(FakeSite):
 
     """Anything the postrm shreds as a credential must not be inside the
     restic file set, and the extracted bundle must not be either."""
@@ -121,8 +423,9 @@ class TestSecretsAreNotBackedUp(unittest.TestCase):
         # the CSV export of o19_archive and the run ledgers exist nowhere
         # else, and a restore without the ledgers cannot resume or clean
         # up the import
-        text = BACKUP.read_text(encoding="utf-8")
-        self.assertIn('targets+=("${O19_DIR}")', text)
+        (self.home / "lib/o19-import").mkdir()
+        self.passes()
+        self.assertIn("lib/o19-import", self.places())
         # against the PARSED list, not the file text: every --exclude
         # line ends in a ` \` continuation, so a literal match on
         # `--exclude "${O19_DIR}"` followed by a newline could never fire
