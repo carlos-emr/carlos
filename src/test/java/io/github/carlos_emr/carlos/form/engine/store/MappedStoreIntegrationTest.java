@@ -996,6 +996,42 @@ class MappedStoreIntegrationTest {
         assertThat(read(plan, legacyShape(PATIENT)).undisplayed()).contains(new StoredRecord.Undisplayed("layout_version", null, "1", false, KeptGroup.DETAILS));
     }
 
+    /**
+     * The value of the save is stored, also when the column or the package has another default. The default only says which value is
+     * not shown, in whatever spelling the column gives it back.
+     */
+    @Test
+    void shouldStoreValueOfTheSave_whenColumnHasAnotherDefault() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_none char(1) DEFAULT 'O', ADD x_must char(1) NOT NULL DEFAULT 'O', ADD x_word varchar(5), ADD x_sex varchar(2) DEFAULT 'O', "
+                + "ADD x_size decimal(7,3), ADD x_day date, ADD x_noon datetime, ADD x_printed varchar(12), ADD x_yes varchar(5), ADD x_no tinyint(1)");
+        database.tables.forget();
+        var content = SamplePackage.of("shape-map").set("storage", "/columns", """
+                {'layout_version': {'set':'create','value':'2'}, 'x_none': {'set':'create','value':''}, 'x_must': {'set':'create','value':''}, 'x_word': {'set':'create','value':'W'},
+                 'x_sex': {'set':'create','value':{'slice':[{'fact':'patient.sex'},0,2]}}, 'x_size': {'set':'revision','value':2.5}, 'x_day': {'set':'create','value':'2001-02-03'},
+                 'x_noon': {'set':'create','value':'2001-02-03'}, 'x_printed': {'set':'create','value':'2001-02-03','codec':'dateText'}, 'x_yes': {'set':'create','value':true}, 'x_no': {'set':'create','value':false}}""");
+        FormPlan plan = FakePlans.compile(content, directory.resolve("constants"));
+        FormPlan named = FakePlans.compile(content.set("storage", "/retained/-", "{'column':'x_word','default':'O'}").set("storage", "/retained/-", "{'column':'x_sex','default':'O'}"), directory.resolve("named"));
+        var values = new HashMap<>(Map.of("layout_version", "2", "x_none", "", "x_must", "", "x_word", "W", "x_size", "2.5", "x_day", "2001-02-03", "x_noon", "2001-02-03", "x_printed", "2001-02-03", "x_yes", "true", "x_no", "false"));
+        values.put("x_sex", null);
+        String stored = "SELECT CONCAT_WS('|', COALESCE(x_none, 'NULL'), x_must, x_word, COALESCE(x_sex, 'NULL'), x_size, x_day, x_noon, x_printed, x_yes, x_no) FROM formFakeShapes WHERE ID = ?";
+
+        for (FormPlan each : List.of(plan, named)) {
+            var first = save(each, null, Map.of("remark", Answer.of("one")), values);
+            var second = save(each, first, Map.of("remark", Answer.of("two")), Map.of("x_size", "2.5"));
+            for (var record : List.of(first, second)) {
+                assertThat(database.one(stored, record.ref().id())).isEqualTo("NULL||W|NULL|2.500|2001-02-03|2001-02-03 00:00:00|2001-02-03|true|0");
+                // Only the package that calls another word usual shows the W.
+                assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::column, StoredRecord.Undisplayed::text)
+                        .containsExactlyElementsOf(each == plan ? List.of() : List.of(tuple("x_word", "W")));
+            }
+        }
+        // A row of another program has the defaults of the table.
+        int legacy = legacyShape(PATIENT);
+        assertThat(read(plan, legacy).undisplayed()).extracting(StoredRecord.Undisplayed::column).contains("x_none", "x_must", "x_sex");
+        assertThat(read(named, legacy).undisplayed()).extracting(StoredRecord.Undisplayed::column).contains("x_none", "x_must").doesNotContain("x_sex");
+    }
+
     /** Otherwise only the patient with a long name would find out, and nobody could save the form for this patient. */
     @Test
     void shouldNotOfferForm_whenColumnIsShorterThanTheTextOfThePackage() throws Exception {
@@ -1387,22 +1423,26 @@ class MappedStoreIntegrationTest {
         FormPlan plan = shapes();
         int verified = legacyShape(PATIENT);
         ledgerRow(PATIENT, verified, "OSCAR19", null, plan.manifest());
+        // Answered to the words of an earlier CARLOS, so it is no record that this engine began.
+        int earlier = legacyShape(PATIENT);
+        ledgerRow(PATIENT, earlier, "CARLOS", null, plan.manifest());
         int plain = legacyShape(PATIENT);
         HistorySource source = database.inventory.find("fakeShapes").orElseThrow();
         var origins = new HashMap<Integer, String>();
-        for (Integer id : new Integer[] {verified, plain, null}) {
+        for (Integer id : new Integer[] {verified, earlier, plain, null}) {
             String origin = id == null ? "carlos" : id == verified ? "oscar19" : "unknown";
             var first = id == null ? save(plan, null, Map.of("remark", Answer.of("one")), VERSION) : read(plan, id);
             var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
             var third = save(plan, second, Map.of("remark", Answer.of("three")), VERSION);
             assertThat(first.revisionOrigin()).isEqualTo(origin);
+            assertThat(List.of(first, second, third)).allSatisfy(record -> assertThat(record.beginning().isEarlierProgram()).isEqualTo(id != null));
             assertThat(List.of(second, third, read(plan, second.ref().id()), read(plan, third.ref().id()))).extracting(StoredRecord::revisionOrigin).containsOnly("carlos");
             for (StoredRecord record : List.of(first, second, third, read(plan, second.ref().id()), read(plan, third.ref().id()))) {
                 assertThat(record.origin()).isEqualTo(origin);
                 origins.put(record.ref().id(), origin);
             }
         }
-        assertThat(database.directory.sourceRecords(source, PATIENT)).hasSize(9).allSatisfy(record -> assertThat(record.origin()).isEqualTo(origins.get(record.ref().id())));
+        assertThat(database.directory.sourceRecords(source, PATIENT)).hasSize(12).allSatisfy(record -> assertThat(record.origin()).isEqualTo(origins.get(record.ref().id())));
         // A damaged row of the ledger cannot say it, and the list still shows the record.
         int damaged = legacyShape(PATIENT);
         ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());

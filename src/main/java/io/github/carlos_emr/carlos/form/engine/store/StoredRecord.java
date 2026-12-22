@@ -28,8 +28,8 @@ import java.util.Set;
  * A saved revision as it is stored.
  *
  * @param manifest release of this engine that wrote it, null when none did
- * @param origin of the first revision behind this one, also after it was edited here: {@code carlos}, {@code oscar19} or another verified
- *               origin, {@code unknown} otherwise
+ * @param origin of the first revision behind this one, also after it was edited here: {@code carlos} when the engine wrote it, {@code oscar19}
+ *               for a verified import from there, {@code unknown} otherwise
  * @param undisplayed recorded values that have no question in the current definition
  * @param fingerprint digest of every stored byte of the record; changes when anything changes
  * @param complete whether it was saved as a completed form; null when the source does not tell

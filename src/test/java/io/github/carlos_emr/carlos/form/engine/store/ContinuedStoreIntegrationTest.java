@@ -73,7 +73,7 @@ class ContinuedStoreIntegrationTest {
         row(OTHER_PATIENT, "2016-01-02 10:00:00", "FAKE other");
         last = row(PATIENT, "2014-01-02 10:00:00", "FAKE second");
         database.grant(inventory("frozen"));
-        plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'"), directory);
+        plan = FakePlans.compile(SamplePackage.of("shape-map").continued(), directory);
     }
 
     @AfterEach
@@ -144,8 +144,8 @@ class ContinuedStoreIntegrationTest {
         database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 9, 9, 9, 'FAKE far'), (?, 1, 1, 1, 'one'), (?, 1, 1, 1, 'two')", old, old, old);
         // The columns were there when the record was opened. A column that comes later is a change of the record and is refused.
         database.tables.forget();
-        plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'")
-                .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','group':'details'}"), directory.resolve("hidden"));
+        plan = FakePlans.compile(SamplePackage.of("shape-map").continued()
+                .set("storage", "/retained/-", "{'column':'layout_version','group':'details'}").set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','group':'details'}"), directory.resolve("hidden"));
 
         var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
@@ -168,7 +168,7 @@ class ContinuedStoreIntegrationTest {
 
     @Test
     void shouldRefuseContinuation_whenGrantedRelationIsGone() {
-        plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'").set("storage", "/children/cells/optional", "true"), directory.resolve("optional"));
+        plan = FakePlans.compile(SamplePackage.of("shape-map").continued().set("storage", "/children/cells/optional", "true"), directory.resolve("optional"));
         database.sql("RENAME TABLE formFakeShapeCells TO formFakeShapeCellsAway");
         database.tables.forget();
         try {

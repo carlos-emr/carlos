@@ -61,12 +61,13 @@ class ExcerptsIntegrationTest {
         if (database != null) database.close();
     }
 
-    private FormPlan shapes(String backend, String write) {
+    private FormPlan shapes(String write) {
         database.grant(SamplePackage.parse("""
                 {'format':1,'sources':[{'key':'fakeShapes','label':'FAKE','names':['FakeShapes'],'write':'%s','relations':{
                  'record':{'table':'formFakeShapes','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
                  'marks':{'table':'formFakeShapeMarks','owner':'shape_id','match':{'form_class':'FakeShapes'}},'cells':{'table':'formFakeShapeCells','owner':'shape_id'}}}]}""".formatted(write)));
-        return FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'" + backend + "'"), directory);
+        var sample = SamplePackage.of("shape-map");
+        return FakePlans.compile(write.equals("frozen") ? sample.continued() : sample, directory);
     }
 
     private RecordRef row(int patient, String remark, String area) {
@@ -92,7 +93,7 @@ class ExcerptsIntegrationTest {
 
     @Test
     void shouldGiveSameAnswers_ofOriginalRows() {
-        FormPlan plan = shapes("mapped", "append");
+        FormPlan plan = shapes("append");
         var old = List.of(row(PATIENT, "", "about 4"), row(PATIENT, "FAKE", null));
         var base = database.mapped.read(plan, PATIENT, old.getLast()).orElseThrow();
         var saved = database.save(database.mapped, plan, StoreDatabase.revision(base, base.answers(), Map.of(), NOW)).ref();
@@ -110,9 +111,9 @@ class ExcerptsIntegrationTest {
 
     @Test
     void shouldGiveSameAnswers_ofContinuedAndOwnRecords() {
-        shapes("mapped", "append");
+        shapes("append");
         var old = row(PATIENT, "FAKE", "1");
-        FormPlan plan = shapes("continued", "frozen");
+        FormPlan plan = shapes("frozen");
         var base = database.continued.read(plan, PATIENT, old).orElseThrow();
         var saved = database.save(database.continued, plan, StoreDatabase.revision(base, base.answers(), Map.of(), NOW)).ref();
         assertSame(database.continued, plan, List.of(old, saved), Set.of("remark", "circleSeen"));

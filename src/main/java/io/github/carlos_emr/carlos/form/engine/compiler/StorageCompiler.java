@@ -93,6 +93,7 @@ final class StorageCompiler {
         }
         var fields = fields(record, reserved);
         var columns = new LinkedHashMap<String, FixedColumn>();
+        if (backend == Backend.CONTINUED && storage.at("columns").exists()) throw storage.at("columns").error(Code.UNSUPPORTED, "needs the backend \"mapped\"");
         for (var column : storage.at("columns").entries()) {
             if (!reserved.add(column.key()) || owners.containsKey(column.key())) throw column.error(Code.REFERENCE, "\"" + column.key() + "\" has another purpose already");
             var value = check.shown(column.at("value"), check.scope());
@@ -334,9 +335,8 @@ final class StorageCompiler {
         return List.copyOf(result);
     }
 
-    /** Stored text of a value that is the same in every record and therefore says nothing about one, null for every other value. */
+    /** Text of a value that is the same in every record and therefore says nothing about one, null for every other value. */
     private static String constant(JsonNode value) {
-        if (value.isBoolean()) return value.booleanValue() ? "1" : "0";
         return value.isValueNode() && !value.isNull() ? value.asText() : null;
     }
 }

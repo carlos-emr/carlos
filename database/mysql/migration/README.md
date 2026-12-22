@@ -271,10 +271,12 @@ does not begin with `form`, and a new installation registers it after migration 
 no row and can be repeated.
 
 `common/V1.0.59.108` widens the columns of `formLabReq`, `formLabReq07`, `formLabReq10`,
-`formInvoice`, `formConsult` and `formCounseling` that hold a health, practitioner, chart or
-telephone number and are shorter than the number in the chart. It keeps every other property of
-these columns, never makes one shorter, changes no value and can be repeated. A number that was
-cut before stays cut. The table `wcb` keeps its widths, because Teleplan claims are built from it.
+`formConsult` and `formCounseling` that hold a health, practitioner, chart or telephone number
+and are shorter than the number in the chart. It keeps every other property of these columns,
+never makes one shorter, changes no value and can be repeated. A number that was cut before
+stays cut. The table `wcb` keeps its widths, because Teleplan claims are built from it.
+`formInvoice.c_phn` keeps its 20 characters, because the released carlos-ctl copies that table
+only between columns of the same type. Raise it together with the next carlos-ctl release.
 
 The next available version is `V1.0.59.109`.
 

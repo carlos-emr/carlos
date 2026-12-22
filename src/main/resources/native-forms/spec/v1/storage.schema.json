@@ -73,7 +73,7 @@
           "additionalProperties": {"$ref": "#/$defs/field"}
         },
         "columns": {
-          "$comment": "Columns that belong to the record but have no question. The value is set by the server. A text from the chart needs slice with the length of the column. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, a default or the other list.",
+          "$comment": "Columns that belong to the record but have no question. The value is set by the server, only with the backend mapped: a continued record does not write into the old table. A text from the chart needs slice with the length of the column. A recorded value is shown among the details, except a constant that is the same in every record. retained can name the column too, for a label, the other list, or a default that decides only which value is not shown.",
           "type": "object", "maxProperties": 200,
           "propertyNames": {"$ref": "common.schema.json#/$defs/column"},
           "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["set", "value"],

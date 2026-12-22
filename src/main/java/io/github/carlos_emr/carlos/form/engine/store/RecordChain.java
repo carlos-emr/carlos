@@ -36,7 +36,7 @@ import java.util.Map;
  */
 final class RecordChain {
     static final String OWN = "carlos";
-    /** Nobody has verified where the record comes from. */
+    /** Nobody has verified where the record comes from, or it is an import from an earlier CARLOS. */
     static final String UNKNOWN = "unknown";
     private final String table;
     private final Map<Integer, Link> links = new HashMap<>();
@@ -44,7 +44,7 @@ final class RecordChain {
 
     /**
      * @param base record that was edited, 0 for a new one
-     * @param origin {@link #OWN} for a record that this site wrote. The others are verified imports
+     * @param origin {@link #OWN} for a record that this engine wrote. Every other one was imported
      */
     record Link(int record, int base, String origin, Beginning release) {
         boolean mounted() {
