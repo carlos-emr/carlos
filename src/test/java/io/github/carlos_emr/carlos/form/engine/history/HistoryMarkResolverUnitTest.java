@@ -25,11 +25,14 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
@@ -38,9 +41,11 @@ import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -80,6 +85,20 @@ class HistoryMarkResolverUnitTest {
                 eq(Map.of("kind", "FAKE kind")));
     }
 
+    /** The list does not open the record, so the operation hears that nothing is there. */
+    @Test
+    void shouldGiveNoValue_forAnInputThatNamesAnAnswer() throws Exception {
+        for (Function<EvaluationContext, Object> read : List.<Function<EvaluationContext, Object>>of(at -> at.item("q"), at -> at.written("q"), at -> at.stored("q"))) {
+            Expression answer = mock(Expression.class);
+            when(answer.evaluate(any())).thenAnswer(call -> read.apply(call.getArgument(0)));
+            site.active.put("order", plan("report", answer));
+            answer(OperationResult.ok(List.of()));
+
+            assertThat(marks.waiting(site.user, ORDER)).isTrue();
+        }
+        verify(reports, times(3)).execute(any(), eq(Collections.singletonMap("kind", null)));
+    }
+
     @Test
     void shouldNotMark_whenAnswerIsUnknown() throws Exception {
         answer(new OperationResult(OperationResult.State.FAILED, List.of(), "FAKE failure"));
@@ -115,6 +134,10 @@ class HistoryMarkResolverUnitTest {
     }
 
     private static FormPlan plan(String badge) {
+        return plan(badge, "FAKE kind");
+    }
+
+    private static FormPlan plan(String badge, Object kind) {
         FormPlan plan = mock(FormPlan.class);
         Registration registration = mock(Registration.class);
         Behaviour behaviour = mock(Behaviour.class);
@@ -122,7 +145,7 @@ class HistoryMarkResolverUnitTest {
         when(plan.behaviour()).thenReturn(behaviour);
         when(registration.badgeOperation()).thenReturn(badge);
         when(behaviour.operations()).thenReturn(Map.of("report",
-                new Behaviour.OperationUse("report", "fake.reports@1", Map.of("kind", "FAKE kind"), true, null, null)));
+                new Behaviour.OperationUse("report", "fake.reports@1", Map.of("kind", kind), true, null, null)));
         return plan;
     }
 }
