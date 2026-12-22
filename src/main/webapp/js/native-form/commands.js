@@ -117,6 +117,13 @@ export class Commands {
         return {isOffered, isEnabled, keys: ['group:' + group.id]};
     }
 
+    /** Whether a command only opens references for which this site has no address. Its caption is then nothing but text. */
+    leadsNowhere(command) {
+        const {links, behaviour} = this.data;
+        const steps = this.#definition(command)?.steps ?? [];
+        return steps.length > 0 && steps.every(({do: name, link}) => name === 'open' && behaviour.links?.[link]?.to === 'reference' && !links?.[link]?.url);
+    }
+
     /** Wording of a built-in command for a button without its own. */
     wordingOf(name) {
         return Object.hasOwn(BUILT_IN, name) && !Object.hasOwn(this.definitions, name) && name !== 'page' ? say('action.' + name) : '';
@@ -152,7 +159,10 @@ export class Commands {
         return names.every(name => (definition ? LOCAL_STEPS : LOCAL).has(name) && (this.isPagingLocal || !['page', 'nextPage', 'previousPage'].includes(name)));
     }
 
-    press(command, place, source) { return this.start(source, () => this.execute(command, place), this.#isLocal(command)); }
+    press(command, place, source) {
+        this.session.noticesSeen();
+        return this.start(source, () => this.execute(command, place), this.#isLocal(command));
+    }
 
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {
@@ -470,25 +480,30 @@ export class Commands {
         const {current} = pages;
         if (!model.readOnly) {
             const here = cell => view.pageOf(cell) === current;
-            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page')});
+            const isSaving = pages.saveOnLeave === 'always' && model.isDirty;
+            const already = await session.examine(isNext ? ['leavePage', 'nextPage'] : ['leavePage'], {counts: here, title: say('problem.page'), isSaving});
             if (!already) return false;
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
                         {label: say('action.save'), value: 'save', primary: true, focus: true}]});
-                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already})) return false;
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : []})) return false;
             }
         }
         pages.show(id, true);
         return true;
     }
 
-    /** The browser's own print of the pages. */
-    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never'} = {}) {
+    /** The browser's own print of the pages. @param isAsked the clinician knows already which answers cannot be saved */
+    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;
         if (!model.readOnly) {
-            const already = await session.examine(['print'], {title: say('problem.print')});
-            if (!already || (save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true, already})) return false;
+            const wrong = model.problems();
+            // CARLOS would refuse to save them, and the paper would wait for it in vain.
+            const isSaving = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
+            if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
+            if (isSaving && !await session.save('save', {isStep: true, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},

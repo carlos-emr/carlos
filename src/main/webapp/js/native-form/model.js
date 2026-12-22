@@ -926,10 +926,10 @@ export class FormModel {
         for (const question of group.items) this.#touch('item:' + question.id, seen);
     }
 
-    /** Adds an empty row at the end; null when the group is full. */
     /** Whether a row of the group could be stored at this site. */
     isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
 
+    /** Adds an empty row at the end; null when the group is full. */
     addRow(id) {
         const group = this.group(id);
         const rows = this.rows(id);
@@ -969,6 +969,12 @@ export class FormModel {
         if (now.state === 'INVALID') return {kind: 'invalid', text: now.problem};
         const used = lengthOf(now.text ?? '');
         return cell.isChanged && question.maxLength > 0 && used > question.maxLength ? {kind: 'length', params: {used, limit: question.maxLength}} : null;
+    }
+
+    /** What was typed and cannot be saved as it is, as findings. */
+    problems() {
+        return [...this.everyCell()].map(cell => ({cell, problem: this.problem(cell)})).filter(({problem}) => problem)
+            .map(({cell, problem}) => ({severity: 'error', ...problem, cells: [cell]}));
     }
 
     /**
