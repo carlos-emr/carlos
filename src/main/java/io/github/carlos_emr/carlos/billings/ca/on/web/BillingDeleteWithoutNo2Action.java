@@ -174,8 +174,10 @@ public class BillingDeleteWithoutNo2Action extends ActionSupport {
         if (rowsAffected > 0) {
             if (appt != null) {
                 // Reopen from the status the appointment has now, read under the lock; the status the
-                // schedule posted is only what that page showed when it was drawn.
-                String current = appt.getStatus() != null ? appt.getStatus() : request.getParameter("status");
+                // schedule posted is only what that page showed when it was drawn. A blank status says no
+                // more than a missing one, as in the BC unbill.
+                String stored = appt.getStatus();
+                String current = stored != null && !stored.isBlank() ? stored : request.getParameter("status");
                 String unbillStatus = new ApptStatusData().unbillStatus(current);
                 appointmentArchiveDao.archiveAppointment(appt);
                 appt.setStatus(unbillStatus);

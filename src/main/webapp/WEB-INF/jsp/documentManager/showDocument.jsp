@@ -903,8 +903,7 @@
                             </td>
                             <td><% if (prov == null) { %><fmt:message key="showDocument.msgNA"/><% } else { %><carlos:encode value='<%= prov.getFormattedName() %>' context="html"/><% } %>
                             </td>
-                            <td><% if (a.getStatus() == null) {%>
-                                "" <% } else if (a.getStatus().startsWith("N")) {%><fmt:message key="oscar.appt.ApptStatusData.msgNoShow"/><% } else if (a.getStatus().startsWith("C")) {%><fmt:message key="oscar.appt.ApptStatusData.msgCanceled"/> <%}%>
+                            <td><% if (a.getStatus() == null) { /* no status, no comment */ } else if (a.getStatus().startsWith("N")) {%><fmt:message key="oscar.appt.ApptStatusData.msgNoShow"/><% } else if (a.getStatus().startsWith("C")) {%><fmt:message key="oscar.appt.ApptStatusData.msgCanceled"/> <%}%>
                             </td>
                         </tr>
                         <%}%>

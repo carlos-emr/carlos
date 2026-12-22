@@ -272,13 +272,17 @@
 
             for (Appointment a : appointmentDao.search_appt(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(cal.get(Calendar.YEAR) + "-" + (cal.get(Calendar.MONTH) + 1) + "-" + cal.get(Calendar.DATE)), curProvider_no)) {
 
+                // A cancelled visit (C, CS, CV) or a deleted one (D) holds no time. One with no status does.
+                String apptStatus = a.getStatus() == null ? "" : a.getStatus().trim();
+                if (apptStatus.startsWith("C") || apptStatus.equals("D")) continue;
+
                 starttime = Integer.parseInt(ConversionUtils.toTimeString(a.getStartTime()).substring(0, 2)) * 60 + Integer.parseInt(ConversionUtils.toTimeString(a.getStartTime()).substring(3, 5));
                 endtime = Integer.parseInt(ConversionUtils.toTimeString(a.getEndTime()).substring(0, 2)) * 60 + Integer.parseInt(ConversionUtils.toTimeString(a.getEndTime()).substring(3, 5));
 
                 for (int k = nStartTime * 60; k < (nEndTime + 1) * 60; k += nStep) {
                     if (starttime > k) continue;
                     else {
-                        if (endtime > k && !a.getStatus().equals("C")) {
+                        if (endtime > k) {
                             hour = k / 60;
                             min = k % 60;
                             hourmin = new StringBuffer(ConversionUtils.toDateString(a.getAppointmentDate()) + (hour < 10 ? "0" : "") + hour + (min < 10 ? ":0" : ":") + min + ":00");

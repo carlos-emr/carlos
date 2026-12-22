@@ -194,6 +194,23 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(appointment.getStatus()).isEqualTo("PS");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", " "})
+    void shouldReopenFromThePostedStatus_whenTheStoredOneIsBlank(String stored) {
+        Appointment appointment = new Appointment();
+        appointment.setStatus(stored);
+        mockRequest.setParameter("status", "BS");
+        when(mockCorrectionRecordService.unbillAppointmentClaims(APPOINTMENT_NO, PROVIDER_NO))
+                .thenReturn(UnbillOutcome.DELETED);
+        when(mockAppointmentDao.findForUpdate(APPOINTMENT_NO)).thenReturn(appointment);
+
+        assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // As the BC unbill does: a blank status says no more than a missing one.
+        assertThat(appointment.getStatus()).isEqualTo("PS");
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
     @Test
     void shouldRollTheUnbilledClaimsBack_whenTheAppointmentCannotBeReopened() {
         Appointment appointment = new Appointment();

@@ -29,20 +29,21 @@ import io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 
 /**
- * {@code appointment.status} is nullable, and in SQL a comparison with a missing value is not true:
- * {@code status <> 'C'} leaves out a visit with no status as if it were cancelled. These tests hold
- * every query that lists a patient's or a provider's visits to showing such a visit, and to still
- * leaving out the ones it means to. Every patient name is FAKE.
+ * Which visits the lists of a patient's or a provider's visits show, by status. A visit with no
+ * status is shown: the column is nullable, and in SQL {@code status <> 'C'} is not true for a missing
+ * value, so a plain comparison leaves the visit out as if it were cancelled. A cancelled one is not,
+ * whether its note was signed or verified ({@code CS}, {@code CV}) or not, and neither is a deleted one
+ * ({@code D}). A clinic's own lowercase statuses are neither. Every patient name is FAKE.
  *
  * @since 2026-12-22
  */
-@DisplayName("OscarAppointmentDao with a visit that has no status")
+@DisplayName("OscarAppointmentDao status filters")
 @Tag("integration")
 @Tag("dao")
 @Tag("appointment")
 @Tag("query")
 @Transactional
-class OscarAppointmentDaoMissingStatusIntegrationTest extends CarlosTestBase {
+class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
 
     private static final String PROVIDER = "998811";
     private static final String GROUP = "FAKEGRP11";
@@ -111,8 +112,59 @@ class OscarAppointmentDaoMissingStatusIntegrationTest extends CarlosTestBase {
         entityManager.persist(member);
         entityManager.flush();
 
+        persistCancelledAndDeleted();
+
         assertThat(oscarAppointmentDao.search_group_day_appt(GROUP, PATIENT, visitDate))
                 .extracting(Appointment::getId).containsExactlyInAnyOrder(noStatus.getId(), toDo.getId());
+    }
+
+    @Test
+    @DisplayName("should leave signed cancellations and deleted visits out of a patient's and a provider's visits")
+    void shouldLeaveOutVisits_whenCancelledSignedOrDeleted() {
+        persistCancelledAndDeleted();
+        Appointment signedNoShow = persist("15:00:00", "NS");
+        Appointment own = persist("16:00:00", "d");
+
+        assertThat(oscarAppointmentDao.getAppointmentHistory(PATIENT)).extracting(Appointment::getId)
+                .containsExactly(own.getId(), signedNoShow.getId(), toDo.getId(), noStatus.getId());
+        // A no-show gives its time back as well.
+        assertThat(oscarAppointmentDao.getByProviderAndDay(visitDate, PROVIDER)).extracting(Appointment::getId)
+                .containsExactly(noStatus.getId(), toDo.getId(), own.getId());
+    }
+
+    @Test
+    @DisplayName("should not name a deleted or cancelled visit as the next appointment")
+    void shouldReturnNoNextAppointment_whenOnlyDeletedOrCancelledRemain() {
+        entityManager.remove(noStatus);
+        entityManager.remove(toDo);
+        persistCancelledAndDeleted();
+
+        assertThat(oscarAppointmentDao.findNonCancelledFutureAppointments(PATIENT)).isEmpty();
+        assertThat(oscarAppointmentDao.findNextAppointment(PATIENT)).isNull();
+        assertThat(oscarAppointmentDao.findNextAppointmentDates(List.of(PATIENT))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should list a visit with no status as not billed, and never a deleted one")
+    void shouldListVisit_amongUnbilledAppointments() {
+        persist("12:00:00", "BS");
+        persistCancelledAndDeleted();
+
+        assertThat(oscarAppointmentDao.search_unbill_history_daterange(PROVIDER, visitDate, visitDate))
+                .extracting(Appointment::getId).containsExactly(toDo.getId(), noStatus.getId());
+        // Asking for no-shows and cancellations as well does not bring back the deleted visit.
+        assertThat(oscarAppointmentDao.findUnbilledAppointments(PROVIDER, visitDate, visitDate, true, true))
+                .extracting(Appointment::getStatus).containsExactly("CV", "CS", "C", "t", null);
+    }
+
+    @Test
+    @DisplayName("should list a visit with no status in the provider's day, and no cancelled or deleted one")
+    void shouldListVisit_whenCancelledAreLeftOutOfTheDay() {
+        persistCancelledAndDeleted();
+        Appointment own = persist("16:00:00", "c");
+
+        assertThat(oscarAppointmentDao.findByProviderAndDayandNotStatus(PROVIDER, visitDate, "C"))
+                .extracting(Appointment::getId).containsExactly(noStatus.getId(), toDo.getId(), own.getId());
     }
 
     @Test
@@ -125,15 +177,23 @@ class OscarAppointmentDaoMissingStatusIntegrationTest extends CarlosTestBase {
                         + " VALUES (:provider,'FAKE','Sheet','','','doctor','1',CURRENT_TIMESTAMP)")
                 .setParameter("provider", PROVIDER).executeUpdate();
         persist("12:00:00", "B");
+        persistCancelledAndDeleted();
         String day = visitDay.toString();
 
-        // The day sheet prints billed visits and leaves out only the cancelled one.
+        // The day sheet prints billed visits and leaves out only cancelled and deleted ones.
         assertThat(oscarAppointmentDao.findDaySheet(day, day, "00:00:00", "24:00:00", PROVIDER, false, "start_time"))
                 .hasSize(3).extracting(AppointmentDaySheetRow::appointmentNo)
                 .contains(noStatus.getId(), toDo.getId());
         assertThat(oscarAppointmentDao.findBillingOnNewReportUnbilledRows(PROVIDER, day, day))
                 .extracting(BillingOnNewReportUnbilledRow::appointmentNo)
                 .containsExactly(String.valueOf(noStatus.getId()), String.valueOf(toDo.getId()));
+    }
+
+    /** A cancelled visit whose note was signed, one whose note was verified, and a deleted visit. */
+    private void persistCancelledAndDeleted() {
+        persist("13:00:00", "CS");
+        persist("13:30:00", "CV");
+        persist("14:00:00", "D");
     }
 
     private Appointment persist(String start, String status) {

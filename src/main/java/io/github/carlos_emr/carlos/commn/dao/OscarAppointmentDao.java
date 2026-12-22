@@ -122,6 +122,15 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public List<Appointment> findByProviderAndDayandNotStatuses(String providerNo, Date date, String[] notThisStatus);
 
+    /**
+     * A provider's visits on a day, by start time, without those in one status.
+     *
+     * @param providerNo appointment provider number
+     * @param date the day
+     * @param notThisStatus the status to leave out, for example {@code C}. Only its first letter counts,
+     *        so a signed or verified one ({@code CS}, {@code CV}) is left out too; letter case matters
+     * @return the visits; one with no status is kept and a deleted one ({@code D}) never is
+     */
     public List<Appointment> findByProviderAndDayandNotStatus(String providerNo, Date date, String notThisStatus);
 
     public List<Appointment> findByProviderDayAndStatus(String providerNo, Date date, String status);
@@ -193,8 +202,9 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
      * Lists appointments that still need billing, with opt-in inclusion of
      * No-Show and Cancelled appointments for clinics that bill for missed visits.
      *
-     * <p>Billed ({@code B*}) appointments and appointments without a patient
-     * ({@code demographic_no = 0}) are always excluded. Status prefixes are
+     * <p>Billed ({@code B*}) and deleted ({@code D}) appointments and appointments without a
+     * patient ({@code demographic_no = 0}) are always excluded. One with no status is kept: it
+     * still needs billing. Status prefixes are
      * matched case-sensitively ({@code appointment.status} is
      * {@code utf8mb4_bin}), so lowercase custom statuses such as {@code c}
      * ("Customized 3") are never mistaken for Cancelled.</p>

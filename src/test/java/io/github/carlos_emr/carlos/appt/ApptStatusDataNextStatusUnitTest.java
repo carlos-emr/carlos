@@ -141,6 +141,21 @@ class ApptStatusDataNextStatusUnitTest {
     }
 
     @Test
+    void shouldLeaveTheStatusAsItIs_whenThereIsNoneToSignOrVerify() {
+        for (String none : new String[]{null, ""}) {
+            ApptStatusData data = new ApptStatusData();
+            data.setApptStatus(none);
+            assertThat(data.signStatus()).isEqualTo(none);
+            assertThat(data.verifyStatus()).isEqualTo(none);
+            assertThat(data.unbillStatus(none)).isEmpty();
+        }
+        ApptStatusData data = new ApptStatusData();
+        data.setApptStatus("tV");
+        assertThat(data.signStatus()).isEqualTo("tS");
+        assertThat(data.unbillStatus("BS")).isEqualTo("PS");
+    }
+
+    @Test
     void shouldSkipDeactivatedRows_whenCycling() {
         // Only active rows take part in the cycle, even though display lookups see all rows.
         statusMgr = mockStatic(AppointmentStatusMgrImpl.class);

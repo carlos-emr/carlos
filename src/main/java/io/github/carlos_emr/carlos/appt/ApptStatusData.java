@@ -193,10 +193,21 @@ public final class ApptStatusData {
         return rstr;
     }
 
+    /**
+     * The status of a visit once its chart note is signed.
+     *
+     * @return the current status with the signed mark; a missing or blank status unchanged, because
+     *         there is nothing to mark and the note must still save
+     */
     public String signStatus() {
         return appendStatus(apptStatus, "S");
     }
 
+    /**
+     * The status of a visit once its chart note is verified.
+     *
+     * @return the current status with the verified mark; a missing or blank status unchanged
+     */
     public String verifyStatus() {
         return appendStatus(apptStatus, "V");
     }
@@ -209,9 +220,17 @@ public final class ApptStatusData {
      *         status becomes {@code B} too: left blank, it would still be offered for billing
      */
     public String billStatus(String fstatus) {
-        return fstatus == null || fstatus.isBlank() ? "B" : preStatus(fstatus, "B");
+        String billed = preStatus(fstatus, "B");
+        return billed.isEmpty() ? "B" : billed;
     }
 
+    /**
+     * The status of a visit once its bill is deleted.
+     *
+     * @param fstatus the visit's status before; may be {@code null} or blank
+     * @return {@code P}, with the signed or verified mark {@code fstatus} carries; blank for a visit with
+     *         no status
+     */
     public String unbillStatus(String fstatus) {
         return preStatus(fstatus, "P");
     }
@@ -225,27 +244,14 @@ public final class ApptStatusData {
     }
 
     private String appendStatus(String status, String s) {
-        String temp = "";
-        if (status != null) {
-            if (status.length() == 1) {
-                temp = status + s;
-            } else {
-                temp = status.substring(0, 1) + s;
-            }
-        }
-        return temp;
+        return status == null || status.isBlank() ? status : status.substring(0, 1) + s;
     }
 
     private String preStatus(String status, String s) {
-        String temp = "";
-        if (status != null) {
-            if (status.length() == 1) {
-                temp = s;
-            } else {
-                temp = s + status.substring(1, 2);
-            }
+        if (status == null || status.isBlank()) {
+            return "";
         }
-        return temp;
+        return status.length() == 1 ? s : s + status.substring(1, 2);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md

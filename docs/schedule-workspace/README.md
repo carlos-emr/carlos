@@ -250,6 +250,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - A visit with no status, white and readable on the
   [legacy day sheet](../images/schedule-workspace/17-legacy-visit-without-status.png) and white with an edge
   on [the workspace](../images/schedule-workspace/18-workspace-visit-without-status.png).
+- A visit with no status in [Flip View](../images/schedule-workspace/19-flip-view-visit-without-status.png),
+  which opens from both schedules: 10:00 is booked by a visit with no status and 13:00 by an ordinary one,
+  while 11:00 (cancelled and signed) and 12:00 (deleted) are free.
 - [A move refused in a clinic with two sites](../images/schedule-workspace/13-workspace-site-mismatch.png):
   the appointment stays with its provider, because the other one does not work at its site. Each
   appointment carries its site's colour beside the status and its site's name at the end of the line.
@@ -286,6 +289,7 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   `/schedule/workspace/events`) count as activity.
 - **A visit with no status is white, with an edge.** So is one whose status the clinic has since removed.
   It has no status icon to click: open the visit and choose a status there.
+  Signing its chart note leaves it without one.
 - **Patient names are cut at one length.** A cell shows as many characters of a name as your
   **Maximum Patient Name Length** preference, or else the clinic's length (11, or 25 with
   `APPT_SHOW_FULL_NAME=true`), as the legacy page does for your own schedule. The legacy page's

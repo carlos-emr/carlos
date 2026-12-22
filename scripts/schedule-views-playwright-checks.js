@@ -206,6 +206,22 @@ async function workflow(s) {
     h.assert(await slot.count() === 1, "Today's Flip View row has no cell for the appointment slot");
     const bookings = slot.locator(`td[title="${bundleMessage('schedule.scheduleflipview.msgbookings', 'current # of bookings')}"]`);
     h.assert(Number((await bookings.innerText()).trim()) >= 1, 'The Flip View slot does not count the booking');
+    // A visit with no status still holds its time (it used to fail the whole page); a cancelled one,
+    // signed or not, and a deleted one give it back.
+    const owned = `appointment_no=${appointmentNo} AND demographic_no=${patient} AND provider_no=${providerKey} AND name=${h.sqlString(marker)}`;
+    try {
+      for (const [status, booked] of [[null, true], ['', true], ['C', false], ['CS', false], ['CV', false], ['D', false]]) {
+        const label = status === null ? 'no status' : `status ${JSON.stringify(status)}`;
+        sql.execute(`UPDATE appointment SET status=${status === null ? 'NULL' : h.sqlString(status)} WHERE ${owned}`);
+        await schedule.reload({waitUntil: 'load'});
+        await dateLink.waitFor({timeout: 20000});
+        h.assert(await slot.count() === 1, `Flip View lost the appointment slot for a visit with ${label}`);
+        // The slot was chosen free, so the owned visit is the only one it can count.
+        h.assert((await bookings.innerText()).trim() === (booked ? '1' : ''), `Flip View ${booked ? 'does not count' : 'counts'} a visit with ${label}`);
+      }
+    } finally {
+      sql.execute(`UPDATE appointment SET status='t' WHERE ${owned}`);
+    }
     await clickAndAwaitReload(schedule, dateLink, {label: 'Flip View date'});
     await assertDayView('Flip View date');
   });
