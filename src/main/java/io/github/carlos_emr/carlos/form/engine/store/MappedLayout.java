@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,12 +48,13 @@ import java.util.Set;
  * @param cells questions with a child row of their own, by link id
  * @param groups repeating groups by link id
  * @param fixed columns that the server sets, by column name
- * @param unavailable questions whose relation or column does not exist in this source
+ * @param unavailable questions whose relation or column does not exist in this source, so that an answer can neither be shown nor stored
+ * @param lost relations that the site has granted and that do not exist any more. Their answers are missing, not empty
  * @param unstored questions that the package does not map at all
  * @param technical columns of the record that hold no answer
  */
 record MappedLayout(HistorySource source, Storage storage, Scope record, Map<String, AnswerColumn> answers, Map<String, CellAnswer> cells,
-                    Map<String, RowGroup> groups, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> unstored,
+                    Map<String, RowGroup> groups, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> lost, Set<String> unstored,
                     Set<String> technical) {
 
     /** Rows of one relation that belong to one owner and patient. {@code owner} is the identifier for the record itself. */
@@ -135,7 +137,8 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         private final Map<String, CellAnswer> cells = new LinkedHashMap<>();
         private final Map<String, RowGroup> groups = new LinkedHashMap<>();
         private final Map<String, ChildTable> children = new LinkedHashMap<>();
-        private final Set<String> unavailable = new HashSet<>();
+        private final Set<String> unavailable = new LinkedHashSet<>();
+        private final Set<String> lost = new LinkedHashSet<>();
 
         Resolver(FormPlan plan, HistorySource source, LiveTableLoader tables) {
             this.plan = plan;
@@ -157,7 +160,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             for (Field field : fields.values()) resolveField(table, field);
             var unstored = new HashSet<>(plan.questions().keySet());
             unstored.removeAll(fields.keySet());
-            return new MappedLayout(source, storage, record, answers, cells, groups, children, fixed(table), unavailable, unstored, technical(table));
+            return new MappedLayout(source, storage, record, answers, cells, groups, children, fixed(table), unavailable, lost, unstored, technical(table));
         }
 
         private Map<String, AnswerColumn> fixed(LiveTable table) throws StorageMismatch {
@@ -205,7 +208,10 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             if (granted == null && child.optional()) return;
             require(granted != null && child.owner().equals(granted.owner()) && Objects.equals(child.patient(), granted.patient())
                     && child.match().entrySet().containsAll(granted.match().entrySet()), role);
-            if (child.optional() && tables.find(granted.table()).isEmpty()) return;
+            if (child.optional() && tables.find(granted.table()).isEmpty()) {
+                lost.add(role);
+                return;
+            }
             LiveTable table = table(granted.table());
             var key = new ArrayList<Column>();
             for (String name : child.key()) key.add(column(table, name));
@@ -256,6 +262,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             var columns = new LinkedHashMap<String, AnswerColumn>();
             for (String place = field.child(); place != null && !columns.containsKey(place); place = storage.children().get(place).longer()) {
                 ChildTable target = children.get(place);
+                if (lost.contains(place)) unavailable.add(field.linkId());
                 if (target == null) break;
                 if (target.key().size() != field.key().size()) throw new StorageMismatch(Reason.COLUMN_TYPE, "Child " + place + " has other coordinates");
                 columns.put(place, AnswerColumn.bind(question, field, target.value(), true, target.child().maxCharacters(), target.child().maxBytes()));

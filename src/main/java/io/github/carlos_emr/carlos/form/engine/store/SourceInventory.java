@@ -231,7 +231,9 @@ public class SourceInventory {
                     if (column.name().equalsIgnoreCase("demographic_no") && !relation.has("patient")) relation.put("patient", column.name());
                 }));
             }
-            relations.set(role.getKey(), relation);
+            // A relation that this site never had is not granted. One that it had stays, so that its absence is noticed.
+            boolean isAbsent = !role.getKey().equals("record") && !stored.has(role.getKey()) && tables.find(relation.path("table").asText()).isEmpty();
+            if (!isAbsent) relations.set(role.getKey(), relation);
         });
         return relations;
     }

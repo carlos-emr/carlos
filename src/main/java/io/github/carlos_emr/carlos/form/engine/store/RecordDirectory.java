@@ -32,6 +32,16 @@ public interface RecordDirectory {
 
     Optional<HistorySource> source(String key);
 
+    /**
+     * Whether the engine alone may add rows to this record relation: its source is frozen, or the engine has written a row. The
+     * original writers ask before every save. It needs no installed package, and a failure is an exception, never a permission.
+     *
+     * @param table name of the relation, in any case
+     */
+    default boolean isWrittenByEngine(String table) {
+        throw new UnsupportedOperationException("Not known here");
+    }
+
     /** Engine records of every form, newest first. */
     List<RecordSummary> engineRecords(int demographicNo);
 
