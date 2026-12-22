@@ -1,0 +1,165 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import ca.uhn.fhir.context.FhirContext;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import org.hl7.fhir.r4.model.BooleanType;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.DateTimeType;
+import org.hl7.fhir.r4.model.DateType;
+import org.hl7.fhir.r4.model.DecimalType;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.QuestionnaireResponse.QuestionnaireResponseItemComponent;
+import org.hl7.fhir.r4.model.QuestionnaireResponse.QuestionnaireResponseStatus;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Type;
+
+/**
+ * One saved revision as a FHIR R4 QuestionnaireResponse that names the exact Questionnaire and release. Items follow the
+ * Questionnaire: a group for each page, repeating groups once for each row, questions without an answer left out. A stored
+ * value that has no answer in the Questionnaire is not dropped: it is disclosed in an extension.
+ */
+final class QuestionnaireResponseComposer {
+    static final String BASE = "https://carlos-emr.github.io/native-forms/";
+    /** On an item: the exact stored text of a value that the question type cannot express. The item then has no answer. */
+    static final String STORED_VALUE = BASE + "StructureDefinition/stored-value";
+    /** On the response: a recorded value without a question, with {@code field}, {@code label} and {@code value}. */
+    static final String UNDISPLAYED_VALUE = BASE + "StructureDefinition/undisplayed-value";
+    /** On the response: true when the source of an older record does not say whether the form was completed. */
+    static final String COMPLETION_UNKNOWN = BASE + "StructureDefinition/completion-unknown";
+    private static final FhirContext FHIR = FhirContext.forR4Cached();
+
+    private QuestionnaireResponseComposer() { }
+
+    /** @param alternate id of the alternate that presents this record, null for the primary definition */
+    static String json(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
+        return FHIR.newJsonParser().encodeResourceToString(compose(plan, alternate, record, zone));
+    }
+
+    static QuestionnaireResponse compose(FormPlan plan, String alternate, StoredRecord record, ZoneId zone) {
+        var response = new QuestionnaireResponse();
+        response.setQuestionnaire(BASE + "Questionnaire/" + plan.id() + (alternate == null ? "" : "-" + alternate) + "|" + plan.release());
+        response.setIdentifier(new Identifier().setSystem(BASE + "record/" + record.ref().source()).setValue(Integer.toString(record.ref().id())));
+        // R4 requires a status. A saved record of an older form is a finished chart entry even when nothing says so.
+        response.setStatus(Boolean.FALSE.equals(record.complete()) ? QuestionnaireResponseStatus.INPROGRESS : QuestionnaireResponseStatus.COMPLETED);
+        if (record.complete() == null) response.addExtension(new Extension(COMPLETION_UNKNOWN, new BooleanType(true)));
+        response.setSubject(new Reference("Patient/" + record.demographicNo()));
+        LocalDateTime authored = record.edited() == null ? record.created() : record.edited();
+        if (authored != null) response.setAuthoredElement(new DateTimeType(DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(authored.withNano(0).atZone(zone))));
+        if (record.author() != null && record.author().matches("[A-Za-z0-9.-]{1,64}")) response.setAuthor(new Reference("Practitioner/" + record.author()));
+
+        for (FormPlan.Page page : plan.pages()) {
+            var item = new QuestionnaireResponseItemComponent().setLinkId(page.id());
+            children(plan, page.id(), record.answers(), item.getItem());
+            if (item.hasItem()) response.addItem(item);
+        }
+        for (StoredRecord.Undisplayed kept : record.undisplayed()) {
+            var disclosed = new Extension(UNDISPLAYED_VALUE);
+            disclosed.addExtension(new Extension("field", new StringType(kept.column())));
+            if (kept.label() != null) disclosed.addExtension(new Extension("label", new StringType(kept.label())));
+            disclosed.addExtension(new Extension("value", new StringType(kept.text())));
+            response.addExtension(disclosed);
+        }
+        return response;
+    }
+
+    /** Questions and groups of one page in Questionnaire order. A repeating group is where its first question is. */
+    private static void children(FormPlan plan, String page, Answers answers, List<QuestionnaireResponseItemComponent> target) {
+        var groups = new LinkedHashSet<String>();
+        for (Question question : plan.questions().values()) {
+            if (!page.equals(question.page())) continue;
+            if (question.group() == null) {
+                QuestionnaireResponseItemComponent item = item(question, answers.values().get(question.linkId()));
+                if (item != null) target.add(item);
+            } else if (groups.add(question.group())) {
+                target.addAll(rows(plan, plan.groups().get(question.group()), answers));
+            }
+        }
+    }
+
+    /** One item for each row in the recorded order. A row without any answer still counts: it was recorded. */
+    private static List<QuestionnaireResponseItemComponent> rows(FormPlan plan, FormPlan.Group group, Answers answers) {
+        var items = new ArrayList<QuestionnaireResponseItemComponent>();
+        for (Answers.Row row : answers.rows().getOrDefault(group.linkId(), List.of())) {
+            var item = new QuestionnaireResponseItemComponent().setLinkId(group.linkId());
+            if (group.text() != null && !group.text().isBlank()) item.setText(group.text());
+            for (String linkId : group.items()) {
+                QuestionnaireResponseItemComponent answer = item(plan.questions().get(linkId), row.values().get(linkId));
+                if (answer != null) item.addItem(answer);
+            }
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static QuestionnaireResponseItemComponent item(Question question, Answer answer) {
+        if (answer == null || !answer.isRecorded()) return null;
+        var item = new QuestionnaireResponseItemComponent().setLinkId(question.linkId());
+        if (question.text() != null && !question.text().isBlank()) item.setText(question.text());
+        Type value = answer.state() == Answer.State.VALUE ? value(question, answer.text()) : null;
+        if (value == null) item.addExtension(new Extension(STORED_VALUE, new StringType(answer.text())));
+        else item.addAnswer().setValue(value);
+        return item;
+    }
+
+    /** Null when the text is not a value of the question type, so that nothing is ever converted silently. */
+    private static Type value(Question question, String text) {
+        return switch (question.type()) {
+            case BOOLEAN -> Map.<String, Type>of("true", new BooleanType(true), "false", new BooleanType(false)).get(text);
+            case STRING, TEXT -> new StringType(text);
+            case DATE -> date(text);
+            case DECIMAL -> decimal(text);
+            case CHOICE -> question.options().stream().filter(option -> option.code().equals(text)).findFirst()
+                    .map(option -> new Coding(option.system(), option.code(), option.display())).orElse(null);
+        };
+    }
+
+    private static Type date(String text) {
+        try {
+            return LocalDate.parse(text).toString().equals(text) ? new DateType(text) : null;
+        } catch (DateTimeParseException other) {
+            return null;
+        }
+    }
+
+    /** Keeps trailing zeros: 7.0 and 7 were not measured alike. */
+    private static Type decimal(String text) {
+        if (!text.matches("-?(0|[1-9][0-9]{0,30})([.][0-9]{1,30})?")) return null;
+        return new DecimalType(new BigDecimal(text));
+    }
+}
