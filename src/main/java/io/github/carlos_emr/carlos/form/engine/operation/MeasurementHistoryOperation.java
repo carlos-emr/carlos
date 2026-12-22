@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 class MeasurementHistoryOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.history@1").needs("_measurement", "r")
             .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
-            .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::reasons).optional(ValueType.DATE, "since", "until")
+            .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::otherUnits).optional(ValueType.DATE, "since", "until")
             .option(ValueType.TEXTS, UNITS).option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
             .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", "comments", "id", "time")
             .gives(ValueType.DATE, "date", "entered").gives(ValueType.BOOLEAN, "more").rows();

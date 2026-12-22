@@ -2073,6 +2073,50 @@ describe('a window for entries', () => {
     });
 });
 
+describe('COR-194: a list with a reading in another unit than the question', () => {
+    // What CARLOS gives with "units": ["kg"]: a reading in pounds has no value.
+    const readings = [{date: '2026-02-03', otherUnit: 'lbs', reading: '154 in lbs'}, {date: '2026-01-02', value: '70', reading: '70 in kg'}, {date: '2025-12-01', value: '71', reading: '71 without shoes'}];
+    const chosen = name => ({var: 'chosen', field: name});
+    const take = async (page, name) => {
+        await button(page, 'FAKE readings').click();
+        await dialog(page).getByRole('button', {name, exact: true}).click();
+    };
+    const openReadings = async () => {
+        const data = pageData(directory('kite-club'), {...KITE, types: {results: {...KITE.types.results, readings: {date: 'date'}}}});
+        data.behaviour.operations.readings = {operation: 'measurement.history@1', input: {types: ['FAKEWT'], instructions: ['any'], units: ['kg']}, load: 'demand'};
+        data.behaviour.commands.readings = {steps: [
+            {do: 'invoke', operation: 'readings', as: 'found'},
+            {do: 'choose', from: {var: 'found'}, label: {join: [': ', {text: {var: 'row', field: 'date'}}, {var: 'row', field: 'reading'}]}, as: 'chosen'},
+            {do: 'alert', when: {answered: chosen('otherUnit')}, stop: true, message: {value: {concat: ['This reading is in ', chosen('otherUnit'), '. This box is in kg.']}}},
+            {do: 'assign', assign: [{item: 'gust', value: {number: chosen('value')}}]}
+        ]};
+        data.layout.pages[0].items.unshift({kind: 'button', command: 'readings', label: 'FAKE readings'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.invoked.readings = {state: 'ok', rows: readings, message: null};
+        await fill(page, {gust: '69.5'});
+        return page;
+    };
+
+    it('shows it with its unit, says why it is not taken over, and leaves the box as it is', async () => {
+        const page = await openReadings();
+        await button(page, 'FAKE readings').click();
+        assert.deepEqual(await dialog(page).locator('.nf-choice-button').allTextContents(), ['2026-02-03: 154 in lbs', '2026-01-02: 70 in kg', '2025-12-01: 71 without shoes']);
+        await dialog(page).getByRole('button', {name: '2026-02-03: 154 in lbs', exact: true}).click();
+        await dialog(page).getByText('This reading is in lbs. This box is in kg.', {exact: true}).waitFor();
+        await answer(page, 'OK');
+        assert.equal(await field(page, 'gust').inputValue(), '69.5');
+    });
+
+    it('takes over the others, also one that names no unit', async () => {
+        const page = await openReadings();
+        await take(page, '2026-01-02: 70 in kg');
+        await eventualValue(page, 'gust', '70');
+        await take(page, '2025-12-01: 71 without shoes');
+        await eventualValue(page, 'gust', '71');
+        assert.equal(await dialog(page).count(), 0);
+    });
+});
+
 describe('an entry in the chart outside a save', () => {
     const openEntry = async () => {
         const data = pageData(directory('kite-club'), KITE);
