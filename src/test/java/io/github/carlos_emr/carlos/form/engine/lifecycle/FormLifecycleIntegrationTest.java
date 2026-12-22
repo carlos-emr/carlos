@@ -482,6 +482,47 @@ class FormLifecycleIntegrationTest {
         assertThat(count("native_form_ledger")).isEqualTo(2);
     }
 
+    /** Whoever saves second finds what the first one has opened, because the patient is locked before anything is read or written. */
+    @Test
+    void shouldOpenOneEntry_whenTwoWindowsNeedOneAtTheSameMoment() throws Exception {
+        var chart = JdbcClient.create(database.dataSource());
+        FakeOperation advance = site.writes("episode.advance@1", Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true))).gives(Map.of("id", ValueType.TEXT));
+        advance.behaviour = (context, input) -> {
+            var open = chart.sql("SELECT id FROM " + CHART + " WHERE demographic_no = ? AND type = ?").params(context.demographicNo(), input.get("type"));
+            if (open.query(Integer.class).list().isEmpty()) {
+                chart.sql("INSERT INTO " + CHART + " (demographic_no, record_id, receipt, type, content) VALUES (?, ?, ?, ?, '')")
+                        .params(context.demographicNo(), context.record() == null ? null : context.record().id(), context.receipt(), input.get("type")).update();
+            }
+            return one("id", open.query(Integer.class).single().toString());
+        };
+        FormPlan plan = compile(SamplePackage.of(FORM)
+                .set("manifest.json", "/requires/operations", "['episode.advance@1', 'measurement.append@1', 'measurement.history@1']")
+                .edit(SamplePackage.QUESTIONNAIRE, root -> ((ObjectNode) root.at("/item/0/item/8")).put("readOnly", true))
+                .set("storage", "/columns/layout_version", "{'set': 'revision', 'value': {'text': {'item': 'area'}}, 'codec': 'text'}")
+                .set("behaviour", "/effects/-", "{'id': 'openEntry', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'FAKE'},"
+                        + " 'assign': {'area': {'number': {'var': 'row', 'field': 'id'}}}}"), "episode");
+        site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
+        var requests = new ArrayList<Callable<String>>();
+        for (int account = 21; account <= 22; account++) {
+            var user = FakeClinic.user("20" + account % 10, account);
+            var session = new MockHttpSession();
+            Edit edit = edit(site.lifecycle.open(user, session, request("new")).token()).set("edgeLeft", Integer.toString(account));
+            requests.add(() -> site.lifecycle.save(user, session, edit.request()).assigned().get("area").text());
+        }
+
+        List<String> numbers = together(requests);
+
+        String only = database.one("SELECT id FROM " + CHART + " WHERE record_id IS NULL AND type = 'FAKE' AND demographic_no = ?", PATIENT);
+        assertThat(numbers).containsExactly(only, only);
+        // The answer, and the column that another program reads.
+        assertThat(database.rows("SELECT CAST(area AS CHAR) AS area, layout_version FROM " + RECORDS)).hasSize(2)
+                .allSatisfy(row -> assertThat(row).isEqualTo(Map.of("area", only, "layout_version", only)));
+        // The replies were lost.
+        assertThat(together(requests)).isEqualTo(numbers);
+        assertThat(count(RECORDS)).isEqualTo(2);
+        assertThat(count(CHART)).isEqualTo(1);
+    }
+
     /** In a table of the earlier program nobody can tell whether a row corrects another one or is about another day. */
     @Test
     void shouldAsk_beforeAnOlderRowBecomesTheNewest() throws Exception {
