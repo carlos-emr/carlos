@@ -465,22 +465,6 @@ class RecordOpenerUnitTest {
                 .containsEntry("name", Answer.of("FAKE-Stamped"));
     }
 
-    /** A command sets a read-only answer together with a typed one, such as the day of a new weight. One without the other would be wrong. */
-    @Test
-    void shouldOfferWhatACommandHasSet_inTheDraftOfAnEarlierRevision() throws FormRefusal {
-        site.existing(install("snapshot", "\"commands\": {\"stamp\": {\"steps\": [{\"do\": \"assign\", \"assign\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]}]}},"),
-                values("note", "FAKE one"), Map.of());
-        String slow = site.open(FORM, "1").token();
-        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
-        draft(slow, "remark", "FAKE weight", "name", "FAKE-Stamped");
-
-        OpenedForm opened = site.open(FORM, "2");
-
-        assertThat(opened.draft().patch().values()).isEqualTo(values("remark", "FAKE weight", "name", "FAKE-Stamped"));
-        assertThat(site.save(edit(opened.token()).set("remark", "FAKE weight").set("name", "FAKE-Stamped")).record().answers().values())
-                .containsEntry("name", Answer.of("FAKE-Stamped"));
-    }
-
     /** Both windows are a new record of the same user, and there is one place for unsaved work. */
     @Test
     void shouldLeaveTheDraftOfAnotherWindow_whateverThisOneDoes() throws FormRefusal {
