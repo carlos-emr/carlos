@@ -23,6 +23,16 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: NIDDK, previous eGFR equations: MDRD = 175 × (creatinine in µmol/L ÷ 88.4)^-1.154 × age^-0.203 × (0.742 if female). https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/adults/previous (The form uses the older factor 186, see Q-02.)
 * How it was checked: Lines opened in all three. The function was replayed in node.
 
+### COR-147 · Birth date in the chart that is no real date
+
+* The chart keeps year, month and day as three texts. `UtilDateUtilities.calcDate` makes a date of them without a check: OSCAR 19 and OSCAR Pro (`PMmodule/utility`) 78–86, original CARLOS 107–115. Java moves a month 00 to December of the year before, and 31 February to the first days of March. We ran this one step with the three numbers: 2020, 0, 15 gave 2019/12/15, and 2020, 2, 31 gave 2020/03/02.
+* Growth charts: `FrmGrowth0_36Record.java` 28 and 51 and `FrmGrowthChartRecord.java` 26 and 51 in OSCAR 19 and OSCAR Pro; the ages are counted from this date, OSCAR 19 `formGrowth0_36.jsp` 223 and `formGrowthChart.jsp` 256. The date is read from the chart again each time, also for a saved form.
+* The same call stands in other record classes, for example OSCAR 19 `FrmBCAR2012Record.java` 65, `FrmBCAR2020Record.java` 83 and 131, `FrmLabReq07Record.java` 94, `FrmLabReq10Record.java` 84 and `FrmchfRecord.java` 51.
+* The sentence of the new forms: “The chart has no complete date of birth (year 2020, month 00, day 15). …”. It stands in 18 packages.
+* Source: The form shows a birth date that nobody entered.
+* How it was checked: Lines opened; the original programs were not run. New behaviour: package commits 1bcc736, 002cabd and 369fd15. We ran the unit tests of both growth charts (23 and 25, all passed) and the tests named “(G46)” of the BC antenatal records 2007 and 2020, and they passed. The other packages were only searched for the sentence.
+* The Rourke records are not part of this row.
+
 ### COR-08 · BC antenatal record 2007 and 2012: due date from the last menstrual period
 
 * `calByLMP` sets year, month and day one after the other on today's date: OSCAR 19 `formbcar2007pg1.jsp` 497–511 and `formbcar2012pg1.jsp` 457–471; original CARLOS 600–603 and 553–556; OSCAR Pro 506–509 and 465–468.
@@ -51,7 +61,8 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * A missing date becomes today: OSCAR 19 and OSCAR Pro `FrmFormAction.java` 208–214, original CARLOS `FrmForm2Action.java` 322–327. Filed only on “exit”. Same value, date and comment are not filed twice: OSCAR 19 378–412, original CARLOS 585–621.
 * In the native code: `ObservationForms.java` 241–246.
 * Source: The form itself: it stores a date for each reading and has a check against entering the same reading twice, which the new date defeats.
-* How it was checked: Lines opened; not run.
+* The ticks for the diagnoses have no date on the page either, so each “Save and Exit” files them with today. Only an equal entry of the same day stops it.
+* How it was checked: Lines opened; the originals were not run. New behaviour: package commit bdc8ded, `vascular-tracker.test.js`, run by us, passed. For this row: “COR-11: weight and height of 15 January, opened again on 1 March”, “a diagnosis that the chart has is not filed again on another day …” and “a reading that is stored without a day is no reading of today after another edit …”.
 
 ### COR-12 · BC antenatal record 2003, 2007 and 2012: pages 2 and 3
 
@@ -230,13 +241,20 @@ of the routine was run in node or Python. Where a running program, a browser or 
 ### COR-134 · BC antenatal record 2007 and 2012: Edinburgh scale that fills itself with 0
 
 * A browser sends nothing for a question without an answer. So the first save stores the ten answers as empty (NULL). The box of the total is sent as an empty text, and the database makes 0 of it in the column `ar2_EPDSscore int(5)`. The same happens to `ar2_tweakT int(2)`, the number of drinks.
-* Every later save begins with a copy of the last row. It reads an empty answer as an empty text and writes this text into the column `ar2_EPDS1` to `ar2_EPDS10 int(1)`. The database makes 0 of it. Copy: OSCAR 19 `FrmAction.java` 174–201, OSCAR Pro 198–226 and 248–255, original CARLOS `Frm2Action.java` 272–298. Reading and writing: `FrmRecordHelp.java`, OSCAR 19 78 and 200–203, OSCAR Pro 102 and 273–276, original CARLOS 143 and 376–379.
+* Every later save, of any page, begins with a copy of the last row. It reads an empty answer as an empty text and writes this text into the column `ar2_EPDS1` to `ar2_EPDS10 int(1)`. The database makes 0 of it. Copy: OSCAR 19 `FrmAction.java` 174–201, OSCAR Pro 198–226 and 248–255, original CARLOS `Frm2Action.java` 272–298. Reading and writing: `FrmRecordHelp.java`, OSCAR 19 78 and 200–203, OSCAR Pro 102 and 273–276, original CARLOS 143 and 376–379.
 * The copy leaves out only names that belong to the saved page (COR-125). The answers of the scale begin with `ar2_`, so they are copied at a save of page 1, 2 or 3.
 * 0 is a real answer of each question. The page therefore ticks it when the record is opened: OSCAR 19 `formbcar2007pg2.jsp` 793–849 and `formbcar2012pg2.jsp` 760–816, OSCAR Pro 795–851 and 762–818, original CARLOS 863–919 and 828–884.
 * It needs a database connection that is not strict. All three programs are delivered with `jdbcCompliantTruncation=false`, and the CARLOS package has an empty `sql_mode` (`60-carlos-emr.cnf` 43). The runs were made with an empty `sql_mode`. What a strict server does with the OSCAR 19 package was not tried yet.
 * Source: The record contradicts itself. The version before has no answers, and nobody gave any.
-* How it was checked: **Run in original CARLOS and in OSCAR 19** (Stable 2026 build 5040), both editions, with a made-up patient. Page 2 was saved twice, and the scale was not touched. After the first save the ten answers were NULL, the total 0 and the drinks 0. After the second save all ten answers were 0, and the page showed them ticked. The print of the scales from original CARLOS had ten zeros and “EPDS = 0”. OSCAR Pro: the same code, read, not run. A second save of page 1 or 3, and a scale with one open question: read, not run.
-* The query `review/edinburgh-scale-zeros.sql`: run on MariaDB 11.8.8, in a read-only transaction, with 27 made-up rows of 13 patients that cover each hint and both lists, in the tables of original CARLOS. The result was the same with an empty and with a strict `sql_mode`, and the same as in SQLite. A second reviewer ran it with the two test records from original CARLOS. Both were found with the hint A. The second list was empty there, as it should be. It takes all rows with the same patient and the same day of creation as one record, because the table has no better sign. A scale that somebody filled in at a later visit and left one question open leaves no trace, so the second list cannot show it.
+* How it was checked, **run in OSCAR 19** (Stable 2026 build 5040), both editions, by a second reviewer with a made-up patient; we read the stored rows and the pictures of the 2012 edition:
+  * Questions 1 to 9 answered with 1 point each, question 10 left open, page 2 saved twice. After the first save question 10 was NULL. After the second save it was 0, and the page showed “Never” ticked. The total was 9 both times. The print of the scales from the 2012 edition has a 0 at question 10.
+  * Scale not touched, two saves of page 2. After the first save ten times NULL, total 0, drinks 0. After the second save ten times 0.
+  * Scale not touched, two saves of page 1, and in another record two saves of page 3. After the first save ten times NULL, total and drinks NULL. After the second save all of them were 0.
+* **Run in original CARLOS**, both editions: only the untouched scale with two saves of page 2. The result was the same as in OSCAR 19. The page showed the ten answers ticked, and the print had ten zeros and “EPDS = 0”. An open question 10 and saves of page 1 or 3 were not run there yet. OSCAR Pro: the same code, read, not run.
+* In no program was a scale with one open question run with the next save on page 1 or 3. By the code it is the same copy of the last row.
+* The query `review/edinburgh-scale-zeros.sql` was run on MariaDB 11.8.8, each list in a read-only transaction, in the tables of original CARLOS: with 46 made-up rows of 21 patients that cover each hint and each list, with an empty and with a strict `sql_mode`; the result was as expected and the same as in SQLite. Then with copies of the 16 rows from OSCAR 19 and of four rows from original CARLOS. List 2 found the open question 10 of both editions. List 1 found the untouched scales, with the hint A for the saves of page 1 and 3 and the hint B for page 2. In SQLite the three lists were also compared with the rule itself, for 3000 made-up histories of the old program. There was no difference.
+* What the query uses: each version keeps the page that was saved in `c_lastVisited`, OSCAR 19 `formbcar2007pg1.jsp` 875, `pg2` 934, `pg3` 803; `formbcar2012pg1.jsp` 884, `pg2` 941, `pg3` 806. OSCAR Pro 877, 936, 805; 886, 943, 808. Original CARLOS 971, 1066, 927; 1054, 1137, 990. The scale is on page 2 only. The new form writes the page that is open at the save, so this sign is good only for versions of an old program.
+* Limits of the query: it takes all rows with the same patient and the same day of creation as one record, because the table has no better sign. The four test records of each edition in OSCAR 19 were started on one day, so they came out as one record; the hints above are from copies with a day for each record. It leaves out a question that had points in any version. It cannot show that somebody looked at a 0 later and found it right.
 * Other old forms keep answers in number columns too. That search is not finished.
 
 ### COR-136 · Rh immune globulin: injections that were not given
@@ -248,10 +266,11 @@ of the routine was run in node or Python. Where a running program, a browser or 
 ### COR-137 · Health passport: as needed, missing dose, places for vaccines
 
 * The column “how often” gets `getFullFrequency()`, which has the frequency without “as needed”: `formbchppg1.jsp` and `formbchppg2.jsp`, OSCAR 19 and OSCAR Pro 85 and 88, original CARLOS 98 and 98. The method that adds “PRN” stands beside it in `RxPrescriptionData.java`: `getFreqDisplay()`, OSCAR 19 1448–1454, OSCAR Pro 1435–1441, original CARLOS 2161–2167.
-* The dose is a number in the program. A dose that is not stored is 0.
+* The dose is a number in the program. A dose that is not stored is 0. A prescription with free directions has 0 as well.
 * Every entry of the preventions that has no row of its own went to “other vaccines”: page 1 line 126 and page 2 line 145 in OSCAR 19 and OSCAR Pro, 152 and 171 in original CARLOS. The list of preventions also holds examinations, for example PAP (OSCAR 19 `PreventionItems.xml` 579).
+* A choice of the project: influenza, pneumococcal, Td, hepatitis A and hepatitis B are entered in their own rows also when the clinic’s list of preventions does not call them vaccines. The reason: in the public health list of original CARLOS (`PublicHealthPreventionItems.xml`), Pneu-C is switched off as a comment, and hepatitis A and B have no heading.
 * Source: The program contradicts itself. The prescription says “as needed”, and the box on the form is for vaccines.
-* How it was checked: Lines opened in all three. The package tests `health-passport.test.js` were run in Node by us without a browser, 20 of 20 passed (package commit 989f0b1). Nothing was run in the original programs.
+* How it was checked: Lines opened in all three. The package tests `health-passport.test.js` were run in Node by us without a browser, 20 of 20 passed (package commits 989f0b1 and c61ac5a). Nothing was run in the original programs.
 
 ### COR-138 · Lab requisition 2007 and 2010: who pays
 
@@ -259,20 +278,31 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * The boxes are `psa_uninsured` and `psa_insured`: 2010 edition OSCAR 19 1169–1171, OSCAR Pro 1356–1358, original CARLOS 1247–1250; 2007 edition 1054–1056, 1060–1062 and 1142–1145. The 2010 edition also has `vitd_uninsured` and `vitd_insured`: 1183–1185, 1370–1372 and 1263–1266. The print map has a place for each of them.
 * We found no such box in the Ontario presets that come with OSCAR 19 and CARLOS. Only a preset of the clinic itself can do it.
 * Source: The form itself, “Specify one below”. That the patient is asked first is a decision of the project.
-* How it was checked: Lines opened in all three. Not run, and the new behaviour is not built yet.
+* The 2010 edition has no other box for vitamin D. The two boxes for the payment are the order.
+* The new words. PSA: “The preset “{name}” has an entry about who pays for PSA. It was not used, because this is a decision of the patient. Choose “Uninsured test” or “Insured test” yourself.” Vitamin D: the same with “Uninsured” or “Insured”, and “Without a choice vitamin D is not ordered.” Beside two ticks: “Choose only one. The order cannot be printed with both.”
+* How it was checked: Lines opened in all three; the originals were not run. New behaviour: package commits 78b5b34 and 251379f. We ran the unit tests of both forms, `lab-req-2007.test.js` (31) and `lab-req-2010.test.js` (38). All passed. For this row: the group “who pays for a test (G43)” in `requisition.cjs`. The 30 presets that come with original CARLOS for Ontario tick none of these boxes. The new papers were not printed with the program yet.
+
+### COR-146 · Lab requisition 2007 and 2010: a saved order that contradicts itself
+
+* Sex, 2010: the boxes `male` and `female` are hidden on the page, OSCAR 19 `formlabreq10.jsp` 663–666, OSCAR Pro 850–853, original CARLOS 678–681. The page shows only the text `sex`. The print map `labReqPrintEncounterForm2010.txt` has places for `male` and `female` (29–30, OSCAR Pro 30–31) and none for `sex`. For the wrong tick see COR-22.
+* Birth date: the columns are `birthDate`, `patientBirthYear`, `patientBirthMth` and `patientBirthDay`. The page fills the three parts from `birthDate` each time it opens, also for a saved order: `formlabreq07.jsp` OSCAR 19 118 and 321–326, OSCAR Pro 124 and 327–332, original CARLOS 117 and 327–332; `formlabreq10.jsp` 133 and 409–414, 150 and 566–571, 130 and 406–411. The paper prints the three parts.
+* The 2007 edition prints the text of the sex and has no ticks, so only the birth date concerns it.
+* Source: The order contradicts itself. The correction only says so. It does not choose one of the two.
+* How it was checked: Lines and print maps opened in all three; the originals were not run. New behaviour: package commits 78b5b34 and 4b371dc. We ran the unit tests of both forms, and all passed (32 and 40). For this row, in `requisition.cjs`: “tells two ticks, and a tick against the sex, on the page and before the print, and leaves the saved order as it is”, “says that a tick without a recorded sex cannot be verified, and prints it without a question” and the group “two dates of birth”. The new papers were not printed with the program yet.
 
 ### COR-139 · Vascular tracker: results without a ticked diagnosis
 
 * `DMCheck` in `formVTForm.jsp` runs when the page opens and switches the boxes off: OSCAR 19 525–554, OSCAR Pro from 526, original CARLOS 597–625. A browser does not send a box that is switched off, so the new row has no value: OSCAR 19 `FrmFormAction.java` 239, original CARLOS `FrmForm2Action.java` 350.
 * In OSCAR 19 and OSCAR Pro the script stops at the first box of the eye examination, because `iExValue` is not on the page (OSCAR 19 512). So the foot examination is switched off there, but not the eyes, HbA1c and counselling. Original CARLOS has the missing box and switches off all four.
 * Source: The form contradicts itself. The older version has the result, and nobody took it away.
-* How it was checked: Lines opened in all three. Not run, and the new behaviour is not built yet.
+* How it was checked: Lines opened in all three; the originals were not run. New behaviour: Package commits bdc8ded and 268a2ff. We ran `vascular-tracker.test.js` in Node without a browser, 85 of 85 passed. For this row: “results that are stored without a diagnosis stay through another edit, no day is filled in and nothing is filed” and “a tick set again in the same window brings the answers back, typed ones too”.
 
 ### COR-140 · Vascular tracker: common date and comment
 
 * `storeSMKSupportData` and `storeFTExamSupportData` in `formVTForm.jsp` copy the box into all findings at each save: OSCAR 19 272–303, OSCAR Pro from 273 and 287, original CARLOS from 247 and 261. For the eyes `storeEyeExamSupportData`: original CARLOS 318–329. In OSCAR 19 and OSCAR Pro this one stops (COR-144).
 * Source: The stored data. A finding that nobody touched gets another date than the stored one.
-* How it was checked: Lines opened. Not run, and the new behaviour is not built yet.
+* The words on the page: “Recorded with another date or comment:”, then one line for each finding. They are in English in all languages.
+* How it was checked: Lines opened; the originals were not run. New behaviour: Package commits bdc8ded and 268a2ff. We ran `vascular-tracker.test.js` in Node without a browser, 85 of 85 passed. For this row: the group “G40: one box for the date or the comments of several findings”.
 
 ### COR-144 · Vascular tracker: date and comment of the eye examination
 
@@ -280,7 +310,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * For the same reason the question “Are you sure you wish to save and close this window?” does not come at “Save and Exit” (OSCAR 19 97–104).
 * OSCAR Pro has the same script (345 and following) and no such box either. Original CARLOS has left the box out of the script (318–329).
 * Source: The form contradicts itself. It asks for the date and the comment and then drops them.
-* How it was checked: Lines opened in all three. Not run in the original programs.
+* How it was checked: Lines opened in all three. Not run in the original programs. New behaviour: the package test “one date and one comment for smoking, feet and eyes, …” in `vascular-tracker.test.js`, run by us, passed (package commit 268a2ff).
 
 ### COR-141 · WorkSafeBC report: hidden parts of a saved report
 
@@ -685,7 +715,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * The cross is part of the drawing of the paper, not an answer: `bpmh_template_marked.pdf`, page 1, the same file in OSCAR 19 and OSCAR Pro (compared by checksum), used by `BpmhFormRetrieve.java` 55. The box on the page: `formBPMH.jsp` 324 in both. The table has no column for it, `oscarinit_bc.sql` 10–23 in both. In OSCAR 19 a check that asks for the tick is switched off as a comment, `BpmhFormBean.java` 86–94.
 * Original CARLOS has a column for the answer (`otc_reviewed`, migration V1.0.59.58) and a real box on the paper, `PDFController.java` 306–321.
 * Source: The paper states something that the program does not know.
-* How it was checked: The paper of both programs was drawn as a picture and looked at; lines opened. The programs were not run.
+* How it was checked: The paper of both programs was drawn as a picture and looked at; lines opened. The programs were not run. New behaviour: the package test “draws the tick only for an answer, and says when there is none”, run by us, passed (package commit 268a2ff). For an old list the paper says “(not recorded)”. The new paper was printed with made-up lists by its author.
 
 ### COR-47 · BC antenatal record 2007 and 2012: print of all pages together
 
@@ -1079,7 +1109,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 * Original CARLOS `oscarResources_pl.properties` 9658–9671: eleven labels end with “ź”, the character u017a. The English words end with a colon. OSCAR 19 and OSCAR Pro have no Polish words for this form.
 * Source: Only one reading is possible.
-* How it was checked: Lines opened, and the word list of the package read. All eleven are decided. The letter is gone at “Przygotowano (dd/mm/rrrr)” in the working copy. The other ten still had it when this was written.
+* How it was checked: Lines opened, and the word list of the package read. The package test “no Polish label ends with a stray letter”, run by us, passed (package commit 268a2ff).
 
 ### COR-129 · Medication history (`bpmh`), spelling
 
@@ -1164,7 +1194,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 **Q-62.** See COR-101.
 
-**Q-63.** See COR-134. Each save makes a new row, and the versions of one record have the same patient and the same `formCreated`. Ten times 0 in the very first version can only come from a person, because the program stores nothing for an open question there. Ten times 0 after a version without answers can come from the program or from a person. The score and the date of the scale on page 2 (`ar2_labEdinScore`, `ar2_labEdinDate`) are typed by hand and speak for a scale that was done, and so do the follow-up ticks beside them.
+**Q-63.** See COR-134. Each save makes a new row, and the versions of one record have the same patient and the same `formCreated`. A 0 in the very first version can only come from a person, because the program stores nothing for an open question there. A 0 after a version without an answer comes from the program if page 1 or 3 was saved, and from the program or from a person if page 2 was saved. The score and the date of the scale on the sheet (`ar2_labEdinScore`, `ar2_labEdinDate`, on pages 2 and 3) are typed by hand and speak for a scale that was done, and so do the follow-up ticks beside them. The notice for clinics is `review/edinburgh-scale-zeros.md`.
 
 **Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314. Tangible help: `tangibleScore`, OSCAR 19 273–280, original CARLOS 280–287, OSCAR Pro 274–281. It counts the ticked “Yes” boxes and asks for no lowest number of answers. The three functions were run in node: one “Yes” and six empty rows give 1, seven times “No” gives 0. The page asks for “Yes or No for each category” (716) and gives a range of 0 to 7. The score for cognitive symptoms of the same form does refuse more than two missing answers (257–271).
 
