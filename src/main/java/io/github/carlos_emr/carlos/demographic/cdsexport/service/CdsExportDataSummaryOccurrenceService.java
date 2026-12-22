@@ -231,6 +231,16 @@ public class CdsExportDataSummaryOccurrenceService {
          * @throws PrintRefusal when the record cannot be printed completely, with its category
          */
         Printed print(CdsExportDataSummaryPlanner.Group group, Plan plan) throws IOException;
+
+        /**
+         * The same for a printer that asks a service with access checks of its own.
+         *
+         * @param reader authorizes the job's effective provider afresh and returns that identity
+         */
+        default Printed print(CdsExportDataSummaryPlanner.Group group, Plan plan, java.util.function.Supplier<io.github.carlos_emr.carlos.utility.LoggedInInfo> reader)
+                throws IOException {
+            return print(group, plan);
+        }
     }
 
     /**
@@ -1434,7 +1444,7 @@ public class CdsExportDataSummaryOccurrenceService {
         if (!control.recordReadable(patient, printer.readObject()))
             return new PrintOutcome(null, NOT_AUTHORIZED);
         try {
-            var printed = printer.print(plan.whole(group), plan);
+            var printed = printer.print(plan.whole(group), plan, () -> control.authorizeRendering(patient));
             byte[] pdf =
                     CdsExportPrintedPdf.reproducible(
                             printed.pdf(),

@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -115,6 +118,37 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> originals.requireWritable("formFake")).hasMessage("The directory cannot be read");
         assertThatThrownBy(() -> originals.requireWritable("")).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> originals.requireWritable(null)).isInstanceOf(IllegalStateException.class);
+    }
+
+    private static HistorySource source(HistorySource.Write write, int firstNewId) {
+        return new HistorySource("fake", "FAKE", Set.of(), "carlos", Map.of("record", new HistorySource.Relation("formfake", "ID", "demographic_no", null, null, null, null, Map.of())),
+                false, new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, write, firstNewId);
+    }
+
+    private static RecordSummary revision(int id) {
+        return new RecordSummary(new RecordRef("fake", id), null, null, null, null, null, "unknown", null, false);
+    }
+
+    @Test
+    void shouldTellTheReader_whenARevisionIsInTheTablesOfTheEngine() {
+        var frozen = source(HistorySource.Write.FROZEN, 100);
+        when(records.sources()).thenReturn(List.of(frozen));
+        when(records.chartRecords(List.of(frozen), 1)).thenReturn(Map.of("fake", new RecordDirectory.SourceRecords(List.of(revision(99)), null)));
+        when(records.chartRecords(List.of(frozen), 2)).thenReturn(Map.of("fake", new RecordDirectory.SourceRecords(List.of(revision(99), revision(100)), null)));
+
+        assertThat(originals.hasEveryRevision("formFake", 1)).isTrue();
+        assertThat(originals.hasEveryRevision("formFake", 2)).isFalse();
+        assertThat(originals.hasEveryRevision("formOther", 2)).isTrue();
+    }
+
+    @Test
+    void shouldNotCallATableComplete_whenItsRecordsCannotBeListed() {
+        var frozen = source(HistorySource.Write.FROZEN, 100);
+        when(records.sources()).thenReturn(List.of(frozen));
+        when(records.chartRecords(List.of(frozen), 1)).thenReturn(Map.of("fake", new RecordDirectory.SourceRecords(List.of(), new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "cannot be read"))));
+
+        assertThat(originals.hasEveryRevision("formFake", 1)).isFalse();
+        assertThat(originals.hasEveryRevision("formFake", 2)).as("no answer at all").isFalse();
     }
 
     @Test

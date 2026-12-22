@@ -30,6 +30,7 @@ settings    edge: greatest x of a line of text; columns: true: a text has the pr
             offset: added to the number at the end of a name; page: number of the page of questions that the names of the sheet belong to: a question
             that another page has as well carries "_2" and so on behind its name
 rules       {"match": regular expression, ...}, later rules win: omit, id, right, left, width, minSize, overflow, dx, dy, box, single, value, when, code, item, symbol, font,
+            cell: {"left", "top", "right", "bottom", "leading", "align"?}: a ruled cell of the paper, with the lines of the text around its middle;
             words: print the words of the chosen option. A choice prints its code, so every other choice has to be named in "codes".
 codes       regular expression of the choices whose code is what the paper shows, like the number of a score
 labels      {"regular expression": "label" or {"label", "sheets", "print", "reason"}} for questions without a place; "$1" is a group of the expression
@@ -113,7 +114,7 @@ class Conversion:
                 sheet['marks'] = extra
         self.common_font(source)
         self.unplaced(name, source, labels, source.pop('unplacedSheets', None))
-        order = ('title', 'file', 'shows', 'unit', 'origin', 'font', 'checks', 'sheets', 'selections', 'continuation', 'unplaced', 'sampleMark')
+        order = ('title', 'file', 'shows', 'unit', 'origin', 'font', 'checks', 'sheets', 'selections', 'defaultSelection', 'continuation', 'unplaced', 'sampleMark')
         return {key: source[key] for key in order if key in source}
 
     def marks(self, place, stamps, settings, rules):
@@ -234,6 +235,12 @@ class Conversion:
 
     def room(self, mark, stamp, stamps, settings, rule, font):
         """Width and height in which the text has to stay. x becomes the point that the alignment needs."""
+        if 'cell' in rule:
+            cell = rule['cell']
+            align = cell.get('align', mark.get('align', 'left'))
+            mark.update(align=align, x={'left': cell['left'], 'center': (cell['left'] + cell['right']) / 2, 'right': cell['right']}[align], y=(cell['top'] + cell['bottom']) / 2, anchor='middle',
+                        width=round(cell['right'] - cell['left'], 2), height=round(cell['bottom'] - cell['top'], 2), leading=cell['leading'], wrap=True)
+            return
         if 'width' in stamp and 'box' not in rule:
             mark.update({name: stamp[name] for name in ('width', 'height', 'leading') if name in stamp}, wrap=True)
             return
@@ -301,7 +308,8 @@ class Conversion:
     def unplaced(self, name, report, labels, sheets):
         """
         Lists every question that no sheet shows, so that the package says it and a reviewer sees it. With sheets, they are
-        listed only when one of these is printed, not with a chart that has a print of its own.
+        listed only when one of these is printed, not with a chart that has a print of its own. Sheets by pattern: the first
+        pattern that fits the question gives them.
         """
         if any('marks' not in sheet for sheet in report['sheets']):
             return
@@ -326,8 +334,9 @@ class Conversion:
         for question in always & set(listed):
             self.finding(f'{name}: {question} has a place and is listed as unplaced')
         for entry in listed.values() if sheets else ():
-            if entry.get('print', 'list') != 'omit':
-                entry.setdefault('sheets', sheets)
+            own = sheets if isinstance(sheets, list) else next((sheets[pattern] for pattern in sheets if re.fullmatch(pattern, entry['item'])), None)
+            if own and (entry.get('print', 'list') != 'omit' or 'when' in entry):
+                entry.setdefault('sheets', own)
         if listed:
             report['unplaced'] = list(listed.values())
 

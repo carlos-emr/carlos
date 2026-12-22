@@ -90,8 +90,10 @@ final class ReportCompiler {
                 throw report.error(Code.COVERAGE, "\"" + question + "\" is not repeated on the paper and not listed in \"unplaced\"");
             }
         }
-        return new Report(report.key(), title, report.text("file", report.key()), "current".equals(report.text("shows", "saved")), report.node(),
-                selections(report.at("selections"), sheets));
+        var selections = selections(report.at("selections"), sheets);
+        var usual = report.at("defaultSelection");
+        if (usual.exists() && !selections.containsKey(usual.text())) throw usual.unknown("selection of the report");
+        return new Report(report.key(), title, report.text("file", report.key()), "current".equals(report.text("shows", "saved")), report.node(), selections);
     }
 
     private Set<String> unplaced(Cursor list, Set<String> plain, Set<String> sheets) throws SpecException {

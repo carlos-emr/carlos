@@ -67,6 +67,12 @@ class ReportCompilerUnitTest {
     }
 
     @Test
+    void shouldRefuseDefaultSelection_thatTheReportDoesNotHave() {
+        assertThat(refused(SamplePackage.of("shape-map").set("reports", "/reports/map/defaultSelection", "'frnt'"))).hasMessageContaining("frnt")
+                .extracting(SpecException::pointer).isEqualTo("/reports/map/defaultSelection");
+    }
+
+    @Test
     void shouldAcceptDates_onADateAxis() throws Exception {
         compile(plot("date", "'2026-01-01'", "'2026-12-31'", "'2026-02-28'"));
     }

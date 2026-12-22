@@ -61,7 +61,7 @@ final class ReportValues {
         words = ResourceBundle.getBundle(WORDS, locale, ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
         var reasons = new HashMap<>(request.unavailable());
         reasons.put(ReportContext.ORIGIN, word("unreadOrigin"));
-        context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan.behaviour() == null ? Map.of() : plan.behaviour().derived()));
+        context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan));
     }
 
     FormPlan plan() {
@@ -101,6 +101,13 @@ final class ReportValues {
         scope.unread().met();
         Object value = expression.evaluate(scope);
         return scope.unread().met() && !isDecided(source, scope) ? UNREAD : value;
+    }
+
+    /** Whether the rows of a repeating group are stored in a form that nobody can read. No rows would mean "none". */
+    boolean isUnread(String group) {
+        context.unread().met();
+        context.rows(group);
+        return context.unread().met();
     }
 
     /** The recorded answer in front of a value from the chart is all that is needed. */

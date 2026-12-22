@@ -538,6 +538,15 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(print(form, Map.of("well", "true", "smokes", "false")))).hasSize(2).last().asString().contains("Well Yes");
         }
 
+        /** One tick that needs two answers says nothing about the only one that was given. */
+        @Test
+        void shouldListTheOnlyAnswer_ofATickForBoth() throws Exception {
+            String both = "{kind: 'mark', when: {and: [{item: 'well'}, {item: 'smokes'}]}, x: 50, y: 700}";
+            assertThat(PrintedPdf.pages(print(sheet(both), Map.of("well", "true")))).hasSize(2).last().asString().contains("Well Yes");
+            assertThat(PrintedPdf.pages(print(sheet(both), Map.of("well", "true", "smokes", "true")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(sheet(both + ", {kind: 'mark', when: {item: 'well'}, x: 50, y: 600}"), Map.of("well", "true")))).hasSize(1);
+        }
+
         @Test
         void shouldListAnswer_whenOnlyAPartIsPrinted() throws Exception {
             // Naming the question beside the mark does not put the rest of the name on the paper.
@@ -837,6 +846,33 @@ class PdfReportRendererUnitTest {
         void shouldRefuse_whenThePaperDependsOnIt(String report) {
             assertThatThrownBy(() -> failed(report(report), Map.of())).isInstanceOf(ReportRefused.class).hasMessageContaining("could not be read").hasMessageContaining(REASON);
         }
+
+        /** The record holds a list whose text is damaged. An empty table would say that there is nothing. */
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "{id: 'a', size: [600, 800], marks: [{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}]}]}",
+                "{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {join: [', ', {column: 'drug'}]}, x: 50, y: 700}]}",
+                "{id: 'a', size: [600, 800], marks: [{kind: 'caption', text: 'No medication', when: {eq: [{countRows: [{rows: 'drugs'}]}, 0]}, x: 50, y: 700}]}",
+                "{id: 'a', body: [{kind: 'repeat', group: 'drugs', items: [{kind: 'field', item: 'drug'}], empty: ['No medication']}]}",
+                "{id: 'a', body: [{kind: 'element', tag: 'p', when: {eq: [{countRows: [{rows: 'drugs'}]}, 0]}, items: ['No medication']}]}",
+                "{id: 'a'}"})
+        void shouldSayIt_forADamagedListOfTheRecord(String sheet) throws Exception {
+            var form = report("sheets: [" + sheet + "]");
+            form.unavailable.put(ReportRequest.stored("drugs"), REASON);
+            List<String> pages = PrintedPdf.pages(print(form, Map.of()));
+            assertThat(pages.getFirst()).contains(WORDS).doesNotContain("No medication", "No rows");
+            assertThat(pages).last().asString().contains(REASON);
+        }
+
+        @Test
+        void shouldRefuse_whenACheckNeedsADamagedAnswer() {
+            for (String condition : List.of("{gt: [{countRows: [{rows: 'drugs'}]}, 3]}", "{answered: {item: 'weight'}}")) {
+                var form = report("checks: [{refuseWhen: " + condition + ", message: 'FAKE limit'}], sheets: [{id: 'a', marks: []}]");
+                form.unavailable.put(ReportRequest.stored("drugs"), REASON);
+                form.unavailable.put(ReportRequest.stored("weight"), REASON);
+                assertThatThrownBy(() -> print(form, Map.of())).isInstanceOf(ReportRefused.class).hasMessageContaining(REASON);
+            }
+        }
     }
 
     @Nested
@@ -918,6 +954,24 @@ class PdfReportRendererUnitTest {
             byte[] pdf = renderer.render(two().request("r", "front", Map.of("name", "FAKE-Doe", "note", "FAKE note", "well", "true", "weight", "70")));
             // The weight has no place on any sheet, so every print names it.
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Weight 70").doesNotContain("FAKE note");
+        }
+
+        /** The clinician chooses any pages. What stands on another page is not printed anywhere. */
+        @Test
+        void shouldPrintEveryChosenSheet_inTheOrderOfTheForm() throws Exception {
+            var form = report("""
+                    sheets: [{id: 'a', marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]}, {id: 'b', marks: [{kind: 'text', value: {item: 'note'}, x: 50, y: 700}]},
+                    {id: 'c', marks: [{kind: 'text', value: {item: 'weight'}, x: 50, y: 700}]}],
+                    selections: {one: {label: 'One', sheets: ['a']}, two: {label: 'Two', sheets: ['b']}, three: {label: 'Three', sheets: ['c']}, never: {label: 'Never', sheets: ['a'], when: {item: 'smokes'}}}""");
+            var answers = Map.<String, Object>of("name", "FAKE-Doe", "note", "FAKE note", "weight", "70");
+            var pages = PrintedPdf.pages(renderer.render(form.request("r", "three,one", answers)));
+            assertThat(pages).hasSize(2).noneMatch(page -> page.contains("FAKE note"));
+            assertThat(pages.getFirst()).contains("FAKE-Doe");
+            assertThat(pages.getLast()).contains("70");
+            assertThatThrownBy(() -> renderer.render(form.request("r", "one,unknown", answers))).isInstanceOf(IllegalArgumentException.class);
+            var usual = report("defaultSelection: 'two', sheets: [{id: 'a', marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]}, {id: 'b', marks: [{kind: 'text', value: {item: 'note'}, x: 50, y: 700}]}], selections: {two: {label: 'Two', sheets: ['b']}}");
+            assertThat(PrintedPdf.pages(renderer.render(usual.request("r", null, Map.of("name", "FAKE-Doe", "note", "FAKE note"))))).singleElement().asString().contains("FAKE note").doesNotContain("FAKE-Doe");
+            assertThatThrownBy(() -> renderer.render(form.request("r", "two,never", answers))).isInstanceOf(ReportRefused.class);
         }
 
         @Test
