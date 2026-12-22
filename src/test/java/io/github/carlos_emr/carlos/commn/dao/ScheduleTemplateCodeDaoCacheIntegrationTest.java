@@ -47,6 +47,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @DisplayName("ScheduleTemplateCodeDao cache invalidation")
 @Tag("integration")
@@ -258,6 +259,27 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
 
         assertThat(lookUp(cached, upper).getDescription()).isEqualTo("FAKE upper");
         assertThat(lookUp(cached, lower).getDescription()).isEqualTo("FAKE lower");
+    }
+
+    @Test
+    @DisplayName("should save an edit to the row in force, as the template code screen does, and leave the other row")
+    void shouldEditRowInForce_whenLetterHasTwoRows() {
+        char code = nextUnusedCode();
+        persistCode(code, "FAKE first row", null);
+        persistCode(code, "FAKE second row", "Onc");
+        ScheduleTemplateCode edited = lookUp(true, code);
+        edited.setConfirm("Day");
+        transactionTemplate.executeWithoutResult(status -> scheduleTemplateCodeDao.merge(edited));
+
+        assertThat(lookUp(true, code).getConfirm()).as("the screen shows the edit").isEqualTo("Day");
+        assertThat(lookUp(false, code).getConfirm()).as("a move is checked against it").isEqualTo("Day");
+        for (int read = 0; read < 2; read++) {
+            // The second read is served from the cache.
+            List<ScheduleTemplateCode> all = transactionTemplate.execute(status -> scheduleTemplateCodeDao.findAll());
+            assertThat(all).filteredOn(row -> Character.valueOf(code).equals(row.getCode()))
+                    .extracting(ScheduleTemplateCode::getDescription, ScheduleTemplateCode::getConfirm)
+                    .containsExactlyInAnyOrder(tuple("FAKE first row", null), tuple("FAKE second row", "Day"));
+        }
     }
 
     private void persistCode(char code, String description, String confirm) {
