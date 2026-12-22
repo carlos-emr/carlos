@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1cf0fba3077c357fd3e9f38b8e090bc1a249ac09",
+  "comparisonSha256": "de51a0da937b9e587222ec0ae73d8b94ff972d2bd6a01daddf3bf51c398f7da0",
+  "baselineCommit": "37f12f630e9b82ae83dade130fcb382ec19ced4d",
+  "baselineSourceTree": "1cf0fba3077c357fd3e9f38b8e090bc1a249ac09",
+  "baselineReportSha256": "cadb7e900cf814bf180dabb9306b0b5ac33208daac025f4b9673245b0871ca50",
+  "baselineLane": "Focused Java 25 Surefire run for the HRM inbox follow-up on PR #7301 with JaCoCo 0.8.16. 86 tests passed, no failures, errors or skips. This run does not qualify full release coverage.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMReport.java": {
+      "lines": 75.0,
+      "instructions": 66.66666666666667,
+      "branches": 40.0,
+      "missedLines": [
+        194
+      ],
+      "missedBranchLines": [
+        194,
+        211
+      ],
+      "executableLines": 4,
+      "sourceBlob": "2149a372537d6206519b654e2858a41776b04d95"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/dao/HRMDocumentToProviderDao.java": {
+      "lines": 92.3076923076923,
+      "instructions": 90.7514450867052,
+      "branches": 76.66666666666667,
+      "missedLines": [
+        136,
+        139
+      ],
+      "missedBranchLines": [
+        41,
+        128,
+        136,
+        139,
+        166
+      ],
+      "executableLines": 26,
+      "sourceBlob": "9276d3a7693c868d5e3ee326dced99311babd6c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/HRMResultsData.java": {
+      "lines": 100.0,
+      "instructions": 97.97979797979798,
+      "branches": 83.33333333333333,
+      "missedLines": [],
+      "missedBranchLines": [
+        128,
+        129,
+        144
+      ],
+      "executableLines": 53,
+      "sourceBlob": "884e141356853618e55d496a497283a08888e4b3"
+    }
+  }
+}

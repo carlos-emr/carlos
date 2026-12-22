@@ -19,6 +19,15 @@ const {reserveInstanceIds}=require('./eform-deployed-page-exclusion-playwright-c
 const {multipartFields}=require('./lib/get-reject-probe');
 const {readPatientState}=require('./echart-two-patient-isolation-playwright-checks');
 const NOTE='#caseManagementEntryForm textarea[name="caseNote_note"]',STATUS='[id="autosaveTime"][data-autosave-state]',q=h.sqlString;
+// Since #7232 the eForm toolbar carries prose (a spaced value) in "carlos-eform-prose" and leaves
+// "carlos-eform-prose:<nonce>:<n>" in the author-named field. Resolve only this submission's reference.
+function eformFieldValue(data,name){
+  const value=data.get(name),nonces=data.getAll('carlos-eform-prose-nonce');
+  const match=nonces.length===1&&nonces[0]&&value!==null&&value.startsWith('carlos-eform-prose:'+nonces[0]+':')
+    ?/^(\d+)$/.exec(value.slice(('carlos-eform-prose:'+nonces[0]+':').length)):null;
+  if(!match)return value;
+  const carried=data.getAll('carlos-eform-prose');return Number(match[1])<carried.length?carried[Number(match[1])]:null;
+}
 function assertAuthenticationRefusal(record,baseUrl,privateTexts){
   h.assert(record.state==='acknowledged','Clinical save has no actual upstream acknowledgement');
   const body=record.body.toString('utf8');
@@ -149,7 +158,7 @@ async function workflow(s){
       original.context.on('request',request=>{
         const url=new URL(request.url());if(request.method()!=='POST'||!url.pathname.includes('/eform/'))return;
         const type=request.headers()['content-type']||'',data=/multipart\/form-data/i.test(type)?new URLSearchParams(multipartFields(request.postDataBuffer(),type)):new URLSearchParams(request.postData()||'');
-        console.log('  EVIDENCE native eForm request '+JSON.stringify({path:url.pathname,contentType:type.split(';')[0],hasRecoveryField:data.has(field),pendingLiteral:data.get(field)===formPending,patientMatches:data.get('demographicNo')===patient,templateMatches:data.get('fid')===fid,instanceMatches:data.get('fdid')===savedFdid}));
+        console.log('  EVIDENCE native eForm request '+JSON.stringify({path:url.pathname,contentType:type.split(';')[0],hasRecoveryField:data.has(field),pendingLiteral:eformFieldValue(data,field)===formPending,patientMatches:data.get('demographicNo')===patient,templateMatches:data.get('fid')===fid,instanceMatches:data.get('fdid')===savedFdid}));
       });
       original.context.on('response',response=>{
         const request=response.request(),url=new URL(request.url());
@@ -207,7 +216,7 @@ async function workflow(s){
         const data=/multipart\/form-data/i.test(type)?new URLSearchParams(multipartFields(request.postDataBuffer(),type)):new URLSearchParams(request.postData()||'');
         if(url.pathname.endsWith('/CaseManagementEntry')&&data.get('method')==='autosave'){
           h.assert(data.get('demographicNo')===patient&&request.frame().page()===chart,'Owned autosave names another patient/editor');return {kind:'note',write:true};}
-        if(data.get(field)===formPending){
+        if(eformFieldValue(data,field)===formPending){
           h.assert(url.pathname.endsWith('/eform/addEForm'),'Pending eForm used an unrecognized native save route');
           // The viewer's server-added demographicNo/fid/fdid elements have IDs,
           // but no submitted names. Native Save identifies the patient/template

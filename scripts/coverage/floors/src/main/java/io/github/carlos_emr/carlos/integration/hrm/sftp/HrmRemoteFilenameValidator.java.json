@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/sftp/HrmRemoteFilenameValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 56.6,
+    "instructions": 63.81,
+    "branches": 53.23,
+    "sourceBlob": "47d728c14b04f4400e955916d99fc1e38254196a"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

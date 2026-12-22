@@ -538,7 +538,7 @@ class TeleplanApiSendFailureUnitTest {
                 "http://127.0.0.1:" + server.getAddress().getPort() + "/TeleplanBroker");
         try {
             assertThatThrownBy(() -> new TeleplanService().getTeleplanAPIForSend("fake-user", "fake-pass"))
-                    .isExactlyInstanceOf(Exception.class)
+                    .isExactlyInstanceOf(TeleplanLogOnException.class)
                     .hasMessage("Teleplan did not answer the log on");
         } finally {
             if (previousUrl == null) {

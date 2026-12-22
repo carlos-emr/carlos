@@ -42,7 +42,9 @@ function fixture(body, options = {}) {
     start_time TEXT,end_time TEXT,name TEXT,demographic_no INTEGER,program_id INTEGER,notes TEXT,reason TEXT,
     location TEXT,resources TEXT,type TEXT,style TEXT,billing TEXT,status TEXT,createdatetime TEXT,
     updatedatetime TEXT,creator TEXT,remarks TEXT,urgency TEXT);
-    CREATE TABLE billing_on_cheader1(id INTEGER PRIMARY KEY,appointment_no INTEGER,demographic_no INTEGER);`);
+    CREATE TABLE billing_on_cheader1(id INTEGER PRIMARY KEY,appointment_no INTEGER,demographic_no INTEGER);
+    CREATE TABLE appointmentArchive(id INTEGER PRIMARY KEY,appointment_no INTEGER,provider_no TEXT,demographic_no INTEGER,
+    name TEXT);`);
   if (options.unauthorized) db.exec('DELETE FROM providersite');
   const state = {queries:[],writes:[],callbacks:[],goes:[],popup:false,billLocators:[],connected:false,
     current:options.current || 'West Clinic', options:options.sites || ['West Clinic','East Clinic'],
@@ -148,4 +150,20 @@ test('changed live patient marker retains billing appointment evidence',{ skip: 
 test('confirmed closed browser cleanup still removes the exact appointment and preserves a foreign row',{ skip: !DatabaseSync }, ()=>fixture(async f=>{
   await openOwnedLink(f);f.db.exec("INSERT INTO appointment(appointment_no,provider_no,demographic_no,location) VALUES(99,'999997',42,'East Clinic')");
   f.state.callbacks[0]();assert.equal(f.appointments().length,1);assert.equal(f.appointments()[0].demographic_no,42);
+},{multisites:false}));
+const archives = f => f.db.prepare('SELECT * FROM appointmentArchive ORDER BY id').all();
+test('cleanup removes the archived versions of the owned appointment and keeps a foreign one',{ skip: !DatabaseSync }, ()=>fixture(async f=>{
+  await openOwnedLink(f);const owned=f.appointments()[0].appointment_no;
+  f.db.exec(`INSERT INTO appointmentArchive(id,appointment_no,provider_no,demographic_no,name) VALUES
+    (7,${owned},'999998',41,'${MARKER},Workflow'),(8,${owned},'999998',41,'${MARKER},Workflow'),(9,99,'999997',42,'FOREIGN')`);
+  f.state.callbacks[0]();assert.equal(f.appointments().length,0);
+  assert.deepEqual(archives(f).map(row=>row.id),[9]);
+},{multisites:false}));
+test('an archived version that is not the owned fixture retains every fixture row',{ skip: !DatabaseSync }, ()=>fixture(async f=>{
+  await openOwnedLink(f);const owned=f.appointments()[0].appointment_no;
+  f.db.exec(`INSERT INTO appointmentArchive(id,appointment_no,provider_no,demographic_no,name) VALUES
+    (7,${owned},'999998',41,'${MARKER},Workflow'),(8,${owned},'999998',42,'${MARKER},Workflow')`);
+  assert.throws(()=>f.state.callbacks[0](),/Unowned appointment archive candidate/);
+  assert.equal(f.appointments().length,1);assert.equal(archives(f).length,2);
+  assert.equal(f.state.writes.filter(q=>q.startsWith('DELETE')).length,0);
 },{multisites:false}));

@@ -218,11 +218,7 @@ public final class CdsExportImmunizationFieldReconciler {
                 unchanged = false;
             if (part == Part.TYPE) {
                 String nativeType = parent.fields().get("prevention_type");
-                var declared =
-                        definitions
-                                .definition(nativeType)
-                                .map(CdsExportPreventionClassifier.Definition::healthCanadaType)
-                                .orElse(null);
+                var declared = definitions.importedType(nativeType);
                 // The importer writes the catch-all type for any incoming ImmunizationType that
                 // its configuration did not map, absent included (review F10). The sealed baseline
                 // then witnesses that projection itself: today's declaration for the catch-all

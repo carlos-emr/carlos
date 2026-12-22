@@ -108,7 +108,7 @@ class GroupNoteSelectionRollbackIntegrationTest extends CaseManagementNoteDaoBas
                 }).when(observed).findLinksByNoteId(anyInt());
             }
             var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");
-            request.setParameter("noteId",source.getId().toString());request.setParameter("num_anonymous","0");request.setParameter("group_client_id","203");
+            request.setParameter("noteId",source.getId().toString());request.setParameter("group_client_id","203");
             ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
             var login=mock(LoggedInInfo.class);when(login.getLoggedInProviderNo()).thenReturn("999998");
             var sysPrefs=mock(SystemPreferencesDao.class);when(sysPrefs.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(true);

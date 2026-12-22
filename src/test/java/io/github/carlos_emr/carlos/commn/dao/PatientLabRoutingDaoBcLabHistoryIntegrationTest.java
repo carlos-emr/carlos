@@ -96,6 +96,14 @@ class PatientLabRoutingDaoBcLabHistoryIntegrationTest extends CarlosTestBase {
         assertThat(patientB).extracting(row -> ((Hl7Obr) row[3]).getId()).containsExactly(ORDER_B);
     }
 
+    @Test
+    @DisplayName("should join obr.pidId to pid.id when listing unique Excelleris test names (#6912)")
+    void shouldListUniqueExcellerisTestNames_whenObrIdDiffersFromPidId() {
+        List<Object[]> testsA = patientLabRoutingDao.findUniqueTestNamesForPatientExcelleris(PATIENT_A, "BCP");
+        assertThat(testsA).isNotEmpty();
+        assertThat(testsA).anySatisfy(row -> assertThat(row[1]).isEqualTo(TEST));
+    }
+
     private void route(int demographicNo, int messageId) {
         PatientLabRouting routing = new PatientLabRouting();
         routing.setDemographicNo(demographicNo);

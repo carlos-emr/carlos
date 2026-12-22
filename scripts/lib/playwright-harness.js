@@ -738,6 +738,36 @@ function relabelStrictPage(page, label) {
 }
 
 /**
+ * Excuse the script loads a window abandoned by closing itself.
+ *
+ * Many legacy pages close their own window as soon as they run (a save's answer, a search that hands
+ * back its pick), while a script the page includes (the logout broadcast the response filter adds)
+ * may still be loading, and Chromium reports that load as ERR_ABORTED. It is the browser giving up a
+ * load because its document went away, not an application failure. Exactly that is removed from the
+ * recorder: a script load recorded since `since`, under `label` when one is given, that failed with
+ * ERR_ABORTED and whose issuing document is proven gone by navigatedAway(). Every other failure stays.
+ * Label the closing window apart before the step (relabelStrictPage) so no other page's load is excused.
+ *
+ * @param {object} recorder the recorder the closing window was wired to
+ * @param {number} since recorder.requestFailures.length before the step that closes the window
+ * @param {string} [label] the closing window's label; omitted, a proven-abandoned script load of any page is excused
+ * @returns {number} how many failures were excused
+ */
+function excuseAbandonedScriptLoads(recorder, since, label) {
+  let excused = 0;
+  for (let i = recorder.requestFailures.length - 1; i >= since; i -= 1) {
+    const entry = recorder.requestFailures[i];
+    if ((label === undefined || entry.label === label) && entry.resourceType === 'script'
+      && /ERR_ABORTED/.test(entry.errorText || '')
+      && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
+      recorder.requestFailures.splice(i, 1);
+      excused += 1;
+    }
+  }
+  return excused;
+}
+
+/**
  * Run `body` with dialogs on this page EXPECTED rather than recorded as findings.
  *
  * WHY THIS EXISTS AND A SECOND LISTENER DOES NOT. Playwright delivers a dialog to
@@ -1310,6 +1340,19 @@ async function gotoApp(page, baseUrl, appPath, waitUntil = 'domcontentloaded') {
   return page.goto(appUrl(baseUrl, appPath), { waitUntil, timeout: 30000 }).catch((error) => { throw explainTlsFailure(error, baseUrl); }); // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- appUrl rejects non-root-relative paths and validateBaseUrl restricts hosts to loopback by default
 }
 
+/**
+ * True when `page` is Chromium's own PDF viewer. Older builds put an <embed type="application/pdf">, or
+ * the viewer extension's pdf_embedder.css, in the document. The viewer of the Chromium the packages
+ * bundle (161) has neither, only an empty body, so the document's content type is read too. It names
+ * the response the browser shows; nothing in a page's markup can set it.
+ */
+async function showsPdfViewer(page) {
+  if (await page.locator('embed[type="application/pdf"], link[href^="chrome-extension://"][href$="/pdf_embedder.css"]').count() > 0) {
+    return true;
+  }
+  return await page.evaluate(() => document.contentType).catch(() => '') === 'application/pdf';
+}
+
 async function assertNotErrorPage(page, label, options = {}) {
   const text = await page.locator('body').innerText({ timeout: 10000 });
   assert(!/CARLOS has encountered an unexpected error|Exception Report|Whitelabel Error Page/i.test(text), `${label} rendered an error page`);
@@ -1320,9 +1363,8 @@ async function assertNotErrorPage(page, label, options = {}) {
     `${label} rendered an error page`);
   assert(!/(?:^|\n)\s*An error occurred\s*(?:\n|$)/i.test(text)
     || !/Reference ID\s*:/i.test(text), `${label} rendered a sanitized error page`);
-  if (!text.trim() && options.allowPdf && await page.locator('embed[type="application/pdf"], link[href^="chrome-extension://"][href$="/pdf_embedder.css"]').count() > 0) {
-    // Chromium's native PDF viewer (embed or extension-backed) has no body
-    // text. Accept it only after the
+  if (!text.trim() && options.allowPdf && await showsPdfViewer(page)) {
+    // Chromium's native PDF viewer has no body text. Accept it only after the
     // UI's actual destination returns a successful PDF with complete file bytes;
     // an HTML login/error response or a truncated PDF must still fail.
     const response = await page.context().request.get(page.url(), { timeout: 20000 });
@@ -1884,6 +1926,7 @@ module.exports = {
   unescapeMysqlBatchValue,
   validateBaseUrl,
   relabelStrictPage,
+  excuseAbandonedScriptLoads,
   validateCredentialBaseUrl,
   validateMysqlHost,
   withExpectedDialogs,

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/UserActivityFilter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 69,
+    "executableLines": 71,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "5b44ade5cd1ef15211a864200921542bf91d5d07"
+    "sourceBlob": "6f52edfee6f2f88c08e5c376261f8a06b5f3e45d"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

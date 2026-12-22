@@ -47,6 +47,16 @@ public interface BillingDao extends AbstractDao<Billing> {
 
     List<Billing> findByAppointmentNo(int apptNo);
 
+    /**
+     * Loads every invoice of one appointment, deleted ones included, in invoice order, and holds a
+     * write lock on each row until the surrounding transaction completes. Must be called inside
+     * that transaction.
+     *
+     * @param apptNo the appointment number
+     * @return the appointment's invoices; empty when it has none
+     */
+    List<Billing> findForUpdateByAppointmentNo(int apptNo);
+
     List<Billing> findSet(List<String> list);
 
     List<Object[]> findBillings(Integer demoNo, List<String> serviceCodes);

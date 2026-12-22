@@ -78,6 +78,20 @@ class ReportingGrantListUnitTest {
     }
 
     @Test
+    @DisplayName("should match only the reserved OSCAR archive prefix regardless of case")
+    void shouldHideVendorColumns_whenClinicAddsFieldsDuringImport() {
+        var table = parse("('EFormDocs', 'reportable', 'import_archived_,otherSecret', 'OSCAR preservation');")
+                .entries().get("EFormDocs");
+        assertThat(table.hides("IMPORT_ARCHIVED_localField")).isTrue();
+        assertThat(table.hides("otherSecret")).isTrue();
+        assertThat(table.hidesOnlyImportArchives()).isFalse();
+        assertThat(table.hides("importXarchived_localField")).isFalse();
+        assertThat(table.hides("document_no")).isFalse();
+        assertThatThrownBy(() -> parse("('EFormDocs', 'reportable', 'document_*', 'Unknown rule');"))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     @DisplayName("finds tables by exact name unless the server folds table names")
     void shouldFindTable_byExactNameUnlessFolded() {
         ReportingGrantList list = parse("('DigitalSignature', 'reportable', 'signatureImage', 'Signatures');");

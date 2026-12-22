@@ -79,6 +79,20 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return response;
     }
 
+    /**
+     * Returns the template code whose letter matches {@code code} exactly, case included.
+     *
+     * <p>Clinics give the two cases of a letter different meanings: the seed data has {@code s}
+     * for 15 minutes and {@code S} for 30. The {@code scheduletemplatecode.code} column uses the
+     * schema's case-insensitive collation, so the database answers {@code code = 'S'} with both
+     * rows. The row with the requested case is chosen here, so that the next-appointment search
+     * books the right length and the code editor's Save and Delete change only the row the user
+     * named (#6920, #7346). When two rows share the same letter in the same case, the last one
+     * by id is used, as on the day sheet.
+     *
+     * @param code the one-character template code, case-sensitive
+     * @return a copy of the matching row, or {@code null} when no row has that letter in that case
+     */
     @Override
     public ScheduleTemplateCode getByCode(char code) {
         String cacheKey = CODE_KEY_PREFIX + code;
@@ -113,6 +127,13 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return response;
     }
 
+    /**
+     * Looks a code up by the first character of {@code code}, case-sensitively, as
+     * {@link #getByCode(char)} does.
+     *
+     * @param code the template code as submitted; only its first character is used
+     * @return a copy of the matching row, or {@code null} when {@code code} is empty or unmatched
+     */
     @Override
     public ScheduleTemplateCode findByCode(String code) {
         if (code == null || code.isEmpty()) {

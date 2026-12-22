@@ -532,6 +532,27 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectActiveDownloader_forInboxAlreadyUsedOnAnotherLine() throws Exception {
+        setUpCommonMocks();
+        grantConfigureWrite(true);
+        var first = storedSrfaxAccount(1, "123456", "4165550100");
+        var second = storedSrfaxAccount(4, "123456", "4165550199");
+        second.setActive(true);
+        second.setDownload(true);
+        when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(first, second)));
+        when(faxConfigDao.getCountAll()).thenReturn(2);
+        request.setMethod("POST");
+        setSrfaxAccountRowParams("1", "4165550100", ConfigureFax2Action.PASSWORD_MASK_SENTINEL);
+        try (var context = mockStatic(ServletActionContext.class)) {
+            context.when(ServletActionContext::getRequest).thenReturn(request);
+            context.when(ServletActionContext::getResponse).thenReturn(response);
+            new ConfigureFax2Action().execute();
+            verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
+            assertThat(response.getContentAsString()).contains("inbox already assigned");
+        }
+    }
+
+    @Test
     @DisplayName("should keep a stored account the form did not post when the shown account is saved")
     void shouldKeepAccountsTheFormDidNotPost_whenSavingTheShownAccount() throws Exception {
         setUpCommonMocks();
@@ -616,7 +637,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should start fax polling for a kept active account when the shown account is saved inactive")
-    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() throws Exception {
+    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() {
         setUpCommonMocks();
         grantConfigureWrite(true);
 
@@ -1514,6 +1535,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
             String second = switch (key) {
                 case "id" -> "2";
                 case "faxNumber" -> "4165550101";
+                case "faxUser" -> "654321";
                 default -> first;
             };
             request.setParameter(key, new String[]{first, second});
@@ -1665,7 +1687,7 @@ class ConfigureFax2ActionUnitTest extends CarlosUnitTestBase {
         grantConfigureWrite(true);
         submitTwoSrfaxAccounts();
         FaxConfig first = storedSrfaxAccount(1, "123456", "4165550100");
-        FaxConfig second = storedSrfaxAccount(2, "123456", "14165550101");
+        FaxConfig second = storedSrfaxAccount(2, "654321", "14165550101");
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(first, second));
         request.setParameter("faxNumber", new String[]{"4165550100", "14165550101"});
         switch (mode) {

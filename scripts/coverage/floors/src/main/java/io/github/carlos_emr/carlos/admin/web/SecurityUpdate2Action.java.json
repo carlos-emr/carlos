@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/SecurityUpdate2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 85,
+    "executableLines": 87,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 97.62,
-    "sourceBlob": "73f6b6830b5584417612ceca11a7a3baa8cf29cc"
+    "sourceBlob": "a0e3bf7c59dbce6cd6994c810d27029c2ea62e4b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

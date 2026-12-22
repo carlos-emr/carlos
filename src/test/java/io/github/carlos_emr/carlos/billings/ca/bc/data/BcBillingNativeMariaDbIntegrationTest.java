@@ -399,13 +399,83 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal() {
+        var legacy = refusal(MASTER, "0000043");
+        refusals.persist(legacy);
+        remittance("0000321", "20261016"); // The lower payment sequence is read last.
+        jdbc.update("UPDATE billingmaster SET billingstatus=?, paymentMethod='1' WHERE billingmaster_no=?",
+                MSPReconcile.REJECTED, MASTER);
+        String folio = String.valueOf(MASTER);
+        assertThat(new MSPReconcile().getMaxSeqNum(folio)).isEqualTo("0000043");
+        new BillingHistoryDAO().createBillingHistoryArchive(folio);
+        entityManager.flush();
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly("");
+        jdbc.update("UPDATE billingmaster SET billingstatus='O' WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000043")))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(folio)).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, "C12:" + legacy.getId())).isEmpty();
+        assertThat(jdbc.queryForList("SELECT billingstatus FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly(MSPReconcile.REJECTED);
+    }
+
+    @Test
+    void shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence() {
+        var legacy = refusal(MASTER, "0000042");
+        refusals.persist(legacy);
+        remittance("0000321", "20261016");
+        remittance("0000221", "20261017");
+        jdbc.update("UPDATE teleplanS00 SET t_dataseq='0000041' WHERE t_officeno=? AND t_payment='20261017'",
+                String.valueOf(MASTER));
+        jdbc.update("UPDATE billingmaster SET payee_no='88888', practitioner_no='99999', "
+                + "billingstatus='R', paymentMethod='1' WHERE billingmaster_no=?", MASTER);
+        String folio = String.valueOf(MASTER);
+        assertThat(refusals.findByLocalClaimNo(folio)).isEmpty();
+        assertThat(new MSPReconcile().getMaxSeqNum(folio)).isEqualTo("0000042");
+
+        new BillingHistoryDAO().createBillingHistoryArchive(folio);
+        entityManager.flush();
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly("");
+        jdbc.update("UPDATE billingmaster SET payee_no='81234', practitioner_no='91234', billingstatus='O' "
+                + "WHERE billingmaster_no=?", MASTER);
+        entityManager.clear();
+
+        assertThatThrownBy(() -> refusals.applyRefusal(refusal(MASTER, "0000042")))
+                .isInstanceOf(TeleplanC12Dao.UnconfirmedRefusalException.class);
+        assertThat(dao.findBillStatus(folio)).isEqualTo("O");
+        assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
+                String.class, "C12:" + legacy.getId())).isEmpty();
+    }
+
+    @Test
+    void shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed() {
+        refusals.persist(refusal(MASTER, "0000041"));
+        remittance("0000321", "20261016");
+        jdbc.update("UPDATE billingmaster SET billingstatus=?, paymentMethod='1' WHERE billingmaster_no=?",
+                MSPReconcile.REJECTED, MASTER);
+
+        new BillingHistoryDAO().createBillingHistoryArchive(String.valueOf(MASTER));
+        entityManager.flush();
+
+        assertThat(jdbc.queryForList("SELECT seqNum FROM billing_history WHERE billingmaster_no=?",
+                String.class, MASTER)).containsExactly("0000042");
+    }
+
+    @Test
     void shouldPreserveCorrection_whenLegacyRefusalHasAnArchivedRejection() {
         var old = refusal(MASTER, "0000005");
         old.setFileName("old.txt");
         refusals.persist(old);
         jdbc.update("INSERT INTO billing_history (billingmaster_no, billingstatus, seqNum) VALUES (?,?,'0000005')",
                 MASTER, MSPReconcile.REJECTED);
+        assertThat(refusals.hasUnconfirmedRefusal(MASTER, "0000005")).isFalse();
         refusals.applyRefusal(refusal(MASTER, "0000005"));
+        assertThat(refusals.hasUnconfirmedRefusal(MASTER, "0000005")).isFalse();
         assertThat(dao.findBillStatus(String.valueOf(MASTER))).isEqualTo("O");
         assertThat(refusals.findByOfficeClaimNo(String.valueOf(MASTER))).hasSize(1);
         assertThat(jdbc.queryForList("SELECT result FROM teleplan_response_log WHERE transaction_no=?",
@@ -463,12 +533,24 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
     // Use the production writer and log DAO in the fixture transaction. A single WCB service
     // with a report produces four C02/N01 pairs on the same folio, even across rollover.
     private java.util.List<String> workSafeRefusals(int lastSequence) throws Exception {
+        return workSafeRefusals(lastSequence, false);
+    }
+
+    @Test
+    void shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee() throws Exception {
+        assertThat(workSafeRefusals(1000, true)).hasSize(4);
+    }
+
+    private java.util.List<String> workSafeRefusals(int lastSequence, boolean extra) throws Exception {
         jdbc.update("UPDATE billing SET billingtype='WCB', appointment_no=0, clinic_no=0 WHERE billing_no=?", BILL);
         jdbc.update("UPDATE billingmaster SET paymentMethod=1, billing_unit='1', billing_code='19937',"
                 + " demographic_no=985546, appointment_no=0, dx_code1='250' WHERE billingmaster_no=?", MASTER);
         jdbc.update("INSERT INTO wcb (billing_no,demographic_no,provider_no,formCreated,formEdited,status,"
                 + "w_feeitem,w_reporttype,w_problem,w_clinicinfo,w_servicedate,w_doi,w_duration,w_estimatedate,w_workdate)"
                 + " VALUES (?,985546,'BC54',NOW(),NOW(),'O','19937','P','','TEST','2026-10-15','2026-10-14',1,'2026-10-17','2026-10-18')", BILL);
+        if (extra) {
+            jdbc.update("UPDATE wcb SET w_feeitem='19950', w_extrafeeitem='19937' WHERE billing_no=?", BILL);
+        }
         var worker = new Demographic();
         worker.setHin("9012372173");
         var patients = Mockito.mock(DemographicManager.class);
@@ -517,6 +599,13 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         assertThat(reports.select_user_bill_report_wcb(MASTER)).isEmpty();
         jdbc.update("UPDATE billingmaster SET wcb_id=? WHERE billingmaster_no=?", active, MASTER);
         jdbc.update("UPDATE wcb SET billing_no=0 WHERE id=?", active);
+        master(MASTER + 1, "W", "20261015", "7.25");
+        jdbc.update("UPDATE billingmaster SET wcb_id=?,demographic_no=985546,billing_code='19937' WHERE billingmaster_no=?",
+                active, MASTER + 1);
+        jdbc.update("UPDATE billingmaster SET bill_amount='12.34',billing_code='19950' WHERE billingmaster_no=?", MASTER);
+        jdbc.update("UPDATE wcb SET bill_amount='12.34',w_feeitem='19950',w_extrafeeitem='19937' WHERE id=?", active);
+        assertThat(reports.select_user_bill_report_wcb(MASTER).getFirst()[14].toString()).isEqualTo("12.34");
+        assertThat(reports.select_user_bill_report_wcb(MASTER + 1).getFirst()[14].toString()).isEqualTo("7.25");
         assertThat(dao.lockWcbCorrectionFormId(MASTER)).isEqualTo(active);
         assertThat(reports.select_user_bill_report_wcb(MASTER)).singleElement().satisfies(row ->
                 assertThat(((Number) row[61]).intValue()).isEqualTo(active));

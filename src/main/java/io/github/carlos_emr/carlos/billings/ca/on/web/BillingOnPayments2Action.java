@@ -109,7 +109,7 @@ public class BillingOnPayments2Action extends ActionSupport {
     private BillingOnTransactionDao billingOnTransactionDao;
     private BillingPaymentSaveService billingPaymentSaveService;
     private BillingPaymentDeletionService billingPaymentDeletionService;
-    private final PlatformTransactionManager transactionManager;
+    private final transient PlatformTransactionManager transactionManager;
 
     private static final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -542,7 +542,9 @@ public class BillingOnPayments2Action extends ActionSupport {
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.BILLING_ON_PAYMENT,
                 String.valueOf(billNo), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         switch (attempt.verdict()) {
-            case PROCEED, ABSENT -> { }
+            case PROCEED, ABSENT -> {
+                // First submission of this rendering, or a page without a token: save below.
+            }
             case ALREADY_SAVED -> {
                 // The first submission of this rendering saved: end as it did, writing nothing.
                 ObjectNode repeat = objectMapper.createObjectNode();

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/CppCode.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 23,
+    "lines": 78.26,
+    "instructions": 81.89,
+    "branches": 50.0,
+    "sourceBlob": "96466262929afb339894ea424288cfee803224c2"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

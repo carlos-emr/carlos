@@ -106,6 +106,7 @@
     ProgramManager2 programManager2 = (ProgramManager2) request.getAttribute("programManager2");
     ProfessionalSpecialistDao professionalSpecialistDao = (ProfessionalSpecialistDao) request.getAttribute("professionalSpecialistDao");
 
+    boolean useReferralDoctorList = "true".equals(oscarProps.getProperty("isMRefDocSelectList", ""));
     String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
     LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
     int nStrShowLen = 20;
@@ -195,10 +196,14 @@
 
                         <div class="row mb-2 align-items-center" id="rowWithReferralDoc">
                             <div class="col-sm-2 text-end" id="referralDocLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                                <% if (useReferralDoctorList) { %>
+                                <label for="r_doctor_list" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                                <% } else { %>
+                                <label for="r_doctor" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctor"/>:</label>
+                                <% } %>
                             </div>
                             <div class="col-sm-4" id="referralDocCell">
-                                <% if ("true".equals(oscarProps.getProperty("isMRefDocSelectList", ""))) {
+                                <% if (useReferralDoctorList) {
                                     // drop down list
                                     Properties prop = null;
                                     Vector vecRef = new Vector();
@@ -214,7 +219,7 @@
                                         }
                                     }
                                 %>
-                                <select name="r_doctor" data-record-change="referral" class="form-select">
+                                <select name="r_doctor" id="r_doctor_list" data-record-change="referral" class="form-select">
                                     <option value=""></option>
                                     <% for (int k = 0; k < vecRef.size(); k++) {
                                         prop = (Properties) vecRef.get(k);
@@ -228,15 +233,15 @@
                                 </select>
 
                                 <% } else { %>
-                                <input type="text" name="r_doctor" maxlength="40" class="form-control" value="">
+                                <input type="text" name="r_doctor" id="r_doctor" maxlength="40" class="form-control" value="">
                                 <% } %>
                             </div>
                             <div class="col-sm-2 text-end" id="referralDocNoLbl">
-                                <label class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctorN"/>:</label>
+                                <label for="r_doctor_ohip" class="fw-bold col-form-label py-0"><fmt:message key="demographic.demographicaddrecordhtm.formReferalDoctorN"/>:</label>
                             </div>
                             <div class="col-sm-4" id="referralDocNoCell">
                                 <div class="d-flex gap-1 align-items-center">
-                                    <input type="text" name="r_doctor_ohip" maxlength="6" class="form-control">
+                                    <input type="text" name="r_doctor_ohip" id="r_doctor_ohip" maxlength="6" class="form-control">
                                     <% if ("ON".equals(prov)) { %>
                                     <a href="#" data-record-click="referral-search"><fmt:message key="demographic.demographiceditdemographic.btnSearch"/> #</a>
                                     <% } %>

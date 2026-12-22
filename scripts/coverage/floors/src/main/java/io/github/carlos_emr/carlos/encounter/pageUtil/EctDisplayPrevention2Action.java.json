@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayPrevention2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 128,
+    "executableLines": 131,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d71d680f4f15b955c769fa5085d2002bb2e1dadf"
+    "sourceBlob": "a5a32cce521190278620cd13ae751721d3f49501"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }
