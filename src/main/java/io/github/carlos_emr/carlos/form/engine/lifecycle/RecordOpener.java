@@ -134,6 +134,9 @@ public class RecordOpener {
         Map<String, Object> chart = facts.read(call, PlanIndex.of(plan).facts());
         var filling = new Filling(base, chart, call, notices);
         filling.run(editable || record == null, editable && record != null);
+        // Every visit of a mapped source can be edited. Without its date, a clinician could take the values of today for those of the visit.
+        LocalDateTime visit = record == null ? null : record.created() == null ? record.edited() : record.created();
+        if (newer.isPresent() && !filling.changes.isEmpty() && visit != null) warn(notices, language, "notice.chartOlder", visit.toLocalDate());
         Opening opening = filling.opening();
         var hidden = evaluator.hidden(new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown())));
         if (!hidden.isEmpty()) {
@@ -268,6 +271,11 @@ public class RecordOpener {
             asked = operations.load(context(state), call, results);
             if (fill) prefill(late::contains);
             tell("notice.prefill.");
+            if (base.record() != null) {
+                FormContext stored = context(state);
+                evaluator.contradictions(new Evaluation(stored, stored, Map.of(), Set.of(), Map.of()))
+                        .forEach(names -> warn(notices, base.language(), "notice.contradiction", names));
+            }
             if (fill) calculate();
             if (compareWithChart) recalculate();
             if (compareWithChart) live();

@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /**
@@ -252,19 +253,36 @@ public class PlanEvaluator {
     /** At most one yes among exclusive answers. A conflict in an old record is refused only when one of them is edited. */
     List<Issue> verifyChoices(Evaluation work) {
         var issues = new ArrayList<Issue>();
+        for (Conflict conflict : conflicts(work)) {
+            if (conflict.members().stream().noneMatch(work::isChanged)) continue;
+            for (Place member : conflict.chosen()) {
+                issues.add(new Issue(member.item(), member.row(), null, messages.engine(work.language(), "rule.exclusive", conflict.names()), false));
+            }
+        }
+        return issues;
+    }
+
+    /** Names of exclusive answers that a record holds together. Nobody can tell which of them is right, so both stay until the clinician decides. */
+    Set<String> contradictions(Evaluation work) {
+        return conflicts(work).stream().map(Conflict::names).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    /** @param members the exclusive answers, {@code chosen} those that are yes */
+    private record Conflict(List<Place> members, List<Place> chosen, String names) { }
+
+    private List<Conflict> conflicts(Evaluation work) {
+        var conflicts = new ArrayList<Conflict>();
         for (Behaviour.Choice choice : work.plan().behaviour().choices()) {
             if (choice.mirror()) continue;
             for (Place first : work.places(choice.members().getFirst())) {
                 List<Place> members = choice.members().stream().map(member -> work.beside(first, member)).toList();
                 List<Place> chosen = members.stream().filter(member -> Answer.YES.equals(work.now(member))).toList();
-                if (chosen.size() < 2 || members.stream().noneMatch(work::isChanged)) continue;
-                String names = messages.questions(work.plan(), work.language(), chosen.stream().map(Place::item).toList());
-                for (Place member : chosen) {
-                    issues.add(new Issue(member.item(), member.row(), null, messages.engine(work.language(), "rule.exclusive", names), false));
+                if (chosen.size() > 1) {
+                    conflicts.add(new Conflict(members, chosen, messages.questions(work.plan(), work.language(), chosen.stream().map(Place::item).toList())));
                 }
             }
         }
-        return issues;
+        return conflicts;
     }
 
     /** Format rules for every answer that differs from the saved revision, whoever changed it. */
