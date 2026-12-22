@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 236,
+    "executableLines": 214,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 97.6,
-    "sourceBlob": "7589c134482d0c51195fd8563169829cb4e76fb4"
+    "branches": 98.68,
+    "sourceBlob": "90ad89f5a23ee581c581e169fa25cb7fb78887d7"
   },
-  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+  "evidenceSha256": "410024b5151ad1087133aa82bdf797a92795de60c44baa4fd03542cad0858490"
 }
