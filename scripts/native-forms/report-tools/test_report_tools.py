@@ -109,14 +109,14 @@ class TemplateFiles(Folder):
 
 
 class Conversions(Folder):
-    QUESTIONS = {'pages': [{'items': [{'id': 'name', 'type': 'string'}, {'id': 'well', 'type': 'boolean'}, {'id': 'kind', 'type': 'choice'},
+    QUESTIONS = {'pages': [{'items': [{'id': 'name', 'type': 'string'}, {'id': 'well', 'type': 'boolean'}, {'id': 'kind', 'type': 'choice', 'options': [{'code': '1', 'display': 'FAKE one'}, {'code': '2', 'display': 'FAKE two'}]},
                                       {'id': 'note', 'type': 'text'}, {'id': 'spare_1', 'type': 'string'}, {'id': 'age', 'type': 'decimal'}, {'id': 'height', 'type': 'string'}]}]}
 
-    def convert(self, layout, plots=None, **report):
+    def convert(self, layout, plots=None, codes=None, **report):
         self.file('form.json', self.QUESTIONS)
         self.file('page.txt', layout)
         sheet = {'id': 'one', 'size': [612, 792], 'layout': {'format': 'placement', 'file': 'page.txt', 'height': 792}}
-        profile = {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'origin': 'top', 'sheets': [sheet], **report}}, **({'plots': plots} if plots else {})}
+        profile = {'questions': ['form.json'], 'reports': {'print': {'title': 'FAKE', 'origin': 'top', 'sheets': [sheet], **report}}, **({'plots': plots} if plots else {}), **({'codes': codes} if codes else {})}
         self.conversion = convert_reports.Conversion(self.file('profile.json', profile))
         result = self.conversion.result()
         return result['plots'] if plots else result['reports']['print']
@@ -146,6 +146,22 @@ class Conversions(Folder):
         self.assertEqual(['print: name has a place and is listed as unplaced'], self.conversion.findings)
         self.convert(layout, unplaced=[{'item': 'name'}], rules=[{'match': 'name', 'when': {'item': 'well'}}])
         self.assertEqual([], self.conversion.findings, 'a conditional text may need the entry')
+
+    def test_a_choice_prints_its_words_or_is_reported(self):
+        layout = 'kind : left, 1, 2, 0, BaseFont.HELVETICA, 8\n'
+        value = self.convert(layout)['sheets'][0]['marks'][0]['value']
+        self.assertEqual({'item': 'kind'}, value)
+        self.assertEqual(['print/one: kind prints the code of a choice'], self.conversion.findings)
+        self.convert(layout, codes='kind')
+        self.assertEqual([], self.conversion.findings, 'the paper shows the code on purpose')
+        value = self.convert(layout, rules=[{'match': 'kind', 'words': True}])['sheets'][0]['marks'][0]['value']
+        # An unknown code stays on the paper as it was stored.
+        self.assertEqual({'map': [{'item': 'kind'}, {'1': 'FAKE one', '2': 'FAKE two'}, {'item': 'kind'}]}, value)
+        self.assertEqual([], self.conversion.findings)
+
+    def test_questions_without_a_place_belong_to_the_named_sheets(self):
+        entries = self.convert('name : left, 1, 2, 0, BaseFont.HELVETICA, 8\n', unplacedSheets=['one'], unplaced=[{'item': 'age', 'print': 'omit', 'reason': 'FAKE'}, {'item': 'well', 'sheets': ['two']}])['unplaced']
+        self.assertEqual({'age': None, 'well': ['two'], 'kind': ['one'], 'note': ['one'], 'spare_1': ['one'], 'height': ['one']}, {entry['item']: entry.get('sheets') for entry in entries})
 
     def test_an_axis_file_becomes_a_plot(self):
         self.file('graph.txt', '__origX : 100\n__origY : 700\n__nMaxPixX : 200\n__nMaxPixY : 100\n__fStartX : 0\n__fEndX : 20\n__fStartY : 0\n__fEndY : 50\n__className : any\nage : height\n')
