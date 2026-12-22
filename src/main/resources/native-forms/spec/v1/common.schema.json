@@ -7,7 +7,7 @@
     "id": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,127}$"},
     "formId": {"$comment": "Key of a form, an edition or a chart entry. The CARLOS Questionnaire address allows the same names.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$"},
     "linkId": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,190}$"},
-    "column": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$"},
+    "column": {"$comment": "Some old tables have columns that begin with digits.", "type": "string", "pattern": "^([A-Za-z_][A-Za-z0-9_]{0,63}|[0-9]{1,8}[A-Za-z_][A-Za-z0-9_]{0,55})$"},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
     "release": {"type": "string", "pattern": "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"},
     "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"},

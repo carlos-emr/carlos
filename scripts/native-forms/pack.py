@@ -214,9 +214,28 @@ class Build:
         manifest['questionnaire'] = 'assets/questionnaire.json'
         if alternates:
             manifest['alternates'] = alternates
-        manifest['requires'] = {'operations': operations(self.package)}
+        manifest['requires'] = requirements(self.package)
         manifest['sha256'] = {path: digest(self.package[path]) for path in sorted(self.package)}
         self.put('manifest.json', encode(manifest))
+
+
+def requirements(package):
+    """Everything that the site has to approve: the operations and the settings that the package really uses."""
+    used = {'operations': operations(package)}
+    found = set()
+
+    def facts(node):
+        for child in node.values() if isinstance(node, dict) else node if isinstance(node, list) else ():
+            facts(child)
+        if isinstance(node, dict) and isinstance(node.get('fact'), str) and re.match(r'(site[.]setting|site[.]settingList|user[.]setting)[.]', node['fact']):
+            found.add(node['fact'])
+
+    for path, data in package.items():
+        if path.endswith('.json') and path != 'manifest.json':
+            content = read_json(data, path)
+            is_form = isinstance(content, dict) and content.get('resourceType') == 'Questionnaire'
+            facts(decode(content, path) if is_form else content)
+    return used | ({'settings': sorted(found)} if found else {})
 
 
 def operations(package):
@@ -247,8 +266,10 @@ def parts(package):
         kind = Path(path).suffix
         if path not in RIGHTS and kind != '.json' and not (kind in MEDIA and package[path].startswith(MEDIA[kind])):
             raise Refused(path, '', 'is not a PNG, JPEG or PDF file with the right extension')
-    if manifest['requires']['operations'] != operations(package):
-        raise Refused('manifest.json', '/requires/operations', f'must be {compact(operations(package))}')
+    required = requirements(package)
+    for kind in ('operations', 'settings'):
+        if manifest['requires'].get(kind, []) != required.get(kind, []):
+            raise Refused('manifest.json', f'/requires/{kind}', f'must be {compact(required.get(kind, []))}')
     presentations, used = {}, {path for path in listed if not path.endswith('.json')}
     for name, path in ({'': manifest['questionnaire']} | manifest.get('alternates', {})).items():
         if path not in package:

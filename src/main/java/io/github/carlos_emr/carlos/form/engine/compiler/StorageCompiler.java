@@ -44,9 +44,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Checks the storage file: one place for each question and no column with two owners. Live columns are checked by the backend. */
 final class StorageCompiler {
+    private static final Pattern PROPERTY = Pattern.compile("[^\\x00-\\x1f\\x7f]{1,64}");
     private final Checker check;
     private final Cursor storage;
     private final Set<String> otherQuestions;
@@ -70,11 +72,22 @@ final class StorageCompiler {
         }
         var record = record(storage.at("record"));
         if (record.page() != null && backend == Backend.CONTINUED) throw storage.at("record").at("page").error(Code.UNSUPPORTED, "needs the backend \"mapped\"");
-        for (var child : storage.at("children").entries()) children.put(child.key(), child(child));
-        for (var child : storage.at("children").entries()) {
-            if (child.at("longer").exists() && !children.containsKey(child.text("longer", null))) throw child.at("longer").unknown("child");
-        }
         var reserved = reserved(record);
+        for (var entry : storage.at("children").entries()) {
+            var child = child(entry);
+            if (child.group() != null && children.values().stream().anyMatch(other -> child.group().equals(other.group()))) {
+                throw entry.at("group").error(Code.REFERENCE, "is held by another child already");
+            }
+            if (child.kind() == Child.Kind.LIST) {
+                if (backend == Backend.MAPPED) throw entry.at("kind").error(Code.UNSUPPORTED, "needs the backend \"continued\", because such a column is only read");
+                if (!reserved.add(child.column())) throw entry.at("column").error(Code.REFERENCE, "\"" + child.column() + "\" has another purpose already");
+            }
+            children.put(child.name(), child);
+        }
+        for (var entry : storage.at("children").entries()) {
+            var longer = children.get(entry.text("longer", ""));
+            if (entry.at("longer").exists() && (longer == null || longer.kind() != children.get(entry.key()).kind())) throw entry.at("longer").error(Code.REFERENCE, "is no child of the same kind");
+        }
         var fields = fields(record, reserved);
         var columns = new LinkedHashMap<String, FixedColumn>();
         for (var column : storage.at("columns").entries()) {
@@ -133,7 +146,7 @@ final class StorageCompiler {
     private Child child(Cursor child) throws SpecException {
         var kind = Child.Kind.valueOf(child.text("kind", "").toUpperCase(Locale.ROOT));
         var group = child.at("group");
-        if (kind == Child.Kind.ROWS) {
+        if (kind == Child.Kind.ROWS || kind == Child.Kind.LIST) {
             if (!group.exists() || !check.scope().isGroup(group.text())) throw child.error(Code.REFERENCE, "needs the repeating group whose rows it holds");
             if (child.at("key").exists() || child.at("value").exists()) throw child.error(Code.SCHEMA, "\"key\" and \"value\" belong to flags and cells");
         } else if (group.exists() || !child.at("key").exists() || !child.at("value").exists()) {
@@ -144,7 +157,7 @@ final class StorageCompiler {
         return new Child(child.key(), kind, child.text("owner", null), child.text("patient", null), Collections.unmodifiableMap(match),
                 List.copyOf(child.texts("key")), child.text("value", null), child.text("id", null), child.text("order", null), group.text(),
                 child.text("author", null), child.text("edited", null), child.at("limit").number("characters", 0), child.at("limit").number("bytes", 0),
-                child.text("longer", null), child.flag("optional", false));
+                child.text("longer", null), child.flag("optional", false), child.text("column", null), child.text("at", null));
     }
 
     // ---- answers
@@ -193,18 +206,55 @@ final class StorageCompiler {
         if (child.exists() && target == null) throw child.unknown("child");
         var key = new ArrayList<String>();
         field.at("key").entries().forEach(value -> key.add(value.node().isNumber() ? value.node().decimalValue().toBigInteger().toString() : value.text()));
-        if (child.exists() && key.size() != (target.kind() == Child.Kind.ROWS ? 1 : target.key().size())) throw field.at("key").error(Code.SCHEMA, "does not have the parts of the child's key");
+        if (child.exists() && key.size() != (target.group() != null ? 1 : target.key().size())) throw field.at("key").error(Code.SCHEMA, "does not have the parts of the child's key");
         String group = target == null ? null : target.group();
         if (question.group() == null ? group != null : !question.group().equals(group)) {
             throw field.error(Code.REFERENCE, question.group() == null ? "is not repeated and cannot be stored in rows" : "belongs in the rows of \"" + question.group() + '"');
         }
         if (target != null && target.kind() == Child.Kind.FLAGS && question.type() != Type.BOOLEAN) throw field.error(Code.TYPE, "is not a yes or no question");
+        if (target != null && target.kind() == Child.Kind.LIST) requireText(field, question);
         var codec = codec(field);
         if ((codec == Codec.FLAG || codec == Codec.FLAG_TEXT) && question.type() != Type.BOOLEAN) throw field.at("codec").error(Code.TYPE, "belongs to a yes or no question");
+        var own = codec == Codec.INTEGER || codec == Codec.DECIMAL ? Type.DECIMAL : codec == Codec.DATE ? Type.DATE : null;
+        if (own != null && !question.readOnly() && (question.type() == Type.STRING || question.type() == Type.TEXT)) {
+            throw field.at("codec").error(Code.TYPE, "belongs to a question of type " + own.name().toLowerCase(Locale.ROOT) + ", because such a column refuses other typed text");
+        }
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
-                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false));
+                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+    }
+
+    /** Other programs wrote other words for a chosen box. A word with two meanings would change the answer. */
+    private static Set<String> readAsYes(Cursor field, Codec codec) throws SpecException {
+        var words = field.at("readAsYes");
+        if (words.exists() && codec != Codec.FLAG_TEXT) throw words.error(Code.SCHEMA, "belongs to the codec flagText");
+        boolean ignoreCase = field.flag("ignoreCase", false);
+        var known = new HashSet<String>();
+        for (var name : List.of("yes", "no")) {
+            if (field.text(name, null) != null) known.add(folded(field.text(name, null), ignoreCase));
+        }
+        var result = new LinkedHashSet<String>();
+        for (var word : words.entries()) {
+            if (!known.add(folded(word.text(), ignoreCase))) throw word.error(Code.REFERENCE, "has a meaning already");
+            result.add(word.text());
+        }
+        return Collections.unmodifiableSet(result);
+    }
+
+    private static String folded(String word, boolean ignoreCase) {
+        return ignoreCase ? word.toLowerCase(Locale.ROOT) : word;
+    }
+
+    /** A property of a list has the text that was written there. It has no column that could say more, and nothing writes it. */
+    private static void requireText(Cursor field, Question question) throws SpecException {
+        var property = field.at("key").entries().getFirst();
+        if (!property.node().isTextual() || !PROPERTY.matcher(property.text()).matches()) throw property.error(Code.SCHEMA, "is not the name of a property");
+        if (question.type() != Type.STRING && question.type() != Type.TEXT) throw field.error(Code.TYPE, "needs a question for text, because a list is read as text");
+        for (var rule : field.entries()) {
+            boolean text = rule.key().equals("codec") && "text".equals(rule.text());
+            if (!text && !List.of("child", "key").contains(rule.key())) throw rule.error(Code.SCHEMA, "has no meaning for a list, which is only read");
+        }
     }
 
     /** @return null when the file has none, and the backend decides by the column */

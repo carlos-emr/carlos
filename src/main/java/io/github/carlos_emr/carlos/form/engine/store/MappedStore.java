@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
@@ -208,10 +209,11 @@ class MappedStore implements FormBackend {
                 throw new StoreRefusal(Code.UNAVAILABLE, "The stored record is not read-only after " + submission.name());
             }
             // The caller writes the ledger row in this transaction. The record is the one that a later read gives.
-            var beginning = revision.base() == null ? new Beginning(plan.manifest(), plan.release())
-                    : ledger.chain(layout.record().table().name(), revision.demographicNo()).beginning(revision.base().ref().id());
-            return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning);
+            var chain = revision.base() == null ? null : ledger.chain(layout.record().table().name(), revision.demographicNo());
+            var beginning = chain == null ? new Beginning(plan.manifest(), plan.release()) : chain.beginning(revision.base().ref().id());
+            String origin = chain == null ? RecordChain.OWN : chain.origin(revision.base().ref().id());
+            return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), origin, stored.answers(), stored.undisplayed(),
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable(), RecordChain.OWN);
         });
     }
 
@@ -242,20 +244,22 @@ class MappedStore implements FormBackend {
                 && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
     }
 
-    /** The day of a new record is the moment of its save when the clinician left it empty. A record that is edited keeps its day. */
+    /** The dates that a save gives to a new record. A date of creation that the clinician has emptied stays empty, and a record that is edited keeps its day. */
     private static boolean isStamped(Storage.RecordColumns record, Revision revision, Difference difference) {
         if (revision.base() != null || difference.sent() != null && difference.sent().state() == Answer.State.VALUE || difference.stored() == null) return false;
-        return isMoment(record.created(), difference, revision.recorded(), 0) || isMoment(record.edited(), difference, revision.recorded(), LATER_SECONDS);
+        LocalDate day = revision.openedOn() != null ? revision.openedOn() : revision.recorded().toLocalDate();
+        return difference.sent() == null && isMoment(record.created(), difference, revision.recorded(), day, 0)
+                || isMoment(record.edited(), difference, revision.recorded(), revision.recorded().toLocalDate(), LATER_SECONDS);
     }
 
-    private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, int laterSeconds) {
+    private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, LocalDate day, int laterSeconds) {
         LocalDateTime stored = AnswerText.moment(difference.stored().text());
         if (moment == null || stored == null || !difference.linkId().equals(moment.item())) return false;
         LocalDateTime first = recorded.truncatedTo(ChronoUnit.SECONDS);
         LocalDateTime last = first.plusSeconds(laterSeconds);
         boolean isDay = difference.stored().text().length() == 10 || "date".equals(moment.codec()) && stored.toLocalTime().equals(LocalTime.MIDNIGHT);
         if (!isDay) return !stored.isBefore(first) && !stored.isAfter(last);
-        return stored.toLocalDate().equals(first.toLocalDate()) || stored.toLocalDate().equals(last.toLocalDate());
+        return stored.toLocalDate().equals(day) || laterSeconds > 0 && stored.toLocalDate().equals(last.toLocalDate());
     }
 
     private static Stream<AnswerColumn> columns(FormPlan plan, MappedLayout layout, String linkId) {

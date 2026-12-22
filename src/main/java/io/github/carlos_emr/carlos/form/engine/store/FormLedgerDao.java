@@ -125,15 +125,15 @@ class FormLedgerDao implements FormLedger {
 
     /** {@code MOUNTED} rows were written here; the others are verified imports that name where they came from. */
     private static String origin(String stored) {
-        return stored.equals("MOUNTED") ? "carlos" : stored.toLowerCase(Locale.ROOT);
+        return stored.equals("MOUNTED") ? RecordChain.OWN : stored.toLowerCase(Locale.ROOT);
     }
 
     /** Every ledger row of one patient in one original relation. */
     RecordChain chain(String table, int demographicNo) {
         return new RecordChain(table, jdbc.sql("""
-                SELECT l.record_id, COALESCE(l.source_id, 0), l.origin = 'MOUNTED', LOWER(HEX(l.manifest_sha256)), r.form_release
+                SELECT l.record_id, COALESCE(l.source_id, 0), l.origin, LOWER(HEX(l.manifest_sha256)), r.form_release
                   FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
                  WHERE l.native_table = ? AND l.demographic_no = ?""").params(table, demographicNo)
-                .query((row, index) -> new Link(row.getInt(1), row.getInt(2), row.getBoolean(3), new Beginning(row.getString(4), row.getString(5)))).list());
+                .query((row, index) -> new Link(row.getInt(1), row.getInt(2), origin(row.getString(3)), new Beginning(row.getString(4), row.getString(5)))).list());
     }
 }

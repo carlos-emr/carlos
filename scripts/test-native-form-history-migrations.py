@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-"""Run the 1.0.59.101, .102 and .103 upgrade cases on a disposable local MariaDB server."""
+"""Run the 1.0.59.100, .101, .102 and .103 upgrade cases on a disposable local MariaDB server."""
 import itertools
 import os
 import re
@@ -12,6 +12,7 @@ import unittest
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1] / 'database/mysql/migration'
+RECEIPTS = next((ROOT / 'common').glob('V1.0.59.100__*.sql')).read_text()
 REQUISITION = (ROOT / 'on/V1.0.59.101__preserve_labreq07_order_fields.sql').read_text()
 REQUISITION_TABLE = re.search(r'CREATE TABLE `formLabReq07` \(.*?\n\)[^;]*;', (ROOT / 'on/V1.0.1__on_schema.sql').read_text(), re.DOTALL).group()
 OSCAR_REQUISITION = (ROOT.parent / 'updates/update-2009-01-26.sql').read_text()
@@ -44,6 +45,31 @@ class HistoryUpgrade(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, 'Expected an explicit refusal')
             self.assertIn(refusal, result.stderr)
         return result.stdout.splitlines()
+
+    def test_a_repeated_receipt_migration_keeps_every_receipt_and_adds_missing_note_storage(self):
+        # A repaired or interrupted upgrade runs the statements again. A receipt ties a record to the release that wrote it.
+        def shape(table):
+            return self.sql(f'SHOW CREATE TABLE {table}')
+
+        receipts = ("SELECT CONCAT_WS('|', native_table, demographic_no, record_id, form_key, edition, HEX(manifest_sha256), origin, security_no, provider_no, "
+                    "COALESCE(editor_id, '-'), COALESCE(source_id, '-'), COALESCE(HEX(command_sha256), '-'), created_at, lastUpdateUser, lastUpdateDate) FROM native_form_ledger ORDER BY record_id")
+        self.sql(RECEIPTS)
+        notes = shape('native_form_note')
+        self.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, "
+                 "created_at, lastUpdateUser, lastUpdateDate) VALUES ('formFake', 7, 1, 'fake', '1', REPEAT('a', 32), 'OSCAR19', 1, '999998', NULL, NULL, NULL, '2020-01-02 03:04:05.000006', 'FAKE', '2020-01-02 03:04:05'), "
+                 "('formFake', 7, 2, 'fake', '1', REPEAT('b', 32), 'MOUNTED', 1, '999998', '00000000-0000-0000-0000-000000000001', 1, REPEAT('c', 32), '2021-01-02 03:04:05.000006', 'FAKE', '2021-01-02 03:04:05'); "
+                 "INSERT INTO native_form_note (form_class, demographic_no, form_id, note_key, note_text, lastUpdateUser) VALUES ('Fake', 7, 2, 'n', 'FAKE \u00e9\u4e2d', 'FAKE')")
+        before = self.sql(receipts), shape('native_form_ledger')
+        self.assertEqual(len(before[0]), 2)
+
+        self.sql(RECEIPTS)
+        self.assertEqual((self.sql(receipts), shape('native_form_ledger')), before)
+        self.assertEqual(self.sql("SELECT HEX(note_text) FROM native_form_note"), ['FAKE \u00e9\u4e2d'.encode().hex().upper()])
+
+        self.sql('DROP TABLE native_form_note')
+        self.sql(RECEIPTS)
+        self.assertEqual((self.sql(receipts), shape('native_form_ledger')), before)
+        self.assertEqual(shape('native_form_note'), notes)
 
     def requisition(self):
         """Every column of every row as text."""
