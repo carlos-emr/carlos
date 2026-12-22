@@ -58,7 +58,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** A site with FAKE forms for tests: catalogue, saved records, privileges, registered forms and merged charts. */
-public final class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
+public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public static final int CHART = 7;
     public static final HistorySource.Access OPEN = new HistorySource.Access(List.of(), Set.of(), false);
     public static final Registration.Access FREE = new Registration.Access(List.of(), Set.of(), false);
@@ -370,6 +370,11 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
 
     @Override
     public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
         throw new UnsupportedOperationException();
     }
 

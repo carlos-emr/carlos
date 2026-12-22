@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.net.URLEncoder;
@@ -142,7 +143,7 @@ public class ChartHistory implements FormHistory {
             try {
                 return query.get();
             } catch (RuntimeException failure) {
-                MiscUtils.getLogger().error("Saved forms: {} could not be read", what, failure);
+                MiscUtils.getLogger().error("Saved forms: {} could not be read: {}", what, LogSafe.exceptionTrace(failure));
                 report(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, null, null, what).in(locale, null));
                 return otherwise;
             }
