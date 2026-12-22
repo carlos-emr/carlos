@@ -80,7 +80,7 @@ class Backend {
         const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', ...data.isWatched ? ['window'] : []].map(name =>
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
-            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, waiting: {...data.waiting},
+            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, asked: new Set(), waiting: {...data.waiting},
             offered: new Map(data.chartRefresh.map(({item, answer}) => [item, answer])),
             answers: {values: {...data.answers.values, ...data.initial}, rows: Object.fromEntries(Object.keys(data.groups).map(group => [group, data.answers.rows[group] ?? []]))}};
         this.forms.set(key, form);
@@ -156,7 +156,7 @@ class Backend {
         if (body.timed && (isComplete || lifecycle.autosave?.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
         if (body.timed && !isEdited) throw door.invalid('a timed save without a change');
         if (wrong.length) throw new door.Refused(422, 'check', wrong.map(({item}) => item).join(), wrong);
-        const unasked = body.accepted.filter(id => !id.includes(':') && !checks.some(check => check.id === id));
+        const unasked = body.accepted.filter(id => !id.includes(':') && !form.asked.has(id) && !checks.some(check => check.id === id));
         if (unasked.length) throw new door.Refused(422, 'check', 'nobody asked ' + unasked.join());
 
         form.revision++;
@@ -254,6 +254,8 @@ class Backend {
                 return this.answer(kind, form, body);
             });
             const [status, content] = await (this.queue[kind]?.shift() ?? (reply => reply()))(answer, body, response) ?? [];
+            // A test can have the server ask something that only the server knows.
+            for (const {id} of content?.error?.confirm ?? []) form.asked.add(id);
             if (status === undefined) return undefined;
             return Buffer.isBuffer(content) ? send(status, 'application/pdf', content)
                 : typeof content === 'string' ? send(status, 'text/html', content) : send(status, 'application/json; charset=utf-8', JSON.stringify(content));

@@ -129,7 +129,7 @@ export class Session {
         this.#changed();
     }
 
-    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0 || this.#unconfirmed.size > 0); }
+    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0 || this.#unconfirmed.size > 0 || this.commands.hasEntries); }
 
     /** A tick that was set again by mistake must not bring earlier answers unnoticed, also not on another page. */
     #tellReturned() {
@@ -163,18 +163,18 @@ export class Session {
         this.view.notice('operation-' + operation, {text: message || undefined});
     }
 
-    /** Says that an operation gave nothing. Only a failed read is worth another attempt. */
-    #tellMissing(operation, state, message, reason) {
+    /** Says that an operation gave nothing. Only a failed read is worth another attempt. @param first words before all others */
+    #tellMissing(operation, state, message, reason, first = null) {
         const {load} = this.data.behaviour?.operations?.[operation] ?? {};
         const canRepeat = state === 'failed' && reason !== 'save.session' && load !== undefined && (this.token ?? this.data.editor?.readingToken);
         this.view.notice('operation-' + operation, {severity: 'warning', canClose: !canRepeat || load === 'demand',
-            text: [message, say(reason)].filter(Boolean).join(' '),
+            text: [first && say(first), message, say(reason)].filter(Boolean).join(' '),
             actions: canRepeat ? [{label: say('invoke.retry'), run: () => this.#retry(operation)}] : []});
     }
 
     async #retry(operation) {
         if (this.data.behaviour.operations[operation].load === 'demand') {
-            const result = await this.invoke(operation, this.#inputOf(operation));
+            const result = await this.read(operation, this.#inputOf(operation));
             if (result) this.view.announce(say('invoke.loaded'));
             return result !== null;
         }
@@ -446,6 +446,8 @@ export class Session {
             this.#offered.delete(item);
         }
         model.setRecord({...this.record, ...reply.record});
+        // Those of the opening do not know the record that was just saved.
+        this.data.links = reply.links ?? this.data.links;
         this.#showAddress();
         try {
             // Later edits can put a question back to the value that it had before the save. That is a change again.
@@ -865,26 +867,32 @@ export class Session {
 
     // ---- operations and reports
 
-    /** @return result with its rows, or null after telling why there is none */
-    invoke(operation, input) { return this.data.behaviour?.operations?.[operation]?.writes ? this.#carryOut(operation, input) : this.#read(operation, input); }
-
     /**
      * An entry in the chart that is no part of a save. Until its answer is certain, the same step with the same values is the
      * same request with the same receipt: the server makes the entry once, whoever repeats it, the notice or the clinician.
+     *
+     * @param isInWindow a window for entries says itself why the entry was not made
+     * @param later what follows when the entry is confirmed only after another attempt from the notice; receives the result
+     * @return {isDone: true, result}, or {isDone: false, text, isUnknown, isEnded}
      */
-    async #carryOut(operation, input) {
+    async carryOut(operation, input, {isInWindow = false, later} = {}) {
         const {data, model, view} = this;
         const key = JSON.stringify([operation, input]);
-        const body = this.#unconfirmed.get(key) ?? {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input};
-        const result = await this.server.sendSafely(data.urls.invoke, body);
+        const body = this.#unconfirmed.get(key) ?? {token: this.token, receipt: uuid(), operation, input};
+        const result = await this.server.sendSafely(data.urls.invoke, body, reply => this.#isReadable(operation, reply));
         const {code, message} = result.error ?? {};
         // An attempt before a server that is too busy, or before the end of the session, may have been carried out.
         if (result.state === 'unknown' || result.state === 'signedOut' || code === 'unavailable') {
             this.#unconfirmed.set(key, body);
             const isEnded = result.state === 'signedOut';
-            view.notice('unconfirmed-' + body.receipt, {severity: 'error', canClose: false, text: say(isEnded ? 'save.session' : 'invoke.unknown'),
-                actions: isEnded ? [] : [{label: say('invoke.retry'), run: () => this.commands.start(body, () => this.#carryOut(operation, input))}]});
-            return null;
+            const text = isEnded ? say('invoke.look') + ' ' + say('save.session') : say('invoke.unknown');
+            const repeat = async () => {
+                const next = await this.carryOut(operation, input, {later});
+                if (next.isDone) await later?.(next.result);
+            };
+            view.notice('unconfirmed-' + body.receipt, {severity: 'error', canClose: false, text,
+                actions: isEnded ? [] : [{label: say('invoke.retry'), run: () => this.commands.start(body, repeat)}]});
+            return {isDone: false, isUnknown: true, isEnded, text};
         }
         this.#unconfirmed.delete(key);
         view.notice('unconfirmed-' + body.receipt);
@@ -892,16 +900,32 @@ export class Session {
             const rows = model.typedResult(operation, result.data);
             model.setResult(operation, rows);
             view.notice('operation-' + operation, {severity: 'success', text: rows.message || say('invoke.done')});
-            return rows;
+            return {isDone: true, result: rows};
         }
         const {unavailable} = data.behaviour.operations[operation];
         // A conflict is the answer to a repeated step that was done. What the package says about a step that was not would be wrong.
-        const text = code === 'conflict' ? message : [unavailable !== undefined && view.wording(unavailable, {}), message ?? result.data?.message].filter(Boolean).join(' ');
-        view.notice('operation-' + operation, {severity: 'error', text: text || say('invoke.notDone')});
-        return null;
+        const text = code === 'conflict' ? message : [unavailable !== undefined && view.wording(unavailable, {}), message ?? result.data?.message].filter(Boolean).join(' ') || say('invoke.notDone');
+        view.notice('operation-' + operation, isInWindow ? undefined : {severity: 'error', text});
+        return {isDone: false, isUnknown: false, isEnded: false, text};
     }
 
-    async #read(operation, input) { return this.#take(operation, input, await this.#ask(operation, input)); }
+    /** An answer that cannot be read confirms nothing. The names of its fields are for the administrator, its values are not. */
+    #isReadable(operation, reply) {
+        try {
+            return typeof reply?.state === 'string' && Boolean(this.model.typedResult(operation, reply));
+        } catch {
+            console.error('Unknown result of ' + operation);
+            return false;
+        }
+    }
+
+    /**
+     * Reads what an operation gives, in the place of what it gave before.
+     *
+     * @param isAfterEntry the same command has just made an entry in the chart, which a failed read does not undo
+     * @return result with its rows, or null after telling why there is none
+     */
+    async read(operation, input, {isAfterEntry = false} = {}) { return this.#take(operation, input, await this.#ask(operation, input), isAfterEntry); }
 
     #ask(operation, input) {
         const {data} = this;
@@ -909,7 +933,7 @@ export class Session {
     }
 
     /** Puts what the server answered in the place of what the operation gave before. @return the rows, or null after telling why there are none */
-    #take(operation, input, result) {
+    #take(operation, input, result, isAfterEntry) {
         const {model} = this;
         const state = result.state === 'ok' ? result.data.state : result.error?.code === 'denied' ? 'denied' : 'failed';
         if (state === 'ok') {
@@ -919,11 +943,13 @@ export class Session {
             return rows;
         }
         // Earlier rows stay when the same question was asked again. They are not the answer to another one, and what was made of them is not current.
-        if (this.#asked.get(operation) !== JSON.stringify(input)) {
+        const isKept = this.#asked.get(operation) === JSON.stringify(input);
+        if (!isKept) {
             this.#asked.delete(operation);
             model.setResult(operation, {state, rows: [], message: result.data?.message ?? null});
         }
-        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, result.state === 'signedOut' ? 'save.session' : 'invoke.' + state);
+        const reason = result.state === 'signedOut' ? 'save.session' : state === 'failed' && isAfterEntry ? 'invoke.notRead' : 'invoke.' + state;
+        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, reason, isAfterEntry ? isKept ? 'invoke.older' : 'invoke.entered' : null);
         return null;
     }
 

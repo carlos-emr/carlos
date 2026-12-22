@@ -1206,10 +1206,12 @@ export class FormModel {
      * Makes the answers that were sent the saved ones. Everything entered after the snapshot stays an unsaved change.
      *
      * @param reply rowKeys: the keys of all rows of every group after the save, in the order in which the rows were sent.
-     *     waiting: the prefilled answers that this save left out, as in the page data
+     *     waiting: the prefilled answers that this save left out, as in the page data. assigned: answers that this save has set
      * @throws Error before anything is changed, when it is not known which row or which suggestion the server means
      */
-    saved(snapshot, {rowKeys, waiting}) {
+    saved(snapshot, {rowKeys, waiting, assigned = {}}) {
+        const given = Object.entries(assigned).map(([id, pair]) => [this.single.get(this.question(id).id), received(pair, id)]);
+        if (given.some(([cell]) => !cell)) throw new Error('An assigned answer is in a row');
         for (const [id, rows] of snapshot.rows) {
             const keys = rowKeys?.[id];
             if (!Array.isArray(keys) || keys.length !== rows.length || new Set(keys).size !== rows.length) throw new Error('Row keys of ' + id + ' do not fit');
@@ -1229,6 +1231,10 @@ export class FormModel {
             }
             if (!same(now, sent)) cell.set(now);
         }
+        for (const [cell, stored] of given) {
+            cell.reset(stored);
+            cell.opened = stored;
+        }
         for (const cell of snapshot.stale) cell.isAccepted = cell.isStale;
         for (const [id, rows] of snapshot.rows) {
             rows.forEach((row, index) => {
@@ -1244,6 +1250,11 @@ export class FormModel {
             for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {
                 cell.replaced = null;
                 this.#turn.cells.add(cell);
+            }
+            for (const [cell] of given) {
+                this.#turn.cells.add(cell);
+                this.#touch('item:' + cell.id, seen);
+                this.#tellText(cell, seen);
             }
             this.returned.forEach(cell => this.#turn.cells.add(cell));
             this.returned.clear();

@@ -531,6 +531,36 @@ describe('repeating groups', () => {
     });
 });
 
+describe('answers that a save has set', () => {
+    const start = () => open({questions: {number: {type: 'string', readOnly: true}, b: 'string', c: 'string'}, record: {isNew: true, id: null}, behaviour: {
+        calculations: [{item: 'number', value: {derived: 'open'}, missing: 'keep'}], derived: {open: {value: {result: 'found', field: 'id'}}, shown: {value: {item: 'number'}}},
+        dependencies: [{items: ['c'], when: {answered: {item: 'number'}}, effect: 'show'}]}, results: {found: {state: 'ok', rows: []}}});
+
+    it('are saved answers: rules follow them, and nothing is left to save', () => {
+        const form = start();
+        enter(form, 'b', 'FAKE');
+        const snapshot = form.snapshot();
+        enter(form, 'b', 'FAKE later');
+        const drawn = [];
+        form.subscribe(({cells, gates}) => drawn.push([...cells].map(({id}) => id), [...gates]));
+        form.saved(snapshot, {...SAVED, assigned: {number: VALUE('17')}});
+        assert.deepEqual([shown(form, 'number'), form.derived.get('shown'), form.gate(form.cell('c')).shown], ['17', '17', true]);
+        assert.deepEqual(form.patch().set, {b: 'FAKE later'});
+        assert.deepEqual([drawn[0].includes('number'), drawn[1]], [true, ['c']]);
+        enter(form, 'b', 'FAKE');
+        assert.equal(form.isDirty, false);
+        form.saved(form.snapshot(), {...SAVED, assigned: {}});
+        assert.equal(shown(form, 'number'), '17');
+    });
+
+    it('stop everything when the form does not have them', () => {
+        const form = start();
+        enter(form, 'b', 'FAKE');
+        assert.throws(() => form.saved(form.snapshot(), {...SAVED, assigned: {other: VALUE('17')}}), /Unknown question other/);
+        assert.deepEqual(form.patch().set, {b: 'FAKE'});
+    });
+});
+
 describe('row keys after a save', () => {
     const list = {groups: {g: {items: {name: 'string'}}, other: {items: {note: 'string'}}},
         rows: {g: ['a', 'b', 'c'].map((name, index) => ({key: String(index + 1), values: {name: VALUE(name)}})), other: [{key: '1', values: {note: VALUE('n')}}]}};

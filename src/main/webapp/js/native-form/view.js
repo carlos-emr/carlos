@@ -408,9 +408,11 @@ export class FormView {
         this.#shape(button, {when: node.when}, place);
         if (isText) return button;
         const offer = this.commands.offer(command, place);
-        this.hide(button, 'offer', !offer.isOffered);
-        this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
-            () => { button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place); }, place.owner);
+        // A save can leave a record that is only read.
+        this.watch(new Set(['record', ...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]), () => {
+            this.hide(button, 'offer', !this.commands.isUsable(command));
+            button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place);
+        }, place.owner);
         this.#expander(button, command);
         button.addEventListener('click', () => this.commands.press(command, place, button));
         return button;

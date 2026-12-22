@@ -624,6 +624,86 @@
     margin: 8px 0;
 }
 
+.nf-entry-section {
+    margin: 0 0 10px;
+    padding: 0;
+    border: 0;
+}
+
+.nf-entry-section legend {
+    float: none;
+    margin: 0 0 4px;
+    border-bottom: 1px solid #ced4da;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+/* The label stands before its field; in a narrow window or beside long words it stands above it. */
+.nf-entry {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 8px;
+    margin-bottom: 6px;
+}
+
+.nf-entry-label {
+    flex: 0 0 10rem;
+}
+
+.nf-entry-required::after {
+    content: " *";
+    /* The field itself says that it is required. */
+    content: " *" / "";
+    color: #b02a37;
+}
+
+.nf-entry-control {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.nf-entry .form-select {
+    flex: 0 1 auto;
+    width: auto;
+    max-width: 100%;
+}
+
+.nf-entry .nf-error {
+    flex-basis: 100%;
+}
+
+.nf-entry .nf-choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+}
+
+.nf-entry .nf-calendar-button {
+    padding: 2px 4px;
+    border: 0;
+    background: none;
+}
+
+/* What was sent stays readable while its answer is not certain. */
+.nf-entry :is(input, select):disabled {
+    color: #212529;
+    opacity: 1;
+}
+
+.nf-entry-status {
+    margin: 8px 0 0;
+}
+
+.nf-entry-status:empty {
+    display: none;
+}
+
+.nf-dialog-buttons [aria-disabled="true"] {
+    opacity: 0.65;
+}
+
 .nf-choice-list {
     margin: 6px 0;
     padding: 0;
