@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -57,7 +58,7 @@ public class FormForwardNamed2Action extends ActionSupport {
         }
 
         String formLink = request.getParameter("form_link");
-        String demographicNo = request.getParameter("demographic_no");
+        String demographicNo = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
         String internalView = FormViewRoutes.resolveInternalViewFromFormLink(formLink);
         if (internalView == null) {
             MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -66,13 +67,16 @@ public class FormForwardNamed2Action extends ActionSupport {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form link");
             return NONE;
         }
-        if (demographicNo == null || !demographicNo.matches("\\d+")) {
+        if (demographicNo == null) {
             MiscUtils.getLogger().warn( // NOSONAR javasecurity:S5145 - sanitized with LogSafe
                     "form/forwardname: blocked invalid demographic_no parameter: {}",
-                    LogSafe.sanitize(demographicNo));
+                    LogSafe.sanitize(request.getParameter("demographic_no")));
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic number");
             return NONE;
         }
+        // Many of the original pages read the chart and the saved row by plain SQL and ask only for the general form
+        // right. A chart that is closed for this clinician has to be refused here, before any of them runs.
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
 
         // Redisplay through the same FORWARD filters as a newly opened form.
         // An INCLUDE bypasses CSRFGuard script injection, leaving the next Save
