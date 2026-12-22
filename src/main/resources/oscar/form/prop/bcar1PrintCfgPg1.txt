@@ -95,7 +95,7 @@ pg1_eddByUs	: left, 150, 360, 0, BaseFont.HELVETICA, 8
 pg1_allergyN	: left, 257, 327, 0, BaseFont.HELVETICA, 8 , X
 pg1_allergyY	: left, 207, 338, 0, BaseFont.HELVETICA, 8  , X
 pg1_allergy	: left, 255, 337, 0, BaseFont.HELVETICA, 8 
-pg1_curMedic	: left, 206, 360, 0, BaseFont.HELVETICA, 8 
+pg1_curMedic	: left, 206, 347, 0, BaseFont.HELVETICA, 8, _, 394, 362, 8, 360
 
 pg1_beliPract	: left, 418, 337, 0, BaseFont.HELVETICA, 8 
 pg1_compRx	: left, 418, 355, 0, BaseFont.HELVETICA, 8 
@@ -131,9 +131,9 @@ pg1_famHistOther	: left, 52, 596, 0, BaseFont.HELVETICA, 8  , X
 pg1_famHistOtherSpec	: left, 60, 605, 0, BaseFont.HELVETICA, 8 
 
 pg1_operation	: left, 208, 395, 0, BaseFont.HELVETICA, 8  , X
-pg1_operationSpec	: left, 220, 402, 0, BaseFont.HELVETICA, 8 
+pg1_operationSpec	: left, 220, 394, 0, BaseFont.HELVETICA, 8, _, 394, 413, 8, 402
 pg1_cvOrResp	: left, 208, 425, 0, BaseFont.HELVETICA, 8  , X
-pg1_cvOrRespSpec	: left, 260, 425, 0, BaseFont.HELVETICA, 8 
+pg1_cvOrRespSpec	: left, 260, 417, 0, BaseFont.HELVETICA, 8, _, 394, 432, 8, 425
 pg1_anesthetic	: left, 208, 443, 0, BaseFont.HELVETICA, 8  , X
 pg1_anestheticSpec	: left, 285, 442, 0, BaseFont.HELVETICA, 8 
 pg1_rxBlood	: left, 208, 455, 0, BaseFont.HELVETICA, 8  , X
@@ -232,7 +232,7 @@ pg1_disCSect	: left, 545, 661, 0, BaseFont.HELVETICA, 8  , X
   pg1_disGenCouns	: left, 403, 702, 0, BaseFont.HELVETICA, 8  , X
   pg1_disBirthPlan	: left, 475, 700, 0, BaseFont.HELVETICA, 8  , X
   pg1_disOther	: left, 545, 701, 0, BaseFont.HELVETICA, 8  , X
-  pg1_disOtherSpec	: left, 548, 701, 0, BaseFont.HELVETICA, 8 
+  pg1_disOtherSpec	: left, 548, 693, 0, BaseFont.HELVETICA, 8, _, 592, 712, 8, 701
   pg1_disHIV	: left, 403, 712, 0, BaseFont.HELVETICA, 8  , X
   pg1_disPain	: left, 475, 710, 0, BaseFont.HELVETICA, 8  , X
 

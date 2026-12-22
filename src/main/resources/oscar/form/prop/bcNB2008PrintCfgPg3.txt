@@ -119,12 +119,12 @@ Section15OtherAbnormalPg3  : left, 171, 689, 0, BaseFont.HELVETICA, 8, X
 Section15OtherCommentPg3  : left, 187, 689, 0, BaseFont.HELVETICA, 8
 DatePg3  : left, 85, 720, 0, BaseFont.HELVETICA, 8
 SIGNATUREPg3  : left, 187, 720, 0, BaseFont.HELVETICA, 8
-Section16TextPg3  : left, 350, 450, 0, BaseFont.HELVETICA, 8
+Section16TextPg3  : left, 350, 441, 0, BaseFont.HELVETICA, 8, _, 586, 483, 9
 Section16ExclusivePg3  : left, 354, 497, 0, BaseFont.HELVETICA, 8, X
 Section16PartialPg3  : left, 438, 497, 0, BaseFont.HELVETICA, 8, X
 Section16SubstitutePg3  : left, 512, 497, 0, BaseFont.HELVETICA, 8, X
 Section16CommentPg3  : left, 355, 518, 0, BaseFont.HELVETICA, 8
-ProblemsrequiringFollowupPg3  : left, 350, 543, 0, BaseFont.HELVETICA, 8
+ProblemsrequiringFollowupPg3  : left, 350, 534, 0, BaseFont.HELVETICA, 8, _, 586, 576, 9
 Section17HomePg3  : left, 351, 603, 0, BaseFont.HELVETICA, 8, X
 Section17AdoptionPg3  : left, 387, 603, 0, BaseFont.HELVETICA, 8, X
 Section17FosterPg3  : left, 430, 603, 0, BaseFont.HELVETICA, 8, X

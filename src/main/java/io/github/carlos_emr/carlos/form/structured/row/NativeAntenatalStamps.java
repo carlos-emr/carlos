@@ -40,10 +40,11 @@ final class NativeAntenatalStamps {
 
     private record Stamp(String key, List<String> spec, float x, float y, int alignment) {
         static Stamp parse(String key, List<String> spec) throws IOException {
-            if (spec.size() != 6 && spec.size() != 7 && spec.size() != 10) {
+            if (spec.size() != 6 && spec.size() != 7 && spec.size() != 10 && spec.size() != 11) {
                 throw new IOException("Invalid antenatal stamp");
             }
-            var stamp = new Stamp(key, spec, number(spec.get(1)), 792 - number(spec.get(2)), switch (spec.get(0)) {
+            // The eleventh column of a box is the place of an answer that has one line only.
+            var stamp = new Stamp(key, spec, number(spec.get(1)), 792 - number(spec.get(spec.size() == 11 ? 10 : 2)), switch (spec.get(0)) {
                 case "left" -> PdfContentByte.ALIGN_LEFT;
                 case "center" -> PdfContentByte.ALIGN_CENTER;
                 default -> throw new IOException("Unknown antenatal alignment");
@@ -109,13 +110,19 @@ final class NativeAntenatalStamps {
         var spec = stamp.spec();
         if (!"_".equals(spec.get(6))) throw new IOException("Undefined antenatal text bounds");
         float right = Math.min(601, number(spec.get(7)));
+        if (spec.size() == 11 && value.strip().lines().count() == 1
+                && ColumnText.getWidth(PdfFonts.phrase(value.strip(), font)) <= right - stamp.x()) {
+            PdfFonts.showTextAligned(canvas, PdfContentByte.ALIGN_LEFT, value.strip(), font, stamp.x(), stamp.y(), 0);
+            return true;
+        }
+        float corner = 792 - number(spec.get(2));
         float other = 792 - number(spec.get(8));
         float leading = number(spec.get(9));
         if (right <= stamp.x() || leading <= 0 || other < 0 || other > 792) {
             throw new IOException("Invalid antenatal paragraph");
         }
         var text = new ColumnText(canvas);
-        text.setSimpleColumn(stamp.x(), Math.min(stamp.y(), other), right, Math.max(stamp.y(), other),
+        text.setSimpleColumn(stamp.x(), Math.min(corner, other), right, Math.max(corner, other),
                 leading, PdfContentByte.ALIGN_LEFT);
         text.addText(PdfFonts.phrase(leading, value, font));
         if (ColumnText.hasMoreText(ColumnText.duplicate(text).go(true))) return false;
@@ -158,7 +165,7 @@ final class NativeAntenatalStamps {
             if (spec.size() == 7) {
                 value = spec.get(6);
             } else {
-                boolean wrapped = spec.size() == 10;
+                boolean wrapped = spec.size() >= 10;
                 if (wrapped && paragraph(canvas, stamp, value, font)) return;
                 value = fit(stamp, stamps, value, font, wrapped, column, notes);
             }
