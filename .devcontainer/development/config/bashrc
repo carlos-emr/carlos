@@ -100,3 +100,7 @@ export BROWSER=/scripts/gemini-browser
 
 # Add workspace and Go bin to PATH for custom scripts and Go tools
 export PATH="/workspace/scripts:/root/go/bin:$PATH"
+
+# Devcontainer helper scripts. The Dockerfile also sets this with ENV; this line
+# keeps them reachable in shells that rebuild PATH.
+export PATH="$PATH:/scripts"

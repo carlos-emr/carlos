@@ -254,16 +254,13 @@ RUN mkdir -p /usr/local/tomcat/webapps/ROOT
 
 # Copy scripts and config files
 COPY ./scripts /scripts
-COPY ./setup/setup.sh /setup-dir/setup.sh
 COPY ./setup/setup-hot-reload.sh /setup-dir/setup-hot-reload.sh
 COPY ./config/tomcat/conf/server.xml $TOMCAT_PATH/conf/server.xml
 COPY ./config/shared/volumes/*.properties /root/
 
 # Copy configuration files
 COPY ./openosp_files/index.jsp $TOMCAT_PATH/webapps/ROOT/index.jsp
-COPY ./openosp_files/openosp_favicon.ico $TOMCAT_PATH/webapps/ROOT/openosp_favicon.ico
 COPY ./openosp_files/logging.properties $TOMCAT_PATH/conf/logging.properties
-COPY ./openosp_files/logging-servlet.properties $TOMCAT_PATH/conf/logging-servlet.properties
 COPY ./openosp_files/tomcat-users.xml $TOMCAT_PATH/conf/tomcat-users.xml
 
 # Set up document directories, including seeded document data for the database and the destination
@@ -300,8 +297,7 @@ RUN echo '#!/bin/bash' > /usr/local/bin/gpg-encrypt-wrapper \
 
 # Convert script files from DOS to Unix format, make executable, and set up PATH
 RUN dos2unix /scripts/* /setup-dir/*.sh \
-    && chmod +x /scripts/* /setup-dir/*.sh \
-    && /setup-dir/setup.sh
+    && chmod +x /scripts/* /setup-dir/*.sh
 ENV PATH="/scripts:${PATH}"
 
 # Expose Tomcat port
