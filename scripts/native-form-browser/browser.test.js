@@ -40,14 +40,10 @@ after(async () => {
 afterEach(async () => {
     await context?.close();
     context = null;
-    backend.requests = [];
-    backend.queue = {};
-    backend.invoked = {};
-    backend.chart.clear();
-    backend.isSignedOut = false;
-    backend.isRenumbering = false;
-    backend.isForgetful = false;
+    const refused = backend.faults;
+    backend.reset();
     assert.deepEqual(faults ?? [], [], 'nothing may be reported in the console');
+    assert.deepEqual(refused, [], 'the page may send nothing that CARLOS refuses as wrong');
 });
 
 async function openData(data, {assets, viewport = {width: 1200, height: 900}} = {}) {
@@ -76,7 +72,10 @@ const answer = async (page, name) => {
 };
 const state = page => page.locator('.nf-state');
 const waitForState = (page, text) => page.waitForFunction(wanted => document.querySelector('.nf-state')?.textContent.includes(wanted), text);
-const saved = page => waitForState(page, 'Saved at');
+const saved = page => waitForState(page, 'Saved at').catch(error => {
+    // What CARLOS would have refused says more than that nothing was saved.
+    throw backend.faults.length ? new Error('Not saved: ' + backend.faults.join('; '), {cause: error}) : error;
+});
 const fill = async (page, answers) => { for (const [item, text] of Object.entries(answers)) await field(page, item).fill(text); };
 /** Enters several answers in one moment, so that nothing that runs on a timer can come between them. */
 const fillAtOnce = (page, answers) => page.evaluate(all => {
@@ -862,7 +861,7 @@ describe('an entry in the chart outside a save', () => {
         return page;
     };
     const enter = page => button(page, 'Enter the wind').click();
-    const values = () => [...backend.chart.values()].map(({value}) => value);
+    const values = () => [...backend.chart.values()].map(({input}) => input.value);
 
     it('is repeated with the same receipt until its answer is certain, so that it is never made twice', async () => {
         const page = await openEntry();
@@ -1005,6 +1004,63 @@ describe('saving', () => {
         assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
     });
 
+    const record = {id: '501', isNew: false};
+    for (const [name, wrong] of Object.entries({
+        'nothing': {}, 'no record': {record: null, token: 'token-1'}, 'a record without a number': {record: {id: null}, token: 'token-1'}, 'the record 0': {record: {id: '0'}, token: 'token-1'},
+        'markup': {record: {id: '<b>501</b>'}, token: 'token-1'}, 'a number of another type': {record: {id: 501}, token: 'token-1'}, 'no word about the editor': {record},
+        'an empty token': {record, token: ''}, 'a list': [record]
+    })) it(`does not take ${name} for the confirmation of a save`, async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        const instead = carryOut => { carryOut(); return [200, wrong]; };
+        backend.next('nativeSave', instead, instead);
+        await button(page, 'Save').click();
+        await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.deepEqual([bodies.length, bodies[1], bodies[2]], [3, bodies[0], bodies[0]]);
+        assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+    });
+
+    it('counts a save also when the browser refuses the new address, and says what a reload would do', async () => {
+        const page = await openWalk();
+        const refuse = () => page.evaluate(() => { history.replaceState = () => { throw new DOMException('FAKE too many', 'SecurityError'); }; });
+        await refuse();
+        await fill(page, {guide: 'FAKE one'});
+        await button(page, 'Save').click();
+        await saved(page);
+        const kept = page.locator('.nf-notice.alert-warning', {hasText: 'this window has kept its old address. Do not reload it'});
+        await kept.waitFor();
+        await fill(page, {guide: 'FAKE two'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+        await saved(page);
+        const [, {token, set}] = backend.bodies('nativeSave');
+        assert.deepEqual([token, set], ['token-1', {guide: 'FAKE two'}]);
+        assert.match(page.url(), /formId=new/);
+        await page.evaluate(() => { delete history.replaceState; });
+        await fill(page, {guide: 'FAKE three'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(await kept.count(), 0));
+        assert.match(page.url(), /formId=503/);
+    });
+
+    it('opens the saved record, not the old address, when the window cannot go on after such a save', async () => {
+        const page = await openWalk({answers: {values: {}, rows: {birds: [{key: '1', values: {}}]}}, record: {id: '7', isNew: false}});
+        await page.evaluate(() => { history.replaceState = () => { throw new DOMException('FAKE too many', 'SecurityError'); }; });
+        await fill(page, {guide: 'FAKE one'});
+        backend.next('nativeSave', async carryOut => {
+            const [status, body] = await carryOut();
+            return [status, {...body, rowKeys: undefined}];
+        });
+        await button(page, 'Save').click();
+        await page.getByRole('button', {name: 'Open the saved form'}).click();
+        await page.waitForURL(/formId=501/);
+        await page.waitForSelector('#native-form[data-state]');
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE one');
+        faults.length = 0;
+    });
+
     it('keeps an unconfirmed save and newer edits apart until the server answers', async () => {
         const page = await openWalk();
         await fill(page, {guide: 'FAKE guide'});
@@ -1139,10 +1195,8 @@ describe('saving', () => {
         await ended.getByRole('button', {name: 'Sign in'}).click();
         await popup;
         backend.isSignedOut = false;
-        const refused = 'This editor is no longer open, because you signed in again.';
-        backend.next('nativeSave', () => [400, {error: {code: 'invalid', message: refused}}]);
         await button(page, 'Save').click();
-        await page.getByText(refused).first().waitFor();
+        await page.getByText('no such editor').first().waitFor();
         assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
         assert.equal(await page.getByText('Saved at').count(), 0);
     });
@@ -1839,9 +1893,11 @@ describe('drafts and timed saves', () => {
         await fill(page, {guide: 'FAKE two'});
         await page.waitForTimeout(2500);
         assert.deepEqual(backend.requests, []);
+        // The editor went with the session, so the clinician cannot save here either, and is told so.
         await button(page, 'Save').click();
-        await saved(page);
-        assert.equal(await page.locator('.nf-notice').count(), 0);
+        await page.getByText('no such editor').first().waitFor();
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE two');
     });
 
     describe('while the clinician has not decided about offered answers', () => {
@@ -3028,7 +3084,7 @@ describe('the chart around the form', () => {
         await button(page, 'Save').click();
         await saved(page);
         const [{set, refresh}] = backend.bodies('nativeSave');
-        assert.deepEqual([set, refresh], [{homeTown: 'FAKE New'}, ['homeTown']]);
+        assert.deepEqual([set, refresh], [{}, ['homeTown']]);
     });
 
     it('takes over the code of a changed detail and shows its words', async () => {
@@ -3048,9 +3104,83 @@ describe('the chart around the form', () => {
         await button(page, 'Save').click();
         await saved(page);
         const [{set, refresh}] = backend.bodies('nativeSave');
-        assert.deepEqual([set, refresh], [{path: 'B', wet: true, walkDate: '2026-06-03', rain: 'FAKE everywhere'}, ['path', 'wet', 'walkDate']]);
+        assert.deepEqual([set, refresh], [{rain: 'FAKE everywhere'}, ['path', 'wet', 'walkDate']], 'the server takes the chart values itself');
         await button(page, 'Save').click();
         await waitForState(page, 'no changes');
+    });
+
+    describe('a chart value that was taken over', () => {
+        const chartRefresh = [{item: 'homeTown', label: 'Town', stored: 'FAKE Old', chart: 'FAKE New', answer: ['VALUE', 'FAKE New']},
+            {item: 'guide', label: 'Guide', stored: 'FAKE A', chart: '', answer: ['NULL', null]}];
+        const take = async page => {
+            await page.locator('.nf-notice', {hasText: 'differ from this record'}).getByRole('button', {name: 'Review'}).click();
+            for (const box of await dialog(page).getByRole('checkbox').all()) await box.check();
+            await answer(page, 'Use the selected details');
+            await eventualValue(page, 'homeTown', 'FAKE New');
+        };
+        const opened = (autosave, isReadOnly = true) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {homeTown: ['VALUE', 'FAKE Old'], guide: ['VALUE', 'FAKE A']}, rows: {}}, chartRefresh});
+            for (const item of ['homeTown', 'guide']) data.questions[item].readOnly = isReadOnly;
+            data.behaviour.lifecycle.autosave = autosave;
+            return data;
+        };
+
+        it('is saved in a question that nobody can answer, also when it takes the answer away', async () => {
+            const page = await openData(opened({mode: 'off'}), {assets: directory('river-walk')});
+            await take(page);
+            assert.equal(await field(page, 'guide').inputValue(), '');
+            await button(page, 'Save').click();
+            await saved(page);
+            await fill(page, {startTime: '08:30'});
+            await button(page, 'Save').click();
+            await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+            await saved(page);
+            assert.deepEqual(backend.bodies('nativeSave').map(({set, refresh}) => [set, refresh]), [[{}, ['homeTown', 'guide']], [{startTime: '08:30'}, []]]);
+            await page.reload();
+            await page.waitForSelector('#native-form[data-state]');
+            assert.deepEqual([await field(page, 'homeTown').inputValue(), await field(page, 'guide').inputValue()], ['FAKE New', '']);
+        });
+
+        it('is saved by the timer as well, but is no part of a draft, which offers it again', async () => {
+            const timed = await openData(opened({mode: 'revision', seconds: 1}), {assets: directory('river-walk')});
+            await take(timed);
+            await saved(timed);
+            const [{timed: isTimed, set, refresh}] = backend.bodies('nativeSave');
+            assert.deepEqual([isTimed, set, refresh], [true, {}, ['homeTown', 'guide']]);
+            await timed.close();
+            const page = await openData(opened({mode: 'draft', seconds: 1}), {assets: directory('river-walk')});
+            await take(page);
+            await page.waitForTimeout(1500);
+            assert.deepEqual(backend.bodies('nativeDraft'), [], 'an empty draft would remove an earlier one');
+            await fill(page, {startTime: '08:30'});
+            await waitForState(page, 'kept privately');
+            assert.deepEqual(backend.bodies('nativeDraft').map(body => body.set), [{startTime: '08:30'}]);
+        });
+
+        it('gives way to what is typed after it, also to the old answer', async () => {
+            const page = await openData(opened({mode: 'off'}, false), {assets: directory('river-walk')});
+            await take(page);
+            await fill(page, {guide: 'FAKE typed'});
+            await page.getByRole('tab', {name: 'Notes'}).click();
+            await fill(page, {homeTown: 'FAKE Old'});
+            await button(page, 'Save').click();
+            await saved(page);
+            const [{set, refresh}] = backend.bodies('nativeSave');
+            assert.deepEqual([set, refresh], [{guide: 'FAKE typed'}, []]);
+        });
+
+        it('is on a report of the current answers', async () => {
+            const data = opened({mode: 'off'});
+            data.reports = {now: {title: 'Now', shows: 'current', selections: []}};
+            data.layout.pages[0].items.push({kind: 'button', command: 'printNow', label: 'Print now'});
+            data.behaviour.commands = {...data.behaviour.commands, printNow: {steps: [{do: 'print', report: 'now', save: 'never'}]}};
+            const page = await openData(data, {assets: directory('river-walk')});
+            await take(page);
+            await button(page, 'Print now').click();
+            await dialog(page).locator('iframe').waitFor();
+            const [{token, set, refresh}] = backend.bodies('nativeReport');
+            assert.deepEqual([token, set, refresh], ['token-0', {}, ['homeTown', 'guide']]);
+        });
     });
 
     it('lists recorded values that have no question, and the notices of the server', async () => {

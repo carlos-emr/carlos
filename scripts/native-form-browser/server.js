@@ -14,6 +14,7 @@
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
+const door = require('./door.js');
 const {pageData} = require('./page-data.js');
 
 const WEBAPP = path.join(__dirname, '../../src/main/webapp');
@@ -42,19 +43,34 @@ function page(data) {
 <body class="native-form-page"><header class="native-form-patient" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
 }
 
-/** Saves as the engine does, as far as the browser can see it: receipts, stale editors, row keys, new tokens. */
+/**
+ * Answers as the engine does, as far as the browser can see it: receipts, editors, row keys, new tokens. What only a faulty
+ * page can send is refused and noted in {@link #faults}, so that every test notices it.
+ */
 class Backend {
     constructor() {
         this.forms = new Map();
+        this.reset();
+    }
+
+    /** Between two tests. The opened forms stay, because their pages can still be open. */
+    reset() {
         this.requests = [];
         this.queue = {};
-        this.isSignedOut = false;
         this.invoked = {};
-        /** What operations that write have entered in the chart: once for each receipt. */
+        /** What operations that write have entered in the chart: {content, reply} for each receipt. */
         this.chart = new Map();
         this.isRenumbering = false;
-        /** Refuses every message that a window is still open. */
+        /** The session is another one than at the opening, so that no editor is known any more. */
         this.isForgetful = false;
+        this.isOut = false;
+        this.faults = [];
+    }
+
+    /** The end of a session is also the end of its editors: they do not come back with the next one. */
+    set isSignedOut(isOut) {
+        this.isOut = isOut;
+        this.isForgetful ||= isOut;
     }
 
     /** Address of a page with this data. */
@@ -65,7 +81,8 @@ class Backend {
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
             latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, waiting: {...data.waiting},
-            rowKeys: Object.fromEntries(Object.keys(data.groups).map(group => [group, (data.answers.rows[group] ?? []).map(({key}) => key)]))};
+            offered: new Map(data.chartRefresh.map(({item, answer}) => [item, answer])),
+            answers: {values: {...data.answers.values, ...data.initial}, rows: Object.fromEntries(Object.keys(data.groups).map(group => [group, data.answers.rows[group] ?? []]))}};
         this.forms.set(key, form);
         return `${CONTEXT}/form/native?form=${key}&formId=${data.record.id ?? 'new'}`;
     }
@@ -75,39 +92,127 @@ class Backend {
 
     bodies(kind) { return this.requests.filter(request => request.kind === kind).map(({body}) => body); }
 
+    /** Runs a part of the engine and turns its refusal into the reply that the page gets. */
+    guarded(work) {
+        try {
+            return work();
+        } catch (refused) {
+            if (!(refused instanceof door.Refused)) throw refused;
+            const {status, code, message, items} = refused;
+            // A test can make an editor stale or unknown on purpose. The rest comes only from a fault of the page.
+            if (!['stale', 'conflict', 'expired'].includes(code)) this.faults.push(`${status} ${code}: ${message}`);
+            return [status, {error: {code: code === 'expired' ? 'invalid' : code, message: 'FAKE ' + message, items}}];
+        }
+    }
+
     answer(kind, form, body) {
         switch (kind) {
             case 'nativeSave': return this.save(form, body);
-            case 'nativeDraft':
-                form.draft = body.action === 'keep' ? body : null;
-                return [200, {saved: body.action === 'keep' ? '2026-06-15T10:20:30' : null}];
-            case 'nativeInvoke': {
-                const reply = this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null};
-                if (reply.state === 'ok' && form.data.behaviour.operations[body.operation].writes) this.chart.set(body.receipt, body.input);
-                return [200, reply];
-            }
-            case 'nativeWindow': return this.isForgetful && body.open ? [422, {error: {code: 'invalid', message: ''}}] : [200, {open: body.open}];
-            case 'nativeReport': return [200, PDF];
+            case 'nativeDraft': return this.keep(form, body);
+            case 'nativeInvoke': return this.invoke(form, body);
+            case 'nativeWindow':
+                this.editor(form, body.token);
+                return [200, {open: body.open}];
+            case 'nativeReport': return this.report(form, body);
             default: return [404, {error: {code: 'notFound', message: ''}}];
         }
     }
 
+    /** Editors: a window knows its last two tokens, and the older one can only repeat what it has done already. */
+    editor(form, token, isKnown = false) {
+        const {readingToken = null} = form.data.editor;
+        if (!this.isForgetful) {
+            if (token === readingToken) return {isReadOnly: true, isSuperseded: false};
+            const isReadOnly = (form.record ?? form.data.record).isReadOnly;
+            if (token === 'token-' + form.revision) return {isReadOnly, isSuperseded: false};
+            if (form.revision && token === 'token-' + (form.revision - 1)) return {isReadOnly, isSuperseded: true};
+        }
+        throw isKnown ? new door.Refused(409, 'conflict', 'already done') : new door.Refused(400, 'expired', 'no such editor');
+    }
+
+    /** An editor that may change something. */
+    writer(form, token) {
+        const {isReadOnly, isSuperseded} = this.editor(form, token);
+        if (isSuperseded) throw new door.Refused(409, 'stale', 'superseded');
+        if (isReadOnly) throw new door.Refused(403, 'denied', 'read-only');
+    }
+
     save(form, body) {
+        const {data} = form;
         const content = JSON.stringify(body);
         const known = form.receipts.get(body.receipt);
-        if (known) return known.content === content ? known.reply : [409, {error: {code: 'conflict', message: ''}}];
-        if (body.token !== 'token-' + form.revision) return [409, {error: {code: 'stale', message: ''}}];
+        this.editor(form, body.token, Boolean(known));
+        if (known) {
+            if (known.content !== content) throw new door.Refused(409, 'conflict', 'another request with this receipt');
+            return known.reply;
+        }
+        this.writer(form, body.token);
+        const {lifecycle = {}, checks = []} = data.behaviour;
+        const own = lifecycle.submissions?.[body.submission];
+        if (!own && !['save', 'saveExit'].includes(body.submission)) throw door.invalid('submission ' + body.submission);
+        if ((body.page ?? null) !== null && !data.layout.pages.some(({id}) => id === body.page)) throw door.invalid('page ' + body.page);
+        const isComplete = own?.complete ?? (lifecycle.completeOn ?? ['saveExit']).includes(body.submission);
+        const {wrong, isEdited} = door.answers(form, body);
+        if (body.timed && (isComplete || lifecycle.autosave?.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
+        if (body.timed && !isEdited) throw door.invalid('a timed save without a change');
+        if (wrong.length) throw new door.Refused(422, 'check', wrong.map(({item}) => item).join(), wrong);
+        const unasked = body.accepted.filter(id => !id.includes(':') && !checks.some(check => check.id === id));
+        if (unasked.length) throw new door.Refused(422, 'check', 'nobody asked ' + unasked.join());
+
         form.revision++;
-        for (const [group, rows] of Object.entries(body.rows)) form.rowKeys[group] = rows.map(({key}) => key.startsWith('new-') ? String(form.nextKey++) : key);
+        door.store(form, body, () => String(form.nextKey++));
         // A store can give every row of a new revision a new key, as the mapped tables of older forms do.
-        if (this.isRenumbering) for (const group in form.rowKeys) form.rowKeys[group] = form.rowKeys[group].map(() => String(form.nextKey++));
+        if (this.isRenumbering) for (const rows of Object.values(form.answers.rows)) for (const row of rows) row.key = String(form.nextKey++);
         for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page)) delete form.waiting[item];
-        const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = form.data.behaviour.lifecycle?.submissions?.[body.submission] ?? {};
+        const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = own ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
-            author: 'FAKE Author', origin: 'carlos', complete: body.submission !== 'save', page: body.page};
-        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [], rowKeys: structuredClone(form.rowKeys), waiting: {...form.waiting}}];
+            author: 'FAKE Author', origin: 'carlos', complete: isComplete, page: body.page};
+        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [],
+            rowKeys: Object.fromEntries(Object.entries(form.answers.rows).map(([group, rows]) => [group, rows.map(({key}) => key)])), waiting: {...form.waiting}}];
         form.receipts.set(body.receipt, {content, reply});
         return reply;
+    }
+
+    keep(form, body) {
+        this.writer(form, body.token);
+        const isEmpty = body.action === 'discard' || !Object.keys(body.set).length && !Object.keys(body.rows).length;
+        if (!isEmpty) {
+            if ((form.data.behaviour.lifecycle?.autosave?.mode ?? 'off') === 'off') throw door.invalid('a draft that the form does not have');
+            // A draft is not checked, but it may only name what the form has.
+            door.answers(form, body);
+        }
+        form.draft = isEmpty ? null : body;
+        return [200, {saved: isEmpty ? null : '2026-06-15T10:20:30'}];
+    }
+
+    invoke(form, body) {
+        const operation = form.data.behaviour.operations?.[body.operation];
+        const known = this.chart.get(body.receipt);
+        this.editor(form, body.token, Boolean(known));
+        if (!operation) throw door.invalid('operation ' + body.operation);
+        const reply = [200, this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}];
+        if (!operation.writes) return reply;
+        const content = JSON.stringify([body.operation, body.input]);
+        if (known && known.content !== content) throw new door.Refused(409, 'conflict', 'another request with this receipt');
+        if (known) return known.reply;
+        this.writer(form, body.token);
+        if (reply[1].state === 'ok') this.chart.set(body.receipt, {content, reply, input: body.input});
+        return reply;
+    }
+
+    report(form, body) {
+        const report = form.data.reports[body.report];
+        if (body.token) this.editor(form, body.token);
+        else if (body.record !== (form.record ?? form.data.record).id) throw new door.Refused(404, 'notFound', 'record ' + body.record);
+        if (!report) throw door.invalid('report ' + body.report);
+        if (body.selection !== null && !report.selections.some(({id}) => id === body.selection)) throw door.invalid('selection ' + body.selection);
+        if (body.token) {
+            const {wrong, isEdited} = door.answers(form, body);
+            const isUnsaved = isEdited || (form.record ?? form.data.record).isNew;
+            if (isUnsaved && report.shows !== 'current') throw new door.Refused(422, 'report', 'a report of saved answers');
+            if (wrong.length) throw new door.Refused(422, 'report', wrong.map(({item}) => item).join(), wrong);
+        }
+        return [200, PDF];
     }
 
     async handle(request, response) {
@@ -125,7 +230,9 @@ class Backend {
         if (route === 'form/native' && form) {
             const record = form.record && url.searchParams.get('formId') !== 'new' ? form.record : form.data.record;
             const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
-            return send(200, 'text/html; charset=utf-8', page({...form.data, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
+            // A new form of the same patient is opened as this one was. The record has what was saved in it.
+            const saved = record === form.record ? {answers: form.answers, initial: {}, waiting: form.waiting, chartRefresh: form.data.chartRefresh.filter(({item}) => form.offered.has(item))} : {};
+            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));
@@ -135,14 +242,17 @@ class Backend {
             const chunks = [];
             for await (const chunk of request) chunks.push(chunk);
             const kind = route.replace('form/', '');
-            if (this.isSignedOut) {
+            if (this.isOut) {
                 response.writeHead(302, {Location: CONTEXT + '/logoutPage'});
                 return response.end();
             }
             if (request.headers['csrf-token'] !== CSRF || request.headers['x-requested-with'] !== 'XMLHttpRequest') return send(403, 'text/html', '<h1>Refused</h1>');
             const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
             this.requests.push({kind, body});
-            const answer = () => this.answer(kind, form, body);
+            const answer = () => this.guarded(() => {
+                door.form(kind, request.headers['content-type'], body);
+                return this.answer(kind, form, body);
+            });
             const [status, content] = await (this.queue[kind]?.shift() ?? (reply => reply()))(answer, body, response) ?? [];
             if (status === undefined) return undefined;
             return Buffer.isBuffer(content) ? send(status, 'application/pdf', content)

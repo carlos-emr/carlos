@@ -21,8 +21,8 @@ import {answerText, canonicalAnswer} from './controls.js';
 import {confirm, inform, isDialogOpen, showDialog} from './dialogs.js';
 import {el, listOf, uuid} from './dom.js';
 import {clock, dateTime, say} from './messages.js';
-import {isRecorded, NULL, received} from './model.js';
-import {Server, showFile} from './server.js';
+import {isRecorded, NULL, received, same} from './model.js';
+import {isConfirmation, Server, showFile} from './server.js';
 
 /** What follows the submissions that every form has. */
 const SUBMISSIONS = {save: 'stay', saveExit: 'exit'};
@@ -43,7 +43,12 @@ export class Session {
     #isStopped = false;
     /** The answers of the last draft that the server has confirmed, and when. */
     #kept = null;
-    #refreshed = new Set();
+    /** Whether another window of this user has work of its own, which keeps the work of this one from being kept. */
+    #isBlocked = false;
+    /** Chart values that the clinician took over, until a save has stored them. */
+    #refreshed = new Map();
+    /** Questions whose chart value the server still offers, so that a save has to name only the question. */
+    #offered;
     /** A draft was offered and the clinician has not said what to do with it. Until then nothing may replace or remove it. */
     #isUndecided = false;
     /** The clinician was told that the session has ended. Nothing goes to the server by itself any more. */
@@ -74,6 +79,7 @@ export class Session {
         this.view = view;
         this.server = new Server(data.urls);
         this.token = data.editor?.token;
+        this.#offered = new Set((data.chartRefresh ?? []).map(({item}) => item));
         this.lifecycle = data.behaviour?.lifecycle ?? {};
         this.encounter = window.encounterTarget?.(window);
         for (const {then} of Object.values(this.lifecycle.submissions ?? {})) if (![undefined, 'stay', 'exit', 'continue'].includes(then)) throw new Error('Unknown value ' + then);
@@ -303,7 +309,7 @@ export class Session {
         const isComplete = this.isComplete(submission);
         const accepted = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, already, title: say('save.check')});
         if (!accepted) return false;
-        const isNeeded = model.isDirty || model.hasPageToSave || this.#refreshed.size || this.record.isNew || this.lifecycle.saveWhen === 'always' ||
+        const isNeeded = model.isDirty || model.hasPageToSave || this.#taken().length || this.record.isNew || this.lifecycle.saveWhen === 'always' ||
             isComplete && this.record.complete === false || !Object.hasOwn(SUBMISSIONS, submission) || this.#waiting.some(({on}) => on.includes(submission));
         if (!isNeeded) {
             if (isExit) return await this.#mayLeave() && this.#leave();
@@ -327,11 +333,17 @@ export class Session {
 
     #prepare(submission, accepted, timed = false) {
         const {model} = this;
-        const refresh = [...this.#refreshed];
+        const refresh = this.#taken();
         return {submission, accepted, snapshot: model.snapshot(), refresh,
-            body: {token: this.token, receipt: uuid(), submission, page: model.page ?? null, ...model.patch(), accepted, refresh, timed,
+            body: {token: this.token, receipt: uuid(), submission, page: model.page ?? null, ...model.patch(refresh), accepted, refresh, timed,
                 ...this.#isUndecided ? {keepDraft: true} : {}}};
     }
+
+    /** Questions that still have the chart value that was taken over. The server knows the value itself; anything else in them was entered later. */
+    #taken() { return [...this.#refreshed].filter(([item, value]) => same(this.model.cell(item).answer, value)).map(([item]) => item); }
+
+    /** What a draft can hold: a chart value of a question that nobody can answer is offered again instead. */
+    #draftPatch() { return this.model.patch(this.#taken().filter(item => this.model.questions.get(item).readOnly)); }
 
     /** Sends one attempt. Its body never changes, so that repeating it can only confirm what has already been saved. */
     async #send(attempt) {
@@ -340,7 +352,7 @@ export class Session {
         view.main.setAttribute('aria-busy', 'true');
         view.setState(say('state.saving'));
         view.notice('save');
-        const result = await this.server.sendSafely(this.data.urls.save, attempt.body);
+        const result = await this.server.sendSafely(this.data.urls.save, attempt.body, isConfirmation);
         this.#isSending = false;
         view.main.removeAttribute('aria-busy');
         this.#attempt = null;
@@ -415,14 +427,13 @@ export class Session {
         this.token = reply.token;
         if (wasNew) this.#isFirst = true;
         this.#tellSaved(reply, attempt.body.timed);
-        attempt.refresh.forEach(item => this.#refreshed.delete(item));
-        model.setRecord({...this.record, ...reply.record});
-        const address = new URL(location.href);
-        if (this.record.id && address.searchParams.get('formId') !== String(this.record.id)) {
-            // Reloading this window has to open what was saved, not another new form.
-            address.searchParams.set('formId', this.record.id);
-            history.replaceState(history.state, '', address);
+        for (const item of attempt.refresh) {
+            this.#refreshed.delete(item);
+            // The server offers it to the next save no more. Whoever wants the chart value again enters it as an answer.
+            this.#offered.delete(item);
         }
+        model.setRecord({...this.record, ...reply.record});
+        this.#showAddress();
         try {
             // Later edits can put a question back to the value that it had before the save. That is a change again.
             model.saved(attempt.snapshot, reply);
@@ -441,6 +452,26 @@ export class Session {
         if (model.isDirty && !attempt.body.timed) view.announce(say('save.later'));
         if (!this.token) this.#close();
         return true;
+    }
+
+    /** Address at which this window shows the saved record. */
+    #address() {
+        const address = new URL(location.href);
+        address.searchParams.set('formId', this.record.id);
+        return address;
+    }
+
+    /** Reloading this window has to open what was saved, not another new form. The save is done, whatever the browser says to it. */
+    #showAddress() {
+        const {view, record} = this;
+        view.notice('address');
+        if (new URL(location.href).searchParams.get('formId') === String(record.id)) return;
+        try {
+            history.replaceState(history.state, '', this.#address());
+        } catch {
+            // A browser allows only so many changes of the address in a short time.
+            view.notice('address', {severity: 'warning', text: say('save.address')});
+        }
     }
 
     /** What the server says about a save. Until the clinician presses something after it, nobody can have read it. */
@@ -501,7 +532,7 @@ export class Session {
         view.notice('save', {severity: 'error', canClose: false, text: say('save.reopen') + (later.length ? ' ' + say('save.later') : ''), more: later.length ? [this.#changes(later)] : [],
             actions: [{label: say('save.reopenAction'), run: () => {
                 this.#isLeaving = true;
-                location.reload();
+                location.replace(this.#address());
                 return false;
             }}]});
         return false;
@@ -514,7 +545,7 @@ export class Session {
         if (model.isDirty) return view.notice('save', {severity: 'warning', text: say('state.closed') + ' ' + say('save.later'), more: [this.#changes()], canClose: false});
         if (this.#waiting.length || this.#unread.size) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
         this.#isLeaving = true;
-        location.replace(location.href);
+        location.replace(this.#address());
     }
 
     /** Tells the window that opened this one which record was saved. A page such as a bill may show a list of them. */
@@ -687,7 +718,7 @@ export class Session {
         if (found.some(finding => finding.severity === 'error' || finding.severity === 'confirm' && !this.#isSeen(finding, events))) return this.#keepDraft(false, true);
         const attempt = this.#prepare('save', [...new Set(found.filter(({severity}) => severity === 'confirm').map(({id}) => id))], true);
         this.#isSending = true;
-        const result = await this.server.sendSafely(this.data.urls.save, attempt.body);
+        const result = await this.server.sendSafely(this.data.urls.save, attempt.body, isConfirmation);
         this.#isSending = false;
         if (result.state === 'ok') {
             this.#accept(attempt, result.data);
@@ -704,7 +735,7 @@ export class Session {
     async #keepDraft(isLast, isUnchecked = false) {
         const {model, view} = this;
         if (!model.isDirty || !this.token || this.#isSending || this.#isStopped || this.#isEnded || this.#isUndecided) return;
-        const patch = model.patch();
+        const patch = this.#draftPatch();
         const changes = JSON.stringify(patch);
         // A draft holds answers. What is typed and not one yet would be lost with this window, and that has to be said.
         const unfinished = [...model.everyCell()].filter(({answer}) => answer.state === 'INVALID').map(cell => view.nameOf(cell));
@@ -725,7 +756,7 @@ export class Session {
 
     #keep(action, isLast) {
         const {model, server, token, data} = this;
-        const body = {token, action, page: model.page ?? null, ...action === 'keep' ? model.patch() : {set: {}, rows: {}}};
+        const body = {token, action, page: model.page ?? null, ...action === 'keep' ? this.#draftPatch() : {set: {}, rows: {}}};
         // Browsers refuse to finish a large request after the page is gone.
         return server.send(data.urls.draft, body, {isLast: isLast && JSON.stringify(body).length < 60000});
     }
@@ -800,8 +831,12 @@ export class Session {
         const chosen = await showDialog({title: say('chart.title'), body: [table], wide: true, buttons: [{label: say('dialog.cancel'), value: null},
             {label: say('chart.apply'), primary: true, accept: () => entries.filter((entry, index) => rows[index].querySelector('input').checked)}]});
         if (!chosen?.length) return false;
-        model.edit(chosen.map(({cell, answer}) => [cell, isRecorded(answer) ? answer : NULL]));
-        chosen.forEach(({item, cell}) => { this.#refreshed.add(item); view.settled(cell); });
+        const taken = chosen.map(({item, cell, answer}) => ({item, cell, value: isRecorded(answer) ? answer : NULL}));
+        model.edit(taken.map(({cell, value}) => [cell, value]));
+        for (const {item, cell, value} of taken) {
+            if (this.#offered.has(item)) this.#refreshed.set(item, value);
+            view.settled(cell);
+        }
         view.notice('chart', {severity: 'info', text: say('chart.applied')});
         return true;
     }
@@ -898,8 +933,9 @@ export class Session {
         const wanted = selection ?? await this.#chooseSelection(definition, title);
         if (wanted === null) return false;
         view.setState(say('print.preparing'));
+        const taken = this.#taken();
         const result = await this.server.send(data.urls.report, {token: isCurrent ? this.token : null, record: isCurrent ? null : this.record.id, report,
-            selection: wanted === '' ? null : wanted, ...isCurrent ? model.patch() : {set: {}, rows: {}}});
+            selection: wanted === '' ? null : wanted, ...isCurrent ? {...model.patch(taken), ...taken.length ? {refresh: taken} : {}} : {set: {}, rows: {}}});
         view.setState(model.isDirty ? say('state.unsaved') : '');
         if (result.file) {
             await showFile(result.file, title);

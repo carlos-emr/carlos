@@ -135,6 +135,7 @@ export const ENGLISH = Object.freeze({
     'save.session': 'You have been signed out. Sign in again in another window. This window can no longer save: open the form again and enter there what is missing. What you typed stays readable here.',
     'save.signIn': 'Sign in',
     'save.retry': 'Try again',
+    'save.address': 'The form is saved, but this window has kept its old address. Do not reload it: open the form again from the chart instead.',
     'save.reopen': 'Your answers are saved. Do not save them again. This window no longer matches the saved form and cannot be used any further.',
     'save.reopenAction': 'Open the saved form',
     'save.lost': 'CARLOS no longer knows this window, so it can save nothing more. The answers below are not in the record. Copy them, open the form again and enter them there.',

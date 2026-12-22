@@ -42,7 +42,7 @@ const NEW_ROW = 'new-';
 export const isRecorded = answer => answer.state === 'VALUE' || answer.state === 'UNREPRESENTED';
 /** Something is stored that is no answer of its question. In an expression it has no value, which is not the same as no answer. */
 const isUnreadable = answer => answer.state === 'UNREPRESENTED';
-const same = (one, other) => one.state === other.state && one.text === other.text;
+export const same = (one, other) => one.state === other.state && one.text === other.text;
 const list = value => value ?? [];
 /** Length of a text as the server counts it: one for every character, also for one outside the basic plane. */
 export const lengthOf = text => [...text].length;
@@ -1136,8 +1136,12 @@ export class FormModel {
         return node && node.automatic && !node.locked && !cell.isStale && !this.isSuggested(cell) && !this.unavailable.has(cell.id) && (cell.row?.isNew || !this.#isUntouched(node, cell.row));
     }
 
-    /** The changes in the form of the save request. An entry that is no answer has no representation and is left out. */
-    patch() {
+    /**
+     * The changes in the form of the save request. An entry that is no answer has no representation and is left out.
+     *
+     * @param without questions outside of rows whose new value the server has already
+     */
+    patch(without = []) {
         const wire = ({answer: {state, text}, question}) => state === 'BLANK' ? '' : state !== 'VALUE' ? null : question.type === 'boolean' ? text === 'true' : text;
         const changes = cells => Object.fromEntries([...cells].filter(cell => (cell.isEdited || this.#isOwnResult(cell)) && !['INVALID', 'UNREPRESENTED'].includes(cell.answer.state)).map(cell => [cell.id, wire(cell)]));
         const rows = {};
@@ -1145,7 +1149,7 @@ export class FormModel {
             const lines = this.rows(id).map(row => ({key: row.key, set: changes(row.cells.values())}));
             if (this.#rowsChanged(id) || lines.some(line => Object.keys(line.set).length)) rows[id] = lines;
         }
-        return {set: changes(this.single.values()), rows};
+        return {set: changes([...this.single.values()].filter(({id}) => !without.includes(id))), rows};
     }
 
     /** Remembers the answers of this moment for {@link saved}. */
