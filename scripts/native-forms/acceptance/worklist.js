@@ -69,7 +69,7 @@ function listedWords({expected, actual}) {
  * `pins` accepts only differences that a reviewer has read in full, by their fingerprint: another word or another count is a new difference.
  * In a comparison, `becomes: "typed"` asks that the second program holds exactly the answer that was given; other expected values stand in `actual`.
  * `was: "typed"` asks it of the first program, for a mistake that only the second of two originals makes. Such a rule names the pair as its program.
- * `carried` asks that the case did not answer the question itself, so that the difference comes from the record it began with.
+ * `carried` asks that at least in one program the case did not answer the question itself, so that the difference comes from the record it began with.
  * `at` names places on paper as [page, x from, x to, y from, y to] in points. The words that stand there become a finding of their own, so that the
  * rest of the paper is judged without them. `texts` does the same for the words of a page: [words of the first, words of the second program]. All of
  * them must be among the differing words.
