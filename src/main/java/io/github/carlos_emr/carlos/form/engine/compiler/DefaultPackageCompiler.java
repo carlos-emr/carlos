@@ -174,7 +174,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var behaviour = new BehaviourCompiler(behaviourCheck, source.behaviour, catalogue);
             behaviour.events(commands);
             var rules = behaviour.compile(derived, submissions);
-            var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds).compile();
+            var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
             var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands).compile();
             commands.finish(nodes);
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),

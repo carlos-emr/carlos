@@ -74,7 +74,7 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
-**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for the column. A package gives a column its label and default under `storage.retained`, and chooses the list:
+**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for it. A package gives a column without a question its label and default under `storage.retained`, and a hidden question its default under `layout.controls.<id>`, for example `false` for a tick box that every old record holds as 0. It chooses the list:
 
 | `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Listed |
 |---|---|
@@ -84,6 +84,8 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 `details` is only for a value that the original never printed and that nobody could type: a copy of patient, clinic, clinician or technical details. A letter that leaves the clinic does not carry them. A value that somebody could have typed is one of the `answers`. A report prints a value of either group in its own place when it names it.
 
 A column that the package does not name at all is in `answers` under its own name.
+
+**The page of the last save.** `storage.record.page` names the column that keeps it and the code of each page: `{"column": "last_page", "codes": {"page-1": "pg1", "page-2": "pg2"}}`. Every revision writes the code of the page it was saved on. The record then opens on the page of the address, of the entry or address alias, of the stored code, or on the first page, in this order. A code that names no page is not changed until the next save. The page is no answer: turning it does not change the record, and it is not listed.
 
 A package names a source key. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
 
