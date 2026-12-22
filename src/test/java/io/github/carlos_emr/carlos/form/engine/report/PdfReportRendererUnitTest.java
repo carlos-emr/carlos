@@ -54,6 +54,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.imageio.IIOImage;
@@ -1154,13 +1156,18 @@ class PdfReportRendererUnitTest {
             String text = IntStream.rangeClosed(1, 200).mapToObj(line -> "FAKE line " + line + ".").reduce((a, b) -> a + "\n" + b).orElseThrow();
             byte[] pdf = body("{kind: 'field', item: 'note'}", "", Map.of("note", text));
             assertThat(PrintedPdf.pages(pdf)).hasSize(3);
-            assertThat(VisibleText.of(pdf)).contains("FAKEline77.").contains("FAKEline78.FAKEline79.").contains("FAKEline200.");
+            // Every line once and in its order, wherever a page ends.
+            assertThat(Pattern.compile("FAKEline\\d+\\.").matcher(VisibleText.of(pdf)).results().map(MatchResult::group))
+                    .containsExactly(IntStream.rangeClosed(1, 200).mapToObj(line -> "FAKEline" + line + ".").toArray(String[]::new));
         }
 
         @Test
         void shouldStartLongAnswer_besideItsWording() throws Exception {
             byte[] pdf = body("{kind: 'element', tag: 'p', items: ['Remarks: ', {kind: 'field', item: 'note'}]}", "", Map.of("note", "FAKE one\n" + "FAKE line\n".repeat(20)));
-            assertThat(PrintedPdf.run(pdf, "Remarks: ").y()).isCloseTo(PrintedPdf.run(pdf, "FAKE one").y(), within(6f));
+            // The reader of the PDF gives one run for what stands on one line.
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().startsWith("Remarks: ")).singleElement().satisfies(wording ->
+                    assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().endsWith("FAKE one")).singleElement()
+                            .satisfies(answer -> assertThat(answer.y()).isCloseTo(wording.y(), within(6f))));
         }
 
         /** A loose second sheet must not end in the wrong chart. */
