@@ -151,7 +151,9 @@ class OriginalBcFormSaveIntegrationTest {
     private int save(String form, String page, int record, Map<String, String> answers) {
         String address = send("save", form, page, record, answers);
         assertThat(address).as("the save of %s %s", form, page).contains("saved=true");
-        return Integer.parseInt(address.replaceFirst(".*[&?]formId=(\\d+).*", "$1"));
+        var number = Pattern.compile("[&?]formId=(\\d++)").matcher(address);
+        assertThat(number.find()).as("the number of the new version in %s", address).isTrue();
+        return Integer.parseInt(number.group(1));
     }
 
     private Map<String, Object> row(String form, int record) {

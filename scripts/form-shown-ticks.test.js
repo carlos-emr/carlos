@@ -39,8 +39,14 @@ test('shouldLeaveOutABox_whenItsAbsenceSaysNothing', () => {
   ]), { carlosShownTicks: '' });
 });
 
+/** Removing a comment can join the two halves of another one, so this goes on until nothing changes. */
+function withoutComments(source) {
+  const rest = source.replace(/<%--[\s\S]*?--%>|<!--[\s\S]*?-->/g, '');
+  return rest === source ? rest : withoutComments(rest);
+}
+
 for (const page of PAGES) {
-  const source = fs.readFileSync(path.join(WEB, 'WEB-INF', 'jsp', 'form', `${page}.jsp`), 'utf8').replace(/<%--[\s\S]*?--%>|<!--[\s\S]*?-->/g, '');
+  const source = withoutComments(fs.readFileSync(path.join(WEB, 'WEB-INF', 'jsp', 'form', `${page}.jsp`), 'utf8'));
 
   test(`shouldLoadTheListOfShownTicks_onPage ${page}`, () => {
     assert.equal(source.match(/<script type="text\/javascript" src="[^"]*\/js\/formTicks\.js"><\/script>/g)?.length, 1);

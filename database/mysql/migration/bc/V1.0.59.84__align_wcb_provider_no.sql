@@ -1,4 +1,4 @@
--- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
 -- Issue #6912 (W2B-D02-02): Align BC-only wcb.provider_no from int(10) unsigned to varchar(6)
 -- matching provider.provider_no so alphanumeric and zero-padded provider IDs are preserved.
 

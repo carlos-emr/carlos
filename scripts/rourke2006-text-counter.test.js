@@ -22,8 +22,8 @@ const GUIDES = [1, 2, 3, 4].map((number) => {
   return {
     name: `guide ${number}`,
     boxes: [...source.matchAll(/<textarea\s([^>]*)>/g)].map(([, tag]) => {
-      const attribute = (name) => new RegExp(`(?:^|\\s)${name}="([^"]*)"`).exec(tag)?.[1];
-      return { id: attribute('id'), cols: Number(attribute('cols')), wrap: attribute('wrap') };
+      const attributes = new Map([...tag.matchAll(/(?:^|\s)([\w-]+)="([^"]*)"/g)].map(([, name, value]) => [name, value]));
+      return { id: attributes.get('id'), cols: Number(attributes.get('cols')), wrap: attributes.get('wrap') };
     }),
     counters: [...source.matchAll(/new ylib\.widget\.TextCounter\("([^"]+)", (\d+), (\d+)\)/g)]
       .map(([, id, characters, lines]) => ({ id, characters: Number(characters), lines: Number(lines) })),

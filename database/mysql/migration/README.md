@@ -118,8 +118,8 @@ migration/
            V1.0.59.81__fix_hibernate_schema_drift.sql
            V1.0.59.82__account_mfa_attempts.sql
            V1.0.59.83__appointment_search.sql
-           V1.0.59.84__widen_patient_alert.sql
            V1.0.59.85__mobile_authorizations.sql
+           V1.0.59.92__widen_patient_alert.sql
            V1.0.59.100__native_form_ledger.sql
            V1.0.59.102__preserve_optional_invoice_history.sql
            V1.0.59.104__native_form_store.sql
@@ -159,7 +159,7 @@ migration/
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
-           V1.0.59.92__align_wcb_provider_no.sql
+           V1.0.59.84__align_wcb_provider_no.sql
            V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
 ```
 
@@ -205,12 +205,12 @@ values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59
 `common/V1.0.59.78`, migrated Clinic Settings in `SystemPreferences` at `common/V1.0.59.79`,
 and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. Issue #6912 adds `AppointmentSearch`
 and aligns the provider IDs in `billing_preferences` and `program_functional_user` at
-`common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.92` (renumbered from unpublished `bc/V1.0.59.84` on `main`
-to avoid colliding with `common/V1.0.59.84`). Account-level MFA attempt tracking uses `common/V1.0.59.82`.
+`common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.84`. Both shipped in 2026.08.0-beta11, so neither may be
+renumbered or edited, comments included. Account-level MFA attempt tracking uses `common/V1.0.59.82`.
 `common/V1.0.59.83` creates the provider booking configuration table on fresh installs and preserves
 existing `AppointmentSearch` configurations. The patient alert (`demographiccust.cust3` and its
-archive copy) becomes TEXT in `common/V1.0.59.84` (#6264, first numbered `V1.0.59.54`, then
-`V1.0.59.81`; never published under either number). Its isolated-database regression is
+archive copy) becomes TEXT in `common/V1.0.59.92` (#6264, earlier numbered `V1.0.59.54`,
+`V1.0.59.81` and `V1.0.59.84`; never published under those numbers). Its isolated-database regression is
 `python3 scripts/test-patient-alert-migration.py`, run like the provider signature regression below.
 `common/V1.0.59.85` adds the opt-in mobile registration, authorization, replay and revocation tables
 (renumbered from unpublished `V1.0.59.84` after #6264; #7219 shares this migration).
@@ -226,7 +226,7 @@ exist, the migration leaves the reference as `400` for manual reconciliation.
 
 The twelve unreleased native form migrations are `V1.0.59.100` to `V1.0.59.111` (109 for BC only). Discard and rebuild
 disposable trial databases that used an earlier draft numbering, and those that ran `V1.0.59.100`
-before `common/V1.0.59.81` and `bc/V1.0.59.92` arrived from the release line. Never repair a live
+before `common/V1.0.59.81` and `bc/V1.0.59.84` arrived from the release line. Never repair a live
 migration history to accept a different script at an existing version.
 
 `common/V1.0.59.100` adds the native form ledger and supplemental note tables. Run

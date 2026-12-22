@@ -231,6 +231,43 @@ class FrmPDFServletWholeAnswersUnitTest {
         }
     }
 
+    /**
+     * The type of birth on the later editions. The lines of the row and of the column are measured on the paper; a letter may
+     * touch the line of the column, as the names of the three columns are close together.
+     */
+    @ParameterizedTest
+    @CsvSource({"2007,1,234,226.3,244.7", "2007,2,252,244.7,263", "2007,3,271,263,281.8", "2007,4,290,281.8,300.1", "2007,5,308,300.1,319.2",
+            "2012,1,219,212.7,230.7", "2012,2,238,230.7,248.7", "2012,3,256,248.7,266.7", "2012,4,273,266.7,284.7", "2012,5,292,284.7,303"})
+    void shouldPrintTheTypeOfBirthInItsColumn_onTheLaterAntenatalRecords(String edition, String birth, float baseline, float top, float bottom)
+            throws Exception {
+        boolean older = "2007".equals(edition);
+        form("bcar1_" + edition, "bcar1PrintCfgPg1_" + edition);
+        request.setParameter("pg1_laboHr" + birth, "12 hrs");
+        request.setParameter("pg1_deliWeek" + birth, "40+1");
+        request.setParameter("pg1_periComp" + birth, "FAKE-complication");
+        // The choices of the list on the page.
+        for (String type : List.of("SVD", "C-section", "Vacuum", "Forceps", "Vacuum and Forceps", "Forceps Trial and C-section")) {
+            request.setParameter("pg1_deliType" + birth, type);
+            var words = print();
+            assertThat(words).as(type).extracting(Word::page).containsOnly(1);
+            var weeks = word(words, "40+1");
+            var parts = words.stream().filter(word -> word.y() > top && word.y() < bottom && word.x() > weeks.x() + 1
+                    && !word.text().contains("complication")).toList();
+            // A line may end behind the hyphen of C-section.
+            assertThat(parts.stream().map(Word::text).collect(Collectors.joining(" ")).replace("C- section", "C-section")).isEqualTo(type);
+            assertThat(word(words, "12 hrs").right()).isLessThan(weeks.x() + 0.5f);
+            assertThat(parts).as(type).allSatisfy(word -> {
+                assertThat(word.x()).isGreaterThan(weeks.right() - 0.5f).isGreaterThan(older ? 177.9f : 198.5f);
+                assertThat(word.right()).isLessThan(older ? 218.1f : 228.2f).isLessThan(word(words, "FAKE-complication").x() - 1);
+                assertThat(word.size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
+            });
+            // One line stands where it always stood.
+            if ("SVD".equals(type)) {
+                assertThat(parts).extracting(Word::size, word -> Math.round(word.y())).containsExactly(tuple(older ? 7f : 6f, Math.round(baseline)));
+            }
+        }
+    }
+
     /** The answers stand on the printed lines, 18 points apart, and the next heading begins below the third one. */
     @ParameterizedTest
     @CsvSource({"1,observation,532", "1,facts,600", "2,observation2,132", "2,facts2,202", "3,observationB,304", "3,factsB,372"})
@@ -302,7 +339,7 @@ class FrmPDFServletWholeAnswersUnitTest {
 
     /** Smaller letters bring the lines closer together. The next heading of the paper begins right below the old last line. */
     @ParameterizedTest
-    @CsvSource({"bcar1,bcar1PrintCfgPg1,pg1_summary,760", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_variSkin,711",
+    @CsvSource({"bcar1,bcar1PrintCfgPg1,pg1_summary,756", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_variSkin,711",
             "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_breaNipp,711", "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_heartLung,731",
             "bcar1_2012,bcar1PrintCfgPg1_2012,pg1_pelvic,731", "bcbirthsummary,bclbPrintCfgPg1,comLabBirth,738"})
     void shouldNotReachTheNextHeading_withSmallerLetters(String template, String list, String name, float last) throws Exception {
@@ -425,6 +462,24 @@ class FrmPDFServletWholeAnswersUnitTest {
         assertThat(words.getFirst().x()).isGreaterThanOrEqualTo(MARGIN - 0.5f);
         assertThat(words.getFirst().right()).isLessThanOrEqualTo(PAPER - MARGIN + 0.5f);
         assertThat(text(words, 2)).endsWith("(a) page 1 of this print " + much);
+    }
+
+    /** The letters that fill the room exactly can measure a little wider than the room, because each letter is rounded. */
+    @ParameterizedTest
+    @ValueSource(ints = {200, 300, 400, 520})
+    void shouldNotCutAnAnswer_whenSmallerLettersFillTheRoom(int room) throws Exception {
+        var printed = new ArrayList<String>();
+        for (int length = 10; length <= 160; length++) {
+            String answer = "Dr FAKE (" + length + ") in the " + "Medical Centre of the Long Names, Street North, ".repeat(4).substring(0, length).strip();
+            place("note", "left, 50, 100, 0, BaseFont.HELVETICA, 9, fit, " + (50 + room), answer);
+            var words = print();
+            if (words.getFirst().size() <= FrmPDFServlet.MIN_FIT_FONT_SIZE + 0.1f || words.getFirst().size() >= 9) continue;
+            assertThat(words).as(answer).hasSize(1);
+            assertThat(words.getFirst().text()).isEqualTo(answer);
+            assertThat(words.getFirst().right()).isLessThanOrEqualTo(50 + room + 0.5f);
+            printed.add(answer);
+        }
+        assertThat(printed).hasSizeGreaterThan(10);
     }
 
     @Test

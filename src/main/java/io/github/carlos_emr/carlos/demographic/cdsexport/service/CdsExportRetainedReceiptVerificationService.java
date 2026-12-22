@@ -183,7 +183,7 @@ public class CdsExportRetainedReceiptVerificationService {
                                                         baseline, actual.state());
                                     continue;
                                 }
-                                // A demographiccust baseline taken before V1.0.59.84 is compared
+                                // A demographiccust baseline taken before V1.0.59.92 is compared
                                 // under the current alert definition: the widening is no change.
                                 if (baseline != null && actual.state() != null)
                                     slot.fields =

@@ -41,6 +41,7 @@ final class PrintedAnswers {
     /** Lines so many letter sizes apart stand on the printed lines of the paper. */
     private static final float RULED = 2f;
     private static final float STEP = 0.5f;
+    private static final float LINE_STEP = 0.05f;
     private static final float ROUNDING = 0.05f;
 
     /**
@@ -125,8 +126,12 @@ final class PrintedAnswers {
         String text = inOneLine(answer);
         if (text.isEmpty()) return;
         // A print list can ask for less than the smallest size of fittedFontSize.
-        Font fitted = sized(font, Math.min(font.getSize(),
-                FrmPDFServlet.fittedFontSize(font.getBaseFont(), text, font.getSize(), width)));
+        float size = Math.min(font.getSize(), FrmPDFServlet.fittedFontSize(font.getBaseFont(), text, font.getSize(), width));
+        // The width of each letter is rounded, so the size that fills the room can measure wider than the room.
+        while (size > FrmPDFServlet.MIN_FIT_FONT_SIZE && size < font.getSize() && width(text, sized(font, size)) > width) {
+            size = Math.max(FrmPDFServlet.MIN_FIT_FONT_SIZE, size - LINE_STEP);
+        }
+        Font fitted = sized(font, size);
         if (width(text, fitted) <= width + ROUNDING || width(text, font) <= edge) {
             PdfFonts.showTextAligned(canvas, alignment, text, fitted, x, y, 0);
             return;
