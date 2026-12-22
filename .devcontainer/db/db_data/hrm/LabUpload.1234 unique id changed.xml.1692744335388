@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SPDX-License-Identifier: GPL-2.0-or-later
+  Copyright (C) 2026 CARLOS Contributors
+-->
 <!-- Fictitious demo HRM report. No real clinical data. -->
 <OmdCds xmlns="cds" xmlns:cdsd="cds_dt">
   <PatientRecord>

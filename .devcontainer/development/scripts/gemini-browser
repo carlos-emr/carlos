@@ -1,4 +1,7 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 CARLOS Contributors
+
 # gemini-browser - Captures OAuth URLs for CLI tools in devcontainer environments.
 #
 # Despite the historical name, this script handles OAuth flows for multiple
