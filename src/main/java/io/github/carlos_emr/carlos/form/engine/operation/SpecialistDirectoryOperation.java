@@ -28,12 +28,15 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.springframework.stereotype.Component;
 
-/** Referral directory of the site. A referral number that belongs to two entries finds neither. */
+/**
+ * Referral directory of the site. A referral number that belongs to several entries finds none of them: the only row then
+ * has the number and the warning {@code sharedNumber}, so that the form can say why nobody is filled in.
+ */
 @Component
 class SpecialistDirectoryOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.specialist@1").needs("_form", "r")
             .optional(ValueType.TEXT, "query", "number", "specialty")
-            .gives(ValueType.TEXT, "id", "number", "lastName", "firstName", "formattedName", "title", "address", "phone", "fax", "specialty").gives(ValueType.BOOLEAN, "more").rows();
+            .gives(ValueType.TEXT, "id", "number", "lastName", "firstName", "formattedName", "title", "address", "phone", "fax", "specialty", "warning").gives(ValueType.BOOLEAN, "more").rows();
     private static final int WIDEST_NUMBER = 10;
 
     private final ProfessionalSpecialistDao specialists;
@@ -48,7 +51,8 @@ class SpecialistDirectoryOperation extends ClinicalOperation {
         var number = input.text("number");
         if (number != null) {
             var found = specialists.findActiveReferralCandidates(spellings(number));
-            return found.size() == 1 ? List.of(row(found.getFirst(), false)) : List.of();
+            return found.size() > 1 ? List.of(new Row().text("number", number).text("warning", "sharedNumber").map())
+                    : found.stream().map(one -> row(one, false)).toList();
         }
         var specialty = input.text("specialty");
         var name = ProviderDirectoryOperation.name(input.text("query"));

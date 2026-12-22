@@ -209,9 +209,9 @@ People who work at the site, by name. `number` finds one person, also somebody w
 ### `directory.specialist@1` (lookup, `_form` r)
 
 In: `query?: text`, `number?: text`, `specialty?: text`.
-Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty`; boolean `more`.
+Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty` `warning`; boolean `more`.
 
-Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to two entries finds neither.
+Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to several entries finds none of them: the only row then has the `number` as it was asked for and the `warning` `sharedNumber`. When nobody has it there is no row.
 
 ### `directory.letterhead@1` (lookup, `_form` r)
 

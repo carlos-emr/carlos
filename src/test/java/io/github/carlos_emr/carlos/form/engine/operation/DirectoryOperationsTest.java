@@ -157,8 +157,14 @@ class DirectoryOperationsTest {
         }
 
         @Test
-        void shouldChooseNobody_whenTwoHaveTheSameNumber() throws Exception {
+        void shouldNameNobodyButSayWhy_whenSeveralHaveTheSameNumber() throws Exception {
             when(specialists.findActiveReferralCandidates(anyList())).thenReturn(List.of(specialist(9, "FAKE-Heart", "Hal"), specialist(10, "FAKE-Heart", "Ida")));
+            assertThat(directory.execute(fixture.reading(), Map.of("number", "12345")).rows()).containsExactly(Map.of("number", "12345", "warning", "sharedNumber"));
+        }
+
+        @Test
+        void shouldGiveNoRow_whenNobodyHasTheNumber() throws Exception {
+            when(specialists.findActiveReferralCandidates(anyList())).thenReturn(List.of());
             assertThat(directory.execute(fixture.reading(), Map.of("number", "12345")).rows()).isEmpty();
         }
 
