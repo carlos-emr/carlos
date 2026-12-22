@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.expression.Values;
@@ -36,9 +37,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /** Binds the operations of a package to the host's operations and checks the privileges of each call. */
@@ -67,16 +70,26 @@ public class OperationRunner {
     private void load(Behaviour.OperationUse use, FormContext context, OperationContext call, Map<String, OperationResult> results, List<String> waiting) {
         if (results.containsKey(use.name()) || waiting.contains(use.name())) return;
         waiting.add(use.name());
-        // An operation can use the result of another one.
-        for (Object bound : use.input().values()) {
-            if (!(bound instanceof Expression expression)) continue;
-            for (var reference : expression.references()) {
-                var other = context.known().plan().behaviour().operations().get(reference.name());
-                if (reference.kind() == Expression.Reference.Kind.RESULT && other != null && other.onOpen()) load(other, context, call, results, waiting);
-            }
+        // An operation can use the result of another one, also through a derived value.
+        var needed = new HashSet<String>();
+        use.input().values().forEach(bound -> collectResults(bound, context, needed));
+        collectResults(use.when(), context, needed);
+        for (String name : needed) {
+            var other = context.known().plan().behaviour().operations().get(name);
+            if (other != null && other.onOpen()) load(other, context, call, results, waiting);
         }
         if (use.when() != null && !Boolean.TRUE.equals(use.when().evaluate(context))) return;
         results.put(use.name(), read(use, context, Map.of(), call));
+        context.forgetDerived();
+    }
+
+    private static void collectResults(Object bound, FormContext context, Set<String> names) {
+        if (bound instanceof Map<?, ?> nested) nested.values().forEach(value -> collectResults(value, context, names));
+        if (!(bound instanceof Expression expression)) return;
+        for (var reference : expression.references()) {
+            if (reference.kind() == Expression.Reference.Kind.RESULT) names.add(reference.name());
+            if (reference.kind() == Expression.Reference.Kind.DERIVED) collectResults(context.known().plan().behaviour().derived().get(reference.name()), context, names);
+        }
     }
 
     /** A read or lookup. {@code arguments} are values from a command of the package and replace the bound ones. */
@@ -88,7 +101,9 @@ public class OperationRunner {
             // Without what it needs there is nothing to look up. That is an empty result and not a failure.
             if (missing(operation, input) != null) return OperationResult.ok(List.of());
             if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context, "operation.denied");
-            return operation.execute(call, input);
+            OperationResult result = operation.execute(call, input);
+            if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
+            return unavailable(result.state(), use, context, result.state() == OperationResult.State.DENIED ? "operation.denied" : "operation.failed");
         } catch (OperationFailure failure) {
             return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(), failure.getMessage())
                     : unavailable(OperationResult.State.FAILED, use, context, null);
@@ -106,7 +121,7 @@ public class OperationRunner {
      *
      * @throws FormRefusal when the user has no right to write, or the operation refuses
      */
-    OperationResult write(String id, Map<String, Object> bound, FormContext context, io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext scope,
+    OperationResult write(String id, Map<String, Object> bound, FormContext context, EvaluationContext scope,
                           Map<String, Object> arguments, OperationContext call) throws FormRefusal {
         String language = context.known().language();
         try {
@@ -137,18 +152,13 @@ public class OperationRunner {
         return new OperationResult(state, List.of(), text);
     }
 
-    private static Map<String, Object> input(FormOperation operation, Map<String, Object> bound,
-                                             io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext context,
-                                             Map<String, Object> arguments) throws OperationFailure {
+    private static Map<String, Object> input(FormOperation operation, Map<String, Object> bound, EvaluationContext context, Map<String, Object> arguments) {
         var input = new LinkedHashMap<String, Object>();
-        bound.forEach((name, value) -> {
-            Object evaluated = value(value, context);
-            if (evaluated != null) input.put(name, evaluated);
-        });
+        bound.forEach((name, value) -> bind(operation, name, value, context, input));
         for (var argument : arguments.entrySet()) {
             FormOperation.Port port = port(operation.input(), argument.getKey());
-            // The browser only fills ports that the operation evaluates; fixed ports belong to the package.
-            if (port == null || port.fixed()) throw new OperationFailure("Unknown input " + argument.getKey());
+            // The browser only fills ports that take an expression. A fixed one belongs to the package.
+            if (port == null || port.fixed()) throw new IllegalArgumentException("Operation " + operation.id() + " has no such input");
             Object value = convert(port.type(), argument.getValue());
             if (value == null) input.remove(argument.getKey());
             else input.put(argument.getKey(), value);
@@ -156,28 +166,21 @@ public class OperationRunner {
         return input;
     }
 
-    private static Object value(Object bound, io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext context) {
-        return switch (bound) {
-            case null -> null;
-            case Expression expression -> expression.evaluate(context);
-            case JsonNode fixed -> JSON.convertValue(fixed, Object.class);
-            case Map<?, ?> nested -> {
-                var values = new HashMap<String, Object>();
-                nested.forEach((name, value) -> {
-                    Object evaluated = value(value, context);
-                    if (evaluated != null) values.put(String.valueOf(name), evaluated);
-                });
-                yield values;
-            }
-            default -> bound;
-        };
+    private static void bind(FormOperation operation, String name, Object bound, EvaluationContext context, Map<String, Object> input) {
+        FormOperation.Port port = port(operation.input(), name);
+        if (port == null && bound instanceof Map<?, ?> nested) {
+            nested.forEach((key, value) -> bind(operation, name + '.' + key, value, context, input));
+            return;
+        }
+        Object value = bound instanceof Expression expression ? expression.evaluate(context)
+                : convert(port == null ? null : port.type(), bound instanceof JsonNode json ? JSON.convertValue(json, Object.class) : bound);
+        if (value != null) input.put(name, value);
     }
 
     private static FormOperation.Port port(Map<String, FormOperation.Port> ports, String name) {
         FormOperation.Port exact = ports.get(name);
-        if (exact != null) return exact;
-        int dot = name.indexOf('.');
-        return dot < 0 ? null : ports.get(name.substring(0, dot) + ".*");
+        for (int dot = name.lastIndexOf('.'); exact == null && dot > 0; dot = name.lastIndexOf('.', dot - 1)) exact = ports.get(name.substring(0, dot) + ".*");
+        return exact;
     }
 
     private static String missing(FormOperation operation, Map<String, Object> input) {
@@ -185,21 +188,17 @@ public class OperationRunner {
                 .map(Map.Entry::getKey).findFirst().orElse(null);
     }
 
-    /** JSON value of a command to the type of the port. A value that does not fit is missing. */
-    private static Object convert(ValueType type, Object sent) {
-        if (sent == null) return null;
-        if (type.isList() && type != ValueType.ROWS) {
-            if (!(sent instanceof List<?> list)) return null;
-            var values = new ArrayList<>();
-            for (Object each : list) values.add(convert(type.element(), each));
-            return values;
-        }
+    /** Plain JSON to the Java type of the port. A value that does not fit is missing. */
+    private static Object convert(ValueType type, Object plain) {
+        if (plain == null || type == null) return plain;
+        if (type == ValueType.ROWS) return plain instanceof List<?> ? plain : null;
+        if (type.isList()) return plain instanceof List<?> list ? list.stream().map(each -> convert(type.element(), each)).toList() : null;
+        String text = plain instanceof String string ? string : null;
         return switch (type) {
-            case TEXT -> sent instanceof String text ? text.isEmpty() ? null : text : Values.text(sent);
-            case DECIMAL -> sent instanceof BigDecimal || !(sent instanceof String text) ? sent instanceof BigDecimal ? sent : null : Values.number(text);
-            case BOOLEAN -> sent instanceof Boolean ? sent : null;
-            case DATE -> sent instanceof String text ? Values.date(text, "year-first") : null;
-            case ROWS -> sent instanceof List<?> ? sent : null;
+            case TEXT -> text == null ? Values.text(plain) : text.isEmpty() ? null : text;
+            case DECIMAL -> plain instanceof Number number ? new BigDecimal(number.toString()) : Values.number(text);
+            case BOOLEAN -> plain instanceof Boolean ? plain : null;
+            case DATE -> Values.date(text, "year-first");
             default -> null;
         };
     }

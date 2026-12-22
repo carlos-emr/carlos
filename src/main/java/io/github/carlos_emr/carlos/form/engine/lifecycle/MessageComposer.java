@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import java.util.Collection;
 import java.util.Locale;
 import java.util.Map;
@@ -94,6 +95,15 @@ public class MessageComposer {
         }
         if (text == null || text.isBlank()) text = item;
         return row > 0 ? engine(language, "question.row", text, row) : text;
+    }
+
+    /** An answer as text for a comparison that the clinician reads. */
+    String answer(Question question, String language, Answer answer) {
+        if (!AnswerValues.isRecorded(answer)) return engine(language, "value.none");
+        if (question.type() == Question.Type.BOOLEAN && answer.state() == Answer.State.VALUE) {
+            return engine(language, Answer.YES.equals(answer) ? "value.yes" : "value.no");
+        }
+        return question.options().stream().filter(option -> option.code().equals(answer.text())).map(Question.Option::display).findFirst().orElse(answer.text());
     }
 
     /** Names for a sentence, without an endless list. */

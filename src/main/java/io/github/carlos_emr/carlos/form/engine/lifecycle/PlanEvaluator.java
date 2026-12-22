@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency.Effects;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -31,14 +32,15 @@ import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 
@@ -50,6 +52,8 @@ import org.springframework.stereotype.Service;
 public class PlanEvaluator {
     private static final int PASSES = 50;
     private static final String NOT_APPLICABLE = "rule.notApplicable";
+    /** Start of the id with which the clinician accepts that a result was not calculated. No check id contains a colon. */
+    static final String CALCULATION = "calculation:";
     private final MessageComposer messages;
 
     public PlanEvaluator(MessageComposer messages) {
@@ -74,6 +78,7 @@ public class PlanEvaluator {
         for (int pass = 0; pass < PASSES; pass++) {
             int version = work.current().answers().version();
             work.decided().clear();
+            work.unresolved().clear();
             clearWhatNoLongerApplies(work);
             mirror(work);
             for (String item : order) {
@@ -90,7 +95,7 @@ public class PlanEvaluator {
 
     private static void clearWhatNoLongerApplies(Evaluation work) {
         for (Behaviour.Dependency dependency : work.plan().behaviour().dependencies()) {
-            if (!dependency.clear() || dependency.effect() != Effects.ENABLE && dependency.effect() != Effects.SHOW) continue;
+            if (!dependency.clear() || dependency.effect() == Effects.LOCK) continue;
             var now = new Condition(work, work.current(), dependency.when());
             var before = new Condition(work, work.opened(), dependency.when());
             for (String item : dependency.items()) {
@@ -102,8 +107,8 @@ public class PlanEvaluator {
                     if (now.holds(place)) continue;
                     if (before.holds(place)) {
                         if (AnswerValues.isRecorded(work.now(place))) work.set(place, Answer.NULL);
-                    } else if (work.submitted().containsKey(place)) {
-                        // What did not apply at opening is history. It stays, but it cannot be edited either.
+                    } else if (work.submitted().containsKey(place) && AnswerValues.isRecorded(work.submitted().get(place))) {
+                        // What did not apply at opening is history. It stays, and it cannot be replaced by another answer.
                         work.set(place, work.before(place));
                     } else {
                         continue;
@@ -135,8 +140,8 @@ public class PlanEvaluator {
     private static boolean copy(Evaluation work, Behaviour.Copy copy, Place target) {
         if (!new Condition(work, work.current(), copy.when()).holds(target)) return false;
         Place source = work.beside(target, copy.from());
-        boolean started = work.isNewRow(target) || !new Condition(work, work.opened(), copy.when()).holds(target);
-        if (started || work.isChanged(source)) {
+        var condition = copy.when() == null ? Set.<Expression.Reference>of() : copy.when().references();
+        if (work.isTouched(condition, target) || work.isChanged(source) || !new Condition(work, work.opened(), copy.when()).holds(target)) {
             work.set(target, work.now(source));
         } else if (work.submitted().containsKey(target) && !AnswerValues.unchanged(work.now(target), work.now(source))) {
             // A stored difference is kept until the clinician changes something that the copy depends on.
@@ -149,20 +154,33 @@ public class PlanEvaluator {
     private static void calculate(Evaluation work, Behaviour.Calculation calculation, Place place) {
         if (NOT_APPLICABLE.equals(work.decided().get(place))) return;
         boolean submitted = work.submitted().containsKey(place);
+        // The clinician may type another value than the calculated one.
         if (submitted && !calculation.locked()) return;
         Question question = work.question(place);
+        Set<Expression.Reference> sources = PlanIndex.of(work.plan()).sources().get(calculation.item());
         Answer before = work.before(place);
-        boolean changed = inputsChanged(work, calculation.value(), place);
-        if (!submitted && !(changed && calculation.automatic())) {
+        boolean touched = work.isTouched(sources, place);
+        OperationResult.State unavailable = submitted || calculation.automatic() ? unavailable(work, calculation.value(), place) : null;
+        boolean waiting = unavailable != null && (touched || work.isNewRecord());
+        if (!submitted && !waiting && !(touched && calculation.automatic())) {
             // An earlier pass calculated it from an answer that has been cleared since.
             if (work.calculated().remove(place)) work.set(place, before);
             return;
         }
-        if (!changed && AnswerValues.sameValue(question, before, work.submitted().get(place))) {
+        if (!touched && submitted && AnswerValues.sameValue(question, before, work.submitted().get(place))) {
             work.set(place, before);
             return;
         }
-        Object value = calculation.value().evaluate(work.scope(work.current(), place));
+        Object value = null;
+        if (unavailable != null && work.hasInput(sources, place)) {
+            // An earlier result is not a result of these answers, and a missing one is not zero. The save asks about both.
+            work.set(place, before);
+            work.unresolved().put(place, unavailable);
+            work.decided().put(place, "rule.unavailable." + unavailable.name().toLowerCase(Locale.ROOT));
+            return;
+        } else if (unavailable == null) {
+            value = calculation.value().evaluate(work.scope(work.current(), place));
+        }
         Answer result;
         if (value != null) result = AnswerValues.answer(question, value);
         else if (!AnswerValues.isRecorded(before) || "keep".equals(calculation.missing())) result = before;
@@ -174,20 +192,34 @@ public class PlanEvaluator {
         work.decided().put(place, "rule.result");
     }
 
-    /** Compares values and not texts, through derived values. Facts and results of operations do not change in an editor. */
-    private static boolean inputsChanged(Evaluation work, Expression expression, Place place) {
+    /**
+     * State of an operation without which this expression has no meaning, null when there is none. An operation that was
+     * never loaded is a missing value and not a failure. {@code FAILED} comes first, because trying again can help.
+     */
+    private static OperationResult.State unavailable(Evaluation work, Expression expression, Place place) {
+        OperationResult.State found = null;
         for (Expression.Reference reference : expression.references()) {
             String name = reference.name();
-            boolean changed = switch (reference.kind()) {
-                case ITEM -> !AnswerValues.same(work.scope(work.opened(), place).item(name), work.scope(work.current(), place).item(name));
-                case COLUMN -> !AnswerValues.same(work.opened().column(name), work.current().column(name));
-                case GROUP -> !AnswerValues.same(work.opened().rows(name), work.current().rows(name));
-                case DERIVED -> inputsChanged(work, work.plan().behaviour().derived().get(name), new Place(place.item(), null));
-                default -> false;
+            OperationResult.State state = switch (reference.kind()) {
+                case RESULT -> {
+                    OperationResult result = work.current().known().results().get(name);
+                    yield result == null || result.state() == OperationResult.State.OK ? null : result.state();
+                }
+                case DERIVED -> unavailable(work, work.plan().behaviour().derived().get(name), Place.of(place.item()));
+                case ITEM -> work.unresolved().get(work.beside(place, name));
+                case COLUMN -> work.places(name).stream().map(work.unresolved()::get).filter(Objects::nonNull).findFirst().orElse(null);
+                default -> null;
             };
-            if (changed) return true;
+            if (state == OperationResult.State.FAILED) return state;
+            if (state != null) found = state;
         }
-        return false;
+        return found;
+    }
+
+    /** One question for each result that could not be calculated. Its id covers every row. */
+    List<Issue> unresolved(Evaluation work) {
+        return work.unresolved().entrySet().stream().map(entry -> new Issue(entry.getKey().item(), entry.getKey().row(),
+                CALCULATION + entry.getKey().item(), sentence(work, entry.getKey(), "rule.unavailable." + entry.getValue().name().toLowerCase(Locale.ROOT)), true)).toList();
     }
 
     /**
@@ -196,15 +228,13 @@ public class PlanEvaluator {
      */
     List<Issue> verifySubmitted(Evaluation work) {
         var issues = new LinkedHashMap<Place, Issue>();
-        Set<String> commandTargets = null;
         for (var edit : work.submitted().entrySet()) {
             Place place = edit.getKey();
             Question question = work.question(place);
             if (!AnswerValues.unchanged(edit.getValue(), work.now(place)) && !AnswerValues.sameValue(question, edit.getValue(), work.now(place))) {
                 issues.put(place, issue(work, place, work.decided().getOrDefault(place, "rule.result")));
             } else if (question.readOnly() && work.isChanged(place) && !work.decided().containsKey(place)) {
-                if (commandTargets == null) commandTargets = PlanReferences.commandTargets(work.plan());
-                if (!commandTargets.contains(place.item())) issues.put(place, issue(work, place, "rule.readOnly"));
+                if (!PlanIndex.of(work.plan()).commandTargets().contains(place.item())) issues.put(place, issue(work, place, "rule.readOnly"));
             }
         }
         for (Behaviour.Dependency dependency : work.plan().behaviour().dependencies()) {
@@ -315,7 +345,7 @@ public class PlanEvaluator {
         var findings = new Findings(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         for (Behaviour.Check check : work.plan().behaviour().checks()) {
             if (Collections.disjoint(check.on(), stages)) continue;
-            String group = rowGroup(work.plan(), check.valid());
+            String group = rowGroup(work.plan(), check.items(), check.valid());
             List<String> rows = group == null ? Collections.singletonList(null)
                     : work.current().answers().rows(group).stream().map(Answers.Row::key).toList();
             for (String row : rows) {
@@ -339,7 +369,7 @@ public class PlanEvaluator {
         return findings;
     }
 
-    private static boolean isChanged(Evaluation work, String item, String group, String row) {
+    static boolean isChanged(Evaluation work, String item, String group, String row) {
         return row != null && inGroup(work.plan(), item, group) ? work.isChanged(new Place(item, row)) : work.isChanged(item);
     }
 
@@ -350,14 +380,14 @@ public class PlanEvaluator {
 
     /** Questions with a recorded answer that the form does not show at the moment. */
     List<String> hidden(FormContext context) {
-        var work = new Evaluation(context, context, Map.of());
+        var work = Evaluation.of(context);
         return notApplicable(context, false).stream().filter(place -> work.question(place) != null && AnswerValues.isRecorded(work.now(place)))
                 .map(Place::item).distinct().toList();
     }
 
     /** Questions outside the form as it is answered now. {@code disabled}: include those that are shown but not enabled. */
     private static Set<Place> notApplicable(FormContext context, boolean disabled) {
-        var work = new Evaluation(context, context, Map.of());
+        var work = Evaluation.of(context);
         var found = new LinkedHashSet<Place>();
         for (FormPlan.Page page : work.plan().pages()) {
             if (page.when() == null || Boolean.TRUE.equals(page.when().evaluate(context))) continue;
@@ -380,40 +410,37 @@ public class PlanEvaluator {
         return found;
     }
 
-    /**
-     * Prefilled answers that are not saved yet also hold back the results that were calculated from nothing else.
-     *
-     * @param waiting link ids that are not saved yet; results are added
-     */
-    void holdBack(Evaluation work, Collection<String> waiting) {
-        if (waiting.isEmpty()) return;
-        for (String item : work.plan().behaviour().order()) {
-            Behaviour.Calculation calculation = work.plan().behaviour().calculations().get(item);
-            if (calculation == null || work.submitted().containsKey(Place.of(item)) || work.isChanged(item)) continue;
-            var recorded = new HashSet<String>();
-            collectRecorded(work, calculation.value(), recorded);
-            if (!recorded.isEmpty() && waiting.containsAll(recorded)) waiting.add(item);
+    /** Results that come only from prefilled answers which are not saved yet. They wait together with them. */
+    Set<String> waitingResults(Evaluation work, Set<String> waiting) {
+        var found = new LinkedHashSet<String>();
+        if (waiting.isEmpty()) return found;
+        var calculations = work.plan().behaviour().calculations();
+        for (String item : calculations.keySet()) {
+            if (work.question(Place.of(item)).group() != null || work.submitted().containsKey(Place.of(item)) || work.isChanged(item)) continue;
+            var answered = PlanIndex.of(work.plan()).sources().get(item).stream().filter(source -> source.kind() != Kind.RESULT)
+                    .filter(source -> source.kind() != Kind.ITEM || !calculations.containsKey(source.name())
+                            && AnswerValues.isRecorded(work.now(Place.of(source.name())))).toList();
+            if (!answered.isEmpty() && answered.stream().allMatch(source -> waiting.contains(source.name()))) found.add(item);
         }
+        return found;
     }
 
-    private static void collectRecorded(Evaluation work, Expression expression, Set<String> found) {
-        for (Expression.Reference reference : expression.references()) {
-            switch (reference.kind()) {
-                case DERIVED -> collectRecorded(work, work.plan().behaviour().derived().get(reference.name()), found);
-                case ITEM -> {
-                    if (AnswerValues.isRecorded(work.current().answers().get(reference.name()))) found.add(reference.name());
-                }
-                case COLUMN, GROUP -> found.add(reference.name());
-                default -> { }
+    /** Repeating group for whose rows a rule is evaluated one by one, null when it is evaluated once. */
+    static String rowGroup(FormPlan plan, List<String> items, Expression... expressions) {
+        var groups = new HashSet<String>();
+        items.forEach(item -> addGroup(plan, item, groups));
+        if (groups.isEmpty()) {
+            for (Expression expression : expressions) {
+                if (expression == null) continue;
+                expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM).forEach(reference -> addGroup(plan, reference.name(), groups));
             }
         }
+        return groups.size() == 1 ? groups.iterator().next() : null;
     }
 
-    /** Repeating group whose rows an expression is evaluated for, null when it is evaluated once. */
-    static String rowGroup(FormPlan plan, Expression expression) {
-        if (expression == null) return null;
-        return expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(reference -> plan.questions().get(reference.name()))
-                .filter(question -> question != null && question.group() != null).map(Question::group).findFirst().orElse(null);
+    private static void addGroup(FormPlan plan, String item, Set<String> groups) {
+        Question question = plan.questions().get(item);
+        if (question != null && question.group() != null) groups.add(question.group());
     }
 
     private Issue issue(Evaluation work, Place place, String rule) {

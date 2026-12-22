@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -47,16 +46,13 @@ final class AnswerValues {
 
     /** Value in expressions, null when the question is not answered or the text is not a value of its type. */
     static Object value(Question question, Answer answer) {
-        if (answer == null || !answer.isRecorded()) return null;
+        if (answer == null || answer.state() != Answer.State.VALUE) return null;
         String text = answer.text();
-        ValueType type = question.valueType();
-        if (answer.state() == Answer.State.UNREPRESENTED && type != ValueType.TEXT) return null;
-        if (answer.state() == Answer.State.UNREPRESENTED && question.type() == Question.Type.CHOICE) return null;
-        return switch (type) {
+        return switch (question.valueType()) {
             case BOOLEAN -> "true".equals(text) ? Boolean.TRUE : "false".equals(text) ? Boolean.FALSE : null;
             case DECIMAL -> Values.number(text);
             case DATE -> Values.date(text, order(question));
-            default -> text.isEmpty() ? null : text;
+            default -> text;
         };
     }
 
@@ -172,7 +168,7 @@ final class AnswerValues {
 
     /** How a calculated date is written into a text column that holds dates. */
     private static String pattern(Question question) {
-        String separator = question.control().source().path("date").path("separator").asText("-");
+        String separator = question.control().source().path("date").path("separator").asText("/");
         return switch (order(question)) {
             case "day-first" -> String.join(separator, "dd", "MM", "yyyy");
             case "month-first" -> String.join(separator, "MM", "dd", "yyyy");

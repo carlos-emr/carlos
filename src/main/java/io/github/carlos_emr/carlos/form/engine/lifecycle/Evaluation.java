@@ -20,15 +20,19 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -42,12 +46,35 @@ final class Evaluation {
     /** Answers that a rule of the package decided, with the engine text that explains it. */
     private final Map<Place, String> decided = new HashMap<>();
     private final Set<Place> calculated = new HashSet<>();
+    /** Results that cannot be calculated because an operation behind them was refused or failed, with its state. */
+    private final Map<Place, OperationResult.State> unresolved = new LinkedHashMap<>();
+    private final Set<String> renewed;
+    private final boolean fresh;
 
-    /** @param submitted answers that the browser sent; they are already part of {@code current} */
-    Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted) {
+    /**
+     * @param submitted answers that the browser sent; they are already part of {@code current}
+     * @param renewed operations that were read again while the editor was open and gave another result
+     */
+    Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed) {
+        this(opened, current, submitted, renewed, false);
+    }
+
+    private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, boolean fresh) {
         this.opened = opened;
         this.current = current;
         this.submitted = submitted;
+        this.renewed = renewed;
+        this.fresh = fresh;
+    }
+
+    /** A new record is being filled: every automatic result is calculated, also one without any answer behind it. */
+    static Evaluation ofNewRecord(FormContext empty, FormContext prefilled) {
+        return new Evaluation(empty, prefilled, Map.of(), Set.of(), true);
+    }
+
+    /** Nothing was edited: for reading conditions only. */
+    static Evaluation of(FormContext context) {
+        return new Evaluation(context, context, Map.of(), Set.of(), false);
     }
 
     FormPlan plan() {
@@ -76,6 +103,35 @@ final class Evaluation {
 
     Set<Place> calculated() {
         return calculated;
+    }
+
+    Map<Place, OperationResult.State> unresolved() {
+        return unresolved;
+    }
+
+    boolean isNewRecord() {
+        return Boolean.TRUE.equals(current.record("isNew"));
+    }
+
+    /** Whether one of these sources has another value than at opening. Values are compared and not texts. */
+    boolean isTouched(Set<Expression.Reference> sources, Place place) {
+        return fresh || isNewRow(place) || sources.stream().anyMatch(source -> switch (source.kind()) {
+            case ITEM -> !AnswerValues.same(scope(opened, place).item(source.name()), scope(current, place).item(source.name()));
+            case COLUMN -> !AnswerValues.same(opened.column(source.name()), current.column(source.name()));
+            case GROUP -> !AnswerValues.same(opened.rows(source.name()), current.rows(source.name()));
+            case RESULT -> renewed.contains(source.name());
+            default -> false;
+        });
+    }
+
+    /** Whether there is any answer to calculate with. Without answers behind it, a result only depends on the chart. */
+    boolean hasInput(Set<Expression.Reference> sources, Place place) {
+        var inputs = sources.stream().filter(source -> source.kind() != Expression.Reference.Kind.RESULT).toList();
+        return inputs.isEmpty() || inputs.stream().anyMatch(source -> switch (source.kind()) {
+            case ITEM -> scope(current, place).item(source.name()) != null;
+            case COLUMN -> current.column(source.name()).stream().anyMatch(Objects::nonNull);
+            default -> !current.rows(source.name()).isEmpty();
+        });
     }
 
     Question question(Place place) {

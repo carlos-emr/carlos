@@ -355,6 +355,11 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     }
 
     @Override
+    public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref) {
         throw new UnsupportedOperationException();
     }

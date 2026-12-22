@@ -41,6 +41,8 @@ final class FormContext implements EvaluationContext {
     private final Known known;
     private final AnswerState answers;
     private final Map<String, Object> row;
+    /** Key of the row when it is one of this form, so that its opened answers can be found. */
+    private final String rowKey;
     private final Derived derived;
 
     /**
@@ -60,13 +62,14 @@ final class FormContext implements EvaluationContext {
     }
 
     FormContext(Known known, AnswerState answers) {
-        this(known, answers, null, new Derived());
+        this(known, answers, null, null, new Derived());
     }
 
-    private FormContext(Known known, AnswerState answers, Map<String, Object> row, Derived derived) {
+    private FormContext(Known known, AnswerState answers, Map<String, Object> row, String rowKey, Derived derived) {
         this.known = known;
         this.answers = answers;
         this.row = row;
+        this.rowKey = rowKey;
         this.derived = derived;
     }
 
@@ -91,6 +94,11 @@ final class FormContext implements EvaluationContext {
         return answers;
     }
 
+    /** Called when something other than an answer has changed. */
+    void forgetDerived() {
+        derived.values.clear();
+    }
+
     Known known() {
         return known;
     }
@@ -98,7 +106,7 @@ final class FormContext implements EvaluationContext {
     /** The answers of one row in front; the context itself when the row does not exist. */
     EvaluationContext inRow(String group, String key) {
         Answers.Row found = key == null ? null : answers.row(group, key);
-        return at(found == null ? typed(group, new Answers.Row("", Map.of())) : typed(group, found));
+        return new FormContext(known, answers, typed(group, found == null ? new Answers.Row("", Map.of()) : found), key, derived);
     }
 
     @Override
@@ -120,7 +128,10 @@ final class FormContext implements EvaluationContext {
     @Override
     public Object stored(String linkId) {
         Question question = known.plan.questions().get(linkId);
-        return question == null || question.group() != null ? null : AnswerValues.value(question, known.opened.values().get(linkId));
+        if (question == null) return null;
+        if (question.group() == null) return AnswerValues.value(question, known.opened.values().get(linkId));
+        return known.opened.rows().getOrDefault(question.group(), List.of()).stream().filter(each -> each.key().equals(rowKey)).findFirst()
+                .map(each -> AnswerValues.value(question, each.values().get(linkId))).orElse(null);
     }
 
     @Override
@@ -136,7 +147,7 @@ final class FormContext implements EvaluationContext {
         }
         if (!derived.values.containsKey(name)) {
             var expression = known.plan.behaviour().derived().get(name);
-            derived.values.put(name, expression == null ? null : expression.evaluate(row == null ? this : new FormContext(known, answers, null, derived)));
+            derived.values.put(name, expression == null ? null : expression.evaluate(row == null ? this : new FormContext(known, answers, null, null, derived)));
         }
         return derived.values.get(name);
     }
@@ -178,10 +189,10 @@ final class FormContext implements EvaluationContext {
 
     @Override
     public EvaluationContext at(Map<String, Object> values) {
-        if (row == null) return new FormContext(known, answers, values, derived);
+        if (row == null) return new FormContext(known, answers, values, null, derived);
         var both = new HashMap<>(row);
         both.putAll(values);
-        return new FormContext(known, answers, both, derived);
+        return new FormContext(known, answers, both, rowKey, derived);
     }
 
     @Override
