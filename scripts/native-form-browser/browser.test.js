@@ -2016,6 +2016,38 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeDraft').map(({set}) => set), [{line1: 'FAKE'}]);
         assert.equal(await dialog(page).count(), 0, 'nobody is interrupted');
     });
+
+    it('tells once that another window keeps unsaved work of its own, and tries again', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave = {mode: 'draft', seconds: 1};
+        const page = await openData(data, {assets: directory('river-walk')});
+        const refuse = () => [409, {error: {code: 'conflict', message: 'FAKE another window has unsaved work.', items: []}}];
+        backend.next('nativeDraft', refuse, refuse);
+        await fill(page, {guide: 'FAKE one'});
+        const told = notice(page, 'FAKE another window has unsaved work.');
+        await told.waitFor();
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        await told.getByRole('button', {name: 'Close'}).click();
+        await eventually(async () => assert.equal(backend.bodies('nativeDraft').length, 2), 5000);
+        assert.equal(await told.count(), 0, 'told once');
+        await waitForState(page, 'kept privately');
+        assert.deepEqual(backend.bodies('nativeDraft').map(({set}) => set), Array(3).fill({guide: 'FAKE one'}));
+        backend.next('nativeDraft', refuse);
+        await fill(page, {guide: 'FAKE two'});
+        await told.waitFor();
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(await told.count(), 0, 'everything is saved now');
+    });
+
+    it('tells a stored text that is damaged from a question that has no place here', async () => {
+        const page = await openWalk({unavailable: ['homeTown'], unreadable: ['guide'], record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+        const [damaged, missing] = [notice(page, 'is damaged and cannot be read'), notice(page, 'Either this clinic has no place for them')];
+        const {guide, homeTown} = pageData(directory('river-walk')).questions;
+        assert.deepEqual([(await damaged.textContent()).includes(guide.text), (await damaged.textContent()).includes(homeTown.text)], [true, false]);
+        assert.deepEqual([(await missing.textContent()).includes(guide.text), (await missing.textContent()).includes(homeTown.text)], [false, true]);
+        assert.equal(await page.locator('.nf-remark .nf-lack').first().textContent(), 'The stored text is damaged. It is shown above the form.');
+    });
 });
 
 describe('chart information that arrives after the opening', () => {

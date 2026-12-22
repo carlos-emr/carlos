@@ -364,7 +364,8 @@ export class Control {
         this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
         // Where the answer itself has no visible place, the words need one.
         const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
-        this.#note.replaceChildren(...what, ...isUnavailable ? [el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
+        this.#note.replaceChildren(...what, ...isUnavailable ? [view.model.damaged.has(cell.id) ? el('span', {class: 'nf-lack', text: say('unreadable.hint')})
+                : el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
             : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
             : isKept ? act(say('answer.keepStored'), () => { view.edit(cell, cell.base); view.settled(cell); })
             : state === 'stale' ? this.#staleWords()

@@ -104,7 +104,10 @@ export class Session {
         const {data, model, view} = this;
         for (const [index, {severity, text}] of (data.notices ?? []).entries()) view.notice('server-' + index, {severity, text});
         this.#tellUnavailable();
-        if (model.unavailable.size) view.notice('unavailable', {severity: 'warning', text: say('unavailable.title', {list: model.unavailableNames().join('; ')})});
+        const {damaged} = model;
+        const missing = [...model.unavailable].filter(id => !damaged.has(id));
+        if (missing.length) view.notice('unavailable', {severity: 'warning', text: say('unavailable.title', {list: model.unavailableNames(missing).join('; ')})});
+        if (damaged.size) view.notice('unreadable', {severity: 'warning', text: say('unreadable.title', {list: model.unavailableNames(damaged).join('; ')})});
         this.#watchWindow();
         // Of a new form nothing is recorded yet.
         const {answers, details} = view.withoutControl(() => !data.record.isNew);
@@ -441,6 +444,8 @@ export class Session {
             return this.#endAfterSave(attempt, error);
         }
         this.#kept = null;
+        this.#isBlocked = false;
+        view.notice('other-draft');
         this.#hasSaved = true;
         this.#isEnded = false;
         view.clearIssues();
@@ -748,6 +753,13 @@ export class Session {
                 this.#tellEnded();
                 return view.setState(say('state.unsaved') + without, true);
             }
+            // Another window of this user keeps work of its own. That is told once, and tried again: it may be saved or closed by now.
+            const isBlocked = result.state === 'refused' && result.error.code === 'conflict';
+            if (isBlocked !== this.#isBlocked) {
+                this.#isBlocked = isBlocked;
+                view.notice('other-draft', {severity: 'warning', text: isBlocked ? result.error.message : undefined});
+            }
+            if (isBlocked) return view.setState(say('state.unsaved') + without, true);
             if (result.state !== 'ok') return view.setState(say('state.draftFailed'), true);
             this.#kept = {changes, time: clock()};
         }

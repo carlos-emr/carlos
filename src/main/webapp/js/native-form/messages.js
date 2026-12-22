@@ -55,6 +55,8 @@ export const ENGLISH = Object.freeze({
     'answer.confirm': 'Use this answer',
     'value.unavailable': 'Not available',
     'unavailable.hint': 'This answer cannot be shown here. Either this clinic has no place for it, or what is stored cannot be read. That is not the same as an unanswered question.',
+    'unreadable.hint': 'The stored text is damaged. It is shown above the form.',
+    'unreadable.title': 'What is stored for these questions is damaged and cannot be read. That does not mean that nothing was answered: {list}',
     'unavailable.title': 'These answers cannot be shown here. Either this clinic has no place for them, or what is stored cannot be read. That does not mean that nothing was answered: {list}',
     'value.stale': '{value} (not recalculated)',
     'value.unmarked': 'Highlighting not available',

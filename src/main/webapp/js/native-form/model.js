@@ -277,7 +277,9 @@ export class FormModel {
         }));
         this.groups = new Map(Object.entries(groups ?? {}).map(([id, group]) => [id, {...group, id, items: group.items.map(item => this.question(item))}]));
         /** Questions without a place to store an answer at this site. An answer may exist, so they are not unanswered. */
-        this.unavailable = new Set(list(data.unavailable).map(id => this.question(id).id));
+        // Either the site has no place for a question, or the whole text that is stored there is damaged. Neither is unanswered.
+        this.damaged = new Set(list(data.unreadable).map(id => this.question(id).id));
+        this.unavailable = new Set([...list(data.unavailable).map(id => this.question(id).id), ...this.damaged]);
         this.facts = typedMap(data.facts, data.types?.facts);
         this.parameters = typedMap(data.parameters, data.types?.parameters);
         this.results = new Map(Object.entries(data.results ?? {}).map(([name, result]) => [name, this.typedResult(name, result)]));
@@ -1003,10 +1005,9 @@ export class FormModel {
         for (const question of group.items) this.#touch('item:' + question.id, seen);
     }
 
-    /** Whether a row of the group could be stored at this site. */
-    /** What to call the questions that are unavailable: a group that is unavailable as a whole has one name. */
-    unavailableNames() {
-        const names = [...this.unavailable].map(id => {
+    /** What to call questions that are unavailable: a group that is unavailable as a whole has one name. */
+    unavailableNames(ids = this.unavailable) {
+        const names = [...ids].map(id => {
             const question = this.question(id);
             const whole = question.group && !this.isGroupAvailable(question.group) && this.group(question.group).text;
             return whole || question.text || id;
@@ -1014,6 +1015,7 @@ export class FormModel {
         return [...new Set(names)];
     }
 
+    /** Whether a row of the group could be stored at this site. */
     isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
 
     /** Adds an empty row at the end; null when the group is full. */
