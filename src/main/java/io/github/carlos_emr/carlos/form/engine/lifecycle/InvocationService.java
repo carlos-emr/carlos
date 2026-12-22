@@ -124,6 +124,14 @@ public class InvocationService {
         return result;
     }
 
+    /** Whether this account has already done something under this receipt. */
+    @Transactional(readOnly = true)
+    public boolean isKnown(LoggedInInfo user, String receipt) {
+        UUID id = SaveService.receipt(receipt);
+        int account = Editors.account(user);
+        return id != null && deliveries.find(id).stream().anyMatch(done -> done.securityNo() == account && done.providerNo().equals(user.getLoggedInProviderNo()));
+    }
+
     private OperationResult replay(Editor editor, Behaviour.OperationUse use, String command, List<Delivery> known) throws FormRefusal {
         Opening opening = editor.opening();
         for (Delivery first : known) {

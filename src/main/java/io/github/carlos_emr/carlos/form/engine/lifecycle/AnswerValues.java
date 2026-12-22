@@ -98,6 +98,11 @@ final class AnswerValues {
         return answer != null && answer.isRecorded();
     }
 
+    /** A stored answer that its question cannot express, a 7 in a tick box for example. It is not an empty one. */
+    static boolean isUnreadable(Answer answer) {
+        return answer != null && answer.state() == Answer.State.UNREPRESENTED;
+    }
+
     /** The first rule that a new answer breaks, null when it can be stored. */
     static Broken broken(Question question, Answer answer) {
         if (!answer.isRecorded()) return null;

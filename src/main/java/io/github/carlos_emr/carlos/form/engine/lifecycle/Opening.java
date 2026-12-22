@@ -55,7 +55,7 @@ import java.util.Set;
  * @param window null when this is what the window was opened with
  */
 record Opening(FormPlan plan, String entry, String page, int demographicNo, Integer appointmentNo, LocalDate day, ZoneId zone, String language,
-               Map<String, String> parameters, boolean readOnly, StoredRecord record, RecordRef newest, Map<Place, OperationResult.State> outdated,
+               Map<String, String> parameters, boolean readOnly, StoredRecord record, RecordRef newest, Map<Place, Missing> outdated,
                Set<String> unavailable, Map<String, Answer> initial, Map<String, String> waiting, Map<String, Object> facts,
                Map<String, OperationResult> results, Map<String, Map<String, Object>> asked, Map<String, Answer> refresh, Set<String> renewed, OfferedDraft draft, Window window) {
     Opening {
@@ -106,7 +106,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
 
     /** The same opening with everything that was read from the chart. */
     Opening filled(Map<String, Object> chart, Map<String, OperationResult> read, Map<String, Map<String, Object>> inputs,
-                   Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> shown, Map<String, String> suggested, Map<String, Answer> offered) {
+                   Map<Place, Missing> stillOutdated, Map<String, Answer> shown, Map<String, String> suggested, Map<String, Answer> offered) {
         return new Opening(plan, entry, page, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, record, newest, stillOutdated, unavailable,
                 shown, suggested, chart, read, inputs, offered, Set.of(), draft, null);
     }
@@ -122,7 +122,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
      * @param sent answers of that save, with the rows as the browser named them
      * @param keepDraft the clinician has not decided about the offered draft yet
      */
-    Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, OperationResult.State> stillOutdated, Map<String, Answer> stillInitial,
+    Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, Missing> stillOutdated, Map<String, Answer> stillInitial,
                   Map<String, String> stillWaiting, Map<String, Answer> stillOffered, Set<Window.Step> done, boolean keepDraft) {
         return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, saved,
                 saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, stillOffered, Set.of(), keepDraft ? draft : null,

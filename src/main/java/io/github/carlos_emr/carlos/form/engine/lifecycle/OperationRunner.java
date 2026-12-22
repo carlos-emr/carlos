@@ -83,7 +83,7 @@ public class OperationRunner {
             var other = context.known().plan().behaviour().operations().get(name);
             if (other != null && other.onOpen()) load(other, context, call, results, asked, waiting);
         }
-        OperationResult.State unknown = context.unavailable(use.when());
+        Missing unknown = context.unavailable(use.when());
         if (unknown == null && use.when() != null && !Boolean.TRUE.equals(use.when().evaluate(context))) return;
         Answered answered = unknown == null ? read(use, context, Map.of(), call) : new Answered(Map.of(), unavailable(unknown, use, context));
         results.put(use.name(), answered.result());
@@ -114,25 +114,25 @@ public class OperationRunner {
         try {
             FormOperation operation = find(use.operation(), language);
             // An operation that needs the result of another one says the same as that one. It has not found nothing.
-            OperationResult.State unknown = unavailable(use.input(), arguments.keySet(), context);
+            Missing unknown = unavailable(use.input(), arguments.keySet(), context);
             if (unknown != null) return unavailable(unknown, use, context);
             input.putAll(input(operation, use.input(), context, arguments));
             // Nothing was looked up, so this is not the same as an empty chart.
             if (missing(operation, input) != null) throw new OperationFailure(messages.engine(language, "operation.unanswered"));
-            if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context);
+            if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
-            return unavailable(result.state(), use, context);
+            return unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {
             return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(),
                     failure.input() == null ? failure.getMessage() : messages.engine(language, "operation.unanswered"))
-                    : unavailable(OperationResult.State.FAILED, use, context);
+                    : unavailable(Missing.FAILED, use, context);
         } catch (SecurityException _) {
-            return unavailable(OperationResult.State.DENIED, use, context);
+            return unavailable(Missing.DENIED, use, context);
         } catch (RuntimeException failure) {
             // The message of a database error can quote chart data.
             MiscUtils.getLogger().error("Form operation {} failed: {}", use.operation(), failure.getClass().getName());
-            return unavailable(OperationResult.State.FAILED, use, context);
+            return unavailable(Missing.FAILED, use, context);
         }
     }
 
@@ -174,17 +174,13 @@ public class OperationRunner {
         return operation.privileges().stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
     }
 
-    /** State of another operation whose result is an input, null when every input is known. */
-    private static OperationResult.State unavailable(Map<String, Object> bound, Set<String> replaced, FormContext context) {
-        OperationResult.State found = null;
-        for (var each : bound.entrySet()) {
-            if (replaced.contains(each.getKey())) continue;
-            OperationResult.State state = each.getValue() instanceof Expression expression ? context.unavailable(expression)
-                    : each.getValue() instanceof Map<?, ?> nested ? unavailable(texts(nested), Set.of(), context) : null;
-            if (state == OperationResult.State.FAILED) return state;
-            if (state != null) found = state;
-        }
-        return found;
+    /** Why the result of another operation is missing that is an input here, null when every input is known. */
+    private static Missing unavailable(Map<String, Object> bound, Set<String> replaced, FormContext context) {
+        return Missing.worst(bound.entrySet().stream().filter(each -> !replaced.contains(each.getKey())).map(each -> switch (each.getValue()) {
+            case Expression expression -> context.unavailable(expression);
+            case Map<?, ?> nested -> unavailable(texts(nested), Set.of(), context);
+            case null, default -> null;
+        }));
     }
 
     private static Map<String, Object> texts(Map<?, ?> nested) {
@@ -193,10 +189,10 @@ public class OperationRunner {
         return plain;
     }
 
-    private OperationResult unavailable(OperationResult.State state, Behaviour.OperationUse use, FormContext context) {
+    private OperationResult unavailable(Missing reason, Behaviour.OperationUse use, FormContext context) {
         String language = context.known().language();
-        String text = use.unavailable() == null ? messages.engine(language, state == OperationResult.State.DENIED ? "operation.denied" : "operation.failed") : messages.text(context.known().plan(), language, use.unavailable(), context);
-        return new OperationResult(state, List.of(), text);
+        String text = use.unavailable() == null ? messages.engine(language, reason == Missing.DENIED ? "operation.denied" : "operation.failed") : messages.text(context.known().plan(), language, use.unavailable(), context);
+        return new OperationResult(reason.state(), List.of(), text);
     }
 
     private static Map<String, Object> input(FormOperation operation, Map<String, Object> bound, EvaluationContext context, Map<String, Object> arguments) {

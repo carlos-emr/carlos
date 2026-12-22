@@ -145,9 +145,9 @@ public class RecordOpener {
     }
 
     /** Results that the clinician accepted at the last save although they do not belong to the answers beside them. */
-    private Map<Place, OperationResult.State> outdated(FormPlan plan, StoredRecord record) {
+    private Map<Place, Missing> outdated(FormPlan plan, StoredRecord record) {
         if (record == null) return Map.of();
-        var found = new LinkedHashMap<Place, OperationResult.State>();
+        var found = new LinkedHashMap<Place, Missing>();
         deliveries.find(record.demographicNo(), record.ref(), Evidence.EFFECT).map(entry -> Evidence.read(entry.result()).outdated()).orElse(Map.of())
                 .forEach((place, state) -> {
                     Question question = plan.questions().get(place.item());
@@ -241,9 +241,9 @@ public class RecordOpener {
         private final Map<String, String> waiting = new HashMap<>();
         private final Map<String, Answer> refresh = new LinkedHashMap<>();
         private final List<ChartChange> changes = new ArrayList<>();
-        private final Map<Place, OperationResult.State> outdated;
+        private final Map<Place, Missing> outdated;
         /** Questions that stay empty because chart information behind them could not be read, by its state. */
-        private final Map<OperationResult.State, Set<String>> unknown = new EnumMap<>(OperationResult.State.class);
+        private final Map<Missing, Set<String>> unknown = new EnumMap<>(Missing.class);
         private final Set<String> shortened = new LinkedHashSet<>();
         private final Set<String> replaced = new LinkedHashSet<>();
         private final Set<String> leftOut = new LinkedHashSet<>();
@@ -306,7 +306,7 @@ public class RecordOpener {
             if (!leftOut.isEmpty()) warn(notices, base.language(), "notice.chartLeftOut", messages.questions(plan, base.language(), leftOut));
         }
 
-        private boolean isUnknown(String item, OperationResult.State state) {
+        private boolean isUnknown(String item, Missing state) {
             if (state != null) unknown.computeIfAbsent(state, _ -> new LinkedHashSet<>()).add(item);
             return state != null;
         }
@@ -336,7 +336,7 @@ public class RecordOpener {
                 Question question = plan.questions().get(prefill.item());
                 if (base.unavailable().contains(prefill.item()) || question.group() != null || !now.test(prefill.item()) || decided.contains(prefill.item())) continue;
                 if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page()))) continue;
-                OperationResult.State missing = context.unavailable(prefill.when());
+                Missing missing = context.unavailable(prefill.when());
                 if (missing == null && prefill.when() != null && !Boolean.TRUE.equals(prefill.when().evaluate(context))) continue;
                 decided.add(prefill.item());
                 if (isUnknown(prefill.item(), missing != null ? missing : context.unavailable(prefill.value()))) continue;
@@ -446,9 +446,10 @@ public class RecordOpener {
                 if (calculation == null || !calculation.automatic() || !outdated.containsKey(place)) continue;
                 FormContext context = context(state);
                 // A result that was made of this one waits for it.
-                var known = context.unavailable(calculation.value(), source -> waiting.containsKey(source.name()) ? null
-                        : outdated.entrySet().stream().filter(each -> each.getKey().item().equals(source.name())).map(Map.Entry::getValue).findFirst().orElse(null));
-                Object value = known == null ? calculation.value().evaluate(context) : null;
+                var behind = new LinkedHashMap<>(outdated);
+                behind.keySet().removeIf(each -> waiting.containsKey(each.item()));
+                Missing missing = new Evaluation(context, context, Map.of(), Set.of(), behind).unknown(calculation.value(), null);
+                Object value = missing == null ? calculation.value().evaluate(context) : null;
                 if (value == null) continue;
                 Question question = plan.questions().get(item);
                 Answer answer = AnswerValues.answer(question, value);

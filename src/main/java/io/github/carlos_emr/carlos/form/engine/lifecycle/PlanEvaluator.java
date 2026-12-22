@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
-import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency.Effects;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -169,12 +168,13 @@ public class PlanEvaluator {
     private static void calculate(Evaluation work, Behaviour.Calculation calculation, Place place) {
         if (NOT_APPLICABLE.equals(work.decided().get(place))) return;
         boolean submitted = work.submitted().containsKey(place);
-        OperationResult.State unavailable = submitted || calculation.automatic() ? work.unavailable(work.current(), calculation.value(), place.row()) : null;
-        // The clinician may type another value than the calculated one. An empty answer does not replace a result that is unavailable.
-        if (submitted && !calculation.locked() && (unavailable == null || AnswerValues.isRecorded(work.submitted().get(place)))) return;
+        Missing unavailable = submitted || calculation.automatic() ? work.unknown(calculation.value(), place.row()) : null;
+        Answer before = work.before(place);
+        // The clinician may type another value than the calculated one, or remove it. An empty answer where nothing was recorded
+        // says nothing about a result that is unavailable.
+        if (submitted && !calculation.locked() && (unavailable == null || AnswerValues.isRecorded(before) || AnswerValues.isRecorded(work.submitted().get(place)))) return;
         Question question = work.question(place);
         Set<Expression.Reference> sources = PlanIndex.of(work.plan()).sources().get(calculation.item());
-        Answer before = work.before(place);
         boolean touched = work.isTouched(sources, place);
         boolean waiting = unavailable != null && (touched || work.isNewRecord());
         if (!submitted && !waiting && !(touched && calculation.automatic())) {
@@ -316,7 +316,7 @@ public class PlanEvaluator {
                 for (Place place : group ? List.of(Place.of(item)) : work.places(item)) {
                     boolean answered = group ? !work.current().answers().rows(item).isEmpty() : AnswerValues.isRecorded(work.now(place));
                     if (answered || outside.contains(place)) continue;
-                    OperationResult.State reason = condition.unknown(place);
+                    Missing reason = condition.unknown(place);
                     if (reason != null) {
                         unknown.putIfAbsent(place, new Issue(item, place.row(), REQUIRED + item, sentence(work, place, "rule.requiredUnknown." + name(reason)), true));
                     }
@@ -354,7 +354,7 @@ public class PlanEvaluator {
 
     /**
      * Runs the checks of these moments. A check without a value passes: missing answers are the business of requirements. A
-     * check that needs chart information which could not be read has not passed. It is a question of its own.
+     * check that needs something which could not be read has not passed. It is a question of its own.
      *
      * @param window the same answers compared with those that this window was opened with. A save in between does not end an
      *        edit, because the check of a later submission has not seen it yet
@@ -369,7 +369,7 @@ public class PlanEvaluator {
             for (String row : rows) {
                 if (check.editedOnly() && !check.items().isEmpty() && check.items().stream().noneMatch(item -> isChanged(window, item, group, row))) continue;
                 EvaluationContext scope = row == null ? work.current() : work.current().inRow(group, row);
-                OperationResult.State unknown = work.unavailable(work.current(), check.valid(), row);
+                Missing unknown = work.unknown(check.valid(), row);
                 if (unknown != null) {
                     String names = messages.questions(work.plan(), work.language(), named(work.plan(), check.items(), check.valid()));
                     String text = messages.engine(work.language(), (names.isEmpty() ? "rule.uncheckedForm." : "rule.unchecked.") + name(unknown),
@@ -414,8 +414,8 @@ public class PlanEvaluator {
     }
 
     /** Part of a text key. */
-    static String name(OperationResult.State state) {
-        return state.name().toLowerCase(Locale.ROOT);
+    static String name(Missing reason) {
+        return reason.name().toLowerCase(Locale.ROOT);
     }
 
     static boolean isChanged(Evaluation work, String item, String group, String row) {
@@ -550,7 +550,7 @@ public class PlanEvaluator {
             this.otherwise = otherwise;
         }
 
-        private OperationResult.State unknown(Place place) {
+        private Missing unknown(Place place) {
             return work.unavailable(context, when, place.row());
         }
 

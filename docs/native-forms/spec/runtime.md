@@ -56,9 +56,9 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
 A connection that breaks while the database commits leaves the outcome unknown. The answer is then 500 `uncertain`, never "nothing was saved", and the browser repeats the request with the same receipt.
 
-The same receipt with the same content returns the first result; with other content it is `409 conflict`. A user whose editor is gone, for example after signing in again, is told that the save of that receipt was carried out. Drafts use the same patch, are private to the user and never appear in the chart.
+The same receipt with the same content returns the first result; with other content it is `409 conflict`. A user whose editor is gone, for example after signing in again, is told that the save of that receipt was carried out, and the same for an operation that was confirmed outside a save. Drafts use the same patch, are private to the user and never appear in the chart.
 
-What the clinician was asked and has confirmed is kept with the revision: one row in `native_form_delivery` under the receipt of the save, effect `form:confirmed`. Its result lists the ids of the checks and every stored result that does not belong to the answers beside it, with the reason (`{"outdated": "dose", "state": "FAILED"}`). A later opening, save and print of that record reads it.
+What the clinician was asked and has confirmed is kept with the revision: one row in `native_form_delivery` under the receipt of the save, effect `form:confirmed`. Its result lists the ids of the checks and every stored result that does not belong to the answers beside it, with the reason (`{"outdated": "dose", "state": "FAILED"}`; `DENIED`, `FAILED` or `UNREADABLE`). A later opening, save and print of that record reads it.
 
 **Checks of what was edited.** A check with `"scope": "edited"` concerns the answers that changed since the window was opened, not only since the last save. An error that an earlier save allowed therefore still prevents the completion, and an old answer of the opened record never does. A timed save that makes a revision runs the error checks of `save`; when one fails there is no revision, and the browser keeps the answers as a private draft.
 
@@ -86,9 +86,13 @@ A calculation has more rules:
 | Case | Rule |
 |---|---|
 | No input of the calculation changed | The stored answer stays, without a word. Opening a record never recalculates it |
-| An input changed | The stored answer stays visible, marked as not recalculated. The save is refused with 422 and an entry in `confirm` whose id is `calculation:<linkId>`. It succeeds when that id is in `accepted`, or when the calculation allows an override and the clinician entered a value |
+| An input changed | The stored answer stays visible, marked as not recalculated. The save is refused with 422 and an entry in `confirm` whose id is `calculation:<linkId>`. It succeeds when that id is in `accepted`, or when the calculation allows an override and the clinician entered a value or removed the stored one |
 | New record | The answer stays missing, never zero, with the same question |
 | An input of the calculation is missing | This is not a failure. The declared empty result applies |
+
+**A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input. Conditions of questions, pages, copies and requirements, and the content of effects, read it as an empty answer, so what is visible stays as it was.
+
+**A result that the clinician may type over** (`"override": "allowed"`) is stored as the page shows it. The page sends it whenever one of its inputs differs from the opened record, also when it equals the recorded answer and when the clinician removed it, except while it is marked as not recalculated. The server takes what is sent as the answer of the clinician and calculates only what is not sent.
 
 The server finds these cases itself. An accepted `calculation:` id that was not needed is ignored, because the server can have data that the browser lacks, and the calculated result is stored. A timed save is refused instead of asked about; the browser keeps a private draft. A denied operation says that the information is not available to the user and nothing else about it.
 

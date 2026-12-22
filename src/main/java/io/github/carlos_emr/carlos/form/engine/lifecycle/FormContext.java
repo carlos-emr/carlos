@@ -117,30 +117,23 @@ final class FormContext implements EvaluationContext {
     }
 
     /**
-     * State of a refused or failed operation without which an expression has no meaning, null when there is none. Chart
-     * information that could not be read is not an empty chart, so nothing may be concluded from such an expression. An
-     * operation that was never loaded is a missing value and not a failure. {@code FAILED} comes first, because trying again
-     * can help.
+     * What an expression needs and does not have, null when nothing is missing. Chart information that could not be read is
+     * not an empty chart, so nothing may be concluded from such an expression. An operation that was never loaded is a
+     * missing value and not a failure.
      *
-     * @param ofAnswers state of a reference to an answer, a column or a group
+     * @param ofAnswers the same for a reference to an answer, a column or a group
      */
-    OperationResult.State unavailable(Expression expression, Function<Expression.Reference, OperationResult.State> ofAnswers) {
-        OperationResult.State found = null;
+    Missing unavailable(Expression expression, Function<Expression.Reference, Missing> ofAnswers) {
         if (expression == null) return null;
-        for (Expression.Reference reference : expression.references()) {
-            OperationResult.State state = switch (reference.kind()) {
-                case RESULT -> {
-                    OperationResult result = known.results.get(reference.name());
-                    yield result == null || result.state() == OperationResult.State.OK ? null : result.state();
-                }
-                case DERIVED -> unavailable(known.plan.behaviour().derived().get(reference.name()), ofAnswers);
-                case ITEM, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : OperationResult.State.FAILED;
-                default -> null;
-            };
-            if (state == OperationResult.State.FAILED) return state;
-            if (state != null) found = state;
-        }
-        return found;
+        return Missing.worst(expression.references().stream().map(reference -> switch (reference.kind()) {
+            case RESULT -> {
+                OperationResult result = known.results.get(reference.name());
+                yield result == null ? null : Missing.of(result.state());
+            }
+            case DERIVED -> unavailable(known.plan.behaviour().derived().get(reference.name()), ofAnswers);
+            case ITEM, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : Missing.FAILED;
+            default -> null;
+        }));
     }
 
     private boolean isPlaced(Expression.Reference reference) {
@@ -151,7 +144,7 @@ final class FormContext implements EvaluationContext {
     }
 
     /** The same without the results behind the answers. */
-    OperationResult.State unavailable(Expression expression) {
+    Missing unavailable(Expression expression) {
         return unavailable(expression, _ -> null);
     }
 
