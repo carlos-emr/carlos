@@ -41,6 +41,8 @@ final class FootLines {
     private static final float PRINTABLE = 12;
     private static final float LOWEST = 2;
     private static final float CLEAR = 1;
+    /** Distance to what stands on the same line, so that nobody reads both as one text. */
+    private static final float ASIDE = 12;
 
     /** A point of alignment on a baseline. */
     record Point(float x, float y, int align) { }
@@ -157,8 +159,9 @@ final class FootLines {
 
     /** @param margin whether the paper below the text has to be free as well: a gap between two lines of the form is not its margin */
     private boolean isFree(Area area, boolean margin) {
-        float left = area.left() - 2 * CLEAR;
-        float right = area.right() + 2 * CLEAR;
+        float aside = margin ? ASIDE : 2 * CLEAR;
+        float left = area.left() - aside;
+        float right = area.right() + aside;
         float bottom = margin ? 0 : area.bottom() - CLEAR;
         float top = area.top() + CLEAR;
         return area.left() >= 0 && area.right() <= width && ink.isFree(left, bottom, right, top)

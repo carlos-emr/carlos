@@ -19,9 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.util.List;
 
 /**
  * Keeps the writers of the original form pages away from a table in which the forms engine already keeps records. The
@@ -50,5 +52,24 @@ public final class OriginalFormTable {
     public static void requireWritable(RecordDirectory records, String table) {
         if (table == null || table.isBlank()) throw new IllegalStateException("The table of a form record is not known");
         if (records.isWrittenByEngine(table)) throw new RehabSubmission.Stale();
+    }
+
+    /**
+     * For the readers that know nothing but the original table. The engine continues the records of a frozen table in its
+     * own tables, so the newest revision of a visit can be there.
+     *
+     * @param table table of the record, in any case
+     * @return false when the engine has a revision of this patient elsewhere, and also when that cannot be found out
+     */
+    public static boolean hasEveryRevision(String table, int demographicNo) {
+        RecordDirectory records = SpringUtils.getBean(RecordDirectory.class);
+        List<HistorySource> frozen = records.sources().stream()
+                .filter(source -> source.write() == HistorySource.Write.FROZEN && source.relations().get("record").table().equalsIgnoreCase(table)).toList();
+        if (frozen.isEmpty()) return true;
+        var found = records.chartRecords(frozen, demographicNo);
+        return frozen.stream().allMatch(source -> {
+            var list = found.get(source.key());
+            return list != null && list.failure() == null && list.records().stream().noneMatch(record -> record.ref().id() >= source.firstNewId());
+        });
     }
 }

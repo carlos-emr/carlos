@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportSourceCatalogueDao;
@@ -503,6 +504,59 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         }
     }
 
+    /** One saved revision of the form engine with one answer. */
+    private void engineRevision(int chart, String form, Integer original, int number, Integer address, String day, String answer) {
+        String source = original == null ? null : "formRourke2009";
+        if (number == 1)
+            sql.update("insert into native_form_instance(demographic_no,form_key,provider_no,security_no,created_at,source_key,source_record_id,lastUpdateUser)"
+                    + " values(?,?,'999998',1,?,?,?,'synthetic')", chart, form, day, source, original);
+        int instance = sql.queryForObject("select max(instance_id) from native_form_instance where demographic_no=? and form_key=?", Integer.class, chart, form);
+        String snapshot = "{\"format\":1,\"form\":\"" + form + "\",\"answers\":{\"remark\":[\"VALUE\",\"" + answer + "\"]}}";
+        sql.update("insert into native_form_revision(instance_id,demographic_no,revision_no,previous_no,source_key,source_record_id,release_id,provider_no,security_no,recorded_at,"
+                + "submission,is_complete,language_tag,snapshot,snapshot_sha256,lastUpdateUser) select ?,?,?,?,?,?,release_id,'999998',1,?,?,1,'en',?,unhex(sha2(?,256)),'synthetic'"
+                + " from native_form_release where form_key=?", instance, chart, number, number == 1 ? null : number - 1, source, address, day, form + number, snapshot, snapshot, "fake-" + patient);
+        sql.update("insert into native_form_answer(revision_id,demographic_no,link_id,answer_state,value_text,lastUpdateUser)"
+                + " select revision_id,demographic_no,'remark','VALUE',?,'synthetic' from native_form_revision where instance_id=? and revision_no=?", answer, instance, number);
+    }
+
+    /** The table of the original visit is frozen. Its later versions are rows of the form engine, and so is a record of another form. */
+    @Test
+    void shouldExportAContinuedVisitAsOneHistory_withoutTheOtherChart() throws Exception {
+        int other = patient + 1;
+        try {
+            sql.update("insert into formRourke2009(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-07','2023-06-07 09:00:00','first version')",
+                    patient, patient);
+            sql.update("insert into native_form_release(form_key,edition,form_release,specification,language_tag,label,access_policy,manifest_sha256,lastUpdateUser)"
+                    + " values(?,'1','1.0.0','1','en','Synthetic','{}',unhex(sha2(?,256)),'synthetic')", "fake-" + patient, "fake-" + patient);
+            engineRevision(patient, "fake-visits", patient, 1, 2_000_000_001, "2026-12-01 09:00:00", "second version");
+            engineRevision(other, "fake-visits", other, 1, 2_000_000_002, "2026-12-01 10:00:00", "other chart");
+            engineRevision(patient, "fake-visits", patient, 2, 2_000_000_003, "2026-12-02 09:00:00", "third version");
+            engineRevision(patient, "fake-letter", null, 1, null, "2026-12-03 09:00:00", "own record");
+
+            var captured = capture();
+            assertThat(captured.rows().get("native_form_answer")).extracting(row -> row.text("value_text")).containsExactlyInAnyOrder("second version", "third version", "own record");
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).noneMatch(Group::detached);
+            assertThat(groups).extracting(Group::subClass).containsExactly("formRourke2009 revision 1 of 3", "formRourke2009 revision 2 of 3", "formRourke2009 revision 3 of 3",
+                    "native_form_revision revision 1 of 1");
+            assertThat(groups).extracting(Group::saved).containsExactly("2023-06-07 09:00:00", "2026-12-01 09:00:00", "2026-12-02 09:00:00", "2026-12-03 09:00:00");
+            assertThat(groups.get(0).root().text("c_birthRemarks")).isEqualTo("first version");
+            assertThat(groups.subList(1, 4)).extracting(group -> group.rows().getLast().text("value_text")).containsExactly("second version", "third version", "own record");
+            assertThat(emit(groups)).isEqualTo(4L);
+
+            // The database itself refuses a version that points into the record of another patient.
+            assertThatThrownBy(() -> sql.update("update native_form_revision set demographic_no=? where demographic_no=? and source_record_id=2000000003", other, patient))
+                    .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+        } finally {
+            for (int chart : new int[] {patient, other}) {
+                sql.update("delete from native_form_answer where demographic_no=?", chart);
+                sql.update("delete from native_form_revision where demographic_no=? order by revision_id desc", chart);
+                sql.update("delete from native_form_instance where demographic_no=?", chart);
+            }
+            sql.update("delete from native_form_release where form_key=?", "fake-" + patient);
+        }
+    }
+
     @Test
     void shouldCaptureSupplementalNotes_onlyWithTheirPatientAndSavedRourkeRevision() throws Exception {
         String note = "Synthetic O'Brien, naïve <text>\r\nsecond line 😀";
@@ -655,7 +709,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         var letter = letterComposer.print(consultation, plan);
         CdsExportDataSummaryPdfService.requirePdf(letter.pdf());
         assertThat(letter.event().lexical()).isEqualTo("2024-07-08");
-        var chartComposer = new CdsExportRourkeChartComposer(references);
+        var chartComposer = new CdsExportRourkeChartComposer(references, org.mockito.Mockito.mock(CdsExportEngineFormComposer.class));
         assertThat(chartComposer.prints(rourke)).isTrue();
         var chart = chartComposer.print(rourke, plan);
         CdsExportDataSummaryPdfService.requirePdf(chart.pdf());

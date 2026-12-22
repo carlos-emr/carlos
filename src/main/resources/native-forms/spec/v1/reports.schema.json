@@ -44,11 +44,13 @@
             }
           },
           "selections": {
+            "$comment": "Sheets that can be printed on their own. A request names one of them, or several with a comma between the ids.",
             "type": "object", "maxProperties": 64, "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
             "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["label", "sheets"],
               "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "sheets": {"type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/id"}},
                              "when": {"$ref": "common.schema.json#/$defs/expression"}}}
           },
+          "defaultSelection": {"$comment": "What is printed when nobody chooses: an attachment or an export. Without it, every sheet.", "$ref": "common.schema.json#/$defs/id"},
           "continuation": {"$comment": "Extra page for text that does not fit and for recorded answers without a place on the paper.", "type": "object", "additionalProperties": false,
             "properties": {"title": {"$ref": "common.schema.json#/$defs/message"}, "header": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["label", "value"],
               "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "value": {"$ref": "common.schema.json#/$defs/expression"}}}}}},

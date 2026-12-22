@@ -156,6 +156,10 @@ final class DocumentSheet {
                         + SafeEncode.forHtmlAttribute(values.message(node.at("alt"), scope)) + "\"");
             }
             case "repeat" -> {
+                if (values.isUnread(node.text("group", ""))) {
+                    unread();
+                    return;
+                }
                 List<Map<String, Object>> rows = scope.rows(node.text("group", ""));
                 List<Row> keys = printed.rows(node.text("group", ""));
                 if (rows.isEmpty()) nodes(node.at("empty"), scope, row);
@@ -287,8 +291,7 @@ final class DocumentSheet {
         JsonNode control = question.control().source();
         if (text.indexOf('\n') >= 0 || "textarea".equals(question.control().control())) {
             open("textarea", node, scope, "");
-            // The parser drops one line break behind the start tag, so an answer that begins with one needs a second.
-            html.append('\n').append(SafeEncode.forHtmlContent(text)).append("</textarea>");
+            html.append(SafeEncode.forHtmlContent(text)).append("</textarea>");
         } else {
             open("input", node, scope, (control.has("size") ? " size=\"" + control.get("size").asInt() + "\"" : "") + " type=\"text\" value=\"" + SafeEncode.forHtmlAttribute(text) + "\"");
         }

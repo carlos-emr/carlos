@@ -124,13 +124,16 @@ public class PdfReportRenderer implements ReportRenderer {
     }
 
     private static List<Located> chosen(Reports.Report report, ReportRequest request, List<Located> sheets, ReportValues values) throws ReportRefused {
-        if (request.selection() == null) return sheets;
-        Reports.Selection chosen = report.selections().get(request.selection());
-        if (chosen == null) throw new IllegalArgumentException("Unknown selection");
-        Holds holds = values.holds(chosen.when());
-        if (holds == Holds.UNREAD) requireRead(values.unread(), values);
-        if (holds != Holds.YES) throw new ReportRefused(values.word("nothing"), List.of());
-        return sheets.stream().filter(sheet -> chosen.sheets().contains(sheet.text("id", ""))).toList();
+        String wanted = request.selection() == null ? report.source().path("defaultSelection").textValue() : request.selection();
+        if (wanted == null) return sheets;
+        List<Reports.Selection> chosen = report.chosen(wanted);
+        if (chosen.isEmpty()) throw new IllegalArgumentException("Unknown selection");
+        for (Reports.Selection selection : chosen) {
+            Holds holds = values.holds(selection.when());
+            if (holds == Holds.UNREAD) requireRead(values.unread(), values);
+            if (holds != Holds.YES) throw new ReportRefused(values.word("nothing"), List.of());
+        }
+        return sheets.stream().filter(sheet -> chosen.stream().anyMatch(selection -> selection.sheets().contains(sheet.text("id", "")))).toList();
     }
 
     private void print(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source, List<Located> sheets,

@@ -56,14 +56,17 @@ ORDINARY = [(re.compile(pattern, re.IGNORECASE), values) for pattern, values in 
     (r': weeks$', ['38+4']),  # the paper has the word
     (r'\bgest|\bweeks\b|\bwks\b|\bGA\b', ['38+4', '38w+4', '38 wks']),
     (r'\burine\b', ['++++']),
+    (r'length of stay', ['120']),
     (r'fundal|\bheight\b|\blength\b|circumference|\bht\b', ['102.5']),
-    (r'signature|\bname of\b', ['Jacqueline Vandenberg']),
+    (r'signature', ['Jacqueline Vandenberg']),
     (r'\bage\b', ['38']),
     (r'\btime\b|\bhours?\b', ['23:59']),
+    (r'\bday/month/year\b', DATES),
     (r'\bday$', ['31']),
     (r'\bmonth$', ['12']),
     (r'\byear$', ['2026']),
     (r'\bdates?\b|\bwhen\b|\bLMP\b|\bEDD\b', DATES),
+    (r'\bvaccin', ['Meningococcal']),
     (r'surname|last name', ['FAKE-Vandenberg']),
     (r'(given|first) name', ['Jacqueline']),
     (r'\bname\b|physician|midwife|doctor|provider|signed', ['Jacqueline Vandenberg']),
@@ -133,7 +136,9 @@ class Package:
             return []
         text = question.get('text')
         text = text if isinstance(text, str) else re.sub(r'(?<=[a-z])(?=[A-Z])|_|(?<=\D)(?=\d)', ' ', name)
-        return next((values for pattern, values in ORDINARY if pattern.search(text)), None)
+        values = next((values for pattern, values in ORDINARY if pattern.search(text)), None)
+        longest = question.get('maxLength', 1000)
+        return values and ([value for value in values if len(value) <= longest] or None)  # nobody can type more
 
     def texts(self, value):
         """What an expression prints for ordinary answers; None in the list stands for an answer of which nothing is known."""
@@ -259,7 +264,10 @@ def check(package):
             low, high = art.column(mark['x'], mark['y'], box.size / scale) if beside else (float('-inf'), float('inf'))
             free = f'; the paper is free from {low:.1f} to {high:.1f}' if beside else ''
             if bad:
-                yield question, f'{place} does not take ' + ', '.join(f'"{text}"' + (f' only at {size:.2f} pt' if size else '') for text, size in bad.items()) + free, True
+                small, none = ([text for text, size in bad.items() if bool(size) == fits] for fits in (True, False))
+                said = [f'does not take {json.dumps(none, ensure_ascii=False)[1:-1]}'] if none else []
+                said += [f'takes "{text}" only at {bad[text]:.2f} pt' for text in small]
+                yield question, f'{place} {", ".join(said)}{free}', True
             if beside:
                 wide = box.width if 'width' in mark else max((box.long(line) * box.size for text in texts for line in text.splitlines()), default=0)
                 left = mark['x'] - {'left': 0, 'center': .5, 'right': 1}[mark.get('align', 'left')] * wide / scale
