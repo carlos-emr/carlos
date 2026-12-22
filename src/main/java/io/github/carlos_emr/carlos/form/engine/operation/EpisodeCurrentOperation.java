@@ -54,8 +54,8 @@ class EpisodeCurrentOperation extends ClinicalOperation {
         var type = input.needed("type");
         var id = input.text("id");
         var found = id == null ? episodes.findOpen(type, Integer.toString(context.demographicNo()))
-                : List.of(find(episodes::find, context, type, id));
-        if (found.size() > 1) throw new OperationFailure("More than one episode of this kind is open. Close the ones that have ended first.");
+                : List.of(present(find(episodes::find, context, type, id)));
+        if (found.size() > 1) throw new OperationFailure("entry.several");
         return found.stream().map(episode -> describe(episode).put("closed", Row.blankToNull(episode.getCurrentState()) == null ? null : CLOSED.equals(episode.getCurrentState())).map()).toList();
     }
 
@@ -64,24 +64,35 @@ class EpisodeCurrentOperation extends ClinicalOperation {
                 .put("startDate", usable(Row.day(episode.getCreateDateTime()))).put("dueDate", usable(Row.day(episode.getCompletionDate())));
     }
 
-    private static WorkFlow find(Function<Integer, WorkFlow> episodes, OperationContext context, String type, String id) throws OperationFailure {
+    /** Null when this patient has no such episode. */
+    private static WorkFlow find(Function<Integer, WorkFlow> episodes, OperationContext context, String type, String id) {
         var episode = id.matches("[1-9]\\d{0,8}") ? episodes.apply(Integer.valueOf(id)) : null;
-        if (episode == null || !Objects.equals(episode.getWorkflowType(), type) || !Integer.toString(context.demographicNo()).equals(episode.getDemographicNo())) {
-            throw new OperationFailure("The episode of this record is not in the chart.");
-        }
+        boolean isOfPatient = episode != null && Objects.equals(episode.getWorkflowType(), type) && Integer.toString(context.demographicNo()).equals(episode.getDemographicNo());
+        return isOfPatient ? episode : null;
+    }
+
+    private static WorkFlow present(WorkFlow episode) throws OperationFailure {
+        if (episode == null) throw new OperationFailure("entry.missing");
         return episode;
     }
 
-    /** The episode that a correction belongs to, open or closed. Until the correction is committed nobody else can change it. */
-    static WorkFlow locked(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
-        return find(episodes::findFreshForUpdate, context, type, id);
-    }
-
-    /** The same for a change that an episode takes only while it is open. */
+    /** An episode to change, which it takes only while it is open. Until the change is committed nobody else can change it. */
     static WorkFlow open(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
-        var episode = locked(episodes, context, type, id);
-        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
+        var episode = present(find(episodes::findFreshForUpdate, context, type, id));
+        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("entry.closed");
         return episode;
+    }
+
+    /** The episode that another entry belongs to, open or closed. Until that entry is committed nobody else can change it. */
+    static WorkFlow owner(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        var episode = find(episodes::findFreshForUpdate, context, type, id);
+        if (episode == null) throw new OperationFailure("ownerMissing");
+        return episode;
+    }
+
+    /** The same for an entry that is only added while the episode is open. */
+    static void requireOpenOwner(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        if (CLOSED.equals(owner(episodes, context, type, id).getCurrentState())) throw new OperationFailure("ownerClosed");
     }
 
     /** The day, or null when its year cannot be meant. */

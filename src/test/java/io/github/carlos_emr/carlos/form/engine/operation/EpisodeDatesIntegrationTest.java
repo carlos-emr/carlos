@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -109,8 +110,7 @@ class EpisodeDatesIntegrationTest {
         for (var operation : List.of(new EpisodeCurrentOperation(fixture.security, episodes), new EpisodeListOperation(fixture.security, episodes))) {
             assertThat(operation.execute(fixture.reading(), Map.of("type", "FAKE-rehab")).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("id", EPISODE).doesNotContainKeys("state", "closed"));
         }
-        assertThatThrownBy(() -> fixture.write(new EpisodeAdvanceOperation(fixture.security, episodes), Map.of("type", "FAKE-rehab", "states", List.of("1"), "state", "1")))
-                .isInstanceOf(OperationFailure.class).hasMessageContaining("Reload");
+        assertRefused(() -> fixture.write(new EpisodeAdvanceOperation(fixture.security, episodes), Map.of("type", "FAKE-rehab", "states", List.of("1"), "state", "1")), "entry.exists");
         advance();
         chart.sql.update("UPDATE workflow SET current_state = 'C' WHERE ID = ?", EPISODE);
         assertThat(episodes.findOpen("FAKE-rehab", Integer.toString(OperationFixture.PATIENT))).isEmpty();
@@ -152,8 +152,8 @@ class EpisodeDatesIntegrationTest {
     private void carryOut(Change change) throws Exception {
         switch (change) {
             case ADVANCE -> advance();
-            case ADD -> EpisodeCurrentOperation.open(episodes, fixture.reading(), "FAKE-rehab", EPISODE);
-            case CORRECT -> EpisodeCurrentOperation.locked(episodes, fixture.reading(), "FAKE-rehab", EPISODE);
+            case ADD -> EpisodeCurrentOperation.requireOpenOwner(episodes, fixture.reading(), "FAKE-rehab", EPISODE);
+            case CORRECT -> EpisodeCurrentOperation.owner(episodes, fixture.reading(), "FAKE-rehab", EPISODE);
         }
     }
 
@@ -162,7 +162,8 @@ class EpisodeDatesIntegrationTest {
     void shouldRefuseChange_whenAnotherScreenClosedTheEpisodeMeanwhile() throws Exception {
         withAnotherScreen(other -> {
             change(other, "C");
-            for (var one : List.of(Change.ADVANCE, Change.ADD)) assertThatThrownBy(() -> carryOut(one)).as(one.name()).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+            assertRefused(() -> carryOut(Change.ADVANCE), "entry.closed");
+            assertRefused(() -> carryOut(Change.ADD), "ownerClosed");
             assertThatCode(() -> carryOut(Change.CORRECT)).doesNotThrowAnyException();
         });
     }
@@ -193,7 +194,7 @@ class EpisodeDatesIntegrationTest {
             assertThat(stored(other)).isEqualTo("4");
 
             input.put("state", "2");
-            assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("Reload");
+            assertRefused(() -> fixture.write(advance, input), "entry.changed");
         });
     }
 }

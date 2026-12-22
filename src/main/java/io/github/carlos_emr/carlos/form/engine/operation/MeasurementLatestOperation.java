@@ -72,17 +72,17 @@ class MeasurementLatestOperation extends MeasurementRead {
         var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).isMissedBeside(offered.get(), other < at))
                 .mapToObj(other -> newest.get(other).leftOut()).distinct().toList();
         if (others.isEmpty()) return offered;
-        return Optional.of(offered.get().remarking("Not offered: " + String.join(", ", others.subList(0, Math.min(MOST_TOLD, others.size())))
-                + (others.size() > MOST_TOLD ? " and " + (others.size() - MOST_TOLD) + " more." : ".")));
+        return Optional.of(offered.get().remarking(others.size() <= MOST_TOLD ? OperationResult.Remark.of("result.others", others)
+                : OperationResult.Remark.of("result.othersMore", others.subList(0, MOST_TOLD), others.size() - MOST_TOLD)));
     }
 
     /** It is the one that a form would suggest, so the clinician is told why nothing is there. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         // Of a package that names the instruction, the remark of the reading says it already.
         var units = wanted(input).stream().filter(Wanted::takesAny).collect(Collectors.toMap(Wanted::type, Wanted::unit, (first, _) -> first));
-        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT) && units.containsKey((String) row.get("type"))).map(row -> row.get("type") + ": This reading is in "
-                + row.get(OTHER_UNIT) + ". This box is in " + units.get((String) row.get("type")) + '.');
-        return sentences(Stream.concat(Stream.of(super.unshown(context, input, rows)), others));
+        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT) && units.containsKey((String) row.get("type")))
+                .map(row -> OperationResult.Remark.of("measurementOtherUnit", row.get("type"), row.get(OTHER_UNIT), units.get((String) row.get("type"))));
+        return Stream.concat(super.unshown(context, input, rows).stream(), others).toList();
     }
 }

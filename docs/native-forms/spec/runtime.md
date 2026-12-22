@@ -152,7 +152,9 @@ A `page` or `offered` prefill is shown but is not part of a save until the clini
 
 A `live` question shows the value of the chart at every opening for editing, in a new record as well as in a saved one, and the save stores it. It needs no prefill beside it.
 
-What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that a calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read both, and what reads only its result can follow it, because that result stays as it is until somebody asks for a new one.
+What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that any calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read a `live` question, and outside of repeating groups a `page` prefill too, because its result stays as it is until somebody asks for a new one.
+
+What reads such a result follows the result and not the answers behind it. When one of those answers changes, nothing is calculated again before the command runs, so the calculation that writes who has saved a page still names the one who did. For the same reason it does not wait for a suggestion behind the command, and nobody is asked about it.
 
 A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. **A number that stands for a person, a practice or a telephone is never shortened**, because a part of it is the number of somebody else, and neither is a code of a list: [operations.md](operations.md#numbers-and-codes) lists them. The compiler follows such a number through expressions, derived values, questions, rows and variables. It refuses `cut` and `ellipsis` for a prefill that reads one, and a `slice` of it wherever the result is shown, assigned or stored; `part` is for a part that is meant, such as an area code ([expressions](expressions.md)). With `blank` the answer stays empty, the page names the question whose number has to be written by hand, and the paper has no part of it. The same happens to such a number of a `live` question that does not fit, also when the record holds an older one: the older number would stand beside the name of today. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
 
@@ -314,12 +316,14 @@ A command that needs a saved record for its link says `saved`: the page then ask
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "message": "", "state": "done"}, {"id": "", "message": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "results": {"operation": {"state": "ok", "rows": [], "message": null}},
+ "assigned": {"linkId": ["VALUE", "17"]}, "outdated": [{"item": "linkId", "row": null}], "results": {"operation": {"state": "ok", "rows": [], "message": null}},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
  "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}}
 ```
 
-`stored` holds the answers that the record has in another form than they were sent, such as the No that a tick box of an old table holds for an answer that nobody gave. The page goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+`stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+
+`outdated` lists every result of the saved record that does not belong to the answers beside it, in the form of the page data and with the stored key of its row. The page marks exactly these as not recalculated: the server can have calculated one that the page could not.
 
 `results` holds the operations that the server has read again because this save has changed what they read. The page puts them in the place of the earlier results, also one that failed, and calculates again what is made of them.
 

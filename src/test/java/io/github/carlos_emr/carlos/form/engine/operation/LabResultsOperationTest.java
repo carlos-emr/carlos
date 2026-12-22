@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -94,7 +96,11 @@ class LabResultsOperationTest {
     private List<Map<String, Object>> read(Map<String, Object> input) throws Exception {
         var result = results.execute(fixture.reading(), input);
         assertThat(result.state()).isEqualTo(OperationResult.State.OK);
-        return result.rows();
+        return result.rows().stream().map(row -> {
+            Map<String, Object> words = new HashMap<>(row);
+            words.replaceAll((_, value) -> said(value));
+            return words;
+        }).toList();
     }
 
     private static List<String> column(List<Map<String, Object>> rows, String name) {
@@ -266,12 +272,12 @@ class LabResultsOperationTest {
         var daily = results.execute(fixture.reading(), INR);
 
         var reason = "another result of that day does not count, because the laboratory marked it as ";
-        assertThat(daily.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"), row -> row.get("reason")).containsExactly(
+        assertThat(daily.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"), row -> said(row.get("reason"))).containsExactly(
                 tuple("2", "2.6", null, reason + "\"not obtainable\""), tuple("3", "2.4", null, reason + "\"wrong\""), tuple("6", null, "several", null));
         assertThat(daily.rows()).noneMatch(row -> row.containsKey("reported"));
-        assertThat(daily.message()).isEqualTo("INR of 2026-02-01: Another result of that day does not count, because the laboratory marked it as \"not obtainable\"."
-                + " INR of 2026-02-02: Another result of that day does not count, because the laboratory marked it as \"wrong\".");
-        assertThat(results.execute(fixture.reading(), Map.of("codes", List.of("INR"))).message()).as("every result has a row").isNull();
+        assertThat(told(daily)).isEqualTo("INR of 2026-02-01: another result of that day does not count, because the laboratory marked it as \"not obtainable\"."
+                + " INR of 2026-02-02: another result of that day does not count, because the laboratory marked it as \"wrong\".");
+        assertThat(told(results.execute(fixture.reading(), Map.of("codes", List.of("INR"))))).as("every result has a row").isNull();
     }
 
     @Test

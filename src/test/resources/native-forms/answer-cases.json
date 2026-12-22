@@ -344,6 +344,37 @@
       "locked": ["smoker", "total"]
     },
     {
+      "name": "a result does not follow the answers behind one that waits for a command, because that one stays as it is",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}, {"item": "total", "value": {"mul": [{"item": "score"}, 2]}}]},
+      "stored": {"weight": "50", "score": "7", "total": "9"},
+      "edits": [{"weight": "60"}],
+      "sent": {"weight": "60"},
+      "answers": {"weight": "60", "score": "7", "total": "9"},
+      "locked": ["total"]
+    },
+    {
+      "name": "it follows that one itself",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}, {"item": "total", "value": {"mul": [{"item": "score"}, 2]}}]},
+      "stored": {"weight": "50", "score": "7", "total": "9"},
+      "edits": [{"score": "8"}],
+      "sent": {"score": "8", "total": "16"},
+      "answers": {"weight": "50", "score": "8", "total": "16"},
+      "locked": ["total"]
+    },
+    {
+      "name": "a result does not follow them through a copy either",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "again", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}, {"item": "total", "value": {"mul": [{"item": "again"}, 2]}}],
+        "copies": [{"from": "score", "to": "again"}]},
+      "stored": {"weight": "50", "score": "7", "again": "7", "total": "9"},
+      "edits": [{"weight": "60"}],
+      "sent": {"weight": "60"},
+      "answers": {"weight": "60", "score": "7", "again": "7", "total": "9"},
+      "locked": ["again", "total"]
+    },
+    {
       "name": "a stored mean goes when one of its measurements is entered and there is still no mean",
       "items": [{"id": "dom1", "type": "string"}, {"id": "dom2", "type": "string"}, {"id": "dom3", "type": "string"}, {"id": "average", "type": "string", "maxLength": 5}],
       "behaviour": {"derived": {"mean": {"type": "decimal", "value": {"if": [{"ge": [{"count": {"items": ["dom1", "dom2", "dom3"]}}, 3]}, {"mean": {"items": ["dom1", "dom2", "dom3"]}}, null]}}}, "calculations": [{"item": "average", "value": {"text": {"round": [{"derived": "mean"}, 2]}}, "missing": "blank"}]},
@@ -452,6 +483,93 @@
       "sent": {"weight": "4", "typed": "8.0"},
       "answers": {"weight": "4", "double": "8.0", "typed": "8.0"},
       "locked": ["double"]
+    },
+    {
+      "name": "each line break of an answer of one line becomes one blank, and nothing else changes",
+      "items": [{"id": "a", "type": "text"}, {"id": "b", "type": "text"}, {"id": "c", "type": "text"}, {"id": "d", "type": "text"}, {"id": "e", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}, "b": {"newline": "blank"}, "c": {"newline": "blank"}, "d": {"newline": "blank"}, "e": {"newline": "blank"}},
+      "edits": [{"a": "a\r\nb"}, {"b": "a\n\nb"}, {"c": "a\n"}, {"d": "a\rb"}, {"e": " a \r\n\t b "}],
+      "sent": {"a": "a b", "b": "a  b", "c": "a ", "d": "a b", "e": " a  \t b "},
+      "answers": {"a": "a b", "b": "a  b", "c": "a ", "d": "a b", "e": " a  \t b "}
+    },
+    {
+      "name": "a short text can be of one line as well",
+      "items": [{"id": "a", "type": "string"}],
+      "controls": {"a": {"control": "textarea", "newline": "blank"}},
+      "edits": [{"a": "FAKE\r\none"}],
+      "sent": {"a": "FAKE one"},
+      "answers": {"a": "FAKE one"}
+    },
+    {
+      "name": "the length of an answer of one line counts the blank, not the two characters of its line break",
+      "items": [{"id": "a", "type": "text", "maxLength": 160}],
+      "controls": {"a": {"newline": "blank"}},
+      "edits": [{"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}],
+      "sent": {"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"},
+      "answers": {"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}
+    },
+    {
+      "name": "one character more than the length is refused in an answer of one line",
+      "items": [{"id": "a", "type": "text", "maxLength": 160}],
+      "controls": {"a": {"newline": "blank"}},
+      "edits": [{"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}],
+      "refused": ["a"]
+    },
+    {
+      "name": "a recorded answer keeps its line breaks while nobody edits it",
+      "items": [{"id": "a", "type": "text"}, {"id": "again", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}, "again": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb", "again": "c\n\nd"},
+      "edits": [{"b": "FAKE\none"}, {"again": "c\n\nd"}],
+      "sent": {"b": "FAKE\none"},
+      "answers": {"a": "a\r\nb", "again": "c\n\nd", "b": "FAKE\none"}
+    },
+    {
+      "name": "a recorded answer becomes one line as a whole when a letter is added",
+      "items": [{"id": "a", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb\r\n"},
+      "edits": [{"a": "a\r\nbc\r\n"}],
+      "sent": {"a": "a bc "},
+      "answers": {"a": "a bc "}
+    },
+    {
+      "name": "a recorded answer without its line breaks is another answer",
+      "items": [{"id": "a", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb"},
+      "edits": [{"a": "a b"}],
+      "sent": {"a": "a b"},
+      "answers": {"a": "a b"}
+    },
+    {
+      "name": "a recorded answer of one line that is typed with a line break is no edit",
+      "items": [{"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a b"},
+      "edits": [{"a": "a\nb"}, {"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"a": "a b", "b": "FAKE"}
+    },
+    {
+      "name": "a copy and a result into an answer of one line have no line break, and what reads the answer finds the blank",
+      "items": [{"id": "note", "type": "text"}, {"id": "copy", "type": "text"}, {"id": "result", "type": "text"}, {"id": "size", "type": "decimal"}, {"id": "typed", "type": "decimal"}],
+      "controls": {"copy": {"newline": "blank"}, "result": {"newline": "blank"}},
+      "behaviour": {"copies": [{"from": "note", "to": "copy"}], "calculations": [{"item": "result", "value": {"concat": ["FAKE\n", {"item": "note"}]}}, {"item": "size", "value": {"length": {"item": "copy"}}}, {"item": "typed", "value": {"length": {"item": "note"}}}]},
+      "edits": [{"note": "a\r\nb"}],
+      "sent": {"note": "a\r\nb", "copy": "a b", "result": "FAKE a b", "size": "3", "typed": "4"},
+      "answers": {"note": "a\r\nb", "copy": "a b", "result": "FAKE a b", "size": "3", "typed": "4"},
+      "locked": ["copy", "result", "size", "typed"]
+    },
+    {
+      "name": "a recorded answer comes back with its line breaks when its question applies again",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"use": "true", "a": "a\r\nb"},
+      "edits": [{"use": "false"}, {"use": "true"}, {"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"use": "true", "a": "a\r\nb", "b": "FAKE"}
     }
   ],
   "saves": [
@@ -705,6 +823,14 @@
       "steps": [{"edits": {"word": "FAKE"}, "shown": {"total": "99"}}, {"edits": {"visits": {"1": {"count": "3", "price": "2"}}}, "shown": {"total": "10"}}]
     },
     {
+      "name": "a total does not follow the answers of each row behind results that wait for a command",
+      "pages": [{"items": [{"id": "list", "type": "group", "items": [{"id": "a", "type": "decimal"}, {"id": "half", "type": "decimal"}]}, {"id": "total", "type": "decimal"}]}],
+      "behaviour": {"calculations": [{"item": "half", "mode": "command", "override": "allowed", "value": {"div": [{"item": "a"}, 2]}}, {"item": "total", "value": {"sumOf": [{"column": "half"}]}}]},
+      "stored": {"total": "9"},
+      "storedRows": {"list": [{"a": "2", "half": "1"}, {"a": "4", "half": "2"}]},
+      "steps": [{"edits": {"list": {"1": {"a": "8"}}}, "shown": {"total": "9", "list": {"1": {"a": "8", "half": "1"}}}}, {"edits": {"list": {"1": {"half": "4"}}}, "shown": {"total": "6"}}]
+    },
+    {
       "name": "a share of a row follows the same question of every other row",
       "pages": [{"items": [{"id": "visits", "type": "group", "items": [{"id": "count", "type": "decimal"}, {"id": "share", "type": "decimal", "readOnly": true}]}]}],
       "stored": {},
@@ -894,6 +1020,28 @@
       "page": "first",
       "edits": [{"name": "FAKE"}],
       "left": ["dose", "note", "twice"]
+    },
+    {
+      "name": "a result does not wait for a suggestion behind one that waits for a command",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}, {"id": "note", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}],
+        "calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"item": "date"}}, {"item": "note", "value": {"if": [{"answered": {"item": "score"}}, "FAKE scored", "FAKE open"]}}]},
+      "initial": {"date": "FAKE day", "note": "FAKE open"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["date"]
+    },
+    {
+      "name": "one that waits for a command does not wait for the suggestion either, when the form has filled it in",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}, {"id": "note", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "string"}, {"id": "again", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}, {"item": "score", "value": "FAKE 5", "record": "always"}], "copies": [{"from": "score", "to": "again"}],
+        "calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"item": "date"}}, {"item": "note", "value": {"concat": [{"item": "score"}, " points"]}}]},
+      "initial": {"date": "FAKE day", "score": "FAKE 5", "again": "FAKE 5", "note": "FAKE 5 points"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["date"]
     },
     {
       "name": "what the form enters by itself releases nothing",

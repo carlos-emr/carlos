@@ -159,10 +159,10 @@ abstract class MeasurementRead extends ClinicalOperation {
         return StringUtils.stripAccents(type).stripTrailing().toUpperCase(Locale.ROOT);
     }
 
-    /** For the clinician. */
-    static String quoted(String stored) {
+    /** For the clinician, as an argument of a sentence. */
+    static OperationResult.Remark quoted(String stored) {
         var text = instruction(stored);
-        return text.isEmpty() ? "without a unit" : '"' + text + '"';
+        return text.isEmpty() ? OperationResult.Remark.of("noUnit") : OperationResult.Remark.quoted(text);
     }
 
     /** Without an instruction the text is empty, as the tables of measurements have it. */
@@ -280,25 +280,23 @@ abstract class MeasurementRead extends ClinicalOperation {
 
     /** A form can show or take over no more than the value, so the remarks are told here as well. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        var told = new ArrayList<>(withOtherInstructions(context, input, rows));
         var remarks = rows.stream().filter(row -> row.containsKey(REMARK)).map(MeasurementRead::remark).toList();
-        return sentences(Stream.concat(Stream.of(withOtherInstructions(context, input, rows)), Stream.concat(remarks.stream().limit(MOST_TOLD),
-                Stream.of(remarks.size() > MOST_TOLD ? "More laboratory results with a remark: " + (remarks.size() - MOST_TOLD) + '.' : null))));
+        remarks.stream().limit(MOST_TOLD).forEach(told::add);
+        if (remarks.size() > MOST_TOLD) told.add(OperationResult.Remark.of("result.more", remarks.size() - MOST_TOLD));
+        return told;
     }
 
     /** The number of a withdrawn result is not repeated: it can be the one of another patient. */
-    private static String remark(Map<String, Object> row) {
-        var shown = Stream.of(row.get("type"), ResultStatus.WITHDRAWN.equals(row.get(STATUS)) ? null : row.get(READING), row.containsKey("date") ? "of " + row.get("date") : null);
-        return shown.filter(Objects::nonNull).map(Object::toString).collect(Collectors.joining(" ")) + ": " + row.get(REMARK);
-    }
-
-    /** One text for the clinician, or null when there is nothing to tell. */
-    static String sentences(Stream<String> texts) {
-        return Row.blankToNull(texts.filter(Objects::nonNull).collect(Collectors.joining(" ")));
+    private static OperationResult.Remark remark(Map<String, Object> row) {
+        var reading = Stream.of(row.get("type"), ResultStatus.WITHDRAWN.equals(row.get(STATUS)) ? null : row.get(READING)).filter(Objects::nonNull).map(Object::toString)
+                .collect(Collectors.joining(" "));
+        return OperationResult.Remark.of("readingRemark", row.containsKey("date") ? OperationResult.Remark.of("readingDay", reading, row.get("date")) : reading, row.get(REMARK));
     }
 
     /** No row must not look like no reading in the chart, when there is one with another instruction. */
-    private String withOtherInstructions(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+    private List<OperationResult.Remark> withOtherInstructions(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var shown = rows.stream().map(row -> typeKey((String) row.get("type"))).collect(Collectors.toSet());
         var types = new LinkedHashMap<String, List<Wanted>>();
         for (var one : wanted(input)) types.computeIfAbsent(typeKey(one.type()), _ -> new ArrayList<>()).add(one);
@@ -306,23 +304,22 @@ abstract class MeasurementRead extends ClinicalOperation {
         types.keySet().removeAll(shown);
         var stored = ofTypes(context, types.values().stream().flatMap(List::stream).toList()).stream().collect(Collectors.groupingBy(reading -> typeKey(reading.getType())));
         var told = types.entrySet().stream().map(type -> otherInstructions(type.getValue(), stored.getOrDefault(type.getKey(), List.of()))).filter(Objects::nonNull).toList();
-        if (told.isEmpty()) return null;
-        var text = String.join(" ", told.subList(0, Math.min(MOST_TOLD, told.size())))
-                + (told.size() > MOST_TOLD ? " The same is true of " + (told.size() - MOST_TOLD) + " more." : "");
         // Nothing else was asked for, so the value exists and is not available.
-        if (asked == 1) throw new OperationFailure(text);
-        return text;
+        if (asked == 1 && !told.isEmpty()) throw new OperationFailure(told.getFirst());
+        if (told.size() <= MOST_TOLD) return told;
+        return Stream.concat(told.stream().limit(MOST_TOLD), Stream.of(OperationResult.Remark.of("measurementOtherMore", told.size() - MOST_TOLD))).toList();
     }
 
     /** Null when the chart has no reading of the type, or one that fits and was left out for another reason, such as its day. */
-    private static String otherInstructions(List<Wanted> wanted, List<Measurement> readings) {
+    private static OperationResult.Remark otherInstructions(List<Wanted> wanted, List<Measurement> readings) {
         if (readings.isEmpty() || readings.stream().anyMatch(reading -> wanted.stream().anyMatch(one -> one.fits(reading)))) return null;
-        return "The chart has " + wanted.getFirst().type() + " only " + quoted(readings.stream().map(Measurement::getMeasuringInstruction))
-                + ", but this form reads it " + quoted(wanted.getFirst().instructions().getFirst()) + ". It is not shown.";
+        return OperationResult.Remark.of("measurementOther", wanted.getFirst().type(), quoted(readings.stream().map(Measurement::getMeasuringInstruction)),
+                quoted(wanted.getFirst().instructions().getFirst()));
     }
 
-    static String quoted(Stream<String> instructions) {
-        return instructions.map(MeasurementRead::quoted).distinct().sorted().limit(MOST_TOLD).collect(Collectors.joining(" or "));
+    static List<OperationResult.Remark> quoted(Stream<String> instructions) {
+        return instructions.map(MeasurementRead::instruction).distinct().sorted(Comparator.comparing(String::isEmpty).thenComparing(Comparator.naturalOrder())).limit(MOST_TOLD)
+                .map(MeasurementRead::quoted).toList();
     }
 
     /**
@@ -338,15 +335,15 @@ abstract class MeasurementRead extends ClinicalOperation {
             boolean isOffered = one.objection() == null;
             return new Row().text("type", asked.type()).text("value", other == null && isOffered ? reading.getDataField() : null).text(OTHER_UNIT, other).text(READING, one.reading())
                     .text("unit", one.unit()).text("instruction", Row.blankToNull(reading.getMeasuringInstruction())).text(STATUS, one.status() == null ? null : one.status().name())
-                    .text(REMARK, sentences(Stream.of(isOffered ? aboutUnit(asked, one.unit(), other) : null, one.remark())))
+                    .put(REMARK, ChartReading.both(isOffered ? aboutUnit(asked, one.unit(), other) : null, one.remark()))
                     .date("date", one.observed()).text("time", Row.time(one.observed()))
                     .date("entered", reading.getCreateDate()).text("comments", reading.getComments()).text("id", reading.getId().toString()).put("more", more ? true : null).map();
         }).toList();
     }
 
     /** A package that takes any instruction reads the other unit itself, see {@link #OTHER_UNIT}. */
-    private static String aboutUnit(Wanted asked, String laboratory, String other) {
-        if (other != null) return asked.takesAny() ? null : ChartReading.notOffered("the laboratory gave it in " + other + " and this form takes it in " + asked.unit());
-        return asked.isUnsettled(laboratory) ? "The laboratory gave this result in \"" + laboratory + "\". CARLOS cannot compare that with the unit of this form." : null;
+    private static OperationResult.Remark aboutUnit(Wanted asked, String laboratory, String other) {
+        if (other != null) return asked.takesAny() ? null : ChartReading.notOffered(OperationResult.Remark.of("result.otherUnit", other, asked.unit()));
+        return asked.isUnsettled(laboratory) ? OperationResult.Remark.of("result.unitNotCompared", OperationResult.Remark.quoted(laboratory)) : null;
     }
 }

@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Reader for the closed CARLOS profile of the FHIR R4 Questionnaire, {@code docs/native-forms/fhir}. The resource is a
@@ -296,6 +297,9 @@ final class QuestionnaireReader {
         for (var part : List.of("date", "number", "time")) {
             boolean fits = text || part.equals("date") && type == Type.DATE || part.equals("number") && type == Type.DECIMAL;
             if (node.has(part) && !fits) throw source.at(part).error(Code.TYPE, "does not fit a question of type " + type.name().toLowerCase(Locale.ROOT));
+        }
+        if (source.text("newline", "").equals("blank") && (!control.equals("textarea") || Stream.of("date", "number", "time").anyMatch(node::has))) {
+            throw source.at("newline").error(Code.TYPE, "\"blank\" belongs to a text in a textarea");
         }
         if (type == Type.DATE && !source.at("date").text("accept", "date").equals("date")) {
             throw source.at("date").at("accept").error(Code.TYPE, "A question of type date holds a full date. Use type string for anything else");

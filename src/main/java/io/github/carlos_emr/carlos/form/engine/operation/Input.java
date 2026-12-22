@@ -81,7 +81,7 @@ record Input(Map<String, Object> values) {
         if (value == null) return absent;
         if (value.stripTrailingZeros().scale() > 0 || value.compareTo(BigDecimal.valueOf(least)) < 0
                 || value.compareTo(BigDecimal.valueOf(most)) > 0) {
-            throw new OperationFailure("A number that this step needs is not valid.");
+            throw new OperationFailure("number");
         }
         return value.intValueExact();
     }

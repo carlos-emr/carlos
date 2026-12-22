@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Objection;
 import java.time.LocalDate;
 import java.util.Date;
@@ -36,7 +37,7 @@ import java.util.stream.Stream;
  * @param objection why the value must not be used, or null when nothing speaks against it
  * @param remark what the clinician has to know beside the reading, in whole sentences, or null
  */
-record ChartReading(Measurement measurement, Date observed, String unit, ResultStatus status, Objection objection, String remark) {
+record ChartReading(Measurement measurement, Date observed, String unit, ResultStatus status, Objection objection, Remark remark) {
     /** @param other what another result says against this one, or null */
     static ChartReading of(Measurement measurement, ReadingDetails details, Objection other) {
         var stored = details.text(measurement, ResultStatus.KEY);
@@ -47,20 +48,26 @@ record ChartReading(Measurement measurement, Date observed, String unit, ResultS
             objection = new Objection(Objection.WITHDRAWN, status.withdrawal());
         } else if (observed == null && details.isReported(measurement)) {
             var arrived = Row.day(measurement.getCreateDate());
-            objection = new Objection(Objection.DATE, (arrived == null ? "its report" : "the report that arrived on " + arrived) + " has no readable time for it");
+            objection = new Objection(Objection.DATE, arrived == null ? Remark.of("result.noTimeUndated") : Remark.of("result.noTime", arrived));
         }
         return new ChartReading(measurement, observed, details.text(measurement, ReadingDetails.UNIT), status, objection, objection == null ? own(status) : notOffered(objection.reason()));
     }
 
-    static String notOffered(String reason) {
-        return "This result is not offered, because " + reason + '.';
+    static Remark notOffered(Remark reason) {
+        return Remark.of("result.notOffered", reason);
     }
 
-    private static String own(ResultStatus status) {
+    /** Two whole sentences. Each of them can be missing. */
+    static Remark both(Remark first, Remark second) {
+        if (first == null || second == null) return first == null ? second : first;
+        return Remark.of("result.both", first, second);
+    }
+
+    private static Remark own(ResultStatus status) {
         if (status == null) return null;
-        if (status.isCorrected()) return "This is a corrected result.";
+        if (status.isCorrected()) return Remark.of("result.isCorrected");
         if (status.words() == null) return null;
-        return status.isUnfinished() ? "This laboratory result is not final (" + status.quoted() + ")." : "The laboratory gave this result the status " + status.quoted() + '.';
+        return status.isUnfinished() ? Remark.of("result.notFinal", status.quoted()) : Remark.of("result.hasStatus", status.quoted());
     }
 
     /**
@@ -89,13 +96,14 @@ record ChartReading(Measurement measurement, Date observed, String unit, ResultS
         return day() == null && (arrived == null || offered.day() == null || !arrived.isBefore(offered.day()));
     }
 
-    ChartReading remarking(String more) {
-        return new ChartReading(measurement, observed, unit, status, objection, remark == null ? more : remark + ' ' + more);
+    ChartReading remarking(Remark more) {
+        return new ChartReading(measurement, observed, unit, status, objection, both(remark, more));
     }
 
     /** For a list of what is not offered. The number of a withdrawn result is not repeated: it can be the one of another patient. */
-    String leftOut() {
-        return (isWithdrawn() ? "a result" : reading()) + (day() == null ? "" : " of " + day()) + " (" + objection.reason() + ')';
+    Remark leftOut() {
+        Object left = isWithdrawn() || reading() == null ? Remark.of("result.unnamed") : reading();
+        return Remark.of("result.leftOut", day() == null ? left : Remark.of("readingDay", left, day()), objection.reason());
     }
 
     @Override

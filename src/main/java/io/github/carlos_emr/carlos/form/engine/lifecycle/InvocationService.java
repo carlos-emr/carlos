@@ -83,9 +83,9 @@ public class InvocationService {
 
     boolean isWrite(Opening opening, Behaviour.OperationUse use) throws FormRefusal {
         try {
-            return operations.find(use.operation(), opening.language()).kind() == FormOperation.Kind.WRITE;
-        } catch (OperationFailure failure) {
-            throw new FormRefusal(Code.UNAVAILABLE, failure.getMessage());
+            return operations.find(use.operation()).kind() == FormOperation.Kind.WRITE;
+        } catch (OperationFailure _) {
+            throw refusal(opening, Code.UNAVAILABLE, "operation.failed");
         }
     }
 
@@ -126,7 +126,7 @@ public class InvocationService {
         FormContext context = context(opening, today);
         OperationResult result;
         try {
-            result = operations.write(use.operation(), use.input(), context, context, arguments, opening.call(user, null, receipt.toString(), today));
+            result = operations.write(use.operation(), use.input(), null, context, context, arguments, opening.call(user, null, receipt.toString(), today));
         } catch (IllegalArgumentException _) {
             throw refusal(opening, Code.INVALID, "refusal.invalid");
         }

@@ -83,7 +83,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
         rules.check(type, isMissing || definition != null && definition.replaces() ? definition.rule() : rules.rule(configured), value);
         var comments = Objects.requireNonNullElse(input.text("comments"), "");
         if (comments.length() > Measurement.COMMENTS_MAX_LENGTH) {
-            throw new OperationFailure("A comment to a measurement is longer than " + Measurement.COMMENTS_MAX_LENGTH + " characters.");
+            throw new OperationFailure("measurementComment", Measurement.COMMENTS_MAX_LENGTH);
         }
         var date = input.neededDate("date");
         checkDay(context, date, type);
@@ -110,13 +110,13 @@ class MeasurementAppendOperation extends ClinicalOperation {
     }
 
     private void checkDay(OperationContext context, LocalDate date, MeasurementType type) throws OperationFailure {
-        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a measurement is not valid.");
+        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("measurementDate");
         var name = Objects.requireNonNullElse(Row.blankToNull(type.getTypeDisplayName()), type.getType());
-        if (date.isAfter(context.today())) throw new OperationFailure(name + " has a date in the future. Enter the day on which it was measured.");
+        if (date.isAfter(context.today())) throw new OperationFailure("measurementFuture", name);
         // Only compared, so somebody who may write measurements and not read the demographic data can go on saving.
         var born = ChartFacts.birthDate(patients.getDemographicById(context.demographicNo()));
         if (born != null && date.isBefore(born)) {
-            throw new OperationFailure(name + " has a date before the birth of the patient. Enter the day on which it was measured.");
+            throw new OperationFailure("measurementBeforeBirth", name);
         }
     }
 
@@ -134,7 +134,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
                 .anyMatch(each -> value.equals(each.getDataField()) && wanted.fits(each.getMeasuringInstruction()) && comments.equals(Objects.requireNonNullElse(each.getComments(), "")));
         if (!isThere) return null;
         var name = types.findByType(wanted.type()).stream().map(MeasurementType::getTypeDisplayName).map(Row::blankToNull).filter(Objects::nonNull).findFirst().orElse(wanted.type());
-        return new OperationResult.Remark("measurementStays", name, value, date);
+        return OperationResult.Remark.of("measurementStays", name, value, date);
     }
 
     private static void requireTables(Map<String, Object> values) {
@@ -150,6 +150,6 @@ class MeasurementAppendOperation extends ClinicalOperation {
     @Override
     OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
         var name = rows.getFirst().get(LEFT_OUT);
-        return name == null ? null : new OperationResult.Remark("measurementRemoved", name, input.date("date"));
+        return name == null ? null : OperationResult.Remark.of("measurementRemoved", name, input.date("date"));
     }
 }

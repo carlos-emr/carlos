@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -117,7 +118,7 @@ class LaboratoryAnswersTest {
     private Map<String, String> answers(FormOperation operation, Map<String, Object> input, String reason) throws Exception {
         var result = operation.execute(fixture.reading(), input);
         assertThat(result.state()).isEqualTo(OperationResult.State.OK);
-        return result.rows().stream().collect(Collectors.toMap(row -> (String) row.get("id"), row -> row.containsKey("value") ? "= " + row.get("value") : Objects.toString(row.get(reason)), (one, _) -> one, TreeMap::new));
+        return result.rows().stream().collect(Collectors.toMap(row -> (String) row.get("id"), row -> row.containsKey("value") ? "= " + row.get("value") : Objects.toString(said(row.get(reason))), (one, _) -> one, TreeMap::new));
     }
 
     @ParameterizedTest

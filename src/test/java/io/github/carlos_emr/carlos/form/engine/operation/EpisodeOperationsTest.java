@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,9 +85,9 @@ class EpisodeOperationsTest {
         episode(5, "RH", "1", "1");
         assertThat(current.execute(fixture.reading(), Map.of("type", "RH", "id", "4")).rows()).extracting(row -> row.get("closed")).containsExactly(true);
         for (var id : List.of("5", "6", "x")) {
-            assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "RH", "id", id))).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> current.execute(fixture.reading(), Map.of("type", "RH", "id", id)), "entry.missing");
         }
-        assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "FAKE-rehab", "id", "4"))).isInstanceOf(OperationFailure.class);
+        assertRefused(() -> current.execute(fixture.reading(), Map.of("type", "FAKE-rehab", "id", "4")), "entry.missing");
     }
 
     @Test
@@ -99,8 +100,7 @@ class EpisodeOperationsTest {
     void shouldNotChoose_betweenTwoOpenEpisodes() {
         var both = List.of(episode(3, "RH", PATIENT, "2"), episode(4, "RH", PATIENT, "1"));
         when(episodes.findOpen("RH", PATIENT)).thenReturn(both);
-        assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "RH"))).isInstanceOf(OperationFailure.class)
-                .hasMessageContaining("More than one");
+        assertRefused(() -> current.execute(fixture.reading(), Map.of("type", "RH")), "entry.several");
     }
 
     @ParameterizedTest
@@ -159,7 +159,7 @@ class EpisodeOperationsTest {
         input.put("state", "C");
         fixture.write(advance, input);
         assertThat(open.getCompletionDate()).isNull();
-        assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("closed");
+        assertRefused(() -> fixture.write(advance, input), "entry.closed");
     }
 
     /** What the page read, what it sends, what somebody else stored meanwhile, and what the episode has afterwards. */
@@ -173,7 +173,7 @@ class EpisodeOperationsTest {
         var result = fixture.write(advance, input);
         assertThat(open.getCurrentState()).isEqualTo(after);
         assertThat(result.rows()).containsExactly(Map.of("id", "3", "state", after));
-        assertThat(result.remark()).isEqualTo(told ? new OperationResult.Remark("episodeStateKept", List.of()) : null);
+        assertThat(result.remarks()).isEqualTo(told ? List.of(OperationResult.Remark.of("entry.stateKept")) : List.of());
     }
 
     @ParameterizedTest
@@ -182,7 +182,7 @@ class EpisodeOperationsTest {
         var open = episode(3, "RH", PATIENT, "4");
         var input = new HashMap<String, Object>(Map.of("type", "RH", "states", List.of("2", "3", "4"), "state", "3", "id", "3"));
         input.put("readState", read);
-        assertThatThrownBy(() -> fixture.write(advance, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("Reload");
+        assertRefused(() -> fixture.write(advance, input), "entry.changed");
         assertThat(open.getCurrentState()).isEqualTo("4");
         verify(episodes, never()).merge(any());
     }
@@ -198,7 +198,7 @@ class EpisodeOperationsTest {
 
         // Also when the clinician has just entered it. Then the clinician is told.
         input.put("setsDueDate", true);
-        assertThat(fixture.write(advance, input).remark()).isEqualTo(new OperationResult.Remark("dueDateUnusable", List.of(due)));
+        assertThat(fixture.write(advance, input).remarks()).containsExactly(OperationResult.Remark.of("dueDateUnusable", due));
         assertThat(Row.day(open.getCompletionDate())).isEqualTo(LocalDate.of(2026, 9, 1));
     }
 
@@ -206,7 +206,7 @@ class EpisodeOperationsTest {
     void shouldStoreNoDueDate_whenItsYearCannotBeMeant() throws Exception {
         doAnswer(OperationFixture.stores(12)).when(episodes).persist(any());
         var input = new HashMap<String, Object>(Map.of("type", "FAKE-rehab", "states", List.of("start"), "state", "start", "dueDate", LocalDate.of(202, 5, 1)));
-        assertThat(fixture.write(advance, input).remark()).isEqualTo(new OperationResult.Remark("dueDateUnusable", List.of("0202-05-01")));
+        assertThat(fixture.write(advance, input).remarks()).containsExactly(OperationResult.Remark.of("dueDateUnusable", "0202-05-01"));
         var opened = ArgumentCaptor.forClass(WorkFlow.class);
         verify(episodes).persist(opened.capture());
         assertThat(opened.getValue().getCompletionDate()).isNull();
@@ -215,7 +215,7 @@ class EpisodeOperationsTest {
         input.putAll(Map.of("id", "3", "setsDueDate", true));
         for (var day : List.of(LocalDate.of(1900, 1, 1), LocalDate.of(9999, 12, 31))) {
             input.put("dueDate", day);
-            assertThat(fixture.write(advance, input).remark()).isNull();
+            assertThat(fixture.write(advance, input).remarks()).isEmpty();
             assertThat(Row.day(open.getCompletionDate())).isEqualTo(day);
         }
     }
@@ -243,9 +243,9 @@ class EpisodeOperationsTest {
         var open = episode(3, "RH", PATIENT, "2");
         when(episodes.findOpen("RH", PATIENT)).thenReturn(List.of(open));
         var states = List.of("1", "2");
-        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "9", "id", "3"))).isInstanceOf(OperationFailure.class);
-        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "1"))).hasMessageContaining("Reload");
-        assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "FAKE-rehab", "states", states, "state", "1", "id", "3"))).isInstanceOf(OperationFailure.class);
+        assertRefused(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "9", "id", "3")), "entry.state");
+        assertRefused(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "1")), "entry.exists");
+        assertRefused(() -> fixture.write(advance, Map.of("type", "FAKE-rehab", "states", states, "state", "1", "id", "3")), "entry.missing");
         fixture.deny("_form", "w");
         assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "1", "id", "3"))).isInstanceOf(SecurityException.class);
         verify(episodes, never()).merge(any());

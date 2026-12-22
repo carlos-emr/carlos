@@ -72,10 +72,11 @@ class MeasurementHistoryOperation extends MeasurementRead {
 
     /** Nobody knows whether a reading without a date belongs to the days that were asked for. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var told = super.unshown(context, input, rows);
         if (input.date("since") == null && input.date("until") == null) return told;
         long undated = undated(context, wanted(input));
-        return sentences(Stream.of(told, undated == 0 ? null : undated == 1 ? "1 reading without a date is not listed." : undated + " readings without a date are not listed."));
+        if (undated == 0) return told;
+        return Stream.concat(told.stream(), Stream.of(undated == 1 ? OperationResult.Remark.of("readingUndated") : OperationResult.Remark.of("readingsUndated", undated))).toList();
     }
 }

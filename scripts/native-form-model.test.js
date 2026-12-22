@@ -47,6 +47,36 @@ describe('an expression', () => {
     });
 });
 
+describe('a question whose answer is one line', () => {
+    const questions = {use: 'boolean', from: 'text', copy: 'text', result: 'text', pressed: 'text', note: 'text'};
+    const one = {newline: 'blank'};
+    const behaviour = {copies: [{from: 'from', to: 'copy'}], dependencies: [{items: ['note'], when: {item: 'use'}, effect: 'show', otherwise: 'clear'}],
+        calculations: [{item: 'result', value: {item: 'from'}}, {item: 'pressed', mode: 'command', override: 'allowed', value: {item: 'from'}}]};
+    const make = values => open({questions, controls: {copy: one, result: one, pressed: one, note: one}, behaviour, values: Object.fromEntries(Object.entries(values).map(([id, text]) => [id, VALUE(text)]))});
+
+    it('takes results, copies and answers of commands without their line breaks', () => {
+        const form = make({use: 'true'});
+        enter(form, 'from', 'a\r\nb\nc');
+        form.calculate(['pressed']);
+        assert.deepEqual(form.patch().set, {from: 'a\r\nb\nc', copy: 'a b c', result: 'a b c', pressed: 'a b c'});
+    });
+
+    it('keeps the line breaks that are recorded until somebody edits them', () => {
+        const old = 'a\r\nb';
+        const form = make({use: 'true', from: 'x', copy: old, result: old, pressed: old, note: old});
+        for (const cell of form.everyCell()) form.leave(cell);
+        assert.deepEqual([form.patch().set, shown(form, 'note')], [{}, old]);
+        // What a rule has cleared comes back as it is recorded.
+        enter(form, 'use', 'false');
+        enter(form, 'use', 'true');
+        assert.deepEqual([form.patch().set, shown(form, 'note')], [{}, old]);
+        enter(form, 'note', 'a\nb.');
+        assert.deepEqual(form.patch().set, {note: 'a b.'});
+        enter(form, 'note', old);
+        assert.deepEqual(form.patch().set, {});
+    });
+});
+
 describe('answers in the browser and on the server', () => {
     const {cases, saves, suggestions} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
     const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, Array.isArray(text) ? text : VALUE(text)]));

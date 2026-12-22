@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
@@ -314,7 +315,7 @@ class DefaultOperationCatalogueTest {
                 for (var blank : new String[] {null, "", " \t"}) {
                     var given = new HashMap<String, Object>();
                     given.put(port.getKey(), blank);
-                    assertThatThrownBy(() -> contract.check(given)).as(contract.id()).isInstanceOf(OperationFailure.class).hasMessage("Not available: " + port.getKey() + " has no value.");
+                    assertThatThrownBy(() -> contract.check(given)).as(contract.id()).isInstanceOf(OperationFailure.class).hasMessage("incomplete: " + port.getKey());
                 }
             }
         }
@@ -326,8 +327,8 @@ class DefaultOperationCatalogueTest {
         var input = new Input(Map.of("id", " 7 ", "blank", " "));
 
         assertThat(input.needed("id")).isEqualTo("7");
-        assertThatThrownBy(() -> input.needed("blank")).isInstanceOf(OperationFailure.class).hasMessageContaining("blank has no value");
-        assertThatThrownBy(() -> input.neededDate("day")).isInstanceOf(OperationFailure.class).hasMessageContaining("day has no value");
+        assertUnanswered(() -> input.needed("blank"), "blank");
+        assertUnanswered(() -> input.neededDate("day"), "day");
     }
 
     @Test

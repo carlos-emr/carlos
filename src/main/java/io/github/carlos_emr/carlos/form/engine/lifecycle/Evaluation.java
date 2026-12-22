@@ -265,7 +265,7 @@ final class Evaluation {
     }
 
     void set(Place place, Answer answer) {
-        Answer value = answer == null ? Answer.NULL : answer;
+        Answer value = answer == null ? Answer.NULL : AnswerValues.written(question(place), before(place), answer);
         if (place.row() == null) current.answers().set(place.item(), value);
         else current.answers().set(question(place).group(), place.row(), place.item(), value);
     }

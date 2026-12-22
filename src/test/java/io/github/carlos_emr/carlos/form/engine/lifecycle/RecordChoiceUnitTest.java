@@ -24,6 +24,8 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
@@ -32,9 +34,10 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
-import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -169,6 +172,21 @@ class RecordChoiceUnitTest {
             assertThat(notice.url()).isNotBlank();
         });
         assertThat(site.open(FORM, "2").token()).isNotNull();
+    }
+
+    /** Records of the previous forms may name nobody, or an account that is gone. */
+    @Test
+    void shouldSayThatThePersonIsNotKnown_whenTheNewestVersionNamesNobody() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        when(site.providers.getProviderName(anyString())).thenReturn("");
+
+        assertThat(texts(site.open(FORM, "1"))).containsExactly("This is an earlier version of the record and can only be read. The newest version is from 2026-03-10 by an unknown person.");
+
+        var newest = new RecordLoader.Newer(new RecordRef(FORM, 2), LocalDate.of(2026, 3, 10), null, null);
+        var words = Map.of("en", "by an unknown person", "fr", "par une personne inconnue", "es", "por una persona desconocida", "pl", "autor: nieznany", "pt-BR", "por uma pessoa desconhecida");
+        words.forEach((language, expected) -> assertThat(List.of("notice.older", "notice.newer", "rule.newer"))
+                .allSatisfy(key -> assertThat(newest.sentence(new MessageComposer(), language, key)).contains("2026-03-10", expected)));
     }
 
     // Numbers of records

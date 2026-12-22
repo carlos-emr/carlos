@@ -58,14 +58,14 @@ class RequisitionLinkOperation extends ClinicalOperation {
         var text = input.needed("report");
         int report = text.matches("[1-9]\\d{0,8}") ? Integer.parseInt(text) : 0;
         if (!routing.findLabNosForDemographic(context.demographicNo(), PatientLabRoutingDao.HL7, List.of(report)).contains(report)) {
-            throw new OperationFailure("This laboratory report is not in the chart of the patient.");
+            throw new OperationFailure("reportMissing");
         }
         var table = LinkedReportOperation.table(records, record);
         for (var link : links.findByReportTableAndReportId(LinkedReportOperation.REPORTS, report)) {
             // An unlinked report can still have a row, without a request.
             if (link.getRequestId() == null || link.getRequestId() == 0) continue;
             if (table.equals(link.getRequestTable()) && link.getRequestId() == record.id()) return List.of(new Row().text("id", text).map());
-            throw new OperationFailure("This laboratory report is already linked to another request.");
+            throw new OperationFailure("reportLinked");
         }
         var requested = input.neededDate("requested").toString();
         var known = LabRequestReportLink.getIdByReport(LinkedReportOperation.REPORTS, (long) report);

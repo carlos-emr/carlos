@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -99,9 +98,9 @@ class PreventionListOperation extends ClinicalOperation {
 
     /** The screens of the chart warn beside such a vaccine. A form does not show it as if it were certain. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) {
-        var names = rows.stream().filter(row -> row.containsKey(UNCERTAIN)).map(row -> row.get("name").toString()).distinct().collect(Collectors.joining(", "));
-        return names.isEmpty() ? null : names + ": " + PreventionDisplayConfig.CATALOGUE_WARNING;
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) {
+        var names = rows.stream().filter(row -> row.containsKey(UNCERTAIN)).map(row -> row.get("name")).distinct().toList();
+        return names.isEmpty() ? List.of() : List.of(OperationResult.Remark.of("preventionUncertain", names));
     }
 
     private static String listed(Prevention one) {

@@ -1288,6 +1288,21 @@ describe('commands of a package', () => {
         assert.equal(backend.bodies('nativeSave')[0].set.wind, '61');
     });
 
+    it('shows the lines while somebody types, and one line afterwards where the answer is one', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        Object.assign(data.layout.controls.remark, {newline: 'blank'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const remark = field(page, 'remark');
+        await remark.focus();
+        await page.keyboard.type('one\ntwo');
+        assert.equal(await remark.inputValue(), 'one\ntwo');
+        await page.keyboard.press('Control+S');
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave')[0].set.remark, 'one two');
+        await remark.blur();
+        assert.equal(await remark.inputValue(), 'one two');
+    });
+
     it('opens pages under a condition, regions and help', async () => {
         const page = await openKite();
         const about = page.locator('nav').first().getByRole('button', {name: 'About'});

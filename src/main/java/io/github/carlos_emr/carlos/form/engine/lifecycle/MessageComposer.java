@@ -22,11 +22,14 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Values;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
@@ -34,6 +37,7 @@ import java.util.ResourceBundle;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** Sentences for the clinician: texts of the engine in the language of the form, and the reviewed wording of a package. */
@@ -66,6 +70,22 @@ public class MessageComposer {
             int index = place.length() == 1 ? place.charAt(0) - '0' : -1;
             return index >= 0 && index < arguments.length ? String.valueOf(arguments[index]) : null;
         });
+    }
+
+    /** @param entry what the package calls the entry in the chart. Without it a sentence about one has a neutral word */
+    public String remark(String language, OperationResult.Remark remark, String entry) {
+        var arguments = new ArrayList<String>();
+        if (remark.isAboutEntry()) arguments.add(entry == null ? engine(language, "operation.entryName") : entry);
+        remark.arguments().forEach(argument -> arguments.add(argument(language, argument, entry)));
+        return engine(language, "operation." + remark.key(), arguments.toArray());
+    }
+
+    private String argument(String language, Object argument, String entry) {
+        return switch (argument) {
+            case OperationResult.Remark words -> remark(language, words, entry);
+            case List<?> several -> several.stream().map(each -> argument(language, each, entry)).collect(Collectors.joining(", "));
+            default -> argument.toString();
+        };
     }
 
     /** Wording of the package. A key without a text in this language is shown in the language of the package. */

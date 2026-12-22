@@ -77,6 +77,8 @@ public final class RhForm {
     private static final String OTHER_REASON = "Other";
     private static final String STATE = "state";
     private static final String INELIGIBLE = "ineligible";
+    private static final String UNKNOWN = "unknown";
+    private static final String PREVENTION_TEXTS = "oscarprevention.addpreventiondata.";
 
     public static final String VIEW = "formRhImmuneGlobulin";
     private static final String INJECTION = "addRhInjection";
@@ -172,9 +174,10 @@ public final class RhForm {
         context.put("pregnancy", Map.of("id", active.id(), STATE, active.state(), "edd", active.edd(),
                 WEEKS, active.weeks()));
         context.put("injections", events);
-        context.put("eventLabels", Map.of(PROVIDER, label(request.getLocale(), PROVIDER),
-                INELIGIBLE, label(request.getLocale(), INELIGIBLE),
-                "external", label(request.getLocale(), "completedexternally")));
+        context.put("eventLabels", Map.of(PROVIDER, label(request.getLocale(), PREVENTION_TEXTS + PROVIDER),
+                INELIGIBLE, label(request.getLocale(), PREVENTION_TEXTS + INELIGIBLE),
+                "external", label(request.getLocale(), PREVENTION_TEXTS + "completedexternally"),
+                UNKNOWN, label(request.getLocale(), "prevention.statusUnknown")));
         context.put("root", request.getContextPath());
         context.put("baseline", snapshot.baseline());
         String today = LocalDate.now().toString();
@@ -197,8 +200,7 @@ public final class RhForm {
         return Response.VIEW;
     }
 
-    private static String label(java.util.Locale locale, String name) {
-        String key = "oscarprevention.addpreventiondata." + name;
+    private static String label(java.util.Locale locale, String key) {
         var english = java.util.ResourceBundle.getBundle("oscarResources", java.util.Locale.ENGLISH);
         try {
             return java.util.ResourceBundle.getBundle("oscarResources", locale).getString(key);
@@ -256,6 +258,8 @@ public final class RhForm {
                     case "1" -> REFUSED;
                     case "2" -> INELIGIBLE;
                     case "3" -> "external";
+                    // An imported or older record can lack it. The entry is listed, so that it can be corrected or removed.
+                    case "" -> UNKNOWN;
                     default -> throw new IllegalStateException("Unsupported prevention status");
                 };
                 var item = new HashMap<String, Object>();

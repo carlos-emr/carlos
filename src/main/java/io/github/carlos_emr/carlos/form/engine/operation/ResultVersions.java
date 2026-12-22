@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -58,13 +59,9 @@ final class ResultVersions {
             return status.equals(earlier.status) && (isLike(earlier) || value == null && earlier.value == null);
         }
 
-        private String reading() {
-            return value == null || unit == null ? value : value + ' ' + unit;
-        }
-
-        /** Part of a sentence: these words with the value in the place of {@code %s}, or the others when it must not be repeated. */
-        private String named(String words, String others) {
-            return value == null ? others : words.replace("%s", '"' + reading() + '"');
+        /** For a sentence. */
+        private Remark named() {
+            return value == null ? Remark.of("result.another") : Remark.quoted(unit == null ? value : value + ' ' + unit);
         }
 
         private String codeKey() {
@@ -83,7 +80,7 @@ final class ResultVersions {
      * @param issue for a package, one of the names below
      * @param reason for the clinician, part of a sentence
      */
-    record Objection(String issue, String reason) {
+    record Objection(String issue, Remark reason) {
         /** The laboratory took it back. */
         static final String WITHDRAWN = "withdrawn";
         /** Another result counts instead. */
@@ -175,8 +172,10 @@ final class ResultVersions {
         }
     }
 
-    private static String finished(Version instead) {
-        return "a report has the " + instead.status().name() + " result " + instead.named("%s ", "") + "for the same time";
+    private static Remark finished(Version instead) {
+        boolean isCorrected = instead.status().isCorrected();
+        if (instead.value() == null) return isCorrected ? Remark.of("result.correctedNowUnnamed") : Remark.of("result.finalNowUnnamed");
+        return isCorrected ? Remark.of("result.correctedNow", instead.named()) : Remark.of("result.finalNow", instead.named());
     }
 
     /**
@@ -228,12 +227,12 @@ final class ResultVersions {
     private static Objection objection(Version one, LastWord word) {
         // Something that is not finished only counts after a withdrawal, and that is what speaks against the finished ones.
         if (word.counting().isEmpty() || one.status().isFinished() && word.counting().getFirst().status().isUnfinished()) {
-            return new Objection(Objection.WITHDRAWN, "the laboratory later marked it as " + word.withdrawal().quoted());
+            return new Objection(Objection.WITHDRAWN, Remark.of("result.laterMarked", word.withdrawal().quoted()));
         }
         if (word.counting().stream().anyMatch(other -> other == one || one.isLike(other))) return null;
         var other = word.counting().getFirst();
-        return new Objection(Objection.REPLACED, other.status().isCorrected() ? "the laboratory has corrected it" + other.named(" to %s", "")
-                : "a later report has " + other.named("%s", "another result") + " for the same time");
+        if (!other.status().isCorrected()) return new Objection(Objection.REPLACED, Remark.of("result.later", other.named()));
+        return new Objection(Objection.REPLACED, other.value() == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other.named()));
     }
 
     /** Equal values leave no doubt, whichever report counts. */
@@ -248,8 +247,8 @@ final class ResultVersions {
     }
 
     private static Objection unclear(Version other) {
-        return new Objection(Objection.UNCLEAR, (other.status().isWithdrawn() ? "another report marks it as " + other.status().quoted()
-                : "a report has " + other.named("%s", "another result") + " for the same time" + (other.status().isCorrected() ? ", marked as \"corrected\"" : "")) + ", and it is not clear which one counts");
+        if (other.status().isWithdrawn()) return new Objection(Objection.UNCLEAR, Remark.of("result.alsoMarked", other.status().quoted()));
+        return new Objection(Objection.UNCLEAR, other.status().isCorrected() ? Remark.of("result.unclearCorrected", other.named()) : Remark.of("result.unclear", other.named()));
     }
 
     /**

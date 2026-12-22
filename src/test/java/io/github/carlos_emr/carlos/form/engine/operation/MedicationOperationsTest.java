@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -102,7 +104,7 @@ class MedicationOperationsTest {
         assertThat(column(read(Map.of("scope", "current")), "id")).containsExactly("2", "3", "1");
         assertThat(column(read(Map.of("scope", "current", "order", "positionDescending")), "id")).containsExactly("1", "3", "2");
         assertThat(column(read(Map.of("scope", "current", "order", "newest")), "id")).containsExactly("1", "2", "3");
-        assertThatThrownBy(() -> read(Map.of("scope", " "))).isInstanceOf(OperationFailure.class).hasMessageContaining("scope has no value");
+        assertUnanswered(() -> read(Map.of("scope", " ")), "scope");
     }
 
     @Test
@@ -389,8 +391,7 @@ class MedicationOperationsTest {
             default -> throw new IllegalStateException(change);
         }
 
-        assertThatThrownBy(() -> fixture.write(review, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("medications")
-                .hasMessageNotContaining("FAKE");
+        assertRefused(() -> fixture.write(review, input), "reviewMedications");
     }
 
     /** The page read the chart again: what is unchanged kept its older rows, so no row has the version of the new list. */
@@ -406,7 +407,7 @@ class MedicationOperationsTest {
         if (isComplete && !isListStale) {
             assertThat(fixture.write(review, input).rows().getFirst()).containsEntry("medications", BigDecimal.TWO);
         } else {
-            assertThatThrownBy(() -> fixture.write(review, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("medications");
+            assertRefused(() -> fixture.write(review, input), "reviewMedications");
         }
     }
 
@@ -417,7 +418,7 @@ class MedicationOperationsTest {
 
         chart(structured(1, "OD"));
         for (var nothing : List.of(Map.<String, Object>of(), Map.<String, Object>of("versions", List.of(), "products", List.of()))) {
-            assertThatThrownBy(() -> fixture.write(review, nothing)).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> fixture.write(review, nothing), "reviewMedications");
         }
     }
 
@@ -428,9 +429,9 @@ class MedicationOperationsTest {
         var version = allergyList.execute(fixture.reading(), Map.of()).rows().getFirst().get("listVersion");
 
         assertThat(fixture.write(review, Map.of("withAllergies", true, "allergyVersion", version)).state()).isEqualTo(OperationResult.State.OK);
-        assertThatThrownBy(() -> fixture.write(review, Map.of("withAllergies", true))).hasMessageContaining("allergies");
+        assertRefused(() -> fixture.write(review, Map.of("withAllergies", true)), "reviewAllergies");
         when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of(allergy(1, "FAKE PENICILLIN", "hives", null)));
-        assertThatThrownBy(() -> fixture.write(review, Map.of("withAllergies", true, "allergyVersion", version))).isInstanceOf(OperationFailure.class);
+        assertRefused(() -> fixture.write(review, Map.of("withAllergies", true, "allergyVersion", version)), "reviewAllergies");
         assertThat(fixture.write(review, Map.of()).state()).isEqualTo(OperationResult.State.OK);
     }
 

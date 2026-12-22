@@ -92,7 +92,7 @@ class RecordOpenerUnitTest {
     void prepare() {
         // As the host's operation for a new order: it never answers for a record that exists.
         orderer = site.reads("fake.orderer@1", (context, _) -> {
-            if (context.record() != null) throw new OperationFailure("FAKE only for a new order");
+            if (context.record() != null) throw new OperationFailure("orderClinician");
             return one("text", "FAKE Dr " + context.user().getLoggedInProviderNo());
         }, Map.of()).gives(Map.of("text", ValueType.TEXT));
         first = install("snapshot", "");
@@ -234,6 +234,33 @@ class RecordOpenerUnitTest {
         assertThat(drafted.draft().patch().values()).containsOnlyKeys("note");
         assertThat(orderer.calls).allMatch(call -> call.record() != null);
         assertThat(site.save(edit(drafted.token()).set("note", "FAKE third")).record().answers().values()).containsEntry("clinician", Answer.of("FAKE Dr 101"));
+    }
+
+    /**
+     * Who has saved a page is a statement in the record. An answer of another page behind a result that waits for its button
+     * changes nothing on the page of that result, so its provider stays the one who saved it.
+     */
+    @Test
+    void shouldKeepWhoSavedAPage_untilOneOfItsOwnAnswersChanges() throws FormRefusal {
+        site.install("""
+                {"id": "fake-order", "pages": [
+                   {"items": [{"id": "note", "type": "text", "text": "FAKE note"}, {"id": "score", "type": "decimal", "text": "FAKE score"}, {"id": "savedBy1", "type": "string", "text": "FAKE saved by"}]},
+                   {"items": [{"id": "weight", "type": "decimal", "text": "FAKE weight"}, {"id": "savedBy2", "type": "string", "text": "FAKE saved by"}]}],
+                 "behaviour": {"calculations": [
+                   {"item": "score", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "weight"}, 2]}},
+                   {"item": "savedBy1", "value": {"if": [{"anyAnswered": [{"item": "note"}, {"item": "score"}]}, {"fact": "provider.number"}, {"fact": "provider.number"}]}},
+                   {"item": "savedBy2", "value": {"if": [{"anyAnswered": [{"item": "weight"}]}, {"fact": "provider.number"}, {"fact": "provider.number"}]}}]}}
+                """);
+        site.facts.put("provider.number", "101");
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE").set("weight", "50").set("score", "100"));
+
+        site.facts.put("provider.number", "202");
+        SaveOutcome other = site.save(edit(site.open(FORM, "1").token()).set("weight", "60"));
+        assertThat(other.record().answers().values()).containsAllEntriesOf(values("note", "FAKE", "weight", "60", "score", "100", "savedBy1", "101", "savedBy2", "202"));
+
+        site.facts.put("provider.number", "303");
+        SaveOutcome pressed = site.save(edit(site.open(FORM, "2").token()).set("score", "120"));
+        assertThat(pressed.record().answers().values()).containsAllEntriesOf(values("weight", "60", "score", "120", "savedBy1", "303", "savedBy2", "202"));
     }
 
     @Test

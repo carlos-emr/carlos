@@ -19,8 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
@@ -183,8 +183,7 @@ class OrderingPractitionerOperationTest {
 
     @Test
     void shouldRefuseSavedOrder_withoutLookingAnyoneUp() {
-        assertThatThrownBy(() -> operation.execute(fixture.saved(), Map.of("siteOverride", "pair", "unnumbered", "user")))
-                .isInstanceOf(OperationFailure.class).hasMessageContaining("saved order keeps the clinician");
+        assertRefused(() -> operation.execute(fixture.saved(), Map.of("siteOverride", "pair", "unnumbered", "user")), "orderClinician");
         verifyNoInteractions(providers);
     }
 

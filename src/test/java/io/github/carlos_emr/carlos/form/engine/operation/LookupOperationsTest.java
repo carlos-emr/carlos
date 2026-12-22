@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -393,6 +394,6 @@ class LookupOperationsTest {
         assertThat(fixture.write(append, Map.of("text", "FAKE growth chart done\nBMI 21")).rows()).containsExactly(Map.of("text", "FAKE growth chart done\nBMI 21"));
         assertThat(fixture.write(append, Map.of("text", "FAKE vascular visit")).rows()).containsExactly(Map.of("text", "FAKE vascular visit"));
         assertThatThrownBy(() -> append.execute(fixture.saved(), Map.of("text", "x"))).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> fixture.write(append, Map.of("text", " "))).isInstanceOf(OperationFailure.class).hasMessageContaining("text has no value");
+        assertUnanswered(() -> fixture.write(append, Map.of("text", " ")), "text");
     }
 }

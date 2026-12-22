@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -163,12 +166,12 @@ class PreventionOperationsTest {
                 "resultDesc", "", "showIfMinRecordNum", "1", "catalogueUncertain", "true"));
         var others = new Prevention[] {prevention(2, "Inf", LocalDate.of(2024, 10, 1), "202"), prevention(4, "FAKE not in the list", LocalDate.of(2025, 11, 1), "202")};
         chart(others);
-        assertThat(list.execute(fixture.reading(), Map.of()).message()).isNull();
+        assertThat(told(list.execute(fixture.reading(), Map.of()))).isNull();
         chart(prevention(1, "FAKE-DTaP", LocalDate.of(2023, 10, 1), "202"), others[0], prevention(3, "FAKE-DTaP", LocalDate.of(2025, 10, 1), "202"), others[1]);
 
-        assertThat(list.execute(fixture.reading(), Map.of()).message()).isEqualTo("FAKE-DTaP: Catalogue match uncertain. Check the original record.");
+        assertThat(told(list.execute(fixture.reading(), Map.of()))).isEqualTo("FAKE-DTaP: Catalogue match uncertain. Check the original record.");
         assertThat(read("uncertain", Map.of())).containsExactly(true, null, true, null);
-        assertThat(list.execute(fixture.reading(), Map.of("types", List.of("Inf"))).message()).as("only what the form reads").isNull();
+        assertThat(told(list.execute(fixture.reading(), Map.of("types", List.of("Inf"))))).as("only what the form reads").isNull();
     }
 
     @Test
@@ -327,15 +330,17 @@ class PreventionOperationsTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"2015-3", "2015/03", "2015-13", "2015-00", "2015-02-29", "2015-03-1", "2015-03-01 10:00", "15-03", "03/2015", "1899", "0015", "+201", "-015-03", "soon", "2015-"})
-    void shouldRefuseDate_whichTheOriginalRefuses(String text) {
-        assertThatThrownBy(() -> addWith("dateText", text)).isInstanceOf(OperationFailure.class).hasMessageContaining("date of a prevention").hasMessageNotContaining(text);
+    @CsvSource({"2015-3, PartialDate", "2015/03, PartialDate", "2015-13, PartialDate", "2015-00, PartialDate", "2015-02-29, PartialDate", "2015-03-1, PartialDate",
+        "2015-03-01 10:00, PartialDate", "15-03, PartialDate", "03/2015, PartialDate", "1899, Date", "0015, Date", "+201, PartialDate", "-015-03, PartialDate",
+        "soon, PartialDate", "2015-, PartialDate"})
+    void shouldRefuseDate_whichTheOriginalRefuses(String text, String key) {
+        assertRefused(() -> addWith("dateText", text), "prevention" + key);
         verifyNoInteractions(manager, partialDates);
     }
 
     @Test
     void shouldTakeOneDate_neverTwoOrAnEmptyOne() {
-        assertThatThrownBy(() -> addWith("dateText", " ")).isInstanceOf(OperationFailure.class).hasMessageContaining("dateText has no value");
+        assertUnanswered(() -> addWith("dateText", " "), "dateText");
         assertThatThrownBy(() -> fixture.write(append, Map.of("type", "PAP", "status", "given", "provider", "101", "date", LocalDate.of(2015, 3, 1), "dateText", "2015")))
                 .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(manager, partialDates);
@@ -344,18 +349,17 @@ class PreventionOperationsTest {
     @Test
     void shouldAcceptUnlistedType_onlyWhenThePackageSaysSo() throws Exception {
         var input = new HashMap<String, Object>(Map.of("type", "FAKE-special", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
-        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("list");
+        assertRefused(() -> fixture.write(append, input), "preventionUnlisted");
         input.put("unlisted", true);
         assertThat(fixture.write(append, input).state()).isEqualTo(OperationResult.State.OK);
     }
 
     @ParameterizedTest
-    @CsvSource({"status, perhaps, given or refused", "provider, 999, directory"})
-    void shouldRefusePrevention_whenAnswersAreIncomplete(String name, String value, String message) {
+    @CsvSource({"status, perhaps, preventionStatus", "provider, 999, preventionProvider"})
+    void shouldRefusePrevention_whenAnswersAreIncomplete(String name, String value, String key) {
         var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
         input.put(name, value);
-        assertThatThrownBy(() -> fixture.write(append, input))
-                .isInstanceOf(OperationFailure.class).hasMessageContaining(message);
+        assertRefused(() -> fixture.write(append, input), key);
         verifyNoInteractions(manager);
     }
 
@@ -375,11 +379,11 @@ class PreventionOperationsTest {
         foreign.setDemographicId(1);
         chart(mine, foreign, prevention(3, "Inf", LocalDate.of(2025, 1, 1), "202"));
 
-        for (var id : List.of("2", "3", "4", "x", "0", " ")) {
-            assertThatThrownBy(() -> fixture.write(retire, Map.of("id", id, "types", List.of("RH")))).isInstanceOf(OperationFailure.class);
+        for (var id : List.of("2", "3", "4", "x", "0")) {
+            assertRefused(() -> fixture.write(retire, Map.of("id", id, "types", List.of("RH"))), "entry.gone");
         }
-        assertThatThrownBy(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "withExtension", "workflowId", "extensionValue", "8")))
-                .isInstanceOf(OperationFailure.class);
+        assertUnanswered(() -> fixture.write(retire, Map.of("id", " ", "types", List.of("RH"))), "id");
+        assertRefused(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "withExtension", "workflowId", "extensionValue", "8")), "entry.gone");
         verify(stored, never()).merge(any());
 
         assertThat(fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "withExtension", "workflowId", "extensionValue", "9")).rows())
@@ -387,7 +391,7 @@ class PreventionOperationsTest {
         assertThat(mine.isDeleted()).isTrue();
         verify(stored).merge(mine);
         audit.verify(() -> LogAction.addLogStrict(anyString(), eq(LogConst.DELETE), eq(LogConst.CON_PREVENTION), eq("1"), any(), eq("4711"), isNull()));
-        assertThatThrownBy(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH")))).isInstanceOf(OperationFailure.class);
+        assertRefused(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"))), "entry.gone");
     }
 
     private void episode(int id, String type, int patient, String state) {
@@ -412,7 +416,7 @@ class PreventionOperationsTest {
         var input = new HashMap<String, Object>(Map.of("types", List.of(type), "withExtension", detail, "episodeType", kind));
         for (int index = 2; index < ids.size(); index++) {
             input.putAll(Map.of("id", Integer.toString(index + 1), "extensionValue", ids.get(index)));
-            assertThatThrownBy(() -> fixture.write(retire, input)).as(ids.get(index)).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> fixture.write(retire, input), "ownerMissing");
         }
         verify(stored, never()).merge(any());
 
@@ -434,11 +438,13 @@ class PreventionOperationsTest {
         episode(6, "FAKE-other", OperationFixture.PATIENT, "2");
         var input = new HashMap<String, Object>(Map.of("type", type, "unlisted", true, "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101",
                 "withExtension", detail, "episodeType", kind));
-        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("extension." + detail + " has no value");
-        for (var id : List.of("8", "7", "6", "5", "FAKE", " ")) {
+        assertUnanswered(() -> fixture.write(append, input), "extension." + detail);
+        for (var id : List.of("8", "7", "6", "5", "FAKE")) {
             input.put("extension." + detail, id);
-            assertThatThrownBy(() -> fixture.write(append, input)).as(id).isInstanceOf(OperationFailure.class);
+            assertRefused(() -> fixture.write(append, input), id.equals("8") ? "ownerClosed" : "ownerMissing");
         }
+        input.put("extension." + detail, " ");
+        assertUnanswered(() -> fixture.write(append, input), "extension." + detail);
         verifyNoInteractions(manager);
 
         input.put("extension." + detail, "9");
@@ -485,9 +491,9 @@ class PreventionOperationsTest {
     void shouldRefusePrevention_whenAStatementIsMissing(String name) {
         var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
         input.remove(name);
-        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name + " has no value");
+        assertUnanswered(() -> fixture.write(append, input), name);
         input.put(name, null);
-        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name + " has no value");
+        assertUnanswered(() -> fixture.write(append, input), name);
         verifyNoInteractions(manager);
     }
 
@@ -497,7 +503,7 @@ class PreventionOperationsTest {
         for (var name : List.of("types", "extensionValue")) {
             var input = new HashMap<String, Object>(Map.of("withExtension", "workflowId"));
             input.put(name, null);
-            assertThatThrownBy(() -> list.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name + " has no value");
+            assertUnanswered(() -> list.execute(fixture.reading(), input), name);
         }
         verifyNoInteractions(stored);
     }

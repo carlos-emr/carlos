@@ -20,7 +20,7 @@
 import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate, parseDecimal, parseValue} from './expression.js';
 import {el, freeId, icon, withWords} from './dom.js';
 import {pickDate} from './date-picker.js';
-import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
+import {answer, datePattern, invalid, isRecorded, NULL, oneLine, showDate} from './model.js';
 import {currentLanguage, say, words} from './messages.js';
 
 /** Control of a question for which the package names none. */
@@ -107,7 +107,8 @@ export function typedAnswer({question, base}, text) {
     if (base.text !== null && lines(base.text) === text) return base;
     if (question.type === 'date' || question.control.date) return dateAnswer(question, text);
     if (question.type === 'decimal' || question.control.number) return numberAnswer(question, text);
-    return question.control.time ? timeAnswer(question.control.time, text) : answer(text);
+    if (question.control.time) return timeAnswer(question.control.time, text);
+    return answer(question.control.newline === 'blank' ? oneLine(text) : text);
 }
 
 /** Answer from a recorded text, such as one of a draft. A text that is no longer an answer is shown as invalid. */

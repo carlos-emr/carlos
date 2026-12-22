@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -39,7 +40,6 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /**
@@ -73,7 +73,7 @@ class LabResultsOperation extends ClinicalOperation {
 
     /** @param laboratoryCode where {@code code} is the clinic's own name for several tests of the laboratory, or null */
     private record Result(String id, String code, String laboratoryCode, LocalDateTime time, String value, String unit, String range, String abnormal, ResultStatus status,
-                          String labId, String origin, String issue, String reason) {
+                          String labId, String origin, String issue, Remark reason) {
         LocalDate day() {
             return time == null ? null : time.toLocalDate();
         }
@@ -86,7 +86,7 @@ class LabResultsOperation extends ClinicalOperation {
             return doubtful(issue, null);
         }
 
-        private Result doubtful(String issue, String reason) {
+        private Result doubtful(String issue, Remark reason) {
             return new Result(id, code, laboratoryCode, time, value, unit, range, abnormal, status, labId, origin, issue, reason);
         }
 
@@ -96,7 +96,7 @@ class LabResultsOperation extends ClinicalOperation {
 
         /** @param withdrawn results of the same day that the laboratory took back */
         Result beside(List<Result> withdrawn) {
-            return withdrawn.isEmpty() ? this : doubtful(null, "another result of that day does not count, because " + withdrawn.stream().map(Result::reason).distinct().collect(Collectors.joining("; ")));
+            return withdrawn.isEmpty() ? this : doubtful(null, Remark.of("result.sameDay", withdrawn.stream().map(Result::reason).distinct().toList()));
         }
 
         /** What is known to be doubtful already stays so. */
@@ -109,9 +109,9 @@ class LabResultsOperation extends ClinicalOperation {
         Map<String, Object> row(boolean more) {
             var row = new Row().text("id", id).text("code", code).text("labId", labId).text("origin", origin).text("issue", issue).put("more", more ? true : null);
             // Somebody else's report says nothing about this patient.
-            if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).text("statusText", status.words());
+            if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).put("statusText", status.words());
             // The number of a withdrawn result can be the one of another patient.
-            if (reason != null) row.text(REASON, reason).text("reported", issue == null || status.isWithdrawn() ? null : value);
+            if (reason != null) row.put(REASON, reason).text("reported", issue == null || status.isWithdrawn() ? null : value);
             return issue != null ? row.map() : row.text("value", value).text("unit", unit).text("range", range).text("abnormal", abnormal).map();
         }
 
@@ -204,9 +204,9 @@ class LabResultsOperation extends ClinicalOperation {
 
     /** A form can show or take over no more than the value, so what is said beside one is told here as well. */
     @Override
-    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) {
+    List<Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) {
         var told = rows.stream().filter(row -> row.containsKey(REASON) && !row.containsKey("issue")).toList();
-        return MeasurementRead.sentences(Stream.concat(told.stream().limit(MeasurementRead.MOST_TOLD).map(row -> row.get("code") + " of " + row.get("date") + ": " + StringUtils.capitalize((String) row.get(REASON)) + '.'),
-                Stream.of(told.size() > MeasurementRead.MOST_TOLD ? "The same is true of " + (told.size() - MeasurementRead.MOST_TOLD) + " more." : null)));
+        var notes = told.stream().limit(MeasurementRead.MOST_TOLD).map(row -> Remark.of("readingNote", Remark.of("readingDay", row.get("code"), row.get("date")), row.get(REASON)));
+        return told.size() <= MeasurementRead.MOST_TOLD ? notes.toList() : Stream.concat(notes, Stream.of(Remark.of("measurementOtherMore", told.size() - MeasurementRead.MOST_TOLD))).toList();
     }
 }

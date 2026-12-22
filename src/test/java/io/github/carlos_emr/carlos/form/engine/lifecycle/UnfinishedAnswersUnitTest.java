@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.math.BigDecimal;
 import java.util.Map;
@@ -194,6 +195,24 @@ class UnfinishedAnswersUnitTest {
         assertThat(site.open(FORM, id).initial()).isEqualTo(values("dose", "100", "twice", "200"));
     }
 
+    /** The dose waits for its button and is the recorded one, so nobody is asked about the total that reads it. */
+    @Test
+    void shouldNotAskAboutAResult_thatReadsASuggestionThroughAButton() throws FormRefusal {
+        plan = site.install("""
+                {"id": "fake-unfinished", "pages": [{"items": [{"id": "dose", "type": "decimal", "text": "FAKE dose"}, {"id": "total", "type": "decimal", "text": "FAKE total"}]},
+                  {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}]}],
+                 "behaviour": {
+                  "prefill": [{"item": "perKilo", "value": 2, "record": "page"}],
+                  "calculations": [{"item": "dose", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "perKilo"}, 40]}},
+                    {"item": "total", "value": {"mul": [{"item": "dose"}, {"result": "weight", "field": "kilo"}]}}],
+                  "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
+                """);
+        site.existing(plan, values("dose", "90"), Map.of());
+        fails();
+
+        assertThat(site.save(edit(site.open(FORM, "1").token()).page("page-2")).record().answers().values()).containsAllEntriesOf(values("dose", "90", "perKilo", "2")).doesNotContainKey("total");
+    }
+
     private String token(StoredRecord record) throws FormRefusal {
         return site.open(FORM, Integer.toString(record.ref().id())).token();
     }
@@ -202,7 +221,7 @@ class UnfinishedAnswersUnitTest {
 
     private void fails() {
         weight.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
     }
 
@@ -250,7 +269,23 @@ class UnfinishedAnswersUnitTest {
     void shouldNameTheResultAlsoInTheSameWindow_afterTheNextSave() throws FormRefusal {
         SaveOutcome next = site.save(edit(accepted().token()).set("note", "FAKE"));
         assertThat(next.record().ref().id()).isEqualTo(3);
+        assertThat(next.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         assertThat(site.open(FORM, "3").outdated()).hasSize(2);
+    }
+
+    /** The page never got the answer to its second try, so it asked the clinician about results that the server could calculate. */
+    @Test
+    void shouldGiveThePageTheResult_whenOnlyTheServerHasTheChart() throws FormRefusal {
+        fails();
+        site.existing(plan, values("perKilo", "2", "dose", "90", "twice", "180", "smoker", "FAKE never"), Map.of());
+        String token = site.open(FORM, "1").token();
+        weight.behaviour = (_, _) -> one("kilo", new BigDecimal("40"));
+        site.lifecycle.invoke(site.user, site.session, token, "weight", Map.of(), null);
+
+        SaveOutcome saved = site.save(edit(token).set("perKilo", "3").accept("calculation:dose", "calculation:twice"));
+
+        assertThat(saved.stored()).isEqualTo(new Answers(values("dose", "120", "twice", "240"), Map.of()));
+        assertThat(saved.outdated()).isEmpty();
     }
 
     @Test
@@ -267,6 +302,8 @@ class UnfinishedAnswersUnitTest {
         SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE"));
         assertThat(first.record().answers().values()).containsEntry("dose", Answer.of("90")).containsEntry("twice", Answer.of("180"));
         assertThat(first.waiting()).containsKeys("dose", "twice");
+        assertThat(first.stored()).isEqualTo(Answers.EMPTY);
+        assertThat(first.outdated()).isEmpty();
         SaveOutcome second = site.save(edit(first.token()).set("dose", "120").set("twice", "240"));
         assertThat(second.record().answers().values()).containsEntry("dose", Answer.of("120")).containsEntry("twice", Answer.of("240"));
         assertThat(second.waiting()).isEmpty();

@@ -88,7 +88,7 @@ class PreventionAppendOperation extends ClinicalOperation {
             try {
                 return new When(LocalDate.parse(format == null ? text : (text + "-01-01").substring(0, 10)), format);
             } catch (DateTimeParseException _) {
-                throw new OperationFailure("The date of a prevention has to be a day, a year and a month, or a year.");
+                throw new OperationFailure("preventionPartialDate");
             }
         }
     }
@@ -96,16 +96,16 @@ class PreventionAppendOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var type = input.needed("type");
-        if (!input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("This prevention is not in the clinic's list.");
+        if (!input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("preventionUnlisted");
         var details = new HashMap<>(input.group("extension"));
         if (details.keySet().stream().anyMatch(key -> key.length() > LONGEST_KEY)) throw new IllegalArgumentException("Name of a prevention detail is too long");
         var carried = input.text("withExtension");
         if (carried != null && !details.containsKey(carried)) throw OperationFailure.unanswered("extension." + carried);
         var episode = input.text("episodeType");
-        if (episode != null) EpisodeCurrentOperation.open(episodes, context, episode, details.get(carried));
+        if (episode != null) EpisodeCurrentOperation.requireOpenOwner(episodes, context, episode, details.get(carried));
         var provider = input.needed("provider");
         if (!PreventionListOperation.OTHER_PROVIDER.equals(provider) && providers.getProvider(provider) == null) {
-            throw new OperationFailure("The provider of this prevention is not in the clinic's directory.");
+            throw new OperationFailure("preventionProvider");
         }
 
         var when = When.of(input);
@@ -123,7 +123,7 @@ class PreventionAppendOperation extends ClinicalOperation {
             case "refused" -> prevention.setRefused(true);
             case "ineligible" -> prevention.setIneligible(true);
             case "external" -> prevention.setCompletedExternally(true);
-            default -> throw new OperationFailure("Say whether this prevention was given or refused.");
+            default -> throw new OperationFailure("preventionStatus");
         }
         preventions.addPreventionWithExts(prevention, details);
         if (when.format() != null) partialDates.persist(new PartialDate(PartialDate.PREVENTION, prevention.getId(), PartialDate.PREVENTION_PREVENTIONDATE, when.format()));
@@ -133,7 +133,7 @@ class PreventionAppendOperation extends ClinicalOperation {
     }
 
     private static LocalDate valid(LocalDate date) throws OperationFailure {
-        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a prevention is not valid.");
+        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("preventionDate");
         return date;
     }
 }

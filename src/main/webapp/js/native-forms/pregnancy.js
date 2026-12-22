@@ -217,17 +217,15 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
             group.append(labels.refused + ' ');
             return;
         }
-        const ineligible = row.status === 'ineligible';
-        if (ineligible || row.status === 'external') {
-            group.append(context.eventLabels[row.status] + ' ');
-        }
-        // Keep recorded details without implying administration for an ineligible patient.
-        const provider = ineligible ? context.eventLabels.provider : labels.given;
+        const isGiven = row.status === 'given' || row.status === 'external';
+        if (row.status !== 'given') group.append(context.eventLabels[row.status] + ' ');
+        // Keep recorded details without implying administration for an ineligible patient or an unknown status.
+        const provider = isGiven ? labels.given : context.eventLabels.provider;
         const keys = ['provider', 'location', 'lot', 'product', 'dosage'];
-        if (ineligible && keys.some(key => (row[key] ?? '') !== '')) group.append('\u00b7 ');
+        if (!isGiven && keys.some(key => (row[key] ?? '') !== '')) group.append('\u00b7 ');
         for (const key of keys) {
             const value = row[key] ?? '';
-            if (ineligible && value === '') continue;
+            if (!isGiven && value === '') continue;
             const label = key === 'provider' ? provider : labels[key];
             group.append(label + ' ' + value + ' ');
         }
@@ -243,7 +241,7 @@ SpecializedViews.register('pregnancy-prevention', ({form, model, context, record
         const spacing = ' \u00a0 \u00a0 \u00a0 ';
         entries.forEach((row, index) => {
             const id = String(row.id);
-            if (!/^[1-9]\d*$/.test(id) || seen.has(id) || !['given', 'refused', 'external', 'ineligible'].includes(row.status)
+            if (!/^[1-9]\d*$/.test(id) || seen.has(id) || !['given', 'refused', 'external', 'ineligible', 'unknown'].includes(row.status)
                     || typeof row.date !== 'string' || !row.date) throw new Error('Invalid injection');
             seen.add(id);
             const group = make('fieldset');
