@@ -376,6 +376,36 @@ describe('rules', () => {
             assert.deepEqual(form.patch().set, {a: true, b: 'FAKE stored'});
             assert.equal(form.cell('d').answer.text, null, 'nobody could save it, so the page does not show it');
         });
+
+        it('gives back only what this window took away, never what a stored version or a draft had cleared', () => {
+            const cleared = open({questions: {a: 'boolean', b: 'string'}, values: {a: VALUE('false'), b: ['NULL', null]}, behaviour: {dependencies: [clears({item: 'a'}, 'b')]}});
+            enter(cleared, 'a', 'true');
+            assert.deepEqual([cleared.cell('b').answer.text, cleared.returned.size], [null, 0]);
+            for (const set of [{a: false, b: null}, {b: null, a: false}, {a: false}]) {
+                const form = start([clears({item: 'a'}, 'b')]);
+                form.restore({set, rows: {}}, (cell, text) => model.answer(text));
+                enter(form, 'a', 'true');
+                assert.deepEqual([shown(form, 'b'), form.returned.size], [null, 0], JSON.stringify(set));
+            }
+        });
+
+        it('says which answers came back, until they are changed, taken away again or saved', () => {
+            const form = start([clears({item: 'a'}, 'b', 'c', 'd', 'e')]);
+            const told = () => [...form.returned].map(({id}) => id);
+            for (const [id, text] of [['c', 'FAKE typed'], ['e', 'true'], ['a', 'false']]) enter(form, id, text);
+            assert.deepEqual(told(), []);
+            enter(form, 'a', 'true');
+            assert.deepEqual(told(), ['b', 'c', 'd', 'e']);
+            enter(form, 'c', 'FAKE newer');
+            assert.deepEqual(told(), ['b', 'd', 'e']);
+            enter(form, 'a', 'false');
+            assert.deepEqual(told(), []);
+            enter(form, 'a', 'true');
+            const drawn = [];
+            form.subscribe(({cells}) => drawn.push(...[...cells].map(({id}) => id)));
+            form.saved(form.snapshot(), SAVED);
+            assert.deepEqual([told(), drawn.sort()], [[], ['b', 'c', 'd', 'e']], 'their remarks are drawn again without it');
+        });
     });
 
     it('requires answers at the declared events, but not where the question cannot be answered', () => {

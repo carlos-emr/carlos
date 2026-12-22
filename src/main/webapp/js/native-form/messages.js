@@ -50,6 +50,8 @@ export const ENGLISH = Object.freeze({
     'answer.notCalculatedUnreadable': 'A stored answer that this result needs cannot be read. Answer that question to calculate it.',
     'answer.manual': 'Entered by hand',
     'answer.replaced': 'A recalculation replaced the value {value}.',
+    'answer.returned': 'Entered before, shown again',
+    'answer.returnedList': 'These earlier answers are shown again, because the question that they depend on is answered as before. Please check them: {list}',
     'answer.suggested': 'Suggested, not saved',
     'answer.suggestedResult': 'Made of suggested answers, not saved',
     'answer.confirm': 'Use this answer',

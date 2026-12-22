@@ -263,6 +263,8 @@ export class FormModel {
     #listeners = new Set();
     #openedAt = Date.now();
     #newRows = 0;
+    /** Places with an answer that a condition took away and gave back since the last save. The clinician has to see that. */
+    returned = new Set();
     #turn = null;
     // Operations whose result is another one than at opening, as far as stored results are concerned.
     #renewed = new Set();
@@ -276,7 +278,6 @@ export class FormModel {
             return [id, {...question, id, control: data.layout?.controls?.[id] ?? {}}];
         }));
         this.groups = new Map(Object.entries(groups ?? {}).map(([id, group]) => [id, {...group, id, items: group.items.map(item => this.question(item))}]));
-        /** Questions without a place to store an answer at this site. An answer may exist, so they are not unanswered. */
         // Either the site has no place for a question, or the whole text that is stored there is damaged. Neither is unanswered.
         this.damaged = new Set(list(data.unreadable).map(id => this.question(id).id));
         this.unavailable = new Set([...list(data.unavailable).map(id => this.question(id).id), ...this.damaged]);
@@ -695,6 +696,7 @@ export class FormModel {
         const {value: before, answer: old} = cell;
         cell.set(next);
         cell.cleared = null;
+        this.returned.delete(cell);
         this.#turn.cells.add(cell);
         const isSame = sameValue(before, cell.value);
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
@@ -760,7 +762,9 @@ export class FormModel {
     #giveBack(cell, seen) {
         const isOpen = list(this.rulesOf.get(cell.id)).every(rule => !isClearing(rule) || rule.active.get(cell.row ?? undefined) === true);
         // What no answer can express cannot be saved again, so it comes back only where it is still stored.
-        if (cell.cleared && isOpen && (!isUnreadable(cell.cleared) || same(cell.cleared, cell.base))) this.#write(cell, cell.cleared, seen);
+        if (!cell.cleared || !isOpen || isUnreadable(cell.cleared) && !same(cell.cleared, cell.base)) return;
+        this.#write(cell, cell.cleared, seen);
+        this.returned.add(cell);
     }
 
     #copy(node, row, seen) {
@@ -1205,6 +1209,8 @@ export class FormModel {
                 cell.replaced = null;
                 this.#turn.cells.add(cell);
             }
+            this.returned.forEach(cell => this.#turn.cells.add(cell));
+            this.returned.clear();
             this.#touch('stored', seen);
             this.#touch('record', seen);
         });
@@ -1269,6 +1275,8 @@ export class FormModel {
                 this.#mark(cell, false, seen);
             }
         });
+        // What the draft leaves out was taken away in another window. Only what this one takes away comes back.
+        for (const cell of this.everyCell()) cell.cleared = null;
         return left;
     }
 

@@ -246,6 +246,15 @@ describe('questions and controls', () => {
         await eventually(async () => assert.deepEqual(await values(), ['FAKE typed', '1.5', '99:99']));
         assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), 'true', 'it is still no time');
         assert.equal(await page.locator('.nf-error').count(), 1);
+        // A tick that is set again by mistake must not bring old answers unnoticed.
+        const told = page.locator('[data-notice=returned]');
+        assert.match(await told.textContent(), /These earlier answers are shown again.*: .+; .+; .+/);
+        assert.equal(await page.locator('.nf-returned', {hasText: 'Entered before, shown again'}).count(), 3);
+        await fill(page, {startTime: '08:30'});
+        await eventually(async () => assert.equal(await page.locator('.nf-returned').count(), 2, 'this one is a new answer'));
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual([await told.count(), await page.locator('.nf-returned').count()], [0, 0]);
     });
 
     it('keeps the line breaks of a stored answer to a question of one line', async () => {

@@ -43,6 +43,7 @@ export class Session {
     #isStopped = false;
     /** The answers of the last draft that the server has confirmed, and when. */
     #kept = null;
+    #returned = '';
     /** Whether another window of this user has work of its own, which keeps the work of this one from being kept. */
     #isBlocked = false;
     /** Chart values that the clinician took over, until a save has stored them. */
@@ -130,7 +131,16 @@ export class Session {
 
     get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0 || this.#unconfirmed.size > 0); }
 
+    /** A tick that was set again by mistake must not bring earlier answers unnoticed, also not on another page. */
+    #tellReturned() {
+        const list = [...this.model.returned].map(cell => this.view.nameOf(cell)).join('; ');
+        if (list === this.#returned) return;
+        this.#returned = list;
+        this.view.notice('returned', {text: list ? say('answer.returnedList', {list}) : undefined});
+    }
+
     #changed() {
+        this.#tellReturned();
         const isDirty = this.model.isDirty;
         // Leaving a form that shows only suggestions asks nothing, but on paper they look like what is recorded.
         this.view.tellPaper(this.record.isNew ? say('state.printedNew') : isDirty || this.model.suggested.length ? say('state.printedUnsaved') : '');
