@@ -51,7 +51,8 @@ class NativeFormViewsUnitTest {
     private static final Path WEBAPP = webapp();
     private static final Path VIEWS = WEBAPP.resolve("WEB-INF/jsp/form/engine");
     private static final String CONTEXT = "${carlos:forHtmlAttribute(pageContext.request.contextPath)}";
-    private static final Pattern IMPORT = Pattern.compile("(?m)^\\s*(?:import|export)\\s+(?:[^;'\"()=]*?\\sfrom\\s+)?['\"]([^'\"]+)['\"]");
+    /** An import or export that starts a line, up to its first text. It names a file when nothing or "from" stands between, see {@link #imports}. */
+    private static final Pattern IMPORT = Pattern.compile("(?m)^[ \\t]*+(?:import|export)\\b([^;'\"()=]*+)['\"]([^'\"]+)['\"]");
     private static final Pattern PINNED = Pattern.compile("(?:href|src)=\"" + Pattern.quote(CONTEXT) + "(/[^\"?]+)(?:\\?[^\"]*)?\"(?: integrity=\"([^\"]*)\")?");
 
     private static Path webapp() {
@@ -69,13 +70,40 @@ class NativeFormViewsUnitTest {
     }
 
     /** All modules that the entry needs, except the entry itself. Anything but a file beside it would not be pinned. */
+    private static List<String> imports(String text) {
+        return IMPORT.matcher(text).results().filter(match -> match.group(1).isBlank() || match.group(1).stripTrailing().endsWith("from")).map(match -> match.group(2)).toList();
+    }
+
+    @Test
+    void shouldFindEveryImport_whateverItsForm() {
+        String text = """
+                import './a.js'
+                  import {one, two} from './b.js'
+                import {
+                    three,
+                    four
+                }
+                    from "./c.js"
+                import * as all from './d.js'
+                import whole, {part}from'./e.js'
+                import{five} from './f.js'
+                export {six} from './g.js'
+                export * from './h.js'
+                export const from = './no.js'
+                export default './no.js'
+                // import './no.js'
+                """ + "import" + " ".repeat(20_000);
+
+        assertThat(imports(text)).containsExactly("./a.js", "./b.js", "./c.js", "./d.js", "./e.js", "./f.js", "./g.js", "./h.js");
+    }
+
     private static Set<String> modules() throws Exception {
         var found = new TreeSet<String>();
         var open = new ArrayDeque<>(List.of("runtime.js"));
         while (!open.isEmpty()) {
             String text = Files.readString(WEBAPP.resolve("js/native-form").resolve(open.pop()));
             assertThat(text).as("a module that is loaded later is not pinned").doesNotContainPattern("\\bimport\\s*\\(");
-            for (String name : IMPORT.matcher(text).results().map(match -> match.group(1)).toList()) {
+            for (String name : imports(text)) {
                 assertThat(name).matches("[.]/[\\w-]+[.]js");
                 if (!name.equals("./runtime.js") && found.add(name.substring(2))) open.push(name.substring(2));
             }
