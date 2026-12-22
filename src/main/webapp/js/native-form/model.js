@@ -93,6 +93,9 @@ const writtenOf = ({text}) => text || null;
 const IS_ITEM = /^(item|written):/;
 const itemsIn = sources => [...sources].filter(source => IS_ITEM.test(source)).map(source => source.slice(source.indexOf(':') + 1));
 
+/** Whether two answers are one result. No result can be recorded in several ways. */
+const sameResult = (one, other) => same(one, other) || !isRecorded(one) && !isRecorded(other);
+
 /** Whether a dependency that ends takes the answers away. */
 const isClearing = rule => rule.otherwise === 'clear' && rule.effect !== 'lock';
 
@@ -111,6 +114,8 @@ class Cell {
         /** Text that stands in the place of a result without being the calculated one, and one that a result has replaced since the last save. */
         this.typed = null;
         this.replaced = null;
+        /** Something that this result is made of got another value since the last save, so the recorded result no longer stands by itself. */
+        this.isFollowing = false;
         /** For a prefilled answer that a save leaves out: the page whose save includes it, '' when none does. Otherwise null. */
         this.waiting = null;
         /** The clinician has taken over the prefilled answer, so it is sent although nothing is different. */
@@ -669,6 +674,7 @@ export class FormModel {
 
     #enter(cell, value, seen) {
         this.#write(cell, value, seen);
+        if (cell.value === true) this.#clearOthers(cell, seen);
         const node = this.calculations.get(cell.id);
         if (node) {
             cell.replaced = null;
@@ -739,15 +745,54 @@ export class FormModel {
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
         this.#touch('item:' + cell.id, seen);
         if (isSame) return;
-        for (const choice of list(this.choices.get(cell.id))) {
-            const others = choice.members.filter(member => member !== cell.id).map(member => this.cell(member, cell.row)).filter(Boolean);
-            if (choice.relation === 'mirror') others.forEach(other => this.#write(other, isRecorded(next) ? next : NULL, seen));
-            else if (cell.value === true) for (const other of others) {
-                // This is the newer decision of the two, so what was cleared there does not come back.
-                other.cleared = null;
-                if (other.value === true) this.#write(other, this.unset(other), seen);
-            }
+        for (const {relation, others} of this.#others(cell)) {
+            if (relation === 'mirror') others.forEach(other => this.#write(other, isRecorded(next) ? next : NULL, seen));
+            else if (cell.value === true) others.forEach(other => this.#takeBack(other, seen));
+            // Whether this one contradicted them is shown at each of them.
+            else others.filter(({value}) => value === true).forEach(other => this.#turn.cells.add(other));
         }
+    }
+
+    /** Another answer of the same choice is the newer decision, so what was cleared here does not come back. */
+    #takeBack(cell, seen) {
+        cell.cleared = null;
+        if (cell.value === true) this.#write(cell, this.unset(cell), seen);
+    }
+
+    /**
+     * The clinician chose this answer, so the others of its choice are no longer yes. That also ends a contradiction of the
+     * record, in which nothing changes at the chosen answer itself.
+     */
+    #clearOthers(cell, seen, done = new Set()) {
+        done.add(cell);
+        for (const {relation, others} of this.#others(cell)) for (const other of others) {
+            if (relation !== 'mirror') this.#takeBack(other, seen);
+            else if (!done.has(other)) this.#clearOthers(other, seen, done);
+        }
+    }
+
+    /** The other answers of every choice of a question, in the same row. */
+    #others(cell) {
+        return list(this.choices.get(cell.id)).map(({relation, members}) =>
+            ({relation, others: members.filter(member => member !== cell.id).map(member => this.cell(member, cell.row)).filter(Boolean)}));
+    }
+
+    /**
+     * Answers that exclude this one and are yes together with it. Nobody can tell which of them is right, so a record that
+     * holds them is shown as it is until the clinician chooses.
+     */
+    contradictionsOf(cell) {
+        return cell.value !== true ? [] : this.#others(cell).filter(({relation}) => relation !== 'mirror').flatMap(({others}) => others.filter(({value}) => value === true));
+    }
+
+    /** All of them, each choice once with those of its answers that are yes. */
+    contradictions() {
+        const found = [];
+        for (const {members, relation} of new Set([...this.choices.values()].flat())) if (relation !== 'mirror') for (const row of this.#places([this.question(members[0]).group])) {
+            const chosen = members.map(member => this.cell(member, row)).filter(({value}) => value === true);
+            if (chosen.length > 1) found.push(chosen);
+        }
+        return found;
     }
 
     /** Follows the changes once in dependency order; returns what the dependent answers changed in turn. */
@@ -820,13 +865,17 @@ export class FormModel {
             this.#turn.cells.add(cell);
             return;
         }
-        // A stored result stays as it was recorded while everything it is made of has the opened value.
-        if (!always && !row?.isNew && this.#isUntouched(node, row)) {
+        // A stored result stays as it was recorded until something that it is made of gets another value. From then on it is
+        // the result of the answers beside it, also when they are the recorded ones again: 100 must not give less than 101.
+        const isUntouched = !row?.isNew && this.#isUntouched(node, row);
+        if (!isUntouched) cell.isFollowing = true;
+        const canFollow = !this.#isBlocked(node, row) || this.#isUnanswered(node, row);
+        if (!always && isUntouched && !(cell.isFollowing && canFollow)) {
             this.#replace(cell, cell.base, seen);
             this.#mark(cell, this.#isOutdated(node, row) || cell.isStale && cell.isAccepted, seen);
             return;
         }
-        if (this.#isBlocked(node, row) && !this.#isUnanswered(node, row)) {
+        if (!canFollow) {
             // An accepted old result has to be accepted again, and so do the results that are made of it.
             if (cell.isAccepted) this.#touch('item:' + cell.id, seen);
             cell.isAccepted = false;
@@ -834,9 +883,17 @@ export class FormModel {
             return;
         }
         this.#mark(cell, false, seen);
+        this.#replace(cell, this.#resultOf(node, cell), seen);
+    }
+
+    /** What the calculation gives now. */
+    #resultOf(node, cell) {
+        const {row} = cell;
         const value = this.#isBlocked(node, row) ? null : this.value(node.value, {row});
-        if (value !== null) this.#replace(cell, answer(textOf(cell.question, value)), seen);
-        else if (node.missing !== 'keep') this.#replace(cell, node.missing === 'blank' ? BLANK : NULL, seen);
+        if (value !== null) return answer(textOf(cell.question, value));
+        // Where nobody can type, what is kept is the recorded result, not one that was shown in between. The server has only that one.
+        if (node.missing === 'keep') return node.automatic && node.locked ? cell.base : cell.answer;
+        return node.missing === 'blank' ? BLANK : NULL;
     }
 
     /** Writes a result, and remembers the value that somebody typed there: nobody looks at that field while another one is edited. */
@@ -1234,7 +1291,8 @@ export class FormModel {
                 cell.waiting = null;
                 cell.isConfirmed = false;
             }
-            if (!same(now, sent)) cell.set(now);
+            if (same(now, sent)) cell.isFollowing = false;
+            else cell.set(now);
         }
         for (const [cell, stored] of given) {
             cell.reset(stored);
@@ -1318,7 +1376,13 @@ export class FormModel {
         this.#during(seen => {
             for (const [cell, given] of answers) {
                 const node = this.calculations.get(cell.id);
-                if (!node || !this.#isTaken(cell) || same(cell.answer, given)) continue;
+                if (!node || same(cell.answer, given)) continue;
+                // Calculated from recorded answers that were typed again: nothing else in the draft tells that.
+                if (node.automatic && !this.#isBlocked(node, cell.row) && (node.locked || sameResult(this.#resultOf(node, cell), given))) {
+                    cell.isFollowing = true;
+                    this.#calculate(node, cell.row, seen, false);
+                }
+                if (!this.#isTaken(cell) || sameResult(cell.answer, given)) continue;
                 this.#write(cell, given, seen);
                 cell.replaced = null;
                 cell.typed = isRecorded(given) ? given.text : null;

@@ -163,6 +163,36 @@ class ComposedPackageUnitTest {
                 .isEqualTo("SCHEMA assets/questionnaire-earlier.json#/url: must be \"https://carlos-emr.github.io/native-forms/Questionnaire/visit-check-earlier\"");
     }
 
+    /** The store compares this length with the column of the site when the package is installed, not when a patient with a long name comes. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            60  | {'slice': [{'join': [', ', {'fact': 'patient.lastName'}, {'fact': 'patient.firstName'}]}, 0, 60]}
+            7   | {'slice': [{'fact': 'patient.lastName'}, 3, 10]}
+            0   | {'slice': [{'fact': 'patient.lastName'}, 10, 3]}
+            2   | {'slice': ['ab', 0, 10]}
+            14  | {'join': [', ', 'FAKE', {'slice': [{'fact': 'patient.lastName'}, -2, 5]}, 'x']}
+            13  | {'concat': ['FAKE-é', {'if': [{'record': 'isNew'}, 'ab', {'trim': {'slice': [{'fact': 'patient.lastName'}, 0, 7]}}]}]}
+            0   | ''
+            0   | {'fact': 'today'}
+            """)
+    @DisplayName("should know the longest text of a column that the server sets")
+    void shouldKnowLongestText_ofAFixedColumn(int longest, String value) throws SpecException {
+        var plan = compile(SamplePackage.of("shape-map").set("storage", "/columns/extra", "{'set': 'create', 'value': " + value + "}"));
+        assertThat(plan.storage().columns().get("extra").longest()).isEqualTo(longest);
+        assertThat(plan.storage().columns().get("layout_version").longest()).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("should print the line with the patient's name unless the page names the patient itself")
+    void shouldKeepPatientLine_onTheScreen() throws SpecException {
+        assertThat(SamplePackage.plan("shape-map").printsPatientLine()).isTrue();
+        var content = SamplePackage.of("shape-map").set("layout", "/patientLine", "'screen'");
+        assertThat(compile(content).printsPatientLine()).isFalse();
+        for (String other : List.of("'none'", "'paper'", "'both'", "false", "null")) {
+            assertThat(refusal(content.set("layout", "/patientLine", other))).isEqualTo("SCHEMA assets/questionnaire.json!native-layout#/layout/patientLine: must be \"screen\"");
+        }
+    }
+
     @Test
     @DisplayName("should open a form with the usual right, or with the one of billing when the package says so")
     void shouldCarryRight_ofTheForm() throws SpecException {

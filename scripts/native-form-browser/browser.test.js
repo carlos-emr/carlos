@@ -332,6 +332,70 @@ describe('questions and controls', () => {
         assert.deepEqual(await ticks('four'), [false, true]);
     });
 
+    describe('two answers of a record that exclude each other', () => {
+        const BOOTS = ['bootsNone', 'bootsLow', 'bootsHigh'];
+        const ticks = page => page.evaluate(items => items.filter(item => {
+            const all = [...document.querySelectorAll(`#native-form [data-item="${item}"]`)].map(({checked}) => checked);
+            if (new Set(all).size !== 1) throw new Error('The places of ' + item + ' differ');
+            return all[0];
+        }), BOOTS);
+        /** Every question stands on the page and again in a mirror, and its package can choose for the clinician. */
+        const both = (commands = {}) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {bootsLow: ['VALUE', 'true'], bootsHigh: ['VALUE', 'true']}, rows: {}}});
+            data.layout.pages[0].items.push(...BOOTS.map(item => ({kind: 'mirror', item, editable: true})), {kind: 'button', command: 'low', label: 'FAKE low'});
+            data.behaviour.commands = {...data.behaviour.commands, low: {steps: [{do: 'assign', assign: [{item: 'bootsLow', value: true}]}], ...commands}};
+            return data;
+        };
+
+        it('are both marked, also after the opening of the package chose one of them again', async () => {
+            const data = both();
+            data.behaviour.events = [...data.behaviour.events ?? [], {on: 'open', command: 'low'}];
+            const page = await openData(data);
+            assert.deepEqual(await ticks(page), ['bootsLow', 'bootsHigh']);
+            assert.equal(await state(page).textContent(), '', 'nothing is changed by opening the record');
+            await fill(page, {guide: 'FAKE'});
+            assert.deepEqual(await ticks(page), ['bootsLow', 'bootsHigh']);
+        });
+
+        const ways = {
+            'a click on the first mark': page => field(page, 'bootsLow').click(),
+            'the space bar at the first mark': async page => { await field(page, 'bootsLow').focus(); await page.keyboard.press('Space'); },
+            'a click on the mark of its mirror': page => page.locator('#native-form [data-item="bootsLow"]').last().click(),
+            'a double click': page => field(page, 'bootsLow').dblclick(),
+            'a command': page => button(page, 'FAKE low').click()
+        };
+        for (const [way, choose] of Object.entries(ways)) it('are one after ' + way, async () => {
+            const page = await openData(both());
+            await choose(page);
+            await eventually(async () => assert.deepEqual(await ticks(page), ['bootsLow']));
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.deepEqual(backend.bodies('nativeSave')[0].set, {bootsHigh: false});
+            // From now on they are one group again, for the browser and for the keyboard.
+            await field(page, 'bootsLow').focus();
+            await page.keyboard.press('ArrowRight');
+            assert.deepEqual(await ticks(page), ['bootsHigh']);
+        });
+
+        it('are both on paper, which says that they exclude each other', async () => {
+            const page = await openData(both());
+            const print = async () => {
+                await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; delete document.body.dataset.printed; });
+                await button(page, 'Print').click();
+                await page.waitForSelector('body[data-printed]');
+                await page.emulateMedia({media: 'print'});
+                return page.locator('.nf-print-list:visible', {hasText: 'exclude each other'}).locator('li').allTextContents();
+            };
+            assert.deepEqual(await print(), ['Low boots, High boots']);
+            assert.deepEqual(await ticks(page), ['bootsLow', 'bootsHigh']);
+            await page.emulateMedia({media: 'screen'});
+            await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+            await field(page, 'bootsHigh').click();
+            assert.deepEqual(await ticks(page), ['bootsHigh']);
+            assert.deepEqual(await print(), []);
+        });
+    });
+
     it('gives an answer with several lines a box that shows them, also when it comes after the opening', async () => {
         const data = pageData(directory('river-walk'));
         const text = 'FAKE one\nFAKE two';
@@ -581,7 +645,7 @@ describe('questions and controls', () => {
         const page = await openData(data);
         assert.equal(await page.getAttribute('#native-form', 'data-state'), 'failed');
         assert.match(await page.getByRole('alert').textContent(), /hologram/);
-        assert.equal(await page.locator('input').count(), 0);
+        assert.equal(await page.locator('#native-form input').count(), 0);
         faults = [];
     });
 });
@@ -766,12 +830,13 @@ describe('commands of a package', () => {
         await eventualValue(page, 'crewRole', 'Flyer/Cook');
     });
 
-    it('shows a reference without an address as plain text, and everything else that has none as a button that says so', async () => {
+    it('shows a reference without an address as plain text, and no button for anything else that has none', async () => {
         const looks = {'FAKE Rules': 'element', 'FAKE Handbook': 'link', 'FAKE Guide': 'button'};
-        const make = async (to, links) => {
+        const make = async (to, links, ...before) => {
             const data = pageData(directory('kite-club'), {...KITE, links});
             data.behaviour.links = {...data.behaviour.links, rules: {to}};
-            data.behaviour.commands.read = {readOnly: true, steps: [{do: 'open', link: 'rules'}]};
+            data.behaviour.commands.read = {readOnly: true, steps: [...before, {do: 'open', link: 'rules'}]};
+            data.behaviour.events.push({on: 'key', key: 'Alt+L', command: 'read'});
             data.layout.pages[0].items.unshift(...Object.entries(looks).map(([name, look]) => look === 'element'
                 ? {kind: 'element', tag: 'span', attributes: {role: 'button', tabindex: '0'}, command: 'read', classes: ['rules'], items: [name]}
                 : {kind: 'button', appearance: look, command: 'read', label: name}));
@@ -793,12 +858,45 @@ describe('commands of a package', () => {
         }
         const linked = await make('reference', {rules: {url: '/carlos/lookup'}});
         for (const name of Object.keys(looks)) assert.equal(await isButton(linked, name), 1, name);
-        const denied = await make('lab.results', {});
-        for (const name of Object.keys(looks)) {
-            await denied.getByRole('button', {name, exact: true}).click();
-            await dialog(denied).getByText('This is not available for this record.').waitFor();
-            await answer(denied, 'OK');
+        // A form that the province does not have, behind a message that says that it opens.
+        const promise = {do: 'alert', message: 'FAKE a window opens now'};
+        for (const before of [[], [promise]]) {
+            const without = await make('form', {}, ...before);
+            for (const [name, look] of Object.entries(looks)) {
+                assert.equal(await isButton(without, name), 0, name);
+                assert.equal(await without.getByText(name, {exact: true}).isVisible(), look === 'element', 'what stands on the page as a text stays');
+            }
+            const known = await make('form', {rules: {url: '/carlos/lookup'}}, ...before);
+            for (const name of Object.keys(looks)) assert.equal(await isButton(known, name), 1, name);
         }
+        // Without a button, such as with a key, the page still answers.
+        const denied = await make('lab.results', {});
+        await denied.keyboard.press('Alt+L');
+        await dialog(denied).getByText('This is not available for this record.').waitFor();
+    });
+
+    it('follows the addresses that a save gives, and offers what opens the record before there is one', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, links: {}});
+        data.behaviour.links = {...data.behaviour.links, bill: {to: 'billing.new'}};
+        data.behaviour.commands = {...data.behaviour.commands, bill: {steps: [{do: 'open', link: 'bill', saved: true}]},
+            mayBill: {steps: [{do: 'open', link: 'bill', saved: true, when: {eq: [1, 1]}}]}};
+        data.layout.pages[0].items.push({kind: 'button', command: 'bill', label: 'FAKE bill'}, {kind: 'button', command: 'mayBill', label: 'FAKE bill now and then'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const offered = async () => [await button(page, 'FAKE bill').isVisible(), await button(page, 'FAKE bill now and then').isVisible()];
+        assert.deepEqual(await offered(), [true, true]);
+        const save = async links => {
+            backend.next('nativeSave', async carryOut => {
+                const [status, reply] = await carryOut();
+                return [status, {...reply, links}];
+            });
+            await fill(page, {line1: 'FAKE ' + Object.keys(links).length});
+            await button(page, 'Save').click();
+            await saved(page);
+        };
+        await save({});
+        await eventually(async () => assert.deepEqual(await offered(), [false, true]));
+        await save({bill: {url: '/carlos/lookup'}});
+        await eventually(async () => assert.deepEqual(await offered(), [true, true]));
     });
 
     it('tells the window that opened it which record was saved, and nothing to a window of another site', async () => {

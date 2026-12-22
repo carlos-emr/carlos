@@ -422,8 +422,8 @@ export class FormView {
         this.#shape(button, {when: node.when}, place);
         if (isText) return button;
         const offer = this.commands.offer(command, place);
-        // A save can leave a record that is only read.
-        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command));
+        // A save can leave a record that is only read, and it gives other addresses.
+        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command) || this.commands.endsNowhere(command));
         this.#offers.add(show);
         place.owner.add(() => this.#offers.delete(show));
         this.watch(new Set(['record', ...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]), () => {
@@ -612,7 +612,7 @@ export class FormView {
     #makeButton(element, command, place) {
         const offer = this.commands.offer(command, place);
         if (!offer.isOffered) return;
-        if (this.commands.leadsNowhere(command)) {
+        if (this.commands.endsNowhere(command)) {
             // The package can call the element a button itself, and dress it as a link.
             for (const name of ['role', 'tabindex']) element.removeAttribute(name);
             element.classList.add('nf-no-link');
@@ -1127,7 +1127,7 @@ export class FormView {
         if (isWide) style.setProperty('max-width', paperWidth(this.sheetOptions.print));
         const long = [...this.#controls.values()].flat().filter(({isEntry, main}) => isEntry && main.value && !this.#isPaperless(main)).map(({main}) => main).filter(main =>
             isCut(main) || main.localName === 'textarea' && (this.#growing.has(main) || main.offsetHeight > TALL)).map(main => [main, this.#copyOf(main)]);
-        const {unprinted, isIncomplete} = this.#findUnprinted();
+        const {unprinted, contradictions, isIncomplete} = this.#findUnprinted();
         if (isWide) style.removeProperty('max-width');
         sheet.classList.remove('nf-measuring');
         for (const [input, copy] of long) {
@@ -1137,7 +1137,8 @@ export class FormView {
         const note = (title, values, ...more) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, values)}), ...more);
         // Without a word the page would look like the whole form.
         const page = isIncomplete ? this.layout.pages.find(({id}) => id === this.pages.current) : null;
-        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...unprinted.length ? [note('print.unshown', {count: unprinted.length}, listOf(unprinted))] : []);
+        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...unprinted.length ? [note('print.unshown', {count: unprinted.length}, listOf(unprinted))] : [],
+            ...contradictions.length ? [note('print.contradiction', {}, listOf(contradictions))] : []);
     }
 
     get #isPart() { return this.sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one'; }
@@ -1166,6 +1167,7 @@ export class FormView {
 
     /**
      * unprinted: in words, every recorded answer that belongs to the printed pages and has no visible place on them.
+     * contradictions: for each choice with several answers that are yes, which ones. Two marks alone look like a slip of the pen.
      * isIncomplete: whether the pages that are not printed have an answer that is not on the paper either.
      */
     #findUnprinted() {
@@ -1180,6 +1182,7 @@ export class FormView {
         const others = this.#withoutPlace(cell => !isPrinted(cell)).some(({question}) => question.control.group !== 'details');
         // Mere details, such as an internal number, stay on the screen: they do not belong on a letter or an order.
         return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted).answers],
+            contradictions: this.model.contradictions().filter(cells => cells.some(isPrinted)).map(cells => cells.map(cell => this.nameOf(cell)).join(', ')),
             isIncomplete: others || missing.some(cell => !isPrinted(cell))};
     }
 }

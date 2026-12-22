@@ -43,26 +43,26 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-vjd+QKeC3uQodw8L9/oTWWgJnWp5Nh2Yfl8l/rl2PWlLJLGgFQXnDdRxl7QQbs56">
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-CU/NCtRFdr4BXK5OCrsrhviOYhKWmK9+HX4mkOO1iMFLBU99Lum+cAVeNkq5+hlw">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-WKk4KYrpKw5UW4Nklj6oO8xNJ698xUjY99CaU0QiFFN5Y/EnoJXFJrbEXk1WUuLt">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/controls.js" integrity="sha384-qh9dIcZ9pBQasbzWzz/BcuJMnr5SSR7tt+UqOWw8JQr0XbJk37Uv/NOTB0cRtZ8W">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-hoA4SdktIKiy1xzC+PZ5SWQ8OKk0U/W7IpT10sXpdz3C/n6jQOLs144pVK4NetJG">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/controls.js" integrity="sha384-C9QEDQ4w7a+iikBDUbv/CJHuQWPY3wBXRQekbUZNM8RA8NLtlMkH1E4ZPEH2F32P">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/date-picker.js" integrity="sha384-X4msJHkFjg2TTPZWYI2MwHd9S8vjV9CnwPBXC2M4N4O6MVnesUdsqq6G1p9REQsJ">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dialogs.js" integrity="sha384-0Us90wiDiO0JONRXfplxcD5J3QMKwlaDiGcniLRCHdn+sKVKleu8yRUZXiEz6epf">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/dom.js" integrity="sha384-FlokiXKBSxkjFhWQ5IWbh1Q/hHjAylW+5UKkyhiiYPthnVCoBymppWZsHV6KEFQP">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/entries.js" integrity="sha384-DRCebuTeCVprgS7R+xOGXNn0MXPoClantwRZKv7lJVxe6pwiHID+v8KSeU6OReEc">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/expression.js" integrity="sha384-9c8q4Lb8XSdMzbPo5XFYj+KES7qnh+Jtww/58JNTtEF82DulWlajtbAehSbeg2vJ">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/lookup.js" integrity="sha384-PqPoavrJ77wVJbEGaRkr5KHLTkHxUmHg5Yu3x84/roTyUrqELlvua56kF+aXimBa">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/messages.js" integrity="sha384-l1hYHVhAFyUpd7R7y7VA/86YqXeEoAmUeyenPcU5QQsNPtClX5UQnJS0dYx8f4RL">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/model.js" integrity="sha384-ziKnWtedD5ttn3YOd9R+ubn4hG7HUiO5MixMYRlUXA9yikQkvLMIL/9h/oL0VEQd">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/messages.js" integrity="sha384-0+oq2H/JVBXeBPTTDZ1nQocpLmGu/OK1Ep0dArBNqVAxKl+xc06u9DpxQ/h2mtck">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/model.js" integrity="sha384-Kv7R1caLjOH4Qz5B9IpPTN1udRCVwNeTaX+zqd4wz9DhnDRZ7I6DvGPSqPB+btyS">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/pages.js" integrity="sha384-H18o/zZTWbPdslCgbYLHCEoVd1GhGyJekAPS3uc3ZbZtc0NimJZ8HKFgtSlPINFH">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/plot.js" integrity="sha384-RbRukg2nG/0G2hg1KHRW24/TaoPd1Aw/o/TyzL6pv5D7TTaFLC/8C2tba4xcY44b">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/server.js" integrity="sha384-krvdVXwSE0TVnUYVYR/99fIscEOJukfEfx65HA9PiD6zcdWlFHEdfwRxENsFaCzO">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/session.js" integrity="sha384-cqGB/1JOZETYxMCwcPHZWq/aKmx+SuFqoxsg2L9Etw9/fC4pgE1Z6SO+IbqEyy55">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/view.js" integrity="sha384-sORaLfmsM0k7D0+F06/IQihOymIzr/C7jeMdWl1EngjmJFYD3DTt8U/3uwUxVHPd">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/view.js" integrity="sha384-VzOh/vPRgP0YsJDp/w960vqve6GDelC/zA0vUPLAZWkuaft/9+cgtOpNUq7XXZ5e">
     <script type="module" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/runtime.js" integrity="sha384-aaZcjPzYe21WBXGQVK7YngzrUuAvXtQqMn1O0xzFtwmYiQilz6s1xNEWSy1YkOD5"></script>
 </head>
 <body class="native-form-page">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-<header class="native-form-patient" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
+<header class="native-form-patient${requestScope.nativeForm.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
 <main id="native-form"></main>
 <%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 <noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.nativeForm.noScript()}"/></p></noscript>
