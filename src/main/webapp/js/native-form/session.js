@@ -155,8 +155,9 @@ export class Session {
     #changed() {
         this.#tellReturned();
         const isDirty = this.model.isDirty;
-        // Leaving a form that shows only suggestions asks nothing, but on paper they look like what is recorded.
-        this.view.tellPaper(this.record.isNew ? say('state.printedNew') : isDirty || this.model.suggested.length ? say('state.printedUnsaved') : '');
+        // Leaving a form that shows only suggestions asks nothing, but on paper they look like what is recorded. A new form
+        // in which nothing was entered is an empty one, to be filled in by hand.
+        this.view.tellPaper(this.record.isNew ? isDirty ? say('state.printedNew') : '' : isDirty || this.model.suggested.length ? say('state.printedUnsaved') : '');
         if (this.#isStopped || this.#isSending) return;
         if (isDirty && !this.#attempt) this.view.setState(say('state.unsaved'));
         else if (!isDirty && this.view.state.textContent.startsWith(say('state.unsaved'))) this.view.setState('');
@@ -310,6 +311,19 @@ export class Session {
         return wanted;
     }
 
+    /**
+     * Asks before something is printed that is not in the chart: such a paper can go to a third party, and it says itself
+     * that it is not saved.
+     *
+     * @return 'save' to save it first, 'print' to print it as it is, null when there is nothing to ask, undefined to print nothing
+     */
+    async askToSave(title) {
+        if (!this.canWrite || !this.model.isDirty) return null;
+        const wanted = await showDialog({title, body: [say(this.record.isNew ? 'print.newForm' : 'print.changedForm')], buttons: [{label: say('dialog.cancel'), value: null},
+            {label: say('print.withoutSaving'), value: 'print'}, {label: say('print.saveFirst'), value: 'save', primary: true, focus: true}]});
+        return wanted ?? undefined;
+    }
+
     async #askAnyway(messages, cells = [], accept = say('save.confirmAccept')) {
         const isAccepted = await confirm(messages, {accept});
         if (!isAccepted && cells.length) this.view.focus(cells[0]);
@@ -322,10 +336,11 @@ export class Session {
      * Saves the form.
      *
      * @param isStep part of something else: nothing is said when there is nothing to save, and the window stays open
+     * @param isAsking the package can have a question before the save also where it is a part of something else
      * @param already see {@link examine}
      * @return false when what comes after the save must not happen
      */
-    async save(submission, {isStep, already} = {}) {
+    async save(submission, {isStep, isAsking = !isStep, already} = {}) {
         const {model, view} = this;
         const isExit = this.#after(submission) === 'exit' && !isStep;
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
@@ -344,7 +359,7 @@ export class Session {
             return true;
         }
         const question = this.lifecycle.confirmSave?.[submission];
-        if (question !== undefined && !isStep && !await confirm(view.wording(question, {}), {accept: say('action.save')})) return false;
+        if (question !== undefined && isAsking && !await confirm(view.wording(question, {}), {accept: say('action.save')})) return false;
         if (!await this.#send(this.#prepare(submission, accepted))) return false;
         if (!isExit) {
             this.#readAfterSave();
@@ -1012,7 +1027,11 @@ export class Session {
         const title = view.wording(definition.title, {});
         const canSave = !model.readOnly && this.token;
         const wrong = canSave ? model.problems() : [];
-        const isSaving = canSave && !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+        const isDeclared = canSave && !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+        const isAsking = !isDeclared && !wrong.length && definition.shows === 'current';
+        const answer = isAsking ? await this.askToSave(title) : null;
+        if (answer === undefined) return false;
+        const isSaving = isDeclared || answer === 'save';
         const already = canSave ? await this.examine(['print'], {title: say('problem.print'), isSaving}) : [];
         if (!already) return false;
         const instead = wrong.length ? await this.askToPrint(wrong, title, true) : undefined;
@@ -1025,12 +1044,12 @@ export class Session {
         // Whoever cancels the choice of pages has not saved anything either.
         const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, title) : this.#chooseSelection(definition, title));
         if (wanted === null) return false;
-        if (isSaving && !await this.save('save', {isStep: true, already})) return false;
+        if (isSaving && !await this.save('save', {isStep: true, isAsking, already})) return false;
         const isCurrent = definition.shows === 'current' && canSave && !instead && (!this.record.id || model.isDirty || model.suggested.length > 0);
         if (model.isDirty && !isCurrent && !instead) {
-            const answer = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
+            const wish = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
                 ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
-            if (!answer || answer === 'save' && !await this.save('save', {isStep: true})) return false;
+            if (!wish || wish === 'save' && !await this.save('save', {isStep: true})) return false;
         }
         view.setState(say('print.preparing'));
         const taken = this.#taken();

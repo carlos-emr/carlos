@@ -73,7 +73,7 @@ class AssignedAnswerUnitTest {
     private void install(String storage) {
         plan = site.install("""
                 {"id": "fake-episode", "pages": [{"items": [{"id": "due", "type": "date", "text": "FAKE due"}, {"id": "note", "type": "string", "text": "FAKE note"},
-                    {"id": "episode", "type": "integer", "text": "FAKE episode", "readOnly": true}]}],
+                    {"id": "episode", "type": "decimal", "text": "FAKE episode", "readOnly": true}]}],
                  "behaviour": {
                    "operations": {"current": {"operation": "fake.open@1", "load": "open"}, "hint": {"operation": "fake.hint@1", "load": "open"},
                      "tellNow": {"operation": "fake.tell@1", "load": "demand", "input": {"text": {"item": "note"}, "hint": {"result": "hint", "field": "text"}}},
@@ -113,7 +113,7 @@ class AssignedAnswerUnitTest {
         install("""
                 , "storage": {"backend": "mapped", "source": "fakeEpisodes", "record": {"id": "ID", "patient": "demographic_no"},
                   "fields": {"due": {"column": "due"}, "note": {"column": "note"}, "episode": {"column": "episode"}},
-                  "columns": {"episodeText": {"set": "revision", "value": {"text": {"item": "episode"}}}}}""");
+                  "columns": {"episodeText": {"set": "revision", "value": {"slice": [{"text": {"item": "episode"}}, 0, 20]}}}}""");
 
         site.save(first());
 

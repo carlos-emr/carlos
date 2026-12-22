@@ -50,8 +50,11 @@ import java.util.function.Consumer;
  * @param commandTargets questions that a command of the package can change
  * @param sources for each calculated question, everything that can give it another value: the answers, groups and
  *        operation results behind it, through derived values, copies and other calculations
+ * @param givenByTheForm questions that can have a recorded answer although nobody has seen their page: values of the chart that
+ *        every save writes, prefilled answers of a new record, results and copies
  */
-record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> results, Set<String> commandTargets, Map<String, Set<Reference>> sources) {
+record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> results, Set<String> commandTargets, Map<String, Set<Reference>> sources,
+                 Set<String> givenByTheForm) {
     // Compares plans by identity: the hash of a plan would read the whole package.
     private static final Cache<FormPlan, PlanIndex> KNOWN = Caffeine.newBuilder().weakKeys().build();
     private static final Set<String> CHANGING_STEPS = Set.of("assign", "clear", "calculate", "rows");
@@ -90,7 +93,13 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
         plan.behaviour().calculations().keySet().forEach(item -> sources(plan, "item:" + item, sources));
         var byItem = new HashMap<String, Set<Reference>>();
         plan.behaviour().calculations().keySet().forEach(item -> byItem.put(item, sources.get("item:" + item)));
-        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), Set.copyOf(targets), Collections.unmodifiableMap(byItem));
+        Behaviour behaviour = plan.behaviour();
+        var given = new HashSet<>(behaviour.live().keySet());
+        given.addAll(behaviour.calculations().keySet());
+        behaviour.copies().forEach(copy -> given.add(copy.to()));
+        behaviour.prefill().stream().filter(prefill -> "always".equals(prefill.record())).forEach(prefill -> given.add(prefill.item()));
+        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), Set.copyOf(targets), Collections.unmodifiableMap(byItem),
+                Set.copyOf(given));
     }
 
     /** The compiler has refused cycles. The entry is made first all the same, so that a fault cannot end in an endless recursion. */

@@ -86,7 +86,7 @@ public class ReportService {
         Opening opening = editor.opening();
         // The address and the editor must be the same form and patient.
         if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
-        records.requireAccess(user, opening.demographicNo(), "r");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
         Reports.Report report = report(opening, command);
         var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), command.refresh(), null);
@@ -110,7 +110,9 @@ public class ReportService {
         if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
         Set<String> suggested = SaveService.suggested(opening, resolved.work()).keySet();
         var remarks = remarks(opening, resolved.work().outdated().keySet(), suggested, evaluator.waitingResults(resolved.work(), suggested), answers);
-        return render(opening, report, command.selection(), now.current(), remarks, unsaved);
+        // An empty new form is paper to write on. It holds nothing that anybody could take for a saved answer.
+        boolean untouched = opening.record() == null && (command.patch() == null || command.patch().isEmpty()) && command.refresh().isEmpty();
+        return render(opening, report, command.selection(), now.current(), remarks, unsaved && !untouched);
     }
 
     /** What the page says beside an answer that is not an ordinary one. The paper has to say it as well. */

@@ -90,6 +90,16 @@ class UnfinishedAnswersUnitTest {
         assertThat(second.record().answers().values()).containsEntry("smoker", Answer.of("FAKE never"));
     }
 
+    /** The earlier pages stored blanks for an empty box. They stay in the record, and the question still has to be answered. */
+    @Test
+    void shouldStillRequireAnAnswer_whenTheBoxHasOnlyBlanks() throws FormRefusal {
+        String blanks = "  \u00a0";
+        String token = site.open(FORM, "new").token();
+
+        assertThat(site.refused(edit(token).set("smoker", blanks).complete()).issues()).extracting(Issue::item).containsExactly("smoker");
+        assertThat(site.save(edit(token).set("smoker", blanks)).record().answers().values()).containsEntry("smoker", Answer.of(blanks));
+    }
+
     @Test
     void shouldNotStoreAResult_thatWasMadeWithAnUnconfirmedSuggestion() throws FormRefusal {
         site.facts.put("chart.packs", new BigDecimal("2"));

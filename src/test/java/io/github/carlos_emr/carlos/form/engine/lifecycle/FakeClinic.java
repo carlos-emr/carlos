@@ -168,12 +168,19 @@ final class FakeClinic {
             }
             RuntimeException failure = commitFailure;
             commitFailure = null;
-            if (!committedAnyway) tables = before;
+            if (!committedAnyway) undo();
             throw failure;
         }
 
         @Override
         protected void doRollback(DefaultTransactionStatus status) {
+            undo();
+        }
+
+        private void undo() {
+            var undone = new HashSet<>(tables.records.keySet());
+            undone.removeAll(before.records.keySet());
+            forms.undo(undone);
             tables = before;
         }
     }

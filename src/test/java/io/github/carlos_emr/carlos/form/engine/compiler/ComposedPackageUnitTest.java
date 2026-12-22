@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -31,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -161,6 +163,64 @@ class ComposedPackageUnitTest {
         assertThat(refusal(SamplePackage.of("visit-check").alternate("earlier", root -> root.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/visit-check"))
                 .set("registration", "/presentations", PRESENTED)))
                 .isEqualTo("SCHEMA assets/questionnaire-earlier.json#/url: must be \"https://carlos-emr.github.io/native-forms/Questionnaire/visit-check-earlier\"");
+    }
+
+    /** A part of such a number is the number of somebody else, so a box that is too short stays empty. */
+    @Test
+    @DisplayName("should never shorten a number of a person, also when a derived value stands between")
+    void shouldLeaveNumberOut_whenItDoesNotFit() throws SpecException {
+        var content = SamplePackage.of("visit-check").set("behaviour", "/derived/card", "{'value': {'if': [{'answered': {'fact': 'patient.hin'}}, {'fact': 'patient.hin'}, {'fact': 'patient.chartNo'}]}}")
+                .set("behaviour", "/prefill/0", "{'item': 'patientName', 'value': {'derived': 'card'}, 'overflow': 'blank'}");
+        assertThat(compile(content).behaviour().prefill().getFirst().overflow()).isEqualTo("blank");
+        for (String part : List.of("cut", "ellipsis")) {
+            assertThat(refusal(content.set("behaviour", "/prefill/0/overflow", "'" + part + "'"))).startsWith("COVERAGE assets/behaviour.json#/prefill/0/overflow: must be \"blank\"");
+        }
+    }
+
+    /** The store compares this length with the column of the site when the package is installed, not when a patient with a long name comes. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            60  | {'slice': [{'join': [', ', {'fact': 'patient.lastName'}, {'fact': 'patient.firstName'}]}, 0, 60]}
+            7   | {'slice': [{'fact': 'patient.lastName'}, 3, 10]}
+            0   | {'slice': [{'fact': 'patient.lastName'}, 10, 3]}
+            2   | {'slice': ['ab', 0, 10]}
+            14  | {'join': [', ', 'FAKE', {'slice': [{'fact': 'patient.lastName'}, -2, 5]}, 'x']}
+            13  | {'concat': ['FAKE-é', {'if': [{'record': 'isNew'}, 'ab', {'trim': {'slice': [{'fact': 'patient.lastName'}, 0, 7]}}]}]}
+            0   | ''
+            0   | {'fact': 'today'}
+            """)
+    @DisplayName("should know the longest text of a column that the server sets")
+    void shouldKnowLongestText_ofAFixedColumn(int longest, String value) throws SpecException {
+        var plan = compile(SamplePackage.of("shape-map").set("storage", "/columns/extra", "{'set': 'create', 'value': " + value + "}"));
+        assertThat(plan.storage().columns().get("extra").longest()).isEqualTo(longest);
+        assertThat(plan.storage().columns().get("layout_version").longest()).isEqualTo(1);
+    }
+
+    /** The last entry that applies to a source counts, so the package can name such a column too. */
+    @Test
+    @DisplayName("should list a column that the server sets among the details, and leave out only a constant")
+    void shouldListColumn_thatTheServerSets() throws SpecException {
+        String name = "{'set': 'create', 'value': {'slice': [{'fact': 'patient.lastName'}, 0, 9]}}";
+        var content = SamplePackage.of("shape-map").set("storage", "/columns", "{'copy': " + name + ", 'word': {'set': 'create', 'value': 'W'}, 'mark': {'set': 'create', 'value': true},"
+                + " 'none': {'set': 'create', 'value': false}, 'size': {'set': 'revision', 'value': 2.5}}").set("storage", "/retained", "[]");
+        assertThat(compile(content).storage().retained()).extracting(Storage.Retained::column, Storage.Retained::label, Storage.Retained::group, Storage.Retained::defaultValue)
+                .containsExactly(tuple("copy", null, KeptGroup.DETAILS, null), tuple("word", null, KeptGroup.DETAILS, "W"), tuple("mark", null, KeptGroup.DETAILS, "1"),
+                        tuple("none", null, KeptGroup.DETAILS, "0"), tuple("size", null, KeptGroup.DETAILS, "2.5"));
+
+        var named = compile(content.set("storage", "/retained", "[{'column': 'copy', 'label': 'Name in the chart', 'group': 'details'}, {'column': 'word', 'default': 'S'}]")).storage().retained();
+        assertThat(named.subList(5, 7)).extracting(Storage.Retained::column, column -> column.label() == null ? null : column.label().literal(), Storage.Retained::group, Storage.Retained::defaultValue)
+                .containsExactly(tuple("copy", "Name in the chart", KeptGroup.DETAILS, null), tuple("word", null, KeptGroup.ANSWERS, "S"));
+    }
+
+    @Test
+    @DisplayName("should print the line with the patient's name unless the page names the patient itself")
+    void shouldKeepPatientLine_onTheScreen() throws SpecException {
+        assertThat(SamplePackage.plan("shape-map").printsPatientLine()).isTrue();
+        var content = SamplePackage.of("shape-map").set("layout", "/patientLine", "'screen'");
+        assertThat(compile(content).printsPatientLine()).isFalse();
+        for (String other : List.of("'none'", "'paper'", "'both'", "false", "null")) {
+            assertThat(refusal(content.set("layout", "/patientLine", other))).isEqualTo("SCHEMA assets/questionnaire.json!native-layout#/layout/patientLine: must be \"screen\"");
+        }
     }
 
     @Test
@@ -378,7 +438,8 @@ class ComposedPackageUnitTest {
     void shouldShowWithAnswers_whenGroupIsMissing() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("storage", "/retained",
                 "[{'column': 'old_label', 'label': 'Earlier label'}, {'column': 'old_flag', 'default': '0', 'group': 'answers'}, {'column': 'old_class', 'group': 'details'}]"));
-        assertThat(plan.storage().retained()).extracting(column -> column.group()).containsExactly(KeptGroup.ANSWERS, KeptGroup.ANSWERS, KeptGroup.DETAILS);
+        assertThat(plan.storage().retained()).filteredOn(column -> column.column().startsWith("old_")).extracting(column -> column.group())
+                .containsExactly(KeptGroup.ANSWERS, KeptGroup.ANSWERS, KeptGroup.DETAILS);
         assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/retained/0/group", "'none'")))
                 .isEqualTo("SCHEMA assets/storage.json#/retained/0/group: must be one of \"answers\", \"details\"");
         assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/retained/0/disclose", "false")))

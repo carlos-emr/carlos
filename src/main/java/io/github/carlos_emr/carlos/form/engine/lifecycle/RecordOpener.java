@@ -111,7 +111,7 @@ public class RecordOpener {
                   Set<String> denied) { }
 
     Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
-        records.requireAccess(user, request.demographicNo(), "r");
+        records.requireAccess(user, request.demographicNo(), records.right(request.formId()), "r");
         var notices = new ArrayList<Notice>();
         RecordLoader.Loaded loaded = find(user, request, notices);
         FormPlan plan = loaded.plan();
@@ -202,11 +202,11 @@ public class RecordOpener {
                 .orElseThrow(() -> new FormRefusal(Code.INVALID, messages.engine(language, "refusal.invalid")));
     }
 
-    /** The page of the address, of the entry, of the last save, or the first one. */
+    /** The page that the address, the entry or the last save names. Null when none does: the page itself then chooses, and the package can have a rule for it. */
     private static String page(FormPlan plan, String wanted, Registration.Entry entry, StoredRecord record) {
         Set<String> known = plan.pages().stream().map(Page::id).collect(Collectors.toSet());
         return Stream.of(wanted, entry == null ? null : entry.page(), record == null ? null : record.page())
-                .filter(page -> page != null && known.contains(page)).findFirst().orElse(plan.pages().isEmpty() ? null : plan.pages().getFirst().id());
+                .filter(page -> page != null && known.contains(page)).findFirst().orElse(null);
     }
 
     /** A question without a place at this site, or with a stored text that is damaged, is not an unanswered one. */
@@ -293,6 +293,7 @@ public class RecordOpener {
             if (fill) prefill(item -> !late.contains(item));
             asked = operations.load(context(state), call, results);
             if (fill) prefill(late::contains);
+            if (base.record() == null) live();
             tell("notice.prefill.");
             if (base.record() != null) {
                 FormContext stored = context(state);
@@ -360,13 +361,14 @@ public class RecordOpener {
          * The first one that applies to a question decides. When nobody can tell whether it applies, no later one takes its place.
          */
         private void prefill(Predicate<String> now) {
-            Set<String> open = openPages();
+            Set<String> open = openPages(PlanIndex.of(plan).givenByTheForm());
             var decided = new HashSet<String>();
             FormContext context = context(state);
             for (Behaviour.Prefill prefill : plan.behaviour().prefill()) {
                 Question question = plan.questions().get(prefill.item());
                 if (base.unavailable().contains(prefill.item()) || question.group() != null || !now.test(prefill.item()) || decided.contains(prefill.item())) continue;
-                if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page()))) continue;
+                if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page())
+                        && !AnswerValues.isRecorded(base.stored().values().get(prefill.item())))) continue;
                 Missing missing = context.unavailable(prefill.when());
                 if (missing == null && prefill.when() != null && !Boolean.TRUE.equals(prefill.when().evaluate(context))) continue;
                 decided.add(prefill.item());
@@ -384,12 +386,17 @@ public class RecordOpener {
             }
         }
 
-        /** Pages without any recorded answer. */
-        private Set<String> openPages() {
+        /**
+         * Pages without any recorded answer.
+         *
+         * @param ignored questions that do not count, because their answers say nothing about whether somebody has filled in the page
+         */
+        private Set<String> openPages(Set<String> ignored) {
             var open = new HashSet<String>();
             plan.pages().forEach(page -> open.add(page.id()));
             for (Question question : plan.questions().values()) {
-                boolean answered = question.group() == null ? AnswerValues.isRecorded(base.stored().values().get(question.linkId()))
+                if (ignored.contains(question.linkId())) continue;
+                boolean answered = question.group() == null ? AnswerValues.isAnswer(base.stored().values().get(question.linkId()))
                         : !base.stored().rows().getOrDefault(question.group(), List.of()).isEmpty();
                 if (answered) open.remove(question.page());
             }
@@ -453,7 +460,7 @@ public class RecordOpener {
                 filled.answers().values().forEach(state::set);
                 return;
             }
-            Set<String> open = openPages();
+            Set<String> open = openPages(Set.of());
             var prefilled = new HashSet<>(waiting.keySet());
             Map<String, Set<String>> sources = PlanEvaluator.sourcesOfResults(plan);
             for (String item : plan.behaviour().order()) {
@@ -497,15 +504,24 @@ public class RecordOpener {
             }
         }
 
-        /** The chart value replaces the copy in the record when the form is saved. A failed read is not an empty chart. */
+        /** The chart value replaces the copy in the record when the form is saved, and fills a new record. A failed read is not an empty chart. */
         private void live() {
             FormContext context = context(state);
             plan.behaviour().live().forEach((item, expression) -> {
-                if (context.unavailable(expression) != null) return;
+                Missing missing = context.unavailable(expression);
+                if (missing != null) {
+                    // A saved record still shows its copy. In a new one the box is empty, and the clinician has to know why.
+                    if (base.record() == null) isUnknown(item, missing);
+                    return;
+                }
                 Question question = plan.questions().get(item);
                 Object value = expression.evaluate(context);
                 // The clinician cannot shorten what he cannot edit, so a long text must not make the form impossible to save.
-                Answer answer = value == null ? Answer.NULL : fitting(question, AnswerValues.answer(question, value), question.readOnly() ? "cut" : null);
+                // A part of a health number is the number of somebody else, so the box is empty then, also when an earlier number was in it.
+                boolean isNumber = Behaviour.readsNumber(expression, plan.behaviour().derived());
+                Answer answer = value == null ? Answer.NULL
+                        : fitting(question, AnswerValues.answer(question, value), !question.readOnly() ? null : isNumber ? "blank" : "cut");
+                if (answer == null && isNumber && leftOut.contains(item)) answer = Answer.NULL;
                 if (answer != null && !AnswerValues.sameValue(question, state.get(item), answer)) state.set(item, answer);
             });
         }

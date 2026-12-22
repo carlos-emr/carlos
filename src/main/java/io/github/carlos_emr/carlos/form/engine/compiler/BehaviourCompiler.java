@@ -119,13 +119,13 @@ final class BehaviourCompiler {
         var copies = copies(calculations);
         var order = EvaluationOrder.of(inputs);
         for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
-        return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
+        return new Behaviour(prefill(derived), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
                 operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
     }
 
     // ---- values from the chart
 
-    private List<Prefill> prefill() throws SpecException {
+    private List<Prefill> prefill(Map<String, Expression> derived) throws SpecException {
         var result = new ArrayList<Prefill>();
         for (var entry : behaviour.at("prefill").entries()) {
             var question = single(entry.at("item"));
@@ -143,7 +143,11 @@ final class BehaviourCompiler {
                     }
                 }
             }
-            result.add(new Prefill(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
+            var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
+            if (Set.of("cut", "ellipsis").contains(entry.text("overflow", "refuse")) && Behaviour.readsNumber(value, derived)) {
+                throw overflow.error(Code.COVERAGE, "must be \"blank\" or \"refuse\" here, because a part of a health, practitioner, chart or telephone number is the number of somebody else");
+            }
+            result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
         }

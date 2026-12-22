@@ -46,6 +46,8 @@ class OperationSpecificationTest {
     private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
     private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
     private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"(,?)");
+    /** How the page names the right with which the calling form is opened. */
+    private static final String FORM = "right of the open form";
     private static final Pattern NAME = Pattern.compile("`([^`]+)`");
 
     private final String page = read();
@@ -63,7 +65,7 @@ class OperationSpecificationTest {
         var written = SECTION.matcher(page).results().collect(Collectors.toMap(section -> section.group(1), section -> List.of(section.group(2), section.group(3),
                 new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6))), (_, _) -> List.of("twice"), TreeMap::new));
         var declared = DeclaredOperations.CONTRACTS.stream().collect(Collectors.toMap(Contract::id, contract -> List.of(lower(contract.kind()),
-                needs(contract.privileges()),
+                needs(contract.privileges(FORM)),
                 declared(contract), contract.rows() ? "Rows" : "One row", new TreeMap<>(contract.output().entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue()))))), (_, _) -> List.of("twice"), TreeMap::new));
 
@@ -80,7 +82,7 @@ class OperationSpecificationTest {
         }
         var declared = new TreeMap<String, List<Object>>();
         Links.TARGETS.forEach((target, link) -> declared.put(target, List.of(new TreeMap<>(link.parameters().entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), needs(link.needs()))));
+                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), needs(link.needs(FORM)))));
 
         assertThat(written).isEqualTo(declared);
     }
@@ -126,7 +128,7 @@ class OperationSpecificationTest {
     }
 
     private static String needs(List<FormOperation.Privilege> all) {
-        return all.stream().map(needed -> '`' + needed.object() + "` " + needed.right()).collect(Collectors.joining(", "));
+        return all.stream().map(needed -> (needed.object().equals(FORM) ? FORM : '`' + needed.object() + '`') + ' ' + needed.right()).collect(Collectors.joining(", "));
     }
 
     private List<List<String>> table(String heading) {

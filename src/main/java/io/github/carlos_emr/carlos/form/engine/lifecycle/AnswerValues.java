@@ -102,6 +102,11 @@ final class AnswerValues {
         return answer != null && answer.isRecorded();
     }
 
+    /** Whether it answers the question for a rule. A recorded text of blanks does not, but it stays recorded as it is. */
+    static boolean isAnswer(Answer answer) {
+        return isRecorded(answer) && (answer.text() == null || Values.isAnswer(answer.text()));
+    }
+
     /** A stored answer that its question cannot express, a 7 in a tick box for example. It is not an empty one. */
     static boolean isUnreadable(Answer answer) {
         return answer != null && answer.state() == Answer.State.UNREPRESENTED;

@@ -346,7 +346,8 @@ final class CommandCompiler {
             };
             if (!fits) throw rule.error(Code.SCHEMA, "has no meaning for a field of the type " + kind);
         }
-        var type = isChoice ? ValueType.TEXT : ValueType.valueOf(kind.toUpperCase(Locale.ROOT));
+        // Somebody may know only the month or the year. That is no day to calculate with, so the entry is a text.
+        var type = isChoice || kind.equals("partialDate") ? ValueType.TEXT : ValueType.valueOf(kind.toUpperCase(Locale.ROOT));
         check.expression(field.at("value"), scope, type);
         if (isChoice) choices(field, scope);
         return type;

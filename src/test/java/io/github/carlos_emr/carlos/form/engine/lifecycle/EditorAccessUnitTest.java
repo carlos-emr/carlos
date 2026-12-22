@@ -23,6 +23,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
@@ -35,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.io.ByteArrayInputStream;
@@ -46,6 +48,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -78,7 +81,7 @@ class EditorAccessUnitTest {
                 {"id": "fake-access", "pages": [{"items": [{"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "result", "type": "decimal", "text": "FAKE result"},
                    {"id": "note", "type": "text", "text": "FAKE note"}]}],
                  "registration": {"access": ACCESS},
-                 "behaviour": {"calculations": [{"item": "result", "value": {"mul": [{"item": "count"}, {"result": "rate", "field": "value"}]}}],
+                 "behaviour": {"lifecycle": {"autosave": {"mode": "draft"}}, "calculations": [{"item": "result", "value": {"mul": [{"item": "count"}, {"result": "rate", "field": "value"}]}}],
                    "operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
                    "effects": [{"id": "tell", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]},
                  "reports": {"reports": {"print": {}}}}
@@ -205,6 +208,64 @@ class EditorAccessUnitTest {
         assertThat(site.records()).hasSize(1);
     }
 
+    /** Who does the billing need not see the other forms of a chart, and the other way round. */
+    @Test
+    void shouldAskForTheRightOfTheForm_inEveryRequest() throws FormRefusal {
+        install();
+        String usual = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
+        String form = "fake-claim";
+        site.install("""
+                {"id": "fake-claim", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}], "registration": {"right": "_billing"},
+                 "behaviour": {"lifecycle": {"autosave": {"mode": "draft"}}, "operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
+                   "effects": [{"id": "tell", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]},
+                 "reports": {"reports": {"print": {}}}}
+                """);
+        site.forms.grants.addAll(Set.of("_billing:r", "_billing:w"));
+        SaveOutcome saved = site.save(edit(site.open(form, "new").token()).set("note", "FAKE claim"));
+        site.forms.grants.removeAll(Set.of("_billing:r", "_billing:w"));
+        assertThat(requests(form, saved.token(), Integer.toString(saved.record().ref().id()))).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
+                .hasMessage("missing required sec object (_billing)"));
+        site.forms.grants.removeAll(Set.of("_form:r", "_form:w"));
+        site.forms.grants.addAll(Set.of("_billing:r", "_billing:w"));
+        var rights = new HashSet<String>();
+        site.operations.get("fake.rate@1").behaviour = (call, _) -> {
+            rights.add(call.right());
+            return one("value", new BigDecimal("2"));
+        };
+        site.operations.get("fake.tell@1").behaviour = (call, _) -> {
+            rights.add(call.right());
+            return one();
+        };
+
+        StoredRecord record = site.save(edit(saved.token()).set("note", "FAKE more of the claim").complete()).record();
+        String id = Integer.toString(record.ref().id());
+        assertThat(site.open(form, "latest").record().answers().values()).containsEntry("note", Answer.of("FAKE more of the claim"));
+        String token = site.open(form, id).token();
+        for (ThrowingCallable request : requests(form, token, id)) assertThat(catchThrowable(request)).isNull();
+        assertThat(rights).containsExactly("_billing");
+        assertThat(site.printed).hasSize(2);
+
+        assertThat(requests(FORM, usual, "1")).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
+                .hasMessage("missing required sec object (_form)"));
+
+        // As for every form, the right to read alone opens it for reading.
+        site.forms.grants.remove("_billing:w");
+        assertThat(site.open(form, id).token()).isNull();
+        assertThat(refusal(() -> site.open(form, "new")).code()).isEqualTo(Code.DENIED);
+        assertThat(catchThrowableOfType(SecurityException.class, () -> site.save(edit(token)))).hasMessage("missing required sec object (_billing)");
+    }
+
+    /** Everything that can be asked of a form with a saved record and an open editor. The save comes last, because it replaces the token. */
+    private List<ThrowingCallable> requests(String form, String token, String id) {
+        var draft = new AnswerPatch(values("note", "FAKE draft"), Map.of());
+        return List.of(() -> site.open(form, "new"), () -> site.open(form, id), () -> site.open(form, "latest"),
+                () -> site.lifecycle.report(site.user, site.session, new ReportCommand(form, FakeClinic.PATIENT, id, null, null, null, "print", null)),
+                () -> site.lifecycle.report(site.user, site.session, new ReportCommand(form, FakeClinic.PATIENT, null, null, token, null, "print", null)),
+                () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
+                () -> site.lifecycle.draft(site.user, site.session, token, draft),
+                () -> site.save(edit(token).set("note", "FAKE more")));
+    }
+
     @Test
     void shouldAlsoNeedTheRights_thatThePackageAsksFor() throws FormRefusal {
         install("{\"require\": [{\"object\": \"_fakeCare\", \"read\": true, \"write\": true}]}");
@@ -326,9 +387,14 @@ class EditorAccessUnitTest {
                 from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), when)),
                 alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
                 from.badgeOperation(), from.attachableReport());
-        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),
+        return copy(plan, plan, registration, Map.of("earlier", copy(alternate, plan, alternate.registration(), alternate.alternates())));
+    }
+
+    /** Both presentations belong to one release, so they have one manifest. */
+    private static FormPlan copy(FormPlan plan, FormPlan release, Registration registration, Map<String, FormPlan> alternates) {
+        return new FormPlan(plan.id(), plan.edition(), release.release(), plan.specification(), plan.title(), plan.language(), plan.region(), release.manifest(),
                 plan.questions(), plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(),
-                plan.locales(), Map.of("earlier", alternate), plan.operations(), plan.assets());
+                plan.locales(), alternates, plan.operations(), plan.assets());
     }
 
     // What a failure tells
@@ -363,6 +429,27 @@ class EditorAccessUnitTest {
             assertThat(log.messages()).singleElement().asString().contains("IllegalStateException").doesNotContain("SECRET");
             assertThat(log.events()).allMatch(event -> event.getThrown() == null);
         }
+    }
+
+    /** A column that the package fills cannot take what it is given. Nobody can change that on the page, so the log has to name the column. */
+    @Test
+    void shouldKeepAnswersAndDraft_whenTheStorageCannotTakeTheRecord() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE-SECRET"), Map.of()));
+        site.failAfterAppend = new StoreRefusal(StoreRefusal.Code.UNAVAILABLE, "COLUMN_TYPE: column fakeName cannot hold the value that the package sets");
+        try (LogCapture log = LogCapture.forLogger(FormLifecycleService.class)) {
+            FormRefusal refusal = site.refused(edit(token).set("note", "FAKE-SECRET"));
+
+            assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(refusal).hasMessage("Form records cannot be read or saved just now. Nothing was saved. Please try again, and tell your administrator if this continues.");
+            assertThat(log.messages()).singleElement().asString().contains("column fakeName").doesNotContain("SECRET");
+        }
+        assertThat(site.records()).isEmpty();
+        assertThat(site.open(FORM, "new").draft().patch().values()).isEqualTo(values("note", "FAKE-SECRET"));
+        // The window is still open, with everything that was typed.
+        site.failAfterAppend = null;
+        assertThat(site.save(edit(token).set("note", "FAKE-SECRET")).record().answers().values()).containsEntry("note", Answer.of("FAKE-SECRET"));
     }
 
     @Test

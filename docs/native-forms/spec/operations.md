@@ -5,6 +5,7 @@ A package names facts, operations and link targets from this page and binds them
 ## Rules for every call
 
 - **Patient and user** come from the open form. No input can name another chart, table, column of the chart or address.
+- **Privileges.** Each entry names what the user must have for this patient: `r` to read, `w` to write. *Right of the open form* is `_form`, or the `right` that `registration.json` of the calling form names. Only entries that serve the open form itself ask for it. All others keep their own right, whichever form calls them.
 - **Kinds.** A `read` reads the open chart. A `lookup` reads directories and never patient data. A `write` runs as an entry of `behaviour.effects`, inside the transaction that saves the revision, or from a command after the clinician has confirmed it, in a transaction of its own; both with the receipt of the request. A request of the page can only carry the inputs that a command of the package names, and those that read unsaved answers, also through a derived value. A repeated request returns the first result and writes nothing. A timed draft save never writes.
 - **Result.** `ok` with rows, `denied` when a privilege is missing, or `failed` with a message. A failed or refused read is never an empty list. A write that fails stops the save.
 - **An unanswered input is not an absent one.** When a package binds an input to a question that has no answer, the operation stops with "Not available: `<input>` has no value." It never reads the unfiltered chart and never fills in today's date or a status. A package that wants a default writes it down as a literal.
@@ -119,6 +120,8 @@ Rows: text `id` `type` `name` `category` `dateText` `status` `statusText` `provi
 
 Immunizations and screenings. `category` is `immunization` or `screening`; `status` is `given`, `refused`, `ineligible`, `external` (completed elsewhere) or `unknown`; `statusText` then has the stored text. The clinic's list has entries that ask for a history, such as smoking. Their `status` is `yes`, `no`, `previous` or `unknown`. As an input, `status` keeps one of these. `order` is `oldest` (default) or `newest`. `withExtension` and `extensionValue` keep only those that carry this detail, for example those of one episode.
 
+`dateText` is what is known of the date: `yyyy-MM-dd`, `yyyy-MM` or `yyyy`. `date` has a value only when the whole day is known, so a calculation says nothing instead of something wrong. In the order, a month or a year stands where it begins.
+
 ### `form.earlier@1` (read, `_form` r)
 
 In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
@@ -211,40 +214,42 @@ Rows: text `type` `name` `description` `instruction` `rule`; decimal `least` `mo
 
 Wording and limits that the clinic configured for measurement types.
 
-### `directory.provider@1` (lookup, `_form` r)
+### `directory.provider@1` (lookup, right of the open form r)
 
 In: `number?: text`, `query?: text`, `=type?: text`, `=active?: boolean`, `=withNumber?: texts`, `=limit?: decimal`.
 Rows: text `number` `lastName` `firstName` `formattedName` `title` `type` `specialty` `phone` `fax` `ohipNumber` `rmaNumber` `billingNumber` `hsoNumber` `practitionerNumber`; boolean `active` `more`.
 
 People who work at the site, by name. `number` finds one person, also somebody who has left. `query` is the beginning of `Last, First`. `active` is true unless the package says otherwise. `withNumber` keeps those who have at least one of the numbers that it names, for example `["ohipNumber", "hsoNumber"]`. `limit` is 1 to 1000, by default 500.
 
-### `directory.specialist@1` (lookup, `_form` r)
+### `directory.specialist@1` (lookup, right of the open form r)
 
-In: `query?: text`, `number?: text`, `specialty?: text`.
+In: `query~: text`, `number?: text`, `specialty?: text`.
 Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty` `warning`; boolean `more`.
 
-Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to several entries finds none of them: the only row then has the `number` as it was asked for and the `warning` `sharedNumber`. When nobody has it there is no row.
+Referral directory of the site by name, at most 200 entries; `more` says that there are others. `query` is `Last, First`, each a part of the name. Without a comma it finds the entries that have each of its words in the name, the specialty or the referral number, and an empty one finds the whole directory. `specialty` is a part of the specialty. Entries that the clinic has hidden are not listed.
 
-### `directory.letterhead@1` (lookup, `_form` r)
+A referral `number` gives one row, or none when nobody has it. Zeros at its beginning do not count, unless an entry has exactly this text, and a hidden entry counts only when no other one has the number. When it belongs to different people, the row has only the `number` as it was asked for and the `warning` `sharedNumber`. When all its entries are the same person, for example with two offices, the row has what they agree on and the `warning` `severalEntries`: the clinician has to choose the rest.
+
+### `directory.letterhead@1` (lookup, right of the open form r)
 
 In: `=kinds?: texts`.
 Rows: text `code` `kind` `name` `address` `city` `province` `postal` `fullAddress` `phone` `fax`.
 
 Senders that a letter can carry: `clinic` (code `-1`), `provider` (code is the provider number) and `program` (code `prog_<id>`). All of them unless `kinds` says otherwise. Addresses follow the rules of the consultation request, and programs are offered when the site offers them there (`consultation_program_letterhead_enabled`).
 
-### `code.search@1` (lookup, `_form` r)
+### `code.search@1` (lookup, right of the open form r)
 
 In: `=system: text`, `query?: text`, `=exact?: boolean`, `=limit?: decimal`.
 Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 
 `system` is `icd9`, `diagnosis` or `fee` (codes of the billing region), and in British Columbia `bodyPart`, `natureOfInjury` or `injurySide`. A search finds the text anywhere in a code or description. Fewer than two characters find nothing. Inactive diagnoses are not offered. `exact` gives only the code itself, for the description of a stored code, also when it is `inactive` now. `limit` is 1 to 500, by default 100.
 
-### `preset.answers@1` (lookup, `_form` r)
+### `preset.answers@1` (lookup, right of the open form r)
 
 In: `name: text`.
 Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
 
-Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered.
+Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered. Texts that all mean ticked, or all mean not ticked, are no contradiction: `checked` says it, and `value` is the first of them.
 
 ## Write operations
 
@@ -276,10 +281,12 @@ An entry has at most one kind of limit. Without one it accepts every text of up 
 
 ### `prevention.append@1` (write, `_prevention` w)
 
-In: `=type: text`, `status: text`, `provider: text`, `date: date`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
+In: `=type: text`, `status: text`, `provider: text`, `date?: date`, `dateText?: text`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
 One row: text `id`.
 
 `status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
+
+Each prevention has either a `date` or a `dateText`. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
 
 `withExtension` names a detail that must have a value. With `episodeType` this value is the `id` of an episode of that type; a prevention is not added to an episode that is closed or of another patient.
 
@@ -339,9 +346,9 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 | `prevention.planner` | | `_form` r | Preventive care planner of CARLOS (`/decision/annualreview/annualreviewplanner`) with the open record |
 | `lab.results` | | `_lab` r | Cumulative laboratory results |
 | `careTeam` | | `_demographic` r | Care team |
-| `form` | `=name: text`, `record?: text` | `_form` r | Another form by its name in the form list |
-| `form.history` | | `_form` r | Saved records of this form |
-| `form.view` | `page?: text` | `_form` r | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
+| `form` | `=name: text`, `record?: text` | `_form` r | A new record of another form, or its record with this number. `name` is the one in the form list of the site or of an installed package. When the site knows no such form there is no link |
+| `form.history` | | right of the open form r | Saved records of this form |
+| `form.view` | `page?: text` | right of the open form r | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
 | `billing.new` | `date?: date`, `claimReport?: text` | `_billing` r | New bill, of the given day or of today |
 | `asset` | `=path: text` | | PDF or image of the package |
 | `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: the one row of the property table with this name, which has to be a plain web address (`https`, or `http` on older sites), and a topic below it. Without such a row there is no link, and nothing but the topic is sent |

@@ -274,6 +274,16 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         if (!isWithin(stored.codePointCount(0, stored.length()), size)) throw new Unfit(StoreRefusal.Reason.TOO_LONG);
     }
 
+    /** Whether every text of so many characters fits, whatever characters it has. */
+    boolean holdsAny(int length) {
+        int widest = switch (column.charset() == null ? "" : column.charset()) {
+            case "latin1", "ascii" -> 1;
+            case "utf8", "utf8mb3" -> 3;
+            default -> 4;
+        };
+        return column.kind() != Kind.TEXT || isWithin(length, (long) length * widest);
+    }
+
     /** The text with a question mark for every character that this column cannot hold. */
     String supported(String text) {
         if (column.kind() != Kind.TEXT) return text;

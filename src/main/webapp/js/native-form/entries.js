@@ -17,13 +17,17 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {calendarButton, typedAnswer} from './controls.js';
+import {calendarButton, monthNamed, typedAnswer} from './controls.js';
 import {pickDate} from './date-picker.js';
 import {confirm, showDialog} from './dialogs.js';
 import {el, freeId} from './dom.js';
 import {equal, formatValue, parseValue, references} from './expression.js';
 import {say, show} from './messages.js';
 import {expression, isRecorded, lengthOf, NULL} from './model.js';
+
+/** A day, a month or a year, as the operation takes them. The clinician can type another separator, and a month without its zero. */
+const PARTIAL = {type: 'string', control: {date: {accept: 'partial', separator: '-'}}};
+const written = text => text.replace(/^(\d{4})[-/.](\d{1,2})$/, (all, year, month) => year + '-' + month.padStart(2, '0'));
 
 /** Choices of a field: rows of an operation first, then the fixed ones. A choice without a value cannot be taken. */
 function choicesOf({from, options = []}, {model, view}, scope) {
@@ -48,7 +52,8 @@ class Field {
         Object.assign(this, {id, type, required, maxLength, when, model});
         this.name = view.wording(label, scope);
         // The words and the rules of a typed answer, for a question that no record has.
-        this.cell = {question: {type: type === 'text' ? 'string' : type, control: {}}, base: NULL};
+        this.cell = {question: type === 'partialDate' ? PARTIAL : {type: type === 'text' ? 'string' : type, control: {}}, base: NULL};
+        this.isDate = type === 'date' || type === 'partialDate';
         const given = value === undefined || model.lack(value, scope) !== null ? null : model.value(value, scope);
         this.error = el('span', {class: 'nf-error', role: 'alert', id: freeId('nf-entry-error')});
         this.choices = type === 'choice' ? choicesOf(definition, tools, scope) : [];
@@ -94,11 +99,12 @@ class Field {
             this.inputs = [this.main];
             this.root = el('div', {class: 'nf-entry'}, label('label'), this.main, ...about);
         } else {
+            const hint = !this.isDate ? null : type === 'date' ? say('date.year-first', {separator: '-'}) : say('date.partial');
             this.main = el('input', {type: 'text', class: 'form-control form-control-sm', id, autocomplete: 'off', 'aria-required': required ? 'true' : null,
-                inputmode: type === 'decimal' ? 'decimal' : null, placeholder: type === 'date' ? say('date.year-first', {separator: '-'}) : null});
+                inputmode: type === 'decimal' ? 'decimal' : null, placeholder: hint, size: Math.max(20, hint?.length ?? 0)});
             this.main.value = given === null ? '' : show(given);
             this.inputs = [this.main];
-            this.calendar = type === 'date' ? calendarButton(() => this, name) : null;
+            this.calendar = this.isDate ? calendarButton(() => this, name) : null;
             this.root = el('div', {class: 'nf-entry'}, label('label'), el('span', {class: 'nf-entry-control'}, this.main, this.calendar), ...about);
         }
     }
@@ -116,7 +122,9 @@ class Field {
     /** Opens the calendar. Nobody waits for it: what goes wrong in it is said where the text is typed. */
     openPicker(at) {
         const {state, text} = this.#typed;
-        pickDate({value: state === 'VALUE' ? text : null, today: this.model.today, at}).then(day => {
+        const day = state === 'VALUE' && parseValue('date', text) !== null ? text : null;
+        const near = day === null && state === 'VALUE' ? formatValue(monthNamed(text)) : null;
+        pickDate({value: day, near, today: this.model.today, at}).then(day => {
             if (day === null) return;
             this.main.value = day;
             for (const type of ['input', 'change']) this.main.dispatchEvent(new Event(type, {bubbles: true}));
@@ -124,7 +132,10 @@ class Field {
         }).catch(error => this.#say(say('fatal.command', {detail: error.message})));
     }
 
-    get #typed() { return typedAnswer(this.cell, this.main.value.trim()); }
+    get #typed() {
+        const typed = typedAnswer(this.cell, this.main.value.trim());
+        return this.type === 'partialDate' && typed.state === 'VALUE' ? {...typed, text: written(typed.text)} : typed;
+    }
 
     /** What the controls show, whether or not it is an answer. */
     get #state() { return this.inputs.map(({type, checked, value}) => type === 'checkbox' || type === 'radio' ? checked : value).join('\n'); }
@@ -139,7 +150,7 @@ class Field {
             return index === '' ? null : this.choices[index].value;
         }
         const typed = this.#typed;
-        return isRecorded(typed) ? parseValue(this.type, typed.text) : null;
+        return isRecorded(typed) ? parseValue(this.type === 'partialDate' ? 'text' : this.type, typed.text) : null;
     }
 
     get #problem() {

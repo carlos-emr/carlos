@@ -189,6 +189,8 @@ class PackageRulesUnitTest {
             /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
             /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
+            /prefill/0/value               | {'fact': 'patient.hin'}          | COVERAGE    | /prefill/0/overflow | must be "blank" or "refuse" here
+            /prefill/0                     | {'item': 'patientName', 'value': {'join': [' ', 'x', {'fact': 'clinic.phone'}]}, 'overflow': 'cut'} | COVERAGE | /prefill/0/overflow | must be "blank"
             /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
             /live                          | [{'item': 'comfortScore', 'value': 1}] | REFERENCE | /live/0/item | is read by the calculation or copy of "totalScore", which is not made again
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
@@ -263,6 +265,9 @@ class PackageRulesUnitTest {
             /commands/addEntry/steps/0/sections/0/fields/0/value | {'var': 'entry', 'field': 'provider'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/value/var | entry
             /commands/addEntry/steps/0/sections/0/fields/1/value | 'soon' | TYPE |  | date
             /commands/addEntry/steps/0/sections/0/fields/1/maxLength | 5 | SCHEMA |  | has no meaning for a field of the type date
+            /commands/addEntry/steps/0/sections/0/fields/1/type | 'partialDate' | TYPE | /commands/addEntry/steps/0/sections/0/fields/1/value | text
+            /commands/addEntry/steps/0/sections/0/fields/1 | {'id': 'date', 'label': 'x', 'type': 'partialDate', 'value': {'text': {'fact': 'today'}}} | TYPE | /commands/addEntry/steps/0/input/date | date
+            /commands/addEntry/steps/0/sections/0/fields/1 | {'id': 'date', 'label': 'x', 'type': 'partialDate', 'maxLength': 10} | SCHEMA | /commands/addEntry/steps/0/sections/0/fields/1/maxLength | has no meaning for a field of the type partialDate
             /commands/addEntry/steps/0/sections/0/fields/1/options | [{'label': 'x', 'value': 'x'}] | SCHEMA |  | has no meaning for a field of the type date
             /commands/addEntry/steps/0/sections/1/fields/1/required | true | SCHEMA |  | has no meaning for a field of the type boolean
             /commands/addEntry/steps/0/sections/0/fields/3 | {'id': 'x', 'label': 'x', 'type': 'choice'} | SCHEMA |  | needs "options" or "from"
@@ -373,6 +378,9 @@ class PackageRulesUnitTest {
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
+            /columns/layout_version2       | {'set': 'create', 'value': {'join': [', ', {'fact': 'patient.lastName'}, 'x']}} | COVERAGE | /columns/layout_version2/value | needs "slice" with the length of the column
+            /columns/layout_version2       | {'set': 'revision', 'codec': 'text', 'value': {'slice': [{'fact': 'patient.lastName'}, 3]}} | COVERAGE | /columns/layout_version2/value | needs "slice"
+            /columns/layout_version2       | {'set': 'create', 'value': {'if': [{'record': 'isNew'}, 'x', {'item': 'remark'}]}} | COVERAGE | /columns/layout_version2/value | needs "slice"
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
             /children/marks/group          | 'gone'                           | SCHEMA    | /children/marks | has no group

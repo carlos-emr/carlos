@@ -1,5 +1,5 @@
 {
-  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed.",
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out.",
   "cases": [
     {
       "name": "a length counts characters, also those outside the basic plane",
@@ -38,14 +38,63 @@
       "locked": ["t"]
     },
     {
-      "name": "a stored result stays while its inputs are the opened ones",
+      "name": "a stored result stays while nobody touches its inputs",
       "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "other", "type": "string"}],
       "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}]},
       "stored": {"a": "1", "sum": "9"},
-      "edits": [{"a": "5"}, {"a": "1", "other": "FAKE"}],
+      "edits": [{"a": "1.0", "other": "FAKE"}, {"a": "1"}],
       "sent": {"other": "FAKE"},
       "answers": {"a": "1", "sum": "9", "other": "FAKE"},
       "locked": ["sum"]
+    },
+    {
+      "name": "a result is the new one after its input was typed again as it is stored",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "free", "type": "decimal"}, {"id": "next", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}, {"item": "free", "value": {"add": [{"item": "a"}, 2]}, "override": "allowed"},
+        {"item": "next", "value": {"mul": [{"item": "sum"}, 10]}}]},
+      "stored": {"a": "1", "sum": "9", "free": "9", "next": "90"},
+      "edits": [{"a": "5"}, {"a": "1"}],
+      "sent": {"sum": "2", "free": "3", "next": "20"},
+      "answers": {"a": "1", "sum": "2", "free": "3", "next": "20"},
+      "locked": ["sum", "next"]
+    },
+    {
+      "name": "a stored result without its input goes when the input was typed and taken away",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "free", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}, {"item": "free", "value": {"add": [{"item": "a"}, 2]}, "missing": "blank", "override": "allowed"}]},
+      "stored": {"sum": "9", "free": "9"},
+      "edits": [{"a": "5"}, {"a": null}],
+      "sent": {"sum": null, "free": ""},
+      "answers": {},
+      "locked": ["sum"]
+    },
+    {
+      "name": "a locked result that is kept without its input is the stored one, not one that was shown in between",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}, "missing": "keep"}]},
+      "stored": {"a": "1", "sum": "9"},
+      "edits": [{"a": "5"}, {"a": null}],
+      "sent": {"a": null},
+      "answers": {"sum": "9"},
+      "locked": ["sum"]
+    },
+    {
+      "name": "two stored answers that exclude each other stay until one of them is chosen",
+      "items": [{"id": "yes", "type": "boolean"}, {"id": "no", "type": "boolean"}, {"id": "other", "type": "string"}],
+      "behaviour": {"choices": [{"members": ["yes", "no"]}]},
+      "stored": {"yes": "true", "no": "true"},
+      "edits": [{"other": "FAKE"}],
+      "sent": {"other": "FAKE"},
+      "answers": {"yes": "true", "no": "true", "other": "FAKE"}
+    },
+    {
+      "name": "choosing one of two stored answers that exclude each other takes back the other one",
+      "items": [{"id": "yes", "type": "boolean"}, {"id": "no", "type": "boolean"}],
+      "behaviour": {"choices": [{"members": ["yes", "no"]}]},
+      "stored": {"yes": "true", "no": "true"},
+      "edits": [{"yes": "true"}],
+      "sent": {"no": false},
+      "answers": {"yes": "true", "no": "false"}
     },
     {
       "name": "an answer that no longer applies is cleared, and what is copied from it follows",
@@ -101,13 +150,13 @@
       "answers": {"a": "90"}
     },
     {
-      "name": "a result that belongs to the recorded inputs again is not sent",
+      "name": "a result that can be typed over follows its inputs also when they are the recorded ones again",
       "items": [{"id": "a", "type": "decimal"}, {"id": "r", "type": "decimal"}],
       "behaviour": {"calculations": [{"item": "r", "value": {"mul": [{"item": "a"}, 2]}, "override": "allowed"}]},
       "stored": {"a": "80", "r": "75"},
       "edits": [{"a": "90"}, {"a": "80"}],
-      "sent": {},
-      "answers": {"a": "80", "r": "75"}
+      "sent": {"r": "160"},
+      "answers": {"a": "80", "r": "160"}
     },
     {
       "name": "no score is counted without a stored answer that cannot be read",
@@ -325,6 +374,140 @@
       },
       "unavailable": ["allergies"],
       "steps": [{"edits": {"from": "FAKE a"}, "submission": "saveExit", "refused": ["to"]}, {"edits": {"from": "FAKE a", "to": "FAKE b"}, "submission": "saveExit"}]
+    }
+  ],
+  "suggestions": [
+    {
+      "name": "an answer of another page takes along what its page suggests",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"score": "19"}],
+      "left": []
+    },
+    {
+      "name": "so does the first answer of a page of a record",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}]},
+      "stored": {"name": "FAKE"},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"score": "19"}],
+      "left": []
+    },
+    {
+      "name": "a suggestion waits while only another page changes",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["date"]
+    },
+    {
+      "name": "a save of the page itself takes it along, also when nothing was entered there",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "second",
+      "edits": [{"name": "FAKE"}],
+      "left": []
+    },
+    {
+      "name": "an answer releases the suggestions of its own page only",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}, {"id": "third", "items": [{"id": "place", "type": "string"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}, {"item": "place", "value": "FAKE town", "record": "page"}]},
+      "initial": {"date": "FAKE day", "place": "FAKE town"},
+      "waiting": {"date": "second", "place": "third"},
+      "page": "first",
+      "edits": [{"score": "19"}],
+      "left": ["place"]
+    },
+    {
+      "name": "what is only offered stays, also on the open page and beside another answer",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "offered"}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": ""},
+      "page": "second",
+      "edits": [{"score": "19"}],
+      "left": ["date"]
+    },
+    {
+      "name": "an answer that was typed and taken away releases nothing",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"score": "19", "name": "FAKE"}, {"score": null}],
+      "left": ["date"]
+    },
+    {
+      "name": "a result that follows an answer of another page releases what its page suggests",
+      "pages": [{"id": "first", "items": [{"id": "points", "type": "decimal"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}], "calculations": [{"item": "score", "value": {"add": [{"item": "points"}, 1]}}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"points": "4"}],
+      "left": []
+    },
+    {
+      "name": "a result that is made of a suggestion only releases nothing",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "dose", "type": "decimal"}, {"id": "place", "type": "string"}]}, {"id": "third", "items": [{"id": "twice", "type": "decimal"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "dose", "value": 3, "record": "page"}, {"item": "note", "value": "FAKE note", "record": "page"}], "calculations": [{"item": "twice", "value": {"add": [{"item": "dose"}, {"item": "dose"}]}}]},
+      "initial": {"dose": "3", "twice": "6", "note": "FAKE note"},
+      "waiting": {"dose": "second", "note": "third"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["dose", "note", "twice"]
+    },
+    {
+      "name": "what the form enters by itself releases nothing",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}, {"id": "doctor", "type": "string"}]}, {"id": "second", "items": [{"id": "score", "type": "decimal"}]}],
+      "behaviour": {"prefill": [{"item": "name", "value": "FAKE", "record": "always"}, {"item": "doctor", "value": "FAKE Elm", "record": "page"}]},
+      "initial": {"name": "FAKE", "doctor": "FAKE Elm"},
+      "waiting": {"doctor": "first"},
+      "page": "second",
+      "edits": [{"score": "19"}],
+      "left": ["doctor"]
+    },
+    {
+      "name": "a suggestion that was accepted releases the others of its page",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "place", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}, {"item": "place", "value": "FAKE town", "record": "page"}]},
+      "initial": {"date": "FAKE day", "place": "FAKE town"},
+      "waiting": {"date": "second", "place": "second"},
+      "page": "first",
+      "accepted": ["date"],
+      "edits": [],
+      "left": []
+    },
+    {
+      "name": "so does one in whose place another answer was typed",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "place", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}, {"item": "place", "value": "FAKE town", "record": "page"}]},
+      "initial": {"date": "FAKE day", "place": "FAKE town"},
+      "waiting": {"date": "second", "place": "second"},
+      "page": "first",
+      "edits": [{"date": "FAKE other day"}],
+      "left": []
+    },
+    {
+      "name": "a row that was added releases what its page suggests",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "visits", "type": "group", "items": [{"id": "count", "type": "decimal"}]}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}]},
+      "initial": {"date": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"visits": [{"count": "2"}]}],
+      "left": []
     }
   ]
 }

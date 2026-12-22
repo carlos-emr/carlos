@@ -338,7 +338,7 @@ public class PlanEvaluator {
                 if (unavailable.contains(item)) continue;
                 boolean group = work.plan().groups().containsKey(item);
                 for (Place place : group ? List.of(Place.of(item)) : work.places(item)) {
-                    boolean answered = group ? !work.current().answers().rows(item).isEmpty() : AnswerValues.isRecorded(work.now(place));
+                    boolean answered = group ? !work.current().answers().rows(item).isEmpty() : AnswerValues.isAnswer(work.now(place));
                     if (answered || outside.contains(place)) continue;
                     Missing reason = condition.unknown(place);
                     if (reason != null) {
@@ -358,7 +358,7 @@ public class PlanEvaluator {
         for (Question question : work.plan().questions().values()) {
             if (!question.required() || unavailable.contains(question.linkId())) continue;
             for (Place place : work.places(question.linkId())) {
-                if (!AnswerValues.isRecorded(work.now(place)) && !outside.contains(place)) issues.putIfAbsent(place, issue(work, place, "rule.required"));
+                if (!AnswerValues.isAnswer(work.now(place)) && !outside.contains(place)) issues.putIfAbsent(place, issue(work, place, "rule.required"));
             }
         }
         for (Behaviour.Choice choice : work.plan().behaviour().choices()) {

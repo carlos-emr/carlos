@@ -77,7 +77,8 @@ public class FormPageAssembler {
     public FormPage page(OpenedForm opened, String context, String view) {
         FormPlan plan = opened.plan();
         ResourceBundle texts = PageTexts.bundle(Locale.forLanguageTag(opened.language()));
-        return new FormPage(title(plan, opened.language()), opened.language(), opened.demographicNo(), texts.getString("form.engine.page.noscript"),
+        return new FormPage(title(plan, opened.language()), opened.language(), opened.demographicNo(), plan.printsPatientLine(),
+                texts.getString("form.engine.page.noscript"),
                 script(data(opened, context, view)));
     }
 
@@ -123,7 +124,7 @@ public class FormPageAssembler {
         ArrayNode undisplayed = data.putArray("undisplayed");
         if (opened.record() != null) {
             String noDate = texts.getString("form.engine.value.noDate");
-            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label())
+            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label() == null ? kept.column() : kept.label())
                     .put("text", kept.noDate() ? noDate.replace("{0}", kept.text()) : kept.text()).put("group", kept.group().name().toLowerCase(Locale.ROOT)));
         }
         var notices = new ArrayList<OpenedForm.Notice>();

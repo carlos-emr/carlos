@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Kind;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Port;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Privilege;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -38,10 +39,11 @@ import java.util.function.Consumer;
  *
  * @param details inputs that only add something when they have a value. Without one nothing is recorded, and nothing else changes.
  *                In a list each entry can be missing, but not the list
+ * @param servesForm whether it needs {@code _form} only because it serves the open form, so that the right of that form counts instead
  * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
  */
 record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, List<Privilege> privileges,
-                Consumer<Map<String, Object>> agreement) implements FormOperation {
+                boolean servesForm, Consumer<Map<String, Object>> agreement) implements FormOperation {
 
     static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
@@ -50,6 +52,15 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
     @Override
     public void checkFixed(Map<String, Object> fixed) {
         agreement.accept(fixed);
+    }
+
+    @Override
+    public List<Privilege> privileges(String right) {
+        return servesForm ? inPlaceOfForm(privileges, right) : privileges;
+    }
+
+    static List<Privilege> inPlaceOfForm(List<Privilege> needs, String right) {
+        return needs.stream().map(needed -> needed.object().equals(Registration.FORM) ? new Privilege(right, needed.right()) : needed).toList();
     }
 
     @Override
@@ -91,6 +102,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final Set<String> details = new HashSet<>();
         private final Map<String, ValueType> output = new LinkedHashMap<>();
         private final List<Privilege> privileges = new ArrayList<>();
+        private boolean servesForm;
         private Consumer<Map<String, Object>> agreement = _ -> { };
 
         private Builder(Kind kind, String id) {
@@ -101,6 +113,12 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         Builder needs(String object, String right) {
             privileges.add(new Privilege(object, right));
             return this;
+        }
+
+        /** Whoever may open the calling form may use it, also a form that is opened with another right than {@code _form}. */
+        Builder needsOpenForm(String right) {
+            servesForm = true;
+            return needs(Registration.FORM, right);
         }
 
         Builder required(ValueType type, String... names) {
@@ -157,7 +175,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         }
 
         private Contract build(boolean rows) {
-            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges), agreement);
+            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges), servesForm, agreement);
         }
     }
 }

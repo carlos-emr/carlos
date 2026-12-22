@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.history;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -39,6 +40,11 @@ public record ChartForms(List<Offer> offered, List<HistoryEntry> records, List<H
         offered = List.copyOf(offered);
         records = List.copyOf(records);
         problems = List.copyOf(problems);
+    }
+
+    /** Problems because of which saved records can be missing from {@link #records}. The others only keep a form from being used. */
+    public List<HandlerProblem> gaps() {
+        return problems.stream().filter(problem -> problem.state() == HandlerState.STORAGE_UNAVAILABLE || problem.state() == HandlerState.STORAGE_MISMATCH).toList();
     }
 
     /** One line per form: its newest record and, when that one cannot be opened, also the newest that can. */
