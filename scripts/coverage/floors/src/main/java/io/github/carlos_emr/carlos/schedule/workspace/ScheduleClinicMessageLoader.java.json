@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleClinicMessageLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 100.0,
+    "instructions": 98.04,
+    "branches": 91.67,
+    "sourceBlob": "663d9f619296b8ee5f6fc6bf057aa89cb6a2be50"
+  },
+  "evidenceSha256": "80dc9737233140f79386aede5b8a60416f0283ef49c2d1973e02ad8b8793a7a2"
+}

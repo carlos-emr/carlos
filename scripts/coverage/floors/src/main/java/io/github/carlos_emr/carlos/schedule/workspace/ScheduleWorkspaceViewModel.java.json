@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModel.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 3,
+    "executableLines": 2,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c5407e82bdb1c314d3ed4a4091439bcee457eba8"
+    "sourceBlob": "7e4ea652e707bb3143f2baa110e758c50ea09890"
   },
-  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
+  "evidenceSha256": "80dc9737233140f79386aede5b8a60416f0283ef49c2d1973e02ad8b8793a7a2"
 }
