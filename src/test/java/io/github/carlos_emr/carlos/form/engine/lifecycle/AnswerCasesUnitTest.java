@@ -54,23 +54,52 @@ import org.junit.jupiter.params.provider.MethodSource;
 @Tag("unit")
 class AnswerCasesUnitTest {
     private static final String FORM = "fake-case";
+    /** What the server says about a number that breaks a limit of the control. */
+    private static final Map<String, List<String>> BROKEN = Map.of("fractionDigits", List.of("decimals", "whole"), "integerDigits", List.of("wholeDigits"),
+            "min", List.of("minimum", "above"), "max", List.of("maximum"), "signed", List.of("negative"));
     private final FakeClinic site = new FakeClinic();
 
     static Stream<Arguments> cases() throws IOException {
-        return read("cases");
+        return read("answer-cases", "cases");
     }
 
     static Stream<Arguments> suggestions() throws IOException {
-        return read("suggestions");
+        return read("answer-cases", "suggestions");
     }
 
     static Stream<Arguments> saves() throws IOException {
-        return read("saves");
+        return read("answer-cases", "saves");
     }
 
-    private static Stream<Arguments> read(String name) throws IOException {
-        try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/answer-cases.json")) {
-            return StreamSupport.stream(AuthoredForm.JSON.readTree(file).path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
+    static Stream<Arguments> numbers() throws IOException {
+        return read("number-cases", "cases");
+    }
+
+    private static Stream<Arguments> read(String file, String name) throws IOException {
+        try (var cases = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/" + file + ".json")) {
+            return StreamSupport.stream(AuthoredForm.JSON.readTree(cases).path(name).spliterator(), false)
+                    .map(each -> Arguments.of(each.path("name").asText(each.path("typed").asText() + " with " + each.path("number")), each));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("numbers")
+    void shouldAcceptTheSameNumbers_asTheBrowser(String name, JsonNode each) throws FormRefusal {
+        String number = each.path("number").toString();
+        FormPlan plan = site.install("""
+                {"id": "fake-case", "pages": [{"items": [{"id": "size", "type": "decimal"}, {"id": "note", "type": "string"}]}], "controls": {"size": {"number": %s}, "note": {"number": %s}}}
+                """.formatted(number, number));
+        Answer typed = Answer.of(each.path("typed").asText());
+        for (String item : List.of("size", "note")) {
+            AnswerValues.Broken broken = AnswerValues.broken(plan.questions().get(item), typed);
+            Edit edit = edit(site.open(FORM, "new").token()).set(item, typed.text());
+            if (each.has("broken")) {
+                assertThat(broken.key()).as(item).isIn(BROKEN.get(each.path("broken").asText()));
+                assertThat(site.refused(edit).issues()).extracting(FormRefusal.Issue::item).containsExactly(item);
+            } else {
+                assertThat(broken).as(item).isNull();
+                assertThat(site.save(edit).record().answers().values()).containsEntry(item, typed);
+            }
         }
     }
 
