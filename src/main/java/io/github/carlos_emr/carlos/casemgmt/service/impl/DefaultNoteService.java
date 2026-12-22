@@ -190,7 +190,7 @@ public class DefaultNoteService implements NoteService {
         intTime = System.currentTimeMillis();
 
         ArrayList<PatientForm> allPatientForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", demoNo)
-                ? EctFormData.getGroupedPatientFormsFromAllTables(demographicId) : new ArrayList<>();
+                ? EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId) : new ArrayList<>();
         for (PatientForm patientForm : allPatientForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(new String[]{patientForm.getFormName(), patientForm.getFormId()});

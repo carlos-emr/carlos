@@ -97,6 +97,7 @@
 <fmt:message key="chartspace.chartSpace.flagOverdue" var="csFlagOverdue"/>
 <fmt:message key="chartspace.chartSpace.flagHighPriority" var="csFlagHighPriority"/>
 <fmt:message key="chartspace.chartSpace.flagNoReport" var="csFlagNoReport"/>
+<fmt:message key="chartspace.chartSpace.flagUnavailable" var="csFlagUnavailable"/>
 <fmt:message key="chartspace.detail.service" var="csDetail_service"/>
 <fmt:message key="chartspace.detail.consultant" var="csDetail_consultant"/>
 <fmt:message key="chartspace.detail.consultStatus" var="csDetail_consultStatus"/>
@@ -781,6 +782,7 @@
     <span data-label="flags.OVERDUE"><carlos:encode value="${csFlagOverdue}"/></span>
     <span data-label="flags.HIGH_PRIORITY"><carlos:encode value="${csFlagHighPriority}"/></span>
     <span data-label="flags.NO_REPORT"><carlos:encode value="${csFlagNoReport}"/></span>
+    <span data-label="flags.UNAVAILABLE"><carlos:encode value="${csFlagUnavailable}"/></span>
     <span data-label="details.service"><carlos:encode value="${csDetail_service}"/></span>
     <span data-label="details.consultant"><carlos:encode value="${csDetail_consultant}"/></span>
     <span data-label="details.consultStatus"><carlos:encode value="${csDetail_consultStatus}"/></span>

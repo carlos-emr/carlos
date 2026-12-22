@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import java.sql.Connection;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -16,41 +15,40 @@ import java.util.UUID;
 import javax.sql.DataSource;
 
 import jakarta.ws.rs.core.Response;
-import jakarta.persistence.EntityManager;
 
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
-import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
-import org.springframework.test.util.ReflectionTestUtils;
 
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
-import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.form.engine.history.ChartHistory;
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
-import io.github.carlos_emr.carlos.test.base.NativeDaoTestDatabase;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.FormListTo1;
+import io.github.carlos_emr.carlos.webserv.rest.to.model.FormTo1;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.SecurityExceptionMapper;
 
 /**
  * Exercises CXF path binding, real patient-specific privilege resolution, and the real
- * typed Growth history lookup against isolated H2 data. Only the principal, role/privilege
- * DAO results, and form registry are fixtures; authorization and form retrieval are not mocked.
+ * chart history over isolated H2 data. Only the principal, role/privilege DAO results, and form
+ * registry are fixtures; authorization is not mocked and records are read by patient number.
  *
  * @since 2026-10-19
  */
@@ -73,9 +71,16 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
     private SecObjPrivilegeDao mockPrivilegeDao;
 
     private Connection database;
-    private LocalContainerEntityManagerFactoryBean persistence;
-    private EntityManager entityManager;
-    private NativeDaoTestDatabase nativeDatabase;
+    private JdbcTemplate jdbc;
+    /** The registration is a fixture; the records come from the database. */
+    private final FakeForms site = new FakeForms() {
+        @Override
+        public List<RecordSummary> sourceRecords(HistorySource source, int demographicNo) {
+            return jdbc.query("SELECT ID, formCreated, formEdited FROM " + source.relations().get("record").table() + " WHERE demographic_no = ?",
+                    (row, index) -> new RecordSummary(new RecordRef(source.key(), row.getInt(1)), null, row.getTimestamp(2).toLocalDateTime(),
+                            row.getTimestamp(3).toLocalDateTime(), null, null, "carlos", null, false), demographicNo);
+        }
+    };
 
     @Override
     protected Object getServiceBean() {
@@ -88,7 +93,8 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
 
         registerMock(SecObjPrivilegeDao.class, mockPrivilegeDao);
         List<SecObjPrivilege> privileges = List.of(
-                privilege(FORMS_OBJECT, "r"), privilege(FORMS_OBJECT + "$1", "o"));
+                privilege(FORMS_OBJECT, "r"), privilege(FORMS_OBJECT + "$1", "o"), privilege("_form", "r"), privilege("_demographic", "r"),
+                privilege("_form$3", "o"));
         when(mockPrivilegeDao.findByObjectNames(any())).thenAnswer(invocation -> {
             Collection<String> names = invocation.getArgument(0);
             return privileges.stream().filter(p -> names.contains(p.getId().getObjectName())).toList();
@@ -99,6 +105,7 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
         FormsService service = new FormsService();
         injectDependency(service, "formsManager", mockFormsManager);
         injectDependency(service, "securityInfoManager", security);
+        injectDependency(service, "formHistory", new ChartHistory(site, site.availability(), site, new FormAccess(security), site.registry, site.merges));
         return service;
     }
 
@@ -114,42 +121,16 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
                 + ";MODE=MySQL;DATABASE_TO_UPPER=false");
         database = dataSource.getConnection();
         registerMock(DataSource.class, dataSource);
-        JdbcTemplate jdbc = new JdbcTemplate(dataSource);
+        jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("CREATE TABLE formGrowth0_36 (ID INT, demographic_no INT, formCreated DATE, formEdited TIMESTAMP)");
         jdbc.update("INSERT INTO formGrowth0_36 VALUES (?, ?, CURRENT_DATE, CURRENT_TIMESTAMP)", 11, 1);
         jdbc.update("INSERT INTO formGrowth0_36 VALUES (?, ?, CURRENT_DATE, CURRENT_TIMESTAMP)", 22, 2);
-
-        // Retain a real database read through the migrated DAO rather than replacing the
-        // endpoint's patient-isolation proof with a mocked list of completed forms.
-        persistence = new LocalContainerEntityManagerFactoryBean();
-        persistence.setDataSource(dataSource);
-        persistence.setPackagesToScan("io.github.carlos_emr.carlos.form.model");
-        persistence.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-        persistence.setJpaPropertyMap(java.util.Map.of("hibernate.hbm2ddl.auto", "none"));
-        persistence.afterPropertiesSet();
-        entityManager = persistence.getObject().createEntityManager();
-        FormGrowth0To36Dao growth = new FormGrowth0To36Dao();
-        ReflectionTestUtils.setField(growth, "entityManager", entityManager);
-        registerMock(FormGrowth0To36Dao.class, growth);
-
-        EncounterForm form = new EncounterForm();
-        form.setFormName("Synthetic encounter form");
-        form.setFormTable("formGrowth0_36");
-        form.setFormValue("../form/formgrowth0_36.jsp?demographic_no=");
-        nativeDatabase = new NativeDaoTestDatabase(dataSource);
-        var forms = nativeDatabase.dao(EncounterFormDaoImpl.class);
-        nativeDatabase.transaction(() -> forms.persist(form));
-        registerMock(EncounterFormDao.class, forms);
-        when(mockFormsManager.getAllEncounterForms()).thenReturn(new ArrayList<>(List.of(form)));
+        jdbc.update("INSERT INTO formGrowth0_36 VALUES (?, ?, CURRENT_DATE, CURRENT_TIMESTAMP)", 33, 3);
+        site.register("Synthetic encounter form", "../form/formgrowth0_36.jsp?demographic_no=", "formGrowth0_36", 1);
     }
 
     @AfterEach
     void closeFormDatabase() throws SQLException {
-        if (entityManager != null) entityManager.close();
-        if (persistence != null) persistence.destroy();
-        if (nativeDatabase != null) {
-            nativeDatabase.close();
-        }
         if (database != null) {
             database.close();
         }
@@ -180,6 +161,25 @@ class FormsServicePatientAuthorizationEndpointTest extends CarlosRestTestBase {
                 assertThat(form.getFormId()).isEqualTo(22);
                 assertThat(form.getName()).isEqualTo("Synthetic encounter form");
             });
+            assertThat(forms.getProblems()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldDenyCompletedForms_whenFormsOfPatientAreClosed() {
+        try (Response response = request().path("/forms/3/completedEncounterForms").get()) {
+            assertThat(response.getStatus()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void shouldSayWhatIsMissing_whenOneRelationCannotBeRead() {
+        site.register("Damaged", "../form/formchf.jsp?demographic_no=", "formchf", 2);
+
+        try (Response response = request().path("/forms/2/completedEncounterForms").get()) {
+            FormListTo1 forms = response.readEntity(FormListTo1.class);
+            assertThat(forms.getList()).extracting(FormTo1::getName).containsExactly("Synthetic encounter form");
+            assertThat(forms.getProblems()).singleElement().asString().startsWith("Damaged: ").contains("There may be records that are not listed");
         }
     }
 

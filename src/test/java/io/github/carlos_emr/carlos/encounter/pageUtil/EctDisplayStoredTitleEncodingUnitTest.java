@@ -435,7 +435,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         return Stream.of(
                 Arguments.of(root + "EctDisplayLabAction2.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
                 Arguments.of(root + "EctDisplayLabAction22Action.java", "item.setTitle(labRead + SafeEncode.forHtmlContent(labDisplayName) + labRead);"),
-                Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(SafeEncode.forHtmlContent(strTitle.toString()));"),
+                Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(warning(form.problem()) + SafeEncode.forHtmlContent(title));"),
                 Arguments.of(root + "EctDisplayPrevention2Action.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
                 Arguments.of(root + "EctDisplayDocs2Action.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp", "out.println(SafeEncode.forHtmlContent(item.getValue()));"));

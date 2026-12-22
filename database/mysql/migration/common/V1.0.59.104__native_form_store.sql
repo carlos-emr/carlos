@@ -252,26 +252,52 @@ CREATE TABLE IF NOT EXISTS native_form_delivery (
 
 -- Every relation that the chart registers and that has an identifier and a patient column, as history only.
 -- A reviewed site inventory adds what a table definition cannot tell. SourceInventory repeats exactly this
--- statement after an import has registered more relations.
-INSERT INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
-                                write_mode, lastUpdateUser)
-SELECT found.relation, found.label, found.form_names, 'carlos',
-       JSON_COMPACT(JSON_MERGE_PATCH('{}', JSON_OBJECT('record', JSON_OBJECT('table', found.relation,
-           'id', found.id_column, 'patient', found.patient_column, 'created', found.created_column,
-           'edited', found.edited_column, 'author', found.author_column)))),
-       '{}', 'revisions', 'listed', 'none', 'system'
-  FROM (SELECT t.TABLE_NAME AS relation, MIN(e.form_name) AS label,
-               JSON_ARRAYAGG(DISTINCT e.form_name ORDER BY e.form_name) AS form_names,
-               MAX(IF(c.EXTRA LIKE '%auto_increment%', c.COLUMN_NAME, NULL)) AS id_column,
-               MAX(IF(LOWER(c.COLUMN_NAME) = 'demographic_no' AND c.DATA_TYPE IN ('int', 'bigint'), c.COLUMN_NAME, NULL)) AS patient_column,
-               MAX(IF(LOWER(c.COLUMN_NAME) = 'formcreated', c.COLUMN_NAME, NULL)) AS created_column,
-               MAX(IF(LOWER(c.COLUMN_NAME) = 'formedited', c.COLUMN_NAME, NULL)) AS edited_column,
-               MAX(IF(LOWER(c.COLUMN_NAME) = 'provider_no', c.COLUMN_NAME, NULL)) AS author_column
-          FROM encounterForm e
-          JOIN information_schema.TABLES t
-            ON t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' AND BINARY t.TABLE_NAME = BINARY e.form_table
-          JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME
-         WHERE e.form_name <> '' AND e.form_table REGEXP '^[A-Za-z][A-Za-z0-9_]{0,63}$'
-         GROUP BY t.TABLE_NAME) found
-  LEFT JOIN native_form_source known ON known.source_key = found.relation
- WHERE known.source_key IS NULL AND found.id_column IS NOT NULL AND found.patient_column IS NOT NULL;
+-- INSERT after an import has registered more relations.
+-- information_schema skips a table that the server is still busy with, such as one of the tables created above
+-- (warning 1684, an error in strict mode). The INSERT only adds what is missing, so it is repeated.
+DROP PROCEDURE IF EXISTS carlos_seed_native_form_source;
+DELIMITER $$
+CREATE PROCEDURE carlos_seed_native_form_source()
+SQL SECURITY INVOKER
+BEGIN
+    DECLARE attempts INT DEFAULT 0;
+    DECLARE skipped INT DEFAULT 1;
+    WHILE skipped DO
+        SET skipped = 0;
+        BEGIN
+            DECLARE CONTINUE HANDLER FOR 1684 SET skipped = 1;
+            INSERT INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
+                                            write_mode, lastUpdateUser)
+            SELECT found.relation, found.label, found.form_names, 'carlos',
+                   JSON_COMPACT(JSON_MERGE_PATCH('{}', JSON_OBJECT('record', JSON_OBJECT('table', found.relation,
+                       'id', found.id_column, 'patient', found.patient_column, 'created', found.created_column,
+                       'edited', found.edited_column, 'author', found.author_column)))),
+                   '{}', 'revisions', 'listed', 'none', 'system'
+              FROM (SELECT t.TABLE_NAME AS relation, MIN(e.form_name) AS label,
+                           JSON_ARRAYAGG(DISTINCT e.form_name ORDER BY e.form_name) AS form_names,
+                           MAX(IF(c.EXTRA LIKE '%auto_increment%', c.COLUMN_NAME, NULL)) AS id_column,
+                           MAX(IF(LOWER(c.COLUMN_NAME) = 'demographic_no' AND c.DATA_TYPE IN ('int', 'bigint'), c.COLUMN_NAME, NULL)) AS patient_column,
+                           MAX(IF(LOWER(c.COLUMN_NAME) = 'formcreated', c.COLUMN_NAME, NULL)) AS created_column,
+                           MAX(IF(LOWER(c.COLUMN_NAME) = 'formedited', c.COLUMN_NAME, NULL)) AS edited_column,
+                           MAX(IF(LOWER(c.COLUMN_NAME) = 'provider_no', c.COLUMN_NAME, NULL)) AS author_column
+                      FROM encounterForm e
+                      JOIN information_schema.TABLES t
+                        ON t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' AND BINARY t.TABLE_NAME = BINARY e.form_table
+                      JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME
+                     WHERE t.TABLE_NAME NOT LIKE 'native\\_form\\_%' AND e.form_name <> '' AND e.form_table REGEXP '^[A-Za-z][A-Za-z0-9_]{0,63}$'
+                     GROUP BY t.TABLE_NAME) found
+              LEFT JOIN native_form_source known ON known.source_key = found.relation
+             WHERE known.source_key IS NULL AND found.id_column IS NOT NULL AND found.patient_column IS NOT NULL;
+        END;
+        IF skipped THEN
+            SET attempts = attempts + 1;
+            IF attempts >= 40 THEN
+                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tables are locked by another session; repeat the migration';
+            END IF;
+            DO SLEEP(0.25);
+        END IF;
+    END WHILE;
+END$$
+DELIMITER ;
+CALL carlos_seed_native_form_source();
+DROP PROCEDURE carlos_seed_native_form_source;

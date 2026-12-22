@@ -105,6 +105,15 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         return new Resolver(plan, source, tables).resolve();
     }
 
+    /** Entries of the package about columns without a question that apply to this source. */
+    List<Storage.Retained> retained() {
+        return storage.retained().stream().filter(column -> appliesTo(source, column.sources())).toList();
+    }
+
+    private static boolean appliesTo(HistorySource source, Set<String> sources) {
+        return sources.isEmpty() || sources.contains(source.key()) || sources.contains(source.origin());
+    }
+
     /** Every live relation. */
     List<LiveTable> tables() {
         var all = new ArrayList<LiveTable>(List.of(record.table()));
@@ -217,7 +226,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         private void resolveField(LiveTable table, Field field) throws StorageMismatch {
             Question question = plan.questions().get(field.linkId());
             if (question == null) throw new StorageMismatch(Reason.COLUMN_MISSING, "No question " + field.linkId());
-            if (!appliesTo(field.sources())) {
+            if (!appliesTo(source, field.sources())) {
                 unavailable.add(field.linkId());
             } else if (field.column() != null) {
                 if (question.group() != null) throw new StorageMismatch(Reason.COLUMN_TYPE, "Repeated question " + field.linkId() + " needs a child relation");
@@ -264,10 +273,6 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             names.addAll(granted.match().keySet());
             for (String name : new String[] {granted.created(), granted.edited(), granted.author()}) if (name != null) names.add(name);
             return names;
-        }
-
-        private boolean appliesTo(Set<String> sources) {
-            return sources.isEmpty() || sources.contains(source.key()) || sources.contains(source.origin());
         }
 
         private void require(boolean granted, String role) throws StorageMismatch {

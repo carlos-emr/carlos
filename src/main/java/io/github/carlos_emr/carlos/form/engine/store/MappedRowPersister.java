@@ -74,7 +74,7 @@ class MappedRowPersister {
     static void verifyDefaults(MappedLayout layout) throws StorageMismatch {
         var known = new HashSet<>(layout.technical());
         layout.answers().values().forEach(answer -> known.add(answer.column().name()));
-        layout.storage().retained().stream().filter(column -> column.defaultValue() != null).forEach(column -> known.add(column.column()));
+        layout.retained().stream().filter(column -> column.defaultValue() != null).forEach(column -> known.add(column.column()));
         verifyDefaults(layout.record().table(), known);
         for (ChildTable child : layout.children().values()) {
             var given = new HashSet<String>(child.scope().fixed(1, 1).keySet());
@@ -127,6 +127,8 @@ class MappedRowPersister {
         /** Values of the new record row that are not copied. */
         private final Map<String, String> written = new LinkedHashMap<>();
         private final Map<String, Cell> changedCells = new LinkedHashMap<>();
+        /** Child relation that gets the changed value, by link id. */
+        private final Map<String, String> chosenPlaces = new LinkedHashMap<>();
         private final Map<String, List<NewRow>> groups = new LinkedHashMap<>();
         private NativeFormArchive archive;
         private LocalDateTime edited;
@@ -231,8 +233,6 @@ class MappedRowPersister {
             while (faults.size() > known + 1) faults.remove(known);
         }
 
-        private final Map<String, String> chosenPlaces = new LinkedHashMap<>();
-
         private List<Map<String, String>> existing(String place, CellAnswer cell) {
             if (base == null) return List.of();
             return base.children().get(place).stream().filter(row -> layout.children().get(place).keyOf(row).equals(cell.key())).toList();
@@ -300,7 +300,7 @@ class MappedRowPersister {
             var record = storage.record();
             if (base == null) {
                 layout.record().fixed(0, patient).forEach((name, value) -> written.put(name, value));
-                storage.retained().stream().filter(column -> column.defaultValue() != null && layout.column(column.column()) != null)
+                layout.retained().stream().filter(column -> column.defaultValue() != null && layout.column(column.column()) != null)
                         .forEach(column -> written.putIfAbsent(column.column(), column.defaultValue()));
             }
             if (record.author() != null && (base == null || record.authorPerRevision())) written.put(record.author(), author(layout.column(record.author())));

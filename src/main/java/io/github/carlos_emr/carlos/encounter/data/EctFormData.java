@@ -36,14 +36,20 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -128,26 +134,29 @@ public class EctFormData {
 
     }
 
-    public static ArrayList<PatientForm> getGroupedPatientFormsFromAllTables(Integer demographicId) {
-        // grab all of the forms
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
-        List<EncounterForm> encounterForms = encounterFormDao().findAll();
-        Collections.sort(encounterForms, EncounterForm.BC_FIRST_COMPARATOR);
+    /**
+     * Saved forms for a timeline of notes: one line per form and day, which is the newest record of that day. Empty when
+     * the user may not see forms of this chart. A form that cannot be opened has a {@link PatientForm#problem}.
+     */
+    public static ArrayList<PatientForm> getGroupedPatientFormsFromAllTables(LoggedInInfo loggedInInfo, Integer demographicId) {
+        Set<List<Object>> days = new HashSet<>();
+        return permitted(() -> history().chart(loggedInInfo, demographicId).records()).stream()
+                .filter(record -> days.add(Arrays.asList(record.form(), record.demographicNo(),
+                        record.edited() == null ? null : record.edited().toLocalDate())))
+                .map(PatientForm::new).collect(Collectors.toCollection(ArrayList::new));
+    }
 
-        // grab patient forms for all the above form types grouped by date of edit
-        ArrayList<PatientForm> allResults = new ArrayList<PatientForm>();
-        for (EncounterForm encounterForm : encounterForms) {
-            if (isRemovedCaisiForm(encounterForm.getFormName())) {
-                continue;
-            }
+    private static FormHistory history() {
+        return SpringUtils.getBean(FormHistory.class);
+    }
 
-            String table = StringUtils.trimToNull(encounterForm.getFormTable());
-            if (table != null) {
-                allResults.addAll(getGroupedPatientFormsAsArrayList(demographicId.toString(), encounterForm.getFormName(), table, encounterForm.getFormValue()));
-            }
+    /** These lists are parts of pages with other content, so a user without access to forms gets the page without them. */
+    private static List<HistoryEntry> permitted(Supplier<List<HistoryEntry>> records) {
+        try {
+            return records.get();
+        } catch (SecurityException noAccess) {
+            return List.of();
         }
-
-        return (allResults);
     }
 
     public static ArrayList<PatientForm> getGroupedPatientFormsAsArrayList(String demoNo, String formName, String table, String jsp) {
@@ -169,28 +178,6 @@ public class EctFormData {
         }
 
         return (forms);
-    }
-
-    public static ArrayList<PatientForm> getAllPatientFormsFromAllTables(Integer demographicId) {
-        // grab all of the forms
-        EncounterFormDao encounterFormDao = (EncounterFormDao) SpringUtils.getBean(EncounterFormDao.class);
-        List<EncounterForm> encounterForms = encounterFormDao().findAll();
-        Collections.sort(encounterForms, EncounterForm.BC_FIRST_COMPARATOR);
-
-        // grab all patient forms for all the above form types
-        ArrayList<PatientForm> allResults = new ArrayList<PatientForm>();
-        for (EncounterForm encounterForm : encounterForms) {
-            if (isRemovedCaisiForm(encounterForm.getFormName())) {
-                continue;
-            }
-
-            String table = StringUtils.trimToNull(encounterForm.getFormTable());
-            if (table != null) {
-                allResults.addAll(getPatientFormsAsArrayList(demographicId.toString(), encounterForm.getFormName(), table));
-            }
-        }
-
-        return (allResults);
     }
 
     public static ArrayList<PatientForm> getPatientFormsAsArrayList(String demoNo, String formName, String table) {
@@ -269,12 +256,18 @@ public class EctFormData {
         return (getPatientFormsAsArrayList(demoNo, null, table).toArray(new PatientForm[0]));
     }
 
+    /**
+     * Records of one form in this chart, newest creation date first. Empty when the user may not see them.
+     *
+     * @param table registered relation, form id or registered name
+     * @throws io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable when they could not be read
+     */
     public static PatientForm[] getPatientFormsFromLocalAndRemote(LoggedInInfo loggedInInfo, String demoNo, String table) {
-        ArrayList<PatientForm> results = getPatientFormsAsArrayList(demoNo, null, table);
-
-        Collections.sort(results, PatientForm.CREATED_DATE_COMPARATOR);
-
-        return (results.toArray(new PatientForm[0]));
+        Integer demographicNo = parseDemographicNo(demoNo);
+        if (demographicNo == null || StringUtils.isBlank(table)) return new PatientForm[0];
+        return permitted(() -> history().records(loggedInInfo, demographicNo, table.trim())).stream()
+                .filter(record -> record.demographicNo() == demographicNo).map(PatientForm::new)
+                .sorted(PatientForm.CREATED_DATE_COMPARATOR).toArray(PatientForm[]::new);
     }
 
     /**
@@ -351,8 +344,19 @@ public class EctFormData {
         public Date created;
         public Date edited;
         public String formName;
+        /** Address relative to the context path that opens the record, or explains why it cannot be opened. */
         public String jsp;
         public String table;
+        /** Sentence for the clinician when the record cannot be opened, else null. */
+        public String problem;
+
+        public PatientForm(HistoryEntry entry) {
+            this(entry.ref().source(), entry.label(), entry.ref().id(), entry.demographicNo(),
+                    entry.created() == null ? null : java.sql.Date.valueOf(entry.created().toLocalDate()),
+                    entry.edited() == null ? null : java.sql.Timestamp.valueOf(entry.edited()));
+            this.jsp = entry.url();
+            this.problem = entry.problem() == null ? null : entry.problem().clinical();
+        }
 
         // Constructor
         public PatientForm(String table, String formName, Integer formId, Integer demographicId) {
