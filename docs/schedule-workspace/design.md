@@ -168,7 +168,9 @@ name, and none on a day marked unavailable. This is what the booking services re
 (`ScheduleManagerImpl`); the legacy day sheet joins every matching row without an order. A template
 code letter means its exact case, and the last row by id where a letter has two (the Ontario and
 British Columbia data give `C` twice), as the legacy day sheet reads them; MariaDB compares the
-column without case, so `ScheduleTemplateCodeDao.findByCodeUncached` settles both itself.
+column without case, so `ScheduleTemplateCodeDao` settles both itself. The template code screen's
+lookup (`getByCode`) makes the same choice, so an edit changes the row in force; before, it took the
+first row of either case, and saving `a` overwrote `A`.
 
 ### Whose preventions are read
 

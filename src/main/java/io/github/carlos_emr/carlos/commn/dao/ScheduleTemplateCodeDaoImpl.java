@@ -87,18 +87,12 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
             return ScheduleTemplateCode.copyOf(cached);
         }
 
-        //Query query = entityManager.createQuery("FROM " + modelClass.getSimpleName() + " bst WHERE bst.id IN (:typeCodes)");
-        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s where s.code=?1");
-        query.setParameter(1, code);
-
-        @SuppressWarnings("unchecked")
-        List<ScheduleTemplateCode> results = query.getResultList();
-        if (!results.isEmpty()) {
-            ScheduleTemplateCode result = results.get(0);
-            cache().put(cacheKey, ScheduleTemplateCode.copyOf(result));
-            return ScheduleTemplateCode.copyOf(result);
+        ScheduleTemplateCode result = rowInForce(code);
+        if (result == null) {
+            return null;
         }
-        return null;
+        cache().put(cacheKey, ScheduleTemplateCode.copyOf(result));
+        return ScheduleTemplateCode.copyOf(result);
     }
 
     @Override
@@ -130,11 +124,20 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
     @Override
     public ScheduleTemplateCode findByCodeUncached(char code) {
         // Its own query: neither a cache hit nor a deferred put (see the interface).
-        // The column compares without case on MariaDB (utf8mb4_general_ci), and a letter can have
-        // more than one row: the ON and BC reference data give C twice (Chart Audit Rounds, then
-        // On Call Clinic). The schedule sheets fill a map from findAll() in id order, so the letter
-        // means its own case and its last row. Ask for both cases on every database, so the choice
-        // is made here and the same on H2 and MariaDB.
+        ScheduleTemplateCode match = rowInForce(code);
+        return match == null ? null : ScheduleTemplateCode.copyOf(match);
+    }
+
+    /**
+     * The row a letter means on the schedule: its own case, and its last row by id. The column
+     * compares without case on MariaDB (utf8mb4_general_ci), and a letter can have more than one
+     * row: the ON and BC reference data hold both A and a, M and m, S and s, and give C twice
+     * (Chart Audit Rounds, then On Call Clinic). The schedule sheets fill a map from findAll() in id
+     * order, so its last row is the one painted and asked about; the editor must save to that row
+     * too. Both cases are asked for on every database, so the choice is made here and is the same on
+     * H2 and MariaDB.
+     */
+    private ScheduleTemplateCode rowInForce(char code) {
         Query query = entityManager.createQuery(
                 "select s from ScheduleTemplateCode s where upper(s.code) = ?1 order by s.id");
         query.setParameter(1, String.valueOf(Character.toUpperCase(code)));
@@ -147,7 +150,7 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
                 match = row;
             }
         }
-        return match == null ? null : ScheduleTemplateCode.copyOf(match);
+        return match;
     }
 
     private Cache cache() {

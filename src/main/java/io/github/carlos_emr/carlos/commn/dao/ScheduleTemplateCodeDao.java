@@ -38,6 +38,15 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 public interface ScheduleTemplateCodeDao extends AbstractDao<ScheduleTemplateCode> {
     List<ScheduleTemplateCode> findAll();
 
+    /**
+     * The code with this letter, through the shared cache. The letter is matched with its case, and
+     * when it has more than one row the one with the highest id is returned, as
+     * {@link #findByCodeUncached} returns it: the row in force on the schedule sheets, so an edit of
+     * a letter changes the row they use and never the other case's.
+     *
+     * @param code the code letter
+     * @return a detached copy of the code, or {@code null} when no code has that letter
+     */
     ScheduleTemplateCode getByCode(char code);
 
     List<ScheduleTemplateCode> findTemplateCodes();

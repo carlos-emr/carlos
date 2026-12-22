@@ -31,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -220,39 +222,42 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
         assertThat(found).isNull();
     }
 
-    @Test
+    /** The two lookups by letter: the editor's, through the cache, and the move check's, past it. */
+    private ScheduleTemplateCode lookUp(boolean cached, char code) {
+        return transactionTemplate.execute(status -> cached ? scheduleTemplateCodeDao.getByCode(code)
+                : scheduleTemplateCodeDao.findByCodeUncached(code));
+    }
+
+    @ParameterizedTest(name = "cached={0}")
+    @ValueSource(booleans = {true, false})
     @DisplayName("should return the last row of a letter that has two, as the schedule sheets do")
-    void shouldReturnLastRow_whenLetterHasTwoRows() {
+    void shouldReturnLastRow_whenLetterHasTwoRows(boolean cached) {
         // The ON and BC reference data give C twice: Chart Audit Rounds, then On Call Clinic.
         char code = nextUnusedCode();
         persistCode(code, "FAKE first row", null);
         persistCode(code, "FAKE second row", "Onc");
 
-        ScheduleTemplateCode found = transactionTemplate.execute(
-                status -> scheduleTemplateCodeDao.findByCodeUncached(code));
+        ScheduleTemplateCode found = lookUp(cached, code);
 
         assertThat(found.getDescription()).isEqualTo("FAKE second row");
         assertThat(found.getConfirm()).isEqualTo("Onc");
     }
 
-    @Test
+    @ParameterizedTest(name = "cached={0}")
+    @ValueSource(booleans = {true, false})
     @DisplayName("should match the letter's own case when the other case has a row")
-    void shouldMatchOwnCase_whenOtherCaseHasRow() {
+    void shouldMatchOwnCase_whenOtherCaseHasRow(boolean cached) {
         // MariaDB's code column compares without case; the letter must still mean its own case.
         char upper = nextUnusedLetter();
         char lower = Character.toLowerCase(upper);
         persistCode(upper, "FAKE upper", "Wk");
 
-        ScheduleTemplateCode missing = transactionTemplate.execute(status ->
-                scheduleTemplateCodeDao.findByCodeUncached(lower));
-        assertThat(missing).as("a lowercase letter with no row of its own").isNull();
+        assertThat(lookUp(cached, lower)).as("a lowercase letter with no row of its own").isNull();
 
         persistCode(lower, "FAKE lower", null);
 
-        assertThat(transactionTemplate.execute(status -> scheduleTemplateCodeDao.findByCodeUncached(upper))
-                .getDescription()).isEqualTo("FAKE upper");
-        assertThat(transactionTemplate.execute(status -> scheduleTemplateCodeDao.findByCodeUncached(lower))
-                .getDescription()).isEqualTo("FAKE lower");
+        assertThat(lookUp(cached, upper).getDescription()).isEqualTo("FAKE upper");
+        assertThat(lookUp(cached, lower).getDescription()).isEqualTo("FAKE lower");
     }
 
     private void persistCode(char code, String description, String confirm) {
