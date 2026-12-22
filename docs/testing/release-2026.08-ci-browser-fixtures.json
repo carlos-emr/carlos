@@ -77,7 +77,7 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "64f98a2de0d64a03576fd50d94e124d85eab670a28ad0cc6f5f171c0e3070108",
+      "sourceSha256": "6dfdaf364818508429d6e9a3467e275cbe768b3b7a185c08d20f85eccd2e75bf",
       "minimumAssertions": 202
     },
     {
@@ -117,7 +117,7 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "975378b70077365f8278f5935069af95db505a8c823b74c02b5a8478f591af5d",
+      "sourceSha256": "51878b8f59f71e1e782229833b800864c3f12a75433dd86b48baf231efc4cbcf",
       "minimumAssertions": 147
     },
     {
