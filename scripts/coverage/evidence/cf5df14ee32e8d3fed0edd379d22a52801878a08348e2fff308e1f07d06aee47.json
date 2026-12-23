@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "77835e9c37dc20de087f7831b50745acd4368fbc",
+  "comparisonSha256": "55227f08f93b0130e74c1a04e4886ff00001910f07bbe9b929865cd3bffd3f18",
+  "baselineCommit": "37e709645d5eec75ac51d1d9cc50010b8d8c8800",
+  "baselineSourceTree": "77835e9c37dc20de087f7831b50745acd4368fbc",
+  "baselineReportSha256": "abfd6ca453c3adf62a0aafb2384c41b01732ca900946dd639ff6f017ecc3f815",
+  "baselineLane": "schedule-workspace focused tests of 37e709645d5",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewContextLoader.java": {
+      "executableLines": 37,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "584376c3613c646b93b4dc4453727a32cbc09542"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewRoute.java": {
+      "executableLines": 99,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.875,
+      "sourceBlob": "88976ecfb771dbc06c60e9284632b8e69f03d16f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceContextAction.java": {
+      "executableLines": 101,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.91304347826087,
+      "sourceBlob": "32556e6a30973082bd91ed6a73642584abe0a8b1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 119,
+      "lines": 95.7983193277311,
+      "instructions": 99.18908956874309,
+      "branches": 95.08196721311475,
+      "sourceBlob": "0eb3256307526f0df63cbd62e40f806b3d22459f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ViewScheduleWorkspaceAction.java": {
+      "executableLines": 69,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "d0b021e2b71a9a728caa4c8b11818b917fbb4a3e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "executableLines": 219,
+      "lines": 91.32420091324201,
+      "instructions": 95.34292972057578,
+      "branches": 88.95348837209302,
+      "sourceBlob": "f4d44ab83908aebff4e35356a9081750bfc60c22"
+    }
+  }
+}
