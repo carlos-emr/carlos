@@ -1,4 +1,8 @@
 /*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+/*
  * Shared print layout for Administration report pages (issue #3342).
  *
  * Purpose: print only the report (title, selected criteria, results) and none

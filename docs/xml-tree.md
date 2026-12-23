@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # CARLOS XML tree
 
 CARLOS reads, edits and writes XML through its own small, ordered tree in
