@@ -53,11 +53,18 @@ final class PharmacyRules {
     private static final ExactAmount LEAST_HANDED_OUT = ExactAmount.of(10);
     /** More tablets, strips or patches than one dose. */
     private static final ExactAmount MOST_AT_ONCE = ExactAmount.of(20);
+    /** So many times the dose is no other dose. */
+    private static final int MOST_DOSES_AT_ONCE = 3;
     /** The smallest tube that nobody uses up at once. */
     private static final ExactAmount LEAST_GRAMS = ExactAmount.of(15);
     /** The smallest bottle that is not one dose. */
     private static final ExactAmount LEAST_MILLILITRES = ExactAmount.of(100);
     private static final Set<String> ON_THE_SKIN = Set.of("apply", "rub", "massage", "spread", "dab");
+    /** Where a second inhaler is kept. */
+    private static final Set<String> KEPT_AT = Set.of("home", "school", "preschool", "daycare", "work", "office", "camp",
+            "car", "purse", "bag", "travel", "backup", "spare", "mom", "mom's", "dad", "dad's", "each");
+    /** More places than containers are shared out to. */
+    private static final int MOST_PLACES = 4;
 
     private PharmacyRules() {
     }
@@ -105,7 +112,7 @@ final class PharmacyRules {
             return Math.max(parts, supply);
         }
         if (containers > 0) {
-            return containers;
+            return afterPlaces(scan.tokens, containers);
         }
         boolean name = scan.tokens.is(i, "#") && scan.isUnknownWord(i - 1);
         PhraseMatch<SigPhrase.Dispensed> count = name ? null : scan.supplies.dispensed(i);
@@ -118,7 +125,43 @@ final class PharmacyRules {
         // "dispense 8 tablets for 5 days": the count is compared, so its length says nothing new
         PhraseMatch<Course> lasting = scan.tokens.is(count.next(), "for") && scan.has(Course.class)
                 ? scan.courses.course(count.next(), false) : null;
-        return scan.dosing(count.phrase(), lasting == null ? afterPurposeOfCount(scan, count.next()) : lasting.next());
+        return scan.dosing(count.phrase(), lasting == null
+                ? afterPlaces(scan.tokens, afterPurposeOfCount(scan, count.next())) : lasting.next());
+    }
+
+    /**
+     * Reads containers at the end: {@code Apply BID x 7 days, 1 tube}, {@code 2 puffs QID prn. 2 inhalers, one for
+     * school}. The directions do not say how much they hold, so they are neither a dose nor a count.
+     */
+    static int containersAtTheEnd(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean bracket = tokens.is(i - 1, "(");
+        boolean part = i > 1 && (bracket || tokens.is(i - 1, ",") || tokens.endsSentence(i - 1))
+                && (scan.has(Schedule.class) || tokens.is(i - 2, "directed"));
+        AmountParser.Range count = part ? scan.amounts.range(i) : null;
+        int container = count == null ? i : tokens.skip(count.next(), "small", "large", "extra", "spare", "new");
+        if (count == null || !tokens.in(container, SigVocabulary.CONTAINERS)) {
+            return NOT_MINE;
+        }
+        int end = tokens.skip(afterPlaces(tokens, scan.supplies.afterSize(container + 1)), "please");
+        boolean ends = bracket ? tokens.is(end, ")")
+                : tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",", "with");
+        return ends ? tokens.skip(end, ")") : NOT_MINE;
+    }
+
+    /** {@code 2 inhalers please, one for home and one for school}: the position after the places. */
+    private static int afterPlaces(SigTokens tokens, int i) {
+        int start = tokens.skip(i, "please");
+        int end = start;
+        for (int k = 0; k < MOST_PLACES; k++) {
+            int share = tokens.skip(end, ",", ":", "-", "(", "and", "&");
+            int at = tokens.isNumber(share) ? share + 1 : share;
+            if (!tokens.is(at, "for") || !tokens.in(at + 1, KEPT_AT)) {
+                break;
+            }
+            end = tokens.skip(at + 2, "use", "house", "home", "place");
+        }
+        return end > start && tokens.is(start, "(") && tokens.is(end, ")") ? end + 1 : end;
     }
 
     /** {@code Mitte 8 (2 visits)}, {@code Disp 24 = 3 outbreaks}: what the count is meant for. */
@@ -155,7 +198,24 @@ final class PharmacyRules {
         }
         int end = bracket ? amount.next() + 1 : amount.next();
         boolean ends = tokens.isEnd(end) || tokens.endsSentence(end) || tokens.is(end, ",");
+        if (ends && isWhatADayTakes(scan, amount.phrase())) {
+            scan.doubt(SigDoubt.NUMBER_UNCLEAR, i);                                // "15 mL QID, 60 mL"
+            return amount.next();
+        }
         return ends && isMoreThanADose(scan, amount.phrase(), false) ? scan.dosing(amount) : NOT_MINE;
+    }
+
+    /** Whether an amount too small to be the supply is that of a day or some days: {@code 1 tab BID, 8 tabs}. */
+    private static boolean isWhatADayTakes(SigPhraseScan scan, SigPhrase.Dispensed count) {
+        Dose dose = scan.last(Dose.class);
+        Schedule often = scan.last(Schedule.class);
+        boolean one = dose != null && often != null && dose.unit() == count.unit() && scan.hasOneDose()
+                && !scan.has(Course.class) && !isMoreThanADose(scan, count, false);
+        if (!one) {
+            return false;
+        }
+        ExactAmount daily = dose.max().times(often.times()).dividedBy(ExactAmount.of(often.days()));
+        return !daily.isAbove(count.amount()) && !dose.max().times(MOST_DOSES_AT_ONCE).isAbove(count.amount());
     }
 
     /** {@code 1 tab q6h prn pain, 10 tabs only}, {@code only 10 tabs}: the prescriber limits what is handed out. */
@@ -260,7 +320,7 @@ final class PharmacyRules {
         boolean afterLength = scan.lastBeforeJoint() instanceof Course;
         if (count != null && afterLength && tokens.in(count.next(), SigVocabulary.CONTAINERS)) {
             // "x 7 days (1 box)" cannot be compared
-            return count.next() + 1;
+            return afterPlaces(tokens, count.next() + 1);
         }
         if (count == null || unit != null && !unit.unit().isCounted() && unit.unit() != DoseUnit.MILLILITRE) {
             return NOT_MINE;

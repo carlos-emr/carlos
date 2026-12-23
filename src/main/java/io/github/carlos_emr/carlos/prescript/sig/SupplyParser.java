@@ -267,8 +267,13 @@ final class SupplyParser {
         return afterSize(count.next() + 1);
     }
 
-    /** The position after the size of what is handed out: {@code 1 inhaler (200 doses)}, {@code 2 vials (5 mL)}. */
-    private int afterSize(int i) {
+    /**
+     * The position after the size of what is handed out: {@code 1 inhaler (200 doses)}, {@code 2 vials (5 mL)}.
+     *
+     * @param i int position after the container
+     * @return int the position after the bracket, or the same one
+     */
+    int afterSize(int i) {
         AmountParser.Range size = tokens.is(i, "(") ? amounts.range(i + 1) : null;
         AmountParser.Unit unit = size == null ? null : amounts.unit(size.next());
         int end = unit == null ? i : tokens.skip(unit.next(), "each");

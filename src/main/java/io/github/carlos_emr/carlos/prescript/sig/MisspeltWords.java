@@ -46,9 +46,11 @@ final class MisspeltWords {
             "bedtime", "nightly", "weekly", "monthly", "hourly", "nostril", "nostrils", "supply", "dispense", "before",
             "after", "needed", "directed", "maximum", "breakfast", "supper", "dinner", "swallow", "regularly");
     /** Short spellings that are usual on prescriptions. */
-    private static final Map<String, String> SHORT = Map.of("nite", "night", "nites", "nights", "nitely", "nightly",
-            "tonite", "tonight", "bkfst", "breakfast", "bfast", "breakfast", "brkfst", "breakfast",
-            "bkft", "breakfast", "brkfast", "breakfast");
+    private static final Map<String, String> SHORT = Map.ofEntries(Map.entry("nite", "night"),
+            Map.entry("nites", "nights"), Map.entry("nitely", "nightly"), Map.entry("tonite", "tonight"),
+            Map.entry("bkfst", "breakfast"), Map.entry("bfast", "breakfast"), Map.entry("brkfst", "breakfast"),
+            Map.entry("bkft", "breakfast"), Map.entry("brkfast", "breakfast"), Map.entry("pls", "please"),
+            Map.entry("plz", "please"));
     /** Units and periods. */
     private static final Set<String> COUNTED = Set.of("tablet", "tablets", "capsule", "capsules", "caplet", "caplets",
             "puff", "puffs", "spray", "sprays", "drops", "patch", "patches", "inhalation", "inhalations", "suppository",

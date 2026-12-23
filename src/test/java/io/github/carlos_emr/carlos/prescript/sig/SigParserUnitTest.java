@@ -131,6 +131,12 @@ class SigParserUnitTest {
         "Take 12 units TID x 7 days                    | 0 | 0 | TID | 7D",
         "Take 1 puff TID x 7 days                      | 0 | 0 | TID | 7D",
         "Take 1 tab BID                                | 1 | 1 | BID | 0D",
+        "Take 1 tab BID, 8 tabs                        | 1 | 1 | BID | 0D",
+        "Take 1 tab now, then 1 tab BID x 7 days       | 1 | 1 | BID | 8D",
+        "Take 2 tabs now, then 1 tab BID x 7 days      | 2 | 2 | ''  | 8D",
+        "Take 1 tab prn, max TID x 10 days             | 1 | 1 | TID | 10D",
+        "Take 1 tab prn, max 3 doses per week x 4 weeks | 1 | 1 | 3 times weekly | 4W",
+        "Take 1 tab prn, max 3 tabs daily x 10 days    | 1 | 1 | ''  | 10D",
         "Take 1 tab weekly                             | 1 | 1 | Q1Week | 0W",
         "Take 1 tab monthly                            | 1 | 1 | Q1Month | 0M",
         "Take 1 tab x 7 days                           | 1 | 1 | ''  | 7D"})
@@ -324,6 +330,9 @@ class SigParserUnitTest {
         "300 mg/day divided q12h x 10 days                  | SUSPENSION | 125 mg / 5 mL | 120",
         "300 mg/day in 3 divided doses x 10 days            | TABLET     | 100mg         | 30",
         "80 mg/kg/day (400 mg/day) divided BID x 10 days    | SUSPENSION | 200 mg / 5 mL | 100",
+        "4 tabs daily divided morning and bedtime x 7 days  | TABLET     | ''            | 28",
+        "3 tabs daily divided am, noon and hs x 7 days      | TABLET     | ''            | 21",
+        "3 tabs daily divided BID x 7 days                  | TABLET     | ''            | 21",
         "300 mg divided BID x 10 days                       | TABLET     | 150mg         | 0",
         "300 mg BID divided x 10 days                       | TABLET     | 100mg         | 0"})
     void shouldShareOutTheAmountOfADay_amongItsDoses(String directions, String form, String strength, int quantity) {
@@ -556,6 +565,25 @@ class SigParserUnitTest {
         "Take 1 tab BID prn, 2 tabs                               | 0"})
     void shouldTakeTheAmountAtTheEnd_forTheAmountToDispense(String directions, int quantity) {
         assertThat(tablets(directions).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** Nobody can tell from the directions how much is in a tube or an inhaler, so it is no dose and no count. */
+    @ParameterizedTest(name = "{0} -> {2} {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Apply BID x 7 days, 1 tube                                      | CREAM   | 0 | BID | 0",
+        "Apply BID. 2 large tubes please                                 | CREAM   | 0 | BID | 0",
+        "2 puffs QID x 25 days, 2 inhalers                               | AEROSOL | 2 | QID | 200",
+        "2 puffs QID x 25 days. 2 inhalers: 1 for home, 1 for school     | AEROSOL | 2 | QID | 200",
+        "2 puffs QID prn. Dispense 2 inhalers, one for school            | AEROSOL | 2 | QID | 0",
+        "2 puffs QID prn. 2 inhalers pls (1 for school)                  | AEROSOL | 2 | QID | 0",
+        "Drink 1 bottle TID x 7 days                                     | LIQUID  | 1 | TID | 21"})
+    void shouldKeepTheDose_besideContainersToDispense(String directions, String form, String dose, String frequency,
+            int quantity) {
+        ParsedSig answer = SigParser.parse(directions, ProductContext.ofForm(form));
+
+        assertThat(answer.maxDose()).isEqualTo(ExactAmount.parse(dose));
+        assertThat(answer.frequencyCode()).isEqualTo(frequency);
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
     }
 
     @ParameterizedTest(name = "{0}, {1} -> {2}")
