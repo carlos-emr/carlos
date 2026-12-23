@@ -283,6 +283,20 @@ class RecordOperationsTest {
             assertThat(rows).extracting(row -> row.get("answer.weight")).containsExactly("8", "7");
         }
 
+        /** Each row has its dates, so that the package can say how old the other record is. */
+        @Test
+        void shouldGiveTheNewestRecordOfAnotherForm_besideAnOldOpenOne() throws Exception {
+            saved(9, OperationFixture.PATIENT, values("weight", "9"));
+            saved(7, OperationFixture.PATIENT, values("weight", "7"));
+            var context = new OperationContext(fixture.user, "fake-guide", OperationFixture.PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(),
+                    new RecordRef("fakeGuide", 7), null);
+
+            assertThat(earlier.execute(context, Map.of("form", "fakeGrowth", "fields", List.of("weight"))).rows()).singleElement()
+                    .satisfies(row -> assertThat(row).containsEntry("answer.weight", "9").containsEntry("created", LocalDate.of(2026, 1, 10)).containsKey("edited"));
+            assertThat(earlier.execute(context, Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", true, "limit", BigDecimal.TEN)).rows())
+                    .extracting(row -> row.get("answer.weight")).containsExactly("9", "7");
+        }
+
         /** Newest first. 10 to 69 are one record, 8 and 9 another one that began on another day. */
         @Test
         void shouldGiveFirstVersionAndChanges_ofEachRecord() throws Exception {

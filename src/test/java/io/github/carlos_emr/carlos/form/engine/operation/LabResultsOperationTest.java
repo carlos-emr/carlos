@@ -46,6 +46,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -142,6 +144,26 @@ class LabResultsOperationTest {
         assertThat(column(rows, "value")).containsExactly("2.4", "null", "null", "null");
         assertThat(read(Map.of("codes", List.of("INR")))).hasSize(8).filteredOn(row -> "8".equals(row.get("id"))).extracting(row -> row.get("value"))
                 .containsExactly("clotted");
+    }
+
+    /** Value and unit of the results of one time. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "none", value = {"5.0 mg/L, 5.0 mg/mmol|none", "5.0 mg/L, 5.0 MG/L|5.0", "5.0 mg/L, 5.0|5.0", "5.0, 5.0 mg/L, 5.0 mg/mmol|none", "5.0 mg/L, 5.1 mg/L|none"})
+    void shouldCompareTheUnits_ofOneDay(String written, String value) throws Exception {
+        var all = Stream.of(written.split(", ")).map(one -> one.split(" ")).toList();
+        reported(IntStream.range(0, all.size()).mapToObj(id -> new Reported(Integer.toString(id + 1), "CRP", LocalDateTime.parse("2026-02-01T08:30"), all.get(id)[0],
+                all.get(id).length > 1 ? all.get(id)[1] : null, null, null, "F", "500", false)).toArray(Reported[]::new));
+
+        assertThat(read(Map.of("codes", List.of("CRP"), "onePerDay", true))).singleElement()
+                .satisfies(row -> assertThat(row).returns(value, one -> one.get("value")).returns(value == null ? "several" : null, one -> one.get("issue")));
+    }
+
+    @Test
+    void shouldGiveOneRow_whateverTheLettersOfTheCode() throws Exception {
+        var small = new Reported("2", "inr", LocalDateTime.parse("2026-02-01T09:30"), "2.6", "ratio", null, null, "F", "501", false);
+        reported(report(1, "2026-02-01T08:30", "2.4", false), small);
+        assertThat(column(read(INR), "issue")).containsExactly("several");
+        assertThat(read(Map.of("codes", List.of("INR")))).as("every result").hasSize(2);
     }
 
     @Test

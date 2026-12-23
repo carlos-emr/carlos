@@ -23,7 +23,6 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Objection;
 import java.time.LocalDate;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -92,17 +91,23 @@ record ChartReading(Measurement measurement, Date observed, String unit, ResultS
         return status != null && status.isUnfinished();
     }
 
+    /** Two of an unknown time are not of the same one. */
     boolean hasTimeOf(ChartReading other) {
-        return Objects.compare(observed, other.observed, Comparator.nullsFirst(Comparator.<Date>naturalOrder())) == 0;
+        return this == other || observed != null && other.observed != null && observed.getTime() == other.observed.getTime();
     }
 
-    /** Whether the clinician has to hear of it beside {@code offered}. The usual way from a preliminary result to the final one is no news. */
-    boolean isMissedBeside(ChartReading offered, boolean isNewer) {
-        if (objection == null || Objection.UNFINISHED.equals(objection.issue())) return false;
-        if (isNewer || day() != null && day().equals(offered.day())) return true;
+    /** Whether the clinician has to hear of it beside {@code shown}. The usual way from a preliminary result to the final one is no news. */
+    boolean isMissedBeside(ChartReading shown, boolean isNewer) {
+        if (objection == null || Objection.UNFINISHED.equals(objection.issue()) || shown.tellsOf(this)) return false;
+        if (isNewer || day() != null && day().equals(shown.day())) return true;
         // Nobody knows how old it is, only that the test was done before the report arrived.
         var arrived = Row.day(measurement.getCreateDate());
-        return day() == null && (arrived == null || offered.day() == null || !arrived.isBefore(offered.day()));
+        return day() == null && (arrived == null || shown.day() == null || !arrived.isBefore(shown.day()));
+    }
+
+    /** Whether the reason against this one quotes the other one, or would be repeated for it word for word. */
+    private boolean tellsOf(ChartReading other) {
+        return objection != null && (objection.quoted().contains(other.measurement.getId().toString()) || leftOut().equals(other.leftOut()));
     }
 
     ChartReading remarking(Remark more) {

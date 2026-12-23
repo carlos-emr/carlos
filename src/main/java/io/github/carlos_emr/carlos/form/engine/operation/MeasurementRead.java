@@ -274,6 +274,12 @@ abstract class MeasurementRead extends ClinicalOperation {
         return fitting.stream().filter(reading -> found.observed(reading) == null).count();
     }
 
+    /** @param undated how many are left out, because nobody knows whether they belong to the days that were asked for */
+    static List<OperationResult.Remark> withUndated(List<OperationResult.Remark> told, long undated) {
+        if (undated == 0) return told;
+        return Stream.concat(told.stream(), Stream.of(undated == 1 ? OperationResult.Remark.of("readingUndated") : OperationResult.Remark.of("readingsUndated", undated))).toList();
+    }
+
     List<Measurement> ofTypes(OperationContext context, Collection<Wanted> wanted) {
         return wanted.isEmpty() ? List.of() : measurements.getMeasurementByType(context.user(), context.demographicNo(), wanted.stream().map(Wanted::type).distinct().toList());
     }

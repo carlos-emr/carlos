@@ -550,7 +550,26 @@ class MeasurementOperationsTest {
         assertThat(listed.rows().subList(2, 4)).allSatisfy(row -> assertThat(row).doesNotContainKeys("date", "time").containsKeys("value", "entered"));
         assertThat(told(listed)).isNull();
         assertThat(told(history.execute(fixture.reading(), with(weight, "since", LocalDate.of(2025, 7, 1))))).isEqualTo("2 readings without a date are not listed.");
-        assertThat(values(latest.execute(fixture.reading(), with(weight, "onOrBefore", LocalDate.of(2025, 11, 30))))).containsExactly("8");
+        var before = latest.execute(fixture.reading(), with(weight, "onOrBefore", LocalDate.of(2025, 11, 30)));
+        assertThat(values(before)).containsExactly("8");
+        assertThat(told(before)).isEqualTo("2 readings without a date are not listed.");
+        assertThat(told(latest.execute(fixture.reading(), weight))).isNull();
+    }
+
+    /** One of the clinic is only counted. The one of a laboratory has a row or is named, and is not counted once more. */
+    @Test
+    void shouldCountReadingsOfTheClinic_whenTheyHaveNoDateBeforeTheDay() throws Exception {
+        var day = with(LDL, "onOrBefore", LocalDate.of(2026, 1, 31));
+        laboratory("1 4.1 - - - -");
+        assertThat(latest.execute(fixture.reading(), day)).satisfies(result -> {
+            assertThat(result.rows()).isEmpty();
+            assertThat(told(result)).isEqualTo("1 reading without a date is not listed.");
+        });
+        laboratory("1 4.1 - - - -", "2 3.9 2026-01-05T08:00 F 500 1", "9 6.8 - F 501 9");
+        assertThat(told(latest.execute(fixture.reading(), day)))
+                .isEqualTo("LDL 3.9 from 2026-01-05: Also in the chart, but not offered: 6.8 (the report that arrived on 2026-02-09 has no readable date for it). 1 reading without a date is not listed.");
+        laboratory("2 3.9 2026-01-05T08:00 F 500 1", "9 6.8 - F 501 9");
+        assertThat(told(latest.execute(fixture.reading(), day))).endsWith("has no readable date for it).");
     }
 
     private static Map<String, Object> with(Map<String, Object> input, String name, Object value) {
@@ -644,6 +663,48 @@ class MeasurementOperationsTest {
         });
         laboratory("1 9.9 - D 503 7");
         assertThat(told(latest.execute(fixture.reading(), LDL))).isEqualTo("LDL: This result is not offered, because the laboratory marked it as \"deleted\".");
+    }
+
+    /** The report of the result with the number 9 arrived on 9 February. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "one without a time arrived later|1 4.1 2026-02-03T08:00 F 500 4, 2 4.1 2026-02-03T08:00 W 501 5, 9 6.9 - F 502 9|LDL 4.1 from 2026-02-03|the laboratory later marked it as \"wrong\""
+                    + "|6.9 (the report that arrived on 2026-02-09 has no readable date for it)",
+            "one without a time arrived before|1 6.9 - F 499 1, 2 4.1 2026-02-03T08:00 F 500 4, 3 4.1 2026-02-03T08:00 W 501 5|LDL 4.1 from 2026-02-03|the laboratory later marked it as \"wrong\"|-",
+            "two without a time, the newer one not final|1 4.1 - F 500 1, 9 6.9 - P 501 9|LDL 6.9|the report that arrived on 2026-02-09 has no readable date for it"
+                    + "|4.1 (the report that arrived on 2026-02-01 has no readable date for it)",
+            "another time of the day|1 5.1 2026-02-03T07:00 F 500 4, 2 5.1 2026-02-03T07:00 W 501 5, 3 6.1 2026-02-03T08:00 F 502 6, 4 6.1 2026-02-03T08:00 D 503 7"
+                    + "|LDL 6.1 from 2026-02-03|the laboratory later marked it as \"deleted\""
+                    + "|a result from 2026-02-03 (the laboratory marked it as \"wrong\"), 5.1 from 2026-02-03 (the laboratory later marked it as \"wrong\")",
+            "an earlier day|1 4.1 2026-02-01T08:00 F 500 4, 2 4.1 2026-02-01T08:00 W 501 5, 3 5.0 2026-02-03T08:00 F 502 6, 4 5.0 2026-02-03T08:00 W 503 7"
+                    + "|LDL 5.0 from 2026-02-03|the laboratory later marked it as \"wrong\"|-",
+            "one of a later day was taken back|1 4.1 2026-02-03T08:00 F 500 4, 2 4.1 2026-02-03T08:00 W 501 5, 3 5.0 2026-02-05T08:00 D 502 6"
+                    + "|LDL 4.1 from 2026-02-03|the laboratory later marked it as \"wrong\"|a result from 2026-02-05 (the laboratory marked it as \"deleted\")",
+            "three numbers of one time|1 5.1 2026-02-03T08:00 F 500 4, 2 5.3 2026-02-03T08:00 F 501 5, 3 5.9 2026-02-03T08:00 F 502 6"
+                    + "|LDL 5.9 from 2026-02-03|a report has \"5.1\" for the same time, and it is not clear which one counts"
+                    + "|5.3 from 2026-02-03 (a report has \"5.1\" for the same time, and it is not clear which one counts)",
+            "copies of both|1 5.1 2026-02-03T08:00 F 500 4, 2 5.3 2026-02-03T08:00 F 501 5, 3 5.1 2026-02-03T08:00 F 502 6, 4 5.3 2026-02-03T08:00 F 503 7"
+                    + "|LDL 5.3 from 2026-02-03|a report has \"5.1\" for the same time, and it is not clear which one counts|-",
+            "copies, then taken back twice|1 4.1 2026-02-03T08:00 F 500 4, 2 4.1 2026-02-03T08:00 F 501 5, 3 4.1 2026-02-03T08:00 W 502 6, 4 4.1 2026-02-03T08:00 W 503 7"
+                    + "|LDL 4.1 from 2026-02-03|the laboratory later marked it as \"wrong\"|-",
+            "taken back in two ways|1 4.1 2026-02-03T08:00 F 500 4, 2 4.1 2026-02-03T08:00 X 501 5, 3 4.1 2026-02-03T08:00 W 502 6"
+                    + "|LDL 4.1 from 2026-02-03|the laboratory later marked it as \"wrong\"|a result from 2026-02-03 (the laboratory marked it as \"not obtainable\")",
+            "nothing but withdrawn ones|1 4.1 2026-02-03T07:00 D 500 4, 2 4.1 2026-02-03T08:00 W 501 5|LDL from 2026-02-03|the laboratory marked it as \"wrong\""
+                    + "|a result from 2026-02-03 (the laboratory marked it as \"deleted\")"})
+    @DisplayName("COR-199: should name the other results also when none can be offered")
+    void shouldNameTheOtherResults_whenNoneCanBeOffered(String when, String written, String shown, String reason, String others) throws Exception {
+        laboratory(written.split(", "));
+
+        var result = latest.execute(fixture.reading(), LDL);
+
+        assertThat(values(result)).as(when).containsExactly((String) null);
+        assertThat(told(result)).as(when).isEqualTo(shown + ": This result is not offered, because " + reason + "." + (others == null ? "" : " Also in the chart, but not offered: " + others + "."));
+    }
+
+    @Test
+    void shouldNameFiveOthers_andCountTheRest() throws Exception {
+        laboratory(IntStream.rangeClosed(1, 8).mapToObj(id -> id + " 4." + id + " - F 50" + id + " 9").toArray(String[]::new));
+        assertThat(told(latest.execute(fixture.reading(), LDL))).startsWith("LDL 4.8: This result is not offered, because ").contains(" 4.7 (", " 4.3 (").doesNotContain(" 4.2 (").endsWith("and 2 more.");
     }
 
     /** A type of a clinic, a result, what its laboratory calls the unit, the value for the form, and the remark. */

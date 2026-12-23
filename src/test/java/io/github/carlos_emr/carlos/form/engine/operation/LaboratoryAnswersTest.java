@@ -150,6 +150,9 @@ class LaboratoryAnswersTest {
             "two valid ones, and a preliminary one that arrived last|F 5.1 700 3, F 5.3 701 6, P 4.9 702 9|5.1 5.3",
             "without a status, then wrong|none 4.1 700 3, W 4.1 701 6|none",
             "without a status, then corrected|none 4.1 700 3, C 3.1 701 6|3.1",
+            "without a status, then wrong, then preliminary|none 4.1 700 3, W 4.1 701 6, P 4.1 702 9|4.1",
+            "the same with another number|none 4.1 700 3, W 4.1 701 6, P 2.5 702 9|2.5",
+            "final, then wrong, then preliminary|F 4.1 700 3, W 4.1 701 6, P 2.5 702 9|2.5",
             "final, then corrected|F 4.1 700 3, C 3.1 701 6|3.1",
             "corrected, in an unknown order|F 4.1 700 3, C 3.1 701 -|none",
             "corrected, then a late copy of the first one|F 4.1 700 3, C 3.1 701 6, F 4.1 702 9|3.1"})
@@ -166,31 +169,36 @@ class LaboratoryAnswersTest {
             assertThat(listed.values().stream().filter(one -> one.startsWith("= ")).map(one -> one.substring(2)).distinct().sorted().collect(Collectors.joining(" "))).as(name).isEqualTo(Objects.toString(counting, ""));
             // Only here a result that is not finished has a row, and a withdrawn one beside a result of the same test and time.
             filed.forEach((id, answer) -> assertThat(listed.get(id)).as(name + ", result " + id).contains(answer.equals("null") ? "has no readable date for it" : answer));
-            assertThat(listed.entrySet()).filteredOn(one -> !filed.containsKey(one.getKey())).allSatisfy(one -> assertThat(one.getValue()).as(name).startsWith("This result is not offered, because "));
+            // After a withdrawal, the one that is not finished counts.
+            assertThat(listed.entrySet()).filteredOn(one -> !filed.containsKey(one.getKey()) && !(one.getValue().startsWith("= ") && order.get(Integer.parseInt(one.getKey()) - 1).status().equals("P")))
+                    .allSatisfy(one -> assertThat(one.getValue()).as(name).startsWith("This result is not offered, because "));
 
             var newest = answers(latest, READ, "remark").values();
             // It can give one result only, so of two valid ones it gives none and names both.
-            if (counting != null && counting.contains(" ")) assertThat(newest).as(name).singleElement().satisfies(answer -> assertThat(answer).endsWith("and it is not clear which one counts."));
+            if (counting != null && counting.contains(" ")) assertThat(newest).as(name).singleElement().satisfies(answer -> assertThat(answer).contains("and it is not clear which one counts."));
             else assertThat(newest).as(name).singleElement().satisfies(answer -> assertThat(answer.startsWith("= ")).isEqualTo(counting != null))
-                    .satisfies(answer -> assertThat(listed.values()).anyMatch(answer::equals));
+                    .satisfies(answer -> assertThat(listed.values()).as("the others of the day can follow").anyMatch(answer::startsWith));
         }
     }
 
     /** The preliminary result is always the last one that was entered. It knows only one of the results between which nobody can choose. */
     @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "F 4.1 700 -, W 4.1 701 6, P 2.5 702 9|1|another report marks it as \"wrong\", and it is not clear which one counts",
-            "C 3.1 700 3, F 2.9 701 6, P 2.5 702 9|2|a report has \"3.1 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts",
-            "F 4.1 700 3, F 5.3 701 6, P 2.5 702 9|2|a report has \"4.1 mmol/L\" for the same time, and it is not clear which one counts",
-            "F 5.1 700 3 08 FAST, F 9.4 700 3 08 RAND, P 4.9 701 6 08 OTHER|2|a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts",
-            "F 5.1 700 3 07, F 5.3 701 6 07, P 2.5 702 7 08, W 2.5 703 9 08|3|the laboratory later marked it as \"wrong\""})
+    @CsvSource(delimiter = '|', nullValues = "none", value = {
+            "F 4.1 700 -, W 4.1 701 6, P 2.5 702 9|1|another report marks it as \"wrong\", and it is not clear which one counts|none",
+            "C 3.1 700 3, F 2.9 701 6, P 2.5 702 9|2|a report has \"3.1 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts|none",
+            "F 4.1 700 3, F 5.3 701 6, P 2.5 702 9|2|a report has \"4.1 mmol/L\" for the same time, and it is not clear which one counts|none",
+            "F 5.1 700 3 08 FAST, F 9.4 700 3 08 RAND, P 4.9 701 6 08 OTHER|2|a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts"
+                    + "|4.9 mmol/L from 2026-02-03 (a report has the final result \"5.1 mmol/L\" for the same time)",
+            "F 5.1 700 3 07, F 5.3 701 6 07, P 2.5 702 7 08, W 2.5 703 9 08|3|the laboratory later marked it as \"wrong\""
+                    + "|5.3 mmol/L from 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
+                    + " 5.1 mmol/L from 2026-02-03 (a report has \"5.3 mmol/L\" for the same time, and it is not clear which one counts)"})
     @DisplayName("should tell what is in doubt, and not only that a preliminary result has become final")
-    void shouldTellWhatIsInDoubt_whenAPreliminaryResultCameLast(String written, String id, String reason) throws Exception {
+    void shouldTellWhatIsInDoubt_whenAPreliminaryResultCameLast(String written, String id, String reason, String others) throws Exception {
         chart(Stream.of(written.split(", ")).map(Laboratory::of).toList());
 
         var result = latest.execute(fixture.reading(), READ);
 
-        assertThat(answers(latest, READ, "remark")).isEqualTo(Map.of(id, "This result is not offered, because " + reason + "."));
+        assertThat(answers(latest, READ, "remark")).isEqualTo(Map.of(id, "This result is not offered, because " + reason + "." + (others == null ? "" : " Also in the chart, but not offered: " + others + ".")));
         assertThat(told(result)).contains(reason);
     }
 }
