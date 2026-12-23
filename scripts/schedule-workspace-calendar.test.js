@@ -769,6 +769,38 @@ test('Last Month and Next Month in the strip step the month, and the strip follo
   assert.equal(page.controller.state().date.substring(0, 7), '2026-12');
 });
 
+test('the keyboard stays on the strip while it follows the month, and a read in the background leaves it alone', async () => {
+  const page = startCalendar({config: {mode: 'month'}});
+  await page.answer(rangeAnswer({mode: 'month'}));
+  const focus = () => page.doc.activeElement;
+  // Compared here, not by assert.equal, which would print the whole page to show a difference.
+  const onIt = (node, message) => assert.ok(focus() === node, message);
+  for (const side of [1, 0]) {
+    strip(page).nav[side].focus();
+    focus().fire('click');
+    onIt(strip(page).nav[side], 'the same button, drawn again');
+    await page.answer(rangeAnswer({mode: 'month'}));
+    onIt(strip(page).nav[side]);
+  }
+
+  const day = strip(page).dayLinks[1][14];
+  day.focus();
+  page.controller.refresh();
+  await page.answer(rangeAnswer({mode: 'month'}));
+  onIt(day, 'nothing changed, so nothing is drawn again');
+  const week = strip(page).weekLinks[0][1];
+  week.focus();
+  page.controller.navigate('2026-12-24');
+  assert.ok(focus() !== week, 'the strip was drawn again');
+  onIt(strip(page).weekLinks[0][1], 'another day of the month shown: the same week');
+  page.controller.step(1);
+  onIt(strip(page).nav[0], 'a week that is no longer in the strip gives way to its month\'s button');
+
+  page.byId('elsewhere').focus();
+  page.controller.step(1);
+  onIt(page.byId('elsewhere'), 'the focus is not taken from the rest of the page');
+});
+
 test('the strip is plain numbers for a login that may only see months, and absent from other views', async () => {
   const months = startCalendar({config: {mode: 'month', canDay: false}});
   await months.answer(rangeAnswer({mode: 'month', resources: []}));
@@ -1304,6 +1336,161 @@ test('another site opens the page again for the site\'s own groups and messages,
   assert.equal(page.unanswered().length, 0, 'the old page reads nothing more');
 });
 
+test('another site, or saved preferences, open the page again only once a move has been answered and its refusal read', async () => {
+  const reload = (page) => all(page.byId('sw-notices'), (node) => node.textContent === 'Reload page');
+  const ways = {
+    async site(page) {
+      page.controller.setSite('FAKE North');
+      await page.settle();
+      page.posts.at(-1).resolve({group: '.default', site: 'FAKE North', persisted: true});
+      await page.settle();
+    },
+    async preferences(page) { page.sync().reloadPage(); }
+  };
+  for (const way of Object.keys(ways)) {
+    const refused = await shown();
+    const address = refused.sandbox.location.href;
+    drop(refused, appointment());
+    await ways[way](refused);
+    assert.equal(refused.sandbox.location.href, address, way + ': the move is not answered yet');
+    refused.posts[0].reject({kind: 'invalid', status: 422, error: 'templateSameDay'});
+    await refused.settle();
+    assert.deepEqual(noticesShown(refused), ['sameDay']);
+    assert.equal(refused.sandbox.location.href, address, way + ': the refusal is read first');
+    assert.equal(reload(refused).length, 1, 'with the way on beside it');
+    reload(refused)[0].fire('click');
+    assert.notEqual(refused.sandbox.location.href, address);
+
+    const asked = await shown({confirm: [false]});
+    drop(asked, appointment());
+    await ways[way](asked);
+    asked.posts[0].reject({kind: 'confirm', status: 409, confirm: ['overlap']});
+    await asked.settle();
+    assert.equal(asked.questions.length, 1, way + ': the question is asked');
+    assert.notEqual(asked.sandbox.location.href, address, 'and answered, the page opens');
+
+    const stored = await shown();
+    drop(stored, appointment());
+    await ways[way](stored);
+    stored.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+    await stored.settle();
+    assert.notEqual(stored.sandbox.location.href, address);
+  }
+});
+
+test('a refusal that came before another site was accepted is read first too, and closing it opens the page', async () => {
+  const page = await shown();
+  const address = page.sandbox.location.href;
+  drop(page, appointment());
+  page.controller.setSite('FAKE North');
+  await page.settle();
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'templateSameWeek'});
+  await page.settle();
+  page.posts[1].resolve({group: '.default', site: 'FAKE North', persisted: true});
+  await page.settle();
+  assert.equal(page.sandbox.location.href, address);
+  // What is read meanwhile is of the new site, and does not open the page either.
+  page.controller.refresh();
+  await page.answer(rangeAnswer({selection: {group: '', site: 'FAKE North'}}));
+  assert.equal(page.sandbox.location.href, address);
+  all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')[0].fire('click');
+  assert.notEqual(page.sandbox.location.href, address);
+
+  // Another group keeps the page: the refusal needs no way on, and holds nothing up.
+  const group = await shown();
+  drop(group, appointment());
+  group.controller.setGroup('_grp_FAKE');
+  await group.settle();
+  group.posts[0].reject({kind: 'invalid', status: 422, error: 'templateSameWeek'});
+  await group.settle();
+  group.posts[1].resolve({persisted: true});
+  await group.settle();
+  assert.equal(all(group.byId('sw-notices'), (node) => node.textContent === 'Reload page').length, 0);
+  assert.equal(group.sandbox.location.href, address);
+  group.sync().reloadPage();
+  assert.notEqual(group.sandbox.location.href, address);
+});
+
+test('preferences saved during a drag do not take the page away before the drop is stored', async () => {
+  const page = await shown();
+  const address = page.sandbox.location.href;
+  page.calendar.options.eventDragStart();
+  page.sync().reloadPage();
+  // FullCalendar reports the drop right after the end of the drag.
+  page.calendar.options.eventDragStop();
+  assert.equal(page.sandbox.location.href, address);
+  drop(page, appointment());
+  await page.settle();
+  assert.equal(page.sandbox.location.href, address, 'the drop is a move now, and is waited for');
+  page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  assert.notEqual(page.sandbox.location.href, address);
+
+  const letGo = await shown();
+  letGo.calendar.options.eventDragStart();
+  letGo.sync().reloadPage();
+  letGo.calendar.options.eventDragStop();
+  await letGo.settle();
+  assert.notEqual(letGo.sandbox.location.href, address, 'let go where it was');
+});
+
+test('the way on is on each refusal once, and never opens the page a session has ended for', async () => {
+  const reload = (page, kind) => all(page.byId('sw-notices').childNodes.find((node) =>
+    node.getAttribute('data-sw-notice') === kind), (node) => node.textContent === 'Reload page');
+  const two = await shown();
+  const address = two.sandbox.location.href;
+  drop(two, appointment());
+  drop(two, appointment({id: 'a-2', appointmentNo: 2}));
+  two.sync().reloadPage();
+  two.posts[0].reject({kind: 'invalid', status: 422, error: 'templateSameDay'});
+  two.posts[1].reject({kind: 'invalid', status: 422, error: 'siteMismatch'});
+  await two.settle();
+  assert.deepEqual(noticesShown(two), ['sameDay', 'siteMismatch']);
+  reload(two, 'sameDay')[0].fire('click');
+  assert.notEqual(two.sandbox.location.href, address, 'the button of the first works as the last one\'s');
+
+  const form = await shown();
+  drop(form, appointment());
+  form.sync().reloadPage();
+  form.posts[0].reject({kind: 'csrf', status: 403});
+  await form.settle();
+  assert.equal(form.sandbox.location.href, address);
+  assert.equal(reload(form, 'csrfFailed').length, 1, 'it has a reload button of its own');
+  reload(form, 'csrfFailed')[0].fire('click');
+  assert.notEqual(form.sandbox.location.href, address);
+  assert.equal(form.reloads.length, 0, 'to the page that was to be opened, not this one again');
+
+  const ended = await shown();
+  drop(ended, appointment());
+  ended.sync().reloadPage();
+  ended.posts[0].reject({kind: 'session', status: 401});
+  await ended.settle();
+  assert.deepEqual(noticesShown(ended), ['sessionExpired']);
+  assert.equal(ended.sandbox.location.href, address, 'the page says the move was not saved');
+});
+
+test('a status change not answered yet holds the page open as a move does', async () => {
+  const page = await shown();
+  const address = page.sandbox.location.href;
+  statusButton(page, appointment()).fire('click');
+  page.sync().reloadPage();
+  assert.equal(page.sandbox.location.href, address);
+  page.posts[0].reject({kind: 'invalid', status: 422});
+  await page.settle();
+  assert.deepEqual(noticesShown(page), ['invalidTransition']);
+  assert.equal(page.sandbox.location.href, address);
+  all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')[0].fire('click');
+  assert.notEqual(page.sandbox.location.href, address);
+
+  const stored = await shown();
+  statusButton(stored, appointment()).fire('click');
+  stored.sync().reloadPage();
+  stored.posts[0].resolve({status: 'H'});
+  await stored.settle();
+  assert.notEqual(stored.sandbox.location.href, address);
+  assert.equal(stored.unanswered().length, 0, 'the old page reads nothing more');
+});
+
 test('a group chosen in the month forgets the week\'s provider of the old view', async () => {
   const page = startCalendar({config: {mode: 'month', weekProvider: '999997'}});
   await page.answer(rangeAnswer({mode: 'month', resources: []}));
@@ -1807,6 +1994,25 @@ test('a booking form the browser blocks is offered again under a button, until o
   assert.equal(button(), undefined, 'the form of the patient before would replace this one');
 });
 
+test('a slot whose question took long to answer is offered again under a button when its form is blocked', async () => {
+  for (const [rule, kind] of [['Yes', 'own'], ['', 'appointment']]) {
+    const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T10:00', rule)],
+      {confirm: [true], config: {labels: {openBooking: 'FAKE open the form'}}});
+    const button = () => all(page.byId('sw-notices'), (node) => node.textContent === 'FAKE open the form')[0];
+    page.blockPopups(true);
+    page.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:30:00'));
+    assert.deepEqual(page.popups, []);
+    assert.match(page.byId('sw-notices').textContent, /bookingBlocked/);
+    page.blockPopups(false);
+    button().fire('click');
+    assert.equal(page.popups.length, 1);
+    assert.equal(page.popups[0].kind, kind, 'in the window it would have had');
+    assert.match(page.popups[0].url, /start_time=09%3A00/);
+    assert.equal(button(), undefined);
+    assert.equal(page.questions.length, rule ? 1 : 0, 'and it is not asked again');
+  }
+});
+
 test('another group or site takes the week away once the drag under way is over', async () => {
   for (const choose of ['setGroup', 'setSite']) {
     const page = await shown({config: {mode: 'week', weekProvider: '999998'}, groups: ['999998', '_grp_FAKE']});
@@ -1818,6 +2024,7 @@ test('another group or site takes the week away once the drag under way is over'
     assert.equal(page.controller.state().mode, 'week', choose);
     const address = page.sandbox.location.href;
     page.letGo();
+    await page.settle();
     assert.equal(page.controller.state().mode, 'day', choose);
     assert.equal(page.sandbox.location.href !== address, choose === 'setSite', 'another site opens the page again');
   }
@@ -2118,6 +2325,37 @@ test('the links wait after a move whose answer was lost, and not after a refused
   assert.deepEqual(lost.opening(), ['master', 'form', 'rx'], 'it may have been moved');
   const refused = await movedVisit({hour: 10}, {kind: 'invalid', status: 422, error: 'siteMismatch'});
   assert.deepEqual(refused.opening(), ['encounter', 'billing', 'master', 'form', 'rx']);
+});
+
+test('after a lost answer the time and provider links wait for the move to be seen, not only for a read', async () => {
+  const link = (kind) => ({kind, label: kind, url: '/carlos/' + kind + '?startTime=09:00:00', window: 'FAKE-' + kind});
+  const read = (extra) => rangeAnswer({appointments: [appointment(Object.assign({links: ['encounter', 'billing', 'rx'].map(link)}, extra))]});
+  const drawn = (page) => ['encounter', 'billing', 'rx'].filter((kind) =>
+    all(page.visit('aa-1'), (node) => node.classList.contains('sw-link-' + kind)).length > 0);
+
+  const early = (await movedVisit({hour: 10}, {kind: 'network', status: 0})).page;
+  await early.answer(read());
+  assert.deepEqual(drawn(early), ['rx'], 'the server may still be about to store it');
+  early.controller.refresh();
+  await early.answer(read());
+  assert.deepEqual(drawn(early), ['rx']);
+  assert.deepEqual(noticesShown(early), ['moveUnknown']);
+  early.controller.refresh();
+  await early.answer(read({editVersion: '1766300099000', start: '2026-12-21T10:00:00', end: '2026-12-21T10:15:00'}));
+  assert.deepEqual(drawn(early), ['encounter', 'billing', 'rx'], 'a new version: the move is what was read');
+
+  const never = (await movedVisit({hour: 10}, {kind: 'failed', status: 504})).page;
+  await never.answer(read());
+  all(never.byId('sw-notices'), (node) => node.className === 'sw-notice-close')[0].fire('click');
+  assert.equal(never.unanswered().length, 1, 'closed once the visit was looked at: read once more');
+  await never.answer(read());
+  assert.deepEqual(drawn(never), ['encounter', 'billing', 'rx']);
+
+  // The link of a visit drawn before the read says why it opens nothing.
+  const waiting = await movedVisit({hour: 10}, {kind: 'network', status: 0});
+  waiting.page.byId('sw-notices').childNodes.slice().forEach((node) => waiting.page.byId('sw-notices').removeChild(node));
+  assert.deepEqual(waiting.opening(), ['master', 'form', 'rx']);
+  assert.deepEqual(noticesShown(waiting.page), ['moveUnknown']);
 });
 
 test('an accepted move disables encounter and billing links until reload while edit keeps working', async () => {

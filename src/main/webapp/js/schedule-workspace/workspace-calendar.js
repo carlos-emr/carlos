@@ -171,6 +171,9 @@
     // Appointments moved, or perhaps moved, since the range was read, each with the kinds of its links that
     // still say the date, time or provider it had (ScheduleAppointmentComposer.links).
     var staleMovedLinks = {};
+    // Of those, the ones whose move was never answered, each with the version it was sent for: a read that
+    // still has that version may be older than a move the server is about to store.
+    var unconfirmed = {};
     var pendingReload = false;
     // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
     var pendingRedraw = false;
@@ -181,6 +184,10 @@
     var stopped = false;
     var pollTimer = null;
     var shownNotices = {};
+    var latestNotice = null;
+    // How the page is to be opened again (leaveFor), and the notice of a failed change to be read first.
+    var leaving = null;
+    var unread = null;
 
     // ---------------------------------------------------------------- notices
 
@@ -199,19 +206,7 @@
       text.textContent = options.text || label(kind, kind);
       node.appendChild(text);
       (options.actions || []).forEach(function (action) {
-        var button = doc.createElement(action.href ? 'a' : 'button');
-        button.className = 'sw-notice-action';
-        button.textContent = action.label;
-        if (action.href) {
-          button.href = action.href;
-        } else {
-          button.type = 'button';
-          button.addEventListener('click', function () {
-            clearNotice(kind);
-            action.run();
-          });
-        }
-        node.appendChild(button);
+        node.appendChild(noticeAction(kind, action));
       });
       var close = doc.createElement('button');
       close.type = 'button';
@@ -220,10 +215,18 @@
       close.textContent = '\u00d7';
       close.addEventListener('click', function () {
         clearNotice(kind);
+        if (!leaveIfDue() && options.closed) {
+          options.closed();
+        }
       });
       node.appendChild(close);
       notices.appendChild(node);
       shownNotices[kind] = node;
+      latestNotice = kind;
+      if (kind === unread) {
+        // Shown again while the page waits for it: the way on goes with it.
+        offerLeaving();
+      }
       if (TRANSIENT[kind]) {
         root.setTimeout(function () {
           if (shownNotices[kind] === node) {
@@ -233,12 +236,32 @@
       }
     }
 
+    /** A notice's button, or its link for an action with an address. */
+    function noticeAction(kind, action) {
+      var button = doc.createElement(action.href ? 'a' : 'button');
+      button.className = 'sw-notice-action';
+      button.textContent = action.label;
+      if (action.href) {
+        button.href = action.href;
+      } else {
+        button.type = 'button';
+        button.addEventListener('click', function () {
+          clearNotice(kind);
+          action.run();
+        });
+      }
+      return button;
+    }
+
     function clearNotice(kind) {
       var node = shownNotices[kind];
       if (node && node.parentNode) {
         node.parentNode.removeChild(node);
       }
       delete shownNotices[kind];
+      if (kind === unread) {
+        unread = null;
+      }
     }
 
     // The notices lie over the calendar's last rows, so that one that comes or goes moves nothing under
@@ -268,6 +291,8 @@
 
     function sessionEnded() {
       stopped = true;
+      // The page stays and says so: a change the session was too old for was not saved.
+      leaving = null;
       stopPolling();
       endWait();
       notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: ctx + '/'}]});
@@ -284,7 +309,7 @@
         return;
       }
       if (kind === 'csrf') {
-        notice('csrfFailed', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
+        notice('csrfFailed', {actions: [{label: label('reload', 'Reload page'), run: goOn}]});
         return;
       }
       if (action === 'load' && kind !== 'forbidden') {
@@ -296,7 +321,11 @@
       if ((action === 'move' || action === 'status') && api.unanswered(failure)) {
         // It may have been stored. This stays until it is dismissed: the read that follows shows
         // what the server has, not what became of the change.
-        notice(action === 'move' ? 'moveUnknown' : 'statusUnknown', {level: 'warning'});
+        if (action === 'move') {
+          moveUnknown();
+        } else {
+          notice('statusUnknown', {level: 'warning'});
+        }
         return;
       }
       if (kind === 'network') {
@@ -337,6 +366,16 @@
       notice('networkError');
     }
 
+    /** Says that a move may not have been stored; closed once the visit has been looked at, it reads it again. */
+    function moveUnknown() {
+      notice('moveUnknown', {level: 'warning', closed: function () {
+        if (Object.keys(unconfirmed).length) {
+          unconfirmed = {};
+          load();
+        }
+      }});
+    }
+
     function reloadPage() {
       root.location.reload();
     }
@@ -347,9 +386,63 @@
     }
 
     /**
-     * The way back from a group or site choice that was never answered: every provider of the view the
-     * server has now. This page's own address may name the site from before the choice, which would
-     * undo it, or a provider the new view does not offer, which would be refused.
+     * Opens the page again (another site, saved preferences) once nothing on it is held or waits for the
+     * server's answer, and the notice of a move or a status change that failed meanwhile has been closed:
+     * leaving at once would take the refusal, or the question, with it. Opening the page for saved
+     * preferences covers another site too, so nothing takes its place.
+     */
+    function leaveFor(open, saved) {
+      if (!leaving || saved) {
+        leaving = open;
+      }
+      offerLeaving();
+      leaveIfDue();
+    }
+
+    /** Leaves the page if it is to be opened again and nothing on it waits any more. Returns whether it did. */
+    function leaveIfDue() {
+      if (!leaving || unread || contextPending || interacting() || Object.keys(statusPending).length) {
+        return false;
+      }
+      var open = leaving;
+      leaving = null;
+      open();
+      return true;
+    }
+
+    /** Says what became of a move or a status change that failed. It is read before the page is opened again. */
+    function reportChange(failure, action) {
+      latestNotice = null;
+      report(failure, action);
+      if (latestNotice && !stopped && (leaving || contextPending)) {
+        unread = latestNotice;
+        offerLeaving();
+      }
+    }
+
+    /** Adds the way on to the notice the page waits for, unless it has one. */
+    function offerLeaving() {
+      var node = shownNotices[unread];
+      if (leaving && node && unread !== 'csrfFailed' && !node.getAttribute('data-sw-leaving')) {
+        node.setAttribute('data-sw-leaving', 'true');
+        node.insertBefore(noticeAction(unread, {label: label('reload', 'Reload page'), run: goOn}), node.lastChild);
+      }
+    }
+
+    /** A notice's Reload page button: the page as it is to be opened next, once nothing on it waits, else this one. */
+    function goOn() {
+      unread = null;
+      if (leaving) {
+        leaveIfDue();
+      } else {
+        reloadPage();
+      }
+    }
+
+    /**
+     * After another site, and the way back from a group or site choice that was never answered: every
+     * provider of the view the server has now. This page's own address may name the site from before the
+     * choice, which would undo it, or a provider the new view does not offer, which would be refused.
      */
     function openServerView() {
       state.zoomProvider = null;
@@ -369,8 +462,10 @@
         // refresh1(), after the preferences or the provider finder have saved something: the
         // schedule is opened again for the same view, in whichever page the preference now names,
         // and a zoomed view is left, as on the legacy page.
-        state.zoomProvider = null;
-        root.location.href = toolbarModule.scheduleUrl(ctx, state);
+        leaveFor(function () {
+          state.zoomProvider = null;
+          root.location.href = toolbarModule.scheduleUrl(ctx, state);
+        }, true);
       },
       notify: function (kind) {
         notice(kind, {level: 'warning'});
@@ -468,6 +563,11 @@
         return;
       }
       if (appointment && (moving[appointment.id] || staleMovedLinks[appointment.id] || []).indexOf(link.kind) >= 0) {
+        if (unconfirmed[appointment.id]) {
+          // A read does not bring these back: they wait for the move's outcome to be looked at.
+          moveUnknown();
+          return;
+        }
         notice('rangeLoading', {level: 'info'});
         if (!inFlight) {
           load();
@@ -503,10 +603,15 @@
      * No click comes right before it, so the browser may block the window: the button offered then is one.
      */
     function openBooking(url) {
+      openForm(url, true);
+    }
+
+    /** Opens the booking form in a window of its own or in the one the next form takes over, or offers it under a button. */
+    function openForm(url, ownWindow) {
       clearNotice('bookingBlocked');
-      if (!root.popupPage(600, 860, url)) {
+      if (!(ownWindow ? root.popupPage(600, 860, url) : root.popupPage2(url, 'appointment', 600, 860))) {
         notice('bookingBlocked', {actions: [{label: label('openBooking', 'Open the appointment form'), run: function () {
-          openBooking(url);
+          openForm(url, ownWindow);
         }}]});
       }
     }
@@ -687,11 +792,8 @@
       if (questions.length && !root.confirm(questions.join('\n\n'))) {
         return;
       }
-      if (ownWindow) {
-        root.popupPage(600, 860, url);
-      } else {
-        root.popupPage2(url, 'appointment', 600, 860);
-      }
+      // Answering takes time, and a browser counts a click for a few seconds only: the window may be blocked.
+      openForm(url, ownWindow);
     }
 
     // ----------------------------------------------------------- reasons
@@ -800,10 +902,12 @@
         appointment.status = answer && answer.status ? answer.status : appointment.status;
         appointment.nextStatus = null;
         outdated[appointment.id] = true;
-        load();
+        if (!leaveIfDue()) {
+          load();
+        }
       }).catch(function (failure) {
         delete statusPending[key];
-        report(failure, 'status');
+        reportChange(failure, 'status');
         if (api.unanswered(failure)) {
           // The status drawn may no longer be the stored one: hold the appointment until it is read.
           appointment.nextStatus = null;
@@ -821,6 +925,32 @@
       }
       var length = new Date(appointment.end) - new Date(appointment.start);
       return new Date(event.start.getTime() + Math.max(length, 60000));
+    }
+
+    /** Leaves the links of some kinds out of a visit, whose addresses may name a time or provider it no longer has. */
+    function withoutLinks(appointment, kinds) {
+      if (Array.isArray(appointment.links)) {
+        appointment.links = appointment.links.filter(function (link) {
+          return !link || kinds.indexOf(link.kind) < 0;
+        });
+      }
+      staleMovedLinks[appointment.id] = kinds;
+    }
+
+    /**
+     * After a read, for the moves that were never answered: a visit with another version has been read
+     * since its move was stored (or someone else changed it), and one that still has the version the move
+     * was sent for may yet be moved, so its links go on waiting until the notice is closed.
+     */
+    function holdUnconfirmed() {
+      range.appointments.forEach(function (appointment) {
+        var sent = unconfirmed[appointment.id];
+        if (sent && sent.version !== appointment.editVersion) {
+          delete unconfirmed[appointment.id];
+        } else if (sent) {
+          withoutLinks(appointment, sent.kinds);
+        }
+      });
     }
 
     function confirmText(tokens) {
@@ -917,12 +1047,7 @@
 
       /** Takes the stale links away until the range is read again, whether or not the visit is drawn anew. */
       function holdStaleLinks() {
-        if (Array.isArray(appointment.links)) {
-          appointment.links = appointment.links.filter(function (link) {
-            return !link || staleKinds.indexOf(link.kind) < 0;
-          });
-        }
-        staleMovedLinks[appointment.id] = staleKinds;
+        withoutLinks(appointment, staleKinds);
         syncMovedDom(appointment);
       }
 
@@ -976,7 +1101,9 @@
           // The pointer that let it go may have opened the tooltip before this answer, with the old time.
           hideTooltip();
           notice('moved', {level: 'success'});
-          load();
+          if (!leaveIfDue()) {
+            load();
+          }
         }).catch(function (failure) {
           var asked = failure && failure.kind === 'confirm' ? failure.confirm.filter(function (code) {
             return acknowledged.indexOf(code) < 0;
@@ -995,7 +1122,7 @@
           }
           revert();
           settled();
-          report(failure, 'move');
+          reportChange(failure, 'move');
           // The revert shows where the drag started, which need not be where the server has it: a
           // failure without a reason (no answer, a server error, an answer that could not be read)
           // may have stored the move after all. Read the range again, whatever the polling
@@ -1006,6 +1133,9 @@
             // Held until then: the place it was put back to may no longer be its own.
             outdated[appointment.id] = true;
             holdStaleLinks();
+            if (api.unanswered(failure)) {
+              unconfirmed[appointment.id] = {version: fields.editVersion, kinds: staleKinds};
+            }
             pendingReload = true;
           }
           flushReload();
@@ -1500,6 +1630,10 @@
       if (interacting()) {
         return;
       }
+      if (leaving) {
+        // Never inside eventDragStop itself: the drop it reports next is a move, and is waited for.
+        Promise.resolve().then(leaveIfDue);
+      }
       if (heldLayout) {
         heldLayout();
         heldLayout = null;
@@ -1583,6 +1717,7 @@
         range.slotMaxTime = wholeSlotsEnd();
         outdated = {};
         staleMovedLinks = {};
+        holdUnconfirmed();
         var force = pendingRedraw;
         pendingRedraw = false;
         apply(force);
@@ -1766,6 +1901,8 @@
     // ----------------------------------------------------------- month strip
 
     var miniMonths = doc.getElementById('sw-mini-months');
+    // The month date the strip was drawn for; empty in the other views, null before the first one.
+    var miniDate = null;
 
     /** A date's name in the page's language, English when the browser does not know it. */
     function dateName(date, format) {
@@ -1779,12 +1916,17 @@
     /**
      * The legacy month page's strip below the calendar: last month and next month, each with its
      * Last Month or Next Month link, its weeks opening the week view and its days the day view.
-     * Shown in the month view only.
+     * Shown in the month view only. Drawn again only for another date, so a background read leaves the
+     * keyboard where it is, and the focus goes to the same control of the new months: a week or a day
+     * that is not in them gives way to its month's Last Month or Next Month button.
      */
     function renderMiniMonths() {
-      if (!miniMonths) {
+      var date = state.mode === 'month' ? state.date : '';
+      if (!miniMonths || date === miniDate) {
         return;
       }
+      miniDate = date;
+      var focusedControl = miniMonths.contains(doc.activeElement) ? doc.activeElement.getAttribute('data-sw-control') : null;
       while (miniMonths.firstChild) {
         miniMonths.removeChild(miniMonths.firstChild);
       }
@@ -1804,6 +1946,7 @@
         var heading = render.el(doc, 'div', 'sw-mini-heading');
         var nav = render.el(doc, 'button', 'sw-mini-nav');
         nav.type = 'button';
+        nav.setAttribute('data-sw-control', offset < 0 ? 'prev' : 'next');
         var icon = render.el(doc, 'span', offset < 0 ? 'fa-solid fa-backward-step' : 'fa-solid fa-forward-step');
         icon.setAttribute('aria-hidden', 'true');
         var words = render.el(doc, 'span', '', offset < 0 ? label('lastMonth', 'Last Month') : label('nextMonthLink', 'Next Month'));
@@ -1827,12 +1970,25 @@
           weekLabel: label('miniWeek', 'Week'),
           weekTitle: label('weekView', 'Week view'),
           highlightDay: shown.getDate(),
+          side: offset < 0 ? 'prev' : 'next',
           onWeek: allowed('week') ? openWeek : null,
           onDay: allowed('day') ? openDay : null
         }));
         miniMonths.appendChild(section);
       });
       miniMonths.hidden = false;
+      if (focusedControl) {
+        var controls = Array.prototype.slice.call(miniMonths.querySelectorAll('[data-sw-control]'));
+        [focusedControl, focusedControl.split(' ')[0]].some(function (wanted) {
+          var control = controls.filter(function (node) {
+            return node.getAttribute('data-sw-control') === wanted;
+          })[0];
+          if (control) {
+            control.focus({preventScroll: true});
+          }
+          return !!control;
+        });
+      }
     }
 
     /** Whether this login may show a mode: the month sheet needs _month, the others _day. */
@@ -2093,7 +2249,7 @@
       var group = doc.getElementById('mygroup_no');
       if (config.multisites) {
         if (selection.site !== config.site) {
-          reopenPage();
+          leaveFor(reopenPage);
           return true;
         }
         var site = doc.getElementById('site');
@@ -2108,7 +2264,7 @@
           return option.value === selection.group;
         });
         if (!listed) {
-          reopenPage();
+          leaveFor(reopenPage);
           return true;
         }
         group.value = selection.group;
@@ -2139,18 +2295,15 @@
           reopenDue = true;
         }
         whenStill(function () {
+          if (reopenDue) {
+            return;
+          }
           state.zoomProvider = null;
           resourcesKey = '';
           // A week is one provider's: after another group or site, that provider may not be in the
           // view (the server would refuse the week), so go back to the day of the new view, as the
           // legacy page does. A week opened next, from any view, starts from the new view too.
           state.weekProvider = null;
-          if (reopenDue) {
-            if (state.mode === 'week') {
-              state.mode = 'day';
-            }
-            return;
-          }
           if (state.mode === 'week' && navigateTo(state.date, 'day')) {
             return;
           }
@@ -2174,11 +2327,17 @@
         report(failure, 'context');
       }).then(function () {
         contextPending--;
-        whenStill(function () {
-          if (reopenDue && contextPending === 0) {
-            reopenPage();
-          }
-        });
+        if (contextPending) {
+          return;
+        }
+        if (reopenDue) {
+          leaveFor(openServerView);
+        } else if (leaving) {
+          leaveIfDue();
+        } else {
+          // The page stays, so no notice has to be read before it goes.
+          unread = null;
+        }
       });
     }
 

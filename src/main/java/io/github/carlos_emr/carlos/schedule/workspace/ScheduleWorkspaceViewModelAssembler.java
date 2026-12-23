@@ -112,7 +112,8 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"csrfFailed", "schedule.workspace.csrfFailed",
                     "CARLOS refused the request because this page's security token is missing or out of date. Reload the page and try again."},
             {"moveUnknown", "schedule.workspace.moveUnknown",
-                    "CARLOS did not confirm the move, so it may not have been saved. Check the appointment."},
+                    "CARLOS did not confirm the move, so it may not have been saved. Check the appointment, then close "
+                            + "this message to get its encounter and billing links back."},
             {"statusUnknown", "schedule.workspace.statusUnknown",
                     "CARLOS did not confirm the new status, so it may not have been saved. Check the appointment."},
             {"clinicMessage", "schedule.workspace.clinicMessage", "Clinic message"},
@@ -131,7 +132,6 @@ public class ScheduleWorkspaceViewModelAssembler {
                     "Prevention warnings could not be loaded."},
             {"warning.doctorColours", "schedule.workspace.warning.doctorColours",
                     "Most responsible provider colours could not be loaded."},
-            {"warning.pregnancy", "schedule.workspace.warning.pregnancy", "Pregnancy forms could not be loaded."},
             {"warning.other", "schedule.workspace.warning.other", "Some schedule details could not be loaded."},
             {"contextFailed", "schedule.workspace.contextFailed", "The schedule view could not be changed."},
             {"contextUnknown", "schedule.workspace.contextUnknown",

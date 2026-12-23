@@ -42,6 +42,7 @@ function element(tag) {
       }
     },
     get firstChild() { return node.childNodes[0] || null; },
+    get lastChild() { return node.childNodes.at(-1) || null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return Object.hasOwn(attributes, name) ? attributes[name] : null; },
     /** As the browser's: an element that loses its tabindex loses the focus, even if it gets one back. */
@@ -67,6 +68,11 @@ function element(tag) {
     },
     matches(selector) { return selector === ':focus-visible' && focused.node === node && focused.keyboard; },
     appendChild(child) { child.parentNode = node; node.childNodes.push(child); return child; },
+    insertBefore(child, next) {
+      child.parentNode = node;
+      node.childNodes.splice(node.childNodes.indexOf(next), 0, child);
+      return child;
+    },
     /** As the browser's: the focus is lost with whatever is taken out of the page around it. */
     removeChild(child) {
       if (child.contains && child.contains(focused.node)) focused.node = null;
@@ -298,7 +304,11 @@ function startCalendar(options = {}) {
       popups.push({kind: 'own', url});
       return {closed: false};
     },
-    popupPage2: (url, name) => popups.push({kind: name, url}),
+    popupPage2: (url, name) => {
+      if (blocked.popups) return null;
+      popups.push({kind: name, url});
+      return {closed: false};
+    },
     open: (url, name, features) => {
       const window = {url, name, features, closed: false, close() { this.closed = true; }};
       opened.push(window);

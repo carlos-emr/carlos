@@ -707,12 +707,13 @@
   }
 
   /** A number that does something when the login may (a button), else the plain number. */
-  function miniLink(doc, text, action, date, title) {
+  function miniLink(doc, text, action, date, title, control) {
     if (!action) {
       return el(doc, 'span', 'sw-mini-text', text);
     }
     var button = el(doc, 'button', 'sw-mini-link', text);
     button.type = 'button';
+    button.setAttribute('data-sw-control', control);
     if (title) {
       button.title = title;
     }
@@ -732,7 +733,8 @@
    * @param {number} year the year
    * @param {number} month the month, 0 for January
    * @param {Object} options weekdays (seven names from Sunday), weekLabel, weekTitle, dayTitle,
-   *     highlightDay, onWeek(date) and onDay(date)
+   *     highlightDay, side ('prev' or 'next', which starts the name of each control), onWeek(date) and
+   *     onDay(date)
    * @returns {HTMLTableElement} the month
    */
   function miniMonthGrid(doc, year, month, options) {
@@ -760,7 +762,7 @@
       var week = el(doc, 'th', 'sw-mini-week');
       week.scope = 'row';
       week.appendChild(miniLink(doc, String(row + 1), options.onWeek, new Date(year, month, rowStart),
-        options.weekTitle));
+        options.weekTitle, options.side + ' week ' + isoDate(new Date(year, month, rowStart))));
       line.appendChild(week);
       for (var dow = 0; dow < 7; dow++) {
         var day = row * 7 + dow - lead + 1;
@@ -769,7 +771,8 @@
           continue;
         }
         var cell = el(doc, 'td', day === options.highlightDay ? 'sw-mini-day sw-mini-current' : 'sw-mini-day');
-        cell.appendChild(miniLink(doc, String(day), options.onDay, new Date(year, month, day), options.dayTitle));
+        cell.appendChild(miniLink(doc, String(day), options.onDay, new Date(year, month, day), options.dayTitle,
+          options.side + ' ' + isoDate(new Date(year, month, day))));
         line.appendChild(cell);
       }
       body.appendChild(line);
