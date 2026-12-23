@@ -1320,7 +1320,8 @@ describe('commands of a package', () => {
         Object.assign(data.layout.controls.remark, {newline: 'blank'});
         const page = await openData(data, {assets: directory('kite-club')});
         const remark = field(page, 'remark');
-        await remark.focus();
+        await page.keyboard.press('Alt+R');
+        await eventually(async () => assert.equal(await focused(page), 'remark'));
         await page.keyboard.type('one\ntwo');
         assert.equal(await remark.inputValue(), 'one\ntwo');
         await page.keyboard.press('Control+S');
