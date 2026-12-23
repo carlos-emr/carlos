@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
@@ -39,6 +41,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Integration tests for {@link WorkFlowDao}.
@@ -106,6 +109,15 @@ public class WorkFlowDaoIntegrationTest extends CarlosTestBase {
         @DisplayName("should give nothing for a workflow that does not exist")
         void shouldGiveNothing_forAnUnknownWorkFlow() {
             assertThat(dao.findForUpdate(987654321)).isNull();
+        }
+
+        @Test
+        @Tag("read")
+        @Transactional(propagation = Propagation.NOT_SUPPORTED)
+        @DisplayName("should refuse a locked read without a transaction, because the lock would end with the read itself")
+        void shouldRefuseTheLock_withoutATransactionOfTheCaller() {
+            assertThatThrownBy(() -> dao.findForUpdate(987654321)).isInstanceOf(IllegalTransactionStateException.class);
+            assertThatThrownBy(() -> dao.findFreshForUpdate(987654321)).isInstanceOf(IllegalTransactionStateException.class);
         }
     }
 

@@ -191,7 +191,7 @@ final class DocumentSheet {
             case "element" -> {
                 String tag = node.text("tag", "span");
                 int start = html.length() + 1 + tag.length();
-                if (BLOCKS.contains(tag)) lines++;
+                if (BLOCKS.contains(tag)) lines += 1;
                 double before = lines;
                 open(tag, node, scope, "");
                 if (EMPTY_ELEMENTS.contains(tag)) return;
@@ -424,7 +424,7 @@ final class DocumentSheet {
         JsonNode control = question.control().source();
         if (text.indexOf('\n') >= 0 || "textarea".equals(question.control().control())) {
             long own = text.lines().mapToLong(line -> 1 + line.length() / LINE).sum();
-            lines++;
+            lines += 1;
             open("textarea", node, scope, "", own > LONG ? List.of("nf-answer", "nf-long") : List.of("nf-answer"));
             html.append(SafeEncode.forHtmlContent(text)).append("</textarea>");
         } else {

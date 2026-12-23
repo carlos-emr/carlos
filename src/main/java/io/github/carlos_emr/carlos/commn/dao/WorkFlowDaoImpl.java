@@ -72,6 +72,7 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public WorkFlow findForUpdate(int workflowId) {
         return findFreshForUpdate(workflowId);
     }
