@@ -64,42 +64,74 @@ function asset(view, src) {
 const ATTRIBUTE = /\s+([^\s"'<>\/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?/y;
 
 /**
- * Gives an opening tag exactly one integrity attribute, {@code integrity="<value>"}.
- *
- * <p>An existing integrity attribute is replaced in place whatever its form: quoted either way,
- * unquoted, spaced around '=', in any case, or with no value at all. The browser keeps the first
- * of two, so a second one would never be enforced: a tag that already has two is refused. A tag
- * whose attributes cannot be read to its end is refused too, rather than pinned by guesswork.
+ * The attributes of an opening tag, in order, as the HTML parser reads them: what looks like an
+ * attribute inside another one's quoted value is not one. A tag whose attributes cannot be read to
+ * its end is refused.
  *
  * @param view the file the tag is in, for the error message
  * @param tag the opening tag, from '<' to its '>'
- * @param anchor the address attribute as written in the tag; a new pin is added after it
- * @param value the SHA-384 value to pin
- * @returns the tag with its one pin
+ * @returns {{name: string, text: string, start: number, end: number}[]} each attribute's name in
+ *     lower case, its source without the space before it, and where that source lies in the tag
  */
-function setIntegrity(view, tag, anchor, value) {
+function attributesOf(view, tag) {
   // A JSP expression or EL inside an attribute may hold quotes of its own; read the attributes
   // with each one blanked to the same length, so positions still point into the real tag.
   const masked = tag.replace(/<%[\s\S]*?%>|\$\{[^}]*\}/g, server => '_'.repeat(server.length));
   const name = /^<[a-z][\w:-]*/i.exec(masked);
   if (!name) throw Error(view + ' has a tag this tool cannot read: ' + tag);
-  const existing = [];
+  const attributes = [];
   let end = name[0].length;
   ATTRIBUTE.lastIndex = end;
   for (let attribute; (attribute = ATTRIBUTE.exec(masked));) {
-    if (attribute[1].toLowerCase() === 'integrity') existing.push(attribute);
     end = ATTRIBUTE.lastIndex;
+    const start = attribute.index + attribute[0].search(/\S/);
+    attributes.push({name: attribute[1].toLowerCase(), text: tag.slice(start, end), start, end});
   }
   if (!/^\s*\/?>$/.test(masked.slice(end))) throw Error(view + ' has a tag this tool cannot read: ' + tag);
+  return attributes;
+}
+
+/**
+ * The one attribute of a tag that carries an address, written {@code name="address"}.
+ *
+ * @param view the file the tag is in, for the error message
+ * @param tag the opening tag, from '<' to its '>'
+ * @param name the attribute, {@code src} or {@code href}
+ * @returns {string | null} the address; null when the tag has none in that form
+ */
+function addressOf(view, tag, name) {
+  const found = attributesOf(view, tag).filter(attribute => attribute.name === name);
+  // The browser keeps the first of two, so a second one would hide which file the pin is of.
+  if (found.length > 1) throw Error(view + ' has more than one ' + name + ' attribute: ' + tag);
+  return found.length ? /^[a-z]+="([^"]+)"$/.exec(found[0].text)?.[1] ?? null : null;
+}
+
+/**
+ * Gives an opening tag exactly one integrity attribute, {@code integrity="<value>"}.
+ *
+ * <p>An existing integrity attribute is replaced in place whatever its form: quoted either way,
+ * unquoted, spaced around '=', in any case, or with no value at all. The browser keeps the first
+ * of two, so a second one would never be enforced: a tag that already has two is refused.
+ *
+ * @param view the file the tag is in, for the error message
+ * @param tag the opening tag, from '<' to its '>'
+ * @param address the attribute that carries the address ({@code src} or {@code href}); a new pin is
+ *     added after it
+ * @param value the SHA-384 value to pin
+ * @returns the tag with its one pin
+ */
+function setIntegrity(view, tag, address, value) {
+  const attributes = attributesOf(view, tag);
+  const existing = attributes.filter(attribute => attribute.name === 'integrity');
   if (existing.length > 1) throw Error(view + ' has more than one integrity attribute: ' + tag);
   const pin = ' integrity="' + value + '"';
   if (existing.length === 1) {
-    const [attribute] = existing;
-    return tag.slice(0, attribute.index) + pin + tag.slice(attribute.index + attribute[0].length);
+    // The space before the attribute goes with it; the pin brings its own.
+    return tag.slice(0, existing[0].start).trimEnd() + pin + tag.slice(existing[0].end);
   }
-  const at = tag.indexOf(anchor);
-  if (at < 0) throw Error(view + ' has a tag without its address: ' + tag);
-  return tag.slice(0, at + anchor.length) + pin + tag.slice(at + anchor.length);
+  const at = attributes.find(attribute => attribute.name === address);
+  if (!at) throw Error(view + ' has a tag without its address: ' + tag);
+  return tag.slice(0, at.end) + pin + tag.slice(at.end);
 }
 
 function refresh(view, markup) {
@@ -113,13 +145,13 @@ function refresh(view, markup) {
     const start = offset + tag.length;
     const end = markup.indexOf('>', start);
     if (end < 0) throw Error(view + ' contains an unrecognized script tag');
-    const match = tag.match(/\ssrc="([^"]+)"/);
-    if (!match || markup.slice(start, end).trim().toLowerCase() !== '</script') {
+    const src = addressOf(view, tag, 'src');
+    if (!src || markup.slice(start, end).trim().toLowerCase() !== '</script') {
       throw Error(view + ' contains an inline script or an invalid closing tag');
     }
-    const file = asset(view, match[1]);
+    const file = asset(view, src);
     if (!file) return tag;
-    return setIntegrity(view, tag, match[0], integrity(file));
+    return setIntegrity(view, tag, 'src', integrity(file));
   });
   if (remaining) throw Error(view + ' contains an unrecognized script tag');
   return linked.replace(/(data-(\w+)-src="([^"]+)"\s+data-\2-integrity=")[^"]*"/g,
@@ -158,4 +190,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {check, views, root, integrity, refresh, setIntegrity};
+module.exports = {check, views, root, integrity, refresh, setIntegrity, attributesOf, addressOf};

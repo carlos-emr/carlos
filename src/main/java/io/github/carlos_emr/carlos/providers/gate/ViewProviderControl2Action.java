@@ -152,7 +152,10 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
             return false;
         }
         String providerView = request.getParameter("providerview");
-        if (month && providerView != null && !providerView.isEmpty() && !"all".equals(providerView)) {
+        if (month && providerView != null && !providerView.isEmpty() && !"all".equals(providerView)
+                && !ScheduleViewRoute.legacyRequested(request)) {
+            // Asked for with scheduleView=legacy, it is still the legacy schedule being chosen: the
+            // checks go on, so that checkRequest remembers it.
             return false;
         }
         HttpSession session = request.getSession(false);

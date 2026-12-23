@@ -273,6 +273,37 @@ test('csrfToken waits for the page to finish loading before it reads the token',
   });
 });
 
+test('a token request that never answers is a token failure after the write limit, and nothing is sent', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const page = pageWithToken('');
+  await withGlobals({document: page, csrfTokenReady: new Promise(() => {}),
+    fetch: () => assert.fail('sent without a token')}, async () => {
+    const write = api.postForm('/carlos/schedule/workspace/move', {}).then(() => 'answered', (error) => error.kind);
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.tick(api.WRITE_LIMIT);
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(await Promise.race([write, Promise.resolve('still waiting')]), 'csrf');
+  });
+});
+
+test('postForm passes a cancellation through and sends nothing that was cancelled while it waited for the token', async () => {
+  const controller = new AbortController();
+  let release;
+  const sent = [];
+  await withGlobals({document: pageWithToken('T'), csrfTokenReady: new Promise((resolve) => { release = resolve; }),
+    fetch: (url, init) => {
+      if (init.signal.aborted) return Promise.reject(Object.assign(new Error('aborted'), {name: 'AbortError'}));
+      sent.push(url);
+      return new Promise(() => {});
+    }}, async () => {
+    const search = api.postForm('/carlos/demographic/SearchDemographic', {term: 'FAKE'}, controller.signal);
+    controller.abort();
+    release();
+    await assert.rejects(search, (error) => error.name === 'AbortError');
+    assert.deepEqual(sent, []);
+  });
+});
+
 test('CARLOS\'s permission page answers a write as forbidden, any other HTML refusal as the CSRF guard\'s', async () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/error/securityError.jsp'), 'utf8');
   const answer = (html) => ({status: 403, redirected: false, url: 'https://clinic.example/carlos/schedule/workspace/move',

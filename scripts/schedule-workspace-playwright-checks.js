@@ -1051,6 +1051,10 @@ async function workflow(s) {
       const chosen = preferences => preferences.locator('input[name="schedule_open_workspace"]:checked').inputValue();
       // The save closes the window and the schedule that opened it reads the new choice.
       const save = async preferences => {
+        // Replaces the schedule: a workspace document's violations are read before it goes.
+        if (new URL(page.url()).pathname.endsWith('/schedule/workspace')) {
+          await assertNoViolations(page, 'the workspace before a Preferences save');
+        }
         await page.evaluate(() => { window.__beforePreferenceSave = true; });
         await submitAndClose(recorder, preferences, preferences.locator('.footer-bar button[type="submit"]'));
         await page.waitForFunction(() => !window.__beforePreferenceSave && document.readyState === 'complete');

@@ -106,6 +106,15 @@ test('refresh replaces a valueless integrity attribute on a script or a styleshe
   }
   assert.throws(() => refresh('view', '<script integrity ' + address + ' integrity="b"></script>'),
     /more than one integrity attribute/);
+  // An address or a rel inside another attribute's value is not the tag's own.
+  const decoy = refresh('view', '<script data-note=\' src="' + CONTEXT + '/' + CORE + '"\' src="' + CONTEXT
+    + '/js/schedule-workspace/workspace-api.js"></script>');
+  assert.equal(/ integrity="([^"]*)"/.exec(decoy)[1], integrity('js/schedule-workspace/workspace-api.js'));
+  assert.match(decoy, /workspace-api\.js" integrity="[^"]+"><\/script>$/, 'the pin follows the real address');
+  const sheetDecoy = refresh('view', '<link data-note=\' rel="icon"\' rel="stylesheet" ' + href + '>');
+  assert.equal(/ integrity="([^"]*)"/.exec(sheetDecoy)[1], integrity('library/fullcalendar/7.2.0/skeleton.css'));
+  assert.throws(() => refresh('view', '<script ' + address + ' ' + address + '></script>'), /more than one src attribute/);
+  assert.throws(() => refresh('view', '<link rel="icon" rel="stylesheet" ' + href + '>'), /rel="stylesheet" exactly/);
   // The word inside another attribute's value is not an attribute.
   const noted = refresh('view', '<script data-note=" integrity" ' + address + '></script>');
   assert.match(noted, /data-note=" integrity" src="[^"]+" integrity="sha384-/);

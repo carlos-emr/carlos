@@ -235,7 +235,7 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
     void shouldReturnLastRow_whenLetterHasTwoRows(boolean cached) {
         // The ON and BC reference data give C twice: Chart Audit Rounds, then On Call Clinic.
         char code = nextUnusedCode();
-        persistCode(code, "FAKE first row", null);
+        persistCode(code, "FAKE first row", "No");
         persistCode(code, "FAKE second row", "Onc");
 
         ScheduleTemplateCode found = lookUp(cached, code);
@@ -255,7 +255,7 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
 
         assertThat(lookUp(cached, lower)).as("a lowercase letter with no row of its own").isNull();
 
-        persistCode(lower, "FAKE lower", null);
+        persistCode(lower, "FAKE lower", "No");
 
         assertThat(lookUp(cached, upper).getDescription()).isEqualTo("FAKE upper");
         assertThat(lookUp(cached, lower).getDescription()).isEqualTo("FAKE lower");
@@ -265,7 +265,7 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
     @DisplayName("should save an edit to the row in force, as the template code screen does, and leave the other row")
     void shouldEditRowInForce_whenLetterHasTwoRows() {
         char code = nextUnusedCode();
-        persistCode(code, "FAKE first row", null);
+        persistCode(code, "FAKE first row", "No");
         persistCode(code, "FAKE second row", "Onc");
         ScheduleTemplateCode edited = lookUp(true, code);
         edited.setConfirm("Day");
@@ -278,7 +278,7 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
             List<ScheduleTemplateCode> all = transactionTemplate.execute(status -> scheduleTemplateCodeDao.findAll());
             assertThat(all).filteredOn(row -> Character.valueOf(code).equals(row.getCode()))
                     .extracting(ScheduleTemplateCode::getDescription, ScheduleTemplateCode::getConfirm)
-                    .containsExactlyInAnyOrder(tuple("FAKE first row", null), tuple("FAKE second row", "Day"));
+                    .containsExactlyInAnyOrder(tuple("FAKE first row", "No"), tuple("FAKE second row", "Day"));
         }
     }
 

@@ -284,6 +284,7 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
 
     /** What the lookups use of MySQL that H2 does not have. Public, so that H2 can call it. */
     public static final class MySqlFunctions {
+        /** {@code DATE_FORMAT} as the lookups call it, with {@code %Y-%m-%d}: the format itself is not read. */
         public static String dateFormat(java.sql.Date date, String format) {
             return date.toLocalDate().toString();
         }

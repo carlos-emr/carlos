@@ -254,17 +254,25 @@
 
   /**
    * The page's CSRF token. csrf-token.jspf starts fetching it at DOMContentLoaded and publishes the
-   * promise as window.csrfTokenReady (null before then; it rejects when the fetch fails).
+   * promise as window.csrfTokenReady (null before then; it rejects when the fetch fails). That fetch
+   * has no time limit of its own, so the wait for it has one here: a move counts as under way from
+   * its drop, and would otherwise hold up every refresh without a word.
    */
   async function csrfToken(doc) {
     var page = doc || root.document;
     await domReady(page);
     var ready = root.csrfTokenReady;
     if (ready && typeof ready.then === 'function') {
+      var timer;
+      var limit = new Promise(function (resolve) {
+        timer = root.setTimeout(resolve, WRITE_LIMIT);
+      });
       try {
-        await ready;
+        await Promise.race([ready, limit]);
       } catch (unavailable) {
         // Checked below: an empty input is the failure the user is told about.
+      } finally {
+        root.clearTimeout(timer);
       }
     }
     // The first that carries a value: a page can hold more than one (the menu's forms and the
@@ -280,8 +288,11 @@
     return token;
   }
 
-  /** POSTs form fields with the CSRF token and returns the JSON answer. */
-  async function postForm(url, fields) {
+  /**
+   * POSTs form fields with the CSRF token and returns the JSON answer. The signal, if any, cancels it
+   * (an AbortError is passed through, not converted).
+   */
+  async function postForm(url, fields, signal) {
     var token = await csrfToken();
     var body = new URLSearchParams();
     Object.keys(fields || {}).forEach(function (name) {
@@ -301,7 +312,7 @@
         'CSRF-TOKEN': token
       },
       body: body.toString()
-    }, true, WRITE_LIMIT);
+    }, true, WRITE_LIMIT, signal);
   }
 
   return {

@@ -400,21 +400,10 @@
       }
       var controller = new root.AbortController();
       abortController = controller;
-      options.api.csrfToken().then(function (token) {
-        return root.fetch(ctx + '/demographic/SearchDemographic', {
-          method: 'POST', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Accept': 'application/json',
-            'X-Requested-With': 'XMLHttpRequest',
-            'CSRF-TOKEN': token
-          },
-          body: 'jqueryJSON=true&term=' + encodeURIComponent(query) + '&searchType='
-            + encodeURIComponent(detectSearchType(query))
-        });
-      }).then(function (response) {
-        return options.api.readAnswer(response, true);
-      }).then(function (data) {
+      // A POST, which keeps the search text out of the server's access log.
+      options.api.postForm(ctx + '/demographic/SearchDemographic',
+        {jqueryJSON: 'true', term: query, searchType: detectSearchType(query)}, controller.signal
+      ).then(function (data) {
         if (abortController === controller) {
           render(data);
         }

@@ -256,6 +256,26 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     @Test
+    @DisplayName("Open legacy schedule on a month of one provider is remembered like any other")
+    void shouldStayOnLegacy_afterItWasChosenForProviderMonth() throws Exception {
+        request.setParameter("scheduleView", "legacy");
+        request.setParameter("displaymode", "month");
+        request.setParameter("providerview", "999997");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isEqualTo(Boolean.TRUE);
+
+        request.removeParameter("scheduleView");
+        request.removeParameter("providerview");
+        request.setParameter("displaymode", "day");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "22");
+        assertThat(execute()).as("the day link of that month").isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
     @DisplayName("the legacy schedule is remembered only for a GET of a login that opens the workspace")
     void shouldNotRememberLegacy_whenNothingToReturnTo() throws Exception {
         request.setParameter("scheduleView", "legacy");

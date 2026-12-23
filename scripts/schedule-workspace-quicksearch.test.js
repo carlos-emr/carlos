@@ -130,8 +130,8 @@ function installed(t, rows, api) {
   const searched = [];
   quickSearch.install({
     config: {contextPath: '/carlos', providerNo: '999998'},
-    api: api || {csrfToken: () => {
-      searched.push('token');
+    api: api || {postForm: (url) => {
+      searched.push(url);
       return new Promise(() => {});
     }},
     label: (key, fallback) => fallback,
@@ -231,13 +231,10 @@ test('Escape from a result button closes the results and returns to the search b
 
 test('typing again drops the search in flight and hides the rows of the old text', async (t) => {
   const signals = [];
-  const saved = {fetch: globalThis.fetch};
-  t.after(() => Object.assign(globalThis, saved));
-  globalThis.fetch = (url, init) => {
-    signals.push(init.signal);
+  const {elements, timers} = installed(t, [], {postForm: (url, fields, signal) => {
+    signals.push(signal);
     return new Promise(() => {});
-  };
-  const {elements, timers} = installed(t, [], {csrfToken: () => Promise.resolve('FAKE-token')});
+  }});
   elements.quickSearch.value = 'FAKE-A';
   elements.quickSearch.fire('input');
   const [id, debounced] = [...timers][0];
@@ -304,6 +301,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     quickSearchWrapper: node('div')};
   const timers = [];
   const fetched = [];
+  const searches = [];
   const opened = [];
   const alerts = [];
   const shownDates = [];
@@ -319,12 +317,18 @@ function searchPage(t, slotAnswer, extra = {}) {
   let sessionsEnded = 0;
   Object.assign(globalThis, {
     document: Object.assign(node('document'), {getElementById: (id) => elements[id] || null, createElement: node,
-      createTextNode: (value) => ({nodeType: 3, textContent: String(value)})}),
+      createTextNode: (value) => ({nodeType: 3, textContent: String(value)}),
+      querySelectorAll: () => [{value: 'FAKE-token'}]}),
     setTimeout: (callback) => timers.push(callback),
     clearTimeout() {},
-    fetch: (url) => {
+    fetch: (url, init) => {
       fetched.push(url);
       if (url.includes('/demographic/SearchDemographic')) {
+        searches.push(init);
+        if (extra.searchSilent) {
+          return new Promise((resolve, reject) => init.signal.addEventListener('abort',
+            () => reject(Object.assign(new Error('aborted'), {name: 'AbortError'}))));
+        }
         if (extra.searchSignedOut) {
           return signedOut();
         }
@@ -342,7 +346,7 @@ function searchPage(t, slotAnswer, extra = {}) {
   });
   quickSearch.install({
     config: {contextPath: '/carlos', providerNo: '999998', canEdit: extra.canEdit !== false},
-    api: Object.assign({}, workspaceApi, {csrfToken: () => Promise.resolve('FAKE-token')}),
+    api: workspaceApi,
     label: (key, fallback) => fallback,
     today: () => '2026-12-21',
     gotoDate: (date) => shownDates.push(date),
@@ -353,7 +357,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
   };
   return {
-    elements, fetched, opened, alerts, shownDates, settle, json, signedOut,
+    elements, fetched, searches, timers, opened, alerts, shownDates, settle, json, signedOut,
     sessionsEnded: () => sessionsEnded,
     /** Types a search and lets its debounce and answer run; returns the rows' Appt badges by patient. */
     async search() {
@@ -373,6 +377,22 @@ function searchPage(t, slotAnswer, extra = {}) {
     }
   };
 }
+
+test('a search posts its text with the token, and one that is never answered says that it failed', async (t) => {
+  const page = searchPage(t, () => assert.fail('no slot is looked for'), {searchSilent: true});
+  await page.search();
+  assert.equal(page.searches.length, 1);
+  assert.equal(page.searches[0].headers['CSRF-TOKEN'], 'FAKE-token');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(page.searches[0].body)),
+    {jqueryJSON: 'true', term: 'FAKE', searchType: 'name'});
+  const dropdown = page.elements.quickSearchDropdown;
+  assert.equal(dropdown.textContent, '', 'nothing is known yet');
+
+  page.timers.pop()(); // the time limit of the request
+  await page.settle();
+  assert.match(dropdown.textContent, /The patient search failed\./);
+  assert.equal(dropdown.hidden, false);
+});
 
 test('Appt finds the provider\'s next free slot, moves the schedule to its day and opens the booking there', async (t) => {
   const page = searchPage(t, () => page.json({found: true, providerNo: '101', startTime: '09:30', duration: 15,

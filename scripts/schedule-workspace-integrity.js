@@ -65,20 +65,14 @@ function assetOf(view, url) {
   return path;
 }
 
-/** The address attribute each pinned tag carries; a fixed pattern per attribute. */
-const ADDRESS = {src: /\ssrc="([^"]+)"/, href: /\shref="([^"]+)"/};
-
 function pin(view, tag, attribute) {
-  if (!Object.hasOwn(ADDRESS, attribute)) {
-    throw new Error('unknown address attribute ' + attribute);
-  }
-  const url = tag.match(ADDRESS[attribute])?.[1];
+  const url = chartScripts.addressOf(view, tag, attribute);
   if (!url) {
     throw new Error(view + ' contains an inline script or a link without ' + attribute);
   }
   // Whatever its quoting, spacing or case, or with no value: the browser keeps the first of two
   // integrity attributes, so an old one is replaced in place and two are refused.
-  return chartScripts.setIntegrity(view, tag, attribute + '="' + url + '"', integrity(assetOf(view, url)));
+  return chartScripts.setIntegrity(view, tag, attribute, integrity(assetOf(view, url)));
 }
 
 /** Rewrites every pin in one view's markup and refuses executable markup. */
@@ -104,12 +98,11 @@ function refresh(view, source) {
   // single-quoted or unquoted rel, spaces around '=', another rel token beside it) is refused
   // rather than left unpinned.
   result = result.replace(/<link\b[^>]*>/gi, tag => {
-    const rel = /\srel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag);
-    const tokens = rel ? (rel[1] ?? rel[2] ?? rel[3]).toLowerCase().split(/\s+/) : [];
-    if (!tokens.includes('stylesheet')) {
+    const rel = chartScripts.attributesOf(view, tag).filter(attribute => attribute.name === 'rel');
+    if (!rel.some(attribute => /\bstylesheet\b/i.test(attribute.text))) {
       return tag;
     }
-    if (!/\srel="stylesheet"/i.test(tag)) {
+    if (rel.length > 1 || !/^rel="stylesheet"$/i.test(rel[0].text)) {
       throw new Error(view + ' links a stylesheet without rel="stylesheet" exactly: ' + tag);
     }
     return pin(view, tag, 'href');

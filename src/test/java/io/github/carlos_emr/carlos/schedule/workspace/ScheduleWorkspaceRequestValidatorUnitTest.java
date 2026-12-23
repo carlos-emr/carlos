@@ -220,6 +220,17 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
             assertThat(request.get().days()).isEqualTo(days);
         }
 
+        @ParameterizedTest(name = "{0}: {1} to {2}")
+        @CsvSource({"day,2999-12-31,3000-01-01", "week,2999-12-29,3000-01-05", "month,2999-12-01,3000-01-12"})
+        @DisplayName("the last supported day can be read, though the range's exclusive end lies after it")
+        void shouldAcceptRange_endingAfterLastSupportedYear(String mode, String start, String end) throws Exception {
+            grantAll();
+
+            assertThat(validator.validateRange(get("mode", mode, "start", start, "end", end, "provider_no", SELF),
+                    response)).isPresent();
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+
         @Test
         @DisplayName("a zoom names its provider; a zoom without one, or an unknown view flag, is 400")
         void shouldValidateZoom_forViewParameter() throws Exception {
