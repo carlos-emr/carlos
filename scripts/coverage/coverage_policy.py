@@ -316,8 +316,9 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
             previous = {} if allow_cleanroom_rebaseline else active['files'].get(source, {})
             for metric in ('lines', 'instructions', 'branches'):
                 # Floors used to be written rounded to two decimals. One that is only the rounding of this
-                # measurement is the same measurement, and may be above it: the exact share replaces it.
-                if previous.get(metric) != round(floor[metric], 2):
+                # measurement is the same measurement, and may be above it: the exact share replaces it. 100 is
+                # no rounding: it says that nothing is left out, and a single new gap must fail.
+                if previous.get(metric) == 100 or previous.get(metric) != round(floor[metric], 2):
                     floor[metric] = max(floor[metric], previous.get(metric, 0))
             refusals = retained_refusals(incoming, source, previous, floor)
             if refusals:

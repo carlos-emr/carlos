@@ -402,3 +402,15 @@ class CoveragePolicyTest(unittest.TestCase):
                 policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane')
                 self.assertEqual(policy.load_policy(manifest)['files'][self.source]['branches'], expected)
 
+    def test_a_full_floor_is_not_the_rounding_of_a_share_just_below_it(self):
+        self.policy['files'][self.source].update(lines=50, instructions=50, branches=50)
+        manifest = self.migrate()
+        self.import_source(manifest, self.source, self.measure(self.source, 100))
+        report = self.root / 'jacoco.xml'
+        report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                          '<line nr="1" ci="24999" mi="1" cb="24999" mb="1"/></sourcefile></package></report>')
+        self.assertEqual(round(floors.percentage(24999, 1), 2), 100)
+        policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane')
+        measured = policy.load_policy(manifest)['files'][self.source]
+        self.assertEqual((measured['instructions'], measured['branches']), (100, 100))
+
