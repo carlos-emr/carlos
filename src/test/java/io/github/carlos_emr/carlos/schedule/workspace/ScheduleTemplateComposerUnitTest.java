@@ -300,6 +300,16 @@ class ScheduleTemplateComposerUnitTest {
     }
 
     @Test
+    @DisplayName("a timecode longer than the day is checked as it is drawn: a slice of no minute has no rule")
+    void shouldLeaveOutUndrawnSlices_forTimecodeLongerThanTheDay() {
+        worksToday("D1".repeat(1440));
+
+        assertThat(codes("09:00", "09:01")).containsExactly(VISIT);
+        assertThat(composer.events(Map.of(new Column(SELF, TODAY), "D1".repeat(1440)), TODAY))
+                .extracting(TemplateEventDto::code).containsOnly("1");
+    }
+
+    @Test
     @DisplayName("under the receptionist view the slot is the finest template period, 15 for a column without one")
     void shouldUseFinestTemplatePeriod_whenReceptionistAltView() {
         ScheduleWorkspaceSettings alt = settings().everyMin(10).receptionistAltView().build();

@@ -157,8 +157,9 @@ public class ScheduleWorkspaceRequestValidator {
 
     /**
      * The date the legacy links mean: {@code GregorianCalendar}'s lenient reading of year, month
-     * and day, so {@code day=0} is the last day of the previous month. Missing or out-of-range
-     * values fall back to today, as the legacy page does for a missing value.
+     * and day, so {@code day=0} is the last day of the previous month. A missing or malformed part is
+     * today's, within the month asked for, and a year out of range gives today
+     * ({@link ScheduleViewRoute#lenientDate}); the legacy pages fail on a missing part.
      */
     LocalDate lenientDate(String year, String month, String day) {
         return ScheduleViewRoute.lenientDate(year, month, day, LocalDate.now(clock));

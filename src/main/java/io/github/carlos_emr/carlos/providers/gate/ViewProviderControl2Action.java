@@ -175,8 +175,9 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
     }
 
     /**
-     * Whether this login's rights let its schedule open in the workspace. An ER clerk's never does: that
-     * role has its own landing page. The Preferences page asks this too, so that it offers the choice only
+     * Whether this login's rights let its schedule open in the workspace: it reads appointments, as every
+     * schedule needs, and the schedule asked for. An ER clerk's never does: that role has its own landing
+     * page. The Preferences page asks this too, so that it offers the choice only
      * where the choice is followed.
      *
      * @param securityInfoManager the login's rights and roles
@@ -188,6 +189,7 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
                                            String scheduleObject) {
         return !OscarRoleObjectPrivilege.hasExactActiveRole(
                 securityInfoManager, loggedInInfo, UserRoleUtils.Roles.er_clerk.name())
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)
                 && securityInfoManager.hasPrivilege(loggedInInfo, scheduleObject, "r", null);
     }
 

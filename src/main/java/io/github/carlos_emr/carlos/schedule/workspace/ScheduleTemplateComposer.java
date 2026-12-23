@@ -122,9 +122,11 @@ public class ScheduleTemplateComposer {
         if (timecode.isEmpty()) {
             return List.of();
         }
+        // Minute by minute, as the strip is drawn: a timecode longer than the day has slices of no
+        // minute, which the strip leaves out and no rule applies to.
         Set<Character> letters = new LinkedHashSet<>();
-        for (int i = slice(timecode.get(), stored.start()); i <= slice(timecode.get(), stored.end()); i++) {
-            letters.add(timecode.get().charAt(i));
+        for (int minute = minute(stored.start()); minute <= minute(stored.end()); minute++) {
+            letters.add(timecode.get().charAt(slice(timecode.get(), minute)));
         }
         return letters.stream().map(references::templateCodeInForce).flatMap(Optional::stream).toList();
     }
@@ -136,9 +138,12 @@ public class ScheduleTemplateComposer {
      * the day this is {@code minute * length / 1440}; for any other length that formula would read
      * the previous slice at the first minute of each slice. Always below the length.
      */
-    private static int slice(String timecode, LocalTime time) {
-        int minute = time.getHour() * 60 + time.getMinute();
+    private static int slice(String timecode, int minute) {
         return ((minute + 1) * timecode.length() - 1) / MINUTES_PER_DAY;
+    }
+
+    private static int minute(LocalTime time) {
+        return time.getHour() * 60 + time.getMinute();
     }
 
     /**

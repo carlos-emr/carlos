@@ -107,6 +107,21 @@ class ScheduleViewRouteUnitTest {
                 LocalDate.of(2026, 12, 21))).isEqualTo("/carlos/schedule/workspace?mode=day&" + carried);
     }
 
+    @ParameterizedTest(name = "today {0}, year={1} month={2} day={3} -> {4}")
+    @CsvSource(nullValues = "null", value = {
+            "2027-01-31,2027,2,null,2027-02-28",
+            "2028-01-30,2028,2,x,2028-02-29",
+            "2026-12-31,null,11,null,2026-11-30",
+            "2026-08-31,2026,13,null,2027-01-31",
+            "2028-02-29,2027,null,null,2027-02-28",
+            "2027-01-15,2027,2,null,2027-02-15",
+            "2027-01-31,2027,2,31,2027-03-03"})
+    @DisplayName("a month asked for without a day stays that month; a day that is given still overflows into the next")
+    void shouldStayInRequestedMonth_whenDayIsMissing(LocalDate today, String year, String month, String day,
+                                                     LocalDate expected) {
+        assertThat(ScheduleViewRoute.lenientDate(year, month, day, today)).isEqualTo(expected);
+    }
+
     @Test
     @DisplayName("the bare landing carries the landing page's viewall; any other request carries only its own")
     void shouldAddLandingViewAll_onlyToBareRequest() {

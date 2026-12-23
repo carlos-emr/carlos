@@ -354,6 +354,11 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isTrue();
         assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_month")).isFalse();
 
+        // Neither schedule opens without the right to read appointments.
+        when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(false);
+        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isFalse();
+        when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(true);
+
         when(security.getRoles(viewer)).thenReturn(List.of(role("doctor"), role("er_clerk")));
         assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isFalse();
 

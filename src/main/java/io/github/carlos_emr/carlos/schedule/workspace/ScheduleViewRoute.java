@@ -169,7 +169,8 @@ public final class ScheduleViewRoute {
     /**
      * The date legacy {@code year}, {@code month} and {@code day} values mean, read as
      * {@code GregorianCalendar} reads them: leniently, so {@code day=0} is the last day of the
-     * previous month and {@code day=-1} the day before. A missing or malformed part is today's; a
+     * previous month and {@code day=-1} the day before. A missing or malformed part is today's, but a
+     * month asked for without a day stays that month: on the 31st, February opens on its last day. A
      * year outside 1900 to 2999, before or after resolving, gives today.
      *
      * @param year  the {@code year} parameter, or {@code null}
@@ -181,12 +182,13 @@ public final class ScheduleViewRoute {
     public static LocalDate lenientDate(String year, String month, String day, LocalDate today) {
         int y = part(year, today.getYear());
         int m = part(month, today.getMonthValue());
-        int d = part(day, today.getDayOfMonth());
         if (y < MIN_YEAR || y > MAX_YEAR) {
             return today;
         }
         // Four digits a part at most, so this stays far inside LocalDate's range.
-        LocalDate resolved = LocalDate.of(y, 1, 1).plusMonths(m - 1L).plusDays(d - 1L);
+        LocalDate first = LocalDate.of(y, 1, 1).plusMonths(m - 1L);
+        int d = part(day, Math.min(today.getDayOfMonth(), first.lengthOfMonth()));
+        LocalDate resolved = first.plusDays(d - 1L);
         return resolved.getYear() < MIN_YEAR || resolved.getYear() > MAX_YEAR ? today : resolved;
     }
 
