@@ -125,7 +125,7 @@ class NativeFormRoutesUnitTest {
                 Map.of("note", "second"), Map.of("items", List.of("1", "2")), Map.of("score", Answer.of("17"), "note", Answer.BLANK),
                 new Answers(Map.of("smokes", Answer.of("false")), Map.of("items", List.of(new Answers.Row("2", Map.of("count", Answer.of("0")))))),
                 List.of(new SaveOutcome.Untouched("smokes", null), new SaveOutcome.Untouched("count", "2")), List.of(new OpenedForm.Outdated("score", null), new OpenedForm.Outdated("count", "2")),
-                Map.of("recent", new OperationResult(OperationResult.State.OK, List.of(Map.of("date", "2026-03-10")), "FAKE only one")), Map.of("chart", "/casemgmt/forward?formId=41", "site", "javascript:alert(1)"), replayed);
+                Map.of("recent", new OperationResult(OperationResult.State.OK, List.of(Map.of("date", "2026-03-10")), "FAKE only one")), true, Map.of("chart", "/casemgmt/forward?formId=41", "site", "javascript:alert(1)"), replayed);
     }
 
     private static void assertRefused(Exchange exchange, int status, String code) {
@@ -168,6 +168,7 @@ class NativeFormRoutesUnitTest {
         assertThat(reply.get("outdated")).isEqualTo(WebFixture.json("[{'item':'score','row':null},{'item':'count','row':'2'}]"));
         assertThat(reply.get("untouched")).isEqualTo(WebFixture.json("[{'item':'smokes','row':null},{'item':'count','row':'2'}]"));
         assertThat(reply.get("results")).isEqualTo(WebFixture.json("{'recent':{'state':'ok','message':'FAKE only one','rows':[{'date':'2026-03-10'}]}}"));
+        assertThat(reply.get("hasDraft").booleanValue()).isTrue();
         assertThat(reply.get("links")).isEqualTo(WebFixture.json("{'chart':{'url':'/carlos/casemgmt/forward?formId=41','width':800,'height':600}}"));
         verify(audit).write(WebFixture.USER, FormAudit.Event.SAVED, "fake-visit", "fake-visit", "41", 12, "timed");
     }
@@ -186,12 +187,13 @@ class NativeFormRoutesUnitTest {
     void shouldReturnTheKeysOfTheStoredRows_evenWhenTheyDifferFromThePatch() throws Exception {
         var stored = new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of()))));
         when(forms.save(any(), any(), any())).thenReturn(new SaveOutcome(plan, WebFixture.record(plan, stored), "next", "stay", List.of(), List.of(), Map.of(),
-                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Answers.EMPTY, List.of(), List.of(), Map.of(), Map.of(), false));
+                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Answers.EMPTY, List.of(), List.of(), Map.of(), false, Map.of(), false));
 
         JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
 
         assertThat(reply.get("rowKeys")).isEqualTo(WebFixture.json("{'items':['5'],'others':[]}"));
         assertThat(reply.has("keys")).isFalse();
+        assertThat(reply.get("hasDraft").booleanValue()).isFalse();
         assertThat(reply.get("outdated")).isEqualTo(WebFixture.json("[]"));
     }
 

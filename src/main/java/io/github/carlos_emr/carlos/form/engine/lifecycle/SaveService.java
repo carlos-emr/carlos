@@ -173,6 +173,14 @@ public class SaveService {
         return id != null && ledger.receipt(id).filter(found -> found.securityNo() == account && found.providerNo().equals(user.getLoggedInProviderNo())).isPresent();
     }
 
+    /** The drafts that a window still has after its save was confirmed. Without another editor nobody could settle one that is left. */
+    private List<Opening.KeptDraft> draftsAfter(Editor editor, SaveRequest request, boolean isDone) {
+        if (request.keepDraft()) return editor.opening().drafts();
+        if (!isDone) return DraftService.discardSaved(drafts, editor, request);
+        DraftService.discard(drafts, editor);
+        return List.of();
+    }
+
     /** The answer to a request that was committed before. The record is not written and no effect runs again, but the chart is read as it is now. */
     private Saved replay(LoggedInInfo user, Editor editor, Receipt receipt, String command, Behaviour.Submission submission, SaveRequest request) throws FormRefusal {
         Opening opening = editor.opening();
@@ -191,8 +199,7 @@ public class SaveService {
         Decision decision = decide(opening, submission, request, day, wasWritten);
         decision = assigned(opening, submission, decision, given(opening.plan(), decision, record), day, wasWritten);
         Set<Window.Step> left = leftBehind(opening, request, decision, decision.stored().on(day), opening.call(user, record.ref(), receipt.id().toString(), day)).keySet();
-        List<Opening.KeptDraft> unsaved = request.keepDraft() ? opening.drafts() : DraftService.discardSaved(drafts, editor, request);
-        return result(user, opening.withDrafts(unsaved), submission, request, record, decision, left, receipt.id(), notices(Remarks.of(entries)), true);
+        return result(user, opening.withDrafts(draftsAfter(editor, request, isDone(opening, submission, record))), submission, request, record, decision, left, receipt.id(), notices(Remarks.of(entries)), true);
     }
 
     private Decision decide(Opening opening, Behaviour.Submission submission, SaveRequest request, LocalDate today, Predicate<Behaviour.Effect> mayWrite)
@@ -488,14 +495,18 @@ public class SaveService {
     }
 
     private static Opening next(Opening opening, Behaviour.Submission submission, SaveRequest request, StoredRecord saved, Decision decision, Set<Window.Step> left) {
-        boolean isDone = saved.readOnly() || submission.readOnlyAfter() || opening.plan().behaviour().lifecycle().readOnlyAfterSave();
         var initial = new LinkedHashMap<>(opening.initial());
         initial.keySet().retainAll(decision.held());
         // What was said about an entry that stays in the chart is said once.
         var done = new HashSet<>(decision.effects().handled());
         done.addAll(left);
         return opening.after(saved, request.page(), decision.answers(), outdated(decision.resolved().work(), decision.answers(), saved), initial,
-                decision.waiting(), done, isDone);
+                decision.waiting(), done, isDone(opening, submission, saved));
+    }
+
+    /** The record cannot be edited any more after this save. */
+    private static boolean isDone(Opening opening, Behaviour.Submission submission, StoredRecord saved) {
+        return saved.readOnly() || submission.readOnlyAfter() || opening.plan().behaviour().lifecycle().readOnlyAfterSave();
     }
 
     /** Entries in the chart that this save cannot make. The clinician has to know that. */
