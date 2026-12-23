@@ -30,9 +30,11 @@ import static org.mockito.Mockito.when;
 
 import java.sql.DriverManager;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -294,7 +296,9 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                         case "next_appt_provider_name" -> assertThat(rows.getString("last_name")).isEqualTo("FAKE-102");
                         case "next_appt_date" -> assertThat(rows.getString(1) + " " + rows.getString("start_time"))
                                 .isEqualTo(today.plusDays(2) + " 10:00:00");
-                        default -> assertThat(rows.getString(1)).isEqualTo(today.plusDays(2).toString());
+                        // MySQL's %b: the English abbreviation, whatever language the server speaks.
+                        default -> assertThat(rows.getString(1)).isEqualTo(
+                                today.plusDays(2).format(DateTimeFormatter.ofPattern("uuuu-MMM-dd", Locale.ENGLISH)));
                     }
                 }
             }
@@ -303,9 +307,14 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
 
     /** What the lookups use of MySQL that H2 does not have. Public, so that H2 can call it. */
     public static final class MySqlFunctions {
-        /** {@code DATE_FORMAT} as the lookups call it, with {@code %Y-%m-%d}: the format itself is not read. */
+        /** {@code DATE_FORMAT} in the two formats the lookups call it with; any other is an error. */
         public static String dateFormat(java.sql.Date date, String format) {
-            return date.toLocalDate().toString();
+            String pattern = switch (format) {
+                case "%Y-%m-%d" -> "uuuu-MM-dd";
+                case "%Y-%b-%d" -> "uuuu-MMM-dd";
+                default -> throw new IllegalArgumentException("DATE_FORMAT with " + format);
+            };
+            return date.toLocalDate().format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH));
         }
     }
 

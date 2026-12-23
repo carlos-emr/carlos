@@ -261,6 +261,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
         grant(security, "_appointment", "w");
         request.getSession().setAttribute("site_selected", "FAKE North");
         request.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Group");
+        request.getSession().setAttribute("mobileOptimized", "true");
         when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
@@ -270,7 +271,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
         verify(resourceResolver).siteScope(info, "FAKE North", false);
         verify(resourceResolver).mayView(eq(info), org.mockito.ArgumentMatchers.argThat(
                 chosen -> "FAKE Group".equals(chosen.myGroupNo())), eq(ScheduleSiteScope.SINGLE_SITE),
-                anyBoolean(), eq(SELF));
+                eq(true), eq(SELF));
     }
 
     @Test

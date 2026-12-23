@@ -229,11 +229,13 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer as hasPrivilege does when an implementation cannot tell a failure from a refusal")
     void shouldAnswerAsHasPrivilege_forAnImplementationWithoutTheDistinction() {
         var snapshot = new SecurityInfoManager.PrivilegeSnapshot() {
+            /** {@inheritDoc} */
             @Override
             public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
                 return "_lab".equals(objectName);
             }
 
+            /** {@inheritDoc} */
             @Override
             public boolean isAllowedAccessToPatientRecord(Integer demographicNo) {
                 return false;

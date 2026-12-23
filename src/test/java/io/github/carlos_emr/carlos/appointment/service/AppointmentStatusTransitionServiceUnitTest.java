@@ -29,6 +29,7 @@ import java.lang.reflect.Method;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
@@ -375,8 +376,13 @@ class AppointmentStatusTransitionServiceUnitTest {
         doThrow(new IllegalStateException("FAKE listener failed"))
                 .when(eventService).appointmentStatusChanged(service, "42", "7", "H");
 
-        assertThat(service.transition(42, "7", "T", "H", "9", actor).appointmentStatus()).isEqualTo("H");
+        TransactionSynchronizationManager.initSynchronization();
 
+        assertThat(service.transition(42, "7", "T", "H", "9", actor).appointmentStatus()).isEqualTo("H");
+        TransactionSynchronization committed = TransactionSynchronizationManager.getSynchronizations().get(0);
+
+        assertThatCode(committed::afterCommit).doesNotThrowAnyException();
+        verify(eventService).appointmentStatusChanged(service, "42", "7", "H");
         verify(appointmentDao).merge(appointment);
     }
 

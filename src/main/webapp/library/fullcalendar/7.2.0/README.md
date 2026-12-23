@@ -56,7 +56,7 @@ e2ddab88d5b7b1efa7244ee7f8f1b629d533040758701988184ac4334de42428  locales/es/glo
 ```
 
 Check them with `sha256sum -c` from this directory. `scripts/schedule-workspace-integrity.test.js`
-also checks the two bundles, and `scripts/schedule-workspace-integrity.js` pins the SHA-384
+also checks all ten, and `scripts/schedule-workspace-integrity.js` pins the SHA-384
 Subresource Integrity value of every file the workspace page links.
 
 ## Security review (what the bundles do in the browser)
@@ -84,8 +84,8 @@ whether a newer release has them before patching anything here.
 
 - **A long slot on the night the clocks go back.** In the timeline, a slot longer than an hour that
   spans the repeated hour (two-hour slots from midnight) counts only its own length: dragging over
-  it selects a time that ends an hour early. The booking form shows the times before anything is
-  saved.
+  it would select a time that ends an hour early. The workspace is not affected: it asks for
+  `timeZone: 'UTC'` and keeps the clinic's clock in it, and no hour is repeated there.
 - **A scroll left over from the last view.** `applyTimeScroll` can run one animation frame after its
   view was closed and then reports a `TypeError` in the browser's console. The new view is not
   affected.
