@@ -234,7 +234,9 @@ free, and it is not shown at all.
     appointment longer than a slot goes on as **↓** and its name in the rows below. One that does not
     start on a slot's line says when it is.
   - The month prints with the two small months, without their **Last Month** and **Next Month** buttons.
-  - A schedule that is still loading, did not load, or lacks some details says so under the heading.
+  - A schedule that is still loading, did not load, or lacks some details says so under the heading. So
+    does one printed before CARLOS has answered a move or a status change: that appointment may be at its
+    old time on the paper.
 - The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
   (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
   ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,
@@ -349,7 +351,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   own navigation both load `/provider/providercontrol`, which the inactivity timer ignores. The
   workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle
   session still times out, while the page and the ranges you ask for (`/schedule/workspace` and
-  `/schedule/workspace/events`) count as activity.
+  `/schedule/workspace/events`) count as activity. The refresh only starts the timer of a session that
+  has none.
 - **A visit with no status is white, with an edge.** So is one whose status the clinic has since removed.
   It has no status icon to click: open the visit and choose a status there.
   Signing its chart note leaves it without one.

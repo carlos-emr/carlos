@@ -119,8 +119,11 @@ function addDays(date, days) {
   return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days));
 }
 
-/** The dates FullCalendar would show for a view and a date, whose weeks start on firstDay. */
-function viewRange(type, date, firstDay) {
+/**
+ * The dates FullCalendar would show for a view and a date, whose weeks start on firstDay. A month has six
+ * weeks unless fixedWeekCount is false: then it ends with the week of its last day.
+ */
+function viewRange(type, date, firstDay, sixWeeks) {
   const day = startOfDay(date);
   const weekOf = (from) => addDays(from, -((from.getUTCDay() - firstDay + 7) % 7));
   if (type === 'timeGridWeek') {
@@ -130,7 +133,9 @@ function viewRange(type, date, firstDay) {
   if (type === 'dayGridMonth') {
     const first = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
     const start = weekOf(first);
-    return {start, end: addDays(start, 42), currentStart: first};
+    const next = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth() + 1, 1));
+    const lastWeek = weekOf(addDays(next, -1));
+    return {start, end: sixWeeks ? addDays(start, 42) : addDays(lastWeek, 7), currentStart: first};
   }
   return {start: day, end: addDays(day, 1), currentStart: day};
 }
@@ -149,7 +154,7 @@ class FakeCalendar {
 
   show(type, date) {
     // FullCalendar 7 builds its weeks from the calendar's own firstDay: one inside views does nothing.
-    const range = viewRange(type, date, this.options.firstDay || 0);
+    const range = viewRange(type, date, this.options.firstDay || 0, this.options.fixedWeekCount !== false);
     this.view = {type, activeStart: range.start, activeEnd: range.end, currentStart: range.currentStart,
       title: 'FAKE ' + type};
     this.options.datesSet({start: range.start, end: range.end, view: this.view});

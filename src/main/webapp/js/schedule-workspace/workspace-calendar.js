@@ -1923,7 +1923,8 @@
 
     /**
      * What the screen says about the schedule and paper would not: that it is still being read, could
-     * not be, or lacks something. Without it a day that was never read prints as a free one.
+     * not be, or lacks something. Without it a day that was never read prints as a free one, and an
+     * appointment whose move is not answered yet at its old time as if it were still there.
      */
     function paperNote() {
       var told = Object.keys(shownNotices).filter(function (kind) {
@@ -1934,6 +1935,10 @@
       if (!rangeShown() && (busy > 0 || !told.length)) {
         told.unshift(busy > 0 ? doc.getElementById('sw-loading').textContent
           : label('loadFailed', 'The schedule could not be loaded.'));
+      }
+      if (Object.keys(moving).length || Object.keys(statusPending).length) {
+        told.push(label('changeWaiting',
+          'CARLOS had not confirmed a change to an appointment when this was printed. Print the schedule again.'));
       }
       return told.join(' ');
     }

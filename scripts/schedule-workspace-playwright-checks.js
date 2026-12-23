@@ -62,11 +62,13 @@
  *   - printing, in the browser's order (beforeprint, then print media), leaves the toolbar off the
  *     paper and prints the day, the timeline and the week as a table no wider than the paper, on white,
  *     headed with the date, with every appointment in the row it starts in and its status icon;
- *     afterprint takes the table out of the page; a day still being read prints a note saying so;
+ *     afterprint takes the table out of the page; a day still being read prints a note saying so, and
+ *     so does a schedule with a move that has not been answered;
  *   - the main menu, under the page's policy, still opens the Tickler popup;
  *   - Open legacy schedule opens the legacy day sheet, which shows the moved appointment and stays
  *     legacy (scheduleView=legacy), on its next day too, whose link does not say so; the bare
- *     schedule address then opens the workspace again;
+ *     schedule address then opens the workspace again; the link the server writes into a month opened
+ *     without a date, for a page whose scripts did not load, opens the legacy month;
  *   - Preferences offers the clinic default beside Yes and No; each choice opens the right schedule
  *     when it is saved, and saving an older Preferences page changes no choice made since;
  *   - nothing in the throwaway's browser context asked another origin for anything, and the page
@@ -1063,6 +1065,13 @@ async function workflow(s) {
         await page.evaluate(() => window.refresh1());
         await page.waitForTimeout(500);
         h.assert(await page.evaluate(() => window.__swSamePage === true), 'The page was opened again under an unanswered move');
+        const note = await page.evaluate(() => {
+          window.dispatchEvent(new Event('beforeprint'));
+          const text = document.getElementById('sw-print-note').textContent;
+          window.dispatchEvent(new Event('afterprint'));
+          return text;
+        });
+        h.assert(note, 'The paper says nothing of a move that has not been answered');
         lose();
         const response = await answered;
         h.assert((await reread).status() === 200, 'The schedule was not read again after the lost answer');
@@ -1547,6 +1556,13 @@ async function workflow(s) {
 
     await s.step(STEP.legacyLink, async () => {
       await assertNoViolations(page, 'the workspace');
+      // As the server writes it, before any script of the page has filled in the date.
+      const root = String(config.baseUrl).replace(/\/$/, '');
+      const undated = await context.request.get(`${root}/schedule/workspace?mode=month`);
+      const written = await page.evaluate(html => new DOMParser().parseFromString(html, 'text/html')
+        .getElementById('sw-legacy').getAttribute('href'), await undated.text());
+      const legacyMonth = await context.request.get(new URL(written, root).href);
+      h.assert(legacyMonth.status() === 200, `The month's own legacy link answered ${legacyMonth.status()}`);
       await Promise.all([
         page.waitForURL(url => new URL(String(url)).pathname.endsWith('/provider/providercontrol'), { timeout: 30000 }),
         page.locator('#sw-legacy').click(),

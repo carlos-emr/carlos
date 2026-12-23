@@ -544,7 +544,7 @@ test('a range that crosses a clock change runs from midnight to midnight', async
       ['day', '2026-11-01', '2026-11-01', '2026-11-02'],
       ['day', '2026-03-08', '2026-03-08', '2026-03-09'],
       ['week', '2026-11-04', '2026-11-01', '2026-11-08'],
-      ['month', '2026-11-15', '2026-11-01', '2026-12-13']
+      ['month', '2026-11-15', '2026-11-01', '2026-12-06']
     ]) {
       const page = startCalendar({config: {mode, date, today: date, weekProvider: '999998'}});
       const url = new URL(page.unanswered()[0].url, 'https://clinic.invalid');
@@ -2419,6 +2419,23 @@ test('paper says what the schedule on the screen lacks, and nothing of a move th
   const lacking = startCalendar();
   await lacking.answer(rangeAnswer({appointments: [appointment()], warnings: ['other']}));
   assert.deepEqual(onPaper(lacking), {note: 'Some schedule details could not be loaded.', table: true, rows: ['09:00']});
+});
+
+test('paper says so when a move or a status change has not been answered yet', async () => {
+  const waiting = {note: 'FAKE unconfirmed', table: true, rows: ['09:00']};
+  const page = await shown({config: {labels: {changeWaiting: 'FAKE unconfirmed'}}});
+  const dto = page.calendar.drawn[0].event.extendedProps.sw;
+  drop(page, dto);
+  assert.deepEqual(onPaper(page), waiting, 'the visit is on paper at the time it had');
+  page.posts[0].resolve({appointmentNo: 1, editVersion: 'FAKE-2'});
+  await page.settle();
+  assert.deepEqual(onPaper(page), {note: '', table: true, rows: ['10:00']});
+  await page.answer(rangeAnswer({appointments: [appointment()]}));
+  statusButton(page, appointment()).fire('click');
+  assert.deepEqual(onPaper(page), waiting);
+  page.posts[1].reject({kind: 'http', status: 403});
+  await page.settle();
+  assert.equal(onPaper(page).note.includes('FAKE unconfirmed'), false, 'refused: nothing is open any more');
 });
 
 test('an accepted move updates the tooltip and spoken time even when the range reload fails', async () => {

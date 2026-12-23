@@ -116,6 +116,8 @@ public class ScheduleWorkspaceViewModelAssembler {
                             + "this message to get its encounter and billing links back."},
             {"statusUnknown", "schedule.workspace.statusUnknown",
                     "CARLOS did not confirm the new status, so it may not have been saved. Check the appointment."},
+            {"changeWaiting", "schedule.workspace.changeWaiting",
+                    "CARLOS had not confirmed a change to an appointment when this was printed. Print the schedule again."},
             {"clinicMessage", "schedule.workspace.clinicMessage", "Clinic message"},
             {"clinicMessagesFailed", "schedule.workspace.clinicMessagesFailed", "Clinic messages could not be loaded."},
             {"critical", "schedule.workspace.critical", "Critical appointment"},
