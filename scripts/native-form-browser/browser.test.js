@@ -4137,6 +4137,52 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
     });
 
+    describe('when an uncertain save is confirmed at its repeat', () => {
+        /** A form whose save was carried out without a word of it, and the later entries of the clinician. */
+        const uncertain = async (mode, later) => {
+            const data = pageData(directory('river-walk'));
+            data.behaviour.lifecycle.autosave = {mode, seconds: 60};
+            const page = await openData(data);
+            await fill(page, {guide: 'FAKE guide'});
+            backend.next('nativeSave', lost, lost);
+            await button(page, 'Save').click();
+            await notice(page, 'did not confirm').waitFor();
+            await fill(page, later);
+            return page;
+        };
+        const again = page => notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+        const sent = () => backend.requests.filter(({kind}) => ['nativeSave', 'nativeDraft'].includes(kind)).map(({kind, body}) => [kind, body.set]);
+        const first = Array(3).fill(['nativeSave', {guide: 'FAKE guide'}]);
+
+        for (const mode of ['draft', 'revision']) it(`keeps what was entered since then before it is examined, drafts ${mode}`, async () => {
+            const page = await uncertain(mode, {guide: 'FAKE later', distance: '7,'});
+            await again(page);
+            await page.locator('.nf-problems').waitFor();
+            assert.deepEqual(sent(), [...first, ['nativeDraft', {guide: 'FAKE later'}]]);
+            assert.deepEqual([backend.bodies('nativeDraft')[0].token, backend.bodies('nativeDraft')[0].action], ['token-1', 'keep']);
+        });
+
+        it('keeps nothing without a later entry, and nothing where the package has no drafts', async () => {
+            const page = await uncertain('draft', {});
+            await again(page);
+            await saved(page);
+            assert.deepEqual(sent(), first);
+            const without = await uncertain('off', {guide: 'FAKE later'});
+            backend.requests.length = 0;
+            await again(without);
+            await saved(without);
+            assert.deepEqual(sent(), [first[0], ['nativeSave', {guide: 'FAKE later'}]]);
+        });
+
+        it('saves the later entry also when it cannot be kept', async () => {
+            const page = await uncertain('draft', {guide: 'FAKE later'});
+            backend.next('nativeDraft', () => [503, {}]);
+            await again(page);
+            await saved(page);
+            assert.deepEqual(sent(), [...first, ['nativeDraft', {guide: 'FAKE later'}], ['nativeSave', {guide: 'FAKE later'}]]);
+        });
+    });
+
     it('names the question whose text has a character that cannot be saved, and keeps that text until it is corrected', async () => {
         const data = pageData(directory('river-walk'));
         data.behaviour.lifecycle.autosave.seconds = 1;

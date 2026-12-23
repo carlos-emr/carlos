@@ -401,7 +401,11 @@ export class Session {
         const isSame = repeats?.submission === submission && repeats.changes === this.#changesToSend();
         // Whoever accepted something for a request has accepted it for its repeat, but not for what was typed since.
         if (isSame) already = repeats.examined;
-        if (isRepeated && !await this.#send(this.#attempt)) return false;
+        if (isRepeated) {
+            if (!await this.#send(this.#attempt)) return false;
+            // The confirmed attempt has taken the draft of this window along. What was entered since then is kept before anybody is asked about it.
+            if (model.isDirty && this.#autosave.mode !== 'off') await this.#keepDraft();
+        }
         const isComplete = this.isComplete(submission);
         // The confirmed attempt was this save. A timed one has done nothing of what a submission does besides.
         const isDone = isRepeated && isSame && !repeats.body.timed && !model.hasPageToSave;
