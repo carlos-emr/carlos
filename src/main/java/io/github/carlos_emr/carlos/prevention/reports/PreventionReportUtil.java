@@ -59,11 +59,6 @@ public final class PreventionReportUtil {
         return "0".equals(status) || "3".equals(status);
     }
 
-    /** Nothing is stored about what became of it. For a report this is no information: neither a dose nor a refusal. */
-    static boolean isOutcomeUnknown(Map<String, Object> row) {
-        return "".equals(row.get("refused"));
-    }
-
     static boolean hasIneligibleVaccination(List<Map<String, Object>> rows) {
         return rows.stream().anyMatch(row -> "2".equals(row.get("refused")));
     }

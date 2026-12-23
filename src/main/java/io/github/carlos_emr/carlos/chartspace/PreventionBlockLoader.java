@@ -184,9 +184,6 @@ public class PreventionBlockLoader implements ChartSpaceBlockLoader {
         if ("2".equals(refused)) {
             return PreventionBlockDto.State.INELIGIBLE;
         }
-        if ("".equals(refused)) {
-            return PreventionBlockDto.State.NOT_DOCUMENTED;
-        }
         String result = extras == null ? null : extras.get("result");
         if (result != null && Ascii.equalsIgnoreCase("pending", result)) {
             return PreventionBlockDto.State.PENDING;

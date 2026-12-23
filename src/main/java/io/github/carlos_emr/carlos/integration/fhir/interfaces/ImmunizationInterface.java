@@ -40,7 +40,4 @@ import io.github.carlos_emr.carlos.commn.interfaces.Immunization;
  * This interface is currently being used in FHIR mapping.
  */
 public interface ImmunizationInterface extends Immunization {
-
-    /** Whether nobody recorded if it was given. */
-    boolean lacksOutcome();
 }
