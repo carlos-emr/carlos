@@ -196,23 +196,30 @@ free, and it is not shown at all.
   to see the whole line, over what is beside it, until the pointer leaves it. With the keyboard, the
   line opens when you come to the appointment. Pointing at an appointment never covers the one
   beside it.
-- An appointment you have just moved, or whose status you have just changed, takes the next change once
-  the schedule has been read again. After a move, its **E** and **B** links open only then too: they
-  would begin a note or a bill at the old time. So do **M** and its forms, if it went to another
-  provider. This takes a moment, unless the schedule cannot be read; the page then says so and offers
-  **Retry**.
+- An appointment takes one change at a time. Once a move has been saved you can move it again or change
+  its status at once. After a status change it takes the next one once the schedule has been read again.
+- After a move, its **E** and **B** links open only once the schedule has been read again: they would
+  begin a note or a bill at the old time. So do **M** and its forms, if it went to another provider.
+  This takes a moment, unless the schedule cannot be read; the page then says so and offers **Retry**.
 - If CARLOS does not answer when you move an appointment or change its status, the page reads the
   schedule again and says that the change may not have been saved. The message stays until you
-  close it, and the appointment cannot be dragged or changed until the schedule has been read.
+  close it, and the appointment cannot be dragged or changed until the schedule has been read. After a
+  move without an answer, those links stay away until the schedule shows the appointment's new version
+  or you close the message: CARLOS may still be about to store the move. Check the appointment first.
+- When the page has to be opened again (another site, or preferences you have just saved), it waits for
+  a move or a status change that has not been answered. If that change is refused, the page stays until
+  you have closed the message, or pressed **Reload page** on it.
 - Messages appear over the last rows at the bottom right, so that one that comes or goes never moves
   the schedule under the pointer. Close one with **×** to see what is behind it.
 - Drag over free time in one column to book the time you selected: the booking form opens with
   that start, end and length. As with a click, a reserved or on-call slot in the selection asks
   first, and a same-day or same-week slot you may not book yet is refused. A selection stays
-  within one day.
+  within one day. If your browser blocks the form's window, because answering took a while, the page
+  says so and **Open the appointment form** opens it.
 - Click a week number in the month view to open that week, and a day number to open that day.
   Below the month, **Last Month** and **Next Month** step the month, and the weeks and days of
-  the two small months open their week and day, as on the legacy month page.
+  the two small months open their week and day, as on the legacy month page. With the keyboard, the
+  focus stays on the button you pressed while the months change.
 - Pointing at an appointment shows its details, and so does coming to it with the keyboard. A screen
   reader reads its time and the patient's whole name.
 - Print the page (Ctrl+P) for the schedule on paper, headed with the day, the month, or the week's
@@ -234,8 +241,8 @@ free, and it is not shown at all.
   the focus stays where it was.
 - `*` shows or hides the reasons, when the clinic has
   `TOGGLE_REASON_BY_PROVIDER` on. The choice is remembered per provider in the browser, as on the
-  legacy page. A change made while you drag an appointment, or while a move is being saved, shows
-  once the move is done.
+  legacy page. A change made while you drag an appointment, or while a move is being saved, shows at
+  once too.
 
 ### Open legacy schedule
 
@@ -282,6 +289,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [A moved visit while the schedule cannot be read](../images/schedule-workspace/22-workspace-moved-links-wait.png):
   the details already give the new time, and **E** and **B** are grey until **Retry** has read the
   schedule.
+- [A move CARLOS did not answer](../images/schedule-workspace/24-workspace-move-unknown.png): the 09:45
+  appointment is drawn where the schedule has it, without **E** and **B** until the message is closed.
 - [A booking form the browser blocked](../images/schedule-workspace/23-workspace-booking-blocked.png):
   the message at the bottom right has a button that opens it.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
