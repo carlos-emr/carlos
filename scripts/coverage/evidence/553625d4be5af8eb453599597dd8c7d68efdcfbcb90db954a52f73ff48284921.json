@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "edeb04ee4224da9d31d0957b14b11169c77a2737",
+  "comparisonSha256": "5c73dad5b76e069155dbbeea8049ecb27f75252efd0966bfe3817c7f2c5eb57a",
+  "baselineCommit": "706016e78b9d423aac68e0596bf2eb2ab7364fa8",
+  "baselineSourceTree": "edeb04ee4224da9d31d0957b14b11169c77a2737",
+  "baselineReportSha256": "08c7852bd7883000c6a92fca378c108800803f45124ee745092ce5836af8acbf",
+  "baselineLane": "Focused schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/SiteChoice.java": {
+      "executableLines": 18,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b8f5618dfb5f310424ce69d74eceba5717f477ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 554,
+      "lines": 89.35018050541517,
+      "instructions": 86.61636219221604,
+      "branches": 81.0126582278481,
+      "sourceBlob": "7814721ad648198868f75f52933294e8b93ddc51"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "executableLines": 274,
+      "lines": 100.0,
+      "instructions": 99.32773109243698,
+      "branches": 93.51851851851852,
+      "sourceBlob": "418e41a52a6fa7aa2087e6298f33ee0c768614f3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java": {
+      "executableLines": 198,
+      "lines": 98.48484848484848,
+      "instructions": 98.67549668874172,
+      "branches": 98.0,
+      "sourceBlob": "7653c3ca2e0e416e4f9c6adc6fd09aa15f76023d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeDto.java": {
+      "executableLines": 15,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "2a29cb3bd1dac2a246095e24937d54f5ab4126cc"
+    }
+  }
+}
