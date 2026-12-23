@@ -272,9 +272,9 @@ class TextLengthsOfOscar19IntegrationTest {
         database.migrate(migration());
         assertThat(columns("formFakeBCNewBorn", "COLUMN_TYPE")).as("a site without the tables").isEmpty();
         database.table("CREATE TABLE formFakeBCNewBorn (ID int AUTO_INCREMENT PRIMARY KEY, demographic_no int NOT NULL, day date NOT NULL DEFAULT '0000-00-00', c_phone varchar(60) CHARACTER SET latin1 COLLATE latin1_bin "
-                + "NOT NULL DEFAULT 'it''s' COMMENT 'FAKE ''note''', c_fsa char(3) DEFAULT NULL, c_city longtext, import_archived_c_old varchar(20) DEFAULT NULL) DEFAULT CHARSET=utf8mb4");
+                + "NOT NULL DEFAULT 'it''s' COMMENT 'FAKE ''note''', c_fsa char(3) DEFAULT NULL, c_city longtext, import_archived_c_old varchar(20) DEFAULT NULL) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
         database.table("CREATE TABLE formFakeInternetAccess (ID int AUTO_INCREMENT PRIMARY KEY, demographic_no int NOT NULL, studyID varchar(300) DEFAULT 'N/A', timeDaily tinytext, timeWeekly varchar(3) NOT NULL DEFAULT '', "
-                + "internetOtherTx varchar(400), other varchar(3)) DEFAULT CHARSET=utf8mb4");
+                + "internetOtherTx varchar(400), other varchar(3)) DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
         database.sql("SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR INSERT INTO formFakeBCNewBorn (demographic_no, day, c_phone) VALUES (?, '2020-02-31', '\u00e9 555-0100 ')", PATIENT);
         var rows = database.bytes("formFakeBCNewBorn", "1 = 1");
         var kept = columns("formFakeBCNewBorn", KEPT);
@@ -300,12 +300,13 @@ class TextLengthsOfOscar19IntegrationTest {
             database.sql("INSERT INTO " + fake(table) + " (demographic_no, provider_no, " + texts.getLast() + ") VALUES (?, ?, 'x')", PATIENT, PROVIDER);
             database.migrate(migration());
             database.tables.forget();
-            database.grant(FakePlans.source("fakeLengths", fake(table), "append"));
+            String source = "fakeLengths" + table;
+            database.grant(FakePlans.source(source, fake(table), "append"));
             var fields = new LinkedHashMap<String, Storage.Field>();
             for (String column : texts) fields.put(column, FakePlans.field(column, Codec.TEXT, null, null));
             var plan = FakePlans.with(SamplePackage.plan("shape-map"), "cf".repeat(32), fields.keySet().stream().map(column -> FakePlans.question(column, Type.STRING)).toList(),
-                    new Storage(Storage.Backend.MAPPED, "fakeLengths", FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null), Map.of(), fields, Map.of(), List.of(), false));
-            var old = database.mapped.read(plan, PATIENT, new RecordRef("fakeLengths", Integer.parseInt(database.one("SELECT MAX(ID) FROM " + fake(table))))).orElseThrow();
+                    new Storage(Storage.Backend.MAPPED, source, FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null), Map.of(), fields, Map.of(), List.of(), false));
+            var old = database.mapped.read(plan, PATIENT, new RecordRef(source, Integer.parseInt(database.one("SELECT MAX(ID) FROM " + fake(table))))).orElseThrow();
             assertThat(old.answers().values()).as(table).containsEntry(texts.getLast(), Answer.of("x"));
             for (StoredRecord base : new StoredRecord[] {null, old}) {
                 var answers = texts.stream().collect(Collectors.toMap(column -> column, column -> Answer.of(TINYTEXT)));
