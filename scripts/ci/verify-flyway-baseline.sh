@@ -307,7 +307,8 @@ $MYSQL -e "CREATE DATABASE ${ADOPT_DB};"
 $MYSQL "${ADOPT_DB}" -e "CREATE TABLE dxphcpgroup (dxcode int NOT NULL, level1 varchar(100) NOT NULL, level2 varchar(100) NOT NULL, PRIMARY KEY (dxcode)) ENGINE=MyISAM DEFAULT CHARSET=latin1; INSERT INTO dxphcpgroup (dxcode, level1, level2) VALUES (2, 'Clinic padded sentinel', 'Custom padded grouping'), (250, 'Clinic PHCP sentinel', 'Custom diabetes grouping'), (320, 'Clinic collision sentinel', 'Custom collision grouping');"
 
 # Real BC installs can already have this live legacy form even though the consolidated
-# V1.0.1 fixture does not. Verify V1.0.6's IF NOT EXISTS contract preserves it verbatim.
+# V1.0.1 fixture does not. Verify that V1.0.6's IF NOT EXISTS leaves its columns and data alone,
+# and that V1.0.59.112 widens its short text as in every other installation.
 if [ "${PROV}" = "bc" ]; then
   $MYSQL "${ADOPT_DB}" -e "CREATE TABLE formBCNewBorn2008 (ID int NOT NULL AUTO_INCREMENT, demographic_no int NOT NULL DEFAULT 0, Section16Text varchar(255) DEFAULT NULL, PRIMARY KEY (ID)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4; INSERT INTO formBCNewBorn2008 (demographic_no, Section16Text) VALUES (-2008, 'legacy-sentinel');"
 fi
@@ -363,10 +364,11 @@ if [ "${PROV}" = "bc" ]; then
     echo "::error::adopted BC PHCP lookup did not preserve the legacy 0320/320 collision mapping"
     exit 1
   fi
-  ADOPT_BC_TYPE=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008' AND column_name='Section16Text' AND data_type='varchar' AND character_maximum_length=255")
+  ADOPT_BC_TYPE=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008' AND column_name='Section16Text' AND data_type='mediumtext' AND is_nullable='YES'")
+  ADOPT_BC_COLUMNS=$($MYSQL -N -e "SELECT GROUP_CONCAT(column_name ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='${ADOPT_DB}' AND table_name='formBCNewBorn2008'")
   ADOPT_BC_SENTINEL=$($MYSQL -N "${ADOPT_DB}" -e "SELECT COUNT(*) FROM formBCNewBorn2008 WHERE demographic_no=-2008 AND Section16Text='legacy-sentinel'")
-  if [ "${ADOPT_BC_TYPE}" != "1" ] || [ "${ADOPT_BC_SENTINEL}" != "1" ]; then
-    echo "::error::BC adopted formBCNewBorn2008 was altered or its sentinel data was lost"
+  if [ "${ADOPT_BC_TYPE}" != "1" ] || [ "${ADOPT_BC_COLUMNS}" != "ID,demographic_no,Section16Text" ] || [ "${ADOPT_BC_SENTINEL}" != "1" ]; then
+    echo "::error::BC adopted formBCNewBorn2008 has other columns (${ADOPT_BC_COLUMNS}), a text that was not widened, or lost its sentinel data"
     exit 1
   fi
   # An adopted install gets the same lists: bc/V1.0.6 creates the tables, V1.0.59.70 fills them.
