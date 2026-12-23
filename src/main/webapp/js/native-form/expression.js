@@ -899,32 +899,57 @@ class Compilation {
 
     map(sources, site, at, depth) {
         this.amount('map', sources, 2, 3, at);
-        const value = this.plain('map', sources[0], site, depth);
+        const key = this.alternative(() => this.plain('map', sources[0], site, depth), site);
+        const value = key.made;
         check(value.type !== 'date', null, sources[0].pointer, 'map: a text, a number or a yes/no value is expected');
         const {source, pointer} = sources[1];
         check(isObject(source) && Object.keys(source).length, null, pointer, 'map needs an object with results by code');
         const generic = new Unifier();
-        const results = new Map(Object.entries(source).map(([code, entry]) => {
+        const result = argument => this.alternative(() => ({run: this.outcome('map', argument, generic, site, depth)}), site);
+        const codes = Object.keys(source);
+        const some = Object.entries(source).map(([code, entry]) => {
             const place = pointer + '/' + escape(code);
             check(canonical(code, value.type), null, place, 'map: the code is not a plain ' + value.type);
-            return [code, this.outcome('map', {source: entry, pointer: place}, generic, site, depth)];
-        }));
-        const other = sources.length > 2 ? this.outcome('map', sources[2], generic, site, depth) : () => null;
+            return result({source: entry, pointer: place});
+        });
+        const other = sources.length > 2 ? some.push(result(sources[2])) - 1 : -1;
+        const positions = new Map(codes.map((code, position) => [code, position]));
+        return this.find(key, some, code => positions.get(String(code instanceof Decimal ? plain(code) : code)) ?? other, generic, site);
+    }
+
+    /** {needs, run} of what compile makes, apart from the needs around it, and the whole as made. */
+    alternative(compile, site) {
+        const around = this.needs;
+        this.needs = [];
+        const made = compile();
+        const {needs} = this;
+        this.needs = around;
+        return {needs, run: alone(made.run, site), made};
+    }
+
+    /** position gives the place of the result for the value of the key, -1 for none. */
+    find(key, results, position, generic, site) {
+        const found = frame => {
+            const value = key.made.run(frame);
+            return value === null ? -1 : position(value);
+        };
+        const choice = frame => ({position: found(frame), isCertain: key.made.run({...frame, isStrict: true}) !== null});
+        this.needs.push({some: [...results, key].map(({needs, run}) => ({needs, run})), taken: 'keyed', choice: alone(choice, site)});
         return {type: generic.type, run: frame => {
             spend(frame);
-            const key = value.run(frame);
-            if (key === null) return null;
-            return (results.get(String(key instanceof Decimal ? plain(key) : key)) ?? other)(frame);
+            return results[found(frame)]?.made.run(frame) ?? null;
         }};
     }
 
     bands(sources, site, at, depth) {
         this.amount('bands', sources, 2, 3, at);
-        const value = this.plain('bands', sources[0], site, depth);
+        const key = this.alternative(() => this.plain('bands', sources[0], site, depth), site);
+        const value = key.made;
         this.require(value, 'decimal', sources[0].pointer, 'bands');
         const {source, pointer} = sources[1];
         check(Array.isArray(source) && source.length, null, pointer, 'bands needs a list of pairs');
         const generic = new Unifier();
+        const result = argument => this.alternative(() => ({run: this.outcome('bands', argument, generic, site, depth)}), site);
         const minimums = [];
         const results = source.map((pair, i) => {
             const place = pointer + '/' + i;
@@ -934,15 +959,13 @@ class Compilation {
             const minimum = number(pair[0], place + '/0');
             check(!i || compareDecimals(minimum, minimums[i - 1]) > 0, null, place + '/0', 'Bands are listed in ascending order');
             minimums.push(minimum);
-            return this.outcome('bands', {source: pair[1], pointer: place + '/1'}, generic, site, depth);
+            return result({source: pair[1], pointer: place + '/1'});
         });
-        const below = sources.length > 2 ? this.outcome('bands', sources[2], generic, site, depth) : () => null;
-        return {type: generic.type, run: frame => {
-            spend(frame);
-            const decimal = value.run(frame);
-            if (decimal === null) return null;
-            return (results[minimums.findLastIndex(minimum => compareDecimals(decimal, minimum) >= 0)] ?? below)(frame);
-        }};
+        const below = sources.length > 2 ? results.push(result(sources[2])) - 1 : -1;
+        return this.find(key, results, decimal => {
+            const band = minimums.findLastIndex(minimum => compareDecimals(decimal, minimum) >= 0);
+            return band < 0 ? below : band;
+        }, generic, site);
     }
 
     cases(sources, site, at, depth) {
@@ -997,7 +1020,7 @@ class Compilation {
             check(!site.scope || site.scope.isGroup(source), null, pointer, 'Unknown repeating group "' + source + '"');
             this.refer('group', source);
             const group = site.scope?.inside(source) ?? null;
-            return {type: 'rows', group, fields: name => group?.item(name), run: frame => {
+            return {type: 'rows', group, name: source, fields: name => group?.item(name), run: frame => {
                 spend(frame);
                 return frame.context.rows(source);
             }};
@@ -1012,18 +1035,31 @@ class Compilation {
         const rows = this.rows(sources[0], site, depth);
         const overGroup = rows.group !== undefined;
         const inside = {scope: overGroup ? rows.group : site.scope, row: rows, overGroup: site.overGroup || overGroup};
+        const around = this.needs;
+        this.needs = [];
         const body = sources.length > 1 ? this.plain(name, sources[1], inside, depth) : {type: 'boolean', run: () => true};
+        const ofBody = this.needs;
+        this.needs = around;
         const entries = frame => {
             spend(frame);
             return (rows.run(frame) ?? []).map(row => ({row, frame: {...frame, context: overGroup ? frame.context.at(row) : frame.context, row}}));
         };
         if (name === 'each') {
             check(body.type !== MISSING, null, sources[1].pointer, 'each: a value is expected');
+            if (overGroup && rows.select) around.push({group: rows.name, needs: ofBody, select: alone(rows.select, site)});
+            else around.push(...ofBody);
             return {type: body.type && body.type + '[]', run: frame => entries(frame).map(entry => body.run(entry.frame))};
         }
         this.require(body, 'boolean', sources.at(-1).pointer, name);
         const chosen = frame => entries(frame).filter(entry => body.run(entry.frame) === true).map(entry => entry.row);
-        return name === 'where' ? {...rows, type: 'rows', run: chosen} : {type: 'decimal', run: frame => whole(chosen(frame).length)};
+        if (name === 'countRows') return {type: 'decimal', run: frame => whole(chosen(frame).length)};
+        // The rows for which the condition holds, and those for which nobody knows it.
+        const select = frame => (rows.select?.(frame) ?? entries(frame).map(({row}) => ({row, isChosen: true, isOpen: false}))).map(({row, isChosen, isOpen}) => {
+            const holds = at => body.run({...at, context: overGroup ? at.context.at(row) : at.context, row});
+            const known = holds({...frame, isStrict: true});
+            return {row, isChosen: isChosen && holds(frame) === true, isOpen: known === null || isOpen && known};
+        }).filter(({isChosen, isOpen}) => isChosen || isOpen);
+        return {...rows, type: 'rows', run: chosen, select};
     }
 
     require({type}, expected, pointer, name) {
@@ -1114,10 +1150,14 @@ export const references = compiled => compiled.references;
 
 /**
  * What has to be recorded for a value: a reference for each that an operator reads, and {some, taken, choice} where the operator leaves
- * missing values out or chooses one, as if and cases do. The value is made of the first of some that is there, of all that are there, or
+ * missing values out or chooses one, as if, cases, map and bands do. The value is made of the first of some that is there, of all that are there, or
  * of the one that a condition has chosen: choice gives {position, isCertain}, without a result there for no result, and isCertain is
  * false when a condition that was asked cannot be decided: it has no value or compares something missing. Each of some is {needs, run}: a list like this one, and its value alone, which can
- * be there although nothing is recorded. Inside of a loop run and choice are null. What the conditions of if and cases read is not among
- * the needs, and neither are the fields of rows of an operation that the expression goes through itself.
+ * be there although nothing is recorded. Inside of a loop run and choice are null. taken is keyed where a key finds the result in
+ * a table: the key is the last of some, and stands behind the value itself when it finds none, or one that reads nothing.
+ *
+ * What is read in the rows of a repeating group that a condition selects is {group, needs, select}: select gives {row, isChosen, isOpen}
+ * for every row that is selected or can be, open when the condition cannot be decided for it, and is null inside of a loop. What a
+ * condition reads is not among the needs, and neither are the fields of rows of an operation that the expression goes through itself.
  */
 export const needs = compiled => compiled.needs;

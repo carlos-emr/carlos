@@ -210,11 +210,17 @@ class ExpressionFixtureUnitTest {
         assertThat(names(compile(JSON.readTree("{\"and\": {\"items\": [\"b\", \"c\"]}}")).needs())).isEqualTo("[b, c]");
         assertThat(names(compile(JSON.readTree("{\"if\": [{\"item\": \"b\"}, {\"and\": {\"items\": [\"b\", \"c\"]}}, {\"item\": \"c\"}]}")).needs())).isEqualTo("[chosen[[b, c], [c]]]");
         assertThat(names(compile(JSON.readTree("{\"cases\": [[{\"item\": \"b\"}, {\"item\": \"s\"}], [{\"item\": \"c\"}, \"-\"], {\"item\": \"t\"}]}")).needs())).isEqualTo("[chosen[[s], [], [t]]]");
+        assertThat(names(compile(JSON.readTree("{\"map\": [{\"item\": \"s\"}, {\"a\": {\"item\": \"t\"}, \"b\": \"-\"}, {\"item\": \"h\"}]}")).needs())).isEqualTo("[keyed[[t], [], [h], [s]]]");
+        assertThat(names(compile(JSON.readTree("{\"bands\": [{\"item\": \"n\"}, [[0, {\"item\": \"m\"}]], 1]}")).needs())).isEqualTo("[keyed[[m], [], [n]]]");
+        var selected = "{\"where\": [\"visits\", {\"eq\": [{\"item\": \"place\"}, {\"item\": \"s\"}]}]}";
+        assertThat(names(compile(JSON.readTree("{\"countRows\": [%s, {\"item\": \"seen\"}]}".formatted(selected))).needs())).isEqualTo("[visits]");
+        assertThat(names(compile(JSON.readTree("{\"max\": {\"each\": [%s, {\"add\": [{\"item\": \"weight\"}, {\"item\": \"n\"}]}]}}".formatted(selected))).needs())).isEqualTo("[all[[visits, visits[weight, n]]]]");
     }
 
     private static String names(List<Expression.Need> needs) {
         return needs.stream().map(need -> switch (need) {
             case Expression.Reference read -> read.name();
+            case Expression.OfRows rows -> rows.group() + names(rows.needs());
             case Expression.Some some -> some.taken().name().toLowerCase(Locale.ROOT) + some.alternatives().stream().map(Expression.Alternative::needs).map(ExpressionFixtureUnitTest::names).toList();
         }).toList().toString();
     }

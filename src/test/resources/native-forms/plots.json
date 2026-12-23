@@ -225,7 +225,7 @@
         {"x": 5, "y": {"mul": [{"number": {"item": "note"}}, {"at": [{"each": [{"rows": "visits"}, {"first": [{"item": "weight"}, 1]}]}, 0]}]}}
       ]}],
       "answers": {"note": "12 lb", "day": "raw:early Feb", "visits": [{"age": "2"}]}, "facts": {"birthDate": "2020-01-15"},
-      "places": [[null, null, null, null, null]], "notDrawn": 5, "words": [["5", "12 lb"], ["5", "12 lb"], ["5", "12 lb"], ["early Feb", "4"], ["5", "?"]]
+      "places": [[null, null, null, null, null]], "notDrawn": 5, "words": [["5", "12 lb"], ["5", "12 lb"], ["5", "12 lb"], ["early Feb", "4"], ["5", "12 lb"]]
     },
     {
       "name": "a literal and a fact are no record: beside an empty answer there is nothing to name",
@@ -245,6 +245,76 @@
       ],
       "answers": {"visits": [{"age": "2", "weight": "5"}]}, "results": {"readings": [{"value": "12"}, {"value": "14"}, {"value": "12 lb"}]},
       "places": [[[200, 352], [200, 344], null], [[140, 380]]], "notDrawn": 1, "words": [["5", "12 lb"]]
+    },
+    {
+      "name": "only the result that the key of a table finds counts, whatever the others have",
+      "series": [{"points": [
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"kg": {"item": "note"}, "lb": {"written": "first"}}]}}},
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"lb": {"written": "first"}}, {"item": "note"}]}}},
+        {"x": 5, "y": {"number": {"bands": [{"item": "second"}, [[0, {"written": "first"}], [10, {"item": "note"}]]]}}},
+        {"x": 5, "y": {"number": {"bands": [{"item": "second"}, [[30, {"written": "first"}]], {"item": "note"}]}}},
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"kg": {"item": "note"}, "lb": {"written": "third"}}]}}},
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"kg": {"written": "first"}, "lb": {"item": "note"}}]}}}
+      ]}],
+      "answers": {"unit": "kg", "note": "12 lb", "second": "20", "third": "7"},
+      "places": [[null, null, null, null, null, null]], "notDrawn": 5, "words": [["5", "12 lb"], ["5", "12 lb"], ["5", "12 lb"], ["5", "12 lb"], ["5", "12 lb"]]
+    },
+    {
+      "name": "a key stands behind the value itself when it finds no result, or one that reads nothing, or when it cannot be used",
+      "series": [{"points": [
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"kg": {"item": "note"}, "lb": {"written": "first"}}]}}},
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"stone": null, "kg": {"written": "first"}}]}}},
+        {"x": 5, "y": {"bands": [{"number": {"item": "note"}}, [[0, {"item": "second"}], [10, {"item": "third"}]]]}},
+        {"x": 5, "y": {"mul": [{"number": {"item": "note"}}, {"map": [{"answered": [{"item": "first"}]}, {"true": 2, "false": 1}]}]}}
+      ]}],
+      "answers": {"unit": "stone", "note": "12 lb"},
+      "places": [[null, null, null, null]], "notDrawn": 4, "words": [["5", "stone"], ["5", "stone"], ["5", "12 lb"], ["5", "12 lb"]]
+    },
+    {
+      "name": "without a value of the key nobody knows which result it is",
+      "series": [{"points": [
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"kg": {"item": "note"}, "lb": {"written": "first"}}]}}},
+        {"x": 5, "y": {"number": {"bands": [{"item": "second"}, [[0, {"item": "note"}], [10, {"written": "first"}]]]}}},
+        {"x": 5, "y": {"mul": [{"number": {"item": "note"}}, {"map": [{"item": "unit"}, {"kg": 1}]}]}},
+        {"x": 5, "y": {"map": [{"item": "unit"}, {"kg": 1}]}},
+        {"x": 5, "y": {"number": {"map": [{"item": "unit"}, {"kg": {"written": "first"}, "lb": {"written": "third"}}]}}}
+      ]}],
+      "answers": {"note": "12 lb"},
+      "places": [[null, null, null, null, null]], "notDrawn": 3, "words": [["5", "?"], ["5", "?"], ["5", "?"]]
+    },
+    {
+      "name": "what the condition of a selection reads does not count",
+      "series": [{"points": [
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"rows": "visits"}, {"missing": [{"item": "age"}]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"first": [{"each": [{"where": [{"rows": "visits"}, {"missing": [{"var": "row", "field": "age"}]}]}, {"var": "row", "field": "weight"}]}]}},
+        {"x": 5, "y": {"mul": [{"number": {"item": "note"}}, {"countRows": [{"rows": "visits"}, {"missing": [{"item": "age"}]}]}]}}
+      ]}],
+      "answers": {"note": "14 lb", "visits": [{"weight": "12 lb"}]},
+      "places": [[null, null, null]], "notDrawn": 3, "words": [["5", "12 lb"], ["5", "12 lb"], ["5", "14 lb"]]
+    },
+    {
+      "name": "a text of a row that is not selected is never named",
+      "series": [{"points": [
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 2]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 3]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"rows": "visits"}, {"gt": [{"item": "age"}, 0]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"where": [{"rows": "visits"}, {"lt": [{"item": "age"}, 2]}]}, {"eq": [{"item": "age"}, 2]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"where": [{"rows": "visits"}, {"lt": [{"item": "age"}, 4]}]}, {"gt": [{"item": "age"}, 1]}]}, {"item": "weight"}]}, 0]}}
+      ]}],
+      "answers": {"visits": [{"age": "1", "weight": "12 lb"}, {"age": "2", "weight": "14 lb"}, {"age": "4"}]},
+      "places": [[null, null, null, null, null]], "notDrawn": 3, "words": [["5", "14 lb"], ["5", "12 lb, 14 lb"], ["5", "14 lb"]]
+    },
+    {
+      "name": "nobody knows whether a row is selected when its condition cannot be decided",
+      "series": [{"points": [
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 3]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 2]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 2]}]}, {"eq": [{"item": "weight"}, 3]}]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 3]}]}, true]}, {"item": "weight"}]}, 0]}},
+        {"x": 5, "y": {"at": [{"each": [{"where": [{"where": [{"rows": "visits"}, {"eq": [{"item": "age"}, 3]}]}, false]}, {"item": "weight"}]}, 0]}}
+      ]}],
+      "answers": {"visits": [{"weight": "12 lb"}, {"age": "2", "weight": "7"}]},
+      "places": [[null, [200, 372], null, null, null]], "notDrawn": 3, "words": [["5", "?"], ["5", "?"], ["5", "?"]]
     }
   ]
 }
