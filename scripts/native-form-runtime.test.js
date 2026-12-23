@@ -295,6 +295,65 @@ describe('wording', () => {
     });
 });
 
+describe('a window whose save has left a draft on the server', () => {
+    const URLS = {save: '/carlos/form/nativeSave', draft: '/carlos/form/nativeDraft'};
+    let Session;
+    let FormModel;
+    before(async () => { [{Session}, {FormModel}] = await Promise.all(['session', 'model'].map(name => import(DIRECTORY + name + '.js'))); });
+
+    /**
+     * Saves the note of a new form.
+     *
+     * @param later what the clinician enters while the save is on its way
+     * @return the requests for drafts and what the page says then
+     */
+    const save = async (t, {hasDraft, later = {}, mode = 'draft'}) => {
+        const question = type => ({type, text: 'FAKE', page: 'p', group: null, options: [], maxLength: null});
+        const data = {view: 'edit', form: {language: 'en'}, urls: URLS, record: {id: null, isNew: true, isReadOnly: false}, editor: {token: 'one'}, groups: {}, parameters: {}, clinic: {}, facts: {}, results: {},
+            questions: {note: question('string'), size: question('decimal')}, layout: {controls: {}, pages: [{id: 'p'}]}, answers: {values: {}, rows: {}}, behaviour: {lifecycle: {autosave: {mode}}}};
+        const model = new FormModel(data);
+        const enter = answers => model.edit(Object.entries(answers).map(([id, answer]) => [model.cell(id), answer]));
+        const drafts = [];
+        const given = {location: {href: 'http://localhost/carlos/form/native?form=f&formId=new'}, history: {state: null, replaceState() {}}, window: {refreshEncounterForms: () => true, opener: null},
+            document: {querySelector: () => ({value: 'FAKE-CSRF'})}, fetch: async (url, {body}) => {
+                const sent = JSON.parse(body);
+                if (url === URLS.draft) drafts.push([sent.token, sent.action, sent.set]);
+                else enter(later);
+                return Response.json(url === URLS.draft ? {saved: null} : {record: {id: '5', isNew: false}, token: 'two', rowKeys: {}, waiting: {}, links: {}, hasDraft});
+            }};
+        const had = Object.fromEntries(Object.keys(given).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+        for (const [name, value] of Object.entries(given)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
+        t.after(() => { for (const [name, own] of Object.entries(had)) if (own) Object.defineProperty(globalThis, name, own); else delete globalThis[name]; });
+        const view = {main: {setAttribute() {}, removeAttribute() {}}, notices: {querySelectorAll: () => []}, state: {textContent: ''}, setState(text) { this.state.textContent = text; }, notice() {}, announce() {}, tellPaper() {}, clearIssues() {}, nameOf: ({id}) => id};
+        const session = new Session(data, model, view);
+        session.commands = {start() {}};
+        enter({note: {state: 'VALUE', text: 'FAKE'}});
+        assert.equal(await session.save('save'), true);
+        return [drafts, view.state.textContent.replace(/\d.*(?=\.$)/, 'TIME')];
+    };
+    const VALUE = {size: {state: 'VALUE', text: '7'}};
+    const UNFINISHED = {size: {state: 'INVALID', text: '7,', problem: 'FAKE'}};
+
+    it('removes it when nothing is unsaved any more, and says that the form is saved', async t => {
+        assert.deepEqual(await save(t, {hasDraft: true}), [[['two', 'discard', {}]], 'Saved at TIME.']);
+        assert.deepEqual(await save(t, {hasDraft: true, mode: 'off'}), [[['two', 'discard', {}]], 'Saved at TIME.']);
+    });
+
+    it('puts what was entered later in its place', async t => {
+        assert.deepEqual(await save(t, {hasDraft: true, later: VALUE}), [[['two', 'keep', {size: '7'}]], 'Unsaved answers kept privately at TIME.']);
+    });
+
+    it('removes it also when what was entered later is not finished, which no draft holds', async t => {
+        assert.deepEqual(await save(t, {hasDraft: true, later: UNFINISHED}), [[['two', 'discard', {}]], 'Unsaved changes Not kept, because it is not finished: size.']);
+    });
+
+    it('sends nothing when no draft was left, or when the package has none for what was entered later', async t => {
+        assert.deepEqual(await save(t, {hasDraft: false}), [[], 'Saved at TIME.']);
+        assert.deepEqual(await save(t, {hasDraft: false, later: VALUE}), [[], 'Unsaved changes']);
+        assert.deepEqual(await save(t, {hasDraft: true, later: VALUE, mode: 'off'}), [[], 'Unsaved changes']);
+    });
+});
+
 describe('sources of the runtime', () => {
     it('neither evaluate text, write markup, nor keep answers in the browser', () => {
         for (const [name, text] of sources()) {

@@ -69,6 +69,8 @@ export class Session {
     #isUndecided = false;
     /** CARLOS may hold a draft that this window has kept, or that the clinician took over in it. */
     #hasDraft = false;
+    /** What the page said after the last save. */
+    #savedWords = '';
     /** The clinician has left without saving, but the browser did not close the window. */
     #isDiscarded = false;
     /** The clinician was told that the session has ended. Nothing goes to the server by itself any more. */
@@ -403,8 +405,8 @@ export class Session {
         if (isSame) already = repeats.examined;
         if (isRepeated) {
             if (!await this.#send(this.#attempt)) return false;
-            // The confirmed attempt has taken the draft of this window along. What was entered since then is kept before anybody is asked about it.
-            if (model.isDirty && this.#autosave.mode !== 'off') await this.#keepDraft();
+            // What was entered since then is kept before anybody is asked about it.
+            await this.#settleDraft(true);
         }
         const isComplete = this.isComplete(submission);
         // The confirmed attempt was this save. A timed one has done nothing of what a submission does besides.
@@ -425,6 +427,7 @@ export class Session {
             const question = this.lifecycle.confirmSave?.[submission];
             if (question !== undefined && isAsking && !await confirm(view.wording(question, {}), {accept: say('action.save')})) return false;
             if (!await this.#send(this.#prepare(submission, examined))) return false;
+            await this.#settleDraft();
         }
         if (!isExit) {
             this.#readAfterSave();
@@ -552,6 +555,8 @@ export class Session {
         const {model, view} = this;
         const wasNew = this.record.isNew;
         this.token = reply.token;
+        // One that the clinician has not decided about is not of this window yet.
+        this.#hasDraft = reply.hasDraft === true && !this.#isUndecided;
         if (wasNew) this.#isFirst = true;
         this.#tellSaved(reply, attempt.body.timed);
         for (const item of attempt.refresh) {
@@ -571,7 +576,6 @@ export class Session {
             return this.#endAfterSave(attempt, error);
         }
         this.#kept = null;
-        this.#hasDraft = false;
         this.#isBlocked = false;
         view.notice('other-draft');
         this.#hasSaved = true;
@@ -581,7 +585,8 @@ export class Session {
         view.notice('effects', this.#waiting.length ? {severity: 'warning', text: this.#waitingText(), canClose: false} : undefined);
         if (wasNew || !attempt.body.timed) this.#refreshChartWindow();
         this.#changed();
-        view.setState(model.isDirty ? say('state.unsaved') : this.#savedText());
+        this.#savedWords = this.#savedText();
+        view.setState(model.isDirty ? say('state.unsaved') : this.#savedWords);
         if (model.isDirty && !attempt.body.timed) view.announce(say('save.later'));
         this.#isClosing = !this.token;
         return true;
@@ -657,11 +662,14 @@ export class Session {
     #endAfterSave(attempt, error) {
         console.error(error);
         this.view.setState(say('state.saved', {time: clock()}));
-        return this.#end(attempt, say('save.reopen'), {label: say('save.reopenAction'), run: () => {
+        this.#end(attempt, say('save.reopen'), {label: say('save.reopenAction'), run: () => {
             this.#isLeaving = true;
             location.replace(this.#address());
             return false;
         }});
+        // Nothing was entered after the save, so a draft that it left has nothing that is still wanted.
+        if (this.#hasDraft && this.#isLeaving) void this.#keep('discard', true);
+        return false;
     }
 
     /**
@@ -910,7 +918,7 @@ export class Session {
         const result = await this.server.sendSafely(this.data.urls.save, attempt.body, isConfirmation);
         this.#isSending = false;
         if (result.state === 'ok') {
-            this.#accept(attempt, result.data);
+            if (this.#accept(attempt, result.data)) await this.#settleDraft();
             this.#readAfterSave();
         } else if (result.state === 'refused' && ['check', 'invalid'].includes(result.error?.code)) await this.#keepDraft(false, true);
         else if (result.state === 'refused' && result.error.code === 'conflict') this.#endRepeated(attempt, result.error.message);
@@ -965,6 +973,24 @@ export class Session {
         return true;
     }
 
+    /**
+     * A save that was confirmed at its repeat leaves a draft that holds more than the save: what was entered while nobody knew
+     * whether it was carried out, and may have been taken back since. The saved answers in it would be offered as unsaved work
+     * in the next new form. What is unsaved now takes its place, and when that is nothing, it goes.
+     *
+     * @param isRepeated what is unsaved now is kept also when no draft was left
+     */
+    async #settleDraft(isRepeated = false) {
+        if (!this.token || this.#isStopped) return;
+        const {model} = this;
+        const {set, rows} = this.#draftPatch();
+        const isNothing = !model.isDirty || ![set, rows].some(part => Object.keys(part).length);
+        const isLeft = this.#hasDraft;
+        if (isLeft && isNothing) await this.#dropDraft();
+        // Of an entry that is not finished this says that it is not kept.
+        if ((isLeft || isRepeated) && model.isDirty && this.#autosave.mode !== 'off') await this.#keepDraft();
+    }
+
     /** What was kept and then taken back would be offered as unsaved work at the next opening. */
     async #dropDraft(isLast) {
         if (!this.#hasDraft) return;
@@ -974,7 +1000,8 @@ export class Session {
         if (state !== 'ok') return;
         this.#hasDraft = false;
         this.#kept = null;
-        if (!this.model.isDirty) this.view.setState('');
+        // The words of the save that left this draft stay.
+        if (!this.model.isDirty && this.view.state.textContent !== this.#savedWords) this.view.setState('');
     }
 
     #keep(action, isLast) {

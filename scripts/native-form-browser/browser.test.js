@@ -4279,6 +4279,167 @@ describe('drafts and timed saves', () => {
         });
     });
 
+    describe('when the repeat of a save leaves a draft that holds more than the save', () => {
+        /** The database carries the save out, and its commit gives no answer. */
+        const uncertain = carryOut => carryOut({isUncertain: true});
+        const kept = () => backend.bodies('nativeDraft').map(({token, action, set}) => [token, action, set.guide ?? null]);
+        const first = ['token-0', 'keep', 'FAKE later'];
+        const look = (page, how) => page.evaluate(value => {
+            Object.defineProperty(document, 'visibilityState', {value, configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        }, how);
+        /** A window with another entry than those that the save needs, which was kept while the clinician looked at another window. */
+        const opened = async (more, change = () => {}) => {
+            const data = pageData(directory('river-walk'), more);
+            data.behaviour.lifecycle.autosave = {mode: 'draft', seconds: 60};
+            change(data);
+            const page = await openData(data, {assets: directory('river-walk')});
+            await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+            await completeWalk(page);
+            return page;
+        };
+        const enterLater = async page => {
+            await fill(page, {guide: 'FAKE later'});
+            await look(page, 'hidden');
+            await eventually(() => assert.equal(backend.bodies('nativeDraft').length, 1));
+            await look(page, 'visible');
+        };
+        /** Save and exit was carried out without a word of it, also at the second try, and the clinician went on. */
+        const unconfirmed = async () => {
+            const page = await opened();
+            backend.next('nativeSave', uncertain, unavailable);
+            await button(page, 'Save and exit').click();
+            await answer(page, 'OK');
+            await notice(page, 'did not confirm').waitFor();
+            await enterLater(page);
+            return page;
+        };
+        const closed = page => page.waitForSelector('body[data-closed]');
+        /** Whether the form that is opened next offers something, and what the guide is then. */
+        const offeredIn = async (page, record) => {
+            const address = new URL(page.url());
+            address.searchParams.set('formId', record);
+            await page.goto(address.href);
+            await page.waitForSelector('#native-form[data-state=open]');
+            const offer = notice(page, 'unsaved answers from');
+            if (!await offer.count()) return null;
+            await offer.getByRole('button', {name: 'Use them'}).click();
+            await offer.waitFor({state: 'detached'});
+            return [await field(page, 'guide').inputValue(), await field(page, 'hours').inputValue()];
+        };
+
+        it('removes it with “Save and exit” after the entry was taken back, so that a new form does not offer the saved answers', async () => {
+            const page = await unconfirmed();
+            await fill(page, {guide: ''});
+            await button(page, 'Save and exit').click();
+            await closed(page);
+            assert.match(await state(page).textContent(), /^Saved at/);
+            await eventually(() => assert.deepEqual(kept(), [first, ['token-1', 'discard', null]]));
+            assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+            assert.equal(await offeredIn(page, 'new'), null);
+            assert.equal(await offeredIn(page, '501'), null);
+        });
+
+        it('puts the later entry in its place, which is then offered with the saved record and not in a new form', async () => {
+            const page = await unconfirmed();
+            await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+            await eventually(() => assert.deepEqual(kept(), [first, ['token-1', 'keep', 'FAKE later']]));
+            // The browser ends here, before the next save.
+            assert.equal(await offeredIn(page, 'new'), null);
+            assert.deepEqual(await offeredIn(page, '501'), ['FAKE later', '4']);
+        });
+
+        it('removes it when the later entry could not be kept and the clinician leaves without saving', async () => {
+            const page = await unconfirmed();
+            // The save of the later entry is refused, so that it is still there when the clinician leaves.
+            await fill(page, {walkDate: ''});
+            backend.next('nativeDraft', unavailable);
+            await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+            await page.locator('.nf-problems').waitFor();
+            await waitForState(page, 'could not be kept');
+            await button(page, 'Exit').click();
+            await answer(page, 'Leave without saving');
+            await closed(page);
+            await eventually(() => assert.deepEqual(kept(), [first, ['token-1', 'keep', 'FAKE later'], ['token-1', 'discard', null]]));
+            assert.equal(await offeredIn(page, 'new'), null);
+            assert.equal(await offeredIn(page, '501'), null);
+        });
+
+        it('removes it when only an entry that is not finished is left, and says that this one is not kept', async () => {
+            const page = await unconfirmed();
+            await fill(page, {guide: '', startTime: '99'});
+            await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+            await waitForState(page, 'Not kept, because it is not finished: Start time');
+            assert.deepEqual(kept(), [first, ['token-1', 'discard', null]]);
+            assert.equal(await field(page, 'startTime').inputValue(), '99');
+        });
+
+        for (const mode of ['draft', 'revision']) it(`removes it also when the first repeat is confirmed, for a ${mode === 'draft' ? 'pressed' : 'timed'} save, and still says that it is saved`, async () => {
+            const page = await opened({}, ({behaviour: {lifecycle}}) => { if (mode === 'revision') lifecycle.autosave = {mode, seconds: 3}; });
+            backend.next('nativeSave', uncertain);
+            if (mode === 'draft') {
+                await enterLater(page);
+                await fill(page, {guide: ''});
+                await button(page, 'Save').click();
+            } else await page.evaluate(() => {
+                // In one moment, so that the timer cannot come between.
+                const guide = document.querySelector('[data-item=guide]');
+                const enter = text => {
+                    guide.value = text;
+                    for (const type of ['input', 'change']) guide.dispatchEvent(new Event(type, {bubbles: true}));
+                };
+                enter('FAKE later');
+                for (const value of ['hidden', 'visible']) {
+                    Object.defineProperty(document, 'visibilityState', {value, configurable: true});
+                    document.dispatchEvent(new Event('visibilitychange'));
+                }
+                enter('');
+            });
+            await eventually(() => assert.deepEqual(kept(), [first, ['token-1', 'discard', null]]), 9000);
+            assert.equal(backend.bodies('nativeSave').length, 2);
+            assert.match(await state(page).textContent(), /^Saved at/);
+        });
+
+        it('tries again later when it could not be removed, and the words of the save stay', async () => {
+            const page = await opened({}, ({behaviour: {lifecycle}}) => { lifecycle.autosave.seconds = 3; });
+            backend.next('nativeSave', uncertain);
+            await enterLater(page);
+            await fill(page, {guide: ''});
+            backend.next('nativeDraft', unavailable);
+            await button(page, 'Save').click();
+            await eventually(() => assert.deepEqual(kept(), [first, ['token-1', 'discard', null], ['token-1', 'discard', null]]), 8000);
+            assert.match(await state(page).textContent(), /^Saved at/);
+        });
+
+        it('leaves answers alone that were offered and that nobody has decided about', async () => {
+            const page = await opened({draft: {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, notice: null, set: {guide: 'FAKE yesterday', hours: '9'}, rows: {}}});
+            backend.next('nativeSave', uncertain);
+            await button(page, 'Save and exit').click();
+            await answer(page, 'OK');
+            await closed(page);
+            assert.deepEqual([backend.bodies('nativeSave').length, kept()], [2, []]);
+            assert.deepEqual(await offeredIn(page, 'new'), ['FAKE yesterday', '9']);
+        });
+
+        it('removes it when the page cannot go on after the save, unless something was entered later', async () => {
+            for (const later of [{}, {guide: 'FAKE last'}]) {
+                backend.requests.length = 0;
+                const page = await opened();
+                await enterLater(page);
+                await fill(page, {guide: ''});
+                backend.next('nativeSave', uncertain, async reply => {
+                    await fill(page, later);
+                    const [status, body] = await reply();
+                    return [status, {...body, rowKeys: undefined}];
+                });
+                await button(page, 'Save').click();
+                await notice(page, 'Your answers are saved.').waitFor();
+                await eventually(() => assert.deepEqual(kept(), [first, ...later.guide ? [] : [['token-1', 'discard', null]]]));
+                assert.match(faults.pop(), /Row keys of birds/);
+            }
+        });
+    });
+
     it('names the question whose text has a character that cannot be saved, and keeps that text until it is corrected', async () => {
         const data = pageData(directory('river-walk'));
         data.behaviour.lifecycle.autosave.seconds = 1;
