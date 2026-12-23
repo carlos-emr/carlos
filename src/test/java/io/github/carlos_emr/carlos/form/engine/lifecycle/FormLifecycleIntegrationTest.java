@@ -634,8 +634,8 @@ class FormLifecycleIntegrationTest {
             relation.put("table", table.replace("Shape", "OldShape"));
             database.table("CREATE TABLE " + relation.get("table").textValue() + " LIKE " + table);
         }
-        database.sql(change);
         database.grant(file);
+        database.alter(change);
         FormPlan today = site.forms.active.get(FORM);
         FormPlan older = compile(SamplePackage.of(FORM).set("registration", "/history/sources", "['fakeOldShapes']").set("storage", "/source", "'fakeOldShapes'")
                 .set("storage", "/children/marks/optional", "true"), "older");
