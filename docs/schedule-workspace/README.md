@@ -332,8 +332,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - **A provider's own template wins.** When a provider and the public templates use one name, the
   provider's own is used, as in online booking. The legacy day sheet can draw either.
 - **Prevention warnings need `_prevention` read.** The legacy day sheet shows the stop sign to
-  anyone who sees the schedule. Here a role without `_prevention` read, or one refused it for a
-  patient, sees no warning. Give the role `_prevention` read to show it.
+  anyone who sees the schedule. Here it takes the right to read that patient's preventions: a right
+  given or refused for the patient decides, and where there is none, the role's general
+  `_prevention` read does. Give the role that general right to show the warnings of its patients.
 - **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
   The workspace reads each range's patients, alerts and ticklers in a few queries.
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
