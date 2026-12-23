@@ -30,8 +30,18 @@ BEGIN NOT ATOMIC
     DECLARE attempts INT DEFAULT 0;
     DECLARE skipped INT DEFAULT 1;
     DECLARE longest INT UNSIGNED DEFAULT @@SESSION.group_concat_max_len;
+    DECLARE strict INT DEFAULT @@SESSION.innodb_strict_mode;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION
+    BEGIN
+        SET SESSION group_concat_max_len = longest, innodb_strict_mode = strict;
+        RESIGNAL;
+    END;
     -- The changes of one table have more characters than some sites allow here.
     SET SESSION group_concat_max_len = 1048576;
+    -- A strict InnoDB refuses to rebuild a table when a row with every column full would not fit into a page. That is so for some of
+    -- these tables without this change too, above all in the older row formats; the rows that are stored fit as before. SET STATEMENT
+    -- is no way to do it: the server does not put this setting back.
+    SET SESSION innodb_strict_mode = OFF;
     -- information_schema leaves out a table that the server is still busy with (warning 1684), so the search is repeated.
     WHILE skipped DO
         SET skipped = 0;
@@ -73,11 +83,8 @@ BEGIN NOT ATOMIC
                  WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE IN ('char', 'varchar') AND c.CHARACTER_MAXIMUM_LENGTH < wanted.characters
                  GROUP BY c.TABLE_NAME
             ) DO
-                -- Two settings are changed, for this statement only. A strict server refuses every ALTER of a table that has a zero date as a
-                -- default or holds an impossible one. A strict InnoDB refuses it when a row with every column full would not fit into a
-                -- page, which is so in an older row format; the rows that are stored fit as before. SET STATEMENT puts both back to the
-                -- values of the session, also when the ALTER fails.
-                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'', innodb_strict_mode=OFF FOR ALTER TABLE `', form.relation, '` ', form.changes);
+                -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.
+                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
             END FOR;
         END;
         IF skipped THEN
@@ -88,6 +95,6 @@ BEGIN NOT ATOMIC
             DO SLEEP(0.25);
         END IF;
     END WHILE;
-    SET SESSION group_concat_max_len = longest;
+    SET SESSION group_concat_max_len = longest, innodb_strict_mode = strict;
 END$$
 DELIMITER ;
