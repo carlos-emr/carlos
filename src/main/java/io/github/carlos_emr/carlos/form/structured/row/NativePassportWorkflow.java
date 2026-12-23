@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.utility.DoseText;
@@ -73,14 +72,14 @@ final class NativePassportWorkflow {
         boolean preventions = security.hasPrivilege(actor, "_prevention", SecurityInfoManager.READ, owner);
         return populate(row, patient, prescriptions, preventions,
                 () -> SpringUtils.getBean(DrugDao.class).findByDemographicIdOrderByPosition(patient, false),
-                () -> PreventionData.getPreventionData(actor, patient),
+                () -> RecordedPrevention.ofPatient(patient, _ -> true),
                 code -> PreventionDisplayConfig.getInstance().getPrevention(code));
     }
 
     /** Publish each complete source atomically. Include any warning in the draft fingerprint. */
     static Map<String, String> populate(Map<String, String> row, int patient, boolean prescriptions,
                                        boolean preventions, Supplier<List<Drug>> drugs,
-                                       Supplier<List<Map<String, Object>>> immunizations,
+                                       Supplier<List<RecordedPrevention>> immunizations,
                                        Function<String, Map<String, String>> catalogue) {
         if (!Integer.toString(patient).equals(row.get("demographic_no"))) {
             throw new SecurityException("Passport patient mismatch");
@@ -191,7 +190,7 @@ final class NativePassportWorkflow {
         return Category.REVIEW;
     }
 
-    private static void vaccines(Map<String, String> values, List<Map<String, Object>> events,
+    private static void vaccines(Map<String, String> values, List<RecordedPrevention> events,
                                  Map<String, String> notices, Function<String, Map<String, String>> catalogue) {
         var dates = new HashMap<String, Integer>();
         var others = new HashMap<String, Integer>();
@@ -200,14 +199,14 @@ final class NativePassportWorkflow {
         }
     }
 
-    private static void addEvent(Map<String, Object> event, Function<String, Map<String, String>> catalogue,
+    private static void addEvent(RecordedPrevention event, Function<String, Map<String, String>> catalogue,
                                  Map<String, String> values, Map<String, String> notices,
                                  Map<String, Integer> dates, Map<String, Integer> others) {
-        var status = (String) event.get("refused");
+        var status = event.status();
         // The clinical source reports refused (1) and ineligible (2) alongside performed
         // (0) and completed externally (3). Only performed vaccinations have administration dates.
         if ("1".equals(status) || "2".equals(status)) return;
-        var original = (String) event.get("type");
+        var original = event.stored().type();
         var code = PreventionTypeAliases.current(original);
         var item = code == null || code.isBlank() ? null : catalogue.apply(code);
         if (item == null && !Objects.equals(code, original)) item = catalogue.apply(original);
@@ -217,8 +216,8 @@ final class NativePassportWorkflow {
             notices.put("unclassified", "Some prevention types could not be classified. Verify vaccinations in the chart.");
         }
         if (kind == Category.REVIEW) return;
-        if (!("0".equals(status) || "3".equals(status))
-                || !(event.get("prevention_date_asDate") instanceof Date administered)) {
+        var administered = event.day();
+        if (status.isEmpty() || administered == null) {
             notices.put("uncertain", "Some immunization records have incomplete details. Review the original chart.");
             return;
         }

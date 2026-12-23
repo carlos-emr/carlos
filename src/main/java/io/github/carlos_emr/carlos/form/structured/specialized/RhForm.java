@@ -26,11 +26,11 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 import io.github.carlos_emr.carlos.form.structured.row.PregnancyRecord;
 import io.github.carlos_emr.carlos.form.structured.row.PregnancyRecord.Active;
+import io.github.carlos_emr.carlos.form.structured.row.RecordedPrevention;
 import io.github.carlos_emr.carlos.form.structured.service.FormBindingParser;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.Opening;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry.Definition;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionSubmissionGuard;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -243,36 +243,25 @@ public final class RhForm {
     static List<Map<String, Object>> events(int patient, Active active) {
         var result = new ArrayList<Map<String, Object>>();
         if (!active.present()) return result;
-        var seen = new HashSet<String>();
-        for (var row : PreventionData.getPreventionDataFromExt(WORKFLOW_ID, active.id())) {
-            if (!Integer.toString(patient).equals(String.valueOf(row.get("demographicNo")))
-                    || !"RH".equals(row.get("preventionType"))) continue;
-            String id = Objects.requireNonNull(row.get("id")).toString();
-            if (seen.add(id)) {
-                var details = PreventionData.getPreventionKeyValues(id);
-                if (!active.id().equals(details.get(WORKFLOW_ID))) throw new ConcurrentModificationException();
-                var date = (Date) row.get("prevention_date_asDate");
-                String weeks = gestation(date, active);
-                String status = switch (Objects.toString(row.get(REFUSED), "")) {
-                    case "0" -> GIVEN;
-                    case "1" -> REFUSED;
-                    case "2" -> INELIGIBLE;
-                    case "3" -> "external";
-                    // An imported or older record can lack it. The entry is listed, so that it can be corrected or removed.
-                    case "" -> UNKNOWN;
-                    default -> throw new IllegalStateException("Unsupported prevention status");
-                };
-                var item = new HashMap<String, Object>();
-                item.put("id", id);
-                item.put("date", Objects.requireNonNull(row.get("preventionDate")));
-                item.put(WEEKS, weeks);
-                item.put("status", status);
-                item.put(PROVIDER, Objects.toString(row.get(PROVIDER_NAME), ""));
-                for (String key : List.of(LOCATION, "lot", PRODUCT, DOSAGE, REASON)) {
-                    item.put(key, Objects.toString(details.get(key), ""));
-                }
-                result.add(Map.copyOf(item));
+        for (var one : RecordedPrevention.ofPatient(patient, each -> "RH".equals(each.type())
+                && active.id().equals(each.extensions().get(WORKFLOW_ID)))) {
+            var item = new HashMap<String, Object>();
+            item.put("id", Integer.toString(one.stored().id()));
+            item.put("date", one.dateText());
+            item.put(WEEKS, gestation(one.day(), active));
+            item.put("status", switch (one.status()) {
+                case "0" -> GIVEN;
+                case "1" -> REFUSED;
+                case "2" -> INELIGIBLE;
+                case "3" -> "external";
+                // An imported or older record can lack it. The entry is listed, so that the clinician sees that something is recorded.
+                default -> UNKNOWN;
+            });
+            item.put(PROVIDER, one.provider());
+            for (String key : List.of(LOCATION, "lot", PRODUCT, DOSAGE, REASON)) {
+                item.put(key, Objects.toString(one.stored().extensions().get(key), ""));
             }
+            result.add(Map.copyOf(item));
         }
         return List.copyOf(result);
     }
