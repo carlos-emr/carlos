@@ -150,7 +150,7 @@ public final class SamplePackage {
     }
 
     /** Changes the attachment of one Questionnaire: its layout and the paths of its companions. */
-    SamplePackage attachment(String questionnaire, Consumer<ObjectNode> change) {
+    public SamplePackage attachment(String questionnaire, Consumer<ObjectNode> change) {
         return edit(questionnaire, root -> {
             for (var extension : root.get("extension")) {
                 if (!extension.has("valueAttachment")) continue;

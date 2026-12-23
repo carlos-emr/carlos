@@ -89,6 +89,8 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, HistorySource.Access> releaseAccess = new HashMap<>();
     public final Map<String, String> labels = new HashMap<>();
     public final Map<String, StorageMismatch> unverified = new HashMap<>();
+    /** By the title of an older presentation. */
+    public final Map<String, StorageMismatch> unreadable = new HashMap<>();
     public final Map<String, Usage> usage = new HashMap<>();
     public final Map<String, Usage> releaseUsage = new HashMap<>();
     public final Map<String, SavedRelease> savedReleases = new HashMap<>();
@@ -181,6 +183,20 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
         activate(plan);
         if (source != null) granted.put(plan.manifest(), Set.of(source));
         return plan;
+    }
+
+    /** The same form with older presentations, whose title is their key. */
+    public FormPlan presents(FormPlan plan, String... older) {
+        var alternates = new LinkedHashMap<String, FormPlan>();
+        for (String key : older) alternates.put(key, with(plan, key, Map.of()));
+        FormPlan result = with(plan, plan.title(), alternates);
+        activate(result);
+        return result;
+    }
+
+    private static FormPlan with(FormPlan plan, String title, Map<String, FormPlan> alternates) {
+        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), title, plan.language(), plan.region(), plan.manifest(), plan.questions(), plan.groups(), plan.pages(),
+                plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), plan.storage(), plan.reports(), plan.locales(), alternates, plan.operations(), plan.assets());
     }
 
     private void activate(FormPlan plan) {
@@ -423,6 +439,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
         if (unverified.containsKey(plan.id())) throw unverified.get(plan.id());
+    }
+
+    @Override
+    public void verifyReadable(FormPlan plan) throws StorageMismatch {
+        if (unreadable.containsKey(plan.title())) throw unreadable.get(plan.title());
     }
 
     @Override

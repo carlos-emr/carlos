@@ -860,6 +860,9 @@ class MappedStoreIntegrationTest {
         database.sql("ALTER TABLE formFakeWide MODIFY w_int date DEFAULT NULL");
         database.tables.forget();
         assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_TYPE));
+        // The report compares an older presentation this way, and it has to name the column.
+        assertThatThrownBy(() -> database.mapped.verifyReadable(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_TYPE))
+                .hasMessageContaining("w_int");
         database.sql("ALTER TABLE formFakeWide DROP COLUMN x_sum, DROP COLUMN w_int");
         database.tables.forget();
         assertThatThrownBy(() -> database.mapped.verify(plan)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_MISSING));

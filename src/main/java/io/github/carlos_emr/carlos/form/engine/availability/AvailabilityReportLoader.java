@@ -192,7 +192,8 @@ public class AvailabilityReportLoader {
         }
 
         private void form(Installed form) {
-            HandlerProblem problem = form.problem() == null && form.state().equals("active") ? availability.toStart(form.formId()).problem() : form.problem();
+            Handler active = form.problem() == null && form.state().equals("active") ? availability.toStart(form.formId()) : null;
+            HandlerProblem problem = active == null ? form.problem() : active.problem();
             Usage usage = releases == null ? null : releases.getOrDefault(form.manifest(), new Usage(0, null));
             // What could not be counted may be in use.
             boolean used = usage == null || usage.records() > 0
@@ -206,6 +207,10 @@ public class AvailabilityReportLoader {
             lines.add(new Line(Kind.FORM, label, form.formId(), form.release(), form.state(), form.required(), state,
                     problem != null && (!absent || form.required() || used), usage == null ? null : usage.records(),
                     usage == null ? null : usage.lastSaved(), null, problem == null ? null : problem.detail()));
+            if (active == null || problem != null) return;
+            for (HandlerProblem older : availability.olderPresentations(active.plan())) {
+                lines.add(new Line(Kind.FORM, label, form.formId(), form.release(), form.state(), form.required(), older.state().name(), true, null, null, null, older.detail()));
+            }
         }
 
         /** Releases that saved records and that the site policy does not name any more. */
