@@ -338,6 +338,49 @@ class AppointmentStatusTransitionServiceUnitTest {
     }
 
     @Test
+    void shouldRefuseBeforeLockingTheRow_whenTheUpdateIsNotTheActorsOwn() {
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", null, actor)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "8", actor)).isInstanceOf(SecurityException.class);
+        when(security.hasPrivilege(actor, "_appointment", "w", null)).thenReturn(false);
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor)).isInstanceOf(SecurityException.class);
+
+        verify(appointmentDao, never()).findForUpdate(42);
+    }
+
+    @Test
+    void shouldSayTheAppointmentIsGone_whenNoRowIsLocked() {
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
+                .isInstanceOf(AppointmentStatusTransitionException.class)
+                .extracting("reason")
+                .isEqualTo(AppointmentStatusTransitionException.Reason.APPOINTMENT_NOT_FOUND);
+    }
+
+    @Test
+    void shouldRefuseBeforeAnyChange_whenTheStoredAppointmentHasNoProvider() {
+        Appointment appointment = appointment("T", null);
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor))
+                .isInstanceOf(AppointmentStatusTransitionException.class)
+                .extracting("reason")
+                .isEqualTo(AppointmentStatusTransitionException.Reason.PROVIDER_MISMATCH);
+
+        verify(appointmentDao, never()).merge(appointment);
+    }
+
+    @Test
+    void shouldAnswerTheStoredStatus_whenTheCommittedEventCannotBePublished() {
+        Appointment appointment = appointment("T", "7");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        doThrow(new IllegalStateException("FAKE listener failed"))
+                .when(eventService).appointmentStatusChanged(service, "42", "7", "H");
+
+        assertThat(service.transition(42, "7", "T", "H", "9", actor).appointmentStatus()).isEqualTo("H");
+
+        verify(appointmentDao).merge(appointment);
+    }
+
+    @Test
     void shouldDeclareTransactionBoundary_onTheScopedStatusTransition() throws Exception {
         // The workspace status route calls this overload through the Spring proxy.
         Method transition = AppointmentStatusTransitionService.class.getMethod(

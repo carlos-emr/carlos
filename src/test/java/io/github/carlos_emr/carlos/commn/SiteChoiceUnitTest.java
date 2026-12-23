@@ -128,6 +128,8 @@ class SiteChoiceUnitTest {
             settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
             assertThat(SiteChoice.isSiteAccessRestricted(security, null)).isFalse();
             verifyNoInteractions(security);
+            assertThat(SiteChoice.hasAccessPrivacy(security, null)).isFalse();
+            verify(security, never()).hasPrivilegeOrThrow(null, "_site_access_privacy", "r", null);
         }
     }
 
