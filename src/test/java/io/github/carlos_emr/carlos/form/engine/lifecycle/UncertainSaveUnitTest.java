@@ -23,6 +23,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -156,6 +158,31 @@ class UncertainSaveUnitTest {
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
         site.failAfterAppend = new DataAccessResourceFailureException("FAKE connection lost");
         assertThat(site.refused(edit).code()).isEqualTo(Code.UNAVAILABLE);
+    }
+
+    /** Nothing would be committed yet, and the caller could still take back what the clinician was told is saved. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "draft", "no draft", "command"})
+    void shouldNotAnswerAsDone_insideATransactionOfTheCaller(String what) throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+        site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE"), Map.of()));
+        var before = Map.copyOf(site.drafts());
+        Edit edit = edit(token).set("note", "FAKE two").complete();
+        ThrowingCallable request = () -> {
+            switch (what) {
+                case "save" -> site.save(edit);
+                case "command" -> site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b13");
+                default -> site.lifecycle.draft(site.user, site.session, token, what.equals("draft") ? edit.request().patch() : AnswerPatch.NONE);
+            }
+        };
+
+        assertThat(site.refusalInside(request)).isNotNull().returns(Code.UNAVAILABLE, FormRefusal::code).message().contains("Nothing was saved now.");
+
+        assertThat(site.drafts()).isEqualTo(before);
+        assertThat(site.records()).isEmpty();
+        assertThat(site.chart()).isEmpty();
+        // The window is what it was, so the same request works on its own.
+        assertThatCode(request).doesNotThrowAnyException();
     }
 
     @Test
