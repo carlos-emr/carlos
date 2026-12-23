@@ -128,4 +128,32 @@ class BuildInfoUnitTest {
             }
         }
     }
+
+    @Test
+    @DisplayName("should derive a stable ten-character lowercase hex asset version from build tag and date")
+    void shouldDeriveAssetVersion_fromBuildIdentity() {
+        BuildInfo first = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo same = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo differentDate = of("2026.08.0", "2026-09-02 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo differentNumber = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "43");
+        BuildInfo differentVersion = of("2026.08.1", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+
+        assertThat(first.getAssetVersion()).matches("[0-9a-f]{10}");
+        assertThat(first.getAssetVersion()).isEqualTo(same.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentDate.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentNumber.getAssetVersion());
+        assertThat(first.getAssetVersion()).isNotEqualTo(differentVersion.getAssetVersion());
+        assertThat(BuildInfo.assetVersion())
+                .matches("[0-9a-f]{10}")
+                .isEqualTo(BuildInfo.getInstance().getAssetVersion());
+    }
+
+    @Test
+    @DisplayName("should fall back to CI stamp when version is absent")
+    void shouldReturnStamp_whenVersionAbsent() {
+        BuildInfo info = of("", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
+
+        assertThat(info.getBuildTag()).isEqualTo("carlos-emr-deb 42");
+        assertThat(info.getAssetVersion()).matches("[0-9a-f]{10}");
+    }
 }

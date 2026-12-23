@@ -123,13 +123,13 @@ test('refresh replaces a valueless integrity attribute on a script or a styleshe
 test('the check covers the shared menu and CSRF bootstrap the workspace includes', () => {
   assert.deepEqual(included, ['WEB-INF/jsp/provider/mainMenu.jsp', 'WEB-INF/jspf/csrf-token.jspf']);
   const menu = readFileSync(join(web, included[0]), 'utf8');
-  assert.match(menu, /\/share\/javascript\/mainMenu\.js" integrity="sha384-/);
+  assert.match(menu, /\/share\/javascript\/mainMenu\.js\?v=\$\{carlos:forUriComponent\(carlos:assetVersion\(\)\)\}" integrity="sha384-/);
   // The workspace page includes it, so a stale menu pin would block the menu there.
   const page = readFileSync(join(web, 'WEB-INF/jsp/schedule/workspace.jsp'), 'utf8');
   assert.match(page, /<jsp:include page="\/WEB-INF\/jsp\/provider\/mainMenu\.jsp"\/>/);
   assert.match(page, /<%@ include file="\/WEB-INF\/jspf\/csrf-token\.jspf" %>/);
   // The menu can hold the clinic's own help panel, which only this sheet keeps closed until asked for.
-  assert.match(page, /\/css\/helpdetails\.css" integrity="sha384-/);
+  assert.match(page, /\/css\/helpdetails\.css\?v=\$\{carlos:forUriComponent\(schedulePage\.assetVersion\)\}" integrity="sha384-/);
 });
 
 test('refresh refuses executable markup the workspace policy would block or that bypasses it', () => {

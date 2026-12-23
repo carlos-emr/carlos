@@ -277,7 +277,7 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("String inboxUrl = request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
                 .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(inboxUrl)%>\" data-menu-section")
                 .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(unclaimedLabUrl)%>\" data-menu-section")
-                .contains("/share/javascript/mainMenu.js\" integrity=\"sha384-")
+                .contains("/share/javascript/mainMenu.js?v=${carlos:forUriComponent(carlos:assetVersion())}\" integrity=\"sha384-")
                 .doesNotContainPattern("(?i)\\son[a-z]+\\s*=")
                 .doesNotContain("<script>")
                 .doesNotContain("navRequestPath")

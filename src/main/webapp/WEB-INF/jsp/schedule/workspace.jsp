@@ -80,10 +80,10 @@
     <title><carlos:encode value="${swPageTitle}"/> &middot; <carlos:encode value="${swTitle}"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(swContext)}/images/favicon.ico">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/bootstrap/5.3.8/css/bootstrap.min.css" integrity="sha384-0tPnvY5p9RPg+V/wPFH2NtxO6m4Vdr82wKsVtJa3T9qzpy9E6dTL0BIIlq8sOmfn">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/fontawesome-all.min.css" integrity="sha384-nRgPTkuX86pH8yjPJUAFuASXQSSl2/bBUiNV47vSYpKFxHJhbcrGnmlYpYJMeD7a">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/receptionistapptstyle.css" integrity="sha384-OcpQSYZeg8U0yRlWS4A9ml4KiZ0CF3HRTClI8cvms9dRTkFBl6Fm1uRTWr2qfdFj">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/topnav.css" integrity="sha384-SG5hdWCpM6xbf1e2aXLSnD8VzeTbNii5FeynZBO5ic24TMeCg3gyN4Zo8uUhN2Xv">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/helpdetails.css" integrity="sha384-HUZMpLs4q8xS35KAsUfdXY9xU1Kp7/JDh7FgtIkj8pPB0nSLyRiFxUAtvwqbyyEM">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/fontawesome-all.min.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-nRgPTkuX86pH8yjPJUAFuASXQSSl2/bBUiNV47vSYpKFxHJhbcrGnmlYpYJMeD7a">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/receptionistapptstyle.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-OcpQSYZeg8U0yRlWS4A9ml4KiZ0CF3HRTClI8cvms9dRTkFBl6Fm1uRTWr2qfdFj">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/topnav.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-SG5hdWCpM6xbf1e2aXLSnD8VzeTbNii5FeynZBO5ic24TMeCg3gyN4Zo8uUhN2Xv">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/helpdetails.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-HUZMpLs4q8xS35KAsUfdXY9xU1Kp7/JDh7FgtIkj8pPB0nSLyRiFxUAtvwqbyyEM">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/skeleton.css" integrity="sha384-sAiytro9xLMfQf8aMNkYmXooOy48ExL6KyR6h0FdHU8RkDL3oPo5Mgrs3VV8hg5M">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/theme.css" integrity="sha384-7xdhOleh5U1l83HnXFluuwSBJXxV1u0WYlPtv3882h9qe0PfYsxkZrkzfDqPRL6N">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/palette.css" integrity="sha384-ZVMVedBHzTDHyYOB536g9vj90JK6iE3grgxYuRXO8bt7J+nvVgzqbkXn2tP4s+El">

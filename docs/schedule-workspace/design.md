@@ -348,6 +348,13 @@ node scripts/schedule-workspace-integrity.js --write   # after changing a vendor
 node scripts/schedule-workspace-integrity.js           # check (also run by its Node test)
 ```
 
+First-party scripts and stylesheets carry `?v=<10-hex BuildInfo.assetVersion>` (exposed to JSPs as
+`${carlos:assetVersion()}`), and third-party bundles carry their version in their path. On packaged
+installs, nginx compresses only vetted static JS/CSS paths (`debian/assets/nginx/carlos-emr.conf`)
+and allows private browser caching only on `GET`/`HEAD` `200`/`304` responses for those versioned
+static assets and static webfonts (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`), while
+every page, JSON answer, redirect and error keeps `Cache-Control: no-store`.
+
 ## Labels
 
 The page and script labels are `schedule.workspace.*` keys in the five

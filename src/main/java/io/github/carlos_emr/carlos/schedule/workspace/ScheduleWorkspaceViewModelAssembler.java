@@ -4,13 +4,9 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,8 +49,6 @@ public class ScheduleWorkspaceViewModelAssembler {
     /** The {@code carlos.properties} key that replaces it with a commercial key. */
     static final String LICENSE_KEY_PROPERTY = "schedule.workspace.fullcalendar_license_key";
     private static final Pattern LICENSE_KEY = Pattern.compile("[A-Za-z0-9-]{1,100}");
-    // Ten hex characters: plenty to tell builds apart, short enough to keep URLs readable.
-    private static final int ASSET_TOKEN_LENGTH = 10;
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /**
@@ -416,15 +410,7 @@ public class ScheduleWorkspaceViewModelAssembler {
 
     /** @return ten lower-case hex characters that change with every build */
     static String assetVersion() {
-        BuildInfo build = BuildInfo.getInstance();
-        String seed = build.getBuildTag() + '|' + build.getBuildDate();
-        try {
-            byte[] hash = MessageDigest.getInstance("SHA-256").digest(seed.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash).substring(0, ASSET_TOKEN_LENGTH);
-        } catch (NoSuchAlgorithmException e) {
-            // Every Java platform must provide SHA-256.
-            throw new IllegalStateException("SHA-256 is not available", e);
-        }
+        return BuildInfo.assetVersion();
     }
 
     /**

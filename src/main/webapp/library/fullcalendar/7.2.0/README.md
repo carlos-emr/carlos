@@ -21,10 +21,14 @@ rebuilt, and CARLOS never loads them from a CDN.
 
 The plan for #7452 named minified (`*.min.js`) files. FullCalendar 7 publishes no minified global
 bundles, so these are the non-minified `global.js` bundles under file names that say what they
-are. The packaged server sends them as they are, 964 KB and 408 KB: neither its Tomcat nor its nginx
-configuration compresses scripts. They are also sent again each time the workspace is opened: the nginx
-of a packaged install answers every request with `Cache-Control: no-store`, on purpose, so that a shared
-computer keeps no page of CARLOS (`debian/assets/nginx/snippets/carlos-emr-headers.conf`).
+are (964 KB and 408 KB raw). On a packaged install, the nginx front door compresses static JS and
+CSS on the fly (`gzip` level 6: ~203 KB and ~77 KB on the wire, scoped strictly to vetted static
+asset paths so dynamic/PHI responses stay uncompressed against BREACH) and serves path-versioned
+vendor libraries and build-hashed first-party assets with `Cache-Control: private, max-age=31536000,
+immutable` on `GET`/`HEAD` `200`/`304` responses (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`).
+Every dynamic, clinical, redirect, and error response keeps `Cache-Control: no-store` and
+`Pragma: no-cache` (`debian/assets/nginx/snippets/carlos-emr-headers.conf`). Subresource Integrity
+hashes the decoded bytes, so compression leaves the SHA-384 pins unchanged.
 
 FullCalendar builds Preact into its bundle and names it in no licence file, so Preact's own is kept
 here. Its dependency range is `^11.3.0`; the text is the same in 11.0.1 and 11.3.0.

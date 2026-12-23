@@ -439,7 +439,7 @@
     </tr>
 </table>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-V3kdPdxzYMSpa99QDTkOjVX7VGnkOT1dwEDxFDxo4rn5LzSCrbdEfWm9rXd3EOWO"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-V3kdPdxzYMSpa99QDTkOjVX7VGnkOT1dwEDxFDxo4rn5LzSCrbdEfWm9rXd3EOWO"
         nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
         data-schedule-nav="${mainMenuScheduleNav}"
         data-schedule-root="${mainMenuScheduleRoot}"></script>

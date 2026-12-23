@@ -68,7 +68,7 @@ test('the menu has no inline event handler, javascript: address or inline script
   assert.doesNotMatch(markup, /javascript:/i, 'javascript: addresses are refused by script-src');
   const scripts = withoutComments.match(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi) || [];
   assert.equal(scripts.length, 1, 'the menu links exactly one script');
-  assert.match(scripts[0], /^<script src="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/share\/javascript\/mainMenu\.js" integrity="sha384-[A-Za-z0-9+/=]+"/);
+  assert.match(scripts[0], /^<script src="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/share\/javascript\/mainMenu\.js\?v=\$\{carlos:forUriComponent\(carlos:assetVersion\(\)\)\}" integrity="sha384-[A-Za-z0-9+/=]+"/);
   assert.match(scripts[0], />\s*<\/script>$/, 'the menu script has no inline body');
   assert.match(scripts[0], /\sdata-schedule-nav="\$\{mainMenuScheduleNav\}"/);
   assert.match(scripts[0], /\sdata-schedule-root="\$\{mainMenuScheduleRoot\}"/);
