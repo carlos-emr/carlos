@@ -20,12 +20,13 @@
 -- characters there. The pages of these forms let a clinician type more than CARLOS holds, for example "2.5" hours a day into two
 -- characters, and the import of OSCAR 19 data stops at the first text that does not fit. Every such column gets at least the length that it
 -- has in OSCAR 19:
---    the newborn records and the chart checklist   TEXT. They have 152 to 219 of these columns, and that many VARCHAR(255) are more than
---                                                  a row of any engine may have (65,535 bytes). TINYTEXT would fit, but holds fewer
---                                                  characters than now when they need three or four bytes.
---    intake information and internet access        VARCHAR(255), and TEXT for the three columns that are TEXT in OSCAR 19. Ontario has
---                                                  these two tables as well and gets the same columns.
--- The text columns of these tables have no index, and nothing sorts by them. The original pages read and write TEXT like VARCHAR.
+--    the newborn records and the chart checklist   MEDIUMTEXT. They have 152 to 219 of these columns, and that many VARCHAR(255) are
+--                                                  more than a row of any engine may have (65,535 bytes). TINYTEXT would fit, but holds
+--                                                  fewer characters than now when they need three or four bytes.
+--    intake information and internet access        VARCHAR(255), and MEDIUMTEXT for the three columns that are TEXT in OSCAR 19. Ontario
+--                                                  has these two tables as well and gets the same columns.
+-- MEDIUMTEXT also holds a full TEXT of a latin1 database, whose letters can take more bytes here (as in V1.0.59.27). The text columns of these
+-- tables have no index, and nothing sorts by them. The original pages read and write MEDIUMTEXT like VARCHAR.
 --
 -- Character set, collation, NULL, default, comment and place of a column stay as the site has them, a saved text is not changed, and a
 -- column that is long enough is left alone, so the migration can be repeated and completes one that was interrupted.
@@ -56,25 +57,25 @@ BEGIN NOT ATOMIC
                        IF(c.IS_NULLABLE = 'YES', ' NULL', ' NOT NULL'), IF(c.COLUMN_DEFAULT IS NULL, '', CONCAT(' DEFAULT ', c.COLUMN_DEFAULT)),
                        IF(c.COLUMN_COMMENT = '', '', CONCAT(' COMMENT ', QUOTE(c.COLUMN_COMMENT))) SEPARATOR ', ') AS changes
                   -- Without a name: every text column of the table, but not one that the import has added, which keeps the type of its source.
-                  FROM (          SELECT 'formBCNewBorn' AS relation, NULL AS name, 'TEXT' AS type
-                        UNION ALL SELECT 'formBCNewBorn2008', NULL, 'TEXT'
-                        UNION ALL SELECT 'formBCClientChartChecklist', NULL, 'TEXT'
+                  FROM (          SELECT 'formBCNewBorn' AS relation, NULL AS name, 'MEDIUMTEXT' AS type
+                        UNION ALL SELECT 'formBCNewBorn2008', NULL, 'MEDIUMTEXT'
+                        UNION ALL SELECT 'formBCClientChartChecklist', NULL, 'MEDIUMTEXT'
                         UNION ALL SELECT 'formIntakeInfo', 'studyID', 'VARCHAR(255)'
                         UNION ALL SELECT 'formIntakeInfo', 'sex', 'VARCHAR(255)'
                         UNION ALL SELECT 'formIntakeInfo', 'phone', 'VARCHAR(255)'
                         UNION ALL SELECT 'formIntakeInfo', 'contact', 'VARCHAR(255)'
-                        UNION ALL SELECT 'formIntakeInfo', 'ethnoCulturalGr', 'TEXT'
-                        UNION ALL SELECT 'formIntakeInfo', 'anyHealthPb', 'TEXT'
+                        UNION ALL SELECT 'formIntakeInfo', 'ethnoCulturalGr', 'MEDIUMTEXT'
+                        UNION ALL SELECT 'formIntakeInfo', 'anyHealthPb', 'MEDIUMTEXT'
                         UNION ALL SELECT 'formIntakeInfo', 'howLongSmk', 'VARCHAR(255)'
                         UNION ALL SELECT 'formIntakeInfo', 'didHowLongSmk', 'VARCHAR(255)'
                         UNION ALL SELECT 'formIntakeInfo', 'weight', 'VARCHAR(255)'
                         UNION ALL SELECT 'formIntakeInfo', 'height', 'VARCHAR(255)'
                         UNION ALL SELECT 'formInternetAccess', 'studyID', 'VARCHAR(255)'
-                        UNION ALL SELECT 'formInternetAccess', 'internetOtherTx', 'TEXT'
+                        UNION ALL SELECT 'formInternetAccess', 'internetOtherTx', 'MEDIUMTEXT'
                         UNION ALL SELECT 'formInternetAccess', 'timeDaily', 'VARCHAR(255)'
                         UNION ALL SELECT 'formInternetAccess', 'timeWeekly', 'VARCHAR(255)') wanted
                   JOIN information_schema.COLUMNS c ON c.TABLE_NAME = wanted.relation AND c.COLUMN_NAME = IFNULL(wanted.name, c.COLUMN_NAME)
-                 WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE = 'varchar' AND (wanted.type = 'TEXT' OR c.CHARACTER_MAXIMUM_LENGTH < 255) AND LEFT(c.COLUMN_NAME, 16) <> 'import_archived_'
+                 WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE = 'varchar' AND (wanted.type = 'MEDIUMTEXT' OR c.CHARACTER_MAXIMUM_LENGTH < 255) AND LEFT(c.COLUMN_NAME, 16) <> 'import_archived_'
                  GROUP BY c.TABLE_NAME
             ) DO
                 -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.

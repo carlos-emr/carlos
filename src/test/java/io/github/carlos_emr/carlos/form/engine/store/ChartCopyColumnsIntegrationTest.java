@@ -182,7 +182,7 @@ class ChartCopyColumnsIntegrationTest {
         for (String table : tables()) {
             var types = columns(table, "COLUMN_TYPE");
             // Three forms have more room in every text since migration 1.0.59.112.
-            COPIES.get(table).forEach((column, copy) -> assertThat(types.get(column)).as(table + "." + column).isEqualTo(LONGER.contains(table) ? "text" : "varchar(" + length(copy) + ")"));
+            COPIES.get(table).forEach((column, copy) -> assertThat(types.get(column)).as(table + "." + column).isEqualTo(LONGER.contains(table) ? "mediumtext" : "varchar(" + length(copy) + ")"));
         }
     }
 

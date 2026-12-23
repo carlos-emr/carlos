@@ -132,7 +132,7 @@ class TextLengthsOfOscar19IntegrationTest {
 
     /** The type that a shorter column gets. */
     private static String type(String table, String column) {
-        return OF_BRITISH_COLUMBIA.containsKey(table) || LONG.contains(column) ? "text" : "varchar(255)";
+        return OF_BRITISH_COLUMBIA.containsKey(table) || LONG.contains(column) ? "mediumtext" : "varchar(255)";
     }
 
     /** The table as migrations before this one made it, in both provinces. */
@@ -162,7 +162,7 @@ class TextLengthsOfOscar19IntegrationTest {
             var types = columns(table, "COLUMN_TYPE");
             assertThat(types.entrySet().stream().filter(column -> column.getValue().startsWith("varchar")))
                     .as(table).hasSize(OF_BOTH.containsKey(table) ? (int) (count(table) - types.keySet().stream().filter(LONG::contains).count()) : 0).allMatch(column -> column.getValue().equals("varchar(255)"));
-            assertThat(types.keySet().stream().filter(LONG::contains)).allSatisfy(column -> assertThat(types).containsEntry(column, "text"));
+            assertThat(types.keySet().stream().filter(LONG::contains)).allSatisfy(column -> assertThat(types).containsEntry(column, "mediumtext"));
         }
     }
 
@@ -199,8 +199,10 @@ class TextLengthsOfOscar19IntegrationTest {
                     }
 
                     int empty = database.sql("INSERT INTO " + fake + " (demographic_no) VALUES (?)", PATIENT);
-                    String longest = "x".repeat(255);
                     for (String column : shorter) {
+                        // A full TEXT of a latin1 database takes twice as many bytes here. One of them for each table is enough.
+                        boolean text = column.equals(shorter.getLast()) && type(table, column).equals("mediumtext");
+                        String longest = text ? "\u00c9".repeat(65_535) : "x".repeat(255);
                         database.sql("UPDATE " + fake + " SET " + column + " = ? WHERE ID = ?", longest, empty);
                         assertThat(database.one("SELECT " + column + " FROM " + fake + " WHERE ID = ?", empty)).as(as + " " + column).isEqualTo(longest);
                         database.sql("UPDATE " + fake + " SET " + column + " = DEFAULT WHERE ID = ?", empty);
@@ -279,10 +281,14 @@ class TextLengthsOfOscar19IntegrationTest {
 
         database.migrate(migration());
 
-        assertThat(columns("formFakeBCNewBorn", "COLUMN_TYPE").values()).containsExactly("int(11)", "int(11)", "date", "text", "char(3)", "longtext", "varchar(20)");
+        assertThat(columns("formFakeBCNewBorn", "COLUMN_TYPE").values()).containsExactly("int(11)", "int(11)", "date", "mediumtext", "char(3)", "longtext", "varchar(20)");
+        // The server writes the same default in another way for a MEDIUMTEXT.
+        kept.computeIfPresent("c_phone", (column, properties) -> properties.replace("'it''s'", "'it\\'s'"));
         assertThat(columns("formFakeBCNewBorn", KEPT)).isEqualTo(kept);
         assertThat(database.bytes("formFakeBCNewBorn", "1 = 1")).isEqualTo(rows);
-        assertThat(columns("formFakeInternetAccess", "COLUMN_TYPE").values()).containsExactly("int(11)", "int(11)", "varchar(300)", "tinytext", "varchar(255)", "text", "varchar(3)");
+        int next = database.sql("INSERT INTO formFakeBCNewBorn (demographic_no, day) VALUES (?, '2026-03-04')", PATIENT);
+        assertThat(database.one("SELECT c_phone FROM formFakeBCNewBorn WHERE ID = ?", next)).isEqualTo("it's");
+        assertThat(columns("formFakeInternetAccess", "COLUMN_TYPE").values()).containsExactly("int(11)", "int(11)", "varchar(300)", "tinytext", "varchar(255)", "mediumtext", "varchar(3)");
         assertThat(columns("formFakeInternetAccess", KEPT)).containsEntry("timeWeekly", "utf8mb4|utf8mb4_general_ci|NO|''||");
     }
 
@@ -329,7 +335,7 @@ class TextLengthsOfOscar19IntegrationTest {
         for (var record : records.entrySet()) {
             String table = record.getKey();
             if (columns(table, "COLUMN_TYPE").isEmpty()) continue;
-            var texts = columns(table, "DATA_TYPE").entrySet().stream().filter(column -> column.getValue().equals("text")).map(Map.Entry::getKey).toList();
+            var texts = columns(table, "DATA_TYPE").entrySet().stream().filter(column -> column.getValue().equals("mediumtext")).map(Map.Entry::getKey).toList();
             assertThat(texts.size()).as(table).isGreaterThanOrEqualTo(count(table));
             var posted = new Properties();
             posted.setProperty("demographic_no", Integer.toString(PATIENT));
@@ -363,7 +369,7 @@ class TextLengthsOfOscar19IntegrationTest {
     private <E extends RehabStudyAssessment> void questionnaire(EntityManager manager, Class<E> type, E form, List<RehabStudyColumn<E>> columns) {
         String table = type.getAnnotation(Table.class).name();
         var kinds = columns(table, "DATA_TYPE");
-        var texts = columns.stream().filter(column -> List.of("varchar", "text").contains(kinds.get(column.name()))).map(column -> (RehabStudyColumn.Text<E>) column).toList();
+        var texts = columns.stream().filter(column -> List.of("varchar", "mediumtext").contains(kinds.get(column.name()))).map(column -> (RehabStudyColumn.Text<E>) column).toList();
         // The number of the study is not an answer.
         assertThat(texts).as(table).hasSize(OF_BOTH.get(table) - 1);
         form.setDemographicNo(PATIENT);

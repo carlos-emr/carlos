@@ -73,10 +73,10 @@ class RehabStudyEntitySchemaContractUnitTest {
             Stream.of(STUDY, "sex", "phone", "contact", "howLongSmk", "didHowLongSmk", "weight", "height")
                     .map(column -> new Widening(OSCAR_19, "formIntakeInfo", column, "varchar(255)")),
             Stream.of("ethnoCulturalGr", "anyHealthPb")
-                    .map(column -> new Widening(OSCAR_19, "formIntakeInfo", column, "text")),
+                    .map(column -> new Widening(OSCAR_19, "formIntakeInfo", column, "mediumtext")),
             Stream.of(STUDY, "timeDaily", "timeWeekly")
                     .map(column -> new Widening(OSCAR_19, "formInternetAccess", column, "varchar(255)")),
-            Stream.of(new Widening(OSCAR_19, "formInternetAccess", "internetOtherTx", "text")))
+            Stream.of(new Widening(OSCAR_19, "formInternetAccess", "internetOtherTx", "mediumtext")))
             .flatMap(widenings -> widenings).toList();
     // A call that hands a table to a stored procedure is DDL on that table when the procedure
     // alters it (V1.0.59.71's carlos_widen_phone_71 builds its ALTER TABLE at run time).
@@ -85,7 +85,7 @@ class RehabStudyEntitySchemaContractUnitTest {
                     + "\\s*,\\s*(\\d+)\\s*\\)\\s*;");
     // V1.0.59.112 lists table, column and type, and builds its ALTER TABLE at run time as well.
     private static final Pattern WIDEN_ROW = Pattern.compile(
-            "\\bSELECT\\s+'([A-Za-z0-9_]+)'\\s*,\\s*'([A-Za-z0-9_]+)'\\s*,\\s*'(TEXT|VARCHAR\\(\\d+\\))'");
+            "\\bSELECT\\s+'([A-Za-z0-9_]+)'\\s*,\\s*'([A-Za-z0-9_]+)'\\s*,\\s*'(MEDIUMTEXT|VARCHAR\\(\\d+\\))'");
 
     private record PhysicalColumn(String name, String type, String rest) { }
 
@@ -191,7 +191,7 @@ class RehabStudyEntitySchemaContractUnitTest {
                 assertThat(field.getAnnotation(Temporal.class).value()).isEqualTo(TemporalType.DATE);
             } else if (expected == String.class) {
                 // Numeric answers stay the posted text, as the retired records bound them.
-                assertThat(answer.type()).matches("(varchar|char|int)\\(\\d+\\)|text|double");
+                assertThat(answer.type()).matches("(varchar|char|int)\\(\\d+\\)|mediumtext|double");
             }
         }
     }
@@ -263,7 +263,7 @@ class RehabStudyEntitySchemaContractUnitTest {
         assertThat(questionnaireChanges("V9__x.sql",
                 "CALL carlos_widen_phone_71('demographic', 'phone', 32);", tables)).isEmpty();
         assertThat(questionnaireChanges("V9__x.sql",
-                "UNION ALL SELECT 'formSF36', 'Q1Ex', 'VARCHAR(300)' UNION ALL SELECT 'formBCAR', 'c_city', 'TEXT'", tables))
+                "UNION ALL SELECT 'formSF36', 'Q1Ex', 'VARCHAR(300)' UNION ALL SELECT 'formBCAR', 'c_city', 'MEDIUMTEXT'", tables))
                 .containsExactly(new Widening("V9__x.sql", "formSF36", "Q1Ex", "varchar(300)"));
     }
 

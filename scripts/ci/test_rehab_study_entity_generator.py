@@ -67,7 +67,7 @@ class RehabStudyEntityGeneratorTest(unittest.TestCase):
         self.assertEqual({table for table, _ in MODULE.LATER_WIDENINGS}, {"formIntakeInfo", "formInternetAccess"})
         self.assertEqual(len(MODULE.LATER_WIDENINGS), 12)
         generated = MODULE.sources(self.tables)
-        for table, name, physical in (("formIntakeInfo", "phone", "varchar(255)"), ("formIntakeInfo", "anyHealthPb", "text"),
+        for table, name, physical in (("formIntakeInfo", "phone", "varchar(255)"), ("formIntakeInfo", "anyHealthPb", "mediumtext"),
                                       ("formInternetAccess", "timeDaily", "varchar(255)")):
             with self.subTest(table=table, name=name):
                 self.assertEqual([column for column in self.tables[table] if column[0] == name], [(name, physical, "DEFAULT NULL")])

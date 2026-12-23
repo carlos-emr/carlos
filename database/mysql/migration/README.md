@@ -320,9 +320,9 @@ new database of OSCAR 19 for British Columbia (build 5040), where they are `TINY
 had 1 to 255 characters there, so a longer text could not be saved, and one such text stopped the import.
 
 - `formBCNewBorn` (152 columns), `formBCNewBorn2008` (172) and `formBCClientChartChecklist` (219) get
-  `TEXT`. That many `VARCHAR(255)` do not fit into a row of 65,535 bytes, and `TINYTEXT` holds fewer
+  `MEDIUMTEXT`. That many `VARCHAR(255)` do not fit into a row of 65,535 bytes, and `TINYTEXT` holds fewer
   characters than before when they need three or four bytes.
-- `formIntakeInfo` (10) and `formInternetAccess` (4) get `VARCHAR(255)`, and `TEXT` for
+- `formIntakeInfo` (10) and `formInternetAccess` (4) get `VARCHAR(255)`, and `MEDIUMTEXT` for
   `ethnoCulturalGr`, `anyHealthPb` and `internetOtherTx`, which are `TEXT` in OSCAR 19. Ontario has these
   two tables as well and gets the same columns.
 

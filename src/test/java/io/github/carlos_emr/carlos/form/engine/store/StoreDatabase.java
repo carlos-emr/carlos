@@ -215,7 +215,7 @@ public final class StoreDatabase implements AutoCloseable {
 
     /** A FAKE copy of a table as a migration first made it, whatever later ones have changed. A strict InnoDB would refuse some of them. */
     void original(String file, String table, String fake) throws IOException, URISyntaxException {
-        var create = java.util.regex.Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?`" + table + "` (\\(.*?\\n\\)[^;]*);", java.util.regex.Pattern.DOTALL).matcher(migration(file));
+        var create = java.util.regex.Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?`?" + table + "`?\\s*(\\(.*?\\n\\)[^;]*);", java.util.regex.Pattern.DOTALL).matcher(migration(file));
         if (!create.find()) throw new IllegalArgumentException(file + " does not make " + table);
         sql("SET SESSION innodb_strict_mode = OFF");
         table("CREATE TABLE " + fake + " " + create.group(1));

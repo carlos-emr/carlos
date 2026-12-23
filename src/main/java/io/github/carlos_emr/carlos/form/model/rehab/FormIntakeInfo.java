@@ -263,7 +263,7 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     private String phone;
     @Column(name = "contact", columnDefinition = "varchar(255)")
     private String contact;
-    @Column(name = "ethnoCulturalGr", columnDefinition = "text")
+    @Column(name = "ethnoCulturalGr", columnDefinition = "mediumtext")
     private String ethnoCulturalGr;
     @Column(name = "accommodationHouse", columnDefinition = "tinyint(1)")
     private Byte accommodationHouse;
@@ -365,7 +365,7 @@ public class FormIntakeInfo extends RehabStudyAssessment {
     private String actVolunteering;
     @Column(name = "ActCaregiving", columnDefinition = "int(4)")
     private String actCaregiving;
-    @Column(name = "anyHealthPb", columnDefinition = "text")
+    @Column(name = "anyHealthPb", columnDefinition = "mediumtext")
     private String anyHealthPb;
     @Column(name = "smkY", columnDefinition = "tinyint(1)")
     private Byte smkY;

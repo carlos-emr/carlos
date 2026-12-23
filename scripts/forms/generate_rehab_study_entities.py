@@ -81,14 +81,14 @@ LATER_WIDENINGS = {
     # V1.0.59.112: the lengths of OSCAR 19 in British Columbia. V1.0.59.71 (#7148) had made the phone
     # number longer before. studyID is longer too, but the entities share its mapping.
     **{("formIntakeInfo", column): "varchar(255)" for column in ("sex", "phone", "contact", "howLongSmk", "didHowLongSmk", "weight", "height")},
-    **{("formIntakeInfo", column): "text" for column in ("ethnoCulturalGr", "anyHealthPb")},
+    **{("formIntakeInfo", column): "mediumtext" for column in ("ethnoCulturalGr", "anyHealthPb")},
     **{("formInternetAccess", column): "varchar(255)" for column in ("timeDaily", "timeWeekly")},
-    ("formInternetAccess", "internetOtherTx"): "text",
+    ("formInternetAccess", "internetOtherTx"): "mediumtext",
 }
 
 # Physical type -> (column kind, Java type). Integer and floating-point answers stay text:
 # the legacy form bound them as strings and the server converts nonblank values.
-TEXT_TYPE = re.compile(r"^(?:varchar|char)\(\d+\)$|^text$|^int\(\d+\)$|^double$")
+TEXT_TYPE = re.compile(r"^(?:varchar|char)\(\d+\)$|^mediumtext$|^int\(\d+\)$|^double$")
 COLUMN_LINE = re.compile(r"^\s*`([^`]+)`\s+(\S+)(.*?),?\s*$")
 
 
