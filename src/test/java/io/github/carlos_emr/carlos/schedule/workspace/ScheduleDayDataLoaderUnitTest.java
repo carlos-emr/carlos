@@ -152,7 +152,7 @@ class ScheduleDayDataLoaderUnitTest {
         return tickler;
     }
 
-    private static UserProperty colour(String provider, int id, String value) {
+    private static UserProperty colour(String provider, Integer id, String value) {
         UserProperty property = new UserProperty();
         property.setId(id);
         property.setProviderNo(provider);
@@ -503,5 +503,26 @@ class ScheduleDayDataLoaderUnitTest {
 
         assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#444444"));
         verify(userPropertyDao).getAllProperties(UserPropertyDAO.COLOR_PROPERTY, List.of(SELF, OTHER));
+    }
+
+    @Test
+    @DisplayName("MRP colours: a row with a number wins over one without, whichever comes first")
+    void shouldTakeNumberedColour_whenAnotherRowHasNoId() {
+        colourRows.put(SELF, List.of(colour(SELF, null, "#999999"), colour(SELF, 4, "#444444")));
+        colourRows.put(OTHER, List.of(colour(OTHER, 5, "#555555"), colour(OTHER, null, "#999999")));
+
+        assertThat(loadBoth(true).doctorColours())
+                .containsOnly(Map.entry(SELF, "#444444"), Map.entry(OTHER, "#555555"));
+    }
+
+    @Test
+    @DisplayName("MRP colours: a patient without an MRP, or whose MRP has an empty colour, has none")
+    void shouldLeaveColourOut_whenMrpOrValueMissing() {
+        when(demographicDao.getDemographics(anyList()))
+                .thenReturn(List.of(demographic(ANNA, null), demographic(BOB, " "), demographic(6003, OTHER)));
+        colourRows.put(OTHER, List.of(colour(OTHER, 5, null)));
+
+        assertThat(loadBoth(true).doctorColours()).isEmpty();
+        verify(userPropertyDao).getAllProperties(UserPropertyDAO.COLOR_PROPERTY, List.of(OTHER));
     }
 }
