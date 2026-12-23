@@ -68,8 +68,9 @@ class ChartPlotUnitTest {
         if (each.has("derived")) reports.set("derived", each.get("derived"));
         var form = new ReportFixture(file.get("questions").toString(), reports.toString(), Map.of(), folder);
         each.path("results").properties().forEach(result -> form.results.put(result.getKey(), ReportFixture.JSON.convertValue(result.getValue(), new TypeReference<List<Map<String, Object>>>() { })));
-        var values = new ReportValues(form.request("r", null, answers(each.get("answers"))));
-        var drawn = new ChartPlot(values, ChartPlot.source(values, "p"), values.context());
+        ReportRequest request = form.request("r", null, answers(each.get("answers")));
+        var values = new ReportValues(request);
+        var drawn = new ChartPlot(values, ChartPlot.source(values, "p"), values.context(), new PrintedAnswers(form.plan, request.answers(), Map.of()));
         assertThat(drawn.places()).usingRecursiveComparison().isEqualTo(ReportFixture.JSON.convertValue(each.get("places"), new TypeReference<List<List<float[]>>>() { }));
         assertThat(drawn.notDrawn()).hasSize(each.get("notDrawn").asInt());
     }

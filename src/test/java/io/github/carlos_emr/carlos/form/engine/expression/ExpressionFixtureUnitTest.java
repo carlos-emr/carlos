@@ -199,6 +199,24 @@ class ExpressionFixtureUnitTest {
         assertThat(new HashSet<>(expression.references())).hasSize(8);
     }
 
+    /** An operator that leaves missing values out needs one of them, every other one needs all. */
+    @Test
+    void shouldTellAlternatives_fromWhatIsNeeded() throws Exception {
+        assertThat(names(compile(JSON.readTree("""
+                {"and": [{"item": "b"}, {"first": [{"and": [{"item": "b"}, {"item": "c"}]}, true, {"first": [{"item": "c"}, {"item": "b"}]}]}, {"item": "b"}]}""")).needs()))
+                .isEqualTo("[b, first[[b, c], [], [first[[c], [b]]]], b]");
+        assertThat(names(compile(JSON.readTree("{\"first\": {\"items\": [\"b\", \"c\"]}}")).needs())).isEqualTo("[first[[b], [c]]]");
+        assertThat(names(compile(JSON.readTree("{\"concat\": [{\"item\": \"s\"}, \"-\", {\"join\": [\"/\", {\"item\": \"t\"}]}]}")).needs())).isEqualTo("[some[[s], [], [some[[], [t]]]]]");
+        assertThat(names(compile(JSON.readTree("{\"and\": {\"items\": [\"b\", \"c\"]}}")).needs())).isEqualTo("[b, c]");
+    }
+
+    private static String names(List<Expression.Need> needs) {
+        return needs.stream().map(need -> switch (need) {
+            case Expression.Reference read -> read.name();
+            case Expression.Some some -> (some.isFirst() ? "first" : "some") + some.alternatives().stream().map(ExpressionFixtureUnitTest::names).toList();
+        }).toList().toString();
+    }
+
     private Expression compile(JsonNode source) throws SpecException {
         return compiler.compile(source, new Scope(FIXTURES.path("types")), null, "fixture", "");
     }

@@ -114,9 +114,9 @@ final class ReportFixture {
             var calculated = new LinkedHashMap<String, Expression>();
             for (var entry : source.path("derived").properties()) {
                 String at = "/derived/" + entry.getKey() + "/value";
-                calculated.put(entry.getKey(), new DefaultExpressionCompiler().compile(entry.getValue().path("value"), new Scope(known, null, calculated.keySet()), null, "behaviour.json", at));
+                calculated.put(entry.getKey(), new DefaultExpressionCompiler().compile(entry.getValue().path("value"), new Scope(known, null, calculated), null, "behaviour.json", at));
             }
-            var expressions = new Walk(new Scope(known, null, calculated.keySet())).run(source);
+            var expressions = new Walk(new Scope(known, null, calculated)).run(source);
             var found = new LinkedHashMap<String, Reports.Report>();
             source.path("reports").properties().forEach(entry -> {
                 var selections = new LinkedHashMap<String, Reports.Selection>();
@@ -308,7 +308,7 @@ final class ReportFixture {
     }
 
     /** Facts are text, or a date when their name says so; the operations {@code list} and {@code readings} have rows with text fields of any name. */
-    private record Scope(Map<String, Question> questions, String group, Set<String> derived) implements ExpressionScope {
+    private record Scope(Map<String, Question> questions, String group, Map<String, Expression> derived) implements ExpressionScope {
         @Override
         public ValueType item(String linkId) {
             Question question = questions.get(linkId);
@@ -338,7 +338,7 @@ final class ReportFixture {
 
         @Override
         public ValueType derived(String name) {
-            return derived.contains(name) ? ValueType.DECIMAL : null;
+            return derived.containsKey(name) ? derived.get(name).type() : null;
         }
 
         @Override

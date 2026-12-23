@@ -2,7 +2,7 @@
   "$comment": "One definition of a plot gives the same picture on paper (ChartPlotUnitTest) and on screen. For every series: the place of each point in points from the upper left corner of the art, null where a joined line is interrupted. notDrawn counts the points that are named beside the chart instead. The places are calculated by hand: x runs from 100 to 300 for 0 to 10, y from 400 up to 200 for 0 to 50.",
   "questions": {
     "first": {"type": "decimal", "text": "First"}, "second": {"type": "decimal", "text": "Second"}, "third": {"type": "decimal", "text": "Third"},
-    "day": {"type": "date", "text": "Day"},
+    "day": {"type": "date", "text": "Day"}, "note": {"type": "string", "text": "Note"},
     "age": {"type": "decimal", "text": "Age", "group": "visits"}, "weight": {"type": "decimal", "text": "Weight", "group": "visits"}
   },
   "x": {"min": 0, "max": 10, "from": 100, "to": 300},
@@ -94,6 +94,52 @@
       "series": [{"points": [{"x": 0, "y": {"derived": "alone"}}, {"x": 5, "y": {"derived": "both"}}, {"x": 10, "y": {"derived": "other"}}]}],
       "answers": {"first": "5"}, "results": {"list": [{"one": "12 lb"}]},
       "places": [[null, null, null]], "notDrawn": 2
+    },
+    {
+      "name": "an empty alternative of first hides no recorded text: one of them is enough, and without any of them there is nothing to name",
+      "series": [
+        {"points": [{"x": 0, "y": {"number": {"first": [{"item": "note"}, {"result": "list", "field": "one"}]}}}, {"x": 5, "y": {"first": [{"item": "first"}, {"number": {"result": "list", "field": "one"}}]}},
+          {"x": 5, "y": {"first": [{"number": {"result": "list", "field": "none"}}, {"derived": "either"}]}}]},
+        {"points": [{"x": 5, "y": {"number": {"first": [{"result": "list", "field": "none"}, {"result": "list", "field": "two"}]}}}, {"x": 5, "y": {"first": [{"item": "first"}, {"number": {"result": "list", "field": "none"}}]}},
+          {"x": 5, "y": {"add": [{"number": {"result": "list", "field": "one"}}, {"number": {"first": [{"result": "list", "field": "none"}, {"result": "list", "field": "empty"}]}}]}}]}
+      ],
+      "derived": {"either": {"value": {"first": [{"item": "first"}, {"number": {"result": "list", "field": "one"}}]}}},
+      "answers": {}, "results": {"list": [{"one": "12 lb", "two": "25", "empty": "  "}]},
+      "places": [[null, null, null], [[200, 300], null, null]], "notDrawn": 3
+    },
+    {
+      "name": "what leaves missing values out is content with one of them, everything else needs all",
+      "series": [{"points": [
+        {"x": 0, "y": {"sum": [{"number": {"result": "list", "field": "one"}}, {"item": "first"}]}}, {"x": 5, "y": {"number": {"concat": [{"result": "list", "field": "none"}, {"result": "list", "field": "one"}]}}},
+        {"x": 5, "y": {"sum": [{"number": {"result": "list", "field": "none"}}, {"item": "first"}]}}, {"x": 5, "y": {"mul": [{"number": {"result": "list", "field": "one"}}, {"number": {"result": "list", "field": "none"}}]}},
+        {"x": 10, "y": {"sum": [{"number": {"result": "list", "field": "one"}}, {"item": "second"}]}}
+      ]}],
+      "answers": {"second": "25"}, "results": {"list": [{"one": "12 lb"}]},
+      "places": [[null, null, null, null, [300, 300]]], "notDrawn": 2
+    },
+    {
+      "name": "a reading that another reading of the same time gives the second value: the observation date can be missing",
+      "derived": {"weights": {"value": {"concat": ["|", {"each": [{"where": [{"result": "readings"}, {"eq": [{"var": "row", "field": "type"}, "W"]}]},
+        {"concat": [{"first": [{"var": "row", "field": "date"}, {"var": "row", "field": "entered"}]}, "=", {"var": "row", "field": "value"}, "|"]}]}]}}},
+      "series": [{"points": {
+        "from": {"where": [{"result": "readings"}, {"eq": [{"var": "row", "field": "type"}, "H"]}]},
+        "x": {"number": {"var": "row", "field": "value"}},
+        "y": {"number": {"at": [{"split": [{"at": [{"split": [{"derived": "weights"}, {"concat": ["|", {"first": [{"var": "row", "field": "date"}, {"var": "row", "field": "entered"}]}, "="]}]}, 1]}, "|"]}, 0]}}
+      }}],
+      "answers": {}, "results": {"readings": [
+        {"type": "H", "entered": "2020-01-02", "value": "5"}, {"type": "W", "entered": "2020-01-02", "value": "12 lb"},
+        {"type": "H", "date": "2020-02-02", "entered": "2020-02-03", "value": "10"}, {"type": "W", "date": "2020-02-02", "entered": "2020-02-04", "value": "25"}
+      ]},
+      "places": [[null, [300, 300]]], "notDrawn": 1
+    },
+    {
+      "name": "an answer of a row that is no number is named, read as an answer or as a field of the row",
+      "series": [
+        {"points": {"from": {"rows": "visits"}, "x": {"item": "age"}, "y": {"item": "weight"}}},
+        {"points": {"from": {"rows": "visits"}, "x": {"var": "row", "field": "age"}, "y": {"var": "row", "field": "weight"}}}
+      ],
+      "answers": {"visits": [{"age": "3", "weight": "12 lb"}, {"age": "4"}, {"age": "5", "weight": "20"}, {"age": "6", "weight": "raw:unknown"}, {"age": "7", "weight": "raw: "}]},
+      "places": [[null, null, [200, 320], null, null], [null, null, [200, 320], null, null]], "notDrawn": 4
     }
   ]
 }

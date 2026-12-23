@@ -2240,10 +2240,19 @@ class PdfReportRendererUnitTest {
         @Test
         void shouldDisclosePoint_whenItsAnswerIsNoNumber() throws Exception {
             var form = plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {number: {item: 'name'}}}]}]");
-            assertThat(PrintedPdf.pages(print(form, Map.of("name", "about 40")))).last().asString().contains("Week 5, Height not usable here");
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "about 40")))).last().asString().contains("Week 5, Height about 40 (not usable here)");
             assertThat(PrintedPdf.pages(print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}}]}]"), Map.of("weight", "raw:about 40")))).last().asString()
-                    .contains("Week 5, Height not usable here", "Weight about 40");
+                    .contains("Week 5, Height about 40 (not usable here)", "Weight about 40");
             assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"{item: 'dose'}", "{var: 'row', field: 'dose'}"})
+        void shouldNamePoint_ofARowWhoseAnswerIsNoNumber(String height) throws Exception {
+            var form = plot(AXES + ", series: [{points: {from: {rows: 'drugs'}, x: 3, y: " + height + ", label: {value: {item: 'drug'}}}}]");
+            List<Map<String, Object>> rows = List.of(Map.of("drug", "FAKE-one", "dose", "raw:12 lb"), Map.of("drug", "FAKE-two"), Map.of("drug", "FAKE-three", "dose", "20"));
+            assertThat(PrintedPdf.pages(print(form, Map.of("drugs", rows)))).last().asString()
+                    .contains("FAKE chart \u00b7 FAKE-one Week 3, Height 12 lb (not usable here)").doesNotContain("FAKE-two Week", "FAKE-three Week");
         }
 
         /** Nothing else on the paper has this text, because it belongs to another form or to the chart. */
@@ -2253,7 +2262,10 @@ class PdfReportRendererUnitTest {
             "{x: {number: {result: 'list', field: 'weight'}}, y: 20} | Week 12 lb (not usable here), Height 20",
             "{x: {number: {result: 'list', field: 'none'}}, y: 20} | Week missing, Height 20",
             "{x: 5, y: {add: [{number: {result: 'list', field: 'weight'}}, {number: {result: 'list', field: 'more'}}]}} | Week 5, Height not usable here",
-            "{x: {derived: 'read'}, y: 20} | Week not usable here, Height 20"})
+            "{x: {derived: 'read'}, y: 20} | Week not usable here, Height 20",
+            "{x: 5, y: {number: {first: [{result: 'list', field: 'none'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
+            "{x: 5, y: {number: {first: [{item: 'name'}, {result: 'list', field: 'weight'}]}}} | Week 5, Height 12 lb (not usable here)",
+            "{x: 5, y: {first: [{item: 'weight'}, {derived: 'read'}]}} | Week 5, Height not usable here"})
         void shouldNamePoint_whenATextOfAnOperationIsNoNumber(String point, String named) throws Exception {
             var form = new ReportFixture(QUESTIONS, "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}}, derived: {read: {value: {number: {result: 'list', field: 'weight'}}}}, plots: {p: {title: 'FAKE chart', "
                     + AXES + ", series: [{points: [" + point + "]}]}}}", Map.of(), folder);

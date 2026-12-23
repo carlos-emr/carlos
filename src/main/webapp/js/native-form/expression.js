@@ -40,6 +40,8 @@ const MAXIMUM_TEXT = 1000000;
 const MAXIMUM_DEPTH = 200;
 const MAXIMUM_PARTS = 5000;
 const MAXIMUM_ARGUMENTS = 1000;
+/** Operators that leave missing arguments out, so that one of them is enough for a value. */
+const CONTENT_WITH_ONE = new Set(['first', 'concat', 'join', 'sum', 'mean', 'min', 'max']);
 
 /** An expression breaks the specification. The pointer is its position below the pointer given to compile. */
 export class ExpressionError extends Error {
@@ -652,10 +654,14 @@ class Unifier {
  */
 class Compilation {
     references = new Map();
+    /** What the part that is being compiled needs, see {@link needs}. */
+    needs = [];
     parts = 0;
 
     refer(kind, name, field = null) {
-        this.references.set(JSON.stringify([kind, name, field]), Object.freeze({kind, name, field}));
+        const key = JSON.stringify([kind, name, field]);
+        if (!this.references.has(key)) this.references.set(key, Object.freeze({kind, name, field}));
+        this.needs.push(this.references.get(key));
     }
 
     count(pointer) {
@@ -794,9 +800,25 @@ class Compilation {
         const last = parameters.at(-1);
         this.amount(name, sources, parameters.length - (last.optional ? 1 : 0), last.many ? MAXIMUM_ARGUMENTS : parameters.length, at);
         const generic = new Unifier();
-        const runs = sources.map((source, i) => this.argument(name, parameters[Math.min(i, parameters.length - 1)], source, generic, site, depth));
+        const argument = (source, i) => this.argument(name, parameters[Math.min(i, parameters.length - 1)], source, generic, site, depth);
+        const runs = CONTENT_WITH_ONE.has(name) ? this.oneOf(name, sources, argument) : sources.map(argument);
         const type = {T: generic.type, O: generic.type, 'T[]': generic.type && generic.type + '[]'};
         return {type: Object.hasOwn(type, result) ? type[result] : result, run: this.body(name, operator, runs)};
+    }
+
+    /** Every argument is an alternative, and so is every answer of a list of answers. */
+    oneOf(name, sources, argument) {
+        const around = this.needs;
+        const some = [];
+        const runs = sources.map((source, i) => {
+            this.needs = [];
+            const run = argument(source, i);
+            some.push(...isObject(source.source) && Object.hasOwn(source.source, 'items') ? this.needs.map(need => [need]) : [this.needs]);
+            return run;
+        });
+        this.needs = around;
+        around.push({some, isFirst: name === 'first'});
+        return runs;
     }
 
     body(name, operator, runs) {
@@ -1043,7 +1065,7 @@ export function compile(source, {scope = null, expected, pointer = ''} = {}) {
     const compilation = new Compilation();
     const root = compilation.expression(source, {scope, row: null, overGroup: false}, pointer, 0);
     if (expected) compilation.require(root, expected, pointer, 'The expression');
-    return Object.freeze({type: root.type, references: Object.freeze([...compilation.references.values()]), run: root.run});
+    return Object.freeze({type: root.type, references: Object.freeze([...compilation.references.values()]), needs: Object.freeze(compilation.needs), run: root.run});
 }
 
 /** Value of a compiled expression, null when missing. Throws a RangeError when the work limit is exceeded. */
@@ -1054,3 +1076,11 @@ export const evaluate = (compiled, context) => compiled.run({context, row: null,
  * submission, group (all rows of a repeating group) or column (one of its questions over all rows).
  */
 export const references = compiled => compiled.references;
+
+/**
+ * What has to be recorded for a value: a reference for each that an operator reads, and {some, isFirst} where the operator leaves
+ * missing values out: some are alternatives, each of them a list like this one, and isFirst tells whether the value is the first
+ * one that is there or made of all that are there. The fields of rows of an operation that the expression goes through itself are
+ * not among them.
+ */
+export const needs = compiled => compiled.needs;

@@ -1713,7 +1713,7 @@ describe('results that need chart information which is not available', () => {
 
 describe('the points of a plot', () => {
     const {questions, cases, ...shared} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/plots.json'), 'utf8'));
-    const texts = values => Object.fromEntries(Object.entries(values).map(([id, text]) => [id, VALUE(text)]));
+    const texts = values => Object.fromEntries(Object.entries(values).map(([id, text]) => [id, text.startsWith('raw:') ? ['UNREPRESENTED', text.slice(4)] : VALUE(text)]));
 
     function pointsOf(form, x, y, series, outside) {
         const view = {model: form, wording: message => messages.wording(message, json => messages.show(form.value(json))), textAt: (json, place) => messages.show(form.value(json, place))};
@@ -1743,13 +1743,17 @@ describe('the points of a plot', () => {
 
     it('that a text of another form or of the chart cannot place are named with this text', () => {
         const read = field => ({number: {result: 'list', field}});
-        const form = open({results: {list: {state: 'ok', rows: [{weight: '12 lb', more: '2'}]}}, behaviour: {derived: {read: {value: read('weight')}}}});
+        const form = open({questions: {day: 'string', note: 'string'}, values: {note: VALUE('FAKE')}, results: {list: {state: 'ok', rows: [{weight: '12 lb', more: '2'}]}}, behaviour: {derived: {read: {value: read('weight')}}}});
         const given = (x, y) => pointsOf(form, {min: 0, max: 10, from: 0, to: 100, label: 'Age'}, {min: 0, max: 10, from: 0, to: 100}, [{points: [{x, y}]}]).map(({at, words}) => [at, words]);
         assert.deepEqual(given(3, read('weight')), [[null, 'Age 3, 12 lb']]);
         assert.deepEqual(given(read('weight'), 4), [[null, 'Age 12 lb, 4']]);
         assert.deepEqual(given(read('none'), 4), [[null, 'Age Not answered, 4']]);
         assert.deepEqual(given(3, {add: [read('weight'), read('more')]}), [[null, 'Age 3, not usable here']]);
         assert.deepEqual(given({derived: 'read'}, 4), [[null, 'Age not usable here, 4']]);
+        assert.deepEqual(given(3, {number: {first: [{result: 'list', field: 'none'}, {result: 'list', field: 'weight'}]}}), [[null, 'Age 3, 12 lb']]);
+        assert.deepEqual(given(3, {number: {first: [{item: 'day'}, {result: 'list', field: 'weight'}]}}), [[null, 'Age 3, 12 lb']], 'an empty answer in front of it');
+        assert.deepEqual(given(3, {number: {first: [{item: 'day'}, {result: 'list', field: 'none'}]}}), [[null, null]]);
+        assert.deepEqual(given(3, {number: {concat: [{item: 'note'}, {result: 'list', field: 'weight'}]}}), [[null, 'Age 3, not usable here']], 'neither of the two is the value');
         assert.deepEqual(given(3, read('none')), [[null, null]]);
     });
 
