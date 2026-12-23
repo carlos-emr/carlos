@@ -633,6 +633,45 @@ class ScheduleResourceResolverUnitTest {
             assertThat(resolver.mayView(info, settings().build(), ScheduleSiteScope.SINGLE_SITE, false,
                     "_grp_" + GROUP)).isFalse();
         }
+
+        @Test
+        @DisplayName("mayView reads restrictions once and never scans every group or formats provider names")
+        void shouldAvoidDuplicateReachAndGroupListQueries_forMayView() {
+            assertThat(resolver.mayView(info, settings().group(GROUP).build(), ScheduleSiteScope.SINGLE_SITE, false,
+                    THIRD)).isTrue();
+            verify(restrictionDao, org.mockito.Mockito.times(1)).findByProviderNo(SELF);
+            verify(myGroupDao, never()).searchmygroupno();
+            verify(providerDao, never()).getProviders(any(String[].class));
+        }
+
+        @Test
+        @DisplayName("mobile sessions and restricted or provider-bound saved views do not fall back to inactive members")
+        void shouldHandleMobileAndSavedProviderFallbacks_forMayView() {
+            group(GROUP, member(GROUP, INACTIVE, "1"));
+
+            // Mobile ignores saved group membership for an inactive provider outside the active selector.
+            assertThat(resolver.mayView(info, settings().group(GROUP).build(), ScheduleSiteScope.SINGLE_SITE, true,
+                    INACTIVE)).isFalse();
+            verify(myGroupDao, never()).getGroupByGroupNo(GROUP);
+
+            // Saved view naming an active provider allows that provider even if absent from a stale active cache,
+            // and refuses another inactive provider without reading groups.
+            when(providerDao.getActiveProviders()).thenReturn(List.of(providers.get(SELF)));
+            assertThat(resolver.mayView(info, settings().group(OTHER).build(), ScheduleSiteScope.SINGLE_SITE, false,
+                    OTHER)).isTrue();
+            assertThat(resolver.mayView(info, settings().group(OTHER).build(), ScheduleSiteScope.SINGLE_SITE, false,
+                    INACTIVE)).isFalse();
+
+            // A group that does not contain the inactive provider returns false after checking its members.
+            group(GROUP, member(GROUP, OTHER, "1"));
+            assertThat(resolver.mayView(info, settings().group(GROUP).build(), ScheduleSiteScope.SINGLE_SITE, false,
+                    INACTIVE)).isFalse();
+
+            // A saved group excluded by the selected site never exposes an inactive member who is in reach.
+            group(GROUP, member(GROUP, INACTIVE, "1"));
+            assertThat(resolver.mayView(info, settings().group(GROUP).build(),
+                    site("FAKE Clinic", List.of(SELF, INACTIVE), List.of()), false, INACTIVE)).isFalse();
+        }
     }
 
     @Nested

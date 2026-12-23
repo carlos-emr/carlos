@@ -4,6 +4,9 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
+import java.util.concurrent.locks.Lock;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.WebUtils;
@@ -16,10 +19,12 @@ import jakarta.servlet.http.HttpSession;
  *
  * <p>The remembered site ({@code site_selected}), the mobile schedule flag and the schedule view in
  * effect (the view chosen for this session only, or else the saved preference) are read together
- * under the session mutex, the lock {@link ScheduleWorkspaceContextAction} changes the site and the
- * group under. A page, a range or a move therefore never pairs one context change's site with
- * another's group, including a group the change saved to the preference: that read is inside the
- * lock too, so the composers are handed the snapshot instead of reading the preference again.</p>
+ * under a per-session read/write lock ({@link #contextLock(HttpSession)}) shared with
+ * {@link ScheduleWorkspaceContextAction}: concurrent reads share the read lock and never hold
+ * {@link WebUtils#getSessionMutex(HttpSession)} across database I/O, while a context write takes the
+ * write lock only when committing. A page, a range, a move or a status change therefore never pairs
+ * one context change's site with another's group, without serializing concurrent reads or blocking
+ * unrelated session work behind database latency.</p>
  *
  * @since 2026-12-21
  */
@@ -28,6 +33,8 @@ public class ScheduleViewContextLoader {
 
     /** The legacy session attribute holding the selected site. */
     static final String SITE_SELECTED = "site_selected";
+    /** Per-session read/write lock coordinating workspace view-context reads and commits. */
+    static final String CONTEXT_LOCK = ScheduleViewContextLoader.class.getName() + ".CONTEXT_LOCK";
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
 
@@ -37,6 +44,26 @@ public class ScheduleViewContextLoader {
     @Autowired
     public ScheduleViewContextLoader(ScheduleWorkspaceSettingsLoader settingsLoader) {
         this.settingsLoader = settingsLoader;
+    }
+
+    /**
+     * Returns this session's view-context read/write lock, creating it atomically under the session
+     * mutex once per session. Lock ordering across the workspace is strictly {@code contextLock}
+     * before {@link WebUtils#getSessionMutex(HttpSession)}; this method must be called before
+     * acquiring either lock.
+     *
+     * @param session the active HTTP session
+     * @return the session's context lock
+     */
+    static ReentrantReadWriteLock contextLock(HttpSession session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (session.getAttribute(CONTEXT_LOCK) instanceof ReentrantReadWriteLock lock) {
+                return lock;
+            }
+            ReentrantReadWriteLock created = new ReentrantReadWriteLock();
+            session.setAttribute(CONTEXT_LOCK, created);
+            return created;
+        }
     }
 
     /**
@@ -53,14 +80,23 @@ public class ScheduleViewContextLoader {
         if (session == null) {
             return new ScheduleRangeComposer.ViewContext(request.getContextPath(), null, false, null);
         }
-        synchronized (WebUtils.getSessionMutex(session)) {
-            Object site = session.getAttribute(SITE_SELECTED);
-            boolean mobile = session.getAttribute("mobileOptimized") != null;
-            String sessionGroup = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP)
-                    instanceof String chosen ? chosen : null;
+        Lock readLock = contextLock(session).readLock();
+        readLock.lock();
+        try {
+            Object site;
+            boolean mobile;
+            String sessionGroup;
+            synchronized (WebUtils.getSessionMutex(session)) {
+                site = session.getAttribute(SITE_SELECTED);
+                mobile = session.getAttribute("mobileOptimized") != null;
+                sessionGroup = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP)
+                        instanceof String chosen ? chosen : null;
+            }
             String group = sessionGroup != null ? sessionGroup : settingsLoader.savedGroup(providerNo);
             return new ScheduleRangeComposer.ViewContext(request.getContextPath(),
                     site instanceof String name ? name : null, mobile, sessionGroup, group);
+        } finally {
+            readLock.unlock();
         }
     }
 }

@@ -253,15 +253,28 @@ public class ScheduleResourceResolver {
         if (providerNo.equals(loggedInInfo.getLoggedInProviderNo())) {
             return true;
         }
-        ScheduleWorkspaceRequest groupView = new ScheduleWorkspaceRequest(loggedInInfo, ScheduleWorkspaceMode.DAY,
-                java.time.LocalDate.now(), java.time.LocalDate.now().plusDays(1), null, null, true, false, null);
-        for (ScheduleResource resource : resolve(groupView, settings, sites, mobile)) {
-            if (resource.providerNo().equals(providerNo)) {
+        Reach reach = reach(loggedInInfo, sites);
+        if (!reach.provider(providerNo)) {
+            return false;
+        }
+        for (Provider active : nonNull(providerDao.getActiveProviders())) {
+            if (providerNo.equals(active.getProviderNo())) {
                 return true;
             }
         }
-        for (GroupOption option : groupOptions(loggedInInfo, sites)) {
-            if (!option.group() && option.value().equals(providerNo)) {
+        if (mobile) {
+            return false;
+        }
+        String group = settings.myGroupNo();
+        Provider groupProvider = activeProvider(group);
+        if (groupProvider != null) {
+            return providerNo.equals(groupProvider.getProviderNo());
+        }
+        if (!reach.group(group)) {
+            return false;
+        }
+        for (MyGroup member : nonNull(myGroupDao.getGroupByGroupNo(group))) {
+            if (providerNo.equals(member.getId().getProviderNo())) {
                 return true;
             }
         }

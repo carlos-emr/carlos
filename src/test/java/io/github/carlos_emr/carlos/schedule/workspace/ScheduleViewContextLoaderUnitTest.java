@@ -86,18 +86,27 @@ class ScheduleViewContextLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("the saved view is read while the session lock is held")
-    void shouldReadSavedGroup_whileHoldingSessionMutex() {
+    @DisplayName("the saved view is read outside the session mutex so concurrent reads run in parallel")
+    void shouldReadSavedGroup_outsideSessionMutexAndInParallel() throws Exception {
         Object mutex = WebUtils.getSessionMutex(request.getSession());
         AtomicReference<Boolean> held = new AtomicReference<>();
+        CountDownLatch bothReading = new CountDownLatch(2);
         when(settingsLoader.savedGroup(SELF)).thenAnswer(read -> {
             held.set(Thread.holdsLock(mutex));
+            bothReading.countDown();
+            assertThat(bothReading.await(10, TimeUnit.SECONDS))
+                    .as("two concurrent reads share the read lock without serializing on DB I/O").isTrue();
             return "FAKE Saved";
         });
 
-        loader.load(request, SELF);
+        CompletableFuture<ScheduleRangeComposer.ViewContext> first =
+                CompletableFuture.supplyAsync(() -> loader.load(request, SELF));
+        CompletableFuture<ScheduleRangeComposer.ViewContext> second =
+                CompletableFuture.supplyAsync(() -> loader.load(request, SELF));
 
-        assertThat(held.get()).isTrue();
+        assertThat(first.get(10, TimeUnit.SECONDS).group()).isEqualTo("FAKE Saved");
+        assertThat(second.get(10, TimeUnit.SECONDS).group()).isEqualTo("FAKE Saved");
+        assertThat(held.get()).isFalse();
     }
 
     @Test
@@ -105,7 +114,7 @@ class ScheduleViewContextLoaderUnitTest {
     void shouldKeepOnePair_whenContextChangeSavesGroupConcurrently() throws Exception {
         HttpSession session = request.getSession();
         session.setAttribute("site_selected", "FAKE Clinic");
-        Object mutex = WebUtils.getSessionMutex(session);
+        java.util.concurrent.locks.Lock writeLock = ScheduleViewContextLoader.contextLock(session).writeLock();
         AtomicReference<String> savedGroup = new AtomicReference<>("FAKE Old");
         CountDownLatch reading = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
@@ -118,19 +127,25 @@ class ScheduleViewContextLoaderUnitTest {
         CompletableFuture<ScheduleRangeComposer.ViewContext> read =
                 CompletableFuture.supplyAsync(() -> loader.load(request, SELF));
         assertThat(reading.await(10, TimeUnit.SECONDS)).isTrue();
-        // What ScheduleWorkspaceContextAction does under the same lock: save the group, then the site.
+        // What ScheduleWorkspaceContextAction does under the same context write lock: save the group,
+        // then update the session site under the memory-only session mutex.
         Thread change = new Thread(() -> {
-            synchronized (mutex) {
+            writeLock.lock();
+            try {
                 savedGroup.set("FAKE New");
-                session.setAttribute("site_selected", "FAKE Annex");
+                synchronized (WebUtils.getSessionMutex(session)) {
+                    session.setAttribute("site_selected", "FAKE Annex");
+                }
+            } finally {
+                writeLock.unlock();
             }
         });
         change.start();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (change.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) {
+        while (change.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
             Thread.onSpinWait();
         }
-        assertThat(change.getState()).as("the change waits for the read").isEqualTo(Thread.State.BLOCKED);
+        assertThat(change.getState()).as("the change waits on the write lock for the read").isEqualTo(Thread.State.WAITING);
         release.countDown();
         change.join(TimeUnit.SECONDS.toMillis(10));
 

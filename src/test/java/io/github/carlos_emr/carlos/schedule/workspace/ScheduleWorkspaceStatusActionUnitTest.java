@@ -304,6 +304,38 @@ class ScheduleWorkspaceStatusActionUnitTest {
         }
     }
 
+    @Test
+    @DisplayName("the locked appointment's authoritative provider must be viewable, closing cross-provider status probes")
+    @SuppressWarnings("unchecked")
+    void shouldHoldLockedAppointment_toViewableAuthoritativeProvider() throws Exception {
+        grant(security, "_appointment", "w");
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq("FAKE-RESTRICTED"))).thenReturn(false);
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq("FAKE-VIEWABLE"))).thenReturn(true);
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
+                .thenReturn(new TransitionResult(SELF, "T"));
+
+        action.execute();
+
+        ArgumentCaptor<Predicate<Appointment>> inScope = ArgumentCaptor.forClass(Predicate.class);
+        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION),
+                inScope.capture());
+        assertThat(inScope.getValue().test(at(null))).isTrue();
+        // Matching the already-checked submitted column performs no second mayView lookup under the row lock.
+        verify(resourceResolver, times(1)).mayView(any(), any(), any(), anyBoolean(), eq(SELF));
+
+        Appointment viewable = at(null);
+        viewable.setProviderNo("FAKE-VIEWABLE");
+        assertThat(inScope.getValue().test(viewable)).isTrue();
+
+        Appointment restricted = at(null);
+        restricted.setProviderNo("FAKE-RESTRICTED");
+        assertThat(inScope.getValue().test(restricted)).isFalse();
+
+        Appointment providerless = at(null);
+        providerless.setProviderNo(null);
+        assertThat(inScope.getValue().test(providerless)).isFalse();
+    }
+
     private static Appointment at(String location) {
         Appointment appointment = new Appointment();
         appointment.setId(42);

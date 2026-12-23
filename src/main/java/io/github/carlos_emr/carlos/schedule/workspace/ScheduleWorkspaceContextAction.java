@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.locks.Lock;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -116,13 +118,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         if (session == null) {
             throw new SecurityException("missing session");
         }
-        Outcome outcome;
-        // One change at a time per session, and never between a range read's site and group: the
-        // range, move and page reads snapshot the site and the group, saved one included, under the same
-        // lock (ScheduleViewContextLoader).
-        synchronized (WebUtils.getSessionMutex(session)) {
-            outcome = apply(loggedInInfo, session, group, site);
-        }
+        Outcome outcome = apply(loggedInInfo, session, group, site);
         if (outcome.error() != null) {
             ScheduleJson.error(response, 422, outcome.error());
             return NONE;
@@ -132,17 +128,17 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
     }
 
     /**
-     * Applies a group or site choice to the session and, with {@code _pref} write, to the saved
-     * preference. Called under the session mutex.
+     * Validates a group or site choice outside any session lock, then commits it under this
+     * session's view-context write lock ({@link ScheduleViewContextLoader#contextLock(HttpSession)})
+     * so concurrent workspace reads never pair one context change's site with another's group and
+     * {@link WebUtils#getSessionMutex(HttpSession)} is never held across database I/O.
      *
      * @return the context now, or the refusal; nothing is changed by a refusal
      */
     private Outcome apply(LoggedInInfo loggedInInfo, HttpSession session, String group, String site) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
-        String sessionGroup = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP) instanceof String
-                chosenGroup ? chosenGroup : null;
-        ScheduleWorkspaceSettings settings = settingsLoader.load(providerNo).withMyGroupNo(sessionGroup);
-        String selectedSite = session.getAttribute(SITE_SELECTED) instanceof String remembered ? remembered : null;
+        ScheduleWorkspaceSettings settings = settingsLoader.load(providerNo);
+        String chosenSite = null;
         boolean siteChosen = false;
         if (site != null && settings.multisites()) {
             String chosen = site.isEmpty() || ALL_SITES.equals(site) ? null : site;
@@ -151,36 +147,84 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             if (chosen != null && SiteChoice.offeredOrNull(chosen, offered) == null) {
                 return Outcome.refused("siteNotOffered");
             }
-            selectedSite = chosen;
+            chosenSite = chosen;
             siteChosen = true;
         }
 
-        String currentGroup = settings.myGroupNo();
-        boolean persisted = sessionGroup == null;
-        if (group != null) {
-            ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, selectedSite, settings.multisites());
-            String stored = offeredGroup(loggedInInfo, sites, group);
-            if (stored == null) {
-                return Outcome.refused("groupNotOffered");
-            }
-            if (securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_pref", SecurityInfoManager.WRITE, null)) {
-                ProviderPreference preference = contextPersister.saveGroup(providerNo, stored);
-                // The legacy pages read the session copy: keep it in step, as the legacy selector does.
-                session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the DAO-stored preference row, holding only a value the selector offered
-                session.removeAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP);
-                persisted = true;
-            } else {
-                session.setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, stored); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a value the caller's selector offered (offeredGroup)
-                persisted = false;
-            }
-            currentGroup = stored;
+        String validatedSite = siteChosen ? chosenSite : rememberedSite(session);
+        String stored = validateGroup(loggedInInfo, settings.multisites(), validatedSite, group);
+        if (group != null && stored == null) {
+            return Outcome.refused("groupNotOffered");
         }
-        // Remembered last: a refused or failed group change above leaves the session's site as it was.
-        if (siteChosen) {
-            session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+        boolean canPersist = group != null
+                && securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_pref", SecurityInfoManager.WRITE, null);
+
+        Lock writeLock = ScheduleViewContextLoader.contextLock(session).writeLock();
+        writeLock.lock();
+        try {
+            String liveSite = siteChosen ? chosenSite : rememberedSite(session);
+            // If another concurrent request changed the remembered site while this group-only
+            // request validated outside the lock, re-check the group against the live site before
+            // committing so a group not offered by the live site is never stored.
+            if (!siteChosen && group != null && settings.multisites()
+                    && !Objects.equals(liveSite, validatedSite)) {
+                stored = validateGroup(loggedInInfo, true, liveSite, group);
+                if (stored == null) {
+                    return Outcome.refused("groupNotOffered");
+                }
+            }
+            return commit(providerNo, session, settings, group, stored, canPersist, siteChosen, liveSite);
+        } finally {
+            writeLock.unlock();
+        }
+    }
+
+    private String validateGroup(LoggedInInfo loggedInInfo, boolean multisites, String selectedSite, String group) {
+        if (group == null) {
+            return null;
+        }
+        ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, selectedSite, multisites);
+        return offeredGroup(loggedInInfo, sites, group);
+    }
+
+    private Outcome commit(String providerNo, HttpSession session, ScheduleWorkspaceSettings settings, String group,
+                           String stored, boolean canPersist, boolean siteChosen, String selectedSite) {
+        ProviderPreference savedPreference = group != null && canPersist
+                ? contextPersister.saveGroup(providerNo, stored)
+                : null;
+        String currentGroup;
+        boolean persisted;
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (group != null) {
+                if (canPersist) {
+                    // The legacy pages read the session copy: keep it in step, as the legacy selector does.
+                    session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, savedPreference); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the DAO-stored preference row, holding only a value the selector offered
+                    session.removeAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP);
+                    persisted = true;
+                } else {
+                    session.setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, stored); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a value the caller's selector offered (offeredGroup)
+                    persisted = false;
+                }
+                currentGroup = stored;
+            } else {
+                String sessionGroup = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP)
+                        instanceof String chosenGroup ? chosenGroup : null;
+                currentGroup = settings.withMyGroupNo(sessionGroup).myGroupNo();
+                persisted = sessionGroup == null;
+            }
+            // Remembered last: a refused or failed group change above leaves the session's site as it was.
+            if (siteChosen) {
+                session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            }
         }
         return new Outcome(new ContextDto(currentGroup, selectedSite == null ? ALL_SITES : selectedSite, persisted),
                 null);
+    }
+
+    private static String rememberedSite(HttpSession session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
+            return session.getAttribute(SITE_SELECTED) instanceof String remembered ? remembered : null;
+        }
     }
 
     /** A context change's answer: the context now, or the refusal's error code. */

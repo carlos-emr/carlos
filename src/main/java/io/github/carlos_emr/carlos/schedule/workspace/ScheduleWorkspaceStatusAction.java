@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.gate.ProviderAddStatusValidator;
 import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
@@ -39,10 +40,11 @@ import jakarta.servlet.http.HttpServletResponse;
  * after the commit.</p>
  *
  * <p>The change is held to what the workspace draws for the caller, as a move is
- * ({@link ScheduleMoveValidator}): the provider column must be one the caller may open
- * ({@link ScheduleResourceResolver#mayView}), and the locked appointment's site one the view draws
- * ({@link ScheduleSiteScope#shows}). An appointment outside that view is refused even when its
- * number, provider and status are known and the caller may write its patient.</p>
+ * ({@link ScheduleMoveValidator}): the submitted column and the locked appointment's authoritative
+ * provider must be ones the caller may open ({@link ScheduleResourceResolver#mayView}), and the
+ * locked appointment's program and site ones the view draws ({@link ScheduleSiteScope#shows}). An
+ * appointment outside that view is refused before its patient access, version or status is checked,
+ * even when its number, provider and status are known and the caller may write its patient.</p>
  *
  * <p>POST only (405 otherwise), {@code _appointment w}. Answers 200 with the stored status, 400 for
  * malformed fields, 403 without access to the patient or outside the caller's schedule, 404 for a
@@ -134,8 +136,9 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         }
 
         // The scope a move is held to: the column must be one the caller may open, and the locked
-        // row's program and site ones the view draws (asked under the lock, so a row moved away since is
-        // refused).
+        // row's program, site and authoritative provider ones the view draws (asked under the lock,
+        // so a row belonging to or moved into a restricted column is refused before version or status
+        // checks).
         ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo());
         ScheduleWorkspaceSettings settings = settingsLoader.load(loggedInInfo.getLoggedInProviderNo())
                 .withMyGroupNo(view.group());
@@ -149,7 +152,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         try {
             result = store(() -> transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus,
                     nextStatus, loggedInInfo.getLoggedInProviderNo(), loggedInInfo, version,
-                    appointment -> ScheduleRangeComposer.drawsProgram(appointment) && sites.shows(appointment.getLocation())));
+                    appointment -> inScope(loggedInInfo, settings, sites, view.mobile(), providerNo, appointment)));
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
@@ -183,6 +186,16 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
             LOGGER.info("Schedule status change ended by a database conflict; storing it again");
             return transition.get();
         }
+    }
+
+    private boolean inScope(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
+                            boolean mobile, String submittedProviderNo, Appointment appointment) {
+        if (!ScheduleRangeComposer.drawsProgram(appointment) || !sites.shows(appointment.getLocation())) {
+            return false;
+        }
+        String actualProviderNo = appointment.getProviderNo();
+        return actualProviderNo != null && (submittedProviderNo.equals(actualProviderNo)
+                || resourceResolver.mayView(loggedInInfo, settings, sites, mobile, actualProviderNo));
     }
 
     /**

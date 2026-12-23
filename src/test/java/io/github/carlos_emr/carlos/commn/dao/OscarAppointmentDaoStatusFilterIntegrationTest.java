@@ -137,6 +137,9 @@ class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
 
         assertThat(oscarAppointmentDao.getAppointmentHistory(PATIENT)).extracting(Appointment::getId)
                 .containsExactly(own.getId(), signedNoShow.getId(), toDo.getId(), noStatus.getId());
+        assertThat(oscarAppointmentDao.getAppointmentHistory(PATIENT, 0, 10)).extracting(Appointment::getId)
+                .contains(own.getId(), signedNoShow.getId(), cancelled.getId(), toDo.getId(), noStatus.getId())
+                .hasSize(7);
         // A no-show gives its time back as well.
         assertThat(oscarAppointmentDao.getByProviderAndDay(visitDate, PROVIDER)).extracting(Appointment::getId)
                 .containsExactly(noStatus.getId(), toDo.getId(), own.getId());

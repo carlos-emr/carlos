@@ -163,7 +163,7 @@ public class ScheduleMoveValidator {
         if (isGone(current)) {
             return Result.refused(404, "notFound");
         }
-        if (!mayMove(loggedInInfo, settings, sites, view.mobile(), current)) {
+        if (!mayMove(loggedInInfo, settings, sites, view.mobile(), providerNo, current)) {
             return Result.refused(403, "forbidden");
         }
         if (!version.equals(current.getEditVersion())) {
@@ -234,7 +234,7 @@ public class ScheduleMoveValidator {
      * the caller may see, unless the row names no provider.
      */
     private boolean mayMove(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
-                            boolean mobile, Appointment current) {
+                            boolean mobile, String targetProviderNo, Appointment current) {
         try {
             AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, current.getDemographicNo(),
                     SecurityInfoManager.WRITE);
@@ -243,7 +243,8 @@ public class ScheduleMoveValidator {
         }
         String source = current.getProviderNo();
         return ScheduleRangeComposer.drawsProgram(current) && sites.shows(current.getLocation())
-                && (source == null || resourceResolver.mayView(loggedInInfo, settings, sites, mobile, source));
+                && (source == null || targetProviderNo.equals(source)
+                || resourceResolver.mayView(loggedInInfo, settings, sites, mobile, source));
     }
 
     /**
