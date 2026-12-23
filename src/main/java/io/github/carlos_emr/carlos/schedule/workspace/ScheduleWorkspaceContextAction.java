@@ -173,7 +173,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
                     return Outcome.refused("groupNotOffered");
                 }
             }
-            return commit(providerNo, session, settings, group, stored, canPersist, siteChosen, liveSite);
+            return commit(providerNo, session, group, stored, canPersist, siteChosen, liveSite);
         } finally {
             writeLock.unlock();
         }
@@ -187,11 +187,13 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         return offeredGroup(loggedInInfo, sites, group);
     }
 
-    private Outcome commit(String providerNo, HttpSession session, ScheduleWorkspaceSettings settings, String group,
-                           String stored, boolean canPersist, boolean siteChosen, String selectedSite) {
+    private Outcome commit(String providerNo, HttpSession session, String group, String stored,
+                           boolean canPersist, boolean siteChosen, String selectedSite) {
         ProviderPreference savedPreference = group != null && canPersist
                 ? contextPersister.saveGroup(providerNo, stored)
                 : null;
+        // Read under the lock, as another change may have saved a group since the settings were read.
+        String savedGroup = group == null ? settingsLoader.savedGroup(providerNo) : null;
         String currentGroup;
         boolean persisted;
         synchronized (WebUtils.getSessionMutex(session)) {
@@ -209,7 +211,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             } else {
                 String sessionGroup = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP)
                         instanceof String chosenGroup ? chosenGroup : null;
-                currentGroup = settings.withMyGroupNo(sessionGroup).myGroupNo();
+                currentGroup = sessionGroup != null ? sessionGroup : savedGroup;
                 persisted = sessionGroup == null;
             }
             // Remembered last: a refused or failed group change above leaves the session's site as it was.

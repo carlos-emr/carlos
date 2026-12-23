@@ -87,6 +87,7 @@ class ScheduleWorkspaceContextActionUnitTest {
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
+        when(settingsLoader.savedGroup(SELF)).thenReturn(settings().build().myGroupNo());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
         when(resourceResolver.groupOptions(any(), any())).thenReturn(List.of(
                 new GroupOption("_grp_" + GROUP, GROUP, true),
@@ -438,6 +439,30 @@ class ScheduleWorkspaceContextActionUnitTest {
 
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", false));
         verifyNoInteractions(persister);
+    }
+
+    @Test
+    @DisplayName("a site change names the group saved meanwhile, read under the context lock and without the session mutex")
+    void shouldReportSavedGroup_whenSavedDuringSiteChange() throws Exception {
+        grant(security, "_appointment", "r");
+        multisites();
+        Object mutex = org.springframework.web.util.WebUtils.getSessionMutex(session());
+        java.util.concurrent.locks.ReentrantReadWriteLock contextLock = ScheduleViewContextLoader.contextLock(session());
+        AtomicBoolean held = new AtomicBoolean(true);
+        AtomicBoolean locked = new AtomicBoolean(false);
+        // The settings read before the lock still have the group from before.
+        when(settingsLoader.savedGroup(SELF)).thenAnswer(call -> {
+            held.set(Thread.holdsLock(mutex));
+            locked.set(contextLock.isWriteLockedByCurrentThread());
+            return GROUP;
+        });
+        request.setParameter("site", "FAKE Clinic");
+
+        action.execute();
+
+        assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", true));
+        assertThat(held).isFalse();
+        assertThat(locked).isTrue();
     }
 
     @Test
