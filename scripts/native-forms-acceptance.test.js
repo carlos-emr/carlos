@@ -435,6 +435,28 @@ test('a typed entry is right only with the exact stored value or a refusal that 
     assert.deepEqual(kinds({whole: true}, again), []);
     assert.deepEqual(kinds({whole: true}, {...again, reopened: {hours: '10.'}}), ['cut-on-reopening']);
     assert.deepEqual(kinds({whole: true}, {...again, printed: {hours: null}}), ['cut-in-print']);
+    assert.deepEqual(kinds({whole: true, again: true}, again), []);
+    assert.deepEqual(kinds({whole: true, again: true}, {id: null, message: 'message: too long'}), [], 'nothing was saved that could be printed');
+});
+
+test('an entry that must be printed is not right without a paper', () => {
+    const {judge} = require('./native-forms/acceptance/typed'), expected = {type: {hours: '10.5'}, whole: true, again: true};
+    const seen = {id: 7, shown: {hours: '10.5'}, row: {hours: '10.5'}, reopened: {hours: '10.5'}, printed: undefined};
+    const found = prints => judge(expected, {...seen, prints}).map(f => [f.kind, f.control, f.actual]);
+    assert.deepEqual(found([{button: 'Print', kind: 'nothing printed', reason: 'HTTP 500'}]), [['not-printed', 'hours', 'Print: HTTP 500']]);
+    assert.deepEqual(found([{button: 'Print', kind: 'nothing printed'}, {button: 'PDF', reason: 'HTTP 404'}]), [['not-printed', 'hours', 'Print: nothing printed; PDF: HTTP 404']]);
+    assert.deepEqual(found([]), [['not-printed', 'hours', 'no print button']]);
+    assert.deepEqual(found(undefined), [['not-printed', 'hours', 'no print button']], 'observations that were kept without the prints');
+    assert.deepEqual(judge(expected, {...seen, row: {hours: '10.'}, prints: []}).map(f => f.kind), ['cut', 'not-printed']);
+    assert.deepEqual(judge({...expected, again: undefined}, seen), []);
+});
+
+test('an entry that is only partly compared is refused', () => {
+    const {entriesFor} = require('./native-forms/acceptance/typed'), entry = expected => [{workflow: 'F01', name: 'hours', cases: [{type: {hours: '2'}, ...expected}]}];
+    assert.throws(() => entriesFor({id: 'F02'}, 'ON', entry({stored: {hours: '2'}, again: true})), /F01 hours: "again" is compared only together with "whole"/);
+    assert.throws(() => entriesFor({id: 'F01'}, 'ON', entry({refused: true, again: true})), /only together with "whole"/);
+    assert.equal(entriesFor({id: 'F01'}, 'ON', entry({whole: true, again: true})).length, 1);
+    assert.equal(entriesFor({id: 'F07'}, 'BC').length, 1, 'the entries of today are accepted');
 });
 
 test('a change of the rules judges the kept observations again', () => {

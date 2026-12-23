@@ -6870,6 +6870,90 @@
             {
               "name": "shouldSaveOnce_whenTheSameSubmissionArrivesAgain()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[1][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[2][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[3][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepOrLoseTheWholeSave_whenItsEntryIsReadAgain(String, State)[3][5]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
             }
           ]
         },
@@ -6909,6 +6993,10 @@
               "name": "shouldReadResultsWithTheirStatus_ofThisPatientOnly",
               "container": "Chart loaders on MariaDB",
               "check": "java-native-form-store-bc"
+            },
+            {
+              "name": "shouldTellWhenReportsWereSent_whereTheLaboratorySaysIt",
+              "container": "Chart loaders on MariaDB"
             }
           ]
         },
@@ -6948,6 +7036,10 @@
                   "container": "Episodes on MariaDB"
                 }
               ]
+            },
+            {
+              "name": "shouldNotOpenASecondEpisode_besideOneWithoutAState",
+              "container": "Episodes on MariaDB"
             }
           ]
         },
@@ -7002,6 +7094,40 @@
                 },
                 {
                   "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)[3]",
+                  "container": "Preventions on MariaDB"
+                }
+              ]
+            },
+            {
+              "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[1]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[2]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[3]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[4]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[5]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[6]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[7]",
                   "container": "Preventions on MariaDB"
                 }
               ]
@@ -7161,6 +7287,22 @@
             },
             {
               "name": "shouldStayFrozen_whateverInventorySays()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldGiveNothing_toAnotherPatient()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseRecord_thatContinuesAnotherChart()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldGiveNothing_toAnotherPatient()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseRecord_thatContinuesAnotherChart()[2]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.ContinuedStoreIntegrationTest[2]"
             }
           ]
@@ -7666,6 +7808,22 @@
                   "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
                 }
               ]
+            },
+            {
+              "name": "shouldLeaveProperty_withTheOldRecord()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadProperty_besideTheList()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveProperty_withTheOldRecord()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadProperty_besideTheList()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ListColumnIntegrationTest[2]"
             }
           ]
         },
@@ -8751,6 +8909,138 @@
             {
               "name": "shouldShowOnlyTheAnswer_whenTheImportKeptTheNumberOfTheRecordToo()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldGiveEachRevisionItsOwnTime_whenAQuestionShowsIt()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveColumnEmpty_whenItCannotHoldANumberWhole()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldNameTheLimit_whenTextIsTooLong()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadAndSaveInTime_whenRecordHasThousandsOfCells()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadDateWithOneDigit_andKeepItsTextUntilItIsEdited()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadStoredNumber_forARecordThatIsArchived()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldRefuseTime_withoutTwoDigitsForTheMinutes()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldShowTheDay_andKeepTheTimeOfCreation()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldStoreNoAnswer_whenNobodyAnsweredYesOrNo()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[1]"
+            },
+            {
+              "name": "shouldGiveEachRevisionItsOwnTime_whenAQuestionShowsIt()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldLeaveColumnEmpty_whenItCannotHoldANumberWhole()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldNameTheLimit_whenTextIsTooLong()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadAndSaveInTime_whenRecordHasThousandsOfCells()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadDateWithOneDigit_andKeepItsTextUntilItIsEdited()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadStoredNumber_forARecordThatIsArchived()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldRefuseTime_withoutTwoDigitsForTheMinutes()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldShowTheDay_andKeepTheTimeOfCreation()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldStoreNoAnswer_whenNobodyAnsweredYesOrNo()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[2]"
+            },
+            {
+              "name": "shouldGiveEachRevisionItsOwnTime_whenAQuestionShowsIt()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldLeaveColumnEmpty_whenItCannotHoldANumberWhole()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldNameTheLimit_whenTextIsTooLong()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadAndSaveInTime_whenRecordHasThousandsOfCells()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadDateWithOneDigit_andKeepItsTextUntilItIsEdited()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadStoredNumber_forARecordThatIsArchived()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldRefuseTime_withoutTwoDigitsForTheMinutes()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldShowTheDay_andKeepTheTimeOfCreation()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreMomentOfApplication_whenDatabaseHasAnotherZone(String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
+            },
+            {
+              "name": "shouldStoreNoAnswer_whenNobodyAnsweredYesOrNo()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.MappedStoreIntegrationTest[3]"
             }
           ]
         },
@@ -9313,6 +9603,163 @@
             {
               "name": "shouldSaveAndRead_inTableOfProvince(NativeRowForm)[33]",
               "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldHoldCopyOfChart_inEveryForm()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadBackWholeTexts_afterTheMigration()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldTakeAFullRow_inEveryRowFormat()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[1]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldHoldCopyOfChart_inEveryForm()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadBackWholeTexts_afterTheMigration()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldTakeAFullRow_inEveryRowFormat()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[2]"
+            },
+            {
+              "name": "shouldChangeOnlyTheLength_ofShorterColumns()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldHoldCopyOfChart_inEveryForm()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadBackWholeTexts_afterTheMigration()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[3]"
+            },
+            {
+              "name": "shouldTakeAFullRow_inEveryRowFormat()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[3]"
+            }
+          ]
+        }
+      },
+      "databaseCases": {
+        "io.github.carlos_emr.carlos.form.engine.operation.ChartReadingsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldFindTheSameReadings_asTheFormsBefore(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldFindTheSameReadings_asTheFormsBefore(boolean)[2]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldFollowTheOrderOfTheReports_whenAResultIsCorrectedOrTakenBack(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldFollowTheOrderOfTheReports_whenAResultIsCorrectedOrTakenBack(boolean)[2]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldKeepTheChosenDay_besideTheTimeOfEntry(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldKeepTheChosenDay_besideTheTimeOfEntry(boolean)[2]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldListReadingsLast_whenTheChartHasNoDateForThem(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldListReadingsLast_whenTheChartHasNoDateForThem(boolean)[2]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldNotOfferAResult_whenItsReportHasNoTime(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldNotOfferAResult_whenItsReportHasNoTime(boolean)[2]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldPairTheSameReadings_asTheFormsBefore(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldPairTheSameReadings_asTheFormsBefore(boolean)[2]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldReadDetailsTogether_whateverTheNumberOfResults(boolean)[1]",
+              "container": "Readings in the chart"
+            },
+            {
+              "name": "shouldReadDetailsTogether_whateverTheNumberOfResults(boolean)[2]",
+              "container": "Readings in the chart"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.operation.ConcurrentEffectsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldAcceptTwoRowsOfOneMeasurement_onlyWhenTheyAskForTheSame(Pair)[1]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldAcceptTwoRowsOfOneMeasurement_onlyWhenTheyAskForTheSame(Pair)[2]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldAcceptTwoRowsOfOneMeasurement_onlyWhenTheyAskForTheSame(Pair)[3]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldAcceptTwoRowsOfOneMeasurement_onlyWhenTheyAskForTheSame(Pair)[4]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldAcceptTwoRowsOfOneMeasurement_onlyWhenTheyAskForTheSame(Pair)[5]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldAddTheMeasurementOnce_whenTwoSavesNeedItAtTheSameMoment(Database)[1]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldAddTheMeasurementOnce_whenTwoSavesNeedItAtTheSameMoment(Database)[2]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldKeepTheChangedEpisode_whenTheNextEffectAddsAnEntryToIt(Database)[1]",
+              "container": "Effects that meet in the database"
+            },
+            {
+              "name": "shouldKeepTheChangedEpisode_whenTheNextEffectAddsAnEntryToIt(Database)[2]",
+              "container": "Effects that meet in the database"
             }
           ]
         }
