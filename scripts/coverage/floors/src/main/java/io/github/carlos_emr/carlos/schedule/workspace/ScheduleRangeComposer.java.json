@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 193,
-    "lines": 98.44559585492227,
-    "instructions": 98.64750633981403,
-    "branches": 97.87234042553192,
-    "sourceBlob": "cbe44bfb1a23d74f65eb64216c12a6f59f4b4ecd"
+    "executableLines": 198,
+    "lines": 98.48484848484848,
+    "instructions": 98.67549668874172,
+    "branches": 98.0,
+    "sourceBlob": "7653c3ca2e0e416e4f9c6adc6fd09aa15f76023d"
   },
-  "evidenceSha256": "d85aa34301f92f62f103972e3f1ce9c7a108c32873e3f7504f7050331432ccf3"
+  "evidenceSha256": "553625d4be5af8eb453599597dd8c7d68efdcfbcb90db954a52f73ff48284921"
 }
