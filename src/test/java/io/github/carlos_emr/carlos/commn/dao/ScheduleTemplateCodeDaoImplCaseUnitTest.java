@@ -122,6 +122,16 @@ class ScheduleTemplateCodeDaoImplCaseUnitTest {
         assertThat(dao.getByCode('C').getId()).isEqualTo(31);
     }
 
+    /** H2 and MariaDB both happen to read the table in id order, so the query itself is what is checked. */
+    @Test
+    void shouldAskForIdOrder_forFindAll() {
+        Query all = mock(Query.class);
+        when(all.getResultList()).thenReturn(table);
+        when(dao.entityManager.createQuery("select s from ScheduleTemplateCode s order by s.id")).thenReturn(all);
+
+        assertThat(dao.findAll()).containsExactlyElementsOf(table);
+    }
+
     private Query caseInsensitiveQuery() {
         Query query = mock(Query.class);
         Character[] requested = new Character[1];

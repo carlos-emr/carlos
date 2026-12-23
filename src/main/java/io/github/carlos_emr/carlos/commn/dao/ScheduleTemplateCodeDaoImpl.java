@@ -71,7 +71,9 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
             return copyScheduleTemplateCodes(cached);
         }
 
-        Query query = createQuery("x", null);
+        // In id order: the schedule pages fill a map with these, so a letter that has two rows means its
+        // last one, which is the row the editor saves to (rowInForce).
+        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s order by s.id");
         List<ScheduleTemplateCode> results = query.getResultList();
         List<ScheduleTemplateCode> snapshot = copyScheduleTemplateCodes(results);
         List<ScheduleTemplateCode> response = copyScheduleTemplateCodes(results);
