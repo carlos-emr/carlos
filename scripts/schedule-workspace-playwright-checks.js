@@ -46,9 +46,12 @@
  *   - a booking form that the browser blocks after quick search's Appt is offered under a button, which
  *     opens it;
  *   - in a narrow window the main menu goes on in a second row, so that Logout can be reached;
+ *   - after a move whose answer is lost, the visit's encounter link stays away over the next read, and
+ *     preferences saved meanwhile open the page again only from the notice that says so;
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
  *   - the month is the legacy sheet (ivory days, the date red on yellow) with last month and next
- *     month below it; a week of the strip opens the week view, and the strip leaves with the month;
+ *     month below it, whose buttons keep the keyboard while they step the month; a week of the strip
+ *     opens the week view, and the strip leaves with the month;
  *   - with weekends left out of the week view, the month still starts on Sunday and a Monday's number
  *     opens that day (the week number once covered it);
  *   - printing, in the browser's order (beforeprint, then print media), leaves the toolbar off the
@@ -107,6 +110,7 @@ const STEP = {
   blocked: 'a booking form the browser blocks after a search opens from the button that says so',
   narrow: 'a menu too long for the window goes on in a second row, Logout included',
   lostChoice: 'a group choice the server does not confirm leaves the selector on the group shown, and Reload page opens the schedule',
+  lostMove: 'a move without an answer keeps the links of the old time away, and saved preferences open the page again only once that is read',
   several: 'with two providers shown the arrow keys choose whose time Enter books, and a click on the shared time books none',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
@@ -145,6 +149,16 @@ function excuse(recorder, response, status, mark) {
     const statuses = Array.from(entry.text.matchAll(/status of (\d{3})\b/g), match => Number(match[1]));
     if (statuses.includes(status)) recorder.consoleIssues.splice(i, 1);
   }
+}
+
+/**
+ * A wait that starts before the click it is for and is awaited after it. When something in between
+ * fails, nothing awaits it any more, and its own failure (the browser closes) would end this process
+ * before the fixtures are removed and the reason is reported. Awaited, it fails as before.
+ */
+function awaitedLater(wait) {
+  wait.catch(() => {});
+  return wait;
 }
 
 function isApi(response, route, method) {
@@ -320,7 +334,7 @@ async function workflow(s) {
     await s.step(STEP.keyboard, async () => {
       const open = async (control, path) => {
         await control.focus();
-        const opened = context.waitForEvent('page', { timeout: 20000 });
+        const opened = awaitedLater(context.waitForEvent('page', { timeout: 20000 }));
         await page.keyboard.press('Enter');
         const popup = await opened;
         try {
@@ -341,7 +355,7 @@ async function workflow(s) {
 
     await s.step(STEP.status, async () => {
       // Listen for the reload before the click: it can follow the answer before a later wait starts.
-      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       const [response] = await Promise.all([
         page.waitForResponse(r => isApi(r, '/schedule/workspace/status', 'POST')),
         cell(seeded.first).locator('.sw-status').click(),
@@ -364,7 +378,7 @@ async function workflow(s) {
       const dialogs = await h.withExpectedDialogs(page, async () => {
         // Wait for the confirm itself, not a fixed delay: the page opens it only after reading the
         // 428, and one that opened after this body returned would reach the strict handler instead.
-        const asked = page.waitForEvent('dialog', { timeout: 15000 });
+        const asked = awaitedLater(page.waitForEvent('dialog', { timeout: 15000 }));
         [response] = await Promise.all([
           page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')),
           dragTo(page, event(seeded.second), '09:00am'),
@@ -382,7 +396,7 @@ async function workflow(s) {
       const moves = [];
       const collect = r => { if (isApi(r, '/schedule/workspace/move', 'POST')) moves.push(r); };
       page.on('response', collect);
-      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       let dialogs;
       try {
         dialogs = await h.withExpectedDialogs(page, async () => {
@@ -466,7 +480,7 @@ async function workflow(s) {
     });
 
     await s.step(STEP.move, async () => {
-      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       const [response] = await Promise.all([
         page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')),
         dragTo(page, event(seeded.second), '10:00am'),
@@ -526,12 +540,12 @@ async function workflow(s) {
       }
       await settled(page);
       failed.forEach(response => excuse(recorder, response, 500, mark));
-      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET') && r.status() === 200);
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET') && r.status() === 200));
       await page.locator('[data-sw-notice="loadFailed"] .sw-notice-action').click();
       await reload;
       await settled(page);
       h.assert(await startTime() === '10:15:00', `Read again, the E link says ${await startTime()}, not 10:15:00`);
-      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const back = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await Promise.all([
         page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST') && r.status() === 200),
         dragTo(page, event(seeded.second), '10:00am'),
@@ -555,8 +569,8 @@ async function workflow(s) {
       h.assert((await calendar()).y === top, 'The schedule moved when the notice went');
       const slot = await page.locator('[title^="10:30am - "]').first().boundingBox();
       await page.mouse.move(x, slot.y + 5, { steps: 12 });
-      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
-      const answered = page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST'));
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
+      const answered = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')));
       await page.mouse.up();
       h.assert((await answered).status() === 200, `The move was answered ${(await answered).status()}`);
       h.assert(row(seeded.second)[1] === '10:30', `Let go on the 10:30 row, it is stored at ${row(seeded.second)[1]}`);
@@ -588,7 +602,7 @@ async function workflow(s) {
         await page.evaluate(() => window.refresh());
         await page.waitForTimeout(300);
         h.assert(reads.length === 0, 'A refresh read the schedule while the button was down on it');
-        const read = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+        const read = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
         await release();
         await read;
       } finally {
@@ -608,7 +622,7 @@ async function workflow(s) {
       });
       const before = row(seeded.second).join(' ');
       try {
-        const answered = page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST'));
+        const answered = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')));
         await dragTo(page, event(seeded.second), '09:00am');
         await press();
         const early = [];
@@ -620,7 +634,7 @@ async function workflow(s) {
           await response.finished();
           await page.waitForTimeout(300);
           h.assert(early.length === 0, 'The question came up while the button was down');
-          const asked = page.waitForEvent('dialog', { timeout: 15000 });
+          const asked = awaitedLater(page.waitForEvent('dialog', { timeout: 15000 }));
           await release();
           await asked;
           excuse(recorder, response, 428, mark);
@@ -659,7 +673,7 @@ async function workflow(s) {
         `A screen reader hears "${spoken}", not the time and the whole name`);
       const before = await focused();
       const drawn = await link.elementHandle();
-      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const reload = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await page.evaluate(() => window.refresh());
       await reload;
       await page.waitForFunction(node => !node.isConnected, drawn);
@@ -699,7 +713,7 @@ async function workflow(s) {
       h.assert(column && from && to, 'The provider column or the 11:00 and 11:30 rows have no box to drag over');
       const x = column.x + column.width / 2;
       const before = sql.value(`SELECT COUNT(*) FROM appointment WHERE provider_no=${owner}`);
-      const opened = context.waitForEvent('page', { timeout: 20000 });
+      const opened = awaitedLater(context.waitForEvent('page', { timeout: 20000 }));
       await page.mouse.move(x, from.y + from.height / 2);
       await page.mouse.down();
       await page.mouse.move(x, from.y + from.height / 2 + 12, { steps: 3 });
@@ -761,14 +775,14 @@ async function workflow(s) {
         await page.mouse.click(column.x + column.width / 2, box.y + box.height / 2);
       };
       const dialogs = await h.withExpectedDialogs(page, async () => {
-        const refused = page.waitForEvent('dialog', { timeout: 15000 });
+        const refused = awaitedLater(page.waitForEvent('dialog', { timeout: 15000 }));
         await clickSlot('09:00am');
         await refused;
       }, { accept: true });
       h.assert(dialogs.length === 1 && dialogs[0].type === 'alert',
         `The first slot of a same-week block was not refused (${dialogs.length} dialog(s))`);
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-template');
-      const opened = context.waitForEvent('page', { timeout: 20000 });
+      const opened = awaitedLater(context.waitForEvent('page', { timeout: 20000 }));
       await clickSlot('10:00am');
       const form = await opened;
       try {
@@ -778,7 +792,7 @@ async function workflow(s) {
       } finally {
         await form.close().catch(() => {});
       }
-      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const back = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await page.locator('#sw-today').click();
       await back;
       await settled(page);
@@ -815,8 +829,8 @@ async function workflow(s) {
       await link.hover();
       h.assert(await given() === '', `The address shown for the link has the reason "${await given()}"`);
       // A tab opened by hand asks for the chart with the reason; only the request is looked at.
-      const asked = context.waitForEvent('request', { predicate: r => r.isNavigationRequest() && /reason=/.test(r.url()) });
-      const opened = context.waitForEvent('page');
+      const asked = awaitedLater(context.waitForEvent('request', { predicate: r => r.isNavigationRequest() && /reason=/.test(r.url()) }));
+      const opened = awaitedLater(context.waitForEvent('page'));
       await link.click({ button: 'middle' });
       h.assert((new URL((await asked).url()).searchParams.get('reason') || '').includes('first'),
         'The chart opened in a new tab by hand was not given the reason');
@@ -846,7 +860,7 @@ async function workflow(s) {
       });
       const before = row(seeded.second).join(' ');
       try {
-        const answered = page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST'));
+        const answered = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')));
         await dragTo(page, event(seeded.second), '09:00am');
         await page.waitForTimeout(300);
         await page.keyboard.press('*');
@@ -860,7 +874,7 @@ async function workflow(s) {
           'The * button still says that the reasons are shown');
         await h.screenshot(page, config.screenshotDir, 'schedule-workspace-reasons-hidden-during-move');
         const dialogs = await h.withExpectedDialogs(page, async () => {
-          const asked = page.waitForEvent('dialog', { timeout: 15000 });
+          const asked = awaitedLater(page.waitForEvent('dialog', { timeout: 15000 }));
           answer();
           await asked;
           excuse(recorder, await answered, 428, mark);
@@ -937,8 +951,8 @@ async function workflow(s) {
       const address = '**/schedule/workspace/context';
       // A server error may come after the choice was stored, so the page may not say either way.
       await context.route(address, route => route.fulfill({ status: 500, contentType: 'text/plain', body: 'FAKE failure' }));
-      const refused = page.waitForResponse(r => isApi(r, '/schedule/workspace/context', 'POST'));
-      const reread = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const refused = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/context', 'POST')));
+      const reread = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await group.selectOption(other);
       const response = await refused;
       h.assert((await reread).status() === 200, 'The schedule was not read again after the lost choice');
@@ -958,6 +972,50 @@ async function workflow(s) {
       await cell(seeded.first).waitFor({ state: 'visible' });
     });
 
+    await s.step(STEP.lostMove, async () => {
+      const link = cell(seeded.second).locator('.sw-link-encounter');
+      const before = row(seeded.second).join(' ');
+      await link.waitFor({ state: 'visible' });
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      let lose;
+      const lost = new Promise(resolve => { lose = resolve; });
+      const address = '**/schedule/workspace/move';
+      await page.route(address, async (route) => {
+        await lost;
+        await route.fulfill({ status: 500, contentType: 'text/plain', body: 'FAKE failure' });
+      });
+      const notice = page.locator('[data-sw-notice="moveUnknown"]');
+      const reload = notice.locator('.sw-notice-action');
+      try {
+        await page.evaluate(() => { window.__swSamePage = true; });
+        const answered = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')));
+        const reread = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
+        await dragTo(page, event(seeded.second), '11:30am');
+        // As the preferences page does once it has saved.
+        await page.evaluate(() => window.refresh1());
+        await page.waitForTimeout(500);
+        h.assert(await page.evaluate(() => window.__swSamePage === true), 'The page was opened again under an unanswered move');
+        lose();
+        const response = await answered;
+        h.assert((await reread).status() === 200, 'The schedule was not read again after the lost answer');
+        await settled(page);
+        excuse(recorder, response, 500, mark);
+      } finally {
+        lose();
+        await page.unroute(address);
+      }
+      await reload.waitFor({ state: 'visible' });
+      h.assert(await page.evaluate(() => window.__swSamePage === true), 'The page was opened again before the notice was read');
+      h.assert(await link.count() === 0, 'The visit offers a note at a time it may no longer have');
+      h.assert(row(seeded.second).join(' ') === before, 'The refused request moved the appointment');
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-lost-move');
+      await assertNoViolations(page, 'the workspace before it is opened again');
+      await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), reload.click()]);
+      await settled(page);
+      h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace'), `Reload page opened ${h.pathOnly(page.url())}`);
+      await link.waitFor({ state: 'visible' });
+    });
+
     await s.step(STEP.several, async () => {
       // This run's own group: the throwaway and the test login, whose column is there with View all.
       const name = `SW${fixture.providerNo}`.slice(0, 10);
@@ -971,7 +1029,7 @@ async function workflow(s) {
       await settled(page);
       const group = page.locator('#mygroup_no');
       const before = await group.inputValue();
-      const read = () => page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const read = () => awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       const option = await group.locator('option').evaluateAll((options, wanted) => options.map(node => node.value)
         .find(value => value === wanted || value.endsWith(wanted)), name);
       h.assert(option, `The group selector does not offer ${name}`);
@@ -1036,16 +1094,16 @@ async function workflow(s) {
     });
 
     await s.step(STEP.views, async () => {
-      const weekLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'week');
+      const weekLoad = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'week'));
       await page.locator('.sw-resource-header .sw-header-button').first().click();
       h.assert((await weekLoad).status() === 200, 'The week view did not load');
       await settled(page);
       await cell(seeded.first).waitFor({ state: 'visible' });
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-week');
 
-      const timelineLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'timeline');
+      const timelineLoad = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'timeline'));
       await page.locator('[data-sw-view="timeline"]').click();
       h.assert((await timelineLoad).status() === 200, 'The timeline view did not load');
       await settled(page);
@@ -1055,8 +1113,8 @@ async function workflow(s) {
       // The month lists the providers ProviderDaoImpl.getActiveProviders() returns, which is cached
       // for five minutes, so a throwaway inserted moments ago may have no row yet (the legacy month
       // shows none either). The month must still load: an empty month is answered, not refused.
-      const monthLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'month');
+      const monthLoad = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'month'));
       await page.locator('#sw-calendar').click({ position: { x: 2, y: 2 } }).catch(() => {});
       await page.keyboard.press('Alt+KeyN');
       h.assert((await monthLoad).status() === 200, 'Alt+N did not load the month view');
@@ -1065,8 +1123,8 @@ async function workflow(s) {
         'After Alt+N the month button is not pressed');
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-month');
 
-      const dayLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'day');
+      const dayLoad = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'day'));
       await page.locator('[data-sw-view="day"]').click();
       h.assert((await dayLoad).status() === 200, 'The day view did not load again');
       await settled(page);
@@ -1074,8 +1132,8 @@ async function workflow(s) {
 
     await s.step(STEP.month, async () => {
       const [year, month] = today.split('-').map(Number);
-      const monthLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'month');
+      const monthLoad = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'month'));
       await page.locator('[data-sw-view="month"]').click();
       h.assert((await monthLoad).status() === 200, 'The month view did not load');
       await settled(page);
@@ -1097,8 +1155,22 @@ async function workflow(s) {
         `The strip shows ${captions.join(' and ')}, not ${expected.join('... and ')}...`);
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-month-strip');
 
-      const weekLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'week');
+      // With the keyboard: the button pressed keeps the focus while the months around it change.
+      const last = strip.locator('.sw-mini-nav').first();
+      const nextMonth = strip.locator('.sw-mini-nav').last();
+      for (const [button, first] of [[last, new Date(year, month - 3, 1)], [nextMonth, prev]]) {
+        const read = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
+        await button.focus();
+        await page.keyboard.press('Enter');
+        h.assert((await read).status() === 200, 'The strip did not open its month');
+        await settled(page);
+        const caption = ((await strip.locator('.sw-mini-caption').first().textContent()) || '').trim();
+        h.assert(caption.startsWith(`${first.getFullYear()}-${first.getMonth() + 1} `), `The strip begins with ${caption}`);
+        h.assert(await button.evaluate(node => document.activeElement === node), 'The strip lost the keyboard when its month changed');
+      }
+
+      const weekLoad = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+        && new URL(r.url()).searchParams.get('mode') === 'week'));
       await strip.locator('.sw-mini-next .sw-mini-week .sw-mini-link').first().click();
       h.assert((await weekLoad).status() === 200, 'A week of the strip did not open the week view');
       await settled(page);
@@ -1107,7 +1179,7 @@ async function workflow(s) {
       h.assert(await strip.isHidden(), 'The strip stayed after the month view left');
 
       // Back to today's day sheet, where the appointments are, for the steps that follow.
-      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const back = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await page.locator('#sw-today').click();
       await back;
       await settled(page);
@@ -1196,8 +1268,8 @@ async function workflow(s) {
         .getBoundingClientRect().height - before) <= 2, onScreen);
 
       const open = async (mode, control) => {
-        const loaded = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-          && new URL(r.url()).searchParams.get('mode') === mode);
+        const loaded = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+          && new URL(r.url()).searchParams.get('mode') === mode));
         await control.click();
         h.assert((await loaded).status() === 200, `The ${mode} view did not load`);
         await settled(page);
@@ -1214,7 +1286,7 @@ async function workflow(s) {
       const held = new Promise(resolve => { release = resolve; });
       const address = '**/schedule/workspace/events*';
       await page.route(address, async route => { await held; await route.continue(); });
-      const next = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const next = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await page.locator('#sw-next').click();
       const unread = await onPaper(async () => ({
         note: await page.locator('#sw-print-note').isVisible() && await page.locator('#sw-print-note').textContent(),
@@ -1225,7 +1297,7 @@ async function workflow(s) {
       await page.unroute(address);
       h.assert(unread.rows === 0 && unread.note, `A day not read yet printed ${unread.rows} table(s) and the note "${unread.note}"`);
       await settled(page);
-      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const back = awaitedLater(page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')));
       await page.locator('#sw-prev').click();
       await back;
       await settled(page);
