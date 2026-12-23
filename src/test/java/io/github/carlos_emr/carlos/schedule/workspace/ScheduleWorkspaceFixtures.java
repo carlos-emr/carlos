@@ -107,7 +107,8 @@ final class ScheduleWorkspaceFixtures {
     }
 
     /**
-     * Grants one privilege without a patient, as the workspace asks for every view-level right.
+     * Grants one privilege without a patient, as the workspace asks for every view-level right. A mock runs
+     * no default method, so both forms of the question are answered.
      *
      * @param security  the mocked manager
      * @param object    the security object
@@ -115,6 +116,7 @@ final class ScheduleWorkspaceFixtures {
      */
     static void grant(SecurityInfoManager security, String object, String privilege) {
         when(security.hasPrivilege(any(), eq(object), eq(privilege), isNull())).thenReturn(true);
+        when(security.hasPrivilegeOrThrow(any(), eq(object), eq(privilege), isNull())).thenReturn(true);
     }
 
     /**

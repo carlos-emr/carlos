@@ -209,10 +209,13 @@ class ScheduleWallClockUnitTest {
     }
 
     @Test
-    @DisplayName("a row with a missing time or date occupies only the marker it is drawn as")
-    void shouldOccupyMarker_whenTimesMissing() {
-        assertThat(ScheduleWallClock.occupied(DAY, DAY, null, LocalTime.of(9, 0)))
-                .contains(new ScheduleWallClock.Interval(DAY.atStartOfDay(), DAY.atTime(0, 1), false));
+    @DisplayName("a row with a missing time occupies its whole date, as booking reads it; without a date, no day")
+    void shouldOccupyWholeDate_whenTimesMissing() {
+        ScheduleWallClock.Interval wholeDate =
+                new ScheduleWallClock.Interval(DAY.atStartOfDay(), DAY.plusDays(1).atStartOfDay(), true);
+        assertThat(ScheduleWallClock.occupied(DAY, DAY, null, LocalTime.of(9, 0))).contains(wholeDate);
+        assertThat(ScheduleWallClock.occupied(DAY, DAY, LocalTime.of(9, 0), null)).contains(wholeDate);
+        assertThat(ScheduleWallClock.occupied(DAY, DAY, null, null)).contains(wholeDate);
         assertThat(ScheduleWallClock.occupied(DAY.plusDays(1), DAY, LocalTime.of(9, 0), null)).isEmpty();
         assertThat(ScheduleWallClock.occupied(DAY, null, LocalTime.of(9, 0), LocalTime.of(9, 14))).isEmpty();
         assertThat(ScheduleWallClock.occupied(null, DAY, LocalTime.of(9, 0), LocalTime.of(9, 14))).isEmpty();

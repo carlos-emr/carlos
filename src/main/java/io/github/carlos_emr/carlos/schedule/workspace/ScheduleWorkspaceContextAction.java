@@ -103,7 +103,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
+        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
         String group = request.getParameter("group");
@@ -163,7 +163,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             if (stored == null) {
                 return Outcome.refused("groupNotOffered");
             }
-            if (securityInfoManager.hasPrivilege(loggedInInfo, "_pref", SecurityInfoManager.WRITE, null)) {
+            if (securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_pref", SecurityInfoManager.WRITE, null)) {
                 ProviderPreference preference = contextPersister.saveGroup(providerNo, stored);
                 // The legacy pages read the session copy: keep it in step, as the legacy selector does.
                 session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, preference); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the DAO-stored preference row, holding only a value the selector offered

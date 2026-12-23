@@ -314,11 +314,14 @@ public class ScheduleResourceResolver {
     }
 
     /**
+     * This right is a restriction: a policy read that failed is thrown, because "no" would show the
+     * caller providers outside the team.
+     *
      * @param loggedInInfo the caller
      * @return whether the caller sees only their own schedule ({@code _team_schedule_only})
      */
     public boolean teamScheduleOnly(LoggedInInfo loggedInInfo) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_team_schedule_only", SecurityInfoManager.READ, null);
+        return securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_team_schedule_only", SecurityInfoManager.READ, null);
     }
 
     private Set<String> restrictedKeys(LoggedInInfo loggedInInfo) {

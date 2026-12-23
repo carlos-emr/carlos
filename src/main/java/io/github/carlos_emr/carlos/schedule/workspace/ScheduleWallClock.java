@@ -131,7 +131,8 @@ public final class ScheduleWallClock {
      * <p>Booking, REST and the SOAP reservation all treat a stored end before the start as a visit
      * that runs past midnight: it occupies its own date from the start to midnight, and the next
      * date from midnight through the stored end. A move must meet the same rows a booking would, so
-     * an overlap check reads them this way, although {@link #read} draws such a row as a marker.</p>
+     * an overlap check reads them this way, although {@link #read} draws such a row as a marker. A row
+     * without a start or an end takes its whole date there, because nobody can say which part is free.</p>
      *
      * @param day     the day being checked
      * @param rowDate the stored appointment date
@@ -146,8 +147,9 @@ public final class ScheduleWallClock {
         }
         boolean overnight = start != null && end != null && end.isBefore(start);
         if (rowDate.equals(day)) {
-            return java.util.Optional.of(overnight
-                    ? new Interval(day.atTime(start), day.plusDays(1).atStartOfDay(), true)
+            boolean incomplete = start == null || end == null;
+            return java.util.Optional.of(overnight || incomplete
+                    ? new Interval(day.atTime(incomplete ? LocalTime.MIDNIGHT : start), day.plusDays(1).atStartOfDay(), true)
                     : read(day, start, end));
         }
         if (overnight && rowDate.plusDays(1).equals(day)) {

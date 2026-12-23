@@ -82,7 +82,7 @@ public class ScheduleWorkspaceRequestValidator {
         Optional<ScheduleWorkspaceMode> mode = ScheduleWorkspaceMode.parse(request.getParameter("mode"));
         LocalDate start = isoDate(request.getParameter("start"));
         LocalDate end = isoDate(request.getParameter("end"));
-        if (mode.isEmpty() || start == null || end == null || !supported(start) || !end.isAfter(start)
+        if (mode.isEmpty() || start == null || end == null || !end.isAfter(start) || !supported(start, end)
                 || ChronoUnit.DAYS.between(start, end) > mode.get().maxDays()) {
             return badRequest(response);
         }
@@ -167,7 +167,7 @@ public class ScheduleWorkspaceRequestValidator {
 
     private void requireView(LoggedInInfo loggedInInfo, ScheduleWorkspaceMode mode) {
         String object = mode.securityObject();
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, object, SecurityInfoManager.READ, null)) {
+        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, object, SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (" + object + ")");
         }
     }
@@ -177,7 +177,7 @@ public class ScheduleWorkspaceRequestValidator {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
+        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
         return loggedInInfo;
@@ -202,9 +202,12 @@ public class ScheduleWorkspaceRequestValidator {
         return value == null || "0".equals(value) || "1".equals(value);
     }
 
-    /** Whether a range may start on this day. Its exclusive end may lie past the last year, by the view's span. */
-    private static boolean supported(LocalDate start) {
-        return start.getYear() >= MIN_YEAR && start.getYear() <= MAX_YEAR;
+    /**
+     * Whether a range holds a supported day. A month or a week may begin before the first one, in the grid
+     * row that holds it, and end after the last.
+     */
+    private static boolean supported(LocalDate start, LocalDate exclusiveEnd) {
+        return exclusiveEnd.minusDays(1).getYear() >= MIN_YEAR && start.getYear() <= MAX_YEAR;
     }
 
     private static LocalDate isoDate(String value) {

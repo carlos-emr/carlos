@@ -143,8 +143,8 @@ class ScheduleMoveValidatorUnitTest {
         appointment.setStatus(status);
         appointment.setProviderNo(OTHER);
         appointment.setAppointmentDate(ScheduleWallClock.date(date));
-        appointment.setStartTime(ScheduleWallClock.time(start));
-        appointment.setEndTime(ScheduleWallClock.time(storedEnd));
+        appointment.setStartTime(start == null ? null : ScheduleWallClock.time(start));
+        appointment.setEndTime(storedEnd == null ? null : ScheduleWallClock.time(storedEnd));
         sameDay.add(appointment);
     }
 
@@ -449,6 +449,18 @@ class ScheduleMoveValidatorUnitTest {
         existing(7, "t", TODAY.minusDays(1), LocalTime.of(9, 0), LocalTime.of(9, 14));
 
         assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource(nullValues = "null", value = {"null,null", "14:00,null", "null,14:14"})
+    @DisplayName("a visit without a start or an end fills its day, as when booking: a move there is asked about")
+    void shouldAskToConfirmOverlap_whenAVisitHasNoTimes(LocalTime start, LocalTime storedEnd) {
+        existing(7, "t", start, storedEnd);
+
+        ScheduleMoveValidator.Result asked = validator.validate(move(), info, VIEW);
+
+        assertThat(asked.status()).isEqualTo(428);
+        assertThat(asked.confirm()).containsExactly("overlap");
     }
 
     @Test

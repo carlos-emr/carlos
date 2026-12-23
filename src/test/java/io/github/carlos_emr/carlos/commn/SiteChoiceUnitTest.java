@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -138,11 +139,26 @@ class SiteChoiceUnitTest {
         LoggedInInfo login = mock(LoggedInInfo.class);
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(login, "_site_access_privacy", "r", null)).thenReturn(siteGrant);
-        when(security.hasPrivilege(login, "_team_access_privacy", "r", null)).thenReturn(teamGrant);
+        when(security.hasPrivilegeOrThrow(login, "_site_access_privacy", "r", null)).thenReturn(siteGrant);
+        when(security.hasPrivilegeOrThrow(login, "_team_access_privacy", "r", null)).thenReturn(teamGrant);
         try (var settings = mockStatic(IsPropertiesOn.class)) {
             settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
             assertThat(SiteChoice.isSiteAccessRestricted(security, login)).isEqualTo(multisites && siteGrant);
             assertThat(SiteChoice.hasAccessPrivacy(security, login)).isEqualTo(restricted);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"_site_access_privacy", "_team_access_privacy"})
+    @DisplayName("should not report a login as unrestricted when a restriction could not be read")
+    void shouldThrow_whenAPrivacyRightCannotBeRead(String unreadable) {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        RuntimeException failure = new IllegalStateException("FAKE policy read failed");
+        when(security.hasPrivilegeOrThrow(login, unreadable, "r", null)).thenThrow(failure);
+        try (var settings = mockStatic(IsPropertiesOn.class)) {
+            settings.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            assertThatThrownBy(() -> SiteChoice.hasAccessPrivacy(security, login)).isSameAs(failure);
         }
     }
 

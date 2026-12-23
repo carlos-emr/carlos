@@ -13,8 +13,11 @@ import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFi
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.provider;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.settings;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -229,6 +232,18 @@ class ScheduleResourceResolverUnitTest {
 
             assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
                     ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("a _team_schedule_only that could not be read never opens the other providers' columns")
+        void shouldThrow_whenTeamRestrictionCannotBeRead() {
+            RuntimeException failure = new IllegalStateException("FAKE policy read failed");
+            org.mockito.Mockito.doThrow(failure).when(security)
+                    .hasPrivilegeOrThrow(any(), eq("_team_schedule_only"), eq("r"), isNull());
+            group(GROUP, member(GROUP, OTHER, "1"));
+
+            assertThatThrownBy(() -> resolver.resolve(day(), settings().group(GROUP).build(),
+                    ScheduleSiteScope.SINGLE_SITE, false)).isSameAs(failure);
         }
 
         @Test

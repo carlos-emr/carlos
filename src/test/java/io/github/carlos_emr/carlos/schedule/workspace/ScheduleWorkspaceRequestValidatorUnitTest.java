@@ -180,6 +180,7 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
                 "short start,day,2026-1-21,2026-12-22",
                 "impossible date,day,2026-02-30,2026-03-01",
                 "year before 1900,day,1899-12-31,1900-01-01",
+                "week before 1900,week,1899-12-24,1899-12-31",
                 "year after 2999,day,3000-01-01,3000-01-02",
                 "end equals start,day,2026-12-21,2026-12-21",
                 "end before start,day,2026-12-22,2026-12-21",
@@ -202,8 +203,8 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
 
             assertThat(validator.validateRange(request, response)).isEmpty();
             assertThat(response.getStatus()).isEqualTo(400);
-            verify(security, never()).hasPrivilege(any(), eq("_day"), any(), isNull());
-            verify(security, never()).hasPrivilege(any(), eq("_month"), any(), isNull());
+            verify(security, never()).hasPrivilegeOrThrow(any(), eq("_day"), any(), isNull());
+            verify(security, never()).hasPrivilegeOrThrow(any(), eq("_month"), any(), isNull());
         }
 
         @ParameterizedTest(name = "{0}: {1} days")
@@ -224,6 +225,17 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
         @CsvSource({"day,2999-12-31,3000-01-01", "week,2999-12-29,3000-01-05", "month,2999-12-01,3000-01-12"})
         @DisplayName("the last supported day can be read, though the range's exclusive end lies after it")
         void shouldAcceptRange_endingAfterLastSupportedYear(String mode, String start, String end) throws Exception {
+            grantAll();
+
+            assertThat(validator.validateRange(get("mode", mode, "start", start, "end", end, "provider_no", SELF),
+                    response)).isPresent();
+            assertThat(response.getStatus()).isEqualTo(200);
+        }
+
+        @ParameterizedTest(name = "{0}: {1} to {2}")
+        @CsvSource({"day,1900-01-01,1900-01-02", "week,1899-12-31,1900-01-07", "month,1899-12-31,1900-02-04"})
+        @DisplayName("the first supported month and week can be read, though their first row begins in the year before")
+        void shouldAcceptRange_startingInTheFirstSupportedRow(String mode, String start, String end) throws Exception {
             grantAll();
 
             assertThat(validator.validateRange(get("mode", mode, "start", start, "end", end, "provider_no", SELF),

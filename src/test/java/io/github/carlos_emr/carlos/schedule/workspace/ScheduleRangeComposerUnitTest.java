@@ -341,7 +341,18 @@ class ScheduleRangeComposerUnitTest {
                     "_tickler$" + READABLE, "_prevention$" + READABLE, "_demographic$" + HIDDEN, "_eChart$" + HIDDEN);
             // A stateful check of a patient can lock the account; a schedule read must never make one.
             verify(security, never()).hasPrivilege(any(), any(), any(), anyString());
+            verify(security, never()).hasPrivilegeOrThrow(any(), any(), any(), anyString());
             verify(dayDataLoader).load(any(), eq(Set.of(READABLE)), any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("write access that could not be read fails the range instead of drawing it read-only")
+        void shouldThrow_whenWriteAccessCannotBeRead() {
+            RuntimeException failure = new IllegalStateException("FAKE policy read failed");
+            org.mockito.Mockito.doThrow(failure).when(security)
+                    .hasPrivilegeOrThrow(any(), eq("_appointment"), eq("w"), isNull());
+
+            assertThatThrownBy(() -> composer.compose(day(true), VIEW)).isSameAs(failure);
         }
 
         @Test

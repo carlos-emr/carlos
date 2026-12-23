@@ -146,7 +146,7 @@ class ScheduleWorkspaceContextActionUnitTest {
         LoggedInInfo.setLoggedInInfoIntoSession(ending.getSession(), info);
         use(ending);
         // The privilege is checked after the login has been read, and before the session is used.
-        when(security.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenAnswer(call -> {
+        when(security.hasPrivilegeOrThrow(any(), eq("_appointment"), eq("r"), isNull())).thenAnswer(call -> {
             ended.set(true);
             return true;
         });

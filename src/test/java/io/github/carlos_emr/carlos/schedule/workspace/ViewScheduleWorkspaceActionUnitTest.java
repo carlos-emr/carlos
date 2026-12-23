@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.grant;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.SELF;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.TODAY;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
@@ -202,7 +203,7 @@ class ViewScheduleWorkspaceActionUnitTest {
     @Test
     @DisplayName("under _site_access_privacy a clinic site the login is not assigned to means all its own clinics")
     void shouldClearUnassignedSite_whenSiteAccessPrivacy() throws Exception {
-        when(security.hasPrivilege(any(), eq("_site_access_privacy"), eq("r"), isNull())).thenReturn(true);
+        grant(security, "_site_access_privacy", "r");
         when(siteDao.getActiveSitesByProviderNo(SELF)).thenReturn(List.of(new Site("FAKE Annex", "FA", "#0000ff",
                 (byte) 1)));
         request.getSession().setAttribute("site_selected", "FAKE Annex");
@@ -223,7 +224,7 @@ class ViewScheduleWorkspaceActionUnitTest {
     @Test
     @DisplayName("under _site_access_privacy a site the login is assigned to is remembered")
     void shouldRememberAssignedSite_whenSiteAccessPrivacy() throws Exception {
-        when(security.hasPrivilege(any(), eq("_site_access_privacy"), eq("r"), isNull())).thenReturn(true);
+        grant(security, "_site_access_privacy", "r");
         when(siteDao.getActiveSitesByProviderNo(SELF)).thenReturn(List.of(new Site("FAKE Annex", "FA", "#0000ff",
                 (byte) 1)));
         request.setParameter("site", "FAKE Annex");

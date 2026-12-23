@@ -138,7 +138,8 @@ public class ScheduleRangeComposer {
         requireOffered(request, settings, sites, view.mobile());
         LocalDateTime now = LocalDateTime.now(clock);
         LocalDate today = now.toLocalDate();
-        boolean canEdit = securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null);
+        boolean canEdit = securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment",
+                SecurityInfoManager.WRITE, null);
         String slotMin = String.format("%02d:00:00", settings.startHour());
         String slotMax = String.format("%02d:00:00", settings.endHour() + 1);
         if (request.mode() == ScheduleWorkspaceMode.MONTH) {

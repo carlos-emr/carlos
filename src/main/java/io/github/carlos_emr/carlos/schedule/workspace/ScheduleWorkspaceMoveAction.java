@@ -90,7 +90,7 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
+        if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
 
