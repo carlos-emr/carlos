@@ -315,7 +315,10 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
                         raise ValueError(f'Incoming {metric} floor exceeds JaCoCo measurement for {source}')
             previous = {} if allow_cleanroom_rebaseline else active['files'].get(source, {})
             for metric in ('lines', 'instructions', 'branches'):
-                floor[metric] = max(floor[metric], previous.get(metric, 0))
+                # Floors used to be written rounded to two decimals. One that is only the rounding of this
+                # measurement is the same measurement, and may be above it: the exact share replaces it.
+                if previous.get(metric) != round(floor[metric], 2):
+                    floor[metric] = max(floor[metric], previous.get(metric, 0))
             refusals = retained_refusals(incoming, source, previous, floor)
             if refusals:
                 floor['requiredRefusalLines'] = refusals
