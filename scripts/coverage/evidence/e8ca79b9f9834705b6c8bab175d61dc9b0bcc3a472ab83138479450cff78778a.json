@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "fbfb317c7060ab64aa43a2e05ad5dcaf4dc5cdb5",
+  "comparisonSha256": "e9006c00f6f8105054de5ab497ddc0f449b8e2c14fd27c85a62c90f7f8f19473",
+  "baselineCommit": "d32c43e88efdd8282639fa22f83ec7e8b94ca69a",
+  "baselineSourceTree": "fbfb317c7060ab64aa43a2e05ad5dcaf4dc5cdb5",
+  "baselineReportSha256": "e67f8daab7cda22d91cb8f7801c37c26a3449ee5fbfd412a89b6087ec432c9a8",
+  "baselineLane": "Focused tickler, appointment status and schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/appt/ApptStatusData.java": {
+      "executableLines": 120,
+      "lines": 98.33333333333333,
+      "instructions": 99.18032786885246,
+      "branches": 93.61702127659575,
+      "sourceBlob": "3851987bb36e41fe5ff48905bf3a851bc1449e5a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerDaoImpl.java": {
+      "executableLines": 506,
+      "lines": 72.5296442687747,
+      "instructions": 63.97785686041914,
+      "branches": 47.86585365853659,
+      "sourceBlob": "86c3bd3d04178fa4e6cae4466021ac47eae7a53e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "executableLines": 273,
+      "lines": 100.0,
+      "instructions": 99.32773109243698,
+      "branches": 93.63636363636364,
+      "sourceBlob": "17509eff7434a78dcc0d219fbafc05327d07d27b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java": {
+      "executableLines": 113,
+      "lines": 99.11504424778761,
+      "instructions": 99.6343692870201,
+      "branches": 88.23529411764706,
+      "sourceBlob": "8e430a971e1524d4a58dd9ca0897c7f6565e64b0"
+    }
+  }
+}
