@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "70e38d961f18a21e5275ce5ed0a0a229a43b4c0b8b32657a68a192ae45ed252f",
+ "migration_sha256": "3477ca581577e499d2106ea467a11dd2d0aff88981dac9266c5e458ce3413de4",
  "province": "bc",
  "schema": {
   "checks": [
@@ -35055,7 +35055,7 @@
    [
     "formBCAR",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -37191,7 +37191,7 @@
    [
     "formBCAR",
     "pg1_priCare",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -46299,7 +46299,7 @@
    [
     "formBCAR2007",
     "pg1_priCare",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -56343,7 +56343,7 @@
    [
     "formBCAR2012",
     "pg1_priCare",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -62835,7 +62835,7 @@
    [
     "formBCBirthSumMo",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -65583,7 +65583,7 @@
    [
     "formBCBirthSumMo2008",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -77955,7 +77955,7 @@
    [
     "formBCNewBorn",
     "c_phyMid",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
@@ -91719,7 +91719,7 @@
    [
     "formCounseling",
     "doc_name",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",

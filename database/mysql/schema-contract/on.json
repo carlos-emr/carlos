@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "b1ea35c9205b9de9b1c8079c14c98cc060fd201b763d4f16de88791da206c390",
+ "migration_sha256": "b257cadf5f82fd46b5d2147c94134298ee71c0551a0efa7ec89ece8b76b29263",
  "province": "on",
  "schema": {
   "checks": [
@@ -44127,7 +44127,7 @@
    [
     "formCounseling",
     "doc_name",
-    "varchar(60)",
+    "varchar(61)",
     "YES",
     "NULL",
     "",
