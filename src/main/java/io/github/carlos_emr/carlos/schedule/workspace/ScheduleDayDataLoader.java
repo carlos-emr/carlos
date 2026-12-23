@@ -125,10 +125,9 @@ public class ScheduleDayDataLoader {
         Map<TicklerKey, List<String>> ticklers = new HashMap<>();
         try {
             // Read-only: a patient whose ticklers the caller may not read is left out without the
-            // account lock a stateful check sets, which a passive poll must never trigger.
-            if (!access.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null)) {
-                return Map.of();
-            }
+            // account lock a stateful check sets, which a passive poll must never trigger. Only the
+            // patient's own check is asked: it falls back to the general right, and a right given for
+            // one patient alone has no general one behind it.
             Map<LocalDate, List<Integer>> patientsByDate = new HashMap<>();
             for (Map.Entry<Integer, Set<LocalDate>> patientDates : datesByPatient.entrySet()) {
                 // The legacy cell checks _tickler against each patient before reading their ticklers.
@@ -164,7 +163,8 @@ public class ScheduleDayDataLoader {
     /**
      * The overdue prevention warnings of the patients whose preventions the caller may read. The
      * legacy cell shows them to anyone who sees the schedule; they are clinical, so here they need
-     * {@code _prevention r}, for the patient too, as the prevention pages do. The rights come from the
+     * {@code _prevention r} for the patient, by a right of the patient's own or else the general one,
+     * as the prevention pages do. The rights come from the
      * snapshot and the patient from the batch already read, so no patient is looked up again and no
      * stateful check runs. A right that could not be read warns: a stop sign left out without a word
      * would look like nothing is due.
@@ -173,9 +173,6 @@ public class ScheduleDayDataLoader {
                                                  Map<Integer, Demographic> demographics, Set<String> warnings) {
         List<Demographic> permitted = new ArrayList<>();
         try {
-            if (demographics.isEmpty() || !access.hasPrivilegeOrThrow("_prevention", SecurityInfoManager.READ, null)) {
-                return Map.of();
-            }
             demographics.forEach((patient, demographic) -> {
                 if (access.hasPrivilegeOrThrow("_prevention", SecurityInfoManager.READ, String.valueOf(patient))) {
                     permitted.add(demographic);

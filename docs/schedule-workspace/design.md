@@ -226,10 +226,12 @@ first row of either case, and saving `a` overwrote `A`.
 
 ### Whose preventions are read
 
-Prevention warnings are clinical, so the range asks `_prevention r`, and for each patient, in the
-same read-only privilege snapshot as the other rights. The warnings are then built from the patient
-records the range has already read (`PreventionManager.getWarnings(Demographic)`), with one query a
-patient for their preventions and no further privilege check that could change the session.
+Prevention warnings are clinical, so the range asks `_prevention r` for each patient, in the same
+read-only privilege snapshot as the other rights. The question for a patient falls back to the
+general right, so a right given or refused for one patient counts by itself. Ticklers are asked the
+same way. The warnings are then built from the patient records the range has already read
+(`PreventionManager.getWarnings(Demographic)`), with one query a patient for their preventions and
+no further privilege check that could change the session.
 
 Times are wall-clock times with no zone, as the legacy schedule shows them (`ScheduleWallClock`).
 The appointment table stores the last minute (`09:14`); the calendar uses an exclusive end

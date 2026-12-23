@@ -222,6 +222,12 @@ class ScheduleDayDataLoaderUnitTest {
         verify(preventionManager, never()).getWarnings(any());
     }
 
+    /** No right on the object: neither the general one nor one for a patient. */
+    private void refuse(String object) {
+        when(access.hasPrivilegeOrThrow(eq(object), eq("r"), isNull())).thenReturn(false);
+        when(access.hasPrivilegeOrThrow(eq(object), eq("r"), anyString())).thenReturn(false);
+    }
+
     @Nested
     @DisplayName("a failing auxiliary source")
     class Failures {
@@ -311,7 +317,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("ticklers: a tickler right that cannot be answered warns ticklers")
         void shouldWarnTicklers_whenRightCheckFails() {
-            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), isNull()))
+            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), anyString()))
                     .thenThrow(new IllegalStateException("FAKE failure"));
 
             ScheduleDayData data = loadBoth(false);
@@ -329,7 +335,7 @@ class ScheduleDayDataLoaderUnitTest {
 
             assertThat(loadBoth(false).warnings()).containsExactly("preventions");
 
-            when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), isNull()))
+            when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), anyString()))
                     .thenThrow(new IllegalStateException("FAKE failure"));
             ScheduleDayData data = loadBoth(false);
 
@@ -362,14 +368,23 @@ class ScheduleDayDataLoaderUnitTest {
 
         @Test
         @DisplayName("without the tickler read right no tickler is read")
-        void shouldSkipTicklers_withoutGlobalRight() {
-            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), isNull())).thenReturn(false);
+        void shouldSkipTicklers_withoutAnyRight() {
+            refuse("_tickler");
 
             ScheduleDayData data = loadBoth(false);
 
             assertThat(data.ticklers()).isEmpty();
             assertThat(data.warnings()).isEmpty();
             verifyNoInteractions(ticklerDao);
+        }
+
+        @Test
+        @DisplayName("a tickler right given for one patient alone reads that patient's ticklers")
+        void shouldReadTicklers_forPatientRightAlone() {
+            refuse("_tickler");
+            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), eq(String.valueOf(BOB)))).thenReturn(true);
+
+            assertThat(loadBoth(false).ticklers()).containsOnlyKeys(new TicklerKey(BOB, TODAY));
         }
 
         @Test
@@ -404,14 +419,24 @@ class ScheduleDayDataLoaderUnitTest {
 
     @Test
     @DisplayName("without the prevention read right no prevention warning is read, and nothing is reported missing")
-    void shouldSkipPreventions_withoutGlobalRight() {
-        when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), isNull())).thenReturn(false);
+    void shouldSkipPreventions_withoutAnyRight() {
+        refuse("_prevention");
 
         ScheduleDayData data = loadBoth(false);
 
         assertThat(data.preventions()).isEmpty();
         assertThat(data.warnings()).isEmpty();
         verifyNoInteractions(preventionManager);
+    }
+
+    @Test
+    @DisplayName("a prevention right given for one patient alone shows that patient's warning")
+    void shouldReadPreventions_forPatientRightAlone() {
+        refuse("_prevention");
+        when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), eq(String.valueOf(ANNA)))).thenReturn(true);
+
+        assertThat(loadBoth(false).preventions()).containsOnlyKeys(ANNA);
+        verify(preventionManager, never()).getWarnings(patient(BOB));
     }
 
     @Test
