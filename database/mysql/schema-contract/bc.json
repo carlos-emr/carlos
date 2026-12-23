@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8edabc85066f66ac3031e4796548107aeeeea53556b764b0ae19a12a717b9413",
+ "migration_sha256": "70e38d961f18a21e5275ce5ed0a0a229a43b4c0b8b32657a68a192ae45ed252f",
  "province": "bc",
  "schema": {
   "checks": [
@@ -28791,7 +28791,7 @@
    [
     "formAdfV2",
     "c_patientname",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -29895,7 +29895,7 @@
    [
     "formAlpha",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -34983,7 +34983,7 @@
    [
     "formBCAR",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -34995,7 +34995,7 @@
    [
     "formBCAR",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -35067,7 +35067,7 @@
    [
     "formBCAR",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -35127,7 +35127,7 @@
    [
     "formBCAR",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -36675,7 +36675,7 @@
    [
     "formBCAR",
     "pg1_moName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -43935,7 +43935,7 @@
    [
     "formBCAR2007",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -43947,7 +43947,7 @@
    [
     "formBCAR2007",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -44031,7 +44031,7 @@
    [
     "formBCAR2007",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -44091,7 +44091,7 @@
    [
     "formBCAR2007",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -45795,7 +45795,7 @@
    [
     "formBCAR2007",
     "pg1_moName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -53883,7 +53883,7 @@
    [
     "formBCAR2012",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -53895,7 +53895,7 @@
    [
     "formBCAR2012",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -53979,7 +53979,7 @@
    [
     "formBCAR2012",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -54039,7 +54039,7 @@
    [
     "formBCAR2012",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -55815,7 +55815,7 @@
    [
     "formBCAR2012",
     "pg1_moName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -62775,7 +62775,7 @@
    [
     "formBCBirthSumMo",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -62787,7 +62787,7 @@
    [
     "formBCBirthSumMo",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -62847,7 +62847,7 @@
    [
     "formBCBirthSumMo",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -62871,7 +62871,7 @@
    [
     "formBCBirthSumMo",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -65523,7 +65523,7 @@
    [
     "formBCBirthSumMo2008",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -65535,7 +65535,7 @@
    [
     "formBCBirthSumMo2008",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -65595,7 +65595,7 @@
    [
     "formBCBirthSumMo2008",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -65619,7 +65619,7 @@
    [
     "formBCBirthSumMo2008",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -68499,7 +68499,7 @@
    [
     "formBCClientChartChecklist",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -68511,7 +68511,7 @@
    [
     "formBCClientChartChecklist",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -77787,7 +77787,7 @@
    [
     "formBCNewBorn",
     "c_city",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -77811,7 +77811,7 @@
    [
     "formBCNewBorn",
     "c_givenName",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -77883,7 +77883,7 @@
    [
     "formBCNewBorn",
     "c_motherName",
-    "varchar(80)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -77967,7 +77967,7 @@
    [
     "formBCNewBorn",
     "c_postal",
-    "varchar(8)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -78003,7 +78003,7 @@
    [
     "formBCNewBorn",
     "c_surname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -81303,7 +81303,7 @@
    [
     "formBCNewBorn2008",
     "MothersName",
-    "varchar(70)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -88515,7 +88515,7 @@
    [
     "formBCNewBorn2008",
     "c_city",
-    "varchar(70)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -88731,7 +88731,7 @@
    [
     "formBPMH",
     "familyDrName",
-    "varchar(55)",
+    "varchar(202)",
     "YES",
     "NULL",
     "",
@@ -90567,7 +90567,7 @@
    [
     "formConsult",
     "cl_name",
-    "varchar(60)",
+    "varchar(100)",
     "YES",
     "NULL",
     "",
@@ -90627,7 +90627,7 @@
    [
     "formConsult",
     "doc_name",
-    "varchar(60)",
+    "varchar(65)",
     "YES",
     "NULL",
     "",
@@ -90711,7 +90711,7 @@
    [
     "formConsult",
     "p_name",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -90747,7 +90747,7 @@
    [
     "formConsult",
     "t_address1",
-    "varchar(170)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -90783,7 +90783,7 @@
    [
     "formConsult",
     "t_name",
-    "varchar(60)",
+    "varchar(69)",
     "YES",
     "NULL",
     "",
@@ -91659,7 +91659,7 @@
    [
     "formCounseling",
     "cl_name",
-    "varchar(60)",
+    "varchar(100)",
     "YES",
     "NULL",
     "",
@@ -91803,7 +91803,7 @@
    [
     "formCounseling",
     "p_name",
-    "varchar(60)",
+    "varchar(175)",
     "YES",
     "NULL",
     "",
@@ -91995,7 +91995,7 @@
    [
     "formDischargeSummary",
     "clientName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -92367,7 +92367,7 @@
    [
     "formDischargeSummary",
     "providerName",
-    "varchar(60)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -94359,7 +94359,7 @@
    [
     "formGrowth0_36",
     "patientName",
-    "varchar(80)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -101415,7 +101415,7 @@
    [
     "formLabReq",
     "clinicAddress",
-    "varchar(30)",
+    "varchar(60)",
     "YES",
     "NULL",
     "",
@@ -101427,7 +101427,7 @@
    [
     "formLabReq",
     "clinicCity",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -101439,7 +101439,7 @@
    [
     "formLabReq",
     "clinicPC",
-    "varchar(7)",
+    "varchar(15)",
     "YES",
     "NULL",
     "",
@@ -101823,7 +101823,7 @@
    [
     "formLabReq",
     "patientAddress",
-    "varchar(20)",
+    "varchar(60)",
     "YES",
     "NULL",
     "",
@@ -101835,7 +101835,7 @@
    [
     "formLabReq",
     "patientCity",
-    "varchar(20)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -101847,7 +101847,7 @@
    [
     "formLabReq",
     "patientName",
-    "varchar(40)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -101859,7 +101859,7 @@
    [
     "formLabReq",
     "patientPC",
-    "varchar(7)",
+    "varchar(9)",
     "YES",
     "NULL",
     "",
@@ -101907,7 +101907,7 @@
    [
     "formLabReq",
     "provName",
-    "varchar(60)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -101931,7 +101931,7 @@
    [
     "formLabReq",
     "province",
-    "varchar(15)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -101943,7 +101943,7 @@
    [
     "formLabReq",
     "reqProvName",
-    "varchar(60)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -107139,7 +107139,7 @@
    [
     "formMentalHealth",
     "c_address",
-    "varchar(80)",
+    "varchar(174)",
     "YES",
     "NULL",
     "",
@@ -107187,7 +107187,7 @@
    [
     "formMentalHealth",
     "c_pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -107211,7 +107211,7 @@
    [
     "formMentalHealth",
     "c_referredBy",
-    "varchar(30)",
+    "varchar(62)",
     "YES",
     "NULL",
     "",
@@ -107823,7 +107823,7 @@
    [
     "formMentalHealthForm1",
     "clientName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -108279,7 +108279,7 @@
    [
     "formMentalHealthForm14",
     "clientName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -113151,7 +113151,7 @@
    [
     "formRhImmuneGlobulin",
     "motherCity",
-    "varchar(60)",
+    "varchar(80)",
     "YES",
     "NULL",
     "",
@@ -113163,7 +113163,7 @@
    [
     "formRhImmuneGlobulin",
     "motherFirstname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -113223,7 +113223,7 @@
    [
     "formRhImmuneGlobulin",
     "motherSurname",
-    "varchar(30)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -118791,7 +118791,7 @@
    [
     "formRourke2006",
     "c_pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
@@ -126351,7 +126351,7 @@
    [
     "formRourke2009",
     "c_pName",
-    "varchar(60)",
+    "varchar(175)",
     "YES",
     "NULL",
     "",
@@ -161367,7 +161367,7 @@
    [
     "formchf",
     "pName",
-    "varchar(60)",
+    "varchar(102)",
     "YES",
     "NULL",
     "",
