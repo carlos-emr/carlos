@@ -216,6 +216,7 @@ function startCalendar(options = {}) {
     return ids[id];
   };
   const pageListeners = [];
+  const blocked = {popups: false};
   const doc = {
     readyState: 'complete', hidden: false,
     body: Object.assign(element('body'), {
@@ -291,7 +292,12 @@ function startCalendar(options = {}) {
       return options.confirm ? options.confirm.shift() : true;
     },
     alert: (message) => alerts.push(message),
-    popupPage: (height, width, url) => popups.push({kind: 'own', url}),
+    // Its answer is the window, or null when the browser blocks it (page.blockPopups).
+    popupPage: (height, width, url) => {
+      if (blocked.popups) return null;
+      popups.push({kind: 'own', url});
+      return {closed: false};
+    },
     popupPage2: (url, name) => popups.push({kind: name, url}),
     open: (url, name, features) => {
       const window = {url, name, features, closed: false, close() { this.closed = true; }};
@@ -333,6 +339,8 @@ function startCalendar(options = {}) {
   return {
     config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, questions, reloads, opened, submitted, settle,
     shownMessages, shownWeek, alertReads, clock,
+    /** Whether the browser blocks the windows this page opens from now on. */
+    blockPopups: (block) => { blocked.popups = block; },
     /** Something that happens on the page as a whole. */
     pageEvent: (type, event = {}) => pageListeners.filter((entry) => entry.type === type)
       .forEach((entry) => entry.listener(event)),

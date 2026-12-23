@@ -38,7 +38,8 @@ Every workspace page has an **Open legacy schedule** link.
 3. Open the schedule as usual. It now opens in the workspace.
 
 The setting is offered only to a login that may open the workspace: one with `_day` read (the day,
-week and timeline views) or `_month` read (the month view). In the Ontario and BC seed data only the
+week and timeline views) or `_month` read (the month view), and not the `er_clerk` role, whose schedule
+is the ER clerk page. In the Ontario and BC seed data only the
 `doctor` role has either; the other roles that book appointments, `receptionist` among them, have
 `_appointment` only and keep the legacy schedule, whatever the clinic default says. To let such a role
 use the workspace, give it `_day` read, and `_month` read for the month view.
@@ -124,7 +125,8 @@ Either way an appointment is drawn at its own start and length.
 
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
 shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says
-only what kind it is, so nothing else can be read over a shoulder. The address your browser shows
+only what kind it is, so nothing else can be read over a shoulder. Reasons you hide are gone at once,
+also while a move is still being stored. The address your browser shows
 when you point at a link leaves the reason out too, and never has the health number of a quick link; the
 link opens with both. The template colours, the scheduled hours, the
 holidays and the appointment counts in the provider headers are also the legacy ones, except that
@@ -157,7 +159,9 @@ free, and it is not shown at all.
 - **View all**: show providers who are not scheduled that day.
 - **Quick search**: find a patient, then book their next available slot. The arrow keys and Enter
   pick a patient; **Appt** is offered to a login that may book; Tab moves on into the results, to their Rx and Appt buttons and Add New Patient,
-  and Escape closes them. The results close when you move on to anything outside the search.
+  and Escape closes them. The results close when you move on to anything outside the search. The
+  booking form opens once the slot has been found; when your browser blocks that window, the page
+  says so and **Open the appointment form** opens it.
 - **Refresh** reloads the schedule. The page also refreshes on the clinic's
   `refresh.appointmentprovideradminday.jsp` interval. Either way the counts in the top menu (labs,
   messages, ticklers, consultations) and the clinic messages are read again. A background refresh
@@ -278,6 +282,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [A moved visit while the schedule cannot be read](../images/schedule-workspace/22-workspace-moved-links-wait.png):
   the details already give the new time, and **E** and **B** are grey until **Retry** has read the
   schedule.
+- [A booking form the browser blocked](../images/schedule-workspace/23-workspace-booking-blocked.png):
+  the message at the bottom right has a button that opens it.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
   the date has moved on, the day's appointments and template are still being read, and the click
   books nothing and says so.
@@ -336,6 +342,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   bootstrap and the logout broadcast included; the page has no inline script. It loads nothing from
   another site. See
   [Design](design.md#content-security-policy).
+
+- **One provider's day.** An address that asks for one provider's day shows that provider. The legacy
+  day sheet, for a login whose saved view is another single provider, goes on showing the saved one.
 
 The appointment popups themselves (add, edit, search, group records, repeat booking) are the
 legacy ones, unchanged.

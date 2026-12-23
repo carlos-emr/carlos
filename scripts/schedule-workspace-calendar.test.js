@@ -181,6 +181,60 @@ test('a reason change during a drag that is let go without a drop is drawn when 
   assert.equal(page.reasonHidden(), false);
 });
 
+test('reasons hidden during an unanswered move or a drag are gone from the page at once', async () => {
+  const dto = () => appointment({
+    badges: [{kind: 'alert', text: 'A', title: 'FAKE alert'}],
+    links: [{kind: 'encounter', label: 'E', url: '/carlos/encounter?reason=FAKE+reason'}],
+    tooltip: [{kind: 'name', text: 'FAKE-PATIENT'}, {kind: 'reason', text: 'FAKE reason'}]
+  });
+  const shortcuts = {install(options) { shortcuts.actions = options.actions; }};
+  const stored = {reason_999998: 'true'};
+  const storage = {getItem: (key) => (key in stored ? stored[key] : null), setItem: (key, value) => { stored[key] = value; }};
+  const begin = async () => {
+    stored.reason_999998 = 'true';
+    const page = startCalendar({shortcuts, storage, config: {toggleReasonByProvider: true}});
+    await page.answer(rangeAnswer({appointments: [dto()]}));
+    const heading = page.calendar.options.resourceDayHeaderContent({resource: {extendedProps: {sw: rangeAnswer().resources[0]}}});
+    page.toggle = all({childNodes: heading.domNodes}, (node) => node.classList.contains('sw-reason-toggle'))[0];
+    return page;
+  };
+  /** All that can be read in a visit: on it, by pointing at a part of it, and at the foot of the window. */
+  const readable = (node) => all(node, () => true).filter((part) => !part.hidden)
+    .map((part) => [part.childNodes.length === 1 ? part.textContent : '', part.title || '', part.href || ''].join(' ')).join(' ');
+  const secret = /FAKE reason|FAKE\+reason|FAKE alert/;
+
+  for (const hold of ['move', 'drag']) {
+    const page = await begin();
+    const visit = page.visit('a' + dto().id);
+    let copy = null;
+    if (hold === 'move') {
+      drop(page, page.calendar.drawn[0].event.extendedProps.sw);
+    } else {
+      page.calendar.options.eventDragStart();
+      // FullCalendar's copy of the visit, under the pointer.
+      copy = element('div');
+      page.calendar.options.eventContent({event: page.calendar.drawn[0].event, isMirror: true}).domNodes
+        .forEach((node) => copy.appendChild(node));
+      page.byId('sw-calendar').appendChild(copy);
+    }
+    page.calendar.options.eventMouseEnter({event: page.calendar.drawn[0].event, el: visit});
+    assert.match(readable(visit), secret);
+    assert.match(page.byId('sw-tooltip').textContent, secret);
+    const adds = page.calendar.sourceAdds;
+
+    shortcuts.actions.toggleReasons();
+    assert.doesNotMatch(readable(visit), secret, hold);
+    assert.doesNotMatch(page.byId('sw-tooltip').textContent, secret, hold);
+    if (copy) assert.doesNotMatch(readable(copy), secret);
+    assert.equal(page.toggle.getAttribute('aria-pressed'), 'false');
+    assert.equal(page.calendar.sourceAdds, adds, 'and nothing is rebuilt yet');
+
+    shortcuts.actions.toggleReasons();
+    assert.match(readable(visit), secret, 'nor does showing them wait');
+    assert.equal(page.toggle.getAttribute('aria-pressed'), 'true');
+  }
+});
+
 /** The status button of an appointment's cell. */
 function statusButton(page, dto) {
   const cell = page.calendar.options.eventContent({event: {extendedProps: {kind: 'appointment', sw: dto}}});
@@ -1723,6 +1777,34 @@ test('a late answer changes neither the date nor the view, and says nothing, und
   assert.equal(state().date, '2026-12-28');
   page.letGo();
   assert.equal(state().date, '2026-12-21');
+});
+
+test('a booking form the browser blocks is offered again under a button, until one has opened', async () => {
+  let search = null;
+  let pending = null;
+  const page = await shown({config: {labels: {openBooking: 'FAKE open the form'}}, quickSearch: {
+    install: (options) => { search = options; }, openPending: (config, openBooking) => { pending = openBooking; }}});
+  const button = () => all(page.byId('sw-notices'), (node) => node.textContent === 'FAKE open the form')[0];
+  search.openBooking('/carlos/FAKE-first');
+  assert.deepEqual(page.popups, [{kind: 'own', url: '/carlos/FAKE-first'}]);
+  assert.equal(button(), undefined);
+
+  page.blockPopups(true);
+  pending('/carlos/FAKE-second');
+  assert.equal(page.popups.length, 1);
+  assert.match(page.byId('sw-notices').textContent, /bookingBlocked/);
+  button().fire('click');
+  assert.ok(button(), 'blocked again: still offered');
+  page.blockPopups(false);
+  button().fire('click');
+  assert.equal(page.popups.at(-1).url, '/carlos/FAKE-second');
+  assert.equal(button(), undefined);
+
+  page.blockPopups(true);
+  search.openBooking('/carlos/FAKE-third');
+  page.blockPopups(false);
+  search.openBooking('/carlos/FAKE-fourth');
+  assert.equal(button(), undefined, 'the form of the patient before would replace this one');
 });
 
 test('another group or site takes the week away once the drag under way is over', async () => {

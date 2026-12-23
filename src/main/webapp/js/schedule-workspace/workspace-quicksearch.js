@@ -107,6 +107,7 @@
    * options: config, api, label(key, fallback), today() (the shown date, yyyy-MM-dd),
    *          gotoDate(yyyy-MM-dd) (moves the schedule to a day view of that date),
    *          tell(text) (an alert that a late answer calls for, once nothing is dragged),
+   *          openBooking(url) (opens the booking form, for which there has been no click just before),
    *          sessionEnded() (says the session has ended)
    */
   function install(options) {
@@ -254,7 +255,7 @@
         var date = String(slot.year) + '-' + String(slot.month).padStart(2, '0') + '-'
           + String(slot.day).padStart(2, '0');
         options.gotoDate(date);
-        root.popupPage(600, 860, bookingUrl(ctx, booking));
+        options.openBooking(bookingUrl(ctx, booking));
       }).catch(function (failure) {
         restore();
         if (signedOut(failure) || mine !== slotLookup) {
@@ -529,9 +530,9 @@
 
   /**
    * Opens the booking another page left pending (the legacy day sheet's Appt badge navigates to
-   * the schedule, which is this page for a user who chose the workspace).
+   * the schedule, which is this page for a user who chose the workspace). openBooking(url) opens it.
    */
-  function openPending(config) {
+  function openPending(config, openBooking) {
     var pending;
     try {
       pending = takePending(root.sessionStorage);
@@ -543,7 +544,7 @@
     }
     var url = bookingUrl(config.contextPath || '', pending);
     var open = function () {
-      root.popupPage(600, 860, url);
+      openBooking(url);
     };
     if (root.document.readyState === 'complete') {
       open();

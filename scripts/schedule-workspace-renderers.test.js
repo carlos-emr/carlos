@@ -219,6 +219,45 @@ test('while reasons are hidden a badge says only what kind it is', () => {
   assert.ok(!titles('sw-badge-later').some((title) => /FAKE/.test(title || '')), 'an unknown kind shows nothing');
 });
 
+test('showReasons hides and shows in place all that the reason setting decides, and gives a dead link no address', async () => {
+  const doc = fakeDocument();
+  const url = '/carlos/encounter/IncomingEncounter?demographicNo=7&reason=FAKE+reason&reasonCode=17';
+  const dto = appointment({reason: 'FAKE reason', badges: [
+    {kind: 'prevention', text: '', title: 'FAKE vaccine is overdue'},
+    {kind: 'tickler', text: '!', title: 'Tickler Msg: FAKE tickler'},
+    {kind: 'notes', text: 'N', title: 'FAKE note'},
+    {kind: 'version', text: 'V', title: 'FAKE version'},
+    {kind: 'later', text: '?', title: 'FAKE text of a kind added later'}
+  ], links: [{kind: 'encounter', label: 'E', url}, {kind: 'billing', label: 'B', url: '/carlos/billing?reason=FAKE+reason'},
+    {kind: 'tickler', label: '', url: '/carlos/tickler/ticklerMain?demoview=7'}]});
+  const setting = options();
+  const read = (nodes) => all(nodes, () => true).map((node) => [node.className, node.title || '', node.alt || '',
+    node.href || '', node.hidden, node.getAttribute('aria-label')]);
+  const drawnWith = (showReason) => {
+    setting.opts.showReason = showReason;
+    return render.appointmentNodes(doc, dto, setting.opts);
+  };
+  const cell = drawnWith(true);
+  render.showReasons(cell[0], false);
+  assert.deepEqual(read(cell), read(drawnWith(false)), 'as if it had been drawn with the reasons hidden');
+  assert.ok(!read(cell).some((part) => /FAKE\+reason|overdue|FAKE tickler|FAKE note|added later/.test(part.join(' '))));
+
+  const encounter = byClass(cell, 'sw-link-encounter')[0];
+  encounter.fire('auxclick', {button: 1});
+  assert.equal(encounter.href, url, 'still opened whole by hand');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.doesNotMatch(encounter.href, /FAKE/);
+
+  const billing = byClass(cell, 'sw-link-billing')[0];
+  billing.setAttribute('aria-disabled', 'true');
+  billing.href = '';
+  render.showReasons(cell[0], true);
+  assert.equal(billing.href, '', 'a link that waits for the next reading of the schedule stays dead');
+  assert.equal(encounter.href, url);
+  assert.equal(byClass(cell, 'sw-appt-reason')[0].hidden, false);
+  assert.equal(byClass(cell, 'sw-prevention-icon')[0].alt, 'FAKE vaccine is overdue');
+});
+
 test('the site label shows the site even when it has no colour', () => {
   const doc = fakeDocument();
   const site = byClass(render.appointmentNodes(doc, appointment({siteColour: null}), options().opts), 'sw-appt-site')[0];

@@ -14,7 +14,8 @@ const quickSearch = require('../src/main/webapp/js/schedule-workspace/workspace-
 const workspaceApi = require('../src/main/webapp/js/schedule-workspace/workspace-api');
 
 // The globals the stand-in pages replace, as they were before any test.
-const ORIGINALS = Object.fromEntries(['document', 'setTimeout', 'clearTimeout', 'fetch', 'popupPage', 'popupPage2', 'alert']
+const ORIGINALS = Object.fromEntries(['document', 'setTimeout', 'clearTimeout', 'fetch', 'popupPage', 'popupPage2', 'alert',
+  'sessionStorage', 'addEventListener']
   .map((name) => [name, globalThis[name]]));
 
 /** Puts them all back, whichever page of a test is the last to be taken down. */
@@ -353,7 +354,7 @@ function searchPage(t, slotAnswer, extra = {}) {
       }
       return slotAnswer();
     },
-    popupPage: (height, width, url) => opened.push(url),
+    popupPage: () => assert.fail('the page opens the booking: the browser may block a window after an answer'),
     popupPage2: (url) => opened.push(url),
     alert: () => assert.fail('a late answer asks the page to say it, which waits for a drag')
   });
@@ -364,6 +365,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     today: () => '2026-12-21',
     gotoDate: (date) => shownDates.push(date),
     tell: (message) => alerts.push(message),
+    openBooking: (url) => opened.push(url),
     sessionEnded: () => { sessionsEnded++; }
   });
   const settle = async () => {
@@ -479,6 +481,25 @@ test('only the latest Appt lookup opens a booking, whichever is answered first',
   answers[2](page.json({}, 500));
   await page.settle();
   assert.deepEqual(page.alerts, [], 'nor does an overtaken lookup report its own failure');
+});
+
+test('a booking another page left pending is handed over once this page has loaded, and once only', (t) => {
+  t.after(restoreGlobals);
+  const stored = {[quickSearch.PENDING_KEY]: JSON.stringify({demographicNo: '42', providerNo: '101', startTime: '09:30',
+    endTime: '09:44', duration: '15', year: '2027', month: '1', day: '5'})};
+  let loaded = null;
+  Object.assign(globalThis, {
+    sessionStorage: {getItem: (key) => (key in stored ? stored[key] : null), removeItem: (key) => { delete stored[key]; }},
+    document: {readyState: 'interactive'},
+    addEventListener: (type, listener) => { loaded = listener; }
+  });
+  const opened = [];
+  assert.equal(quickSearch.openPending({contextPath: '/carlos'}, (url) => opened.push(url)), true);
+  assert.deepEqual(opened, []);
+  loaded();
+  assert.equal(opened.length, 1);
+  assert.match(opened[0], /^\/carlos\/appointment\/addappointment\?.*demographic_no=42/);
+  assert.equal(quickSearch.openPending({contextPath: '/carlos'}, () => assert.fail('opened twice')), false);
 });
 
 test('Appt says so when no slot is free or the search fails, and books nothing', async (t) => {

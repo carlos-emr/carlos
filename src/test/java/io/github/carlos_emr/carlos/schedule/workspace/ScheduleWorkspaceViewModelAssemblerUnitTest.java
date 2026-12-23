@@ -199,7 +199,7 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
 
         assertThat(english.get("week")).isEqualTo("Week");
         assertThat(french.get("week")).isEqualTo("Semaine");
-        assertThat(polish.get("week")).isEqualTo("Tydzi\u0119");
+        assertThat(polish.get("week")).isEqualTo("Tydzie\u0144");
         assertThat(polish.get("groupView")).isEqualTo("Zobacz wszystkich podmiot\u00f3w w grupie");
         assertThat(english).containsKeys("week", "timeline", "restricted", "warning.ticklers", "quickSearch.failed",
                 "statusFailed", "groupView", "multiplierError");

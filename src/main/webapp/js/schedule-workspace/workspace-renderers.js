@@ -124,15 +124,40 @@
     return showReason ? link.url : link.url.replace(/([?&](?:reason|reasonCode)=)[^&#]*/g, '$1');
   }
 
+  // The elements that show more or less with the provider's reason setting, each with what it does for
+  // either: a list of function(shown).
+  var reasonParts = new WeakMap();
+
+  /** Draws a part for the reason setting, now and each time showReasons is told another. */
+  function followReasons(node, shown, draw) {
+    reasonParts.set(node, (reasonParts.get(node) || []).concat(draw));
+    draw(!!shown);
+  }
+
+  /** Shows or hides, in an appointment or a heading already drawn, all that the reason setting decides. */
+  function showReasons(node, shown) {
+    (reasonParts.get(node) || []).forEach(function (draw) {
+      draw(!!shown);
+    });
+    Array.prototype.forEach.call(node.childNodes || [], function (child) {
+      showReasons(child, shown);
+    });
+  }
+
   /**
    * The link element for a server link: a real address (so it can be opened in a new tab by hand)
    * whose click the page turns into the legacy popup.
    */
   function linkElement(doc, link, opts) {
     var anchor = el(doc, 'a', 'sw-link sw-link-' + link.kind, link.label || '');
-    var shown = shownAddress(link, opts.showReason);
-    anchor.href = shown;
-    if (shown !== link.url) {
+    var shown = '';
+    followReasons(anchor, opts.showReason, function (reasons) {
+      shown = shownAddress(link, reasons);
+      if (anchor.getAttribute('aria-disabled') !== 'true') {
+        anchor.href = shown;
+      }
+    });
+    if (shownAddress(link, false) !== link.url) {
       // Opened by hand, with the middle button or from the right one's menu, it is the whole address: the
       // browser reads it right after these events.
       ['auxclick', 'contextmenu'].forEach(function (type) {
@@ -311,7 +336,9 @@
     }
     if (appointment.reason) {
       var reason = el(doc, 'span', 'sw-appt-reason', appointment.reason);
-      reason.hidden = !opts.showReason;
+      followReasons(reason, opts.showReason, function (shown) {
+        reason.hidden = !shown;
+      });
       line.appendChild(reason);
     }
     if (appointment.site) {
@@ -358,28 +385,30 @@
    */
   function badgeNode(doc, badge, opts, link) {
     var name = BADGE_NAMES[badge.kind];
-    var title = opts.showReason || !badge.title || PLAIN_BADGES[badge.kind] === true ? badge.title || ''
-      : name ? (opts.label ? opts.label(name[0], name[1]) : name[1]) : '';
+    function title(shown) {
+      return shown || !badge.title || PLAIN_BADGES[badge.kind] === true ? badge.title || ''
+        : name ? (opts.label ? opts.label(name[0], name[1]) : name[1]) : '';
+    }
     if (badge.kind === 'prevention') {
       var sign = el(doc, 'img', 'sw-prevention-icon');
       sign.src = (opts.contextPath || '') + '/images/stop_sign.png';
       sign.width = 14;
       sign.height = 14;
-      sign.alt = title;
-      if (title) {
-        sign.title = title;
-      }
+      followReasons(sign, opts.showReason, function (shown) {
+        sign.alt = title(shown);
+        sign.title = title(shown);
+      });
       return sign;
     }
     var mark = link ? linkElement(doc, {kind: link.kind, url: link.url, label: badge.text, window: link.window,
       width: link.width, height: link.height}, opts) : el(doc, 'span', '', badge.text);
     mark.className += (link ? ' ' : '') + 'sw-badge sw-badge-' + badge.kind;
-    if (title) {
-      mark.title = title;
-      if (link) {
-        mark.setAttribute('aria-label', title);
+    followReasons(mark, opts.showReason, function (shown) {
+      mark.title = title(shown);
+      if (link && title(shown)) {
+        mark.setAttribute('aria-label', title(shown));
       }
-    }
+    });
     return mark;
   }
 
@@ -492,7 +521,9 @@
       reason.type = 'button';
       reason.title = opts.label('expandReason', 'Expand Reason');
       reason.setAttribute('data-sw-control', 'reason');
-      reason.setAttribute('aria-pressed', opts.reasonShown(resource.id) ? 'true' : 'false');
+      followReasons(reason, opts.reasonShown(resource.id), function (shown) {
+        reason.setAttribute('aria-pressed', shown ? 'true' : 'false');
+      });
       reason.addEventListener('click', function (event) {
         event.preventDefault();
         opts.toggleReason(resource.id);
@@ -757,6 +788,7 @@
     isoMinute: isoMinute,
     slotRangeTitle: slotRangeTitle,
     appointmentNodes: appointmentNodes,
+    showReasons: showReasons,
     editLink: editLink,
     tooltipLines: tooltipLines,
     tooltipNodes: tooltipNodes,

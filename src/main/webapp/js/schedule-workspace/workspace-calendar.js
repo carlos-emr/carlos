@@ -498,6 +498,19 @@
 
     // -------------------------------------------------------------- booking
 
+    /**
+     * Opens the booking form for a time that was looked up, or that another page left to be booked here.
+     * No click comes right before it, so the browser may block the window: the button offered then is one.
+     */
+    function openBooking(url) {
+      clearNotice('bookingBlocked');
+      if (!root.popupPage(600, 860, url)) {
+        notice('bookingBlocked', {actions: [{label: label('openBooking', 'Open the appointment form'), run: function () {
+          openBooking(url);
+        }}]});
+      }
+    }
+
     // The server writes a template's times to the second ("2026-12-21T09:00:00"), a clicked or
     // selected time is read to the minute. Compare minutes: as text, the longer form of a minute
     // sorts after the shorter one, and a slot would miss the template that starts with it.
@@ -1323,6 +1336,28 @@
       renderToolbar();
     }
 
+    /**
+     * Shows or hides the reasons in the visits and headings already drawn. While a drag or a move keeps
+     * them from being drawn again, a server that is slow to answer must not leave readable what was just
+     * hidden.
+     */
+    function followReasonChoices() {
+      hideTooltip();
+      var providers = {};
+      range.appointments.forEach(function (dto) {
+        providers[dto.id] = dto.resourceId;
+      });
+      // The copy that follows the pointer among them.
+      Array.prototype.forEach.call(host.querySelectorAll('[data-sw-appointment]'), function (cell) {
+        render.showReasons(cell, reasonShown(providers[cell.getAttribute('data-sw-appointment')]));
+      });
+      range.resources.forEach(function (resource) {
+        if (drawn['h' + resource.id]) {
+          render.showReasons(drawn['h' + resource.id], reasonShown(resource.id));
+        }
+      });
+    }
+
     function redraw() {
       if (!range) {
         return;
@@ -1332,6 +1367,7 @@
         // drop: a refused move's revert would then put the appointment back beside its rebuilt
         // copy. Draw the change once the drag or the move is over (flushReload, or the load).
         pendingRedraw = true;
+        followReasonChoices();
         return;
       }
       pendingRedraw = false;
@@ -2692,6 +2728,7 @@
             root.alert(text);
           });
         },
+        openBooking: openBooking,
         sessionEnded: sessionEnded
       });
     }
@@ -2728,7 +2765,7 @@
     calendar.render();
     startPolling();
     if (quickSearchModule) {
-      quickSearchModule.openPending(config);
+      quickSearchModule.openPending(config, openBooking);
     }
     SW.calendar = calendar;
     SW.controller = controller;

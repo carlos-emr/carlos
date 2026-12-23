@@ -296,12 +296,36 @@
     return token;
   }
 
+  /** What the promise gives, or an AbortError as soon as the signal, if any, cancels the request. */
+  function unlessCancelled(promise, signal) {
+    if (!signal) {
+      return promise;
+    }
+    return new Promise(function (resolve, reject) {
+      function cancel() {
+        reject(signal.reason);
+      }
+      function settle(done) {
+        return function (value) {
+          signal.removeEventListener('abort', cancel);
+          done(value);
+        };
+      }
+      promise.then(settle(resolve), settle(reject));
+      if (signal.aborted) {
+        cancel();
+      } else {
+        signal.addEventListener('abort', cancel, {once: true});
+      }
+    });
+  }
+
   /**
-   * POSTs form fields with the CSRF token and returns the JSON answer. The signal, if any, cancels it
-   * (an AbortError is passed through, not converted).
+   * POSTs form fields with the CSRF token and returns the JSON answer. The signal, if any, cancels it,
+   * the wait for the token included (an AbortError is passed through, not converted).
    */
   async function postForm(url, fields, signal) {
-    var token = await csrfToken();
+    var token = await unlessCancelled(csrfToken(), signal);
     var body = new URLSearchParams();
     Object.keys(fields || {}).forEach(function (name) {
       var value = fields[name];

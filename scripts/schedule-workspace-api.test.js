@@ -304,6 +304,46 @@ test('postForm passes a cancellation through and sends nothing that was cancelle
   });
 });
 
+test('a search cancelled while its token is still coming ends at once, and leaves nothing listening', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const listening = new Set();
+  const cancellable = () => {
+    const controller = new AbortController();
+    const {signal} = controller;
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = (type, listener, options) => { listening.add(listener); add(type, listener, options); };
+    signal.removeEventListener = (type, listener) => { listening.delete(listener); remove(type, listener); };
+    return controller;
+  };
+  const turns = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  await withGlobals({document: pageWithToken('T'), csrfTokenReady: new Promise(() => {}),
+    fetch: () => assert.fail('sent after it was cancelled')}, async () => {
+    const waiting = cancellable();
+    const outcome = api.postForm('/carlos/demographic/SearchDemographic', {term: 'FAKE'}, waiting.signal)
+      .then(() => 'answered', (error) => error.name);
+    await turns();
+    waiting.abort();
+    await turns();
+    assert.equal(await Promise.race([outcome, Promise.resolve('still waiting')]), 'AbortError');
+
+    const before = cancellable();
+    before.abort();
+    await assert.rejects(api.postForm('/carlos/demographic/SearchDemographic', {}, before.signal),
+      (error) => error.name === 'AbortError');
+  });
+  // No token at all is still a token failure, with a signal that nobody uses too.
+  await withGlobals({document: pageWithToken(''), csrfTokenReady: Promise.reject(new Error('no token')),
+    fetch: () => assert.fail('sent without a token')}, async () => {
+    listening.clear();
+    await assert.rejects(api.postForm('/carlos/demographic/SearchDemographic', {}, cancellable().signal),
+      (error) => error.kind === 'csrf');
+    assert.equal(listening.size, 0, 'the listener goes with the wait');
+  });
+});
+
 test('CARLOS\'s permission page answers a write as forbidden, any other HTML refusal as the CSRF guard\'s', async () => {
   const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/error/securityError.jsp'), 'utf8');
   const answer = (html) => ({status: 403, redirected: false, url: 'https://clinic.example/carlos/schedule/workspace/move',

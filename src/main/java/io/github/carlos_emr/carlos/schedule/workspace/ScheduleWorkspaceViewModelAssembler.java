@@ -120,6 +120,8 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"critical", "schedule.workspace.critical", "Critical appointment"},
             {"birthday", "schedule.workspace.birthday", "Patient's birthday"},
             {"bookTime", "schedule.workspace.bookTime", "Book"},
+            {"bookingBlocked", "schedule.workspace.bookingBlocked", "The browser blocked the appointment form."},
+            {"openBooking", "schedule.workspace.openBooking", "Open the appointment form"},
             {"networkError", "schedule.workspace.networkError",
                     "CARLOS could not be reached. Check the connection and try again."},
             {"warning.patientAlerts", "schedule.workspace.warning.patientAlerts",

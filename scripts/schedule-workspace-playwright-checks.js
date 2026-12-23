@@ -42,6 +42,9 @@
  *   - the template strip has the code on every slot, beside the appointments, described on hover;
  *   - the provider header's * button and the * key hide and show the reasons; while they are hidden the
  *     address of the encounter link has no reason, but a tab opened from it with the middle button does;
+ *   - reasons hidden while a move waits for its answer are gone from the page at once, before the answer;
+ *   - a booking form that the browser blocks after quick search's Appt is offered under a button, which
+ *     opens it;
  *   - in a narrow window the main menu goes on in a second row, so that Logout can be reached;
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
  *   - the month is the legacy sheet (ivory days, the date red on yellow) with last month and next
@@ -100,6 +103,8 @@ const STEP = {
   template: 'the template strip names the code of every slot, and its booking rule holds from the first slot to the last',
   reason: 'the * button and the * key hide and show the reasons',
   address: 'the address of a link pointed at has no reason while reasons are hidden, and a new tab opened by hand has it',
+  concealed: 'reasons hidden while a move waits for its answer are gone at once, not after it',
+  blocked: 'a booking form the browser blocks after a search opens from the button that says so',
   narrow: 'a menu too long for the window goes on in a second row, Logout included',
   lostChoice: 'a group choice the server does not confirm leaves the selector on the group shown, and Reload page opens the schedule',
   several: 'with two providers shown the arrow keys choose whose time Enter books, and a click on the shared time books none',
@@ -824,6 +829,84 @@ async function workflow(s) {
         await reason.waitFor({ state: 'visible' });
         h.assert((await given()).includes('first'), 'With the reasons shown the address still leaves the reason out');
       }
+    });
+
+    await s.step(STEP.concealed, async () => {
+      const reason = cell(seeded.first).locator('.sw-appt-reason');
+      if (!await reason.isVisible()) await page.locator('.sw-reason-toggle').first().click();
+      await reason.waitFor({ state: 'visible' });
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      let answer;
+      const waiting = new Promise(resolve => { answer = resolve; });
+      const route = '**/schedule/workspace/move';
+      await page.route(route, async (request) => {
+        const response = await request.fetch();
+        await waiting;
+        await request.fulfill({ response });
+      });
+      const before = row(seeded.second).join(' ');
+      try {
+        const answered = page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST'));
+        await dragTo(page, event(seeded.second), '09:00am');
+        await page.waitForTimeout(300);
+        await page.keyboard.press('*');
+        // Every place it can be read: the visits, the address of their links, and the tooltip.
+        const left = await page.evaluate(() => Array.from(document.querySelectorAll('[data-sw-appointment]')).flatMap(visit => [
+          ...Array.from(visit.querySelectorAll('.sw-appt-reason')).filter(node => node.offsetParent !== null).map(node => node.textContent),
+          ...Array.from(visit.querySelectorAll('a')).filter(link => /[?&]reason=[^&]/.test(link.href)).map(link => link.className),
+        ]).concat(document.querySelector('#sw-tooltip').textContent || []));
+        h.assert(left.length === 0, `While the move waits, the page still shows ${left.length} thing(s) that were just hidden`);
+        h.assert(await page.locator('.sw-reason-toggle').first().getAttribute('aria-pressed') === 'false',
+          'The * button still says that the reasons are shown');
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-reasons-hidden-during-move');
+        const dialogs = await h.withExpectedDialogs(page, async () => {
+          const asked = page.waitForEvent('dialog', { timeout: 15000 });
+          answer();
+          await asked;
+          excuse(recorder, await answered, 428, mark);
+        }, { accept: false });
+        h.assert(dialogs.length === 1, `Declining the overlap took ${dialogs.length} questions`);
+      } finally {
+        answer();
+        await page.unroute(route);
+      }
+      h.assert(row(seeded.second).join(' ') === before, 'Declining moved the appointment');
+      await settled(page);
+      await page.waitForFunction(id => document.querySelectorAll(`[data-sw-appointment="${id}"]`).length === 1, seeded.second);
+      h.assert(!await reason.isVisible(), 'The reasons came back with the answer');
+    });
+
+    await s.step(STEP.blocked, async () => {
+      const [year, month, day] = today.split('-').map(Number);
+      // The slot search has its own tests; here it is answered with the first free time of this sheet.
+      const route = '**/demographic/FindNextAvailableSlot?**';
+      await page.route(route, request => request.fulfill({ contentType: 'application/json',
+        body: JSON.stringify({ found: true, providerNo: fixture.providerNo, startTime: '14:00', duration: 15, year, month, day }) }));
+      const notice = page.locator('[data-sw-notice="bookingBlocked"]');
+      try {
+        await page.locator('#quickSearch').fill(marker);
+        const book = page.locator('#quickSearchDropdown .qs-badge-appt').first();
+        await book.waitFor({ state: 'visible' });
+        // What window.open answers when a browser blocks a window.
+        await page.evaluate(() => {
+          window.swOpen = window.open;
+          window.open = () => null;
+        });
+        await book.click();
+        await notice.waitFor({ state: 'visible' });
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-booking-blocked');
+      } finally {
+        await page.evaluate(() => { window.open = window.swOpen || window.open; });
+        await page.unroute(route);
+      }
+      const form = await ui.clickOpensPopup(page, notice.locator('.sw-notice-action'),
+        { context, recorder, label: 'workspace-blocked-booking', timeout: 20000 });
+      await form.waitForLoadState('domcontentloaded');
+      const asked = new URL(form.url()).searchParams;
+      h.assert(asked.get('start_time') === '14:00' && asked.get('demographic_no') === String(patient),
+        `The button opened ${h.pathOnly(form.url())} at ${asked.get('start_time')}, not the booking that was blocked`);
+      await form.close();
+      await notice.waitFor({ state: 'detached' });
     });
 
     await s.step(STEP.narrow, async () => {
