@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "b257cadf5f82fd46b5d2147c94134298ee71c0551a0efa7ec89ece8b76b29263",
+ "migration_sha256": "0c6bfad5bd2999712fc1605e5fbff5ffe0e60acd6d71edc69f2f80972b4b3f35",
  "province": "on",
  "schema": {
   "checks": [
@@ -51399,7 +51399,7 @@
    [
     "formIntakeInfo",
     "anyHealthPb",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -51651,7 +51651,7 @@
    [
     "formIntakeInfo",
     "contact",
-    "varchar(20)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -51723,7 +51723,7 @@
    [
     "formIntakeInfo",
     "didHowLongSmk",
-    "varchar(20)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -51891,7 +51891,7 @@
    [
     "formIntakeInfo",
     "ethnoCulturalGr",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -52155,7 +52155,7 @@
    [
     "formIntakeInfo",
     "height",
-    "varchar(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -52311,7 +52311,7 @@
    [
     "formIntakeInfo",
     "howLongSmk",
-    "varchar(20)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -52851,7 +52851,7 @@
    [
     "formIntakeInfo",
     "phone",
-    "varchar(40)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -52875,7 +52875,7 @@
    [
     "formIntakeInfo",
     "sex",
-    "varchar(1)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -52959,7 +52959,7 @@
    [
     "formIntakeInfo",
     "studyID",
-    "varchar(20)",
+    "varchar(255)",
     "NO",
     "'N/A'",
     "",
@@ -53019,7 +53019,7 @@
    [
     "formIntakeInfo",
     "weight",
-    "varchar(10)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -53211,7 +53211,7 @@
    [
     "formInternetAccess",
     "internetOtherTx",
-    "varchar(255)",
+    "mediumtext",
     "YES",
     "NULL",
     "",
@@ -53259,7 +53259,7 @@
    [
     "formInternetAccess",
     "studyID",
-    "varchar(20)",
+    "varchar(255)",
     "NO",
     "'N/A'",
     "",
@@ -53271,7 +53271,7 @@
    [
     "formInternetAccess",
     "timeDaily",
-    "varchar(2)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
@@ -53283,7 +53283,7 @@
    [
     "formInternetAccess",
     "timeWeekly",
-    "varchar(3)",
+    "varchar(255)",
     "YES",
     "NULL",
     "",
