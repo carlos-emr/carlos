@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 30,
-    "lines": 90.0,
-    "instructions": 90.08,
-    "branches": 83.33,
-    "sourceBlob": "c31b33cc259bbbb90aea5b36b697f63e3fdd79c1"
+    "executableLines": 34,
+    "lines": 91.18,
+    "instructions": 92.03,
+    "branches": 91.67,
+    "sourceBlob": "0f0bf7f1e1847054a9eb30b19ced43a3ad9e8b4c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "fda4ebf6f75bd968fb0f1db1d4bd3d68be4d4996d80737cd98b97b813e9046ce"
 }

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "bfd78183127c6050aefabc6b059467d9b44157d9",
+  "comparisonSha256": "0cafaea9f43d47753155a90e3021e570b3e26873ae1ae402224fc4f795252123",
+  "baselineCommit": "3628d3509699ad05b7fd3d3dbdac9e7d10af2c37",
+  "baselineSourceTree": "bfd78183127c6050aefabc6b059467d9b44157d9",
+  "baselineReportSha256": "e8147ee54a912c54b4e1fb21be41c317c32bcee57e09d7c920f7fbd9984efa6a",
+  "baselineLane": "focused JaCoCo measurement (Ubuntu 26.04 OpenJDK 25)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 119,
+      "lines": 95.8,
+      "instructions": 99.17,
+      "branches": 95.08,
+      "sourceBlob": "5b28e7cff8e1bb241a49bad1f4865faaead398e3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/BuildInfo.java": {
+      "executableLines": 34,
+      "lines": 91.18,
+      "instructions": 92.03,
+      "branches": 91.67,
+      "sourceBlob": "0f0bf7f1e1847054a9eb30b19ced43a3ad9e8b4c"
+    }
+  }
+}
