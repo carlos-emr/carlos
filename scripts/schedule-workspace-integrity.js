@@ -96,10 +96,11 @@ function refresh(view, source) {
   }
   // Every stylesheet link is pinned, so one written in a form this tool does not rewrite (a
   // single-quoted or unquoted rel, spaces around '=', another rel token beside it) is refused
-  // rather than left unpinned.
+  // rather than left unpinned. So is a rel with a character reference, which the browser decodes
+  // (style&#115;heet), or an EL expression: what it says cannot be read here.
   result = result.replace(/<link\b[^>]*>/gi, tag => {
     const rel = chartScripts.attributesOf(view, tag).filter(attribute => attribute.name === 'rel');
-    if (!rel.some(attribute => /\bstylesheet\b/i.test(attribute.text))) {
+    if (!rel.some(attribute => /\bstylesheet\b|&|[$#]\{/i.test(attribute.text))) {
       return tag;
     }
     if (rel.length > 1 || !/^rel="stylesheet"$/i.test(rel[0].text)) {

@@ -13,6 +13,18 @@ const assert = require('node:assert/strict');
 const quickSearch = require('../src/main/webapp/js/schedule-workspace/workspace-quicksearch');
 const workspaceApi = require('../src/main/webapp/js/schedule-workspace/workspace-api');
 
+// The globals the stand-in pages replace, as they were before any test.
+const ORIGINALS = Object.fromEntries(['document', 'setTimeout', 'clearTimeout', 'fetch', 'popupPage', 'popupPage2', 'alert']
+  .map((name) => [name, globalThis[name]]));
+
+/** Puts them all back, whichever page of a test is the last to be taken down. */
+function restoreGlobals() {
+  for (const [name, original] of Object.entries(ORIGINALS)) {
+    if (original === undefined) delete globalThis[name];
+    else globalThis[name] = original;
+  }
+}
+
 test('detectSearchType infers the search the legacy page infers', () => {
   const cases = {
     'FAKE, ALEX': 'name', 'fake': 'name', '19800101': 'dob', '1980010': 'phone', '(555) 010-0000': 'phone',
@@ -118,15 +130,13 @@ function installed(t, rows, api) {
   };
   const timers = new Map();
   let nextTimer = 1;
-  const saved = {document: globalThis.document, setTimeout: globalThis.setTimeout,
-    clearTimeout: globalThis.clearTimeout};
   globalThis.document = Object.assign(fakeElement(), {getElementById: (id) => elements[id] || null});
   globalThis.setTimeout = (callback) => {
     timers.set(nextTimer, callback);
     return nextTimer++;
   };
   globalThis.clearTimeout = (id) => timers.delete(id);
-  t.after(() => Object.assign(globalThis, saved));
+  t.after(restoreGlobals);
   const searched = [];
   quickSearch.install({
     config: {contextPath: '/carlos', providerNo: '999998'},
@@ -305,11 +315,7 @@ function searchPage(t, slotAnswer, extra = {}) {
   const opened = [];
   const alerts = [];
   const shownDates = [];
-  const saved = {};
-  for (const name of ['document', 'setTimeout', 'clearTimeout', 'fetch', 'popupPage', 'popupPage2', 'alert']) {
-    saved[name] = globalThis[name];
-  }
-  t.after(() => Object.assign(globalThis, saved));
+  t.after(restoreGlobals);
   const json = (body, status = 200) => Promise.resolve({ok: status === 200, status,
     headers: {get: () => 'application/json'}, json: () => Promise.resolve(body)});
   const signedOut = () => Promise.resolve({ok: true, status: 200, redirected: true,
@@ -481,4 +487,10 @@ test('a session that ended during a search or a slot lookup is said so, not take
   assert.equal(search.sessionsEnded(), 1);
   assert.equal(search.elements.quickSearchDropdown.hidden, true);
   assert.equal(search.elements.quickSearchDropdown.childNodes.length, 0);
+});
+
+test('the stand-in pages of the tests above leave nothing behind', () => {
+  for (const [name, original] of Object.entries(ORIGINALS)) {
+    assert.equal(globalThis[name], original, name);
+  }
 });

@@ -101,13 +101,12 @@ final class ScheduleShortcutComposer {
         add(shortcuts, messages, "global.reportShortcut", "report", ctx + "/report/ViewReportindex",
                 LARGE_HEIGHT, LARGE_WIDTH, false);
         if (settings != null) {
-            // Without the group the legacy page passes: a group changed on the workspace does not load
-            // the page again, and Preferences would show, and save, the group from before the change.
+            // Without the group, the hours and the slot length the legacy page passes. Preferences shows
+            // what its address names in place of what is stored, and saves it with any other change, so
+            // a workspace opened before one of them was changed would quietly put the old one back.
             add(shortcuts, messages, "global.prefShortcut", "pref",
-                    new ScheduleUrl(ctx, "/provider/ViewProviderPreference").param("provider_no", self)
-                            .param("start_hour", String.valueOf(settings.startHour()))
-                            .param("end_hour", String.valueOf(settings.endHour()))
-                            .param("every_min", String.valueOf(settings.everyMin())).toString(), 715, 680, false);
+                    new ScheduleUrl(ctx, "/provider/ViewProviderPreference").param("provider_no", self).toString(),
+                    715, 680, false);
         }
         add(shortcuts, messages, "global.searchShortcut", "search", ctx + "/demographic/ViewSearch", 550, 687, false);
         add(shortcuts, messages, "global.dayShortcut", "today", null, null, null, false);

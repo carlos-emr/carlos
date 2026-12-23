@@ -168,6 +168,13 @@ class FakeCalendar {
       this.options.eventDidMount({event, el});
     });
   }
+  /** Draws a visit's content again inside the same element, as FullCalendar does when a drag begins and ends. */
+  redrawContent(id) {
+    const {event, el} = this.drawn.find((entry) => entry.event.id === id);
+    el.childNodes.slice().forEach((node) => el.removeChild(node));
+    if (el.contains(focused.node)) focused.node = null;
+    this.options.eventContent({event}).domNodes.forEach((node) => el.appendChild(node));
+  }
   events() { return this.sources.flatMap((source) => source.events); }
 }
 
@@ -242,9 +249,13 @@ function startCalendar(options = {}) {
   let syncOptions = null;
   const sizeWatchers = [];
   class SizeWatcher {
-    constructor(callback) { sizeWatchers.push(callback); }
-    observe() {}
-    unobserve() {}
+    constructor(callback) {
+      this.callback = callback;
+      this.watched = new Set();
+      sizeWatchers.push(this);
+    }
+    observe(node) { this.watched.add(node); }
+    unobserve(node) { this.watched.delete(node); }
   }
   const windowListeners = [];
   const soon = [];
@@ -328,8 +339,9 @@ function startCalendar(options = {}) {
     keyboard: (used) => { focused.keyboard = used; },
     /** The element an appointment is drawn in. */
     visit: (id) => calendar.drawn.find((entry) => entry.event.id === id).el,
-    /** What a ResizeObserver tells the page once an element has its size. */
-    sized: (node) => sizeWatchers.forEach((tell) => tell([{target: node}])),
+    /** What a ResizeObserver tells the page once an element it watches has its size. */
+    sized: (node) => sizeWatchers.filter((watcher) => watcher.watched.has(node))
+      .forEach((watcher) => watcher.callback([{target: node}])),
     /** The refresh timer's turn. */
     poll: () => timers.forEach((callback) => callback()),
     /** What the page handed to workspace-sync.js: refresh and reloadPage, for windows it opened. */

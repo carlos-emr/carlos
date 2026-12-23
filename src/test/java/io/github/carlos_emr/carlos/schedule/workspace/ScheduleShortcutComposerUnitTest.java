@@ -79,8 +79,8 @@ class ScheduleShortcutComposerUnitTest {
                 + "&userName=FAKE-First+FAKE-Doctor");
         assertThat(shortcuts.get("report").url()).isEqualTo("/carlos/report/ViewReportindex");
         assertThat(shortcuts.get("pref")).isEqualTo(new Shortcut("pref", 80,
-                "/carlos/provider/ViewProviderPreference?provider_no=" + SELF
-                        + "&start_hour=7&end_hour=19&every_min=10", 715, 680, false));
+                // Nothing Preferences would show, and save, in place of what is stored.
+                "/carlos/provider/ViewProviderPreference?provider_no=" + SELF, 715, 680, false));
         assertThat(shortcuts.get("search")).isEqualTo(new Shortcut("search", 83, "/carlos/demographic/ViewSearch",
                 550, 687, false));
         assertThat(shortcuts.get("workflow").url()).isEqualTo("/carlos/oscarWorkflow/WorkFlowList");

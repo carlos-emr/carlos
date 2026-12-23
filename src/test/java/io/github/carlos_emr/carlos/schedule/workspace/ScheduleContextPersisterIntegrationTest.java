@@ -176,6 +176,35 @@ class ScheduleContextPersisterIntegrationTest {
     }
 
     @Test
+    @DisplayName("should hand back the stored form, eForm and quick link choices, readable after the transaction")
+    void shouldReturnStoredCollections_whenReadAfterTransaction() {
+        tx(em -> {
+            ProviderPreference stored = new ProviderPreference();
+            stored.setProviderNo(PROVIDER);
+            stored.getAppointmentScreenForms().add("FAKE Form");
+            stored.getAppointmentScreenEForms().add(new ProviderPreference.EformLink(7, "FAKE eForm"));
+            stored.getAppointmentScreenQuickLinks().add(
+                    new ProviderPreference.QuickLink("FAKE Link", "https://help.fake.example/"));
+            em.persist(stored);
+            return null;
+        });
+
+        ProviderPreference saved = new ScheduleContextPersister(preferences, transactions)
+                .saveGroup(PROVIDER, "FAKE-GROUP");
+
+        // The session keeps this copy, and the legacy pages read it with no transaction open.
+        assertThat(saved.getMyGroupNo()).isEqualTo("FAKE-GROUP");
+        assertThat(saved.getAppointmentScreenForms()).containsExactly("FAKE Form");
+        assertThat(saved.getAppointmentScreenEForms()).singleElement()
+                .satisfies(eForm -> assertThat(eForm.getAppointmentScreenEForm()).isEqualTo(7));
+        assertThat(saved.getAppointmentScreenQuickLinks()).singleElement()
+                .satisfies(link -> assertThat(link.getUrl()).isEqualTo("https://help.fake.example/"));
+        assertThat(this.<Long>tx(em -> ((Number) em.createNativeQuery(
+                "SELECT COUNT(*) FROM ProviderPreferenceAppointmentScreenQuickLink WHERE providerNo = ?1")
+                .setParameter(1, PROVIDER).getSingleResult()).longValue())).isEqualTo(1L);
+    }
+
+    @Test
     @DisplayName("should keep a preference another session is saving at the same moment")
     void shouldKeepOtherColumns_whenPreferencePageSavesAtOnce() throws Exception {
         var persister = new ScheduleContextPersister(preferences, transactions);

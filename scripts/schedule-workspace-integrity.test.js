@@ -154,7 +154,7 @@ test('refresh refuses executable markup the workspace policy would block or that
 test('refresh refuses a stylesheet link it would not pin, and leaves other links alone', () => {
   const href = ' href="' + CONTEXT + '/library/fullcalendar/7.2.0/skeleton.css"';
   for (const rel of ["rel='stylesheet'", 'rel = "stylesheet"', 'rel=stylesheet', 'rel="alternate stylesheet"',
-    'rel="stylesheet preload"']) {
+    'rel="stylesheet preload"', 'rel="style&#115;heet"', 'rel="&#x73;tylesheet"', 'rel="${relation}"']) {
     assert.throws(() => refresh('view', '<link ' + rel + href + '>'), /rel="stylesheet" exactly/, rel);
   }
   assert.match(refresh('view', '<link REL="stylesheet"' + href + '>'), /integrity="sha384-/);

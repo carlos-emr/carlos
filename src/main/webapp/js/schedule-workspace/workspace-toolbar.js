@@ -537,21 +537,19 @@
    * otherwise undo the last A while the server goes on to accept it.
    *
    * A choice whose answer was lost (no connection, a server error, an answer that cannot be read) may
-   * have been applied all the same. The selector keeps the choice for now and the caller is told the
+   * have been applied all the same; a refusal (503, CARLOS not taking requests, or 429 included) was not. The selector keeps the choice for now and the caller is told the
    * outcome is unknown, since the old value may no longer be the server's. It is not sent again: by then a
    * newer choice, made in another tab, may stand. Nor is any choice after it sent from this page: the
    * lost one may still be on its way, and would undo a later one it overtook. Each is answered with the
    * same unknown outcome, until the page is loaded again.
    *
    * @param {function(Object): Promise} post sends one choice's fields and settles with the answer
+   * @param {function(Object): boolean} lost whether a failure leaves the outcome unknown (api.unanswered)
    * @return {function(Object, Object, function(*), function(*, boolean)): Promise} submits fields for
    *     a selector (or none), calling the third argument with the answer, or the fourth with the
    *     failure and whether the outcome is unknown
    */
-  function contextQueue(post) {
-    function lost(failure) {
-      return !!failure && (failure.kind === 'network' || failure.kind === 'failed');
-    }
+  function contextQueue(post, lost) {
     var halted = null;
     var tail = Promise.resolve();
     var revisions = new WeakMap();

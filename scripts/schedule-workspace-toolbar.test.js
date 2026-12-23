@@ -10,6 +10,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const toolbar = require('../src/main/webapp/js/schedule-workspace/workspace-toolbar');
+const api = require('../src/main/webapp/js/schedule-workspace/workspace-api');
 
 test('parseDate accepts only real calendar days', () => {
   assert.equal(toolbar.formatDate(toolbar.parseDate('2026-12-21')), '2026-12-21');
@@ -158,7 +159,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test('contextQueue sends one choice at a time, in the order they were made', async () => {
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const accepted = [];
   submit({group: 'A'}, null, (answer) => accepted.push(answer), () => {});
   submit({site: 'FAKE Clinic'}, null, (answer) => accepted.push(answer), () => {});
@@ -175,7 +176,7 @@ test('contextQueue sends one choice at a time, in the order they were made', asy
 test('a refused choice is not rolled back over a later choice of the same value', async () => {
   // O, then A, B and A again before the first answer: the first A is refused, the rest accepted.
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const select = selector('O');
   const refused = [];
   for (const value of ['A', 'B', 'A']) {
@@ -197,7 +198,7 @@ test('a refused choice is not rolled back over a later choice of the same value'
 
 test('the latest refused choice puts the selector back to the last accepted value', async () => {
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const select = selector('O');
   select.value = 'A';
   submit({group: 'A'}, select, () => {}, () => {});
@@ -214,7 +215,7 @@ test('the latest refused choice puts the selector back to the last accepted valu
 
 test('every choice refused puts the selector back to the value it started with', async () => {
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const select = selector('O');
   for (const value of ['A', 'B']) {
     select.value = value;
@@ -232,7 +233,7 @@ test('every choice refused puts the selector back to the value it started with',
 
 test('choices on one selector do not hold back the rollback of another', async () => {
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const group = selector('G0');
   const site = selector('S0');
   group.value = 'G1';
@@ -252,7 +253,7 @@ test('a refused site goes back to the accepted site with that site\'s colour', a
   // Choosing a site paints the selector at once (the change handler); setting the value back
   // fires no change event, so the rollback has to repaint it or the old colour stays.
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const site = selector('FAKE North');
   const options = [{value: 'FAKE North', colour: '#0000ff'}, {value: 'FAKE South', colour: '#00ff00'}]
     .map(({value, colour}) => ({value, getAttribute: (name) => (name === 'data-sw-colour' ? colour : null)}));
@@ -270,7 +271,7 @@ test('a refused site goes back to the accepted site with that site\'s colour', a
 
 test('a callback that throws does not stop the queue', async () => {
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const accepted = [];
   submit({group: 'A'}, null, () => { throw new Error('FAKE callback failure'); }, () => {});
   submit({group: 'B'}, null, (answer) => accepted.push(answer), () => {});
@@ -282,10 +283,31 @@ test('a callback that throws does not stop the queue', async () => {
   assert.deepEqual(accepted, ['second']);
 });
 
-test('contextQueue keeps a choice whose answer was lost, and sends no other after it', async () => {
-  for (const kind of ['network', 'failed']) {
+test('a choice refused while CARLOS takes no requests goes back, and the next is sent', async () => {
+  for (const status of [503, 429]) {
     const {sent, post} = controlledPost();
-    const submit = toolbar.contextQueue(post);
+    const submit = toolbar.contextQueue(post, api.unanswered);
+    const select = selector('O');
+    const outcomes = [];
+    select.value = 'A';
+    submit({group: 'A'}, select, () => {}, (failure, unknown) => outcomes.push([failure.status, unknown]));
+    await settle();
+    sent[0].reject({kind: 'failed', status});
+    await settle();
+    assert.deepEqual(outcomes, [[status, false]], 'nothing was stored');
+    assert.equal(select.value, 'O');
+    select.value = 'B';
+    submit({group: 'B'}, select, () => {}, () => {});
+    await settle();
+    assert.deepEqual(sent.map((call) => call.fields), [{group: 'A'}, {group: 'B'}]);
+  }
+});
+
+test('contextQueue keeps a choice whose answer was lost, and sends no other after it', async () => {
+  for (const lost of [{kind: 'network', status: 0}, {kind: 'failed', status: 500}, {kind: 'failed', status: 200}]) {
+    const {kind} = lost;
+    const {sent, post} = controlledPost();
+    const submit = toolbar.contextQueue(post, api.unanswered);
     const select = selector('O');
     const outcomes = [];
     const record = (failure, unknown) => outcomes.push([failure.kind, unknown]);
@@ -295,7 +317,7 @@ test('contextQueue keeps a choice whose answer was lost, and sends no other afte
       submit({group: value}, select, () => outcomes.push('accepted'), record);
     }
     await settle();
-    sent[0].reject({kind});
+    sent[0].reject(lost);
     await settle();
     submit({group: 'C'}, select, () => outcomes.push('accepted'), record);
     await settle();
@@ -308,7 +330,7 @@ test('contextQueue keeps a choice whose answer was lost, and sends no other afte
 
 test('contextQueue takes a refusal as an answer and goes on', async () => {
   const {sent, post} = controlledPost();
-  const submit = toolbar.contextQueue(post);
+  const submit = toolbar.contextQueue(post, api.unanswered);
   const select = selector('O');
   const outcomes = [];
   select.value = 'A';

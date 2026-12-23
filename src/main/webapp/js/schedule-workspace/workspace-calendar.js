@@ -1131,36 +1131,56 @@
       });
     });
 
+    /** Shows a visit's whole line, over what is beside it. */
+    function openLine(cell) {
+      cell.classList.add('sw-appt-open');
+      // The last column has no room to its right.
+      cell.classList.toggle('sw-appt-open-back',
+        cell.firstChild.getBoundingClientRect().right > host.getBoundingClientRect().right - SCROLLBAR);
+    }
+
+    /** A visit's content on the calendar: its line is measured, and its "…" opens it. */
+    function lineNodes(dto) {
+      var nodes = visitNodes(dto);
+      var more = nodes[0].querySelectorAll('[data-sw-more]')[0];
+      if (more) {
+        lineSizes.observe(nodes[0]);
+        more.addEventListener('click', function (event) {
+          // Not the visit's own click, which opens its edit form.
+          event.stopPropagation();
+          openLine(nodes[0]);
+        });
+      }
+      return nodes;
+    }
+
     /**
-     * Shows a visit's whole line, over what is beside it: when its "…" is clicked or the keyboard comes
-     * to it, and never for the pointer passing over. The line would then cover the visit the pointer is
-     * on its way to, and the click would open the wrong patient's.
+     * Opens a visit's line when its "…" is clicked (lineNodes) or the keyboard comes to it, and never
+     * for the pointer passing over. The line would then cover the visit the pointer is on its way to,
+     * and the click would open the wrong patient's.
+     *
+     * FullCalendar mounts a visit once but draws its content again, as when a drag begins and ends, so
+     * the content is looked up each time and never kept here.
      */
     function openableLine(visit, appointment) {
-      var cell = visit.querySelectorAll('[data-sw-appointment]')[0];
-      if (!cell) {
+      function content() {
+        return visit.querySelectorAll('[data-sw-appointment]')[0];
+      }
+      if (!content()) {
         return;
       }
-      lineSizes.observe(cell);
-      function open() {
-        cell.classList.add('sw-appt-open');
-        // The last column has no room to its right.
-        cell.classList.toggle('sw-appt-open-back',
-          cell.firstChild.getBoundingClientRect().right > host.getBoundingClientRect().right - SCROLLBAR);
-      }
       function close() {
-        cell.classList.remove('sw-appt-open');
-        cell.classList.remove('sw-appt-open-back');
+        var cell = content();
+        // None while FullCalendar puts new content in place of the old, which may have had the focus.
+        if (cell) {
+          cell.classList.remove('sw-appt-open');
+          cell.classList.remove('sw-appt-open-back');
+        }
       }
-      cell.querySelectorAll('[data-sw-more]')[0].addEventListener('click', function (event) {
-        // Not the visit's own click, which opens its edit form.
-        event.stopPropagation();
-        open();
-      });
       visit.addEventListener('mouseleave', close);
       visit.addEventListener('focusin', function (event) {
         if (event.target.matches(':focus-visible')) {
-          open();
+          openLine(content());
           visit.setAttribute('aria-describedby', 'sw-tooltip');
           showTooltip({event: appointment, el: visit});
           root.setTimeout(function () {
@@ -1952,7 +1972,7 @@
     // choice rolls its selector back only if it is still the latest made there (toolbar.contextQueue).
     var submitContext = toolbarModule.contextQueue(function (fields) {
       return api.postForm(ctx + '/schedule/workspace/context', fields);
-    });
+    }, api.unanswered);
 
     // Choices not answered yet, and whether the page is to be opened again once there are none.
     var contextPending = 0;
@@ -2359,7 +2379,8 @@
         var kind = arg.event.extendedProps.kind;
         var dto = arg.event.extendedProps.sw;
         if (kind === 'appointment') {
-          return {domNodes: visitNodes(dto)};
+          // Not the copy that follows the pointer during a drag.
+          return {domNodes: arg.isMirror ? visitNodes(dto) : lineNodes(dto)};
         }
         if (kind === 'shift') {
           return {domNodes: render.shiftNodes(doc, dto)};

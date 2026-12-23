@@ -1281,6 +1281,21 @@ test('the way back from a lost choice asks for no site and no other provider\'s 
   assert.equal(opened.searchParams.get('day'), '21', 'the date stays');
 });
 
+test('a group choice refused with a 503 or a 429 leaves the selectors in use', async () => {
+  for (const status of [503, 429]) {
+    const page = startCalendar({groups: ['_grp_FAKE', '_grp_Other']});
+    await page.answer(rangeAnswer({selection: {group: '_grp_FAKE', site: 'none'}}));
+    const group = page.byId('mygroup_no');
+    group.value = '_grp_Other';
+    page.controller.setGroup('_grp_Other');
+    await page.settle();
+    page.posts[0].reject({kind: 'failed', status});
+    await page.settle();
+    assert.deepEqual(noticesShown(page), ['contextFailed']);
+    assert.notEqual(group.disabled, true, 'the choice can be made again without loading the page');
+  }
+});
+
 test('after a lost choice the schedule is read again and the selectors name the view it was read for', async () => {
   const page = startCalendar({groups: ['_grp_FAKE', '_grp_Other']});
   await page.answer(rangeAnswer({selection: {group: '_grp_FAKE', site: 'none'}}));
@@ -1552,6 +1567,40 @@ test('a visit whose line does not fit offers the rest, and shows it only when as
   Object.assign(cell, {scrollWidth: 120, clientWidth: 120});
   page.sized(cell);
   assert.ok(!shows('sw-appt-cut'), 'a wider column has room for it');
+});
+
+test('a visit whose content a drag drew again still offers the rest of its line', async () => {
+  const page = await shown();
+  const visit = page.visit('aa-1');
+  const old = all(visit, (node) => node.className === 'sw-appt')[0];
+  page.calendar.redrawContent('aa-1');
+  assert.equal(page.visit('aa-1'), visit, 'the visit itself is not mounted again');
+  const cell = all(visit, (node) => node.className === 'sw-appt')[0];
+  assert.notEqual(cell, old);
+  const shows = (name) => cell.className.split(' ').includes(name);
+  Object.assign(cell, {scrollWidth: 300, clientWidth: 120});
+  page.sized(cell);
+  assert.ok(shows('sw-appt-cut'), 'the new line is measured too');
+  let stopped = false;
+  all(visit, (node) => node.className.split(' ').includes('sw-appt-more'))[0]
+    .fire('click', {stopPropagation: () => { stopped = true; }});
+  assert.ok(shows('sw-appt-open'));
+  assert.ok(stopped, 'the click does not go on to the visit, which would open its edit form');
+  visit.fire('mouseleave');
+  assert.ok(!shows('sw-appt-open'));
+  page.keyboard(true);
+  all(visit, (node) => node.className === 'sw-status')[0].focus();
+  assert.ok(shows('sw-appt-open'), 'and the keyboard opens the line now shown');
+  visit.fire('focusout', {relatedTarget: null});
+  assert.ok(!shows('sw-appt-open'));
+});
+
+test('the copy of a visit that follows the pointer is not measured', async () => {
+  const page = await shown();
+  const copy = page.calendar.options.eventContent({event: page.calendar.drawn[0].event, isMirror: true}).domNodes[0];
+  Object.assign(copy, {scrollWidth: 300, clientWidth: 120});
+  page.sized(copy);
+  assert.ok(!copy.className.split(' ').includes('sw-appt-cut'));
 });
 
 test('the keyboard opens the line of the visit it is on, and a mouse click does not', async () => {

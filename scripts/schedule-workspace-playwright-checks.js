@@ -28,7 +28,8 @@
  *     row where it was; confirming sends back exactly the code the server asked about
  *     (acknowledged=overlap) and stores the move; dragging to a free slot stores the new time;
  *   - with the two appointments side by side and no room for their links, the pointer passing from one
- *     to the other is always on the one drawn under it, and "..." opens the rest of a line;
+ *     to the other is always on the one drawn under it, and "..." opens the rest of a line, also
+ *     after a drag;
  *   - a notice that goes while an appointment is being dragged moves no row: it is stored at the row it
  *     was let go on;
  *   - while the button is down on the calendar a refresh reads nothing and a move answered 428 asks
@@ -194,14 +195,26 @@ async function assertNoViolations(page, label) {
   h.assert(violations.length === 0, `${label}: ${violations.length} Content-Security-Policy violation(s): ${violations.join(' | ')}`);
 }
 
+/** Whether the clinic opens the workspace for a provider who has made no choice of their own. */
+function clinicOpens(sql) {
+  return sql.value(`SELECT COUNT(*) FROM SystemPreferences
+    WHERE name='schedule_workspace_default_enabled' AND value='true'`) !== '0';
+}
+
 async function workflow(s) {
   const { sql, config, recorder, marker, patient } = s;
   const origin = new URL(config.baseUrl).origin;
 
   await s.step(STEP.legacy, async () => {
+    // Without a choice of its own the login follows the clinic, which may have opted everyone in.
+    const own = sql.value(`SELECT COALESCE(MAX(value),'') FROM property
+      WHERE provider_no=${h.sqlString(s.provider)} AND name='schedule_open_workspace'`);
+    const workspace = own ? own === 'true' : clinicOpens(sql);
     const path = new URL(s.schedule.url()).pathname;
-    h.assert(!path.endsWith('/schedule/workspace'), `The shared test login opened ${path}, not the legacy schedule`);
-    h.assert(await s.schedule.locator('#sw-calendar').count() === 0, 'The shared test login was shown the workspace');
+    h.assert(path.endsWith('/schedule/workspace') === workspace,
+      `The shared test login opened ${path}, not the ${workspace ? 'workspace' : 'legacy schedule'}`);
+    h.assert(await s.schedule.locator('#sw-calendar').count() === (workspace ? 1 : 0),
+      `The shared test login was ${workspace ? 'not ' : ''}shown the workspace`);
   });
 
   const fixture = createUnbookedThrowaway(s);
@@ -420,6 +433,25 @@ async function workflow(s) {
         await h.screenshot(page, config.screenshotDir, 'schedule-workspace-side-by-side');
         await page.mouse.move(left.box.x + 30, left.box.y + 200);
         h.assert(await page.locator('.sw-appt-open').count() === 0, 'The line stayed open after the pointer left it');
+
+        // A drag back to where it began moves nothing, but the calendar has drawn the line again.
+        const drawn = await cell(left.id).elementHandle();
+        const [x, top] = [left.box.x + 8, left.box.y + 5];
+        await page.mouse.move(x, top);
+        await page.mouse.down();
+        await page.mouse.move(x, top + 60, { steps: 8 });
+        await page.mouse.move(x, top, { steps: 8 });
+        await page.mouse.up();
+        // The copy that followed the pointer slides back first.
+        await page.waitForFunction(id => document.querySelectorAll(`[data-sw-appointment="${id}"]`).length === 1, left.id);
+        h.assert(await drawn.evaluate(node => !node.isConnected), 'The drag did not draw the line again');
+        const windows = context.pages().length;
+        await cell(left.id).locator('.sw-appt-more').click();
+        await page.waitForTimeout(500);
+        h.assert(await cell(left.id).evaluate(node => node.classList.contains('sw-appt-open')),
+          '"..." does not open the line after a drag');
+        h.assert(context.pages().length === windows, 'After a drag, "..." opened the edit form');
+        await page.mouse.move(left.box.x + 30, left.box.y + 200);
       } finally {
         await page.setViewportSize(VIEWPORT);
       }
@@ -544,10 +576,12 @@ async function workflow(s) {
         return `${visit ? visit.getAttribute('data-sw-appointment') : 'nothing'} ${node.getAttribute('data-sw-control')}`;
       });
       const link = cell(seeded.first).locator('.sw-link-encounter');
-      const drawn = await link.elementHandle();
       // From the status icon to the link with the keyboard: only then are the details shown.
       await cell(seeded.first).locator('.sw-status').focus();
-      while (await page.evaluate(node => document.activeElement !== node, drawn)) await page.keyboard.press('Tab');
+      const reached = () => link.evaluate(node => document.activeElement === node);
+      // A visit has far fewer controls than this. The link is looked up each time: a refresh replaces it.
+      for (let presses = 0; presses < 20 && !await reached(); presses++) await page.keyboard.press('Tab');
+      h.assert(await reached(), `Tab did not reach the visit's encounter link; the focus is on ${await focused()}`);
       const details = page.locator('#sw-tooltip');
       await details.waitFor({ state: 'visible' });
       h.assert((await details.textContent()).toLowerCase().includes(marker.toLowerCase()),
@@ -556,6 +590,7 @@ async function workflow(s) {
       h.assert(/\b0?9:00\b/.test(spoken) && spoken.toLowerCase().includes(marker.toLowerCase()),
         `A screen reader hears "${spoken}", not the time and the whole name`);
       const before = await focused();
+      const drawn = await link.elementHandle();
       const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
       await page.evaluate(() => window.refresh());
       await reload;
@@ -1120,8 +1155,6 @@ async function workflow(s) {
     await s.step(STEP.preference, async () => {
       const stored = () => ['schedule_open_workspace', 'schedule_confirm_risky_drag'].map(name => sql.value(
         `SELECT COALESCE(MAX(value),'(none)') FROM property WHERE provider_no=${owner} AND name=${h.sqlString(name)}`));
-      const clinicOpens = sql.value(`SELECT COUNT(*) FROM SystemPreferences
-          WHERE name='schedule_workspace_default_enabled' AND value='true'`) !== '0';
       const openPreferences = async () => {
         const [preferences] = await Promise.all([context.waitForEvent('page'),
           page.evaluate(address => { window.open(address, '_blank', 'width=1100,height=900'); },
@@ -1148,7 +1181,7 @@ async function workflow(s) {
       await first.locator('#schedule_confirm_risky_drag-false').check();
       await first.locator('#schedule_open_workspace-label').scrollIntoViewIfNeeded();
       await h.screenshot(first, config.screenshotDir, 'schedule-workspace-preferences');
-      h.assert(await save(first) === clinicOpens, `The clinic default did not decide which schedule opened: ${h.pathOnly(page.url())}`);
+      h.assert(await save(first) === clinicOpens(sql), `The clinic default did not decide which schedule opened: ${h.pathOnly(page.url())}`);
       h.assert(stored().join('|') === '|false', `Clinic default and No were stored as "${stored().join('|')}"`);
 
       const older = await openPreferences();

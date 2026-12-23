@@ -270,9 +270,10 @@ access to the patient.
 The rule's code definition (a letter's `Yes`, `Day`, `Wk` or `Onc`) is shared by every provider
 and saved from the template code screen without the provider lock, so this second reading takes it
 from the database, not from the shared template code cache (`ScheduleTemplateCodeDao.findByCodeUncached`).
-A definition saved before that reading is the one applied, including one saved through another
-server on the same database, which never evicts this server's cache. One saved after it, while the
-move's transaction is still open, is ordered after the move: the move takes effect as if stored
+A definition saved before the transaction's snapshot is the one applied, including one saved through
+another server on the same database, which never evicts this server's cache. The snapshot starts at
+the transaction's first plain read, which comes before the definition is read. A definition saved
+after it, while the move's transaction is still open, is ordered after the move: the move takes effect as if stored
 just before the save, which neither reads nor writes anything the move does. The cache is
 transaction-aware and would only have stored what this transaction read when it committed, so a
 cached reading here could also have put an older definition back after a newer save had evicted
