@@ -269,6 +269,7 @@ class VisitCheckJourneyUnitTest {
         assertThat(site.refused(edit(first.token()).rows("medicines", row("1"), row("1"))).code()).isEqualTo(Code.INVALID);
         assertThat(site.refused(edit(first.token()).rows("medicines", row("1", "comments", "FAKE"))).code()).isEqualTo(Code.INVALID);
         assertThat(site.refused(edit(first.token()).set("medicineName", "FAKE")).code()).isEqualTo(Code.INVALID);
+        assertThat(site.refused(edit(first.token()).set("unknown", "FAKE")).code()).isEqualTo(Code.INVALID);
     }
 
     @Test

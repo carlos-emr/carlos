@@ -26,6 +26,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 
@@ -68,6 +69,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -395,6 +397,28 @@ class FormLifecycleIntegrationTest {
         assertThat(count("native_form_draft")).isEqualTo(isLater ? 1 : 0);
         site.save(edit(confirmed.token()).set("edgeLeft", "7"));
         assertThat(count("native_form_draft")).isZero();
+    }
+
+    /** The transaction of the caller has the isolation that the engine needs, so without a guard everything would work, until the caller rolls it back. */
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "draft", "command"})
+    void shouldNotAnswerAsDone_insideATransactionOfTheCaller(String what) throws Exception {
+        String token = order().token();
+        Edit edit = edit(token).set("edgeLeft", "7").complete();
+        ThrowingCallable request = () -> {
+            switch (what) {
+                case "save" -> site.save(edit);
+                case "command" -> site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of(), edit.receipt);
+                default -> site.lifecycle.draft(site.user, site.session, token, edit.request().patch());
+            }
+        };
+        Object before = everything();
+
+        assertThat(site.refusalInside(request)).isNotNull().returns(Code.UNAVAILABLE, FormRefusal::code).message().contains("Nothing was saved now.");
+
+        assertThat(everything()).isEqualTo(before);
+        assertThatCode(request).doesNotThrowAnyException();
+        assertThat(everything()).isNotEqualTo(before);
     }
 
     @Test

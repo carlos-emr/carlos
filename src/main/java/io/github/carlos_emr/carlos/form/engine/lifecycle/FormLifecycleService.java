@@ -38,6 +38,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * Connects the editors of a session with the services that do the work, and turns every failure into a refusal that the
@@ -152,8 +153,17 @@ public class FormLifecycleService implements FormLifecycle {
         });
     }
 
+    /**
+     * The services join a transaction that is open. Nothing would be committed yet when the clinician is told that it is done, and
+     * the caller could still take it back.
+     */
+    private static void requireOwnTransaction() {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("A form request that writes needs its own transaction");
+    }
+
     /** When the commit itself fails, nobody knows whether the database has carried it out. The browser then repeats the same receipt. */
     private <T> T certain(LoggedInInfo user, Transaction<T> transaction) throws FormRefusal {
+        requireOwnTransaction();
         var written = new AtomicBoolean();
         try {
             return transaction.run(written);
@@ -170,6 +180,7 @@ public class FormLifecycleService implements FormLifecycle {
             Opening opening = editor.opening();
             records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
             if (opening.readOnly() || !records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
+            requireOwnTransaction();
             var own = drafts.keep(user, editor, patch);
             editors.update(session, token, now -> now.withDrafts(own));
             return null;

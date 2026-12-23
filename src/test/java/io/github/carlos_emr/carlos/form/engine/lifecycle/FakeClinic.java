@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -77,6 +78,7 @@ import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -86,6 +88,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A clinic with FAKE patients: the real services of the lifecycle in front of the stores of a database, or of stores in
@@ -154,6 +157,12 @@ final class FakeClinic {
         @Override
         protected Object doGetTransaction() {
             return new Object();
+        }
+
+        /** As every real one, it joins the transaction that is open. */
+        @Override
+        protected boolean isExistingTransaction(Object transaction) {
+            return TransactionSynchronizationManager.isActualTransactionActive();
         }
 
         @Override
@@ -330,6 +339,16 @@ final class FakeClinic {
             return refusal;
         }
         throw new AssertionError("The save was not refused");
+    }
+
+    /** What a request answers inside an open transaction of its caller, which rolls it back afterwards. Null when it was not refused. */
+    FormRefusal refusalInside(ThrowingCallable request) {
+        var caller = new TransactionTemplate(stores.transactions());
+        caller.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+        return caller.execute(status -> {
+            status.setRollbackOnly();
+            return catchThrowableOfType(FormRefusal.class, request);
+        });
     }
 
     private Object memory() {
