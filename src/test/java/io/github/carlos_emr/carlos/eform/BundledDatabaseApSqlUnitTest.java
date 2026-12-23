@@ -251,20 +251,29 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest(name = "{0} finds a next visit that has no status, and no cancelled one")
-    @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date"})
+    @ParameterizedTest(name = "{0} finds the next visit, which has no status, and no cancelled or later one")
+    @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
+            "next_appt_provider_name"})
     void shouldFindNextAppointment_whenItHasNoStatus(String name) throws Exception {
         ParameterizedSql query = new EForm().parameterizeAllFields(definition(name).getApSQL());
         try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_next_appt;MODE=MySQL");
              var schema = connection.createStatement()) {
             schema.execute("CREATE ALIAS DATE_FORMAT FOR '" + MySqlFunctions.class.getName() + ".dateFormat'");
-            schema.execute("CREATE TABLE appointment (demographic_no INT, appointment_date DATE, start_time TIME, `status` CHAR(2))");
+            schema.execute("CREATE TABLE appointment (demographic_no INT, appointment_date DATE, start_time TIME, "
+                    + "`status` CHAR(2), provider_no VARCHAR(6))");
+            schema.execute("CREATE TABLE provider (provider_no VARCHAR(6), last_name VARCHAR(30), first_name VARCHAR(30), "
+                    + "`status` CHAR(1))");
+            for (String provider : List.of("101", "102", "103")) {
+                schema.execute("INSERT INTO provider VALUES ('" + provider + "', 'FAKE-" + provider + "', 'FAKE-Doctor', '1')");
+            }
             // The patient number the unset form asks with, so that the shipped query runs as it is.
             Object patient = query.getParams().getFirst();
-            for (String row : List.of("1, '09:00:00', 'C'", "2, '10:00:00', NULL", "3, '11:00:00', 't'")) {
+            // The later visit of the day comes first: the lookup is for the earlier one.
+            for (String row : List.of("1, '09:00:00', 'C', '101'", "2, '15:00:00', 't', '103'",
+                    "2, '10:00:00', NULL, '102'", "3, '11:00:00', 't', '103'")) {
                 String[] visit = row.split(", ");
                 try (var insert = connection.prepareStatement("INSERT INTO appointment VALUES (?, DATEADD('DAY', "
-                        + visit[0] + ", CURRENT_DATE), " + visit[1] + ", " + visit[2] + ")")) {
+                        + visit[0] + ", CURRENT_DATE), " + visit[1] + ", " + visit[2] + ", " + visit[3] + ")")) {
                     insert.setObject(1, patient == null || patient.toString().isBlank() ? 0 : patient);
                     insert.executeUpdate();
                 }
@@ -275,8 +284,14 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                 }
                 try (var rows = lookup.executeQuery()) {
                     assertThat(rows.next()).isTrue();
-                    assertThat(rows.getString(1)).isEqualTo("next_appt_time".equals(name) ? "10:00"
-                            : LocalDate.now().plusDays(2).toString());
+                    switch (name) {
+                        case "next_appt_time" -> assertThat(rows.getString(1)).isEqualTo("10:00");
+                        case "next_appt_provider_id" -> assertThat(rows.getString("provider_no")).isEqualTo("102");
+                        case "next_appt_provider_name" -> assertThat(rows.getString("last_name")).isEqualTo("FAKE-102");
+                        case "next_appt_date" -> assertThat(rows.getString(1) + " " + rows.getString("start_time"))
+                                .isEqualTo(LocalDate.now().plusDays(2) + " 10:00:00");
+                        default -> assertThat(rows.getString(1)).isEqualTo(LocalDate.now().plusDays(2).toString());
+                    }
                 }
             }
         }

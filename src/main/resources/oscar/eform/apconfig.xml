@@ -701,12 +701,13 @@
 		<ap-sql>SELECT ${appt_no} as appt_no</ap-sql>
 		<ap-output>${appt_no}</ap-output>
 	</databaseap>
+	<!-- The next_appt lookups are read together on one form: each must find the same visit. -->
 	<databaseap>
 		<ap-name>next_appt_provider_id</ap-name>
 		<ap-sql>SELECT appointment_date, provider_no FROM appointment
-			WHERE demographic_no=${demographic}
+			WHERE demographic_no=${demographic} AND (`status` IS NULL OR `status` NOT IN('C', 'N', 'NS'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time LIMIT 1
 		</ap-sql>
 		<ap-output>${provider_no}</ap-output>
 	</databaseap>
@@ -714,8 +715,9 @@
 		<ap-name>next_appt_provider_name</ap-name>
 		<ap-sql>SELECT a.appointment_date, p.last_name, p.first_name FROM provider p, appointment a
 			WHERE a.demographic_no=${demographic} AND p.provider_no=a.provider_no
+			AND (a.`status` IS NULL OR a.`status` NOT IN('C', 'N', 'NS'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time LIMIT 1
 		</ap-sql>
 		<ap-output>${last_name}, ${first_name}</ap-output>
 	</databaseap>
@@ -724,7 +726,7 @@
 		<ap-sql>SELECT appointment_date, start_time from appointment WHERE
 			demographic_no = ${demographic} AND (`status` IS NULL OR `status` NOT IN('C', 'N', 'NS'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, start_time LIMIT 1
 		</ap-sql>
 		<ap-output>${appointment_date}, ${start_time}</ap-output>
 	</databaseap>
@@ -733,7 +735,7 @@
 		<ap-sql>SELECT LEFT(start_time,5) AS start_time from appointment WHERE
 			demographic_no = ${demographic} AND (`status` IS NULL OR `status` NOT IN('C', 'N', 'NS'))
 			AND appointment_date >= CURDATE( )
-			ORDER BY appointment_date LIMIT 1
+			ORDER BY appointment_date, appointment.start_time LIMIT 1
 		</ap-sql>
 		<ap-output>${start_time}</ap-output>
 	</databaseap>
