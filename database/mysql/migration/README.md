@@ -129,6 +129,7 @@ migration/
            V1.0.59.108__widen_person_numbers_of_forms.sql
            V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
            V1.0.59.111__widen_chart_copies_of_forms.sql
+           V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -164,7 +165,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.111`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.112`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -224,7 +225,7 @@ only for a unique, nonzero numeric match. Review zero and ambiguous references m
 For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
 exist, the migration leaves the reference as `400` for manual reconciliation.
 
-The twelve unreleased native form migrations are `V1.0.59.100` to `V1.0.59.111` (109 for BC only). Discard and rebuild
+The thirteen unreleased native form migrations are `V1.0.59.100` to `V1.0.59.112` (109 for BC only). Discard and rebuild
 disposable trial databases that used an earlier draft numbering, and those that ran `V1.0.59.100`
 before `common/V1.0.59.81` and `bc/V1.0.59.84` arrived from the release line. Never repair a live
 migration history to accept a different script at an existing version.
@@ -314,11 +315,24 @@ the form writes; the header of the file explains the lengths. These columns stay
 - `formWCB`, `formBCClientChartChecklist.patientName`, and `t_name` and `t_address1` of
   `formCounseling`: no program fills them.
 
-A server with `innodb_strict_mode` refuses to rebuild some of the tables of 110 and 111, because a row with
-every column full would not fit into a page. Both migrations switch it off while they run
+`common/V1.0.59.112` gives 557 text columns of five original forms at least the length that they have in a
+new database of OSCAR 19 for British Columbia (build 5040), where they are `TINYTEXT` and `TEXT`. CARLOS
+had 1 to 255 characters there, so a longer text could not be saved, and one such text stopped the import.
+
+- `formBCNewBorn` (152 columns), `formBCNewBorn2008` (172) and `formBCClientChartChecklist` (219) get
+  `TEXT`. That many `VARCHAR(255)` do not fit into a row of 65,535 bytes, and `TINYTEXT` holds fewer
+  characters than before when they need three or four bytes.
+- `formIntakeInfo` (10) and `formInternetAccess` (4) get `VARCHAR(255)`, and `TEXT` for
+  `ethnoCulturalGr`, `anyHealthPb` and `internetOtherTx`, which are `TEXT` in OSCAR 19. Ontario has these
+  two tables as well and gets the same columns.
+
+It keeps every other property of these columns, never makes one shorter, changes no value and can be repeated.
+
+A server with `innodb_strict_mode` refuses to rebuild some of the tables of 110 to 112, because a row with
+every column full would not fit into a page. These migrations switch it off while they run
 and give the session its value back, also when they fail. The rows that are stored fit as before.
 
-The next available version is `V1.0.59.112`.
+The next available version is `V1.0.59.113`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
