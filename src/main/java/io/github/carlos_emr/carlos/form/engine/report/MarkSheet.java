@@ -541,6 +541,7 @@ final class MarkSheet {
 
     /** The repeating group that an expression lists, or null when the rows come from an operation. */
     static String group(Expression from) {
-        return from.references().stream().filter(reference -> reference.kind() == Kind.GROUP).map(Expression.Reference::name).findFirst().orElse(null);
+        Expression.Reference source = from.source();
+        return source.kind() == Kind.GROUP ? source.name() : null;
     }
 }

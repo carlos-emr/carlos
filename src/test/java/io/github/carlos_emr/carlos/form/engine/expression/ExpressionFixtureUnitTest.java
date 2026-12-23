@@ -210,13 +210,37 @@ class ExpressionFixtureUnitTest {
         assertThat(names(compile(JSON.readTree("{\"and\": {\"items\": [\"b\", \"c\"]}}")).needs())).isEqualTo("[b, c]");
         assertThat(names(compile(JSON.readTree("{\"if\": [{\"item\": \"b\"}, {\"and\": {\"items\": [\"b\", \"c\"]}}, {\"item\": \"c\"}]}")).needs())).isEqualTo("[chosen[[b, c], [c]]]");
         assertThat(names(compile(JSON.readTree("{\"cases\": [[{\"item\": \"b\"}, {\"item\": \"s\"}], [{\"item\": \"c\"}, \"-\"], {\"item\": \"t\"}]}")).needs())).isEqualTo("[chosen[[s], [], [t]]]");
+        assertThat(names(compile(JSON.readTree("{\"map\": [{\"item\": \"s\"}, {\"a\": {\"item\": \"t\"}, \"b\": \"-\"}, {\"item\": \"h\"}]}")).needs())).isEqualTo("[keyed[[t], [], [h], [s]]]");
+        assertThat(names(compile(JSON.readTree("{\"bands\": [{\"item\": \"n\"}, [[0, {\"item\": \"m\"}]], 1]}")).needs())).isEqualTo("[keyed[[m], [], [n]]]");
+        var selected = "{\"where\": [\"visits\", {\"eq\": [{\"item\": \"place\"}, {\"item\": \"s\"}]}]}";
+        assertThat(names(compile(JSON.readTree("{\"countRows\": [%s, {\"item\": \"seen\"}]}".formatted(selected))).needs())).isEqualTo("[visits]");
+        assertThat(names(compile(JSON.readTree("{\"max\": {\"each\": [%s, {\"add\": [{\"item\": \"weight\"}, {\"item\": \"n\"}]}]}}".formatted(selected))).needs())).isEqualTo("[all[[visits, visits[weight, n]]]]");
     }
 
     private static String names(List<Expression.Need> needs) {
         return needs.stream().map(need -> switch (need) {
             case Expression.Reference read -> read.name();
-            case Expression.Some some -> some.taken().name().toLowerCase(Locale.ROOT) + some.alternatives().stream().map(ExpressionFixtureUnitTest::names).toList();
+            case Expression.OfRows rows -> rows.group() + names(rows.needs());
+            case Expression.Some some -> some.taken().name().toLowerCase(Locale.ROOT) + some.alternatives().stream().map(Expression.Alternative::needs).map(ExpressionFixtureUnitTest::names).toList();
         }).toList().toString();
+    }
+
+    @Test
+    void shouldTellWhichResult_aConditionChooses() throws Exception {
+        var context = new Context(FIXTURES.path("types"), FIXTURES.path("contexts").path(0));
+        assertThat(FIXTURES.path("choices")).isNotEmpty();
+        for (var vector : FIXTURES.path("choices")) {
+            var some = (Expression.Some) compile(vector.path("expression")).needs().getFirst();
+            assertThat(some.choice().apply(context)).as(vector.toString()).isEqualTo(new Expression.Choice(vector.path("position").intValue(), vector.path("isCertain").booleanValue()));
+        }
+    }
+
+    /** What the condition of a selection reads can be other rows. */
+    @Test
+    void shouldNameSource_ofSelectedRows() throws Exception {
+        assertThat(compile(JSON.readTree("{\"where\": [{\"result\": \"history\"}, {\"gt\": [{\"countRows\": [\"visits\"]}, 0]}]}")).source()).hasToString("Reference[kind=RESULT, name=history, field=null]");
+        assertThat(compile(JSON.readTree("{\"where\": [\"visits\", {\"gt\": [{\"countRows\": [{\"result\": \"history\"}]}, 0]}]}")).source()).hasToString("Reference[kind=GROUP, name=visits, field=null]");
+        assertThat(compile(JSON.readTree("{\"where\": [{\"var\": \"list\"}, {\"gt\": [{\"countRows\": [\"visits\"]}, 0]}]}")).source()).hasToString("Reference[kind=VARIABLE, name=list, field=null]");
     }
 
     private Expression compile(JsonNode source) throws SpecException {

@@ -20,6 +20,8 @@
 package io.github.carlos_emr.carlos.form.engine.expression;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Alternative;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Choice;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Some.Taken;
@@ -39,6 +41,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -55,6 +58,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /** What a database keeps in a date column that has to have a value. */
     private static final Pattern NOTHING_RECORDED = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
+    private static final Set<String> OF_PRESENCE = Set.of("answered", "missing");
     /** Operators that count something in a text and do not give any of it. */
     private static final Set<String> ABOUT_TEXT = Set.of("length", "count");
     /** Operators that leave missing arguments out, so that one of them is enough for a value. The results of if and cases are alternatives too. */
@@ -86,13 +90,25 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
         Object value(Frame frame);
     }
 
-    /** What one evaluation reads: the context, and the row of the innermost loop. */
-    private record Frame(EvaluationContext context, Map<String, Object> row, WorkLimit work) { }
+    /**
+     * What one evaluation reads: the context, and the row of the innermost loop.
+     *
+     * @param isStrict whether a comparison with something missing is missing as well, instead of false. It tells whether a condition can be decided
+     */
+    private record Frame(EvaluationContext context, Map<String, Object> row, WorkLimit work, boolean isStrict) {
+        Frame(EvaluationContext context) {
+            this(context, null, context.work(), false);
+        }
+
+        Frame strict() {
+            return new Frame(context, row, work, true);
+        }
+    }
 
     private record Compiled(ValueType type, Set<Reference> references, List<Expression.Need> needs, boolean readsNumber, Map<String, String> literals, Node node) implements Expression {
         @Override
         public Object evaluate(EvaluationContext context) {
-            return node.value(new Frame(context, null, context.work()));
+            return node.value(new Frame(context));
         }
     }
 
@@ -137,8 +153,45 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /**
      * @param isNumber whether a field is a number of somebody or a code
      * @param group scope inside the repeating group, null for rows of an operation
+     * @param name of the repeating group, null for rows of an operation
+     * @param selection which rows a condition selects or can select, null without one
      */
-    private record Rows(Function<String, ValueType> field, Predicate<String> isNumber, ExpressionScope group) { }
+    private record Rows(Function<String, ValueType> field, Predicate<String> isNumber, ExpressionScope group, String name,
+                        Function<Frame, List<Expression.Selected>> selection) {
+        Rows(Function<String, ValueType> field, Predicate<String> isNumber) {
+            this(field, isNumber, null, null, null);
+        }
+    }
+
+    /** Results of {@code map} or {@code bands} with the needs of each, and at last those of the key that finds one of them. */
+    private record Table(List<Node> results, List<Alternative> alternatives) {
+        Table() {
+            this(new ArrayList<>(), new ArrayList<>());
+        }
+    }
+
+    /** The conditions of {@code if} or {@code cases}. */
+    private record Choices(List<Node> conditions) {
+        /** Position of the first one that holds, or the place behind the last one. */
+        int first(Frame frame) {
+            int position = 0;
+            while (position < conditions.size() && !Boolean.TRUE.equals(conditions.get(position).value(frame))) position++;
+            return position;
+        }
+
+        boolean canBeDecided(Frame frame) {
+            var strict = frame.strict();
+            return conditions.stream().limit(first(frame) + 1L).allMatch(condition -> condition.value(strict) != null);
+        }
+
+        /** @param results how many there are: one more than conditions when there is one for the case that none of them holds */
+        Function<Frame, Choice> of(int results) {
+            return frame -> {
+                int position = first(frame);
+                return new Choice(position < results ? position : -1, canBeDecided(frame));
+            };
+        }
+    }
 
     /** Where an expression stands: names in reach, the row type of the innermost loop, and whether it reads a whole group. */
     private record Site(ExpressionScope scope, Rows row, boolean overGroup) {
@@ -219,7 +272,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                     var typed = read(Kind.RESULT, value, field, at, key -> scope.result(key, field),
                             (context, key) -> context.result(key, field), site);
                     yield new Typed(typed.type, typed.node, new Rows(output -> scope.result(value.textValue(), output),
-                            output -> scope.isNumber(new Reference(Kind.RESULT, value.textValue(), output)), null), typed.origin);
+                            output -> scope.isNumber(new Reference(Kind.RESULT, value.textValue(), output))), typed.origin);
                 }
                 case "var" -> variable(value, field, site, at);
                 case "submission" -> {
@@ -287,7 +340,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var typed = read(Kind.VARIABLE, value, field, at, key -> site.scope.variable(key, field),
                     (context, key) -> member(context.variable(key), field), site);
             return new Typed(typed.type, typed.node, new Rows(output -> site.scope.variable(value.textValue(), output),
-                    output -> site.scope.isNumber(new Reference(Kind.VARIABLE, value.textValue(), output)), null), typed.origin);
+                    output -> site.scope.isNumber(new Reference(Kind.VARIABLE, value.textValue(), output))), typed.origin);
         }
 
         private static String recorded(String text) {
@@ -364,7 +417,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var generic = new Unifier();
             var nodes = new ArrayList<Node>();
             var around = needs;
-            var alternatives = new ArrayList<List<Expression.Need>>();
+            var alternatives = new ArrayList<Alternative>();
             // A value can be recorded in a result of if whatever its condition finds, so the condition does not count.
             boolean isChoice = name.equals("if");
             boolean isOneEnough = CONTENT_WITH_ONE.contains(name) || isChoice;
@@ -372,20 +425,37 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 var parameter = parameters.get(Math.min(i, parameters.size() - 1));
                 if (isOneEnough) needs = new ArrayList<>();
                 nodes.add(argument(name, parameter, sources.get(i), generic, site, depth));
-                // Every answer of a list of answers is an alternative of its own.
-                if (isOneEnough && sources.get(i).source.has("items")) needs.forEach(need -> alternatives.add(List.of(need)));
-                else if (isOneEnough && !(isChoice && i == 0)) alternatives.add(List.copyOf(needs));
+                if (isOneEnough && !(isChoice && i == 0)) alternatives.addAll(alternatives(nodes.getLast(), sources.get(i).source.has("items"), site));
             }
             needs = around;
-            if (isOneEnough) needs.add(new Expression.Some(List.copyOf(alternatives), isChoice ? Taken.CHOSEN : name.equals("first") ? Taken.FIRST : Taken.ALL));
+            Choices choices = isChoice ? new Choices(nodes.subList(0, 1)) : null;
+            if (isOneEnough) needs.add(new Expression.Some(List.copyOf(alternatives), isChoice ? Taken.CHOSEN : name.equals("first") ? Taken.FIRST : Taken.ALL, isChoice ? alone(choices.of(2), site) : null));
             var type = result(operator.result(), generic);
             return new Typed(type, switch (name) {
                 case "and" -> decide(nodes, false);
                 case "or" -> decide(nodes, true);
-                case "if" -> frame -> spent(frame) && Boolean.TRUE.equals(nodes.get(0).value(frame))
-                        ? nodes.get(1).value(frame) : nodes.get(2).value(frame);
-                default -> apply(operator, nodes);
+                case "if" -> frame -> {
+                    frame.work.spend();
+                    return frame.isStrict && !choices.canBeDecided(frame) ? null : nodes.get(1 + choices.first(frame)).value(frame);
+                };
+                default -> apply(operator, nodes, OF_PRESENCE.contains(name));
             }, origin(name, type, generic.origin, at));
+        }
+
+        /** What the argument that was compiled last needs, as an alternative. Every answer of a list of answers is one of its own. */
+        private List<Alternative> alternatives(Node node, boolean isOfAnswers, Site site) {
+            if (!isOfAnswers) return List.of(new Alternative(List.copyOf(needs), alone(node::value, site)));
+            var each = new ArrayList<Alternative>();
+            for (var need : needs) {
+                int position = each.size();
+                each.add(new Alternative(List.of(need), alone(frame -> ((List<?>) node.value(frame)).get(position), site)));
+            }
+            return each;
+        }
+
+        /** A part of an expression without the rest. Inside of a loop every row gives another value, so there is no single one. */
+        private static <T> Function<EvaluationContext, T> alone(Function<Frame, T> part, Site site) {
+            return site.row == null ? context -> part.apply(new Frame(context)) : null;
         }
 
         /** The origin of a result: that of its arguments, unless it only says something about them. */
@@ -433,7 +503,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             };
         }
 
-        private static Node apply(Operator operator, List<Node> nodes) {
+        /** @param isOfPresence whether the operator asks whether something is missing, so that the answer is certain when it is */
+        private static Node apply(Operator operator, List<Node> nodes, boolean isOfPresence) {
             var parameters = operator.parameters();
             int single = parameters.size() - (parameters.getLast().many() ? 1 : 0);
             boolean many = single < parameters.size();
@@ -442,7 +513,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 var arguments = new Object[parameters.size()];
                 for (int i = 0; i < single && i < nodes.size(); i++) {
                     arguments[i] = nodes.get(i).value(frame);
-                    if (arguments[i] == null && !operator.open()) return null;
+                    if (arguments[i] == null && (!operator.open() || frame.isStrict && !isOfPresence)) return null;
                 }
                 if (many) arguments[single] = values(nodes.subList(single, nodes.size()), frame);
                 var result = operator.body().apply(arguments, frame.context);
@@ -477,11 +548,6 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             };
         }
 
-        private static boolean spent(Frame frame) {
-            frame.work.spend();
-            return true;
-        }
-
         // ---- selection
 
         private Typed in(List<Argument> sources, Site site, String at, int depth) throws SpecException {
@@ -508,6 +574,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             return new Typed(ValueType.BOOLEAN, frame -> {
                 frame.work.spend();
                 var wanted = value.node.value(frame);
+                if (wanted == null && frame.isStrict) return null;
                 var entries = wanted == null ? null : Operators.list(list.value(frame));
                 return entries != null && entries.stream().anyMatch(entry -> entry != null && Operators.same(entry, wanted));
             });
@@ -515,25 +582,46 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
 
         private Typed map(List<Argument> sources, Site site, String at, int depth) throws SpecException {
             limit("map", sources, 2, 3, at);
+            var around = needs;
+            needs = new ArrayList<>();
             var value = plain("map", sources.getFirst(), site, depth);
+            var key = alternatives(value.node, false, site);
             if (value.type == ValueType.DATE) throw error(Code.TYPE, sources.getFirst().pointer, "map: a text, a number or a yes/no value is expected");
             var table = sources.get(1);
             if (!table.source.isObject() || table.source.isEmpty()) throw error(Code.SCHEMA, table.pointer, "map needs an object with results by code");
             var generic = new Unifier();
-            var results = new HashMap<String, Node>();
+            var found = new Table();
+            var positions = new HashMap<String, Integer>();
             for (var entry : table.source.properties()) {
                 var pointer = table.pointer + '/' + entry.getKey().replace("~", "~0").replace("/", "~1");
                 if (!canonical(entry.getKey(), value.type)) throw error(Code.TYPE, pointer, "map: the code is not a plain " + name(value.type));
-                results.put(entry.getKey(), result("map", new Argument(entry.getValue(), pointer), generic, site, depth));
+                positions.put(entry.getKey(), found.results.size());
+                add(found, "map", new Argument(entry.getValue(), pointer), generic, site, depth);
             }
-            var other = sources.size() < 3 ? null : result("map", sources.get(2), generic, site, depth);
+            int other = sources.size() < 3 ? -1 : found.results.size();
+            if (other >= 0) add(found, "map", sources.get(2), generic, site, depth);
+            found.alternatives.addAll(key);
+            needs = around;
+            return find(value.node, found, code -> positions.getOrDefault(code instanceof BigDecimal number ? DecimalArithmetic.strip(number).toPlainString() : code.toString(), other), generic, site);
+        }
+
+        private void add(Table table, String name, Argument source, Unifier generic, Site site, int depth) throws SpecException {
+            needs = new ArrayList<>();
+            table.results.add(result(name, source, generic, site, depth));
+            table.alternatives.addAll(alternatives(table.results.getLast(), false, site));
+        }
+
+        /** @param position of the result for the value of a key, -1 for none */
+        private Typed find(Node key, Table table, ToIntFunction<Object> position, Unifier generic, Site site) {
+            ToIntFunction<Frame> found = frame -> {
+                var value = key.value(frame);
+                return value == null ? -1 : position.applyAsInt(value);
+            };
+            needs.add(new Expression.Some(List.copyOf(table.alternatives), Taken.KEYED, alone(frame -> new Choice(found.applyAsInt(frame), key.value(frame.strict()) != null), site)));
             return new Typed(generic.type, frame -> {
                 frame.work.spend();
-                var key = value.node.value(frame);
-                if (key == null) return null;
-                var code = key instanceof BigDecimal number ? DecimalArithmetic.strip(number).toPlainString() : key.toString();
-                var node = results.getOrDefault(code, other);
-                return node == null ? null : node.value(frame);
+                int at = found.applyAsInt(frame);
+                return at < 0 ? null : table.results.get(at).value(frame);
             }, generic.origin);
         }
 
@@ -550,12 +638,15 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
 
         private Typed bands(List<Argument> sources, Site site, String at, int depth) throws SpecException {
             limit("bands", sources, 2, 3, at);
+            var around = needs;
+            needs = new ArrayList<>();
             var value = plain("bands", sources.getFirst(), site, depth);
+            var key = alternatives(value.node, false, site);
             require(value, ValueType.DECIMAL, sources.getFirst().pointer, "bands");
             var table = sources.get(1);
             var generic = new Unifier();
             var minimums = new ArrayList<BigDecimal>();
-            var results = new ArrayList<Node>();
+            var found = new Table();
             for (var pair : pairs("bands", table)) {
                 count(pair.pointer);
                 var minimum = pair.source.get(0);
@@ -564,18 +655,17 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 if (!minimums.isEmpty() && least.compareTo(minimums.getLast()) <= 0)
                     throw error(Code.SCHEMA, pair.pointer + "/0", "Bands are listed in ascending order");
                 minimums.add(least);
-                results.add(result("bands", new Argument(pair.source.get(1), pair.pointer + "/1"), generic, site, depth));
+                add(found, "bands", new Argument(pair.source.get(1), pair.pointer + "/1"), generic, site, depth);
             }
-            var below = sources.size() < 3 ? null : result("bands", sources.get(2), generic, site, depth);
-            return new Typed(generic.type, frame -> {
-                frame.work.spend();
-                var number = (BigDecimal) value.node.value(frame);
-                if (number == null) return null;
-                int band = minimums.size();
-                while (band > 0 && number.compareTo(minimums.get(band - 1)) < 0) band--;
-                var node = band == 0 ? below : results.get(band - 1);
-                return node == null ? null : node.value(frame);
-            }, generic.origin);
+            int below = sources.size() < 3 ? -1 : minimums.size();
+            if (below >= 0) add(found, "bands", sources.get(2), generic, site, depth);
+            found.alternatives.addAll(key);
+            needs = around;
+            return find(value.node, found, number -> {
+                int band = minimums.size() - 1;
+                while (band >= 0 && ((BigDecimal) number).compareTo(minimums.get(band)) < 0) band--;
+                return band < 0 ? below : band;
+            }, generic, site);
         }
 
         private Typed cases(List<Argument> sources, Site site, String at, int depth) throws SpecException {
@@ -584,7 +674,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var conditions = new ArrayList<Node>();
             var results = new ArrayList<Node>();
             var around = needs;
-            var alternatives = new ArrayList<List<Expression.Need>>();
+            var alternatives = new ArrayList<Alternative>();
             for (var source : sources) {
                 needs = new ArrayList<>();
                 if (source.source.isArray()) {
@@ -599,15 +689,15 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 } else {
                     throw error(Code.SCHEMA, source.pointer, "A case is a condition and a result");
                 }
-                alternatives.add(List.copyOf(needs));
+                alternatives.addAll(alternatives(results.getLast(), false, site));
             }
             needs = around;
-            needs.add(new Expression.Some(List.copyOf(alternatives), Taken.CHOSEN));
+            var choices = new Choices(conditions);
+            needs.add(new Expression.Some(List.copyOf(alternatives), Taken.CHOSEN, alone(choices.of(results.size()), site)));
             return new Typed(generic.type, frame -> {
                 frame.work.spend();
-                for (int i = 0; i < conditions.size(); i++)
-                    if (Boolean.TRUE.equals(conditions.get(i).value(frame))) return results.get(i).value(frame);
-                return results.size() > conditions.size() ? results.getLast().value(frame) : null;
+                int position = choices.first(frame);
+                return position == results.size() || frame.isStrict && !choices.canBeDecided(frame) ? null : results.get(position).value(frame);
             }, generic.origin);
         }
 
@@ -643,7 +733,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 return new Typed(ValueType.ROWS, frame -> {
                     frame.work.spend();
                     return frame.context.rows(group);
-                }, new Rows(inside::item, item -> inside.isNumber(new Reference(Kind.ITEM, item, null)), inside), Origin.PLAIN);
+                }, new Rows(inside::item, item -> inside.isNumber(new Reference(Kind.ITEM, item, null)), inside, group, null), Origin.PLAIN);
             }
             var typed = expression(source.source, site, source.pointer, depth);
             if (typed.type != ValueType.ROWS) throw error(Code.TYPE, source.pointer, "Rows are expected, found " + name(typed.type));
@@ -653,18 +743,38 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
         private Typed loop(String name, List<Argument> sources, Site site, String at, int depth) throws SpecException {
             limit(name, sources, name.equals("countRows") ? 1 : 2, 2, at);
             var rows = rows(sources.getFirst(), site, depth);
+            var around = needs;
+            needs = new ArrayList<>();
             var body = sources.size() < 2 ? null : plain(name, sources.getLast(), site.inside(rows.fields), depth);
             if (body != null && !name.equals("each")) require(body, ValueType.BOOLEAN, sources.getLast().pointer, name);
+            var ofBody = needs;
+            needs = around;
             boolean group = rows.fields.group != null;
             if (name.equals("each")) {
                 if (body.type == ValueType.MISSING) throw error(Code.TYPE, sources.getLast().pointer, "each: a value is expected");
+                if (group && rows.fields.selection != null) needs.add(new Expression.OfRows(rows.fields.name, List.copyOf(ofBody), alone(rows.fields.selection, site)));
+                else needs.addAll(ofBody);
                 return new Typed(body.type.list(), frame -> entries(rows.node, frame).stream()
                         .map(row -> body.node.value(at(frame, row, group))).toList(), body.origin);
             }
             Function<Frame, List<Map<String, Object>>> chosen = frame -> entries(rows.node, frame).stream()
                     .filter(row -> body == null || Boolean.TRUE.equals(body.node.value(at(frame, row, group)))).toList();
-            return name.equals("where") ? new Typed(ValueType.ROWS, chosen::apply, rows.fields, Origin.PLAIN)
-                    : new Typed(ValueType.DECIMAL, frame -> BigDecimal.valueOf(chosen.apply(frame).size()));
+            if (name.equals("countRows")) return new Typed(ValueType.DECIMAL, frame -> BigDecimal.valueOf(chosen.apply(frame).size()));
+            var fields = new Rows(rows.fields.field, rows.fields.isNumber, rows.fields.group, rows.fields.name, frame -> select(rows, body.node, frame));
+            return new Typed(ValueType.ROWS, chosen::apply, fields, Origin.PLAIN);
+        }
+
+        /** The rows for which a condition holds, and those for which nobody knows it. */
+        private static List<Expression.Selected> select(Typed rows, Node condition, Frame frame) {
+            var selection = rows.fields.selection;
+            var before = selection != null ? selection.apply(frame) : entries(rows.node, frame).stream().map(row -> new Expression.Selected(row, true, false)).toList();
+            boolean group = rows.fields.group != null;
+            return before.stream().map(each -> new Expression.Selected(each.row(), each.isChosen() && Boolean.TRUE.equals(condition.value(at(frame, each.row(), group))),
+                    isOpen(each, condition.value(at(frame.strict(), each.row(), group))))).filter(each -> each.isChosen() || each.isOpen()).toList();
+        }
+
+        private static boolean isOpen(Expression.Selected before, Object holds) {
+            return holds == null || before.isOpen() && holds.equals(true);
         }
 
         @SuppressWarnings("unchecked")
@@ -675,7 +785,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
         }
 
         private static Frame at(Frame frame, Map<String, Object> row, boolean group) {
-            return new Frame(group ? frame.context.at(row) : frame.context, row, frame.work);
+            return new Frame(group ? frame.context.at(row) : frame.context, row, frame.work, frame.isStrict);
         }
 
         // ---- literals of the operator table

@@ -390,7 +390,10 @@ final class ReportFixture {
         private void node(JsonNode node, String pointer, Scope scope) throws SpecException {
             Scope inner = scope;
             JsonNode from = node.path("from");
-            if (from.isObject()) inner = group(from) == null ? scope : new Scope(scope.questions(), group(from), scope.derived());
+            if (from.isObject()) {
+                Expression.Reference source = new DefaultExpressionCompiler().compile(from, scope, ValueType.ROWS, "reports.json", pointer + "/from").source();
+                if (source.kind() == Expression.Reference.Kind.GROUP) inner = new Scope(scope.questions(), source.name(), scope.derived());
+            }
             if (node.path("kind").asText().equals("repeat")) inner = new Scope(scope.questions(), node.path("group").asText(), scope.derived());
             for (var entry : node.properties()) {
                 String name = entry.getKey();
@@ -408,11 +411,6 @@ final class ReportFixture {
 
         private static boolean isPlotPoint(String pointer) {
             return pointer.startsWith("/plots/") && pointer.contains("/points");
-        }
-
-        private static String group(JsonNode from) {
-            JsonNode rows = from.findValue("rows");
-            return rows == null ? null : rows.isArray() ? rows.get(0).asText() : rows.asText();
         }
 
         private void compile(JsonNode source, Scope scope, ValueType expected, String at) throws SpecException {

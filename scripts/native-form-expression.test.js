@@ -137,7 +137,7 @@ test('lists what an expression reads without duplicates', async () => {
 
 test('knows that one value is enough for an operator that leaves missing ones out, and that every other operator needs all', async () => {
     const {compile, needs} = await language;
-    const names = list => list.map(({name, some, taken}) => some ? [taken, ...some.map(names)] : name);
+    const names = list => list.map(({name, some, taken, group, needs: inside}) => some ? [taken, ...some.map(each => names(each.needs))] : inside ? {[group]: names(inside)} : name);
     assert.deepEqual(names(needs(compile({add: [{item: 'a'}, {first: [{mul: [{item: 'b'}, {item: 'c'}]}, 5, {first: [{item: 'd'}, {item: 'a'}]}]}, {item: 'a'}]}))),
         ['a', ['first', ['b', 'c'], [], [['first', ['d'], ['a']]]], 'a']);
     assert.deepEqual(names(needs(compile({first: {items: ['a', 'b']}}))), [['first', ['a'], ['b']]]);
@@ -145,6 +145,22 @@ test('knows that one value is enough for an operator that leaves missing ones ou
     assert.deepEqual(names(needs(compile({add: {items: ['a', 'b']}}))), ['a', 'b']);
     assert.deepEqual(names(needs(compile({if: [{answered: [{item: 'a'}]}, {add: [{item: 'b'}, {item: 'c'}]}, {item: 'd'}]}))), [['chosen', ['b', 'c'], ['d']]]);
     assert.deepEqual(names(needs(compile({cases: [[{answered: [{item: 'a'}]}, {item: 'b'}], [{answered: [{item: 'b'}]}, 5], {item: 'c'}]}))), [['chosen', ['b'], [], ['c']]]);
+    assert.deepEqual(names(needs(compile({map: [{item: 'a'}, {x: {item: 'b'}, y: '-'}, {item: 'c'}]}))), [['keyed', ['b'], [], ['c'], ['a']]]);
+    assert.deepEqual(names(needs(compile({bands: [{item: 'a'}, [[0, {item: 'b'}]], 1]}))), [['keyed', ['b'], [], ['a']]]);
+    const selected = {where: ['visits', {eq: [{item: 'place'}, {item: 'a'}]}]};
+    assert.deepEqual(names(needs(compile({countRows: [selected, {item: 'seen'}]}))), ['visits']);
+    assert.deepEqual(names(needs(compile({max: {each: [selected, {add: [{item: 'weight'}, {item: 'b'}]}]}}))), [['all', ['visits', {visits: ['weight', 'b']}]]]);
+});
+
+test('knows which result a condition chooses, and whether it can be decided', async () => {
+    const module = await language;
+    const context = contextOf(module, fixtures.types, fixtures.contexts[0]);
+    assert.ok(fixtures.choices.length > 0);
+    for (const {expression, position, isCertain} of fixtures.choices) {
+        const [{some, choice}] = module.needs(module.compile(expression));
+        const found = module.evaluate({run: choice}, context);
+        assert.deepEqual([some[found.position] ? found.position : -1, found.isCertain], [position, isCertain], JSON.stringify(expression));
+    }
 });
 
 // Without a scope nothing has checked the types, and a rule that is true for every number would refuse nothing.

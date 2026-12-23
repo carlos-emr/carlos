@@ -375,6 +375,27 @@ def rows():
 MONTHS = [("en-CA", "MMM d", "Aug 1"), ("fr", "d MMMM yyyy", "1 août 2026"), ("fr-CA", "d MMM", "1 août"), ("es", "MMMM", "agosto"),
           ("pt-BR", "MMM", "ago."), ("pl", "d MMMM", "1 sierpnia"), ("de", "MMMM", "August")]
 
+# Results that a condition or a key chooses in the first context: expression, position of the result or -1 for none, and whether the key has a
+# value or every condition that was asked can be decided. A comparison with something missing counts as false, but nobody knows whether it is.
+CHOICES = [
+    (op.if_(op.eq(item("s"), "Abc"), 1, 2), 0, True), (op.if_(op.eq(item("s"), "x"), 1, 2), 1, True),
+    (op.if_(op.eq(item("m"), 1), 1, 2), 1, False), (op.if_(op.ne(item("m"), 1), 1, 2), 1, False), (op.if_(op.lt(item("m"), 1), 1, 2), 1, False),
+    (op.if_(op.not_(op.eq(item("n"), 1)), 1, 2), 0, True), (op.if_(op.not_(op.eq(item("m"), 1)), 1, 2), 0, False),
+    (op.if_(op.answered(item("m")), 1, 2), 1, True), (op.if_(op.missing(item("m")), 1, 2), 0, True), (op.if_(op.anyAnswered(items(["m", "n"])), 1, 2), 0, True),
+    (op.if_(op.in_(item("m"), [1, 2]), 1, 2), 1, False), (op.if_(op.contains(item("t"), "a"), 1, 2), 1, False),
+    (op.if_(op.and_(op.answered(item("m")), op.eq(item("m"), 1)), 1, 2), 1, True), (op.if_(op.and_(item("b"), op.eq(item("m"), 1)), 1, 2), 1, False),
+    (op.if_(op.or_(item("b"), op.eq(item("m"), 1)), 1, 2), 0, True), (op.if_(op.or_(item("c"), op.eq(item("m"), 1)), 1, 2), 1, False),
+    (op.if_(op.if_(op.eq(item("m"), 1), True, False), 1, 2), 1, False), (op.if_(op.cases([op.eq(item("m"), 1), True], False), 1, 2), 1, False),
+    (op.if_(op.gt(op.countRows({"rows": "visits"}, op.eq(item("place"), "north")), 0), 1, 2), 0, True),
+    (op.cases([op.eq(item("n"), 1), 1], [op.eq(item("s"), "Abc"), 2]), 1, True), (op.cases([op.eq(item("m"), 1), 1], [op.eq(item("s"), "Abc"), 2]), 1, False),
+    (op.cases([op.eq(item("s"), "Abc"), 1], [op.eq(item("m"), 1), 2]), 0, True), (op.cases([op.eq(item("n"), 1), 1], 2), 1, True),
+    (op.map(item("s"), {"x": 1, "Abc": 2}), 1, True), (op.map(item("s"), {"x": 1}, 2), 1, True), (op.map(item("s"), {"x": 1}), -1, True),
+    (op.map(item("m"), {"1": 1}, 2), -1, False), (op.map(op.eq(item("m"), 1), {"true": 1, "false": 2}), 1, False),
+    (op.bands(item("n"), [[0, 1], [7.5, 2], [8, 3]]), 1, True), (op.bands(item("n"), [[8, 1]], 2), 1, True), (op.bands(item("n"), [[8, 1]]), -1, True),
+    (op.bands(item("m"), [[0, 1]], 2), -1, False),
+    (op.cases([op.eq(item("n"), 1), 1], [op.eq(item("n"), 2), 2]), -1, True), (op.cases([op.eq(item("m"), 1), 1], [op.eq(item("n"), 2), 2]), -1, False),
+]
+
 # Expressions that must be refused: expression, code of the server, position
 ERRORS = [
     ({"unknown": 1}, "SCHEMA", "/unknown"), ({}, "SCHEMA", ""), ({"add": [1], "sub": [1, 2]}, "SCHEMA", ""), ([1], "SCHEMA", ""),
@@ -897,6 +918,7 @@ def fixtures():
         "contexts": [CONTEXT, *({"record": {"firstRelease": first}} for first in FIRST_RELEASES.values()), *({"zone": zone} for zone in ZONES)],
         "vectors": [*({"expression": expression, "expected": expected} for subject in OPERATOR_SUBJECTS for expression, expected in subject()), *saved_before(), *clock_changes()],
         "months": [{"locale": locale, "pattern": pattern, "expected": expected} for locale, pattern, expected in MONTHS],
+        "choices": [{"expression": expression, "position": position, "isCertain": certain} for expression, position, certain in CHOICES],
         "errors": [{"expression": expression, "code": code, "pointer": pointer} for expression, code, pointer in ERRORS],
         "calculations": [entry for subject in CALCULATION_SUBJECTS for entry in subject()],
     }

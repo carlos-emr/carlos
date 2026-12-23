@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -68,11 +69,20 @@ class ChartPlotUnitTest {
         if (each.has("derived")) reports.set("derived", each.get("derived"));
         var form = new ReportFixture(file.get("questions").toString(), reports.toString(), Map.of(), folder);
         each.path("results").properties().forEach(result -> form.results.put(result.getKey(), ReportFixture.JSON.convertValue(result.getValue(), new TypeReference<List<Map<String, Object>>>() { })));
+        each.path("facts").properties().forEach(fact -> form.facts.put(fact.getKey(), LocalDate.parse(fact.getValue().asText())));
         ReportRequest request = form.request("r", null, answers(each.get("answers")));
         var values = new ReportValues(request);
         var drawn = new ChartPlot(values, ChartPlot.source(values, "p"), values.context(), new PrintedAnswers(form.plan, request.answers(), Map.of()));
         assertThat(drawn.places()).usingRecursiveComparison().isEqualTo(ReportFixture.JSON.convertValue(each.get("places"), new TypeReference<List<List<float[]>>>() { }));
         assertThat(drawn.notDrawn()).hasSize(each.get("notDrawn").asInt());
+        if (!each.has("words")) return;
+        var expected = each.get("words").valueStream().map(point -> "x " + word(values, point.get(0)) + ", y " + word(values, point.get(1))).toList();
+        // The paper also says of a recorded text that the chart has no use for it.
+        assertThat(drawn.notDrawn()).extracting(entry -> entry.text().replace(" (" + values.word("unusable") + ")", "")).isEqualTo(expected);
+    }
+
+    private static String word(ReportValues values, JsonNode text) {
+        return text.isNull() ? values.word("missing") : text.asText().equals("?") ? values.word("unusable") : text.asText();
     }
 
     private static Map<String, Object> answers(JsonNode source) {
