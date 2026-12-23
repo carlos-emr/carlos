@@ -168,3 +168,21 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026 CARLOS Contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# The clean-room evidence is sealed: its files are hashed and signed, so the licence is
+# recorded here and never written into them. This entry replaces the GPL-2.0-or-later
+# statement in oneid-6440/README.md. Not listed: the DigiCert, GitHub and Sigstore public
+# keys in oneid-6440/seals/trust-roots/, which belong to those organizations.
+[[annotations]]
+path = [
+  "security/cleanroom/oneid-6440/*",
+  "security/cleanroom/oneid-6440/seals/*",
+  "security/cleanroom/oneid-6440/seals/trust-roots/allowed-commit-signers*",
+  "security/cleanroom/oneid-6440/seals/trust-roots/cleanroom-run-*",
+  "security/cleanroom/oneid-6440/sessions/**",
+  "security/cleanroom/release-*/**",
+  "security/cleanroom/track*/**",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "AGPL-3.0-or-later"
