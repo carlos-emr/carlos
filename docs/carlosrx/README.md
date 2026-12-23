@@ -1,6 +1,6 @@
 # CARLOS Rx: a new prescribing module (paused proposal)
 
-**State: paused by the owner on 23 December 2026.** This folder stores the work as it stood that day: a review of today's prescribing (Rx) pages, a proposal for a new module, a working mockup, and drafts for the defects that were found. No CARLOS code has changed, no defect ticket is filed, and CARLOS Rx itself does not exist yet.
+**State: paused by the owner on 23 December 2026** ([issue #7479](https://github.com/carlos-emr/carlos/issues/7479)). This folder stores the work as it stood that day: a review of today's prescribing (Rx) pages, a proposal for a new module, a working mockup, and drafts for the defects that were found. No CARLOS code has changed, no defect ticket is filed, and CARLOS Rx itself does not exist yet.
 
 Everything was read and tried on `release/2026.08` at `32c5f4f151`, with FAKE data only.
 
@@ -51,7 +51,7 @@ Not done: see ["What was not checked"](plan.md#what-was-not-checked). The most i
 
 ## How to resume
 
-1. **Get the answers** under ["Before the repairs"](plan.md#before-the-repairs), first of all the names of one pharmacist and one prescriber who approve the clinical rules. Questions and answers go into the tracking issue. An answer is then written into [decisions.md](decisions.md).
+1. **Get the answers** under ["Before the repairs"](plan.md#before-the-repairs), first of all the names of one pharmacist and one prescriber who approve the clinical rules. Questions and answers go into the tracking issue [#7479](https://github.com/carlos-emr/carlos/issues/7479). An answer is then written into [decisions.md](decisions.md).
 2. **Look at what moved.** The drafts point to lines of commit `32c5f4f151`. After a `git fetch`, this lists every later commit that touched one of those files:
 
    ```bash
