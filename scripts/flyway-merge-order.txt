@@ -168,4 +168,4 @@ common/V1.0.59.107__index_patients_of_rehabilitation_study.sql
 common/V1.0.59.108__widen_person_numbers_of_forms.sql
 bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
 common/V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
-common/V1.0.59.111__widen_patient_names_of_forms.sql
+common/V1.0.59.111__widen_chart_copies_of_forms.sql

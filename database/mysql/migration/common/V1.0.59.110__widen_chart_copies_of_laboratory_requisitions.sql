@@ -73,8 +73,11 @@ BEGIN NOT ATOMIC
                  WHERE c.TABLE_SCHEMA = DATABASE() AND c.DATA_TYPE IN ('char', 'varchar') AND c.CHARACTER_MAXIMUM_LENGTH < wanted.characters
                  GROUP BY c.TABLE_NAME
             ) DO
-                -- A strict server refuses every ALTER of a table that has a zero date as a default or holds an impossible one.
-                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'' FOR ALTER TABLE `', form.relation, '` ', form.changes);
+                -- Two settings are changed, for this statement only. A strict server refuses every ALTER of a table that has a zero date as a
+                -- default or holds an impossible one. A strict InnoDB refuses it when a row with every column full would not fit into a
+                -- page, which is so in an older row format; the rows that are stored fit as before. SET STATEMENT puts both back to the
+                -- values of the session, also when the ALTER fails.
+                EXECUTE IMMEDIATE CONCAT('SET STATEMENT sql_mode=''ALLOW_INVALID_DATES'', innodb_strict_mode=OFF FOR ALTER TABLE `', form.relation, '` ', form.changes);
             END FOR;
         END;
         IF skipped THEN
