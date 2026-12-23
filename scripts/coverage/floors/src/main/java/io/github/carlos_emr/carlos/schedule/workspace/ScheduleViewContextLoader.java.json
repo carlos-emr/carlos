@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewContextLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 14,
+    "executableLines": 25,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "6c6cfc6b0737bcdb550e7529e4a038887bea594b"
+    "sourceBlob": "967577d93212ebad6e9ac8282adc9fc8811a01c9"
   },
-  "evidenceSha256": "c88e49c47a38f4c763b41a1702fac492f9b146357e3b929488c08b0896059da1"
+  "evidenceSha256": "ba5f8fa2c4a397ad749324b946bce41711b33b4f3f7c3b0f1879a9820bdfb55e"
 }
