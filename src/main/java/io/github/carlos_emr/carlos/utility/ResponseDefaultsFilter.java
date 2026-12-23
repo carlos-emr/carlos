@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import org.apache.logging.log4j.Logger;
 
@@ -163,6 +164,15 @@ public final class ResponseDefaultsFilter implements Filter {
         logger.info("shutdown " + ResponseDefaultsFilter.class.getSimpleName());
     }
 
+    /** Whether the request asks for a file by this build's own hash ({@link BuildInfo#isAssetQuery}). */
+    // SERVLET_QUERY_STRING: the query is only compared with this build's hash; it is not kept, logged or echoed.
+    @SuppressFBWarnings(value = "SERVLET_QUERY_STRING", justification = "The query is only compared with this "
+            + "build's own hash. It is not kept, logged or echoed.")
+    private boolean namesThisBuild(HttpServletRequest request) {
+        // The raw query, never getParameter: that would read a POST's body here.
+        return build.isAssetQuery(request.getQueryString());
+    }
+
     /**
      * Applies encoding, caching, and security header defaults, then delegates to the filter chain.
      *
@@ -190,8 +200,7 @@ public final class ResponseDefaultsFilter implements Filter {
             this.setCaching(request, rawResponse);
         }
 
-        // The raw query, never getParameter: that would read a POST's body here.
-        if (build.isAssetQuery(request.getQueryString())) {
+        if (namesThisBuild(request)) {
             rawResponse.setHeader(ASSET_BUILD_HEADER, ASSET_BUILD_CURRENT);
         }
 
