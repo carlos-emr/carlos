@@ -439,4 +439,138 @@ class ScheduleWorkspaceContextActionUnitTest {
         assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", false));
         verifyNoInteractions(persister);
     }
+
+    @Test
+    @DisplayName("validation DB reads run outside both sessionMutex and context writeLock; saveGroup holds writeLock without sessionMutex")
+    void shouldNotHoldSessionMutex_duringDatabaseCalls() throws Exception {
+        grant(security, "_appointment", "r");
+        grant(security, "_pref", "w");
+        multisites();
+        Object mutex = org.springframework.web.util.WebUtils.getSessionMutex(session());
+        java.util.concurrent.locks.ReentrantReadWriteLock contextLock = ScheduleViewContextLoader.contextLock(session());
+        AtomicBoolean loadMutex = new AtomicBoolean(true);
+        AtomicBoolean loadWriteLock = new AtomicBoolean(true);
+        AtomicBoolean siteMutex = new AtomicBoolean(true);
+        AtomicBoolean groupWriteLock = new AtomicBoolean(true);
+        AtomicBoolean saveMutex = new AtomicBoolean(true);
+        AtomicBoolean saveWriteLock = new AtomicBoolean(false);
+
+        when(settingsLoader.load(SELF)).thenAnswer(call -> {
+            loadMutex.set(Thread.holdsLock(mutex));
+            loadWriteLock.set(contextLock.isWriteLockedByCurrentThread());
+            return settings().multisites().build();
+        });
+        when(siteDao.getAllActiveSites()).thenAnswer(call -> {
+            siteMutex.set(Thread.holdsLock(mutex));
+            return List.of(new Site("FAKE Clinic", "FC", "#00ff00", (byte) 1));
+        });
+        when(resourceResolver.groupOptions(any(), any())).thenAnswer(call -> {
+            groupWriteLock.set(contextLock.isWriteLockedByCurrentThread());
+            return List.of(new GroupOption("_grp_" + GROUP, GROUP, true));
+        });
+        when(persister.saveGroup(SELF, GROUP)).thenAnswer(call -> {
+            saveMutex.set(Thread.holdsLock(mutex));
+            saveWriteLock.set(contextLock.isWriteLockedByCurrentThread());
+            ProviderPreference saved = new ProviderPreference();
+            saved.setMyGroupNo(GROUP);
+            return saved;
+        });
+        request.setParameter("site", "FAKE Clinic");
+        request.setParameter("group", "_grp_" + GROUP);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(loadMutex).isFalse();
+        assertThat(loadWriteLock).isFalse();
+        assertThat(siteMutex).isFalse();
+        assertThat(groupWriteLock).isFalse();
+        assertThat(saveMutex).isFalse();
+        assertThat(saveWriteLock).isTrue();
+    }
+
+    @Test
+    @DisplayName("a concurrent site change during unlocked group validation re-checks the group against the live site")
+    void shouldRevalidateGroup_whenSiteChangesConcurrentlyBeforeCommit() throws Exception {
+        grant(security, "_appointment", "r");
+        grant(security, "_pref", "w");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Clinic");
+        ScheduleSiteScope clinicScope = new ScheduleSiteScope(true, List.of("FAKE Clinic", "FAKE Annex"),
+                "FAKE Clinic", Map.of(), Map.of(), List.of(), List.of(GROUP));
+        ScheduleSiteScope annexScope = new ScheduleSiteScope(true, List.of("FAKE Clinic", "FAKE Annex"),
+                "FAKE Annex", Map.of(), Map.of(), List.of(), List.of());
+        when(resourceResolver.siteScope(info, "FAKE Clinic", true)).thenReturn(clinicScope);
+        when(resourceResolver.siteScope(info, "FAKE Annex", true)).thenReturn(annexScope);
+        when(resourceResolver.groupOptions(info, clinicScope)).thenAnswer(call -> {
+            // Simulate another concurrent context change switching sites before we take writeLock.
+            session().setAttribute(SITE_SELECTED, "FAKE Annex");
+            return List.of(new GroupOption("_grp_" + GROUP, GROUP, true));
+        });
+        when(resourceResolver.groupOptions(info, annexScope)).thenReturn(List.of());
+        request.setParameter("group", "_grp_" + GROUP);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(json(response)).isEqualTo(Map.of("error", "groupNotOffered"));
+        verify(resourceResolver).siteScope(info, "FAKE Annex", true);
+        verifyNoInteractions(persister);
+    }
+
+    @Test
+    @DisplayName("a multisite group-only change commits directly when the remembered site stays unchanged")
+    void shouldCommitGroup_whenMultisiteSiteUnchanged() throws Exception {
+        grant(security, "_appointment", "r");
+        grant(security, "_pref", "w");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Clinic");
+        ScheduleSiteScope clinicScope = new ScheduleSiteScope(true, List.of("FAKE Clinic", "FAKE Annex"),
+                "FAKE Clinic", Map.of(), Map.of(), List.of(), List.of(GROUP));
+        when(resourceResolver.siteScope(info, "FAKE Clinic", true)).thenReturn(clinicScope);
+        when(resourceResolver.groupOptions(info, clinicScope))
+                .thenReturn(List.of(new GroupOption("_grp_" + GROUP, GROUP, true)));
+        ProviderPreference saved = new ProviderPreference();
+        saved.setMyGroupNo(GROUP);
+        when(persister.saveGroup(SELF, GROUP)).thenReturn(saved);
+        request.setParameter("group", "_grp_" + GROUP);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Clinic", "persisted", true));
+        verify(persister).saveGroup(SELF, GROUP);
+    }
+
+    @Test
+    @DisplayName("a concurrent site change during unlocked group validation commits when the new live site also offers the group")
+    void shouldCommitGroup_whenSiteChangesConcurrentlyAndStillOffersGroup() throws Exception {
+        grant(security, "_appointment", "r");
+        grant(security, "_pref", "w");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Clinic");
+        ScheduleSiteScope clinicScope = new ScheduleSiteScope(true, List.of("FAKE Clinic", "FAKE Annex"),
+                "FAKE Clinic", Map.of(), Map.of(), List.of(), List.of(GROUP));
+        ScheduleSiteScope annexScope = new ScheduleSiteScope(true, List.of("FAKE Clinic", "FAKE Annex"),
+                "FAKE Annex", Map.of(), Map.of(), List.of(), List.of(GROUP));
+        when(resourceResolver.siteScope(info, "FAKE Clinic", true)).thenReturn(clinicScope);
+        when(resourceResolver.siteScope(info, "FAKE Annex", true)).thenReturn(annexScope);
+        when(resourceResolver.groupOptions(info, clinicScope)).thenAnswer(call -> {
+            session().setAttribute(SITE_SELECTED, "FAKE Annex");
+            return List.of(new GroupOption("_grp_" + GROUP, GROUP, true));
+        });
+        when(resourceResolver.groupOptions(info, annexScope))
+                .thenReturn(List.of(new GroupOption("_grp_" + GROUP, GROUP, true)));
+        ProviderPreference saved = new ProviderPreference();
+        saved.setMyGroupNo(GROUP);
+        when(persister.saveGroup(SELF, GROUP)).thenReturn(saved);
+        request.setParameter("group", "_grp_" + GROUP);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(json(response)).isEqualTo(Map.of("group", GROUP, "site", "FAKE Annex", "persisted", true));
+        verify(resourceResolver).siteScope(info, "FAKE Annex", true);
+        verify(persister).saveGroup(SELF, GROUP);
+    }
 }

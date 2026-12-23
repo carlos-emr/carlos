@@ -1901,22 +1901,14 @@ test('a visit whose content a drag drew again still offers the rest of its line'
   assert.ok(!shows('sw-appt-open'));
 });
 
-test('a line that is no longer on the page is measured no more', async () => {
+test('a refresh that shows a visit again measures its new line only', async () => {
   const page = await shown();
   const line = () => all(page.visit('aa-1'), (node) => node.className.split(' ').includes('sw-appt'))[0];
-  assert.deepEqual(page.watched(), [line()]);
-
-  const old = line();
-  page.calendar.redrawContent('aa-1');
-  // The browser says so once the line it had measured is gone.
-  page.sized(old);
-  assert.deepEqual(page.watched(), [line()], 'only the line now shown');
-
-  const redrawn = line();
+  const first = line();
   page.controller.refresh();
   await page.answer(rangeAnswer({appointments: [appointment()]}));
-  assert.notEqual(line(), redrawn);
-  assert.deepEqual(page.watched(), [line()], 'nor one of a schedule that a refresh has replaced, measured or not');
+  assert.notEqual(line(), first);
+  assert.deepEqual(page.watchedSizes(), [line()]);
 });
 
 test('the link of a day and of a week is announced in the language of the page', async () => {
@@ -2599,4 +2591,108 @@ test('an accepted move disables encounter and billing links until reload while e
   const refreshedEncounter = refreshedVisit.querySelectorAll('[data-sw-control]').find((n) => n.getAttribute('data-sw-control') === 'encounter E');
   refreshedEncounter.fire('click');
   assert.equal(page.popups.at(-1).url, freshEncounter);
+});
+
+test('a move refused with a 503 or a 429 reverts without stripping links, locking the visit or reloading', async () => {
+  for (const status of [503, 429]) {
+    const encounterUrl = '/carlos/encounter/IncomingEncounter?appointmentNo=1&appointmentDate=2026-12-21&startTime=09:00:00';
+    const dto = appointment({links: [{kind: 'encounter', url: encounterUrl, label: 'E', window: 'encounter'}]});
+    const page = startCalendar();
+    await page.answer(rangeAnswer({appointments: [dto]}));
+    const reverted = drop(page, dto);
+    page.posts[0].reject({kind: 'failed', status});
+    await page.settle();
+
+    assert.deepEqual(reverted, ['a-1'], `status ${status} reverts the drag`);
+    assert.deepEqual(noticesShown(page), ['moveFailed'], `status ${status} reports a clean refusal, not an unknown outcome`);
+    assert.equal(page.unanswered().length, 0, `status ${status} does not fire an immediate reload`);
+    const encounter = page.visit('aa-1').querySelectorAll('[data-sw-control]')
+      .find((node) => node.getAttribute('data-sw-control') === 'encounter E');
+    assert.equal(encounter.href, encounterUrl, `status ${status} keeps encounter link intact`);
+    assert.equal(encounter.getAttribute('aria-disabled'), null);
+    assert.equal(page.calendar.options.eventAllow(null, {extendedProps: {sw: dto}}), true,
+      `status ${status} leaves the visit draggable`);
+  }
+});
+
+test('a visit line is unobserved from ResizeObserver when replaced or unmounted', async () => {
+  const page = await shown();
+  const visit = page.visit('aa-1');
+  const oldCell = all(visit, (node) => node.className === 'sw-appt')[0];
+  assert.equal(page.watchedSizes().includes(oldCell), true, 'mounted visit line is observed');
+
+  page.calendar.redrawContent('aa-1');
+  const newCell = all(visit, (node) => node.className === 'sw-appt')[0];
+  assert.equal(page.watchedSizes().includes(oldCell), false, 'replaced line is unobserved');
+  assert.equal(page.watchedSizes().includes(newCell), true, 'replacement line is observed');
+
+  page.controller.refresh();
+  await page.answer(rangeAnswer({appointments: []}));
+  assert.deepEqual(page.watchedSizes(), [], 'unmounted visit line is unobserved');
+});
+
+test('focusin on a visit whose content is momentarily absent does not fail', async () => {
+  const page = await shown();
+  const visit = page.visit('aa-1');
+  // Simulate FullCalendar replacing inner content when focusin arrives.
+  visit.childNodes.slice().forEach((child) => visit.removeChild(child));
+  page.keyboard(true);
+  assert.doesNotThrow(() => {
+    visit.focus();
+  });
+});
+
+test('stale provider and week day headings are dropped when unmounted or replaced by another view', async () => {
+  const page = await shown();
+  const firstHeading = page.calendar.options.resourceDayHeaderContent(
+    {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes[0];
+  const firstButton = all(firstHeading, (node) => node.className === 'sw-resource-name')[0];
+  firstButton.focus();
+
+  // Switch to a different provider: the previous provider heading is pruned from drawn.
+  const otherResource = {id: '101', title: 'FAKE-OTHER', order: 0, self: false,
+    days: [{date: '2026-12-21', count: 0, scheduled: true}]};
+  page.controller.refresh();
+  await page.answer(rangeAnswer({resources: [otherResource], appointments: []}));
+  const outside = element('button');
+  page.controller.refresh();
+  await page.answer(rangeAnswer({resources: [otherResource], appointments: []}));
+  assert.notEqual(page.doc.activeElement, outside);
+
+  const otherHeading = page.calendar.options.resourceDayHeaderContent(
+    {resource: {extendedProps: {sw: otherResource}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes[0];
+  const wrapper = element('th');
+  wrapper.appendChild(otherHeading);
+  const otherButton = all(otherHeading, (node) => node.className === 'sw-resource-name')[0];
+  otherButton.focus();
+  // Unmounting the heading drops it from drawn so a subsequent refresh does not restore focus to it.
+  page.calendar.options.resourceDayHeaderWillUnmount({resource: {id: '101'}, el: wrapper});
+  let replaced = null;
+  page.calendar.setOption = function (name, value) {
+    this.options[name] = value;
+    if (name === 'resources') {
+      const nodes = page.calendar.options.resourceDayHeaderContent(
+        {resource: {extendedProps: {sw: otherResource}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes;
+      replaced = all({childNodes: nodes}, (node) => node.className === 'sw-resource-name')[0];
+    }
+  };
+  page.controller.refresh();
+  const nextOther = Object.assign({}, otherResource, {title: 'FAKE-OTHER-2'});
+  await page.answer(rangeAnswer({resources: [nextOther], appointments: []}));
+  assert.notEqual(page.doc.activeElement, replaced, 'unmounted heading is no longer tracked for focus restore');
+
+  const weekPage = startCalendar({config: {mode: 'week', date: '2026-12-21'}});
+  await weekPage.answer(rangeAnswer({mode: 'week', start: '2026-12-21', end: '2026-12-28'}));
+  const dayHolder = weekPage.calendar.options.dayHeaderContent({date: new Date(Date.UTC(2026, 11, 21)), text: 'Mon 21'}).domNodes[0];
+  const dayWrapper = element('th');
+  dayWrapper.appendChild(dayHolder);
+  const dayButton = all(dayHolder, (node) => node.className === 'sw-week-day-link')[0];
+  dayButton.focus();
+  weekPage.calendar.options.dayHeaderWillUnmount({date: new Date(Date.UTC(2026, 11, 21)), el: dayWrapper});
+  // A fresh day header rendered on refresh does not receive restored focus because the unmounted one was dropped.
+  const freshDayHolder = weekPage.calendar.options.dayHeaderContent({date: new Date(Date.UTC(2026, 11, 21)), text: 'Mon 21'}).domNodes[0];
+  const freshDayButton = all(freshDayHolder, (node) => node.className === 'sw-week-day-link')[0];
+  weekPage.controller.refresh();
+  await weekPage.answer(rangeAnswer({mode: 'week', start: '2026-12-21', end: '2026-12-28'}));
+  assert.notEqual(weekPage.doc.activeElement, freshDayButton, 'unmounted day heading is dropped from drawn');
 });

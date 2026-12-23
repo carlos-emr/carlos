@@ -274,6 +274,6 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-/+sCyoqVne2YIgBPe106jtmDAqVbA97hrOeI31/DfV0nE8B6fDtmQ1jdEYCSUzoE"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mz/7PzztJZffaRnDMov7WFS6vdVlGsyq61zMC1uE4rl9POzv3PsA9W7GEkKg3nvx"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-k7E7SHCYdI403tI/jdLfJ+XOynMHUwsF1j6I3X/8qT1O17G8968w8RzGoxVwtqgO"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-jxMeCN3A4sBRvfN22X5EW84D8c3n5RgZr75t9ZCWlcAgK5EHE+Lil4v7ajCBw6VT"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-eL59pI8M7rh8w0ro6rMdBvluTMKOr3ZqGYiB2JSl0MiGunqQLClSRQAvWd9kxjJ+"></script>
 </body>
 </html>

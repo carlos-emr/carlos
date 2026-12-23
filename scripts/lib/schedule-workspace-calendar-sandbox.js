@@ -365,11 +365,11 @@ function startCalendar(options = {}) {
     keyboard: (used) => { focused.keyboard = used; },
     /** The element an appointment is drawn in. */
     visit: (id) => calendar.drawn.find((entry) => entry.event.id === id).el,
-    /** The elements whose size the page has asked to be told of. */
-    watched: () => sizeWatchers.flatMap((watcher) => Array.from(watcher.watched)),
     /** What a ResizeObserver tells the page once an element it watches has its size. */
     sized: (node) => sizeWatchers.filter((watcher) => watcher.watched.has(node))
       .forEach((watcher) => watcher.callback([{target: node}])),
+    /** Elements currently watched by every ResizeObserver on the page. */
+    watchedSizes: () => sizeWatchers.flatMap((watcher) => Array.from(watcher.watched)),
     /** The refresh timer's turn. */
     poll: () => timers.forEach((callback) => callback()),
     /** What the page handed to workspace-sync.js: refresh and reloadPage, for windows it opened. */

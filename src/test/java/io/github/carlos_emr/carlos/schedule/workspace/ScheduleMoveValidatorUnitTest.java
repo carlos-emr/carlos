@@ -711,4 +711,15 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(result.status()).isEqualTo(403);
         verifyNoInteractions(templateComposer);
     }
+
+    @Test
+    @DisplayName("a move within the same column checks mayView only once")
+    void shouldCheckMayViewOnce_whenMovingWithinSameColumn() {
+        when(appointmentDao.find(anyInt())).thenReturn(stored(42, OTHER, 1_766_300_000_000L));
+
+        ScheduleMoveValidator.Result result = validator.validate(move("providerNo", OTHER), info, VIEW);
+
+        assertThat(result.accepted()).isTrue();
+        verify(resourceResolver).mayView(any(), any(), any(), anyBoolean(), eq(OTHER));
+    }
 }

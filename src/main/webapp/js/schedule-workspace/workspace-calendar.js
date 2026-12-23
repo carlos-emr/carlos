@@ -1176,13 +1176,13 @@
           revert();
           settled();
           reportChange(failure, 'move');
-          // The revert shows where the drag started, which need not be where the server has it: a
-          // failure without a reason (no answer, a server error, an answer that could not be read)
-          // may have stored the move after all. Read the range again, whatever the polling
-          // setting; a failed read says so and offers Retry. A reasoned refusal (a rule, the
-          // CSRF guard, a lost session, a missing right) stored nothing, and a stale or missing
-          // appointment has already been reloaded by report().
-          if (!failure || failure.kind === 'network' || failure.kind === 'failed') {
+          // The revert shows where the drag started, which need not be where the server has it: an
+          // unanswered failure (no answer, a server error other than 503, an answer that could not be
+          // read) may have stored the move after all. Read the range again, whatever the polling
+          // setting; a failed read says so and offers Retry. A reasoned refusal (a rule, the CSRF
+          // guard, a lost session, a missing right, a 429 or a 503) stored nothing, and a stale or
+          // missing appointment has already been reloaded by reportChange().
+          if (!failure || api.unanswered(failure)) {
             // Held until then: the place it was put back to may no longer be its own.
             outdated[appointment.id] = true;
             holdStaleLinks();
@@ -1390,14 +1390,45 @@
     // Marks each visit whose one line has no room for all of it: "…" at its end offers the rest.
     var lineSizes = new root.ResizeObserver(function (entries) {
       entries.forEach(function (entry) {
-        if (host.contains(entry.target)) {
-          entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
-        } else {
-          // A drag drew the visit's content again: this is the line it had before.
-          lineSizes.unobserve(entry.target);
-        }
+        entry.target.classList.toggle('sw-appt-cut', entry.target.scrollWidth > entry.target.clientWidth);
       });
     });
+    var observedLines = {};
+
+    function unobserveLine(id, expected) {
+      var node = observedLines[id];
+      if (!node || (expected && expected !== node)) {
+        return;
+      }
+      if (typeof lineSizes.unobserve === 'function') {
+        lineSizes.unobserve(node);
+      }
+      delete observedLines[id];
+    }
+
+    /** Drops provider and day headings that no longer belong to the view shown. */
+    function pruneDrawn() {
+      var keep = {};
+      if (range && (state.mode === 'day' || state.mode === 'timeline')) {
+        range.resources.forEach(function (resource) {
+          keep['h' + resource.id] = true;
+        });
+      }
+      if (state.mode === 'week' && calendar.view && calendar.view.activeStart && calendar.view.activeEnd) {
+        var day = new Date(Date.UTC(calendar.view.activeStart.getUTCFullYear(),
+          calendar.view.activeStart.getUTCMonth(), calendar.view.activeStart.getUTCDate()));
+        while (day < calendar.view.activeEnd) {
+          keep['d' + render.isoDate(day)] = true;
+          day = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate() + 1));
+        }
+      }
+      Object.keys(drawn).forEach(function (key) {
+        var prefix = key.charAt(0);
+        if ((prefix === 'h' || prefix === 'd') && !keep[key]) {
+          delete drawn[key];
+        }
+      });
+    }
 
     /** Shows a visit's whole line, over what is beside it. */
     function openLine(cell) {
@@ -1411,7 +1442,9 @@
     function lineNodes(dto) {
       var nodes = visitNodes(dto);
       var more = nodes[0].querySelectorAll('[data-sw-more]')[0];
+      unobserveLine(dto.id);
       if (more) {
+        observedLines[dto.id] = nodes[0];
         lineSizes.observe(nodes[0]);
         more.addEventListener('click', function (event) {
           // Not the visit's own click, which opens its edit form.
@@ -1448,7 +1481,10 @@
       visit.addEventListener('mouseleave', close);
       visit.addEventListener('focusin', function (event) {
         if (event.target.matches(':focus-visible')) {
-          openLine(content());
+          var cell = content();
+          if (cell) {
+            openLine(cell);
+          }
           visit.setAttribute('aria-describedby', 'sw-tooltip');
           showTooltip({event: appointment, el: visit});
           root.setTimeout(function () {
@@ -1495,6 +1531,7 @@
         calendar.removeAllEventSources();
         calendar.addEventSource({id: 'sw', events: events()});
       });
+      pruneDrawn();
       restoreFocus(held);
       if (state.mode === 'week' && range && range.resources.length === 1) {
         // The week's provider need not have been on the view it was opened from.
@@ -2784,12 +2821,24 @@
       resourceDayHeaderContent: function (arg) {
         return headerNodes(arg.resource, arg.date);
       },
+      resourceDayHeaderWillUnmount: function (arg) {
+        var key = arg.resource ? 'h' + arg.resource.id : null;
+        if (key && drawn[key] && (!arg.el || arg.el.contains(drawn[key]))) {
+          delete drawn[key];
+        }
+      },
       resourceDayHeaderClass: function (arg) {
         var dto = arg.resource.extendedProps.sw;
         return 'sw-column-head ' + (dto.order % 2 === 0 ? 'sw-header-a' : 'sw-header-b') + (dto.self ? ' sw-header-self' : '');
       },
       resourceCellContent: function (arg) {
         return headerNodes(arg.resource, null);
+      },
+      resourceCellWillUnmount: function (arg) {
+        var key = arg.resource ? 'h' + arg.resource.id : null;
+        if (key && drawn[key] && (!arg.el || arg.el.contains(drawn[key]))) {
+          delete drawn[key];
+        }
       },
       resourceColumnHeaderContent: function () {
         return {domNodes: [render.el(doc, 'span', 'sw-timeline-heading', label('timeline', 'Timeline'))]};
@@ -2819,6 +2868,12 @@
         var holder = weekHeading(arg.date, button);
         drawn['d' + render.isoDate(arg.date)] = holder;
         return {domNodes: [holder]};
+      },
+      dayHeaderWillUnmount: function (arg) {
+        var key = arg.date ? 'd' + render.isoDate(arg.date) : null;
+        if (key && drawn[key] && (!arg.el || arg.el.contains(drawn[key]))) {
+          delete drawn[key];
+        }
       },
       slotHeaderClass: function (arg) {
         return slotMinute(arg) % 60 === 0 ? 'sw-time-00' : 'sw-time-not00';
@@ -2894,10 +2949,13 @@
         if (drawn[arg.event.id] === arg.el) {
           delete drawn[arg.event.id];
         }
-        // Here, because a page in a background tab is refreshed too and measures nothing.
-        Array.prototype.forEach.call(arg.el.querySelectorAll('[data-sw-appointment]'), function (cell) {
-          lineSizes.unobserve(cell);
-        });
+        var dto = arg.event.extendedProps && arg.event.extendedProps.sw;
+        if (dto && arg.el) {
+          var cell = arg.el.querySelectorAll('[data-sw-appointment]')[0];
+          if (cell) {
+            unobserveLine(dto.id, cell);
+          }
+        }
       },
       // FullCalendar calls the Stop before the Drop or Resize, which counts its move before any
       // load that the Stop let through can answer (answers are handled later, never inside it).

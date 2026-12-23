@@ -268,7 +268,8 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
 
     @Override
     public List<Appointment> getAppointmentHistory(Integer demographicNo, Integer offset, Integer limit) {
-        String sql = "select a from Appointment a where a.demographicNo=?1 and (a.status is null or a.status not in ('D')) order by a.appointmentDate DESC, a.startTime DESC";
+        String sql = "select a from Appointment a where a.demographicNo=?1" + VISIT_NOT_DELETED
+                + "order by a.appointmentDate DESC, a.startTime DESC";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demographicNo);
         query.setFirstResult(offset);
