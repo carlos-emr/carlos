@@ -28,6 +28,9 @@
   /** The top menu's alert slots, in the order the legacy page refreshes them. */
   var TAB_ALERT_IDS = ['oscar_new_lab', 'oscar_new_msg', 'oscar_new_tickler', 'oscar_aged_consults', 'oscar_scratch'];
 
+  /** How long one count may take, its body included, in milliseconds: as long as a read of the schedule. */
+  var TAB_ALERT_LIMIT = 60000;
+
   /** The ids the tab alert fragment may carry (the message counts). */
   var FRAGMENT_IDS = ['demographicMessageCount', 'totalMessageCount', 'integratorMessageCount'];
 
@@ -246,8 +249,10 @@
     }
 
     // The latest request per menu slot: an answer another request has overtaken is dropped, or an
-    // older count could replace the newer one.
+    // older count could replace the newer one. A failure is dropped only when a newer request has been
+    // answered: while that one still waits, the menu shows an old count.
     var tabAlertRequests = {};
+    var tabAlertsAnswered = {};
 
     function refreshTabAlerts(id) {
       if (TAB_ALERT_IDS.indexOf(id) === -1) {
@@ -259,8 +264,12 @@
         return Promise.resolve();
       }
       var request = tabAlertRequests[id] = (tabAlertRequests[id] || 0) + 1;
+      var controller = new root.AbortController();
+      var timer = root.setTimeout(function () {
+        controller.abort();
+      }, TAB_ALERT_LIMIT);
       return root.fetch(contextPath + '/provider/ViewTabAlertsRefresh?id=' + encodeURIComponent(id), {
-        method: 'GET', credentials: 'same-origin', cache: 'no-store',
+        method: 'GET', credentials: 'same-origin', cache: 'no-store', signal: controller.signal,
         headers: {'X-Requested-With': 'XMLHttpRequest', 'Accept': 'text/html'}
       }).then(function (response) {
         return response.text().then(function (text) {
@@ -269,6 +278,7 @@
             throw new Error('tab alerts unavailable');
           }
           if (request === tabAlertRequests[id]) {
+            tabAlertsAnswered[id] = request;
             replaceSlot(doc, slot, text, contextPath);
             if (failingTabAlerts[id]) {
               delete failingTabAlerts[id];
@@ -279,13 +289,15 @@
           }
         });
       }).catch(function () {
-        if (request === tabAlertRequests[id]) {
+        if (request > (tabAlertsAnswered[id] || 0)) {
           var known = Object.keys(failingTabAlerts).length > 0;
           failingTabAlerts[id] = true;
           if (!known) {
             options.notify('tabAlertsFailed');
           }
         }
+      }).then(function () {
+        root.clearTimeout(timer);
       });
     }
 

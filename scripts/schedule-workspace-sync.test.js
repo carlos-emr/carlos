@@ -209,7 +209,8 @@ test('a page on another site opens with noopener and no opener; a CARLOS page ke
   assert.deepEqual([opened[2].name, opened[2].features], ['_blank', 'noopener']);
 });
 
-test('an alert count overtaken by a newer one for the same slot is dropped', async (t) => {
+/** A menu with a message and a lab count, whose requests the test answers one by one. */
+function alertMenu(t) {
   const saved = {location: globalThis.location, document: globalThis.document, fetch: globalThis.fetch,
     DOMParser: globalThis.DOMParser, BroadcastChannel: globalThis.BroadcastChannel};
   const names = ['popupPage', 'popupPage2', 'popup', 'popUpEncounter', 'popupOscarRx', 'popupInboxManager',
@@ -238,13 +239,20 @@ test('an alert count overtaken by a newer one for the same slot is dropped', asy
     }
   };
   const requests = [];
-  globalThis.fetch = url => new Promise((resolve, reject) => {
-    requests.push({url, reject, answer: body => resolve({ok: true, redirected: false,
+  globalThis.fetch = (url, init) => new Promise((resolve, reject) => {
+    // An aborted request fails, as the browser's own does.
+    init.signal.addEventListener('abort', () => reject(new Error('FAKE abort')), {once: true});
+    requests.push({url, signal: init.signal, reject, answer: body => resolve({ok: true, redirected: false,
       headers: {get: () => 'text/html;charset=UTF-8'}, text: async () => body})});
   });
   const notices = [];
   sync.install({config: {contextPath: '/carlos', navigationMode: 'popup'},
     refresh() {}, reloadPage() {}, notify: kind => notices.push(kind), clear: kind => notices.push('-' + kind)});
+  return {slots, requests, notices};
+}
+
+test('an alert count overtaken by a newer one for the same slot is dropped', async (t) => {
+  const {slots, requests, notices} = alertMenu(t);
 
   const older = globalThis.refreshTabAlerts('oscar_new_msg');
   const newer = globalThis.refreshTabAlerts('oscar_new_msg');
@@ -283,6 +291,44 @@ test('an alert count overtaken by a newer one for the same slot is dropped', asy
   assert.deepEqual(notices, ['tabAlertsFailed', '-tabAlertsFailed'], 'every count is current again');
   await refreshed('oscar_new_lab');
   assert.deepEqual(notices, ['tabAlertsFailed', '-tabAlertsFailed', 'tabAlertsFailed'], 'a second outage is said too');
+});
+
+test('a menu count that never answers is given up and said, even while a newer one waits', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {slots, requests, notices} = alertMenu(t);
+
+  const stalled = globalThis.refreshTabAlerts('oscar_new_msg');
+  t.mock.timers.tick(30000);
+  const newer = globalThis.refreshTabAlerts('oscar_new_msg');
+  t.mock.timers.tick(30000);
+  await stalled;
+  assert.equal(requests[0].signal.aborted, true);
+  assert.deepEqual(notices, ['tabAlertsFailed'], 'the count on the menu is an old one');
+  assert.equal(requests[1].signal.aborted, false, 'the newer request has its own time');
+  requests[1].answer('2');
+  await newer;
+  assert.equal(slots.oscar_new_msg.shown, '2');
+  assert.deepEqual(notices, ['tabAlertsFailed', '-tabAlertsFailed'], 'its answer makes the count current again');
+  t.mock.timers.tick(60000);
+  assert.equal(requests[1].signal.aborted, false, 'an answered request has no time limit left');
+});
+
+test('the time limit of a menu count covers an answer that stops halfway', async (t) => {
+  t.mock.timers.enable({apis: ['setTimeout']});
+  const {requests, notices} = alertMenu(t);
+  globalThis.fetch = async (url, init) => {
+    requests.push({url});
+    return {ok: true, redirected: false, headers: {get: () => 'text/html'},
+      text: () => new Promise((resolve, reject) => {
+        init.signal.addEventListener('abort', () => reject(new Error('FAKE abort')), {once: true});
+      })};
+  };
+
+  const halfway = globalThis.refreshTabAlerts('oscar_new_lab');
+  await new Promise(setImmediate);
+  t.mock.timers.tick(60000);
+  await halfway;
+  assert.deepEqual(notices, ['tabAlertsFailed']);
 });
 
 test('install gives the top menu the saved mode and keeps it in step with later changes', (t) => {

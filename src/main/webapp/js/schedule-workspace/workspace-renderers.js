@@ -154,6 +154,25 @@
   }
 
   /**
+   * Reversing a bill: a button, because the server takes it only as a POST, which the page sends once
+   * the question before it is answered. A link's address, opened in a new tab by hand, would be refused.
+   */
+  function unbillButton(doc, link, opts) {
+    var button = el(doc, 'button', 'sw-link sw-link-' + link.kind, link.label || '');
+    button.type = 'button';
+    button.setAttribute('data-sw-control', link.kind + ' ' + (link.label || ''));
+    if (link.title) {
+      button.title = link.title;
+    }
+    button.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      opts.open(link);
+    });
+    return ownKeys(button);
+  }
+
+  /**
    * The link element for a server link: a real address (so it can be opened in a new tab by hand)
    * whose click the page turns into the legacy popup.
    */
@@ -349,7 +368,7 @@
       var linkLine = el(doc, 'span', 'sw-appt-links');
       links.forEach(function (link) {
         linkLine.appendChild(el(doc, 'span', 'sw-link-separator', '|'));
-        linkLine.appendChild(linkElement(doc, link, opts));
+        linkLine.appendChild(link.kind === 'unbill' ? unbillButton(doc, link, opts) : linkElement(doc, link, opts));
       });
       line.appendChild(linkLine);
     }

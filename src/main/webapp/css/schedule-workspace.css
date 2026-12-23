@@ -763,6 +763,15 @@ body.sw-page {
     text-decoration: none;
 }
 
+/* The reversal of a bill is a button that looks like the links beside it. */
+button.sw-link {
+    border: 0;
+    padding: 0;
+    background: none;
+    font: inherit;
+    font-weight: bold; /* as receptionistapptstyle.css gives every link */
+}
+
 .sw-link:hover {
     background-color: blue;
     color: #ffffff;

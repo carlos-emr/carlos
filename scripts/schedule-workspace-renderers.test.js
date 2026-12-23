@@ -282,6 +282,24 @@ test('a link the page holds back opens neither by hand nor from the menu, and on
   }
 });
 
+test('reversing a bill is a button with no address to open by hand', () => {
+  const doc = fakeDocument();
+  const setting = options();
+  const cell = render.appointmentNodes(doc, appointment({links: [
+    {kind: 'unbill', label: '-B', title: 'FAKE unbill', url: '/carlos/billing/CA/ON/BillingDeleteWithoutNo?appointment_no=1'},
+    {kind: 'rx', label: 'Rx', url: '/carlos/oscarRx/choosePatient?demographicNo=7'}]}), setting.opts);
+  const unbill = byClass(cell, 'sw-link-unbill')[0];
+  assert.equal(unbill.tagName.toLowerCase(), 'button', 'the server takes it only as a POST, after the question');
+  assert.equal(unbill.type, 'button');
+  assert.equal(unbill.href, undefined);
+  assert.equal(unbill.textContent, '-B');
+  assert.equal(unbill.title, 'FAKE unbill');
+  assert.equal(unbill.getAttribute('data-sw-control'), 'unbill -B');
+  assert.equal(unbill.fire('click'), true, 'the visit under it does not open');
+  assert.equal(setting.calls.open.length, 1);
+  assert.equal(byClass(cell, 'sw-link-rx')[0].tagName.toLowerCase(), 'a');
+});
+
 test('the site label shows the site even when it has no colour', () => {
   const doc = fakeDocument();
   const site = byClass(render.appointmentNodes(doc, appointment({siteColour: null}), options().opts), 'sw-appt-site')[0];
