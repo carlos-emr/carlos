@@ -81,6 +81,10 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -107,6 +111,7 @@ class FormLifecycleIntegrationTest {
     private FakeOperation orderer;
     private FakeOperation rate;
     private FakeOperation measure;
+    private boolean isReplyLost;
 
     @BeforeEach
     void prepare() throws Exception {
@@ -119,7 +124,7 @@ class FormLifecycleIntegrationTest {
                 + " type varchar(20) NOT NULL, content varchar(60) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         database.grant("/native-forms/samples/inventory.json");
         site = new FakeClinic(new FakeClinic.Stores(database.backends(), database.directory(), database.ledger(), database.drafts(), database.deliveries(),
-                database.transactions(), this::everything));
+                transactions(database.transactions()), this::everything));
         site.patient = PATIENT;
         site.reads("measurement.history@1", (_, _) -> OperationResult.ok(List.of()), Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true),
                 "instructions", new FormOperation.Port(ValueType.TEXTS, true, true), "limit", new FormOperation.Port(ValueType.DECIMAL, false, true))).lists(Map.of("date", ValueType.DATE, "value", ValueType.TEXT));
@@ -146,6 +151,29 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/operations/rate", "{'operation': 'fake.rate@1', 'load': 'open'}")
                 .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}"), "order");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
+    }
+
+    /** The real transactions. Once when {@link #isReplyLost} says so, the database commits and its reply does not arrive. */
+    private PlatformTransactionManager transactions(PlatformTransactionManager real) {
+        return new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                return real.getTransaction(definition);
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                real.commit(status);
+                if (!isReplyLost) return;
+                isReplyLost = false;
+                throw new TransactionSystemException("FAKE connection lost");
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {
+                real.rollback(status);
+            }
+        };
     }
 
     @AfterEach
@@ -347,6 +375,27 @@ class FormLifecycleIntegrationTest {
     }
 
     // 2. One submission gives one record
+
+    /** The page keeps a draft while the outcome of a save is unknown. Only answers that are in no record stay in it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheDraftOfAnUncertainSave_onlyWithLaterAnswers(boolean isLater) throws Exception {
+        Edit submission = start().set("edgeTop", "3");
+        isReplyLost = true;
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.save(submission)).code()).isEqualTo(Code.UNCERTAIN);
+        AnswerPatch sent = submission.request().patch();
+        var typed = new LinkedHashMap<>(sent.values());
+        if (isLater) typed.put("edgeLeft", Answer.of("7"));
+        site.lifecycle.draft(site.user, site.session, submission.request().token(), new AnswerPatch(typed, sent.rows()));
+        assertThat(count("native_form_draft")).isOne();
+
+        SaveOutcome confirmed = site.save(submission);
+
+        assertThat(confirmed.replayed()).isTrue();
+        assertThat(count("native_form_draft")).isEqualTo(isLater ? 1 : 0);
+        site.save(edit(confirmed.token()).set("edgeLeft", "7"));
+        assertThat(count("native_form_draft")).isZero();
+    }
 
     @Test
     void shouldSaveOnce_whenTheSameSubmissionArrivesAgain() throws Exception {
