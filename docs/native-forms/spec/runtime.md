@@ -297,7 +297,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 | `form/nativeDraft` | POST JSON | Keep or discard a draft |
 | `form/nativeInvoke` | POST JSON | Read, lookup or confirmed write operation |
 | `form/nativeWindow` | POST JSON | `token`, `open`: the page is still open, or was closed |
-| `form/nativeReport` | POST JSON | `report`, `selection` (absent: what the report prints when nobody chooses; one id, or several with a comma between them), and `record` or `token` with the changes. PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf` |
+| `form/nativeReport` | POST JSON | `report`, `selection` (absent: what the report prints when nobody chooses; one id, or several with a comma between them), and `record` or `token` with the changes. PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf`. The page shows it only when it is whole, from `%PDF-` to `%%EOF` |
 | `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with the right of this form, r |
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version. The stored zero of a box to tick (control `checkbox`, `radio` or `hidden`) means "not ticked" and never "no": the item has no answer, and what is stored is in the extension `stored-value`. A question with yes and no keeps `valueBoolean` false |
 | `form/nativeHistory` | GET | History list of one form and patient |

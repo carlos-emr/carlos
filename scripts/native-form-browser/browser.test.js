@@ -1539,6 +1539,13 @@ describe('commands of a package', () => {
             };
         });
         const outdated = page.locator('[data-notice=chart-window]');
+        /** Enters a text and presses the button in one moment, so that no save in time can come between. */
+        const save = text => button(page, 'Save').evaluate((pressed, line) => {
+            const input = document.querySelector('#native-form [data-item=line1]');
+            input.value = line;
+            for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, {bubbles: true}));
+            pressed.click();
+        }, text);
         await fill(page, {line1: 'FAKE one'});
         await saved(page);
         assert.deepEqual(await calls(), [[true, '1']], 'the first save made the record');
@@ -1546,17 +1553,19 @@ describe('commands of a package', () => {
         await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2), 5000);
         await saved(page);
         assert.equal((await calls()).length, 1, 'not every few seconds');
-        await fill(page, {line1: 'FAKE three'});
-        await button(page, 'Save').click();
+        await save('FAKE three');
         await eventually(async () => assert.equal((await calls()).length, 2));
         assert.equal(await outdated.count(), 0);
         await page.evaluate(() => window.failLater());
         await outdated.waitFor();
         await outdated.getByRole('button').click();
         await page.evaluate(() => { window.outcome = false; });
-        await fill(page, {line1: 'FAKE four'});
-        await button(page, 'Save').click();
+        await save('FAKE four');
         await outdated.waitFor();
+        await page.evaluate(() => { window.outcome = true; });
+        await save('FAKE five');
+        await eventually(async () => assert.equal((await calls()).length, 4));
+        assert.equal(await outdated.count(), 0, 'the chart shows it now');
     });
 
     it('tells a page of another site nothing about the form, and leaves it no way back to it', async () => {
@@ -1634,6 +1643,28 @@ describe('commands of a package', () => {
         await eventually(async () => assert.equal(await dialog(page).count(), 0));
         assert.equal(await field(page, 'judge').inputValue(), 'FAKE Kestrel');
         assert.equal(await page.evaluate(() => 'receiveNativeReferral' in window), false);
+    });
+
+    it('takes one value, and only from the window that it opened', async () => {
+        const page = await openData(pageData(directory('kite-club'), {...KITE, links: {clubList: {url: '/carlos/lookup?x=1', width: 500, height: 400}}}), {assets: directory('kite-club')});
+        await button(page, 'Next').click();
+        await page.evaluate(() => {
+            const {open} = window;
+            window.open = (...given) => window.picker = open.apply(window, given);
+        });
+        const popup = page.waitForEvent('popup');
+        await button(page, 'Club list').click();
+        const isGone = (await popup).waitForEvent('close');
+        await dialog(page).waitFor();
+        const choice = name => ['77', name, 'FAKE street', '555-0100', ''];
+        assert.equal(await page.evaluate(given => window.receiveNativeReferral(window, given), choice('FAKE Owl')), false, 'from the form itself');
+        await page.evaluate(() => { window.postMessage({type: 'carlos-form-lookup', fields: {formattedName: 'FAKE Owl'}}, location.origin); });
+        await page.waitForTimeout(300);
+        assert.equal(await dialog(page).count(), 1, 'it still waits');
+        assert.deepEqual(await page.evaluate(all => all.map(given => window.receiveNativeReferral(window.picker, given)), ['FAKE Kestrel', 'FAKE Merlin'].map(choice)), [true, false]);
+        await eventualValue(page, 'judge', 'FAKE Kestrel');
+        await isGone;
+        assert.equal(await dialog(page).count(), 0);
     });
 
     it('can still save after a command that failed', async () => {
@@ -3490,6 +3521,69 @@ describe('a save that ends the work', () => {
         await held(late).waitFor();
         assert.equal(await late.locator('#encounterFormRecovery').isVisible(), true, 'the note could not take it, and the warning is there as well');
         assert.equal(late.isClosed(), false);
+    });
+
+    describe('while the script that knows the chart window did not load', () => {
+        const outdated = page => page.locator('[data-notice=chart-window]');
+        const opened = async ({hasText = false, hasOpener = true, change = () => {
+            delete window.encounterTarget;
+            delete window.refreshEncounterForms;
+            delete window.completeEncounterForm;
+        }} = {}) => {
+            const data = pageData(directory('river-walk'));
+            if (hasText) data.behaviour.lifecycle.encounterText = {text: 'noteText', with: {km: {item: 'distance'}}};
+            data.messages.noteText = 'FAKE walk of {km} km';
+            const first = await openData(data, {assets: directory('river-walk')});
+            const popup = hasOpener && first.waitForEvent('popup');
+            if (hasOpener) await first.evaluate(() => { window.open(location.href, '_blank'); });
+            const page = await popup || first;
+            await page.waitForSelector('#native-form[data-state]');
+            await page.evaluate(change);
+            await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+            await completeWalk(page);
+            return page;
+        };
+
+        it('says after a save that the chart still has the earlier list, and stays open for it after the last one', async () => {
+            const page = await opened();
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.match(await outdated(page).textContent(), /The form is saved\..*still shows the earlier list/);
+            await fill(page, {guide: 'FAKE Moss'});
+            await saveExit(page);
+            await held(page).getByText('still shows the earlier list').waitFor();
+            await page.waitForTimeout(600);
+            assert.deepEqual([await closed(page), await outdated(page).count(), backend.bodies('nativeSave').length], [0, 0, 2]);
+            await held(page).getByRole('button', {name: 'Close'}).click();
+            await page.waitForSelector('body[data-closed]');
+        });
+
+        it('does the same when the script is there and could not reach the chart', async () => {
+            const page = await opened({change: () => { window.refreshEncounterForms = () => false; }});
+            await saveExit(page);
+            await held(page).getByText('still shows the earlier list').waitFor();
+            await page.waitForTimeout(600);
+            assert.equal(await closed(page), 0);
+        });
+
+        for (const hasOpener of [true, false]) it(`offers the text for the note before the window closes, ${hasOpener ? 'and says that the chart is out of date' : 'also when no window opened this one'}`, async () => {
+            const page = await opened({hasText: true, hasOpener});
+            await saveExit(page);
+            await page.locator('#encounterFormRecovery').waitFor();
+            assert.equal(await page.locator('#encounterFormReference').inputValue(), 'FAKE walk of 10 km');
+            await page.waitForTimeout(600);
+            assert.deepEqual([await closed(page), await held(page).filter({hasText: 'still shows the earlier list'}).count()], [0, Number(hasOpener)]);
+        });
+
+        it('says nothing in a window that no other one opened', async () => {
+            const page = await opened({hasOpener: false});
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.equal(await outdated(page).count(), 0);
+            await saveExit(page);
+            await page.waitForSelector('body[data-closed]');
+            assert.equal(await held(page).count(), 0);
+        });
     });
 
     it('gives the text for the note after a repeat as well', async () => {
@@ -6260,6 +6354,56 @@ describe('printing and reports', () => {
         await dialog(page).getByText('Save the form before you print this report.').waitFor();
         assert.deepEqual(backend.bodies('nativeSave'), []);
         assert.equal(backend.bodies('nativeReport').length, 1);
+    });
+
+    it('saves a new form in which nothing was entered when its report asks for that, once, also after a lost answer', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, initial: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}});
+        data.behaviour.commands.report.steps = [{do: 'print', report: 'kept', save: 'always'}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        const wouldAsk = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', {cancelable: true})));
+        assert.equal(await wouldAsk(), false, 'nothing is lost with it');
+        backend.next('nativeSave', lost, lost);
+        await button(page, 'PDF').click();
+        await notice(page, 'did not confirm').waitFor();
+        assert.deepEqual([await wouldAsk(), backend.bodies('nativeReport').length], [true, 0]);
+        await button(page, 'PDF').click();
+        await dialog(page).locator('iframe').waitFor();
+        const [first, ...repeats] = backend.bodies('nativeSave');
+        assert.deepEqual(repeats, [first, first]);
+        assert.deepEqual(first.set, {}, 'the server has these answers itself, and nobody has entered them');
+        assert.deepEqual(backend.bodies('nativeReport').map(({record: id}) => id), ['501']);
+        assert.equal([...backend.forms.values()].at(-1).revision, 1);
+        await answer(page, 'Close');
+        assert.equal(await wouldAsk(), false);
+    });
+
+    it('makes one report for two presses in the same moment', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.commands.report.steps = [{do: 'print', report: 'sheet', selection: 'calm', save: 'never'}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        await button(page, 'PDF').evaluate(pressed => { pressed.click(); pressed.click(); });
+        await dialog(page).locator('iframe').waitFor();
+        await answer(page, 'Close');
+        await page.waitForTimeout(300);
+        assert.deepEqual([await dialog(page).count(), backend.bodies('nativeReport').length], [0, 1]);
+        await button(page, 'PDF').click();
+        await dialog(page).locator('iframe').waitFor();
+        assert.equal(backend.bodies('nativeReport').length, 2, 'afterwards the button makes another one');
+    });
+
+    it('does not show a report that is not whole', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.commands.report.steps = [{do: 'print', report: 'sheet', selection: 'calm', save: 'never'}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        for (const text of ['%PDF-1.7\nFAKE first page', 'FAKE no document\n%%EOF', '']) {
+            backend.next('nativeReport', () => [200, Buffer.from(text)]);
+            await button(page, 'PDF').click();
+            await notice(page, 'The report could not be prepared.').waitFor();
+            assert.equal(await page.locator('iframe').count(), 0);
+            await notice(page, 'The report could not be prepared.').getByRole('button').click();
+        }
+        await button(page, 'PDF').click();
+        await dialog(page).locator('iframe').waitFor();
     });
 
     it('says with the button of a question whether the answer is only printed or also saved', async () => {

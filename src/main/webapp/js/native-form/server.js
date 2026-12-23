@@ -64,8 +64,11 @@ export class Server {
             const type = response.headers.get('Content-Type') ?? '';
             if (response.type === 'opaqueredirect' || response.status === 401) return {state: 'signedOut'};
             if (type.startsWith('application/pdf') && response.ok) {
+                const file = await response.blob();
+                // A browser shows the pages that are there and does not say that others are missing.
+                if (await file.slice(0, 5).text() !== '%PDF-' || !(await file.slice(-1024).text()).trimEnd().endsWith('%%EOF')) return {state: 'unknown'};
                 const name = /filename="?([^";]+)"?/.exec(response.headers.get('Content-Disposition') ?? '')?.[1] ?? 'form.pdf';
-                return {state: 'ok', file: new File([await response.blob()], name, {type: 'application/pdf'})};
+                return {state: 'ok', file: new File([file], name, {type: 'application/pdf'})};
             }
             if (type.includes('json')) {
                 const data = await response.json();
