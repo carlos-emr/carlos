@@ -1,0 +1,166 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Unit tests for {@link Schedule} and {@link Course}: how two statements about one dose combine, and how many
+ * administrations a course holds.
+ *
+ * @since 2026-12-22
+ */
+@Tag("unit")
+@Tag("prescription")
+@DisplayName("Schedule: how often a dose is taken")
+class ScheduleUnitTest {
+
+    /** A schedule that is said twice is compared, never added up. */
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "BID              | in the morning and evening | BID",
+        "BID              | at 8 am and 8 pm           | BID",
+        "BID              | at bedtime                 | BID",
+        "daily            | at bedtime                 | OD",
+        "every 6 hours    | four times daily           | Q6H",
+        "in the morning   | at bedtime                 | BID",
+        "every other day  | at bedtime                 | every 2 days",
+        "every other day  | every 48 hours             | every 2 days",
+        "3 times a week   | on Mon, Wed and Fri        | 3 days weekly",
+        "weekly           | on Sunday                  | Q1Week",
+        "every 2 weeks    | on Monday                  | Q2Week"
+    })
+    void shouldKeepOneSchedule_whenItIsSaidTwice(String first, String second, String code) {
+        assertThat(read(first).with(read(second)).code()).isEqualTo(code);
+    }
+
+    @ParameterizedTest(name = "{0}, {1} -> {2}, {3} in 28 days")
+    @CsvSource(delimiter = '|', value = {
+        "BID    | on Mon, Wed and Fri    | BID 3 days weekly   | 24",
+        "TID    | 5 days per week        | TID 5 days weekly   | 60",
+        "BID    | every other day        | BID every 2 days    | 28",
+        "BID    | every other week       | BID alternate weeks | 28",
+        "BID    | 21 days on, 7 days off | BID 21 days of 28   | 42",
+        "daily  | 21 days on, 7 days off | 21 days of 28       | 21",
+        "weekly | 3 weeks on, 1 week off | Q1Week 21 days of 28 | 3"
+    })
+    void shouldMultiplyTheTimesADay_byTheDaysTheyApplyTo(String often, String days, String code, String inFourWeeks) {
+        Schedule both = read(often).with(read(days));
+
+        assertThat(both.code()).isEqualTo(code);
+        assertThat(both.administrations(ExactAmount.of(28))).hasToString(inFourWeeks);
+        assertThat(read(days).with(read(often))).as("in the other order").isEqualTo(both);
+    }
+
+    @ParameterizedTest(name = "{0}, {1}")
+    @CsvSource(delimiter = '|', value = {
+        "BID            | TID",
+        "BID            | every 6 hours",
+        "BID            | weekly",
+        "daily          | every 3 days",
+        "every 3 days   | TID",
+        "BID            | at 8 am, noon and 8 pm",
+        "5 days a week  | 3 days a week",
+        "twice weekly   | on Monday",
+        "every 5 minutes | BID"
+    })
+    void shouldFindAContradiction_whenTwoStatementsDiffer(String first, String second) {
+        assertThat(read(first).with(read(second))).isNull();
+        assertThat(read(second).with(read(first))).as("in the other order").isNull();
+    }
+
+    /** What is said after days and times a day is compared with the part it speaks about. */
+    @Test
+    void shouldCompareEachPart_whenAScheduleInTwoPartsIsRepeated() {
+        Schedule both = read("BID").with(read("on Mon, Wed and Fri"));
+
+        assertThat(both.with(read("at 8 am and 8 pm")).administrations(ExactAmount.of(7))).hasToString("6");
+        assertThat(both.with(read("BID"))).isEqualTo(both);
+        assertThat(both.with(read("on Mon, Wed and Fri"))).isEqualTo(both);
+        assertThat(both.with(read("TID"))).isNull();
+        assertThat(both.with(read("on Tue and Thu"))).isNull();
+    }
+
+    /** A period that has begun counts in full: directions do not say on which day of the week a course starts. */
+    @ParameterizedTest(name = "{0} for {1} days -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "BID                    | 7   | 14",
+        "BID                    | 1.5 | 3",
+        "TID                    | 1.5 | 4.5",
+        "every 8 hours          | 1.5 | 5",
+        "every 36 hours         | 7   | 5",
+        "every 72 hours         | 30  | 10",
+        "every other day        | 7   | 4",
+        "weekly                 | 28  | 4",
+        "weekly                 | 30  | 5",
+        "twice weekly           | 10  | 3",
+        "every other week       | 28  | 2",
+        "every 28 days          | 84  | 3",
+        "21 days on, 7 days off | 84  | 63",
+        "21 days on, 7 days off | 30  | 23",
+        "5 days per month       | 90  | 15"
+    })
+    void shouldCountAdministrations_inACourseOfDays(String schedule, String days, String expected) {
+        assertThat(Course.of(ExactAmount.parse(days), 1).administrations(read(schedule))
+                .sameValue(ExactAmount.parse(expected))).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0} for {1} x {2} days -> {3}")
+    @CsvSource(delimiter = '|', value = {
+        "monthly       | 1  | 365 | 12",
+        "weekly        | 1  | 365 | 52",
+        "every 4 weeks | 1  | 365 | 13",
+        "monthly       | 31 | 1   | 1",
+        "monthly       | 92 | 1   | 3",
+        "every 3 months | 1 | 365 | 4"
+    })
+    void shouldCountWholeMonthsAndWeeks_inAYear(String schedule, int amount, int unitDays, String expected) {
+        assertThat(Course.of(ExactAmount.of(amount), unitDays).administrations(read(schedule))).hasToString(expected);
+    }
+
+    @Test
+    void shouldAddTheTimesOfTwoDoses_onlyWhenNoneIsNamedTwice() {
+        assertThat(read("at 8 am").and(read("at 8 pm")).code()).isEqualTo("BID");
+        assertThat(read("on Monday").and(read("on Thursday")).code()).isEqualTo("2 days weekly");
+        assertThat(read("at bedtime").and(read("at bedtime"))).isNull();
+        assertThat(read("BID").and(read("at bedtime"))).isNull();
+    }
+
+    @Test
+    void shouldCompareRates_whateverTheirPeriod() {
+        assertThat(read("every 12 hours").sameRate(read("BID"))).isTrue();
+        assertThat(read("every 84 hours").sameRate(read("twice weekly"))).isTrue();
+        assertThat(read("every 3 days").sameRate(read("twice weekly"))).isFalse();
+    }
+
+    private static Schedule read(String words) {
+        return SigPhraseParser.parse(SigLexer.tokenize("1 tab " + words), ProductForm.of("TABLET")).stream()
+                .filter(Schedule.class::isInstance).map(Schedule.class::cast).reduce(Schedule::with).orElseThrow();
+    }
+}

@@ -23,73 +23,39 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 /**
- * Written directions in the normal form every parsing stage reads, beside the text as written.
+ * Written directions with their white space in one normal form, which the lexer reads.
  *
- * <p>Directions are free text, often pasted, so they can hold long runs of blank lines, CRLF line
- * ends or tabs. Normalising them once, before any scan, means no later pattern meets a whitespace
- * run it could backtrack over, and the same directions read the same however they were spaced.
- * The normal form changes whitespace only:
- * <ul>
- *   <li>{@code \r\n} and a lone {@code \r} become {@code \n};</li>
- *   <li>a run of whitespace that holds a {@code \n} or {@code \r} becomes one {@code \n};</li>
- *   <li>any other run of two or more whitespace characters becomes its first character.</li>
- * </ul>
- * Whitespace is exactly what {@link Character#isWhitespace(char)} accepts, which is not the same
- * set as {@code \s} in the later patterns:
- * <ul>
- *   <li>the no-break spaces (U+00A0, U+2007, U+202F) are not whitespace here, so a run of them is
- *       kept as written (a later {@code \h} matches each of them, {@code \s} none);</li>
- *   <li>the other Unicode spaces (U+2003, for example) and the separators U+001C to U+001F
- *       collapse like any other run, but the character kept is not {@code \s} to a later pattern
- *       (the Unicode spaces are {@code \h}, the separators are not); vertical tab and form feed
- *       collapse and are {@code \s};</li>
- *   <li>only {@code \n} and {@code \r} count as a line break: a run that holds only a Unicode line
- *       or paragraph separator (U+2028, U+2029) is treated as horizontal and keeps its first
- *       character.</li>
- * </ul>
- * The normal form is built in one pass over the characters, so it is linear in the length of the
- * input. Construct a {@code SigText} through {@link #of}: the record's constructor does not
- * normalise, so {@code text} need not be the normal form of {@code raw}. The one direct use is
- * {@code SigParser}'s, for a taper step cut from text that is already normal.
+ * <p>Directions are often pasted, with blank lines, tabs or Windows line ends. The normal form changes white space
+ * only: a run that holds a line break becomes one {@code \n}, and any other run becomes its first character. It is
+ * built in one pass, so that its cost grows with the length of the text and nothing else.
  *
- * <p>Directions whose normal form is longer than {@link #MAX_LENGTH} are {@link #tooLong()}: they
- * are saved as written and nothing in them is parsed (owner decision D3), which bounds the work
- * any later stage can be asked to do.
+ * <p>Longer directions than {@link #MAX_LENGTH} are {@link #tooLong()}: they are saved as written and nothing in them
+ * is read (owner decision D3).
  *
- * @param raw  String the directions as written; never {@code null}
- * @param text String the normal form of {@code raw}; never {@code null}
+ * @param text String the normal form; never {@code null}
  * @since 2026-12-20
  */
-public record SigText(String raw, String text) {
+record SigText(String text) {
 
-    /** The longest normal form, in characters, that is parsed. */
-    public static final int MAX_LENGTH = 8_000;
+    /** The longest normal form, in characters, that is read. */
+    static final int MAX_LENGTH = 8_000;
 
     /**
-     * Ensures neither text is {@code null}.
+     * Brings written directions into the normal form.
+     *
+     * @param written String directions as written; {@code null} counts as empty
+     * @return SigText the normal form
      */
-    public SigText {
-        raw = raw == null ? "" : raw;
-        text = text == null ? "" : text;
+    static SigText of(String written) {
+        return new SigText(written == null ? "" : normalise(written));
     }
 
     /**
-     * Normalises written directions.
+     * Whether the directions are too long to be read.
      *
-     * @param raw String directions as written, possibly {@code null} (read as empty)
-     * @return SigText the directions and their normal form
+     * @return boolean {@code true} above {@link #MAX_LENGTH}
      */
-    public static SigText of(String raw) {
-        String written = raw == null ? "" : raw;
-        return new SigText(written, normalise(written));
-    }
-
-    /**
-     * Whether the normal form is longer than {@link #MAX_LENGTH}, so the directions are not parsed.
-     *
-     * @return boolean {@code true} above the bound
-     */
-    public boolean tooLong() {
+    boolean tooLong() {
         return text.length() > MAX_LENGTH;
     }
 

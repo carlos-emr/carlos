@@ -345,34 +345,35 @@ class RxUtilRegexUnitTest {
         }
 
         @Test
-        @DisplayName("should ignore compact integer token without whitespace")
-        void shouldIgnoreCompactIntegerToken_whenAmountHasNoWhitespace() {
+        @DisplayName("should read an amount written against its unit")
+        void shouldReadTheAmount_whenItIsWrittenAgainstItsUnit() {
             RxPrescriptionData.Prescription rx = parse("Take 1tablet BID ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(1.0f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("BID");
         }
 
         @Test
-        @DisplayName("should ignore compact range before frequency")
-        void shouldIgnoreCompactRange_beforeFrequency() {
+        @DisplayName("should read a range attached to the unit before it")
+        void shouldReadARange_whenItIsAttachedToTheUnit() {
             RxPrescriptionData.Prescription rx = parse("for tablet1-2 OD ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(2.0f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("OD");
         }
 
         @Test
-        @DisplayName("should ignore compact trailing integer token before frequency")
-        void shouldIgnoreCompactTrailingIntegerToken_whenAmountHasNoWhitespaceBeforeFrequency() {
+        @DisplayName("should read a whole number attached to the unit before it")
+        void shouldReadAWholeNumber_whenItIsAttachedToTheUnit() {
             RxPrescriptionData.Prescription rx = parse("Take tablet1 BID ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(1.0f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("BID");
         }
 
         @Test
-        @DisplayName("should ignore compact trailing decimal token before frequency")
-        void shouldIgnoreCompactTrailingDecimalToken_whenAmountHasNoWhitespaceBeforeFrequency() {
+        @DisplayName("should read a decimal attached to the unit before it")
+        void shouldReadADecimal_whenItIsAttachedToTheUnit() {
             RxPrescriptionData.Prescription rx = parse("Take tablet.5 BID ");
-            assertThat(rx.getTakeMax()).isEqualTo(0.0f);
+            assertThat(rx.getTakeMax()).isEqualTo(0.5f);
             assertThat(rx.getFrequencyCode()).isEqualToIgnoringCase("BID");
         }
 

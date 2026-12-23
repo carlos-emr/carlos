@@ -1206,10 +1206,10 @@ test('restored twice weekly directions keep two administrations per week without
   assert.equal(context.ceilDispenseQuantity('1', undefined, 4, 'unknown', 'W'), undefined);
 });
 
-function legacyDrops(directions, dose, sites, quantity) {
+function legacyDrops(directions, dose, sites, quantity, place = sites === 2 ? 'eye' : '') {
   const editor = legacyEditorForRedraw('Test Drug\n' + directions + '\nQty:' + quantity + ' Repeats:0');
   const {frm, context, select} = editor;
-  frm.quantity.dataset = {dispensingSites: String(sites)};
+  frm.quantity.dataset = {dispensingSites: String(sites), dispensingPlace: place};
   frm.method = select('Instill');
   frm.unit = select('drops');
   frm.route = select('OU');
@@ -1230,7 +1230,8 @@ function legacyDrops(directions, dose, sites, quantity) {
 }
 
 test('legacy Save and Print counts both eyes in a per-eye dose and preserves the written directions', () => {
-  assert.match(jsp, /data-dispensing-sites="[^>]*RxUtil\.quantitySuggestionSites\(stagedDose\)/);
+  assert.match(jsp, /stagedDirections = RxUtil\.readStoredDirections\(rx\);/);
+  assert.match(jsp, /data-dispensing-sites="[^>]*stagedDirections\.suggestionSites\(\)/);
   const directions = 'Instill 1 drop in each eye twice weekly x 4 weeks';
   const {frm, context, alerts, submissions} = legacyDrops(directions, 1, 2, '16');
   assert.deepEqual([frm.sugQtyMin.value, frm.sugQtyMax.value], [16, 16]);
@@ -1240,8 +1241,8 @@ test('legacy Save and Print counts both eyes in a per-eye dose and preserves the
   assert.deepEqual(submissions, ['Test Drug\n' + directions + '\nQty:16 Repeats:0']);
 });
 
-test('legacy automatic quantities count an allocated total once and a per-eye dose twice', () => {
-  for (const [text, dose, sites] of [['1 drop per eye', 1, 2], ['2 drops total (1 in each eye)', 2, 1]]) {
+test('legacy automatic quantities count a dose for each eye twice, also when its total is written', () => {
+  for (const [text, dose, sites] of [['1 drop per eye', 1, 2], ['2 drops total (1 in each eye)', 1, 2]]) {
     const {frm, context} = legacyDrops('Instill ' + text + ' twice weekly x 4 weeks', dose, sites, '16');
     assert.equal(frm.sugQtyMax.value, 16);
     frm.autoQty.checked = true;
@@ -1377,6 +1378,17 @@ test('redrawing a shared drop dose keeps the total explicit for a subsequent par
     context.writeScriptDisplay();
     assert.match(frm.special.value, /Instill 2 drops total for both eyes twice weekly for 4\s*Weeks/);
     assert.equal(frm.sugQtyMax.value, 16);
+  }
+});
+
+test('a dose edit and redraw name the ears or nostrils that the directions treat, not the eyes', () => {
+  assert.match(jsp, /data-dispensing-place="[^>]*stagedDirections\.pairedPlace\(\)/);
+  for (const place of ['ear', 'nostril']) {
+    const {frm, context} = legacyDrops(`Instill 1 drop in each ${place} twice weekly x 4 weeks`, 1, 2, '16', place);
+    frm.take.value = frm.takeMin.value = frm.takeMax.value = '2';
+    context.first = false;
+    context.writeScriptDisplay();
+    assert.match(frm.special.value, new RegExp(`Instill 2 drops in each ${place} twice weekly`));
   }
 });
 

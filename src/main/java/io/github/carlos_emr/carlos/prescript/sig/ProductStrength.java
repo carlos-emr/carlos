@@ -1,0 +1,315 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The strength of a product, read from the text on the prescription: {@code 500.0mg},
+ * {@code 875.0mg 125.0mg}, {@code 250.0mg/5.0ml}, {@code 100.0mcg/act}, {@code 25.0mcg/hr}.
+ *
+ * @param ingredients List of Ingredient how much of each active ingredient, in written order; empty when the text gives
+ *                    no amount that a dose can be compared with, as in {@code 1 %}
+ * @param volume      ExactAmount the millilitres that hold these amounts, or {@code null} when they are for one unit
+ * @param hourly      boolean whether a patch gives off this much in an hour, or in 24 hours
+ * @param written     boolean whether the product has a strength text at all
+ * @since 2026-12-22
+ */
+record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean hourly, boolean written) {
+
+    /**
+     * How much of one active ingredient.
+     *
+     * @param amount ExactAmount how much
+     * @param unit   DoseUnit in what
+     */
+    record Ingredient(ExactAmount amount, DoseUnit unit) {
+    }
+
+    /** A product without a strength. */
+    static final ProductStrength NONE = new ProductStrength(List.of(), null, false, false);
+
+    private static final ProductStrength UNREADABLE = new ProductStrength(List.of(), null, false, true);
+
+    /** Milligrams of drug in a gram that has next to nothing else in it. */
+    private static final ExactAmount PURE = ExactAmount.of(990);
+
+    /** Words after a slash that mean one press of an inhaler or spray. */
+    private static final String[] METERED = {"act", "acts", "actuation", "actuations", "inh", "blister",
+            "blisters", "metered"};
+
+    /**
+     * The strength of a product.
+     *
+     * @param product ProductContext the product
+     * @return ProductStrength the strength on record, or that in a name of the product when none is recorded
+     */
+    static ProductStrength of(ProductContext product) {
+        ProductStrength recorded = of(product.dosage());
+        return recorded.written() ? recorded : inNames(product.names());
+    }
+
+    /**
+     * Reads a strength.
+     *
+     * @param text String strength on the prescription; may be {@code null}
+     * @return ProductStrength what it says
+     */
+    static ProductStrength of(String text) {
+        if (text == null || text.isBlank()) {
+            return NONE;
+        }
+        SigTokens tokens = SigLexer.tokenize(text);
+        if (tokens.isNumber(0) && tokens.at(0).value().sameValue(ExactAmount.of(100)) && tokens.is(1, "%")) {
+            return NONE;                                                           // all of the product is the drug
+        }
+        List<Ingredient> ingredients = new ArrayList<>();
+        List<ExactAmount> amounts = new ArrayList<>();
+        int i = 0;
+        while (!tokens.isEnd(i)) {
+            i = tokens.skip(i, "/", "-", "+", ",", "and", "(", ")");
+            if (tokens.isEnd(i)) {
+                break;
+            }
+            List<ExactAmount> numbers = numbersAt(tokens.at(i));
+            DoseUnit.Written product = DoseUnit.of(tokens.at(i).word());
+            if (numbers.isEmpty() && !ingredients.isEmpty() && amounts.isEmpty() && product != null
+                    && product.unit().isCounted() && tokens.isEnd(i + 1)) {
+                break;                                                             // "20.0mg tablet"
+            }
+            if (numbers.isEmpty()) {
+                return UNREADABLE;
+            }
+            // "5-325 mg": both amounts have the unit
+            amounts.addAll(numbers);
+            DoseUnit.Written unit = DoseUnit.of(tokens.at(i + 1).word());
+            if (unit == null || !unit.unit().isStrength()) {
+                i++;
+                continue;
+            }
+            for (ExactAmount amount : amounts) {
+                ingredients.add(new Ingredient(amount, unit.unit()));
+            }
+            amounts.clear();
+            i += 2;
+            if (tokens.is(i, "/", "per") && !isAnotherIngredient(tokens, i + 1, unit.unit())) {
+                return perUnitOrVolume(tokens, i + 1, ingredients);
+            }
+        }
+        return amounts.isEmpty() && !ingredients.isEmpty()
+                && ingredients.stream().noneMatch(each -> each.amount().isZero())
+                ? new ProductStrength(List.copyOf(ingredients), null, false, true) : UNREADABLE;
+    }
+
+    /**
+     * Finds the strength in the name of a drug that was typed in by hand, the only thing known about it:
+     * {@code Amoxicillin 250 mg caps}.
+     *
+     * @param names String the names, one on each line
+     * @return ProductStrength what the first name with an amount says, or {@link #NONE} when no name has one
+     */
+    static ProductStrength inNames(String names) {
+        return names.lines().map(name -> inName(SigLexer.tokenize(name))).filter(ProductStrength::written).findFirst()
+                .orElse(NONE);
+    }
+
+    private static ProductStrength inName(SigTokens name) {
+        List<Ingredient> ingredients = new ArrayList<>();
+        for (int i = 0; !name.isEnd(i); i++) {
+            List<ExactAmount> numbers = numbersAt(name.at(i));
+            DoseUnit.Written unit = DoseUnit.of(name.at(i + 1).word());
+            if (numbers.isEmpty() || unit == null || !unit.unit().isStrength()) {
+                continue;
+            }
+            numbers.forEach(amount -> ingredients.add(new Ingredient(amount, unit.unit())));
+            int per = i + 3;
+            boolean rate = name.isNumber(per) || DoseUnit.of(name.at(per).word()) != null || name.is(per, METERED)
+                    || name.in(per, SigVocabulary.HOUR_WORDS);                     // but not "50 mg / HCTZ 12.5 mg"
+            if (name.is(i + 2, "/", "per") && rate && !isAnotherIngredient(name, per, unit.unit())) {
+                return perUnitOrVolume(new SigTokens(name.text(), name.asList().subList(0, endOfRate(name, per))),
+                        per, ingredients);
+            }
+        }
+        if (ingredients.isEmpty()) {
+            addNumbers(name, ingredients);
+        }
+        boolean none = ingredients.stream().anyMatch(each -> each.amount().isZero());
+        return ingredients.isEmpty() ? NONE
+                : none ? UNREADABLE : new ProductStrength(List.copyOf(ingredients), null, false, true);
+    }
+
+    /** {@code ASA 81}, {@code Advair 250/50}, but not {@code Tylenol No. 3} or {@code x 90}. */
+    private static void addNumbers(SigTokens name, List<Ingredient> ingredients) {
+        for (int i = 0; ingredients.isEmpty() && !name.isEnd(i); i++) {
+            int before = name.is(i - 1, ".") ? i - 2 : i - 1;
+            if (!name.is(before, "#", "x", "no") && DoseUnit.of(name.at(i + 1).word()) == null) {
+                numbersAt(name.at(i)).forEach(amount -> ingredients.add(new Ingredient(amount, DoseUnit.UNSTATED)));
+            }
+        }
+    }
+
+    /** Where {@code 5 mL} ends in {@code 250 mg/5 mL suspension 100 mL}. */
+    private static int endOfRate(SigTokens name, int i) {
+        return Math.min(name.size(), name.isNumber(i) ? i + 2 : i + 1);
+    }
+
+    private static List<ExactAmount> numbersAt(SigToken token) {
+        if (token.isNumber()) {
+            return List.of(token.value());
+        }
+        return token.kind() == SigToken.Kind.RATIO ? token.ratioParts() : List.of();
+    }
+
+    /** {@code 875 mg / 125 mg}: a second ingredient. {@code 10 mg / 1 g}: the drug in a weight of cream. */
+    private static boolean isAnotherIngredient(SigTokens tokens, int i, DoseUnit first) {
+        DoseUnit.Written unit = tokens.isNumber(i) || tokens.at(i).kind() == SigToken.Kind.RATIO
+                ? DoseUnit.of(tokens.at(i + 1).word()) : null;
+        return unit != null && unit.unit().isStrength() && (unit.unit() != DoseUnit.GRAM || first == DoseUnit.GRAM);
+    }
+
+    private static ProductStrength perUnitOrVolume(SigTokens tokens, int i, List<Ingredient> ingredients) {
+        boolean number = tokens.isNumber(i);
+        ExactAmount per = number ? tokens.at(i).value() : ExactAmount.ONE;
+        int at = number ? i + 1 : i;
+        DoseUnit.Written unit = DoseUnit.of(tokens.at(at).word());
+        boolean last = tokens.isEnd(tokens.skip(at + 1, ")", "dose", "."));
+        ProductStrength whole = new ProductStrength(List.copyOf(ingredients), null, false, true);
+        if (unit != null && unit.unit() == DoseUnit.GRAM && last && per.sameValue(ExactAmount.ONE) && whole.isPure()) {
+            return whole;                                                          // "1 G / G"
+        }
+        if (unit != null && unit.unit() == DoseUnit.MILLILITRE && last && !per.isZero()) {
+            return new ProductStrength(List.copyOf(ingredients), per.times(unit.scale()), false, true);
+        }
+        boolean hourly = tokens.in(at, SigVocabulary.HOUR_WORDS);
+        boolean oneUnit = unit != null && (unit.unit().isCounted() || unit.unit() == DoseUnit.DOSE)
+                || tokens.is(at, METERED);
+        return last && (hourly || oneUnit && per.sameValue(ExactAmount.ONE))
+                ? new ProductStrength(List.copyOf(ingredients), null, hourly, true) : UNREADABLE;
+    }
+
+    /**
+     * Whether only a number is known, as from the name {@code Lipitor 20}.
+     *
+     * @return boolean {@code true} when nothing says 20 of what
+     */
+    boolean isNumberOnly() {
+        return !ingredients.isEmpty() && ingredients.getFirst().unit() == DoseUnit.UNSTATED;
+    }
+
+    /**
+     * Whether the product has one ingredient, of which each tablet holds an amount in a unit.
+     *
+     * @param unit DoseUnit the unit
+     * @return boolean {@code true} for {@code 25 mcg} and {@link DoseUnit#MICROGRAM}
+     */
+    boolean isOnlyIn(DoseUnit unit) {
+        return volume == null && ingredients.size() == 1 && ingredients.getFirst().unit() == unit;
+    }
+
+    /**
+     * Whether an amount can be compared with this strength.
+     *
+     * @param unit DoseUnit unit of the amount
+     * @return boolean {@code true} when an ingredient is measured in the same way
+     */
+    boolean isComparableWith(DoseUnit unit) {
+        return ingredients.stream().anyMatch(each -> each.unit().measuresSameAs(unit));
+    }
+
+    /**
+     * Whether all of the product is the drug, as in {@code 1 g} and {@code 999 mg} for each gram.
+     *
+     * @return boolean {@code true} when an amount of the drug is as much of the product
+     */
+    boolean isPure() {
+        if (volume != null || ingredients.size() != 1 || !ingredients.getFirst().unit().isMass()) {
+            return false;
+        }
+        ExactAmount milligrams = ingredients.getFirst().unit().inBaseUnits(ingredients.getFirst().amount());
+        return !PURE.isAbove(milligrams) && !milligrams.isAbove(DoseUnit.GRAM.inBaseUnits(ExactAmount.ONE));
+    }
+
+    /**
+     * Whether an ingredient reaches an amount.
+     *
+     * @param amount ExactAmount the least amount
+     * @param unit   DoseUnit in what
+     * @return boolean {@code true} for {@code 3 g} and an amount of 1 g
+     */
+    boolean isAtLeast(ExactAmount amount, DoseUnit unit) {
+        return ingredients.stream().filter(each -> each.unit().measuresSameAs(unit))
+                .anyMatch(each -> !unit.inBaseUnits(amount).isAbove(each.unit().inBaseUnits(each.amount())));
+    }
+
+    /**
+     * The strength of every ingredient on its own.
+     *
+     * @param unit DoseUnit the unit of an amount
+     * @return List of ProductStrength one for each ingredient that can be compared with the unit
+     */
+    List<ProductStrength> parts(DoseUnit unit) {
+        return ingredients.stream().filter(each -> each.unit().measuresSameAs(unit))
+                .map(each -> new ProductStrength(List.of(each), volume, hourly, written)).toList();
+    }
+
+    /**
+     * Whether so much of the product holds an amount of one of its ingredients.
+     *
+     * @param amount ExactAmount how much of the ingredient
+     * @param unit   DoseUnit in what
+     * @param units  ExactAmount units of the product, or millilitres when the strength is per volume
+     * @return boolean {@code true} for 325 mg, one tablet and a product of 5 mg/325 mg
+     */
+    boolean isHeldBy(ExactAmount amount, DoseUnit unit, ExactAmount units) {
+        return parts(unit).stream().anyMatch(part -> part.holding(amount, unit).sameValue(units));
+    }
+
+    /**
+     * Adds the volume that only the name of the product says. The card passes {@code 250mg} as the strength of a
+     * liquid with 250 mg in 5 mL, and {@code AMOXIL 250MG/5ML} as its name.
+     *
+     * @param names String the names of the product, one in each line
+     * @return ProductStrength the same amounts with their volume, or this strength when no name says it
+     */
+    ProductStrength withVolumeIn(String names) {
+        return names.lines().map(name -> inName(SigLexer.tokenize(name)))
+                .filter(named -> named.volume != null && named.ingredients.size() == ingredients.size()
+                        && named.ingredients.stream()
+                                .allMatch(each -> isHeldBy(each.amount(), each.unit(), ExactAmount.ONE)))
+                .findFirst().orElse(this);
+    }
+
+    /**
+     * How much of a product with one ingredient holds an amount of it.
+     *
+     * @param amount ExactAmount how much
+     * @param unit   DoseUnit in what; comparable with this strength
+     * @return ExactAmount units of the product, or millilitres when the strength is per volume
+     */
+    ExactAmount holding(ExactAmount amount, DoseUnit unit) {
+        Ingredient first = ingredients.getFirst();
+        ExactAmount units = unit.inBaseUnits(amount).dividedBy(first.unit().inBaseUnits(first.amount()));
+        return volume == null ? units : units.times(volume);
+    }
+}

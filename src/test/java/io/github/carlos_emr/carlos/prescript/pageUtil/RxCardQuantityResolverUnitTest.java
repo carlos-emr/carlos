@@ -63,7 +63,7 @@ class RxCardQuantityResolverUnitTest {
             "''                         | 30 | ''",
             "Use as discussed           | '' | Quantity not calculated: no clear dose.",
             "Take 1 tablet for 7 days   | '' | Quantity not calculated: no clear frequency.",
-            "Take 1 tablet BID x 7 days. Do not take more than 1 tablet per day. | '' | Quantity not calculated: instructions not fully understood."})
+            "Take 1 tablet BID x 7 days. Do not take more than 1 tablet per day. | '' | Quantity not calculated: doses exceed the written maximum."})
     void shouldReplaceTheDefaultQuantity_whenDirectionsAreWritten(String directions, String quantity, String notice) {
         read(directions);
 
@@ -166,7 +166,7 @@ class RxCardQuantityResolverUnitTest {
     @EnumSource(NoQuantityReason.class)
     void shouldFitEveryReasonOnOneLine_inEveryLanguage(NoQuantityReason reason) {
         card.leaveQuantityBlank();
-        card.setNoQuantityReason(reason);
+        card.setNoQuantityReason(reason, "");
 
         for (String language : new String[] {"en", "es", "fr", "pl", "pt-BR"}) {
             request.removeHeader("Accept-Language");

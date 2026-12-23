@@ -1,0 +1,204 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+/**
+ * Why a direction that was read is not counted.
+ *
+ * <p>Each value is one way in which a quantity could be wrong. The prescriber sees the shorter
+ * {@link NoQuantityReason} it belongs to.
+ *
+ * @since 2026-12-22
+ */
+enum SigDoubt {
+    // ---- something was not read
+    /** A word in a dosing clause has no known meaning. */
+    UNKNOWN_WORD(NoQuantityReason.UNREAD_TEXT),
+    /** A number belongs to nothing: {@code Take 1 tab 9 BID}. */
+    UNREAD_NUMBER(NoQuantityReason.UNREAD_TEXT),
+    /** Digits beside the dose make no number: {@code 1 1/0 tablet}, {@code 1 3/2 tablets}. */
+    NOT_A_NUMBER(NoQuantityReason.UNREAD_TEXT),
+    /** A count of tablets stands in a remark: {@code ... no more than usual, 2 tablets}. */
+    UNREAD_AMOUNT(NoQuantityReason.UNREAD_TEXT),
+    /** A word that changes how much is taken was left over: {@code alternate}, {@code divided}. */
+    UNREAD_SCHEDULING_WORD(NoQuantityReason.UNREAD_TEXT, SigClarification.FREQUENCY),
+    /** The words after {@code then} hold a dose or a schedule that was not read, or there are none. */
+    UNREAD_STEP(NoQuantityReason.UNREAD_TEXT, SigClarification.TAPER),
+    /** The direction ends with {@code and} or {@code or}. */
+    UNFINISHED(NoQuantityReason.UNREAD_TEXT, SigClarification.TAPER),
+
+    // ---- the words can be read more than one way
+    /** A range is written from high to low: {@code 2-1 tabs}. */
+    REVERSED_RANGE(NoQuantityReason.TWO_READINGS),
+    /** One of two doses is chosen each time: {@code 1 tab or 5 mL}. */
+    ALTERNATIVE_DOSE(NoQuantityReason.TWO_READINGS, SigClarification.SEPARATE_EYES),
+    /** One of two schedules is chosen: {@code daily or as needed}. */
+    ALTERNATIVE_SCHEDULE(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /** Two doses stand together and nothing says how they relate. */
+    TWO_DOSES(NoQuantityReason.TWO_READINGS, SigClarification.SEPARATE_EYES),
+    /** An amount is the size of the tube and not the dose: {@code 30 g (thin layer BID)}. */
+    PACKAGE_SIZE(NoQuantityReason.TWO_READINGS, SigClarification.SEPARATE_EYES),
+    /** Two doses are given on schedules that overlap: {@code 1 tab BID, 2 tabs daily}. */
+    TWO_SCHEDULES(NoQuantityReason.TWO_READINGS, SigClarification.TAPER),
+    /** One dose has two schedules that do not agree: {@code BID TID}. */
+    SCHEDULES_DIFFER(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /** The named times are not as many as the schedule: {@code TID at 8 am and 8 pm}. */
+    TIMES_DIFFER(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /**
+     * How many times a day is not clear. The named times are fewer than the schedule has, or may be on top of it:
+     * {@code BID at bedtime}, {@code daily and at bedtime}. {@code 2 tabs, 4 per day} is four times or four tablets.
+     */
+    TIMES_UNCLEAR(NoQuantityReason.TWO_READINGS),
+    /** A range to hand out, with nothing that decides between the two: {@code Mitte 30-60}. */
+    COUNT_OPEN(NoQuantityReason.TWO_READINGS),
+    /**
+     * A number has two possible meanings: a range or the strengths of two ingredients in {@code 100-50 mg}, a result
+     * or a dose in {@code INR: 2.5 mg daily}.
+     */
+    NUMBER_UNCLEAR(NoQuantityReason.TWO_READINGS),
+    /** Two doses are given at the same time of day. */
+    SAME_TIME_TWICE(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /** Two doses are given on the same day of the week. */
+    SAME_DAY_TWICE(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /** {@code biweekly} is twice a week or every two weeks. */
+    BIWEEKLY(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /** A second schedule follows a finished direction and has no dose. */
+    SCHEDULE_WITHOUT_DOSE(NoQuantityReason.TWO_READINGS, SigClarification.TAPER),
+    /** {@code other days} without days that were named before. */
+    OTHER_DAYS(NoQuantityReason.TWO_READINGS, SigClarification.FREQUENCY),
+    /** On an eye product {@code OD} is the right eye or once a day. */
+    RIGHT_EYE_OR_DAILY(NoQuantityReason.TWO_READINGS, SigClarification.OD),
+    /** One amount has a unit and another beside it has none: {@code 500 mg 2 BID}. */
+    UNIT_MISSING(NoQuantityReason.TWO_READINGS, SigClarification.SEPARATE_EYES),
+
+    /** More doses a day than anyone takes, or none at all: {@code 100 times daily}, {@code 0 times weekly}. */
+    IMPLAUSIBLE_RATE(NoQuantityReason.IMPLAUSIBLE, SigClarification.FREQUENCY),
+
+    // ---- what is taken can change
+    /** Another dose is taken on a condition: {@code 2 tabs if BP is high}. */
+    CONDITIONAL_DOSE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    /** The dose changes in a way that has no fixed size: {@code increase as tolerated}. */
+    DOSE_CHANGE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    /** An extra dose may be taken. */
+    EXTRA_DOSE(NoQuantityReason.MAY_CHANGE),
+    /** A dose may be repeated an unknown number of times. */
+    MAY_REPEAT(NoQuantityReason.MAY_CHANGE),
+    /** Some of the doses are not taken: {@code no more than 3 nights per week}, {@code skip the evening dose}. */
+    LIMITED_USE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    /** An hourly schedule for a part of the day: {@code every 2 hours while awake}. */
+    HOURLY_WHILE_AWAKE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+
+    // ---- how long
+    /** The time between two doses is longer than the course: {@code weekly x 3 days}. */
+    COURSE_TOO_SHORT(NoQuantityReason.TOO_SHORT),
+    /** Two different lengths are written. */
+    LENGTHS_DIFFER(NoQuantityReason.LENGTH_UNCLEAR, SigClarification.TAPER),
+    /**
+     * The words leave the length open: {@code 7 days or longer}, {@code to complete a 7 day course},
+     * {@code x 90 days, dispense 30 days}.
+     */
+    LENGTH_OPEN(NoQuantityReason.LENGTH_UNCLEAR),
+    /** Days without a dose are written and the course cannot be counted. */
+    DAYS_OFF(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
+    /** Doses on certain days of each month or cycle: {@code on days 1 to 14 of each month}. */
+    DAYS_OF_A_PERIOD(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
+    /** The course is longer than ten years. */
+    COURSE_TOO_LONG(NoQuantityReason.IMPLAUSIBLE),
+
+    // ---- the written maximum
+    /** The schedule comes to more than the written maximum. */
+    OVER_MAXIMUM(NoQuantityReason.OVER_MAXIMUM),
+    /** The written maximum has no period, or a unit that cannot be compared with the dose. */
+    MAXIMUM_NOT_COMPARABLE(NoQuantityReason.MAXIMUM_UNCLEAR),
+
+    // ---- where
+    /** The amount for all places together is not what the single places come to: {@code 1 drop OU (3 drops total)}. */
+    TOTAL_DIFFERS(NoQuantityReason.SITES_UNCLEAR, SigClarification.ALLOCATION),
+    /** {@code 1 drop OS x 7 days (14 drops total)}: a total for drops that nothing says how often to use. */
+    TOTAL_WITHOUT_SCHEDULE(NoQuantityReason.NO_FREQUENCY, SigClarification.FREQUENCY),
+    /** The places written for one dose do not agree. */
+    SITES_DIFFER(NoQuantityReason.SITES_UNCLEAR, SigClarification.SEPARATE_EYES),
+    /** The words do not say into how many places a dose goes. */
+    SITES_UNKNOWN(NoQuantityReason.SITES_UNCLEAR),
+    /** A tablet or capsule is written for the eye, ear or nose. */
+    SITE_OF_AN_ORAL_PRODUCT(NoQuantityReason.SITES_UNCLEAR),
+
+    // ---- the product
+    /** The dose cannot be turned into a number of units of this product. */
+    STRENGTH_NOT_CONVERTIBLE(NoQuantityReason.STRENGTH),
+    /** The dose is written for another kind of product: {@code 1 puff} of a tablet, {@code 1 tab} of a cream. */
+    UNIT_OF_ANOTHER_FORM(NoQuantityReason.DOSE_FORM),
+    /** An amount of drug cannot be counted, because the product has no strength. */
+    STRENGTH_UNKNOWN(NoQuantityReason.STRENGTH_UNKNOWN),
+    /** Two amounts stand before one schedule: {@code 1 tab, 2 tabs at bedtime}. */
+    TWO_AMOUNTS(NoQuantityReason.TWO_READINGS, SigClarification.SEPARATE_EYES),
+    /** The strength and the count beside it do not agree with the product. */
+    STRENGTH_CONTRADICTS_COUNT(NoQuantityReason.STRENGTH),
+    /** Two doses are in units that do not add up: {@code 1 tab BID x 7 days, then 1 puff daily x 7 days}. */
+    UNITS_DIFFER(NoQuantityReason.UNITS_DIFFER),
+    /** A dose in units of activity (issue 7335). */
+    DOSE_IN_UNITS(NoQuantityReason.DOSE_IN_UNITS),
+    /** More units at one time than anyone takes. */
+    IMPLAUSIBLE_COUNT(NoQuantityReason.IMPLAUSIBLE),
+
+    // ---- a course of several steps
+    /** One of several steps has no dose, no schedule or no length. */
+    STEP_INCOMPLETE(NoQuantityReason.STEP_INCOMPLETE, SigClarification.TAPER),
+    /** Only the length of the last step is missing: {@code 1 tab daily x 7 days then 1 tab BID}. */
+    LAST_STEP_OPEN(NoQuantityReason.STEP_INCOMPLETE, SigClarification.TAPER),
+
+    // ---- the pharmacy count
+    /** The count written for the pharmacy differs from the course. */
+    DISPENSED_DIFFERS(NoQuantityReason.DISPENSED_DIFFERS);
+
+    private final NoQuantityReason reason;
+    private final SigClarification eyeQuestion;
+
+    SigDoubt(NoQuantityReason reason) {
+        this(reason, null);
+    }
+
+    SigDoubt(NoQuantityReason reason, SigClarification eyeQuestion) {
+        this.reason = reason;
+        this.eyeQuestion = eyeQuestion;
+    }
+
+    /**
+     * What the prescriber is told.
+     *
+     * @return NoQuantityReason the reason shown on the prescription card
+     */
+    NoQuantityReason reason() {
+        return reason;
+    }
+
+    /**
+     * What the prescriber is asked when the direction is for the eyes, where a wrong eye or number of drops matters
+     * more than a missing quantity.
+     *
+     * @return SigClarification the question, or {@code null} when the reason alone is enough
+     */
+    SigClarification eyeQuestion() {
+        return eyeQuestion;
+    }
+}

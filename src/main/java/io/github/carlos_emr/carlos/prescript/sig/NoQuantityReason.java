@@ -41,6 +41,40 @@ public enum NoQuantityReason {
     NO_FREQUENCY,
     /** Dose and frequency were read, but the directions give no length of treatment. */
     NO_LENGTH,
-    /** Dose, frequency and length were read, but something else in the directions keeps them from being counted. */
+    /** A word or a number in the dosing part was not understood. */
+    UNREAD_TEXT,
+    /** The dose or the schedule can be read more than one way. */
+    TWO_READINGS,
+    /** The dose changes, repeats or depends on a condition. */
+    MAY_CHANGE,
+    /** The schedule comes to more than the written maximum. */
+    OVER_MAXIMUM,
+    /** The written maximum cannot be compared with the dose. */
+    MAXIMUM_UNCLEAR,
+    /** Two different lengths of treatment are written, or one that is left open. */
+    LENGTH_UNCLEAR,
+    /** The time between two doses is longer than the treatment. */
+    TOO_SHORT,
+    /** Days without a dose are written in a way that cannot be counted. */
+    DAYS_OFF,
+    /** It is not clear how many eyes, ears or nostrils are treated. */
+    SITES_UNCLEAR,
+    /** The strength of the dose does not fit the product. */
+    STRENGTH,
+    /** The dose is in a unit that this kind of product does not have, such as puffs of a tablet. */
+    DOSE_FORM,
+    /** The dose is an amount of drug, and the strength of the product is not known. */
+    STRENGTH_UNKNOWN,
+    /** Doses in different units, such as puffs and tablets, cannot be added up. */
+    UNITS_DIFFER,
+    /** The dose is in units, which are not turned into a volume (issue 7335). */
+    DOSE_IN_UNITS,
+    /** The amount is larger than anyone takes. */
+    IMPLAUSIBLE,
+    /** One step of a course has no dose, frequency or length. */
+    STEP_INCOMPLETE,
+    /** The count written for the pharmacy differs from the course. */
+    DISPENSED_DIFFERS,
+    /** Something else in the directions keeps them from being counted. */
     UNCLEAR
 }

@@ -40,6 +40,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.LimitedUseCode" %>
+<%@ page import="io.github.carlos_emr.carlos.prescript.sig.ParsedSig" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.util.RxUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.DoseText" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxDrugData" %>
@@ -924,7 +925,7 @@
                         // Keep the allocation when these generated directions are parsed again.
                         const sites = frm2.quantity.dataset?.dispensingSites;
                         let route = frm2.route.options[frm2.route.selectedIndex].text;
-                        if (sites === '2') route = 'in each eye';
+                        if (sites === '2') route = 'in each ' + (frm2.quantity.dataset.dispensingPlace || 'eye');
                         else if (sites === '1' && isBothEyes(route) && /^drops?$/i.test(frm2.unit.value)) {
                             route = 'total for both eyes';
                         }
@@ -1207,6 +1208,7 @@
         // define current form
         RxWriteScriptForm thisForm = (RxWriteScriptForm) request.getAttribute("RxWriteScriptForm");
         RxPrescriptionData.Prescription stagedDose = null;
+        ParsedSig stagedDirections = null;
 
         if (thisForm == null) {
             thisForm = new RxWriteScriptForm();
@@ -1217,6 +1219,7 @@
             if (bean.getStashIndex() > -1) { //new way
                 RxPrescriptionData.Prescription rx = bean.getStashItem(bean.getStashIndex());
                 stagedDose = rx;
+                stagedDirections = RxUtil.readStoredDirections(rx);
     %>
     <%-- Bind this editor to the displayed card, including when another window moves the cursor. --%>
     <input type="hidden" name="randomId" value="<%= rx.getRandomId() %>"/>
@@ -1635,7 +1638,8 @@
                                     </td>
                                     <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
                                                                        size="8"
-                                                                       data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDose == null ? 1 : RxUtil.quantitySuggestionSites(stagedDose)) %>' context="htmlAttribute"/>"
+                                                                       data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDirections == null ? 1 : stagedDirections.suggestionSites()) %>' context="htmlAttribute"/>"
+                                                                       data-dispensing-place="<carlos:encode value='<%= stagedDirections == null ? "" : stagedDirections.pairedPlace() %>' context="htmlAttribute"/>"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input
                                             type=button

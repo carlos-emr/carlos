@@ -1,0 +1,225 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.prescript.sig;
+
+import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
+
+import java.util.List;
+
+/**
+ * Turns the tokens of a direction into phrases.
+ *
+ * <p>The reader goes through the tokens once, from left to right. At each position it asks the rules
+ * in the order of the two lists below, one for text that prescribes and one for notes, and the first
+ * rule that knows the text reads it. The last rule of each list accepts anything, so every token ends
+ * in a phrase, in a remark that says nothing about the amount, or in a {@link SigPhrase.Doubtful}.
+ *
+ * <p>The order carries meaning. {@code (2 tabs total)} has to be seen as a total before a bracket
+ * opens, and {@code max 4 tabs} as a limit before {@code 4 tabs} is a dose.
+ *
+ * @since 2026-12-22
+ */
+final class SigPhraseParser {
+
+    /** One rule of the grammar. */
+    @FunctionalInterface
+    private interface Rule {
+        /** Reads the text at a position and answers the position after it, or {@link SigPhraseScan#NOT_MINE}. */
+        int read(SigPhraseScan scan, int i);
+    }
+
+    private static final List<Rule> IN_A_DIRECTION = List.of(
+            SeparatorRules::sentenceEnd, SeparatorRules::listNumber, PharmacyRules::registrationNumber,
+            NoteRules::onAndOff, SeparatorRules::listInRemark, NoteRules::otherIntake, RemarkRules::fact,
+            RemarkRules::strengthLabel,
+            RemarkRules::sickDayRules, RemarkRules::history, RemarkRules::previousDose, RemarkRules::changedDose,
+            RemarkRules::describedDose, RemarkRules::sameTime, RemarkRules::dayOfTreatment, SeparatorRules::then,
+            PharmacyRules::totalCount, DosingRules::lengthOfAllSteps, SeparatorRules::comma, SeparatorRules::and,
+            SeparatorRules::countAfterStrength, SeparatorRules::dailyTotal, SeparatorRules::strengthOfUnit,
+            SeparatorRules::openingBracket, SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses,
+            SeparatorRules::straySymbol, PharmacyRules::dispensed, PharmacyRules::amountAtTheEnd,
+            PharmacyRules::packing,
+            // Phrases that would otherwise be taken for a dose, a schedule or a length.
+            DosingRules::cycles, DosingRules::longerCourse, DosingRules::again, DosingRules::daysOff,
+            DosingRules::meals, NoteRules::withOrWithoutFood, MixtureRules::diluent, DosingRules::wornEveryDay,
+            DosingRules::betweenTwoTimes, NoteRules::aside, NoteRules::conditionOnDose, DosingRules::wakingHours,
+            DosingRules::cycle, DosingRules::limitedUse, DosingRules::longestCourse, DosingRules::dosesOf,
+            NoteRules::goingUpTo, DosingRules::maximum, SeparatorRules::or, DosingRules::wholeDose,
+            // Clauses that hold, change or advise.
+            DosingRules::patchChanged, DosingRules::onePatch, DosingRules::stepDown, NoteRules::purpose,
+            NoteRules::restBetweenDoses, NoteRules::technique, NoteRules::adviceOnExtraDoses, NoteRules::skippedDays,
+            NoteRules::hold, NoteRules::moreOrLess, NoteRules::change, DosingRules::asNeeded, NoteRules::prohibition,
+            NoteRules::conditionOpens, NoteRules::otherInstruction, NoteRules::withAnotherDrug, NoteRules::extraDose,
+            NoteRules::moreAllowed, NoteRules::evenThough, NoteRules::givenWith, NoteRules::adverbOfTime,
+            NoteRules::handling,
+            // The dose itself.
+            DosingRules::method, DosingRules::stepNumber, DosingRules::stepName, DosingRules::daysOfMonth,
+            DosingRules::firstDay, DosingRules::listedDays, DosingRules::uncountedDays, DosingRules::numberedDays,
+            DosingRules::preparation, NoteRules::testing, DosingRules::lengthToLast, DosingRules::lengthToComplete,
+            NoteRules::advice, DosingRules::nextStepAfter, DosingRules::takingTurns, DosingRules::alternatingSites,
+            DosingRules::countsThroughTheDay, DosingRules::countsAtTimes, DosingRules::roughAmount,
+            DosingRules::hoursBetween, DosingRules::singleDose, NoteRules::namedDose, NoteRules::startsNow,
+            NoteRules::laterDose, NoteRules::timing, NoteRules::dayBesideAnEvent, DosingRules::dividedDoses,
+            NoteRules::lengthOfState, DosingRules::timesOne, DosingRules::countOfDoses, DosingRules::doseCount,
+            DosingRules::lengthOfAllDoses, DosingRules::course,
+            DosingRules::rightEye, NoteRules::scheduledCheck, NoteRules::checksBesideDose, DosingRules::mealInPartOfDay,
+            DosingRules::schedule, DosingRules::placeOfComplaint, DosingRules::site, DosingRules::otherSide,
+            DosingRules::bodyPart, DosingRules::route, NoteRules::testStripsBesideDrug, DosingRules::doseAfterTime,
+            DosingRules::countBesideStrength, DosingRules::dose,
+            // What is left over.
+            DosingRules::productName, LeftoverRules::leftoverNumber, LeftoverRules::extraWithoutAmount,
+            NoteRules::monitoring, LeftoverRules::leftoverRatio, LeftoverRules::leftoverSchedulingWord,
+            NoteRules::preposition, LeftoverRules::linkingWord,
+            LeftoverRules::unknownTime, LeftoverRules::anyOtherWord);
+
+    private static final List<Rule> IN_A_NOTE = List.of(
+            SeparatorRules::sentenceEnd, RemarkRules::strengthLabel, DosingRules::stepNumber, RemarkRules::previousDose,
+            NoteRules::doseAfterCondition, NoteRules::doseInsideNote, NoteRules::changeInsideNote,
+            NoteRules::repeatInsideNote, RemarkRules::changedDose, RemarkRules::dayOfTreatment, NoteRules::excludedSite,
+            NoteRules::skippedDays, PharmacyRules::registrationNumber, NoteRules::onAndOff, SeparatorRules::then,
+            PharmacyRules::totalCount, SeparatorRules::comma, SeparatorRules::and, SeparatorRules::countAfterStrength,
+            SeparatorRules::openingBracket, SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses,
+            SeparatorRules::straySymbol, PharmacyRules::dispensed, PharmacyRules::amountAtTheEnd,
+            PharmacyRules::packing, DosingRules::cycles, DosingRules::longerCourse, DosingRules::again,
+            DosingRules::cycle, DosingRules::limitedUse, DosingRules::longestCourse, NoteRules::goingUpTo,
+            DosingRules::maximum, SeparatorRules::or, NoteRules::lengthOfState, NoteRules::lateLength,
+            NoteRules::lengthInCondition,
+            NoteRules::instructionAfterNote, NoteRules::doseAfterNote, NoteRules::firstDoseAfterNote,
+            NoteRules::scheduleAfterPurpose, NoteRules::restOfNote);
+
+    /** Words after {@code then} that refer to a dose without stating it: {@code then as before}. */
+    private static final String[] REFERS_TO_A_DOSE = {"directed", "discussed", "before", "usual", "needed",
+            "instructed", "tolerated", "advised", "prescribed", "previously", "normal", "regular", "same", "continue",
+            "maintenance", "resume", "schedule", "protocol", "taper", "tapering", "wean", "weaning"};
+
+    /** Words after {@code then} that end the treatment or name what comes after it. */
+    private static final String[] ENDS_TREATMENT = {"done", "finished", "off", "nothing", "none", "no", "end", "ends",
+            "over", "if", "when", "unless", "until", "surgery", "bloodwork", "bloods", "labs", "lipid", "lipids",
+            "panel", "x-ray", "ultrasound", "imaging", "echo", "ecg", "ekg", "ct", "mri", "scan", "scope",
+            "colonoscopy", "endoscopy", "come", "return", "reassess", "assess", "reevaluate", "evaluate", "recheck",
+            "check", "review", "visit", "book", "follow", "followup", "follow-up", "appointment", "rtc"};
+
+    private SigPhraseParser() {
+    }
+
+    /**
+     * Reads the phrases of a direction.
+     *
+     * @param tokens  SigTokens the direction
+     * @param product ProductForm the product's form
+     * @return List of SigPhrase in written order
+     */
+    static List<SigPhrase> parse(SigTokens tokens, ProductForm product) {
+        SigPhraseScan scan = new SigPhraseScan(tokens, product);
+        int i = 0;
+        while (!tokens.isEnd(i)) {
+            scan.moveTo(i);
+            i = readAt(scan, i);
+        }
+        int last = tokens.size() - 1;
+        if (tokens.is(last, "then", "and", "or")) {
+            scan.doubt(tokens.is(last, "then") ? SigDoubt.UNREAD_STEP : SigDoubt.UNFINISHED, last);
+        }
+        addUnreadSteps(scan);
+        return scan.phrases();
+    }
+
+    private static int readAt(SigPhraseScan scan, int i) {
+        for (Rule rule : scan.mode() == Mode.NOTE ? IN_A_NOTE : IN_A_DIRECTION) {
+            int next = rule.read(scan, i);
+            if (next != SigPhraseScan.NOT_MINE) {
+                return next;
+            }
+        }
+        throw new IllegalStateException("No rule for a token of kind " + scan.tokens.at(i).kind());
+    }
+
+    // ---- steps that were not read
+
+    /** {@code 2 tabs daily x 1 week then as before}: a step that mentions dosing and gave no phrase. */
+    private static void addUnreadSteps(SigPhraseScan scan) {
+        if (!scan.hasStarted()) {
+            return;
+        }
+        List<int[]> steps = scan.steps();
+        List<SigPhrase> phrases = scan.phrases();
+        int size = phrases.size();
+        for (int s = 0; s < steps.size(); s++) {
+            int end = s + 1 < steps.size() ? steps.get(s + 1)[1] : size;
+            boolean read = phrases.subList(steps.get(s)[1], end).stream()
+                    .anyMatch(SigPhraseParser::saysSomethingOfAStep);
+            if (!read && mentionsDosing(scan, steps.get(s)[0])) {
+                scan.doubt(SigDoubt.UNREAD_STEP, steps.get(s)[0]);
+            }
+        }
+    }
+
+    private static boolean saysSomethingOfAStep(SigPhrase phrase) {
+        return switch (phrase) {
+            case Dose _, Schedule _, Course _, SigPhrase.StepDown _, SigPhrase.Stop _, SigPhrase.Doubtful _,
+                    SigPhrase.Cycles _, SigPhrase.Again _, SigPhrase.DaysOff _, SigPhrase.DoseCount _ -> true;
+            default -> false;
+        };
+    }
+
+    /** {@code then switch to Tylenol}: the treatment with this drug ends. With a number it may be this drug. */
+    private static boolean isAnotherDrug(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        int name = tokens.skip(i + 2, "to", "regular", "plain");
+        boolean named = tokens.is(i, "switch", "change", "switched", "changed") && tokens.is(i + 1, "to", "over")
+                && scan.isUnknownWord(name) && !SigVocabulary.isNearlyDosing(tokens.at(name).word());
+        for (int at = name; named && !tokens.isEnd(at) && !tokens.endsSentence(at); at++) {
+            if (tokens.isNumber(at) || tokens.is(at, REFERS_TO_A_DOSE)) {
+                return false;
+            }
+        }
+        return named;
+    }
+
+    /** Whether the words after {@code then} say something about a dose that was not read: {@code then slow wean}. */
+    private static boolean mentionsDosing(SigPhraseScan scan, int then) {
+        SigTokens tokens = scan.tokens;
+        int start = tokens.skip(then + 1, ",", ":");
+        if (tokens.in(start, SigVocabulary.ADVICE) || tokens.in(start, SigVocabulary.TECHNIQUES)
+                || tokens.at(start).kind() == SigToken.Kind.MEASUREMENT || isAnotherDrug(scan, start)) {
+            return false;
+        }
+        // "1 ring x 21 days, out 7 days, then insert a new ring"
+        int next = tokens.skip(start, "insert", "apply", "put", "start", "use", "in", "on", "a", "the");
+        if (tokens.is(next, "new") && tokens.is(next + 1, "ring", "patch", "pack", "package")) {
+            return false;
+        }
+        // "then re-evaluate"
+        int verb = tokens.is(start, "re") && tokens.is(start + 1, "-") ? start + 2 : start;
+        if (scan.isUnknownWord(start) && !tokens.is(verb, ENDS_TREATMENT)) {
+            return true;                                                           // "then ibuprofen", "then slow wean"
+        }
+        for (int i = start; !tokens.isEnd(i) && !tokens.endsSentence(i) && !tokens.is(i, "then"); i++) {
+            if (tokens.is(i, REFERS_TO_A_DOSE) || scan.amounts.unit(i) != null || scan.schedules.schedule(i) != null
+                    || scan.doses.asNeeded(i) > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

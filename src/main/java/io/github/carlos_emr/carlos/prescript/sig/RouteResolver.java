@@ -22,235 +22,128 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import io.github.carlos_emr.carlos.prescript.sig.SigReading.TimedDose;
+
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.regex.Matcher;
-
-import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
-import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
- * Resolves the written route of one dosing step ({@code PO}, {@code SL}, {@code IM}, {@code SC},
- * {@code PATCH}, {@code TOP.}, {@code INH}, {@code SUPP} and the eye sites the lexer read), and
- * says whether a step names a route at all.
+ * Decides which route is saved with a prescription.
+ *
+ * <p>Only typed abbreviations are saved, in the letters that were typed: {@code po} stays {@code po}. Words such as
+ * {@code by mouth} mean the same, but the card has never saved a route for them, except beside {@code OD}, where they
+ * show that it means once a day. The eye that is treated is saved as {@code OD}, {@code OS} or {@code OU}, however it
+ * is written.
  *
  * @since 2026-12-20
  */
-public final class RouteResolver {
+final class RouteResolver {
 
-    /** Shared stateless default resolver instance. */
-    public static final RouteResolver DEFAULT = new RouteResolver();
+    /** The abbreviations that are saved. When a direction has two of them, the first in this list counts. */
+    private static final List<String> SAVED = List.of("po", "sl", "im", "sc", "patch", "top", "inh", "supp");
 
-    /**
-     * The route codes in the order the base parser tried them ({@code PO, SL, IM, SC, PATCH, TOP.,
-     * INH, SUPP, O.D., OD}), read from {@code ROUTE_CODE_ALTERNATIVES} so that every code the route
-     * patterns match has a rank. When a step writes two codes, the earlier one here is the route.
-     * The eye sites {@code OU} and {@code OS} are not codes here: whether the two letters are an eye
-     * site is the lexer's answer ({@link SigLexer#tokenize(String, LexContext)}).
-     */
-    private static final List<String> ROUTE_PRIORITY =
-            List.of(ROUTE_CODE_ALTERNATIVES.replace("\\.", ".").split("\\|"));
+    private final SigTokens tokens;
+    private final SigReading reading;
+    private final Collection<SigPhrase.Doubtful> doubts;
 
     /**
-     * The eye sites in the order the base parser tried them, after every other route code: a site
-     * that ends the text or stands between spaces is a route code only in one of these spellings.
-     */
-    private static final List<String> EYE_SITE_PRIORITY = List.of("o.s.", "o.u.", "os", "ou");
-
-    /**
-     * Returns the route written in route-normalized text, excluding the ambiguous {@code OD} (right
-     * eye or once daily), which {@link ScheduleParser} resolves, in the base parser's order:
-     * <ol>
-     *   <li>A code that ends the text: a route code, or an eye site the lexer read there.</li>
-     *   <li>Of the codes and eye sites with whitespace on both sides, the one first in the base
-     *       parser's priority order ({@code PO, SL, IM, SC, PATCH, TOP., INH, SUPP}, then
-     *       {@code O.S., O.U., OS, OU}), not the one written first.</li>
-     *   <li>Written eye wording ({@code right eye}).</li>
-     *   <li>The one eye site the lexer read in the text that stands alone, as written; no route
-     *       when two or more stand there.</li>
-     * </ol>
-     * An eye site counts only where the lexer read one ({@link SigToken.Kind#EYE_SITE}); a word
-     * spelled {@code os} is not a route.
+     * Decides for one direction.
      *
-     * @param routeText String route-normalized dosing text
-     * @param eyeSites  List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of {@code routeText},
-     *                  whose spans index it
-     * @return String the route as written, or {@code ""}
+     * @param tokens  SigTokens the direction
+     * @param reading SigReading what it says
+     * @param doubts  Collection of Doubtful what is not certain about it
      */
-    public String resolve(String routeText, List<SigToken> eyeSites) {
-        Matcher endCandidate = ROUTE_END_PATTERN.matcher(routeText);
-        if (endCandidate.find() && !OD_ABBREVIATION.matcher(endCandidate.group(1)).matches()) {
-            return endCandidate.group(1);
-        }
-        for (SigToken site : eyeSites) {
-            if (endsText(site, routeText) && isSiteCode(site, routeText)) {
-                return site.text();
-            }
-        }
-        String prioritized = firstByPriority(routeText);
-        if (!prioritized.isEmpty()) {
-            return prioritized;
-        }
-        String spaced = firstSiteByPriority(routeText, eyeSites);
-        if (!spaced.isEmpty()) {
-            return spaced;
-        }
-        String written = writtenEyeSite(routeText);
-        if (!written.isEmpty()) {
-            return written;
-        }
-        return standingSite(routeText, eyeSites);
+    RouteResolver(SigTokens tokens, SigReading reading, Collection<SigPhrase.Doubtful> doubts) {
+        this.tokens = tokens;
+        this.reading = reading;
+        this.doubts = doubts;
     }
 
     /**
-     * Whether {@code site} follows whitespace and is written in one of the spellings of
-     * {@link #EYE_SITE_PRIORITY}, as a route code is.
-     */
-    private static boolean isSiteCode(SigToken site, String routeText) {
-        return site.start() > 0 && isPatternSpace(routeText.charAt(site.start() - 1))
-                && EYE_SITE_PRIORITY.contains(site.lower());
-    }
-
-    /**
-     * Whether {@code site} ends {@code routeText} as the end pattern's {@code $} reads an end: at the
-     * very end, or before one final line terminator ({@code "1 drop BID OS\n"}).
-     */
-    private static boolean endsText(SigToken site, String routeText) {
-        int end = site.end();
-        int length = routeText.length();
-        if (end == length) {
-            return true;
-        }
-        char next = routeText.charAt(end);
-        if (end + 1 == length) {
-            return next == '\n' || next == '\r' || next == 0x85 || next == 0x2028 || next == 0x2029;
-        }
-        return end + 2 == length && next == '\r' && routeText.charAt(end + 1) == '\n';
-    }
-
-    /** Whether {@code c} is whitespace as the route patterns' {@code \\s} reads it. */
-    private static boolean isPatternSpace(char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\u000b' || c == '\f' || c == '\r';
-    }
-
-    /**
-     * Returns the eye site with whitespace on both sides that comes first in
-     * {@link #EYE_SITE_PRIORITY}, the first written of that spelling, or {@code ""}.
-     */
-    private static String firstSiteByPriority(String routeText, List<SigToken> eyeSites) {
-        SigToken best = null;
-        int bestRank = EYE_SITE_PRIORITY.size();
-        for (SigToken site : eyeSites) {
-            boolean spaced = site.end() < routeText.length() && isPatternSpace(routeText.charAt(site.end()));
-            int rank = EYE_SITE_PRIORITY.indexOf(site.lower());
-            if (spaced && isSiteCode(site, routeText) && rank < bestRank) {
-                best = site;
-                bestRank = rank;
-            }
-        }
-        return best == null ? "" : best.text();
-    }
-
-    /**
-     * The eye site that stands alone in {@code routeText}, as the base parser read it: when exactly
-     * one site stands there (no letter, digit or dot against it), that site as written, with a full
-     * stop written against it and closing it ({@code OU.} at the end of a sentence); otherwise no
-     * route, even when the same site is written twice.
-     */
-    private static String standingSite(String routeText, List<SigToken> eyeSites) {
-        String route = "";
-        for (SigToken token : eyeSites) {
-            String written = standingSpelling(token, routeText);
-            if (written == null) {
-                continue;
-            }
-            if (!route.isEmpty()) {
-                return "";
-            }
-            route = written;
-        }
-        return route;
-    }
-
-    /**
-     * {@code site} as it stands in {@code routeText}, with a closing full stop, or {@code null} when
-     * a letter, digit or dot is written against it.
-     */
-    private static String standingSpelling(SigToken site, String routeText) {
-        if (site.start() > 0 && isWordCharOrDot(routeText.charAt(site.start() - 1))) {
-            return null;
-        }
-        int end = site.end();
-        boolean closed = end >= routeText.length() || !isWordCharOrDot(routeText.charAt(end));
-        if (closed) {
-            return site.text();
-        }
-        boolean fullStop = site.text().charAt(site.text().length() - 1) != '.' && routeText.charAt(end) == '.'
-                && (end + 1 == routeText.length() || !isWordCharOrDot(routeText.charAt(end + 1)));
-        return fullStop ? site.text() + "." : null;
-    }
-
-    private static boolean isWordCharOrDot(char c) {
-        return c == '.' || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
-    }
-
-    /**
-     * Returns the code followed by whitespace that comes first in {@link #ROUTE_PRIORITY}, wherever it
-     * is written, as the base parser did: {@code SC or IM} saves {@code IM}. One pass records where
-     * each code is first written; {@code OD} and {@code O.D.} are skipped.
-     */
-    private static String firstByPriority(String routeText) {
-        String[] firstWritten = new String[ROUTE_PRIORITY.size()];
-        Matcher candidate = ROUTE_SPACE_PATTERN.matcher(routeText);
-        while (candidate.find()) {
-            int rank = ROUTE_PRIORITY.indexOf(candidate.group(1).toUpperCase(Locale.ROOT));
-            if (firstWritten[rank] == null) {
-                firstWritten[rank] = candidate.group(1);
-            }
-        }
-        for (String code : firstWritten) {
-            if (code != null && !OD_ABBREVIATION.matcher(code).matches()) {
-                return code;
-            }
-        }
-        return "";
-    }
-
-    /**
-     * Maps written eye site wording ({@code right eye}, {@code left eye}, {@code both eyes},
-     * {@code each eye}) to {@code OD}, {@code OS}, or {@code OU}.
+     * The route to save.
      *
-     * @param text String text to inspect
-     * @return String {@code "OD"}, {@code "OS"}, {@code "OU"}, or {@code ""}
+     * @return String the route, or empty when none is written
      */
-    public String writtenEyeSite(String text) {
-        Matcher site = WRITTEN_EYE.matcher(text);
-        if (!site.find()) {
-            return "";
+    String route() {
+        for (String code : SAVED) {
+            String typed = isNamed(code) ? typed(code) : "";
+            if (!typed.isEmpty()) {
+                return typed;
+            }
         }
-        return switch (Character.toLowerCase(site.group(1).charAt(0))) {
-            case 'r' -> "OD";
-            case 'l' -> "OS";
-            default -> "OU";
+        return treatedEye();
+    }
+
+    /** Whether the word was read as a route or as the unit of a dose, and not in a note. */
+    private boolean isNamed(String code) {
+        return switch (code) {
+            case "patch" -> hasUnit(DoseUnit.PATCH);
+            case "supp" -> hasUnit(DoseUnit.SUPPOSITORY);
+            case "top" -> reading.routes().contains("TOP.");
+            default -> reading.routes().stream().anyMatch(route -> route.equalsIgnoreCase(code));
         };
     }
 
+    private boolean hasUnit(DoseUnit unit) {
+        return reading.steps().stream().flatMap(step -> step.doses().stream())
+                .anyMatch(dose -> dose.dose() != null && dose.dose().unit() == unit);
+    }
+
+    /** The abbreviation in the letters that were typed; empty when only words name the route. */
+    private String typed(String code) {
+        int i = positionOf(code);
+        if (tokens.isEnd(i)) {
+            boolean settlesOd = !tokens.isEnd(positionOf("od"));                   // "by mouth OD"
+            return code.equals("po") && (settlesOd || tokens.is(positionOf("per") + 1, "os")) ? "PO" : "";
+        }
+        String text = tokens.at(i).text();
+        // without its dot "top" is an ordinary word
+        if (code.equals("top")) {
+            return text.endsWith(".") ? text : tokens.is(i + 1, ".") ? text + "." : "";
+        }
+        return text.equalsIgnoreCase(code) ? text : code.toUpperCase(Locale.ROOT);  // "p.o."
+    }
+
+    private int positionOf(String word) {
+        int i = 0;
+        while (!tokens.isEnd(i) && !tokens.is(i, word)) {
+            i++;
+        }
+        return i;
+    }
+
     /**
-     * Returns {@code true} when {@code instructions} explicitly states a route token or route word.
-     *
-     * @param instructions String step text
-     * @param eyeSites     List&lt;SigToken&gt; the {@link SigToken.Kind#EYE_SITE} tokens of {@code instructions}
-     * @return boolean {@code true} if a route is named
+     * The eye all doses go into that the course opens with; empty when they differ in amount or
+     * when the eye is not certain.
      */
-    public boolean namesRoute(String instructions, List<SigToken> eyeSites) {
-        return ROUTE_END_PATTERN.matcher(instructions).find()
-                || ROUTE_SPACE_PATTERN.matcher(instructions).find()
-                || WRITTEN_EYE.matcher(instructions).find()
-                || OD_ABBREVIATION.matcher(instructions).find()
-                || !eyeSites.isEmpty()
-                || hasNonOralWord(instructions)
-                || ORAL_CONTEXT.matcher(instructions).find()
-                || hasTopicalWording(instructions)
-                || wordsOf(instructions).stream().anyMatch(OTHER_ROUTE_WORDS::contains);
+    private String treatedEye() {
+        SigReading.Step first = reading.opening();
+        boolean unread = first.doses().size() == 1 && first.doses().getFirst().dose() == null;
+        boolean unclear = doubts.stream().map(SigPhrase.Doubtful::why)
+                .anyMatch(why -> why == SigDoubt.RIGHT_EYE_OR_DAILY
+                        || why.reason() == NoQuantityReason.SITES_UNCLEAR && why != SigDoubt.TOTAL_DIFFERS);
+        if (!first.hasOneAmount() && !unread || unclear) {
+            return "";
+        }
+        Site eye = null;
+        for (TimedDose dose : first.doses()) {
+            if (dose.site() == null || dose.site().organ() != Site.Organ.EYE) {
+                return "";
+            }
+            eye = eye == null ? dose.site() : eye.and(dose.site());
+        }
+        if (eye != null && eye.places() == 2) {
+            return typedOr("OU");
+        }
+        if (eye == null || !eye.side().isCertain()) {
+            return "";
+        }
+        return eye.side() == Site.Side.LEFT ? typedOr("OS") : "OD";
+    }
+
+    private String typedOr(String code) {
+        String text = tokens.at(positionOf(code.toLowerCase(Locale.ROOT))).text();
+        return text.isEmpty() ? code : text;
     }
 }

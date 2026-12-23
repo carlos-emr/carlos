@@ -23,71 +23,74 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.math.BigDecimal;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Reads the dispensing counts written in directions ({@code dispense 30 tablets}) and checks a
- * proposed quantity against them.
+ * Reads the number of tablets or capsules that the directions order the pharmacy to dispense
+ * ({@code dispense 30 tablets}) and checks a proposed quantity against it.
+ *
+ * <p>Only a complete order counts: {@code dispense 7 tablets weekly} and {@code dispense 2 tablets for travel} say
+ * something else than how many are supplied in all.
  *
  * @since 2026-12-20
  */
 public final class DispenseCountParser {
 
-    /** Shared stateless default instance. */
-    public static final DispenseCountParser DEFAULT = new DispenseCountParser();
-
-    private static final Pattern DISPENSING_UNIT = Pattern.compile(COUNTED_UNIT, Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern WRITTEN_DISPENSE_COUNT = Pattern.compile(
-            "\\bdispensed?\\h++" + DISPENSE_COUNT + "(?=\\h++for\\h++[0-9]|\\h*+(?:[).;\\r\\n]|$"
-                    + "|,\\h*+(?:no|[0-9]++)\\h++(?:repeats?|refills?)\\b))", Pattern.CASE_INSENSITIVE);
-
-    /**
-     * Returns {@code true} when the written instruction states an explicit dispensing count
-     * (e.g. {@code dispense 30 tablets}) that disagrees with the proposed count.
-     *
-     * <p>Reads the {@link SigText} normal form. Directions above {@link SigText#MAX_LENGTH} are saved
-     * as written with nothing parsed (owner decision D3), so no count is read from them and they
-     * never conflict: this check runs before a prescription is issued and must not block that save.
-     *
-     * @param written  String written prescription text
-     * @param proposed BigDecimal proposed quantity amount, or {@code null}
-     * @param unit     String recorded dispensing unit (may be {@code null} for bare counts)
-     * @return boolean {@code true} when a written tablet/capsule count conflicts with {@code proposed}
-     */
-    public boolean conflicts(String written, BigDecimal proposed, String unit) {
-        if (written == null || proposed == null) {
-            return false;
-        }
-        SigText sigText = SigText.of(written);
-        if (sigText.tooLong()) {
-            return false;
-        }
-        Matcher supply = WRITTEN_DISPENSE_COUNT.matcher(sigText.text());
-        if (!supply.find()) {
-            return false;
-        }
-        if (unit != null && !DISPENSING_UNIT.matcher(unit).matches()) {
-            return false;
-        }
-        do {
-            if (proposed.compareTo(new BigDecimal(supply.group(1))) != 0) {
-                return true;
-            }
-        } while (supply.find());
-        return false;
+    private DispenseCountParser() {
     }
 
     /**
-     * Returns {@code true} when {@code written} contains any explicit {@code dispense N tabs/caps} count.
+     * Whether the directions order another number of tablets or capsules than the proposed one.
      *
-     * @param written String written prescription text
-     * @return boolean {@code true} if an explicit dispense count is present
+     * <p>Directions that are too long to read never conflict: this check runs before a prescription is issued and must
+     * not block it (owner decision D3).
+     *
+     * @param written  String the directions, possibly {@code null}
+     * @param proposed BigDecimal the proposed quantity, or {@code null}
+     * @param unit     String the unit recorded for the quantity, or {@code null} for a bare number
+     * @return boolean {@code true} when an ordered count differs
      */
-    public boolean hasWrittenCount(String written) {
-        return written != null && WRITTEN_DISPENSE_COUNT.matcher(written).find();
+    public static boolean conflicts(String written, BigDecimal proposed, String unit) {
+        SigText text = SigText.of(written);
+        if (proposed == null || text.tooLong() || unit != null
+                && !isCounted(DoseUnit.of(SigLexer.tokenize(unit).at(0).word()))) {
+            return false;
+        }
+        ExactAmount quantity = ExactAmount.of(proposed);
+        return ordered(SigLexer.tokenize(text.text())).stream().anyMatch(count -> !count.sameValue(quantity));
+    }
+
+    /**
+     * The numbers of tablets or capsules that the directions order.
+     *
+     * @param tokens SigTokens the directions
+     * @return List of ExactAmount the numbers in written order
+     */
+    static List<ExactAmount> ordered(SigTokens tokens) {
+        List<ExactAmount> counts = new ArrayList<>();
+        for (int i = 0; !tokens.isEnd(i); i++) {
+            if (!tokens.is(i, "dispense", "dispensed", "disp", "mitte", "qty", "quantity")) {
+                continue;
+            }
+            int count = tokens.skip(i + 1, ".", ":");
+            if (tokens.isNumber(count) && isCounted(DoseUnit.of(tokens.at(count + 1).word()))
+                    && isComplete(tokens, count + 2)) {
+                counts.add(tokens.at(count).value());
+            }
+        }
+        return counts;
+    }
+
+    private static boolean isCounted(DoseUnit.Written unit) {
+        return unit != null && (unit.unit() == DoseUnit.TABLET || unit.unit() == DoseUnit.CAPSULE);
+    }
+
+    /** {@code for 7 days} and {@code , 1 refill} may follow the number of tablets that are supplied in all. */
+    private static boolean isComplete(SigTokens tokens, int next) {
+        boolean refills = tokens.is(next, ",", "(", "with") && (tokens.is(next + 1, "no") || tokens.isNumber(next + 1))
+                && tokens.is(next + 2, "repeat", "repeats", "refill", "refills");
+        return refills || tokens.isEnd(next) || tokens.is(next, ")", ".", ";", "\n", "total")
+                || tokens.is(next, "for") && tokens.isNumber(next + 1);
     }
 }

@@ -36,6 +36,8 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -510,9 +512,10 @@ public class RxUtil {
      * when the parser calculated none.
      *
      * @return the duration in the parsed duration unit, or null when a quantity unit (a Mitte
-     *         quantity), a missing quantity or a zero dose leaves it incalculable
+     *         quantity), a missing quantity or a zero dose leaves it incalculable, or without a prescription
      */
     public static String findDuration(RxPrescriptionData.Prescription rx) {
+        if (rx == null) return null;
         String typedQuantity = rx.getQuantity();
         String typedUnit = rx.getUnitName();
         boolean suggested = rx.isQuantitySuggested();
@@ -553,7 +556,7 @@ public class RxUtil {
     }
 
     public static String wholeDurationUnits(RxPrescriptionData.Prescription rx, String durationUnit) {
-        return wholeDurationUnits(rx.getQuantity(), rx, durationUnit);
+        return rx == null ? null : wholeDurationUnits(rx.getQuantity(), rx, durationUnit);
     }
 
     private static String durationCoveredBy(String quantity, ExactAmount dose, String frequency, String durationUnit) {
@@ -689,12 +692,7 @@ public class RxUtil {
     }
 
     private static boolean directionsStateCourse(RxPrescriptionData.Prescription rx) {
-        String directions = trimSpecial(rx);
-        if (StringUtils.isBlank(directions)) return false;
-        RxPrescriptionData.Prescription parsed = new RxPrescriptionData.Prescription(0, null, 0);
-        parsed.setSpecial(directions);
-        instrucParser(parsed);
-        return parsed.isDurationSpecifiedByUser();
+        return readStoredDirections(rx).durationSpecifiedByUser();
     }
 
     /** True when the parser left no calculated quantity behind: null, empty or "0". */
@@ -707,9 +705,9 @@ public class RxUtil {
      * The whole number of duration units a quantity lasts: the quantity divided by the units taken
      * per duration unit (dose per administration, administrations per day, days per unit), rounded
      * down. A weekly or monthly frequency divides by its exact interval in days, so three doses
-     * every three months last nine months, not eight. The quotient is rounded to six decimals
-     * first, so a dose stored as a float (a third of a tablet) does not fall just short of a whole
-     * unit. Shared with the quantity callback of the Rx page.
+     * every three months last nine months, not eight. A number of doses within one part in a million
+     * of a whole number is that number, so a dose stored as a float (a third of a tablet) does not
+     * fall just short of it. Shared with the quantity callback of the Rx page.
      *
      * @param quantity the dispense quantity as a decimal
      * @param dosePerAdministration the stored dose per administration
@@ -721,8 +719,8 @@ public class RxUtil {
     public static String wholeDurationUnits(double quantity, double dosePerAdministration, String frequency,
             String durationUnit) {
         return Double.isFinite(quantity) && quantity >= 0 && Double.isFinite(dosePerAdministration) && dosePerAdministration > 0d
-                ? DispenseCalculator.wholeDurationUnits(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
-                        BigDecimal.ONE, frequency, durationUnit)
+                ? DispenseCalculator.durationCoveredBy(BigDecimal.valueOf(quantity), BigDecimal.valueOf(dosePerAdministration),
+                        frequency, durationUnit)
                 : null;
     }
 
@@ -731,8 +729,8 @@ public class RxUtil {
             String durationUnit) {
         DispenseQuantity parsed = parseDispenseQuantity(quantity);
         return parsed.unit() == null && parsed.amount() != null && Float.isFinite(dosePerAdministration) && dosePerAdministration > 0f
-                ? DispenseCalculator.wholeDurationUnits(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
-                        BigDecimal.ONE, frequency, durationUnit)
+                ? DispenseCalculator.durationCoveredBy(parsed.amount(), new BigDecimal(Float.toString(dosePerAdministration)),
+                        frequency, durationUnit)
                 : null;
     }
 
@@ -746,25 +744,24 @@ public class RxUtil {
      * @return String whole duration, or null when the calculation is unavailable
      */
     public static String wholeDurationUnits(String quantity, RxPrescriptionData.Prescription rx, String durationUnit) {
+        if (rx == null) return null;
         DispenseQuantity parsedQuantity = parseDispenseQuantity(quantity);
         if (parsedQuantity.unit() != null || parsedQuantity.amount() == null) return null;
-        int sites = quantitySuggestionSites(rx);
+        ParsedSig directions = readStoredDirections(rx);
+        int sites = directions.suggestionSites();
         if (sites == 0) return null;
         if (rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
             ExactAmount dose = new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator());
             return durationCoveredBy(parsedQuantity.text(), dose.times(sites),
                     rx.getFrequencyCode(), durationUnit);
         }
-        if (StringUtils.isNotBlank(rx.getSpecial()) && Float.isFinite(rx.getTakeMax())) {
-            ProductContext previewCtx = new ProductContext(
-                    rx.getDrugForm(), rx.getDosage(), rx.getUnit(), "", "0", "", false);
-            ParsedSig parsed = SigParser.DEFAULT.parse(rx.getSpecial(), previewCtx);
+        if (!directions.maxDose().isZero() && Float.isFinite(rx.getTakeMax())) {
+            // The stored dose is a rounded number. When the directions still say that dose, theirs is exact.
             RxPrescriptionData.Prescription probe = new RxPrescriptionData.Prescription(0, null, 0);
-            probe.setTakeMin(parsed.minDose().numerator(), parsed.minDose().denominator());
-            probe.setTakeMax(parsed.maxDose().numerator(), parsed.maxDose().denominator());
-            if (probe.getTakeMin() == rx.getTakeMin() && probe.getTakeMax() == rx.getTakeMax()
-                    && !parsed.maxDose().isZero()) {
-                return durationCoveredBy(parsedQuantity.text(), parsed.maxDose().times(sites),
+            probe.setTakeMin(directions.minDose().numerator(), directions.minDose().denominator());
+            probe.setTakeMax(directions.maxDose().numerator(), directions.maxDose().denominator());
+            if (probe.getTakeMin() == rx.getTakeMin() && probe.getTakeMax() == rx.getTakeMax()) {
+                return durationCoveredBy(parsedQuantity.text(), directions.maxDose().times(sites),
                         rx.getFrequencyCode(), durationUnit);
             }
         }
@@ -776,50 +773,50 @@ public class RxUtil {
         if (written == null) return false;
         DispenseQuantity proposed = parseDispenseQuantity(quantity);
         String recordedUnit = hasUnitName(unit) ? unit.strip() : proposed.unit();
-        return DispenseCountParser.DEFAULT.conflicts(written, proposed.amount(), recordedUnit);
+        return DispenseCountParser.conflicts(written, proposed.amount(), recordedUnit);
     }
 
     /**
-     * Number of sites to multiply by when converting between a structured dose and a supply.
-     * The legacy editor stores the dose per eye for an explicit per-eye direction, but stores
-     * the full dose for an allocated total. A taper's first dose cannot describe the course.
+     * What the stored directions of a prescription come to: the text without the product heading and the dispensing
+     * footer that CARLOS writes around them. The prescribing pages read the number of sites
+     * ({@link ParsedSig#suggestionSites()}) and their name ({@link ParsedSig#pairedPlace()}) from it.
      *
-     * <p>Zero is an answer, not an absence: the directions were read and a quantity must not be
-     * suggested from them (a taper, a schedule that needs clarification, a separate dose in
-     * parentheses, a daily limit, a written dispense count). {@link #eyeDirectionClarification}
-     * may still return {@code null} for the same directions. For the same text (this method reads
-     * {@link #trimSpecial}), this method returns {@code 0} whenever that one returns a question,
-     * because both answers come from the one parse of that text ({@link ParsedSig#suggestionSites()}
-     * and {@link ParsedSig#saveBlocker()}); a caller that passes other text, such as the untrimmed
-     * directions, can get answers from two parses.
+     * @param rx RxPrescriptionData.Prescription staged prescription
+     * @return ParsedSig the reading, for this prescription's product
+     */
+    public static ParsedSig readStoredDirections(RxPrescriptionData.Prescription rx) {
+        return SigParser.parse(trimSpecial(rx), productContextOf(rx));
+    }
+
+    /**
+     * Number of places the stored dose goes into, for converting between that dose and a supply.
      *
-     * @param rx RxPrescriptionData.Prescription staged prescription, possibly with a product heading
-     *           and dispensing footer; must not be {@code null}
-     * @return int {@code 2} for a per-eye dose, {@code 1} for a single dose or total, {@code 0} to
-     *         withhold a suggestion
+     * <p>Zero is an answer, not an absence: the directions were read, and dose and frequency alone do not say how long a
+     * supply lasts (a taper, a question that is still open, different doses in the morning and at bedtime, a daily
+     * maximum, a written dispense count). Whenever {@link #eyeDirectionClarification} asks something about the same
+     * text, this is {@code 0}, because both answers come from one reading.
+     *
+     * @param rx RxPrescriptionData.Prescription staged prescription, possibly with a product heading and dispensing
+     *           footer; {@code null} counts as directions that must not be converted
+     * @return int {@code 2} for a dose for each eye, ear or nostril, {@code 1} for a single place, {@code 0} to withhold
      */
     public static int quantitySuggestionSites(RxPrescriptionData.Prescription rx) {
-        return SigParser.DEFAULT.parse(trimSpecial(rx), ProductContext.ofForm(rx.getDrugForm())).suggestionSites();
+        return rx == null ? 0 : readStoredDirections(rx).suggestionSites();
     }
 
     /**
-     * Checks the proposed written instructions, including each step of a taper. The question is the
-     * save blocker of the one parse of the directions against the product form
-     * ({@link ParsedSig#saveBlocker()}).
+     * The question that has to be answered before directions are saved, such as whether {@code OD} means the right eye
+     * or once daily. It says nothing about whether a quantity can be suggested: see {@link #quantitySuggestionSites}.
      *
-     * @param instructions String proposed directions; {@code null} needs no clarification
-     * @param drugForm     String selected product form, or {@code null} when unknown
-     * @return String clarification request to show the prescriber when OD or the ophthalmic
-     *         schedule cannot be resolved; {@code null} when the directions need no clarification
-     *         (which says nothing about whether a quantity can be suggested: see
-     *         {@link #quantitySuggestionSites})
+     * @param instructions String proposed directions, which may differ from the ones the prescription holds;
+     *                     {@code null} needs no question
+     * @param rx           RxPrescriptionData.Prescription the prescription, for its product
+     * @return String the question for the prescriber, or {@code null}
      */
-    public static String eyeDirectionClarification(String instructions, String drugForm) {
-        if (instructions == null) {
-            return null;
-        }
-        SigClarification clarification = SigParser.DEFAULT.parse(instructions, ProductContext.ofForm(drugForm)).saveBlocker();
-        return clarification == null ? null : clarification.message();
+    public static String eyeDirectionClarification(String instructions, RxPrescriptionData.Prescription rx) {
+        SigClarification question = instructions == null
+                ? null : SigParser.parse(instructions, productContextOf(rx)).saveBlocker();
+        return question == null ? null : question.message();
     }
 
     /**
@@ -842,21 +839,14 @@ public class RxUtil {
         }
         String written = StringUtils.defaultString(rx.getSpecial());
         ProductContext ctx = productContextOf(rx);
-        ParsedSig parsed = SigParser.DEFAULT.parse(written, ctx);
+        ParsedSig parsed = SigParser.parse(written, ctx);
 
         setEmptyValues(rx);
         rx.setSpecial(written);
-        rx.setNoQuantityReason(parsed.noQuantityReason());
+        rx.setNoQuantityReason(parsed.noQuantityReason(), parsed.unreadText());
         List<String> policyViolations = new ArrayList<>(RxInstructionPolicy.checkInstructions(written.trim()));
         for (SigClarification clarification : parsed.clarifications()) {
             policyViolations.add(clarification.message());
-        }
-
-        if (parsed.reversedBounds()) {
-            rx.setTakeMin(parsed.minDose().numerator(), parsed.minDose().denominator());
-            rx.setTakeMax(parsed.maxDose().numerator(), parsed.maxDose().denominator());
-            rx.setPolicyViolations(policyViolations);
-            return;
         }
 
         rx.setTakeMax(parsed.maxDose().numerator(), parsed.maxDose().denominator());
@@ -870,7 +860,7 @@ public class RxUtil {
         rx.setDurationUnit(parsed.durationUnit());
         rx.setDurationSpecifiedByUser(parsed.durationSpecifiedByUser());
         rx.setPrn(parsed.prn());
-        if (!ctx.hasQuantityUnit() && parsed.suggestedQuantity() != null && parsed.suggestedQuantity() > 0) {
+        if (!ctx.hasQuantityUnit() && parsed.suggestedQuantity() > 0) {
             rx.suggestQuantity(Integer.toString(parsed.suggestedQuantity()));
         }
         if (rx.isCustomNote()) {
@@ -881,9 +871,10 @@ public class RxUtil {
     }
 
     private static ProductContext productContextOf(RxPrescriptionData.Prescription rx) {
+        String names = Stream.of(rx.getCustomName(), rx.getBrandName(), rx.getGenericName(), rx.getDrugPrescribed())
+                .filter(StringUtils::isNotBlank).distinct().collect(Collectors.joining("\n"));
         return new ProductContext(
-                rx.getDrugForm(), rx.getDosage(), rx.getUnit(), rx.getUnitName(),
-                rx.getQuantity(), rx.getRoute(), rx.isCustomNote());
+                rx.getDrugForm(), rx.getDosage(), rx.getUnit(), rx.getUnitName(), rx.isCustomNote(), names);
     }
 
     private static void setEmptyValues(RxPrescriptionData.Prescription rx) {

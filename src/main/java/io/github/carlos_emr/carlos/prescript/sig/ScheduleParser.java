@@ -22,758 +22,641 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.DispenseCalculator.PeriodicFrequency;
-import io.github.carlos_emr.carlos.prescript.sig.EyeSiteResolver.EyePair;
-import io.github.carlos_emr.carlos.prescript.sig.ParsedSig.IntermittentCourse;
-
-import java.math.BigDecimal;
-import java.math.BigInteger;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Locale;
-import java.util.Objects;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-
-import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
-import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
+import java.time.DayOfWeek;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
 
 /**
- * Parses administration route, frequency schedule, intermittent treatment cycles, daytime-hourly
- * restrictions, {@code OD} disambiguation, and course duration (standard units and Canadian
- * {@code n/7}, {@code n/52}, {@code n/12} shorthand).
+ * Reads how often a dose is taken: codes, counts per period, intervals, days and times of day.
  *
- * @since 2026-12-15
+ * @since 2026-12-22
  */
-public final class ScheduleParser {
-
-    /** Shared stateless default schedule parser instance. */
-    public static final ScheduleParser DEFAULT = new ScheduleParser(
-            DoseConditionParser.DEFAULT, EyeSiteResolver.DEFAULT, RouteResolver.DEFAULT);
+final class ScheduleParser {
 
     /**
-     * Resolved schedule, route, and optional intermittent cycle for one dosing step.
+     * A period after a count: {@code daily}, {@code per week}, {@code in 24 hours}.
      *
-     * <p>Spans are offsets in the dosing text the schedule was read from: the step's dosing clause,
-     * or its eye-dose clause in an ophthalmic context ({@link SigStep#scheduleDosing(boolean)}).
-     * Both are prefixes of the step's text, with parenthesised supply notes blanked to spaces, so a
-     * span also indexes the step's text.
-     *
-     * @param route             String resolved route or ophthalmic site
-     * @param frequencySpan     TextSpan where the saved frequency is written, or {@code null} when no
-     *                          frequency was read
-     * @param frequencyCode     String canonical frequency code (e.g. {@code "BID"}, {@code "OD"}, {@code "Q6H"}), or {@code ""}
-     * @param clarification     SigClarification question the schedule raises, or {@code null}
-     * @param intermittent      IntermittentCourse exact intermittent cycle if matched, or {@code null}
-     * @param doseRoute         String the route as written, which the dose is read against; equal to
-     *                          {@code route} unless the schedule is withheld
-     * @param doseFrequencySpan TextSpan where the written frequency is, which the dose is read against,
-     *                          or {@code null}; equal to {@code frequencySpan} unless the schedule is withheld
-     * @param doseFrequencyCode String canonical code of the written frequency, or {@code ""}; equal to
-     *                          {@code frequencyCode} unless the schedule is withheld
-     * @param frequencyRangeSpan TextSpan where a range of frequencies ({@code Q4-6H},
-     *                          {@code 1-2 times daily}) is written that was read and withholds the
-     *                          frequency, or {@code null}
-     * @since 2026-12-15
+     * @param days int its length in days
+     * @param next int position after it
      */
-    public record ScheduleResult(
-            String route,
-            TextSpan frequencySpan,
-            String frequencyCode,
-            SigClarification clarification,
-            IntermittentCourse intermittent,
-            String doseRoute,
-            TextSpan doseFrequencySpan,
-            String doseFrequencyCode,
-            TextSpan frequencyRangeSpan) {
+    record Period(int days, int next) {
+    }
 
-        ScheduleResult(String route, TextSpan frequencySpan, String frequencyCode, SigClarification clarification) {
-            this(route, frequencySpan, frequencyCode, clarification, null);
-        }
+    private static final Map<String, Schedule> CODES = new HashMap<>();
 
-        ScheduleResult(String route, TextSpan frequencySpan, String frequencyCode, SigClarification clarification,
-                IntermittentCourse intermittent) {
-            this(route, frequencySpan, frequencyCode, clarification, intermittent, route, frequencySpan, frequencyCode,
-                    null);
-        }
+    /** Count words and how many each means. */
+    private static final Map<String, Integer> COUNT_WORDS = Map.of("once", 1, "twice", 2, "thrice", 3);
 
-        /**
-         * A schedule withheld by a hold or a dose change: no route, frequency or course is saved, but
-         * the dose is still read where the directions write it, against the route and frequency of
-         * {@code written}, as the base parser read it.
-         */
-        static ScheduleResult withheld(SigClarification clarification, ScheduleResult written) {
-            return withheld("", clarification, written);
-        }
+    /** After one of these, or at the end, a bare {@code once} is a single dose and not the start of "once daily". */
+    private static final Set<String> AFTER_ONCE = Set.of(".", ",", ";", "\n", ")", "(", "only", "as",
+            "prn", "for", "x", "now",
+            "today", "tonight", "then", "and", "at", "on", "orally", "daily", "by", "po", "if",
+            "when", "-", "with", "after",
+            "before", "in", "to", "stat", "immediately");
 
-        /**
-         * A withheld schedule that still saves {@code route}: no frequency or course is saved, but the
-         * dose is read against the route and frequency of {@code written}, so that a dose written in a
-         * later sentence or clause is never taken for the first one.
-         */
-        static ScheduleResult withheld(String route, SigClarification clarification, ScheduleResult written) {
-            return new ScheduleResult(route, null, "", clarification, null,
-                    written.route(), written.frequencySpan(), written.frequencyCode(), written.frequencyRangeSpan());
+    private static final int HOURS_A_DAY = 24;
+    private static final int DAYS_A_WEEK = 7;
+    private static final int DAYS_A_MONTH = 30;
+    /** An amount for fewer hours is the speed of an infusion or a patch. */
+    private static final int SHORTEST_INTERVAL = 4;
+    private static final int LARGEST_DAILY_COUNT = 8;
+
+    static {
+        code("bid bd bds", Schedule.rate(2, 1));
+        code("tid tds", Schedule.rate(3, 1));
+        code("qid qds", Schedule.rate(4, 1));
+        code("od qd daily everyday qday qdaily die", Schedule.rate(1, 1));
+        code("qwk qw weekly qweekly qweek q1week", Schedule.rate(1, 7));
+        code("fortnightly q2week", Schedule.rate(1, 14));
+        code("monthly qmonthly qmonth q1month", Schedule.rate(1, 30));
+        code("q3month", Schedule.rate(1, 90));
+        code("qod eod", Schedule.everyDays(2));
+        code("qow eow", Schedule.alternateWeeks());
+        code("biweekly biw", Schedule.rate(1, 7).doubted(SigDoubt.BIWEEKLY));
+        code("mwf", Schedule.on(EnumSet.of(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)));
+        code("tiw", Schedule.rate(3, 7));
+        code("weekdays", Schedule.on(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY)));
+        code("stat now immediately today tonight", Schedule.once());
+        code("hourly qhourly qh", Schedule.everyHours(1));
+        code("qhs hs nightly", DayTimeParser.partOfDay(DayMoment.Part.BEDTIME));
+        code("qam", DayTimeParser.partOfDay(DayMoment.Part.MORNING));
+        code("qnoon", DayTimeParser.partOfDay(DayMoment.Part.NOON));
+        code("qpm", DayTimeParser.partOfDay(DayMoment.Part.EVENING));
+    }
+
+    /** Reads the times of day. */
+    final DayTimeParser dayTimes;
+    private final SigTokens tokens;
+    private final AmountParser amounts;
+
+    /**
+     * Reads schedules of one direction.
+     *
+     * @param tokens  SigTokens the direction
+     * @param amounts AmountParser reader of its amounts
+     */
+    ScheduleParser(SigTokens tokens, AmountParser amounts) {
+        this.tokens = tokens;
+        this.amounts = amounts;
+        dayTimes = new DayTimeParser(tokens, amounts);
+    }
+
+    private static void code(String words, Schedule schedule) {
+        for (String word : words.split(" ")) {
+            CODES.put(word, schedule);
         }
     }
 
     /**
-     * Parsed course duration and unit for one dosing step.
+     * Reads a schedule, or a range of two such as {@code BID-TID}, which counts as the more frequent one. In
+     * {@code BID daily} and {@code every day twice a day} the days add nothing; {@code daily BID} may be a
+     * contradiction.
      *
-     * @param duration          String duration value text ({@code "0"} when omitted or alternate)
-     * @param durationUnit      String unit code ({@code D}, {@code W}, {@code M}, or {@code ""})
-     * @param alternateDuration boolean {@code true} when a range of durations (e.g. {@code 5-7 days}) was written
-     * @param span              TextSpan where the course that was read is written (the course, the
-     *                          {@code n/7} shorthand, the range of durations, or the intermittent
-     *                          course), in the dosing text it was read from; {@code null} when none was read
-     * @since 2026-12-15
+     * @param i int position
+     * @return PhraseMatch the schedule, or {@code null}
      */
-    public record DurationResult(String duration, String durationUnit, boolean alternateDuration, TextSpan span) {}
+    PhraseMatch<Schedule> schedule(int i) {
+        int days = tokens.is(i, "daily") ? -1 : everyDay(i);
+        PhraseMatch<Schedule> often = days > 0 ? singleOrRange(days) : null;
+        if (isSeveralADay(often)) {
+            return often;
+        }
+        PhraseMatch<Schedule> found = singleOrRange(i);
+        int after = isSeveralADay(found) ? everyDay(found.next()) : -1;
+        return after > 0 ? new PhraseMatch<>(found.phrase(), after) : found;
+    }
 
-    private static final String CLOCK_TIME =
-            "(?:[0-9]{1,2}(?::[0-9]{2})?\\h*+[ap]\\.?m\\.?|[0-9]{1,2}:[0-9]{2}|[0-2][0-9][0-5][0-9])";
-    private static final String CLOCK_START = "(?:" + CLOCK_TIME + "|[0-9]{1,2})";
-    private static final String CLOCK_WINDOW = CLOCK_START + "\\h*+(?:[-\\u2013\\u2014]|to|until|through)\\h*+" + CLOCK_TIME
-            + "|between\\h++" + CLOCK_START + "\\h*+(?:and|&)\\h*+" + CLOCK_TIME
-            + "|(?:from|between)\\h++[0-9]{1,2}\\h++(?:to|and)\\h++(?:1[3-9]|2[0-4])";
-
-    /** The {@link ProductContext.StrengthMeasure} whose unit also counts doses ({@code 10 units SC}). */
-    private static final String DOSE_COUNTING_MEASURE = "iu";
-    private static final String UNIT_WORD = "(international\\h++units?|[a-z\u00b5\u03bc]++)";
-    /**
-     * A single amount and its unit, ending just before a parenthesis: {@code 10} and {@code mg} in
-     * {@code Take 10 mg (}. The upper bound of a range ({@code 5-10 mg (}) does not match.
-     */
-    private static final Pattern AMOUNT_BEFORE_PARENTHESIS = Pattern.compile(
-            "(?<![\\w.,/\u2013-])([0-9]++(?:\\.[0-9]++)?|\\.[0-9]++)\\h*+" + UNIT_WORD + "\\h*+\\z",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-    /**
-     * The first amount inside a parenthesis (a count, a fraction, or a whole number and a
-     * fraction) and the unit written after it, when there is one.
-     */
-    private static final Pattern AMOUNT_IN_PARENTHESIS = Pattern.compile(
-            "(?<![\\w.,/])(" + COUNT + "\\b(?:/[0-9]++)?)(?:\\h++([0-9]++/[0-9]++))?\\h*+" + UNIT_WORD + "?",
-            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-
-    /** A solid unit counted in whole or part units, the only one a mass can be restated in unchecked. */
-    private static final Pattern COUNTED_SOLID = Pattern.compile(
-            "(?:tab(?:let)?s?|caps?(?:ules?)?|caplets?|pills?|lozenges?)", Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern NON_SCHEDULE_DAY = Pattern.compile(
-            "\\b(?:(?:start(?:s|ing)?|begin(?:s|ning)?)(?:\\h++on)?\\h++" + WEEKDAY
-                    + "|(?:avoid|the)\\h++sun|sun\\h++exposure)\\b", Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern VARIABLE_SCHEDULE = Pattern.compile(
-            "\\b(?:(?:while|when)\\s++awake|waking\\s++hours|except|weekdays?|weekends?"
-                    + "|" + WEEKDAY + "s?|m\\h*+[-\\u2013\\u2014]\\h*+f|m/?w/?f"
-                    + "|" + CLOCK_WINDOW
-                    + "|(?:alternate|alternating|odd|even)[\\s-]++(?:days|weeks)|on\\s++days?\\s++[0-9]++"
-                    + "|every[\\s-]++(?:other|second|third|fourth|fifth|sixth|seventh|[0-9]++(?:st|nd|rd|th))[\\s-]++(?:day|week)"
-                    + "|(?:and|plus)\\s++(?:take\\s++)?(?:an?\\s++extra\\s++|(?:" + COUNT + "|1/2|half)\\s*+)"
-                    + "(?:tab(?:let)?s?|caps?(?:ules?)?|puffs?|ml|units?|at\\s++(?:night|bedtime)))\\b",
-            Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern DAYTIME_RESTRICTION = Pattern.compile(
-            "\\b(?:during\\s++(?:the\\s++)?day(?:time)?|daytime(?:\\s++(?:hours|only))?)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern HOURLY_FREQUENCY_CODE = Pattern.compile("^Q[0-9]+(?:-[0-9]+)?H$", Pattern.CASE_INSENSITIVE);
-    private static final Pattern ALTERNATE_DURATION = Pattern.compile(
-            "\\b[0-9]++(?:\\s*+(?:days?|weeks?|months?|[dwm]))?\\s*+(?:to|or|[-\\u2013\\u2014])\\s*+[0-9]++\\s*+(?:days?|weeks?|months?|[dwm])\\b",
-            Pattern.CASE_INSENSITIVE);
-
-    private static final String WEEKLY_DAY_UNIT = "(?:days?|d)\\h*+(?:(?:a|each|per|every)\\h++|/\\h*+)(?:week|wk)";
-    private static final Pattern DAYS_PER_WEEK = Pattern.compile("(?<![a-z])" + WEEKLY_DAY_UNIT + "\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern WEEKLY_COURSE = Pattern.compile(
-            "\\s*+[,;]?\\s*+(?:for\\s++)?([1-7]|one|two|three|four|five|six|seven)\\h*+" + WEEKLY_DAY_UNIT
-                    + "\\s++(?:for\\s++|[x\\u00d7]\\s*+)([1-9][0-9]*+)\\h*+(weeks?|w)[.,;\\s]*+", Pattern.CASE_INSENSITIVE);
-
-    private static final String CYCLE_AMOUNT = "(?:[0-9]++|one|two|three|four|five|six|seven|eight|nine|ten)";
-    private static final String CYCLE_UNIT = "(?:days?|d|weeks?|wks?|w)";
-    /**
-     * The "on" half of an on/off cycle: {@code 3 weeks on, 1 week off}. After a course "on" is
-     * usually a preposition ({@code x 7 days on an empty stomach}), so it opens a cycle only when
-     * it ends its phrase or an "off" half follows in the same sentence.
-     */
-    private static final Pattern ON_OFF_MARKER = Pattern.compile(
-            "\\b" + CYCLE_AMOUNT + "\\h*+" + CYCLE_UNIT + "\\h++on\\b"
-                    + "(?=\\h*+(?:[,;/.)]|\\z)"
-                    + "|[^.;\\r\\n]{0,40}?\\b(?:" + CYCLE_AMOUNT + "|an?)(?:\\h*+" + CYCLE_UNIT + ")?\\h++off\\b)",
-            Pattern.CASE_INSENSITIVE);
-    private static final Pattern ON_OFF_COURSE = Pattern.compile(
-            "\\s*+[,;]?\\s*+(?:for\\s++)?(" + CYCLE_AMOUNT + ")\\h*+(days?|d|weeks?|wks?|w)\\h++on"
-                    + "\\h*+(?:[,;/]|\\band\\b)?\\h*+(" + CYCLE_AMOUNT + ")\\h*+(days?|d|weeks?|wks?|w)\\h++off"
-                    + "(?:\\s*+[,;]?\\s*+(?:for\\s++|[x\\u00d7]\\s*+)([1-9][0-9]*+)\\h*+(days?|weeks?|months?|mo|[dwm]))[.,;\\s]*+",
-            Pattern.CASE_INSENSITIVE);
-
-    private static final Pattern EVERY_OTHER_WEEK_MARKER = Pattern.compile(
-            "\\b(?:every[\\s-]++other[\\s-]++week|(?:alternate|alternating)[\\s-]++weeks)\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern EVERY_OTHER_WEEK_COURSE = Pattern.compile(
-            "\\s*+[,;]?\\s*+(?:on\\s++)?(?:every[\\s-]++other[\\s-]++week|(?:alternate|alternating)[\\s-]++weeks)"
-                    + "(?:\\s++|[,;]\\s*+)(?:for\\s++|[x\\u00d7]\\s*+)([1-9][0-9]*+)\\h*+(days?|weeks?|w|d)[.,;\\s]*+",
-            Pattern.CASE_INSENSITIVE);
-
-    private final DoseConditionParser doseConditions;
-    private final EyeSiteResolver eyeResolver;
-    private final RouteResolver routeResolver;
-
-    /**
-     * Creates a schedule parser backed by {@code doseConditions}, {@code eyeResolver} and
-     * {@code routeResolver}. The parser splits no text: the steps, their dosing clauses and the
-     * sentence boundary it needs come from the clause splitter through its caller.
-     *
-     * @param doseConditions DoseConditionParser holds, dose changes and thresholds that withhold a schedule
-     * @param eyeResolver    EyeSiteResolver ophthalmic site resolver
-     * @param routeResolver  RouteResolver written-route resolver
-     * @throws NullPointerException when any component is {@code null}
-     */
-    public ScheduleParser(DoseConditionParser doseConditions, EyeSiteResolver eyeResolver, RouteResolver routeResolver) {
-        this.doseConditions = Objects.requireNonNull(doseConditions, "doseConditions");
-        this.eyeResolver = Objects.requireNonNull(eyeResolver, "eyeResolver");
-        this.routeResolver = Objects.requireNonNull(routeResolver, "routeResolver");
+    private static boolean isSeveralADay(PhraseMatch<Schedule> found) {
+        return found != null && found.phrase().isDailyRate() && found.phrase().times() > 1;
     }
 
     /**
-     * Reads route, frequency, intermittent cycle, and any clarification for {@code step}, from the
-     * clause its schedule is read from ({@link SigStep#scheduleDosing(boolean)}).
+     * Reads {@code daily} or {@code every day}, which may stand beside a schedule that says how often.
      *
-     * <p>Where the first sentence of that clause ends is the document's answer, carried on the step
-     * ({@link SigStep#scheduleSentenceBreak(boolean)}): this parser asks no boundary again.
-     *
-     * @param step       SigStep the step, with the dosing clauses and sentence breaks its document derived
-     * @param eyeContext boolean {@code true} when ophthalmic rules apply
-     * @return ScheduleResult resolved schedule; its spans index {@code step.scheduleDosing(eyeContext)}
+     * @param i int position
+     * @return int the position after it, or -1
      */
-    public ScheduleResult readSchedule(SigStep step, boolean eyeContext) {
-        String instructions = step.text();
-        String dosing = step.scheduleDosing(eyeContext);
-        if (doseConditions.hasDoseModification(instructions, 0, instructions.length())
-                || doseConditions.hasHoldOnNamedDays(instructions)) {
-            return ScheduleResult.withheld(eyeContext ? SigClarification.FREQUENCY : null,
-                    readWrittenSchedule(step, dosing, eyeContext));
-        }
-        TextSpan condition = doseConditions.findMeasurementCondition(dosing);
-        int afterDose = condition != null && hasSchedule(dosing.substring(0, condition.start()))
-                ? condition.end() : dosing.length();
-        if ((afterDose < dosing.length() && hasSchedule(dosing.substring(afterDose)))
-                || doseConditions.hasConditionalRate(instructions, dosing.length(), instructions.length())
-                || doseConditions.findAdditionalDose(instructions, afterDose, instructions.length()) != null) {
-            return new ScheduleResult("", null, "", eyeContext ? SigClarification.FREQUENCY : null);
-        }
-        if (step.scheduleHasLaterSentenceDose(eyeContext)) {
-            // Two sentences, two schedules: no single frequency can be multiplied. The route the
-            // first sentence names still applies to the course, as the base parser saved it, and the
-            // dose is read against the first sentence's frequency, never from the later sentence.
-            String firstSentence = dosing.substring(0, step.scheduleSentenceBreak(eyeContext));
-            ScheduleResult first = readAdministration(step, firstSentence, eyeContext);
-            return ScheduleResult.withheld(first.route(), eyeContext ? SigClarification.FREQUENCY : null, first);
-        }
-        return readWrittenSchedule(step, dosing, eyeContext);
+    int everyDay(int i) {
+        boolean two = tokens.is(i, "every", "each") && tokens.is(i + 1, "day");
+        return two ? i + 2 : tokens.is(i, "daily", "everyday") ? i + 1 : -1;
     }
 
-    /** Reads the written route and frequency of {@code dosing}, intermittent cycles included. */
-    private ScheduleResult readWrittenSchedule(SigStep step, String dosing, boolean eyeContext) {
-        ScheduleResult intermittent = readIntermittentSchedule(step, dosing, eyeContext);
-        return intermittent != null ? intermittent : readAdministration(step, dosing, eyeContext);
+    private PhraseMatch<Schedule> singleOrRange(int i) {
+        PhraseMatch<Schedule> first = single(i);
+        if (first == null || !first.phrase().isRate() || !tokens.is(first.next(), "-", "to", "or", "/")) {
+            return first;
+        }
+        PhraseMatch<Schedule> second = single(first.next() + 1);
+        if (second == null || !second.phrase().isRate()) {
+            return first;
+        }
+        Schedule low = first.phrase();
+        Schedule high = second.phrase();
+        if (low.isHourly() && high.isHourly() && low.hours() < high.hours()) {
+            // "q4h-q6h", "every 4 hours to every 6 hours"
+            return new PhraseMatch<>(low.named("Q" + low.hours() + "-" + high.hours() + "H"), second.next());
+        }
+        int week = SigVocabulary.DAYS_IN.get("week");
+        if (low.days() > week && low.times() == 1 && high.days() <= week && high.times() > 1) {
+            // "every 3 weeks / 3 times a week": one of the two is a slip
+            return new PhraseMatch<>(low.doubted(SigDoubt.ALTERNATIVE_SCHEDULE), second.next());
+        }
+        boolean rising = (long) high.times() * low.days() >= (long) low.times() * high.days();
+        return rising ? new PhraseMatch<>(high.named(low.code() + "-" + high.code()), second.next()) : first;
     }
 
     /**
-     * Returns {@code true} when a parenthesized dose is written separately from an outer supply
-     * count (e.g. {@code 7 tablets (1 PO OD)}), preventing the outer supply count from becoming the dose.
-     * A strength restated in product units ({@code 10 mg (1 tablet PO BID)}) is one dose, not a
-     * supply count, unless the known product strength contradicts it.
+     * Reads one schedule.
      *
-     * @param step     SigStep the step, whose dosing clause the schedule's spans index
-     * @param schedule ScheduleResult parsed schedule
-     * @param product  ProductContext staged product, whose strength checks a restated dose
-     * @return boolean {@code true} when a separate parenthesized dose is detected
+     * @param i int position
+     * @return PhraseMatch the schedule, or {@code null}
      */
-    public boolean hasSeparateParenthesizedDose(SigStep step, ScheduleResult schedule, ProductContext product) {
-        if (step.text().indexOf('(') < 0 || schedule.frequencySpan() == null
-                || eyeResolver.isEyeSite(schedule.route())) {
-            return false;
+    PhraseMatch<Schedule> single(int i) {
+        PhraseMatch<Schedule> found = atIntervals(i);
+        found = found == null ? code(i) : found;
+        found = found == null ? oneTime(i) : found;
+        found = found == null ? countPerPeriod(i) : found;
+        found = found == null ? countInHours(i) : found;
+        found = found == null ? daysPerPeriod(i) : found;
+        found = found == null ? daysOfMonth(i) : found;
+        found = found == null ? interval(i) : found;
+        found = found == null ? perPeriod(i) : found;
+        found = found == null ? daysOfTheWeek(i) : found;
+        return found == null ? dayTimes.timesOfDay(i) : found;
+    }
+
+    // ---- codes and single doses
+
+    /** {@code BID}, {@code q6h}, {@code weekly}. A code that 2026.08 saves is saved with the letters as typed. */
+    private PhraseMatch<Schedule> code(int i) {
+        PhraseMatch<Schedule> named = tokens.is(i, "weekly") ? daysOfTheWeek(i + 1) : null;
+        if (named != null && named.phrase().weekdays().size() > 1) {
+            return named;                                                          // "weekly on Monday and Friday"
         }
-        String dosing = step.dosing();
-        if (hasDoseInParentheses(dosing, schedule.frequencySpan(), product)) {
-            return true;
+        // "4/hourly", "6 h hourly": what the number says is not read, so "hourly" alone would be wrong
+        boolean ofNumber = tokens.is(i, "hourly", "hrly") && tokens.is(i - 1, "/", "+", "x", "h", "th", "rd", "nd")
+                && tokens.isNumber(i - 2);
+        Schedule known = ofNumber ? null : CODES.get(tokens.at(i).word());
+        // "daily once" is once daily
+        boolean once = tokens.is(i, "daily") && tokens.is(i + 1, "once") && !tokens.is(i + 2, "only")
+                && period(i + 2) == null;
+        return known == null ? null : new PhraseMatch<>(asTyped(known, i, i), once ? i + 2 : i + 1);
+    }
+
+    private Schedule asTyped(Schedule schedule, int first, int last) {
+        String typed = tokens.text().substring(tokens.at(first).start(), tokens.at(last).end());
+        boolean abbreviation = !schedule.code().equals("OD") && schedule.code().indexOf(' ') < 0;
+        return abbreviation && typed.equalsIgnoreCase(schedule.code()) ? schedule.named(typed) : schedule;
+    }
+
+    /** {@code one time only}. */
+    private PhraseMatch<Schedule> oneTime(int i) {
+        boolean one = tokens.at(i).wholeValue() == 1 && tokens.is(i + 1, "time") && !tokens.is(i - 1, "at");
+        boolean ends = tokens.isEnd(i + 2) || tokens.endsSentence(i + 2) || tokens.is(i + 2, ",", ")");
+        boolean only = tokens.is(i + 2, "only", "dose");
+        return one && (ends || only) ? new PhraseMatch<>(Schedule.once(), ends ? i + 2 : i + 3) : null;
+    }
+
+    // ---- a count and a period
+
+    /** {@code once daily}, {@code 3 times a day}, {@code 2x/day}, {@code 1-2 times per week}, {@code 3 hourly}. */
+    private PhraseMatch<Schedule> countPerPeriod(int written) {
+        int i = tokens.is(written, "from") ? written + 1 : written;                // "from 1 to 2 times daily"
+        Integer word = COUNT_WORDS.get(tokens.at(i).word());
+        PhraseMatch<Schedule> nth = word != null ? null : nthHour(i, "hourly", "hrly");
+        return word != null ? wordCount(i, word) : nth != null ? nth : numberCount(i);
+    }
+
+    /** {@code 6th hourly}, {@code 6 th hourly}, {@code sixth hourly}: every six hours. */
+    private PhraseMatch<Schedule> nthHour(int i, String... units) {
+        boolean apart = tokens.isNumber(i) && tokens.is(i + 1, "th", "rd", "nd");
+        int hours = apart ? tokens.at(i).wholeValue() : ordinal(i);
+        int unit = apart ? i + 2 : i + 1;
+        return hours > 1 && tokens.is(unit, units)
+                ? new PhraseMatch<>(Schedule.everyHours(hours), unit + 1) : null;
+    }
+
+    /** {@code at 6 hour intervals}, {@code at weekly intervals}, {@code at intervals of 6 hours}. */
+    private PhraseMatch<Schedule> atIntervals(int i) {
+        if (!tokens.is(i, "at", "in")) {
+            return null;
         }
-        Matcher od = OD_ABBREVIATION.matcher(dosing);
-        return od.find() && hasDoseInParentheses(dosing, new TextSpan(od.start(), od.end()), product);
+        boolean named = tokens.is(i + 1, "intervals") && tokens.is(i + 2, "of");
+        int at = named ? i + 3 : i + 1;
+        AmountParser.Range count = amounts.range(at);
+        PhraseMatch<Schedule> every = count != null ? everyCount(at, count)
+                : tokens.is(at, "hourly", "daily", "weekly", "monthly") ? code(at) : null;
+        boolean intervals = every != null && (named || tokens.is(every.next(), "interval", "intervals"));
+        return intervals ? new PhraseMatch<>(every.phrase(), named ? every.next() : every.next() + 1) : null;
+    }
+
+    private PhraseMatch<Schedule> wordCount(int i, int word) {
+        int count = word;
+        int at = afterRepeatedCount(i + 1, word);
+        if (tokens.is(at, "or", "to", "-", "/")) {
+            Integer more = COUNT_WORDS.get(tokens.at(at + 1).word());
+            boolean times = tokens.isNumber(at + 1) && tokens.is(at + 2, "times", "time", "x");
+            count = Math.max(count, more != null ? more : times ? tokens.at(at + 1).wholeValue() : count);
+            at = more != null ? at + 2 : times ? at + 3 : at;
+        }
+        Period period = period(at);
+        if (period != null) {
+            return new PhraseMatch<>(countedRate(count, period.days()), period.next());
+        }
+        PhraseMatch<Schedule> rate = codeAfterCount(at, count);
+        if (rate != null) {
+            return rate;
+        }
+        boolean ends = tokens.isEnd(at) || tokens.in(at, AFTER_ONCE);
+        return count == 1 && ends ? new PhraseMatch<>(Schedule.once(), at) : null;
+    }
+
+    /** {@code once, daily}, {@code once BID}: the word says how many times on each occasion of the code. */
+    private PhraseMatch<Schedule> codeAfterCount(int i, int count) {
+        boolean comma = tokens.is(i, ",");
+        int at = comma ? i + 1 : i;
+        // Another count word contradicts this one: "once twice daily".
+        PhraseMatch<Schedule> next = tokens.is(at, "x", "once", "twice", "thrice") ? null : single(at);
+        if (next == null || next.phrase().isOnce() || comma && next.phrase().isMoments()) {
+            return null;
+        }
+        Schedule rate = next.phrase();
+        return new PhraseMatch<>(count == 1 ? rate : Schedule.rate(count * rate.times(), rate.days()), next.next());
+    }
+
+    /** {@code twice (2x) daily}: the count said again in digits. */
+    private int afterRepeatedCount(int i, int count) {
+        if (!tokens.is(i, "(") || tokens.at(i + 1).wholeValue() != count) {
+            return i;
+        }
+        int at = tokens.is(i + 2, "x", "times", "time") ? i + 3 : i + 2;
+        return tokens.is(at, ")") ? at + 1 : i;
+    }
+
+    private PhraseMatch<Schedule> numberCount(int i) {
+        boolean marked = tokens.is(i, "x") && !tokens.is(i + 1, "x");              // "x 3 daily"
+        AmountParser.Range count = amounts.range(marked ? i + 1 : i);
+        if (count == null) {
+            return null;
+        }
+        int at = count.next();
+        int unit = tokens.is(at, "-") ? at + 1 : at;
+        if (!marked && tokens.is(unit, "hrly", "hourly") && count.min().wholeValue() > 0) {
+            return new PhraseMatch<>(hours(i, count.min().wholeValue(), count, unit), unit + 1);
+        }
+        boolean times = tokens.is(at, "times", "time", "x") || !marked && tokens.is(at, "dose", "doses");
+        // "x 3 day" is a length, not three times a day.
+        boolean length = marked && !times && tokens.is(at, "day", "week", "month", "fortnight");
+        if (length || !marked && !times || count.whole() < 1 && !tokens.is(at, "times", "time", "x")) {
+            return null;
+        }
+        int next = times ? at + 1 : at;
+        int most = count.whole();
+        AmountParser.Range more = times && tokens.is(next, "or", "to", "-", "/") ? amounts.range(next + 1) : null;
+        // "2x or 3x daily"
+        if (more != null && more.whole() >= most && tokens.is(more.next(), "times", "time", "x")) {
+            most = more.whole();
+            next = more.next() + 1;
+        }
+        Period period = period(next);
+        return period == null ? null : new PhraseMatch<>(countedRate(most, period.days()), period.next());
+    }
+
+    /** {@code 100 times daily}, {@code 0 times weekly}: nobody means that. */
+    private static Schedule countedRate(int times, int days) {
+        boolean plausible = times > 0 && times <= HOURS_A_DAY * days;
+        return plausible ? Schedule.rate(times, days) : Schedule.rate(1, days).doubted(SigDoubt.IMPLAUSIBLE_RATE);
     }
 
     /**
-     * Extracts the course duration and unit from {@code dosing} (or returns the intermittent
-     * course's calendar length when present).
+     * Reads {@code 2/day}, {@code 2 per day} right after a dose: two of them a day.
      *
-     * @param dosing         String dosing clause starting from the end of the matched frequency
-     * @param frequencyCode  String resolved canonical frequency code
-     * @param frequencyStart int frequency start offset, or {@code -1}
-     * @param frequencyEnd   int frequency end offset, or {@code -1}
-     * @param intermittent   IntermittentCourse matched intermittent cycle, or {@code null}
-     * @return DurationResult parsed duration, unit, and alternate-duration flag
+     * @param i int position after the dose
+     * @return PhraseMatch the schedule, or {@code null}
      */
-    public DurationResult readDuration(String dosing, String frequencyCode,
-            int frequencyStart, int frequencyEnd, IntermittentCourse intermittent) {
-        String duration = "0";
-        String durationUnit = "";
-        String durationUnitSpec = "";
-        TextSpan span = null;
-        if (intermittent != null) {
-            duration = intermittent.duration();
-            durationUnit = intermittent.durationUnit();
-            span = intermittent.span();
+    PhraseMatch<Schedule> dosesADay(int i) {
+        AmountParser.Range count = amounts.range(i);
+        boolean daily = count != null && count.whole() > 0 && count.whole() <= LARGEST_DAILY_COUNT
+                && tokens.is(count.next(), "/", "per") && tokens.is(count.next() + 1, "day", "d");
+        return daily ? new PhraseMatch<>(Schedule.rate(count.whole(), 1), count.next() + 2) : null;
+    }
+
+    /**
+     * Reads the period after a count.
+     *
+     * @param i int position
+     * @return Period the period, or {@code null}
+     */
+    Period period(int i) {
+        switch (tokens.at(i).word()) {
+            case "daily", "everyday" -> {
+                return new Period(1, i + 1);
+            }
+            case "weekly", "wkly" -> {
+                return new Period(7, i + 1);
+            }
+            case "fortnightly" -> {
+                return new Period(14, i + 1);
+            }
+            case "monthly" -> {
+                return new Period(30, i + 1);
+            }
+            default -> {
+                return tokens.is(i, "a", "an", "per", "/", "each", "every", "in", "within", "any")
+                        ? namedPeriod(i, tokens.skip(i + 1, "a", "any", "one", "the", "each"))
+                        : tokens.is(i, "day", "week", "month", "fortnight") ? namedPeriod(i, i) : null;
+            }
+        }
+    }
+
+    private Period namedPeriod(int i, int at) {
+        if (tokens.is(at, "daily", "weekly", "monthly")) {                         // "3x/daily"
+            return period(at);
+        }
+        AmountParser.Amount count = amounts.amount(at);
+        if (count != null) {
+            int number = count.value().wholeValue();
+            int unit = tokens.is(count.next(), "-") ? count.next() + 1 : count.next();
+            Integer days = SigVocabulary.DAYS_IN.get(tokens.at(count.next()).word());
+            if (days != null && number > 0 && tokens.is(i, "in", "within", "every", "per", "/")) {
+                return new Period(number * days, count.next() + 1);
+            }
+            return number == HOURS_A_DAY && tokens.in(unit, SigVocabulary.HOUR_WORDS) ? new Period(1, unit + 1) : null;
+        }
+        Integer days = SigVocabulary.DAYS_IN.get(tokens.at(at).word());
+        return days == null ? null : new Period(days, at + 1);
+    }
+
+    /** {@code 1 in 12 hours}, {@code 2 in 1 day}: how many in each period. */
+    private PhraseMatch<Schedule> countInHours(int i) {
+        int count = tokens.isNumber(i) && tokens.is(i + 1, "in") ? tokens.at(i).wholeValue() : -1;
+        int length = tokens.isNumber(i + 2) ? tokens.at(i + 2).wholeValue() : -1;
+        if (count < 1 || length < 1) {
+            return null;
+        }
+        if (tokens.in(i + 3, SigVocabulary.HOUR_WORDS)) {
+            return length % count == 0 ? new PhraseMatch<>(Schedule.everyHours(length / count), i + 4) : null;
+        }
+        Integer days = SigVocabulary.DAYS_IN.get(tokens.at(i + 3).word());
+        return days == null ? null : new PhraseMatch<>(Schedule.rate(count, length * days), i + 4);
+    }
+
+    /**
+     * Reads a number of days in each week or month: {@code 5 days a week}, {@code 3 nights per week},
+     * {@code for 7 days each month}, {@code the first 12 days of every month}.
+     *
+     * @param i int position
+     * @return PhraseMatch the schedule, or {@code null}
+     */
+    PhraseMatch<Schedule> daysPerPeriod(int i) {
+        int seventh = tokens.at(i).isNumber() && tokens.at(i).word().endsWith("/7") ? i + 1 : -1;
+        Period weekly = seventh < 0 ? null : period(seventh);
+        if (weekly != null && weekly.days() == DAYS_A_WEEK) {                      // "1/7 weekly"
+            ExactAmount days = tokens.at(i).value().times(DAYS_A_WEEK);
+            return new PhraseMatch<>(Schedule.daysAWeek(days.wholeValue()), weekly.next());
+        }
+        int at = tokens.skip(tokens.is(i, "for", "on", "x") ? i + 1 : i, "the", "first", "last");
+        AmountParser.Range count = tokens.isNumber(at) ? amounts.range(at) : null;
+        int unit = count == null || count.whole() < 1 ? 0 : tokens.is(count.next(), "day", "days", "d", "night",
+                "nights", "evenings", "mornings") ? 1 : tokens.is(count.next(), "week", "weeks") ? DAYS_A_WEEK : 0;
+        if (unit == 0) {
+            return null;
+        }
+        int after = count.next() + 1;
+        boolean of = tokens.is(after, "of");
+        boolean length = tokens.is(i, "x") && tokens.is(after, "weekly", "monthly");  // "x 14 days weekly"
+        Period period = of ? period(tokens.skip(after + 1, "each", "every", "the", "a"))
+                : tokens.is(after, "a", "per", "/", "each", "every", "weekly", "monthly") ? period(after) : null;
+        int days = count.whole() * unit;
+        if (period == null || length || days > period.days()) {                    // "x 90 d every week"
+            return null;
+        }
+        boolean week = period.days() == DAYS_A_WEEK && unit == 1;
+        return week ? new PhraseMatch<>(Schedule.daysAWeek(days), period.next())
+                : period.days() == DAYS_A_MONTH ? new PhraseMatch<>(Schedule.daysAMonth(days), period.next()) : null;
+    }
+
+    /**
+     * Reads numbered days of the month: {@code on the 1st of each month}, {@code on the first Monday of every month},
+     * {@code on days 1 to 12 of each month}.
+     *
+     * @param i int position
+     * @return PhraseMatch the schedule, or {@code null}
+     */
+    PhraseMatch<Schedule> daysOfMonth(int i) {
+        int at = tokens.skip(i, "on", "the");
+        boolean several = tokens.is(at, "days") || tokens.is(at, "day") && tokens.isNumber(at + 1);
+        AmountParser.Range days = several ? amounts.range(at + 1) : null;
+        if (days == null && (at == i || ordinal(at) == 0)) {
+            return null;
+        }
+        int next = days != null ? days.next() : tokens.is(at + 1, "day") || weekday(at + 1) != null ? at + 2 : at + 1;
+        boolean month = tokens.is(next, "of") && tokens.is(next + 1, "each", "every", "the", "a")
+                && tokens.is(next + 2, "month");
+        int count = days == null ? 1 : days.whole() - days.min().wholeValue() + 1;
+        boolean known = days == null || days.whole() > 0 && days.min().wholeValue() > 0 && !days.reversed();
+        return !month || !known ? null
+                : new PhraseMatch<>(count == 1 ? Schedule.rate(1, DAYS_A_MONTH) : Schedule.daysAMonth(count), next + 3);
+    }
+
+    /** The number in {@code third} and {@code 3rd}, or 0. */
+    private int ordinal(int i) {
+        SigToken token = tokens.at(i);
+        return token.isWord() && token.wholeValue() > 0
+                ? token.wholeValue() : SigVocabulary.ORDINALS.getOrDefault(token.word(), 0);
+    }
+
+    // ---- intervals
+
+    /** {@code every 6 hours}, {@code q4-6h}, {@code every other day}, {@code alternate days}, {@code every morning}. */
+    private PhraseMatch<Schedule> interval(int i) {
+        int n = tokens.skip(i + 1, "the");                                         // French: "toutes les 8 heures"
+        if (tokens.is(i, "alternate", "alternating")) {
+            return alternate(n);
+        }
+        if (!tokens.is(i, "every", "q", "each")) {
+            return null;
+        }
+        if (tokens.is(n, "other", "second", "alternate")) {
+            return everyOther(n + 1);
+        }
+        PhraseMatch<Schedule> nth = nthHour(n, "hour", "hr", "h", "hourly", "hrly");
+        if (nth != null) {
+            return nth;                                                            // "every 6th hour"
+        }
+        Integer unit = ordinal(n) > 1 ? SigVocabulary.DAYS_IN.get(tokens.at(n + 1).word()) : null;
+        // "every 3rd day", "every third week"
+        if (unit != null) {
+            return new PhraseMatch<>(unit == 1
+                    ? Schedule.everyDays(ordinal(n)) : Schedule.rate(1, unit * ordinal(n)), n + 2);
+        }
+        if (tokens.is(n, "daily", "weekly", "monthly")) {
+            return single(n);
+        }
+        AmountParser.Range count = amounts.range(n);
+        if (count != null) {
+            return everyCount(i, count);
+        }
+        if (tokens.in(n, SigVocabulary.HOUR_WORDS)) {
+            return new PhraseMatch<>(Schedule.everyHours(1), n + 1);
+        }
+        Integer days = tokens.is(n, "m") ? null : SigVocabulary.DAYS_IN.get(tokens.at(n).word());
+        if (days != null) {
+            return new PhraseMatch<>(Schedule.rate(1, days), n + 1);
+        }
+        DayMoment.Part part = SigVocabulary.DAY_PARTS.get(tokens.at(n).word());
+        return part == null ? null : dayTimes.withClockTimes(part, n + 1);
+    }
+
+    private PhraseMatch<Schedule> alternate(int n) {
+        if (tokens.is(n, "week", "weeks")) {
+            return new PhraseMatch<>(Schedule.alternateWeeks(), n + 1);
+        }
+        boolean nights = SigVocabulary.DAY_PARTS.containsKey(tokens.at(n).word()) && tokens.at(n).word().endsWith("s");
+        return tokens.is(n, "day", "days") || nights ? new PhraseMatch<>(Schedule.everyDays(2), n + 1) : null;
+    }
+
+    /** After {@code every other}. */
+    private PhraseMatch<Schedule> everyOther(int at) {
+        if (tokens.is(at, "week")) {
+            return new PhraseMatch<>(Schedule.alternateWeeks(), at + 1);
+        }
+        if (SigVocabulary.DAY_PARTS.containsKey(tokens.at(at).word())) {
+            return new PhraseMatch<>(Schedule.everyDays(2), at + 1);
+        }
+        DayOfWeek weekday = SigVocabulary.WEEKDAYS.get(tokens.at(at).word());
+        if (weekday != null) {
+            return new PhraseMatch<>(Schedule.rate(1, 14), at + 1);
+        }
+        Integer days = SigVocabulary.DAYS_IN.get(tokens.at(at).word());
+        int week = afterOfTheWeek(at + 1);
+        if (days != null && days == 1 && week > at + 1) {
+            // "1 tab on Monday, 2 tabs every other day of the week": all other days, or alternate days
+            return new PhraseMatch<>(Schedule.otherDays(0).doubted(SigDoubt.OTHER_DAYS), week);
+        }
+        return days == null ? null
+                : new PhraseMatch<>(days == 1 ? Schedule.everyDays(2) : Schedule.rate(1, 2 * days), at + 1);
+    }
+
+    /** {@code every 4-6 hours}: the shorter interval counts. {@code every 2 weeks}, {@code every 3rd day}. */
+    private PhraseMatch<Schedule> everyCount(int i, AmountParser.Range count) {
+        int number = count.min().wholeValue();
+        int at = tokens.is(count.next(), "-") ? count.next() + 1 : count.next();
+        if (number < 1) {
+            return null;
+        }
+        if (tokens.in(at, SigVocabulary.HOUR_WORDS) || tokens.is(at, "hourly", "hrly")) {
+            return new PhraseMatch<>(hours(i, number, count, at), at + 1);
+        }
+        if (tokens.is(at, "weekly")) {
+            return new PhraseMatch<>(Schedule.rate(1, 7 * number), at + 1);
+        }
+        if (tokens.is(at, "min", "mins", "minute", "minutes")) {
+            return new PhraseMatch<>(Schedule.everyMinutes(number, count.whole()), at + 1);
+        }
+        Integer days = SigVocabulary.DAYS_IN.get(tokens.at(at).word());
+        if (days == null) {
+            return null;
+        }
+        Schedule every = days == 1 ? Schedule.everyDays(number) : Schedule.rate(1, days * number);
+        return new PhraseMatch<>(asTyped(every, i, at), at + 1);
+    }
+
+    private Schedule hours(int i, int number, AmountParser.Range count, int unit) {
+        Schedule every = Schedule.everyHours(number);
+        if (count.whole() > number) {
+            every = every.named("Q" + number + "-" + count.whole() + "H");
+        }
+        return asTyped(every, i, unit);
+    }
+
+    /** {@code per day}, {@code /day}, {@code a week}, {@code /24 h}: once in the period. */
+    private PhraseMatch<Schedule> perPeriod(int i) {
+        int hours = tokens.is(i, "/", "per") && tokens.isNumber(i + 1) && tokens.in(i + 2, SigVocabulary.HOUR_WORDS)
+                ? tokens.at(i + 1).wholeValue() : 0;
+        if (hours >= SHORTEST_INTERVAL) {
+            return new PhraseMatch<>(Schedule.everyHours(hours), i + 3);
+        }
+        String unit = tokens.at(i + 1).word();
+        Integer days = SigVocabulary.DAYS_IN.get(unit);
+        boolean per = days != null
+                && (tokens.is(i, "/") ? !unit.equals("m") : tokens.is(i, "per", "a", "an") && unit.length() > 1);
+        return per ? new PhraseMatch<>(Schedule.rate(1, days), i + 2) : null;
+    }
+
+    // ---- days of the week
+
+    /**
+     * {@code Mon, Wed and Fri}, {@code Mon-Fri}, {@code except Sundays}, {@code on weekends}, {@code all other days}.
+     */
+    private PhraseMatch<Schedule> daysOfTheWeek(int i) {
+        boolean except = tokens.is(i, "except");
+        int at = except ? i + 1 : i;
+        at = tokens.is(at, "on", "every", "each", "for") ? at + 1 : at;
+        Set<DayOfWeek> days = EnumSet.noneOf(DayOfWeek.class);
+        int next = at + 1;
+        if (tokens.is(at, "weekend", "weekends")) {
+            days.addAll(EnumSet.of(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY));
+        } else if (tokens.is(at, "weekdays") || at > i && tokens.is(at, "week") && tokens.is(at + 1, "days")) {
+            days.addAll(EnumSet.range(DayOfWeek.MONDAY, DayOfWeek.FRIDAY));
+            next = tokens.is(at, "week") ? at + 2 : next;
+        } else if (SigVocabulary.WEEKDAYS.containsKey(tokens.at(at).word())) {
+            next = namedDays(at, days);
         } else {
-            Matcher course = COURSE.matcher(dosing);
-            while (course.find()) {
-                if (course.start() >= frequencyStart && course.start() < frequencyEnd) {
-                    continue;
-                }
-                if (DAYS_PER_WEEK.matcher(dosing).region(course.start(2), dosing.length()).lookingAt()) {
-                    continue;
-                }
-                if (isTimingInterval(dosing, course.start())) {
-                    continue;
-                }
-                String amount = course.group(1);
-                duration = amount.startsWith(".") ? "0" + amount : amount;
-                durationUnitSpec = course.group(2);
-                span = new TextSpan(course.start(), course.end());
-                break;
+            return tokens.is(i, "every", "each") ? null : otherDays(at);
+        }
+        if (except) {
+            days = EnumSet.complementOf(EnumSet.copyOf(days));
+        }
+        return days.isEmpty() ? null : new PhraseMatch<>(Schedule.on(days), tokens.is(next, "only") ? next + 1 : next);
+    }
+
+    /** Collects a list or range of weekdays and answers the position after it. */
+    private int namedDays(int i, Set<DayOfWeek> days) {
+        DayOfWeek last = SigVocabulary.WEEKDAYS.get(tokens.at(i).word());
+        days.add(last);
+        int next = i + 1;
+        boolean list = tokens.is(next, "-") && weekday(next + 1) != null && tokens.is(next + 2, "-")
+                && weekday(next + 3) != null;
+        while (true) {
+            int at = tokens.skip(next, ",", "/", "&", "and", "+", ".");            // "Mon. Wed. Fri."
+            boolean through = !list && tokens.is(at, "-", "to", "through");
+            at = through || list && tokens.is(at, "-") ? at + 1 : at;
+            DayOfWeek day = weekday(at);
+            if (day == null) {
+                return next;
             }
-            if (durationUnitSpec.isEmpty()) {
-                Matcher shorthand = SHORTHAND_DURATION.matcher(dosing);
-                while (shorthand.find()) {
-                    boolean introduced = shorthand.group(1) != null;
-                    boolean afterFrequency = frequencyStart >= 0 && shorthand.start(2) > frequencyStart;
-                    boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(dosing, shorthand.start(2))));
-                    if ((introduced || afterFrequency) && !dated && !isTimingInterval(dosing, shorthand.start(2))) {
-                        duration = shorthand.group(2);
-                        span = new TextSpan(shorthand.start(2), shorthand.end());
-                        durationUnitSpec = switch (shorthand.group(3)) {
-                            case "7" -> "days";
-                            case "52" -> "weeks";
-                            default -> "months";
-                        };
-                        break;
-                    }
-                }
+            for (DayOfWeek between = last; through && between != day; between = between.plus(1)) {
+                days.add(between);
             }
-            if (durationUnitSpec.isEmpty()) {
-                if (frequencyCode != null && !frequencyCode.isEmpty()) {
-                    PeriodicFrequency period = DispenseCalculator.periodicFrequency(frequencyCode);
-                    durationUnit = period == null ? "D" : period.durationUnit();
-                }
-            } else {
-                durationUnit = String.valueOf(Character.toUpperCase(durationUnitSpec.charAt(0)));
-            }
+            days.add(day);
+            last = day;
+            next = at + 1;
         }
-        Matcher alternate = ALTERNATE_DURATION.matcher(dosing);
-        boolean alternateDuration = alternate.find();
-        if (alternateDuration) {
-            duration = "0";
-            span = new TextSpan(alternate.start(), alternate.end());
-        }
-        return new DurationResult(duration, durationUnit, alternateDuration, span);
     }
 
-    /**
-     * Returns {@code true} when {@code dosing} contains a variable, non-uniform, or alternate-duration
-     * schedule marker that must not be auto-suggested from a card quantity edit.
-     *
-     * @param dosing String dosing clause text
-     * @return boolean {@code true} when variable/intermittent/alternate-duration markers exist
-     */
-    public boolean hasNonUniformSuggestionMarker(String dosing) {
-        return hasVariableSchedule(dosing)
-                || DAYS_PER_WEEK.matcher(dosing).find()
-                || ON_OFF_MARKER.matcher(dosing).find()
-                || EVERY_OTHER_WEEK_MARKER.matcher(dosing).find()
-                || ALTERNATE_DURATION.matcher(dosing).find();
+    private DayOfWeek weekday(int i) {
+        return SigVocabulary.WEEKDAYS.get(tokens.at(i).word());
     }
 
-    /**
-     * Converts a matched frequency phrase into CARLOS's canonical frequency code.
-     *
-     * @param phrase  String matched frequency phrase
-     * @param eyeOrOd boolean {@code true} when ophthalmic or {@code OD} context restricts nonstandard rates
-     * @return String canonical frequency code, or {@code ""} when unsupported
-     */
-    public static String frequencyCodeForPhrase(String phrase, boolean eyeOrOd) {
-        String trimmed = phrase.trim();
-        if (OD_ABBREVIATION.matcher(trimmed).matches()) {
-            return "OD";
+    /** {@code all other days}, {@code the other 4 days}, {@code the rest of the week}. */
+    private PhraseMatch<Schedule> otherDays(int i) {
+        int at = tokens.skip(i, "all", "the");
+        if (tokens.is(at, "other", "remaining")) {
+            int count = tokens.isNumber(at + 1) ? tokens.at(at + 1).wholeValue() : 0;
+            int days = count > 0 ? at + 2 : at + 1;
+            return tokens.is(days, "days")
+                    ? new PhraseMatch<>(Schedule.otherDays(count), afterOfTheWeek(days + 1)) : null;
         }
-        Matcher count = WRITTEN_FREQUENCY.matcher(trimmed);
-        if (!count.matches()) {
-            Matcher interval = INTERVAL.matcher(trimmed);
-            if (interval.matches()) {
-                return intervalCode(interval);
-            }
-            return switch (trimmed.toLowerCase(Locale.ROOT)) {
-                case "daily" -> "OD";
-                case "weekly" -> FREQ_WEEKLY;
-                case "monthly" -> "Q1Month";
-                default -> trimmed.contains(".") ? trimmed.replace(".", "").toUpperCase(Locale.ROOT) : trimmed;
-            };
-        }
-        int doses = doseCount(count.group(1), count.group(2));
-        if (doses == 0) {
-            return "";
-        }
-        char unit = periodUnit(count.group(3));
-        String standard = switch (unit) {
-            case 'W' -> switch (doses) {
-                case 1 -> FREQ_WEEKLY;
-                case 2 -> TWICE_WEEKLY;
-                default -> "";
-            };
-            case 'M' -> doses == 1 ? "Q1Month" : "";
-            default -> switch (doses) {
-                case 1 -> "OD";
-                case 2 -> "BID";
-                case 3 -> "TID";
-                case 4 -> "QID";
-                default -> "";
-            };
-        };
-        if (!standard.isEmpty() || eyeOrOd) {
-            return standard;
-        }
-        return doses + " times " + switch (unit) {
-            case 'W' -> "weekly";
-            case 'M' -> "monthly";
-            default -> "daily";
-        };
+        boolean rest = tokens.is(at, "rest") && tokens.is(at + 1, "of") && tokens.is(at + 2, "the")
+                && tokens.is(at + 3, "week");
+        return rest ? new PhraseMatch<>(Schedule.otherDays(0), at + 4) : null;
     }
 
-    private ScheduleResult readIntermittentSchedule(SigStep step, String dosing, boolean eyeContext) {
-        Matcher days = DAYS_PER_WEEK.matcher(dosing);
-        if (days.find()) {
-            return readDaysPerWeekSchedule(step, dosing, days, eyeContext);
-        }
-        if (ON_OFF_MARKER.matcher(dosing).find()) {
-            return readOnOffSchedule(step, dosing, eyeContext);
-        }
-        if (EVERY_OTHER_WEEK_MARKER.matcher(dosing).find()) {
-            return readEveryOtherWeekSchedule(step, dosing, eyeContext);
-        }
-        return null;
+    private int afterOfTheWeek(int i) {
+        return tokens.is(i, "of") && tokens.is(i + 1, "the") && tokens.is(i + 2, "week") ? i + 3 : i;
     }
 
-    private ScheduleResult readDaysPerWeekSchedule(SigStep step, String dosing, Matcher days, boolean eyeContext) {
-        String withoutDayUnit = days.replaceAll(match -> " ".repeat(match.group().length()));
-        ScheduleResult schedule = readAdministration(step, withoutDayUnit, eyeContext);
-        if (schedule.clarification() != null) {
-            return schedule;
-        }
-        TextSpan rate = schedule.frequencySpan();
-        Matcher weekly = WEEKLY_COURSE.matcher(dosing);
-        if (rate != null && weekly.region(rate.end(), dosing.length()).matches()
-                && isDailyRate(schedule.frequencyCode())
-                && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
-            int daysPerWeek = Integer.parseInt(convertWordToNumerical(weekly.group(1)));
-            String weeks = weekly.group(2);
-            BigDecimal treatmentDays = new BigDecimal(weeks).multiply(BigDecimal.valueOf(daysPerWeek));
-            return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                    new IntermittentCourse(weeks, "W", treatmentDays, new TextSpan(weekly.start(), weekly.end())));
-        }
-        return clarifyIntermittent(dosing, schedule.route(), eyeContext);
-    }
-
-    private ScheduleResult readOnOffSchedule(SigStep step, String dosing, boolean eyeContext) {
-        Matcher onOff = ON_OFF_COURSE.matcher(dosing);
-        String withoutOnOff = onOff.find() ? replaceRegionWithSpaces(dosing, onOff.start(), onOff.end()) : dosing;
-        ScheduleResult schedule = readAdministration(step, withoutOnOff, eyeContext);
-        if (schedule.clarification() != null) {
-            return schedule;
-        }
-        TextSpan rate = schedule.frequencySpan();
-        if (rate != null && onOff.region(rate.end(), dosing.length()).matches()
-                && isDailyRate(schedule.frequencyCode())
-                && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
-            long onDays = intermittentUnitDays(onOff.group(1), onOff.group(2));
-            long offDays = intermittentUnitDays(onOff.group(3), onOff.group(4));
-            String courseAmount = onOff.group(5);
-            String courseUnit = String.valueOf(Character.toUpperCase(onOff.group(6).charAt(0)));
-            long unitDays = (long) DispenseCalculator.findNDays(courseUnit);
-            if (onDays > 0 && offDays > 0 && unitDays > 0) {
-                BigInteger courseDays = new BigInteger(courseAmount).multiply(BigInteger.valueOf(unitDays));
-                BigInteger[] cycles = courseDays.divideAndRemainder(BigInteger.valueOf(onDays + offDays));
-                if (cycles[0].signum() > 0 && cycles[1].signum() == 0) {
-                    BigDecimal treatmentDays = new BigDecimal(cycles[0].multiply(BigInteger.valueOf(onDays)));
-                    return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                            new IntermittentCourse(courseAmount, courseUnit, treatmentDays,
-                                    new TextSpan(onOff.start(), onOff.end())));
-                }
-            }
-        }
-        return clarifyIntermittent(dosing, schedule.route(), eyeContext);
-    }
-
-    private ScheduleResult readEveryOtherWeekSchedule(SigStep step, String dosing, boolean eyeContext) {
-        String withoutMarker = EVERY_OTHER_WEEK_MARKER.matcher(dosing)
-                .replaceAll(match -> " ".repeat(match.group().length()));
-        ScheduleResult schedule = readAdministration(step, withoutMarker, eyeContext);
-        if (schedule.clarification() != null) {
-            return schedule;
-        }
-        TextSpan rate = schedule.frequencySpan();
-        Matcher alternate = EVERY_OTHER_WEEK_COURSE.matcher(dosing);
-        if (rate != null && alternate.region(rate.end(), dosing.length()).matches()
-                && isDailyRate(schedule.frequencyCode())
-                && !COURSE.matcher(dosing).region(0, rate.start()).find()) {
-            String courseAmount = alternate.group(1);
-            String courseUnit = String.valueOf(Character.toUpperCase(alternate.group(2).charAt(0)));
-            long unitDays = (long) DispenseCalculator.findNDays(courseUnit);
-            if (unitDays > 0) {
-                BigInteger courseDays = new BigInteger(courseAmount).multiply(BigInteger.valueOf(unitDays));
-                BigInteger[] cycles = courseDays.divideAndRemainder(BigInteger.valueOf(14));
-                if (cycles[0].signum() > 0 && cycles[1].signum() == 0) {
-                    BigDecimal treatmentDays = new BigDecimal(cycles[0].multiply(BigInteger.valueOf(7)));
-                    return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                            new IntermittentCourse(courseAmount, courseUnit, treatmentDays,
-                                    new TextSpan(alternate.start(), alternate.end())));
-                }
-            }
-        }
-        return clarifyIntermittent(dosing, schedule.route(), eyeContext);
-    }
-
-    /**
-     * The eye sites the route reading sees: {@code sites} without those the lexer reads as the French
-     * "or" in the bracket-blanked {@code routeText} ({@link SigLexer#isFrenchOrInRouteText}).
-     */
-    private static List<SigToken> routeSites(List<SigToken> sites, String routeText, boolean eyeContext) {
-        List<SigToken> kept = new ArrayList<>(sites.size());
-        for (SigToken site : sites) {
-            if (!SigLexer.isFrenchOrInRouteText(routeText, site, eyeContext)) {
-                kept.add(site);
-            }
-        }
-        return kept.size() == sites.size() ? sites : kept;
-    }
-
-    private ScheduleResult readAdministration(SigStep step, String dosing, boolean eyeContext) {
-        EyePair pair = eyeContext ? eyeResolver.separateEyeDoses(dosing) : EyePair.NONE;
-        if (pair == EyePair.UNSUPPORTED) {
-            return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
-        }
-        dosing = dosing.replace('(', ' ').replace(')', ' ').replace('\u00d7', 'x');
-        Matcher od = OD_ABBREVIATION.matcher(dosing);
-        boolean hasOd = od.find();
-        // The oral wording is read as the code PO, padded to its own length so that routeText keeps
-        // the offsets of dosing, which the lexer's eye sites index. The route's eye sites are the
-        // ones that stand in routeText, not in dosing: the base parser read them from this text, so a
-        // site with a full stop written against the wording ("OS.per os") stands once it is " PO".
-        String routeText = (hasOd ? ORAL_CONTEXT : PER_OS_ROUTE).matcher(dosing)
-                .replaceAll(oral -> " PO" + " ".repeat(Math.max(1, oral.group().length() - 3)));
-        List<SigToken> eyeSites = routeSites(step.eyeSitesIn(routeText), routeText, eyeContext);
-        String route = routeResolver.resolve(routeText, eyeSites);
-        if (eyeContext && eyeResolver.conflictingEyeSites(routeText, pair, eyeSites)) {
-            return new ScheduleResult("", null, "", SigClarification.SEPARATE_EYES);
-        }
-        if (NON_EYE_PAIR.matcher(dosing).find()) {
-            return new ScheduleResult(route, null, "", null);
-        }
-        if (pair == EyePair.EQUAL) {
-            route = "OU";
-        } else if (eyeContext && eyeResolver.dispensingSites(step.eyeDose(), true) == 0) {
-            return new ScheduleResult(route, null, "", SigClarification.ALLOCATION);
-        }
-        boolean eyeOrOd = hasOd || eyeContext || eyeResolver.isEyeSite(route);
-        Matcher range = FREQUENCY_RANGE.matcher(dosing);
-        if (range.find()) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null, null,
-                    route, null, "", new TextSpan(range.start(), range.end()));
-        }
-        if (hasVariableSchedule(dosing)) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
-        }
-        Matcher ceiling = DAILY_LIMIT.matcher(dosing);
-        if (ceiling.find() && EXPLICIT_FREQUENCY.matcher(dosing.substring(0, ceiling.start())).find()) {
-            dosing = replaceRegionWithSpaces(dosing, ceiling.start(), ceiling.end());
-        }
-        Matcher schedule = EXPLICIT_FREQUENCY.matcher(dosing);
-        TextSpan frequency = schedule.find() ? new TextSpan(schedule.start(), schedule.end()) : null;
-        String code = frequency == null ? null : frequencyCodeForPhrase(schedule.group().trim(), eyeOrOd);
-        if ("".equals(code)) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
-        }
-        if (code != null && HOURLY_FREQUENCY_CODE.matcher(code).matches() && DAYTIME_RESTRICTION.matcher(dosing).find()) {
-            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
-        }
-        if (code != null) {
-            int previousEnd = frequency.end();
-            while (schedule.find()) {
-                if (!code.equalsIgnoreCase(frequencyCodeForPhrase(schedule.group().trim(), eyeOrOd))
-                        || wordsOf(dosing.substring(previousEnd, schedule.start())).contains("and")) {
-                    SigClarification conflict = hasOd ? SigClarification.OD : SigClarification.FREQUENCY;
-                    return new ScheduleResult(route, null, "", eyeOrOd ? conflict : null);
-                }
-                previousEnd = schedule.end();
-            }
-        }
-        if (!hasOd) {
-            return new ScheduleResult(route, frequency, code == null ? "" : code, null);
-        }
-        return resolveOdAbbreviation(dosing, eyeSites, route, frequency, code, od, eyeContext);
-    }
-
-    private ScheduleResult resolveOdAbbreviation(String dosing, List<SigToken> eyeSites, String route,
-            TextSpan frequency, String code, Matcher od, boolean eyeContext) {
-        TextSpan odToken = new TextSpan(od.start(), od.end());
-        if (od.find()) {
-            return new ScheduleResult(route, null, "", SigClarification.OD);
-        }
-        boolean canMeanRightEye = eyeContext && (route.isEmpty() || "OD".equals(route));
-        if (frequency == null) {
-            return new ScheduleResult(route, canMeanRightEye ? null : odToken,
-                    canMeanRightEye ? "" : "OD", canMeanRightEye ? SigClarification.OD : null);
-        }
-        boolean namedEye = WRITTEN_EYE.matcher(dosing).find() || !eyeSites.isEmpty();
-        if ("OD".equals(code) && !namedEye && (!eyeContext || "PO".equalsIgnoreCase(route))) {
-            return new ScheduleResult(route, frequency, code, null);
-        }
-        if (canMeanRightEye) {
-            return new ScheduleResult("OD", frequency, code, null);
-        }
-        return new ScheduleResult(route, null, "", SigClarification.OD);
-    }
-
-    private ScheduleResult clarifyIntermittent(String dosing, String route, boolean eyeContext) {
-        boolean clarify = eyeContext || OD_ABBREVIATION.matcher(dosing).find() || eyeResolver.isEyeSite(route);
-        return new ScheduleResult(route, null, "", clarify ? SigClarification.FREQUENCY : null);
-    }
-
-    private static boolean hasVariableSchedule(String dosing) {
-        String cleaned = NON_SCHEDULE_DAY.matcher(dosing).replaceAll(" ");
-        cleaned = MIXED_FRACTION.matcher(cleaned).replaceAll(" ");
-        return VARIABLE_SCHEDULE.matcher(cleaned).find();
-    }
-
-    /**
-     * Returns {@code true} when {@code frequencyCode}, the code of a frequency that was read, is a
-     * daily rate rather than a weekly or monthly one.
-     */
-    private static boolean isDailyRate(String frequencyCode) {
-        return DispenseCalculator.periodicFrequency(frequencyCode) == null;
-    }
-
-    private static long intermittentUnitDays(String amountText, String unitText) {
-        String number = convertWordToNumerical(amountText);
-        if (!isPlainInteger(number) || number.length() > 6) {
-            return 0;
-        }
-        long count = Long.parseLong(number);
-        return count <= 0 ? 0 : count * (Character.toUpperCase(unitText.charAt(0)) == 'W' ? 7L : 1L);
-    }
-
-    private static boolean hasDoseInParentheses(String instructions, TextSpan frequency, ProductContext product) {
-        int open = instructions.lastIndexOf('(', frequency.start());
-        if (open <= instructions.lastIndexOf(')', frequency.start())) {
-            return false;
-        }
-        Matcher number = DOSE_NUMBER.matcher(instructions);
-        if (!number.region(0, open).find() || restatesStrengthInProductUnits(instructions, open, product)) {
-            return false;
-        }
-        if (frequency.start() > open && number.region(open + 1, frequency.start()).find()) {
-            return true;
-        }
-        int close = instructions.indexOf(')', frequency.end());
-        String tail = instructions.substring(frequency.end(), close < 0 ? instructions.length() : close);
-        String withoutCourse = COURSE.matcher(tail).replaceAll(" ");
-        return DOSE_NUMBER.matcher(SHORTHAND_DURATION.matcher(withoutCourse).replaceAll(" ")).find();
-    }
-
-    /**
-     * Returns {@code true} when the amount before the parenthesis at {@code open} is a strength and
-     * the parenthesis restates it in product units: {@code 10 mg (1 tablet PO BID)} is one dose
-     * written twice, not a supply count with its dose.
-     *
-     * <p>The outer amount stays a supply count when the parenthesis measures its amount the same
-     * way ({@code 30 g (apply 1 g BID)}), when the unit also counts doses ({@code 300 units}), and
-     * when the product strength is known and the two amounts disagree ({@code 10 mg (2 tablets}
-     * of a 10 mg tablet): a direction that contradicts itself gets no frequency and no dose.
-     */
-    private static boolean restatesStrengthInProductUnits(String instructions, int open, ProductContext product) {
-        Matcher outer = AMOUNT_BEFORE_PARENTHESIS.matcher(instructions).region(0, open);
-        if (!outer.find()) {
-            return false;
-        }
-        ProductContext.StrengthMeasure stated = ProductContext.StrengthMeasure.of(outer.group(2));
-        if (stated == null || DOSE_COUNTING_MEASURE.equals(stated.measure())) {
-            return false;
-        }
-        int close = instructions.indexOf(')', open);
-        Matcher inner = AMOUNT_IN_PARENTHESIS.matcher(instructions)
-                .region(open + 1, close < 0 ? instructions.length() : close);
-        if (!inner.find() || ProductContext.StrengthMeasure.of(inner.group(3)) != null) {
-            return false;
-        }
-        ExactAmount restated = countInParenthesis(inner);
-        if (restated == null) {
-            return false;
-        }
-        ProductContext.ProductStrength strength = product.singleStrength();
-        if (strength == null || !strength.measure().measure().equals(stated.measure())) {
-            // Nothing says how the two amounts compare. Only a mass beside a counted solid unit is
-            // read as one dose; "30 g (1 pump BID)" is a supply or a package beside its dose.
-            return inner.group(3) != null && COUNTED_SOLID.matcher(inner.group(3)).matches();
-        }
-        ExactAmount converted = ExactAmount.parse(product.unitsPerDose(outer.group(1), outer.group(1), outer.group(2))[0]);
-        return !converted.isZero() && converted.compareValueTo(restated) == 0;
-    }
-
-    /**
-     * Returns the count a parenthesis writes ({@code 1}, {@code 1/2}, {@code 1 1/2}), or {@code null}
-     * when it is not an amount: a zero numerator or denominator, or a whole number beside a fraction
-     * that is not below one ({@code 1 3/2}).
-     */
-    private static ExactAmount countInParenthesis(Matcher inner) {
-        String count = inner.group(1);
-        ExactAmount whole = ExactAmount.parse(WORD_NUMBERS.getOrDefault(count.toLowerCase(Locale.ROOT), count));
-        if (whole.isZero()) {
-            return null;
-        }
-        if (inner.group(2) == null) {
-            return whole;
-        }
-        ExactAmount part = ExactAmount.parse(inner.group(2));
-        if (count.indexOf('/') >= 0 || part.isZero() || part.compareValueTo(ExactAmount.parse("1")) >= 0) {
-            return null;
-        }
-        return whole.plus(part);
-    }
-
-    private static String intervalCode(Matcher interval) {
-        if (interval.group(1) != null && !"once".equalsIgnoreCase(interval.group(1))) {
-            return "";
-        }
-        String amount = Objects.toString(interval.group(2), "1").toLowerCase(Locale.ROOT);
-        String count = switch (amount) {
-            case "twelve" -> "12";
-            case "twenty-four" -> "24";
-            default -> convertWordToNumerical(amount);
-        };
-        return switch (Character.toLowerCase(interval.group(3).charAt(0))) {
-            case 'h' -> switch (count) {
-                case "1", "2", "4", "6", "8", "12" -> "Q" + count + "H";
-                case "24" -> "OD";
-                default -> "";
-            };
-            case 'd' -> switch (count) {
-                case "1" -> "OD";
-                case "7" -> FREQ_WEEKLY;
-                case "14" -> "Q2Week";
-                default -> "";
-            };
-            case 'w' -> switch (count) {
-                case "1", "2" -> "Q" + count + "Week";
-                default -> "";
-            };
-            default -> switch (count) {
-                case "1", "3" -> "Q" + count + "Month";
-                default -> "";
-            };
-        };
-    }
 }

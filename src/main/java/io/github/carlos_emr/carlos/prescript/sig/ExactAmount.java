@@ -47,6 +47,8 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
     public static final ExactAmount ONE = new ExactAmount(BigDecimal.ONE, BigDecimal.ONE);
 
     private static final BigDecimal MAX_INT = BigDecimal.valueOf(Integer.MAX_VALUE);
+    /** A number with fewer digits always fits an {@code int}. */
+    private static final int DIGITS_OF_MAX_INT = 10;
 
     /**
      * Validates that both components are non-null and the denominator is strictly positive.
@@ -101,6 +103,28 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
     }
 
     /**
+     * Creates an exact amount from a whole number.
+     *
+     * @param value long whole number
+     * @return ExactAmount exact representation of {@code value}
+     */
+    public static ExactAmount of(long value) {
+        return new ExactAmount(BigDecimal.valueOf(value), BigDecimal.ONE);
+    }
+
+    /**
+     * Creates an exact fraction of two whole numbers.
+     *
+     * @param numerator   long upper number
+     * @param denominator long lower number, above zero
+     * @return ExactAmount the fraction
+     * @throws IllegalArgumentException if {@code denominator} is zero or negative
+     */
+    public static ExactAmount fraction(long numerator, long denominator) {
+        return new ExactAmount(BigDecimal.valueOf(numerator), BigDecimal.valueOf(denominator));
+    }
+
+    /**
      * Returns {@code true} when this amount is numerically zero.
      *
      * @return boolean {@code true} if the numerator is zero
@@ -146,9 +170,69 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      * @return ExactAmount exact sum
      */
     public ExactAmount plus(ExactAmount other) {
+        if (denominator.equals(other.denominator)) {
+            return new ExactAmount(numerator.add(other.numerator), denominator);
+        }
         return new ExactAmount(
                 numerator.multiply(other.denominator).add(other.numerator.multiply(denominator)),
                 denominator.multiply(other.denominator));
+    }
+
+    /**
+     * Returns the exact product of this amount and {@code other}.
+     *
+     * @param other ExactAmount multiplier
+     * @return ExactAmount exact product
+     */
+    public ExactAmount times(ExactAmount other) {
+        return new ExactAmount(numerator.multiply(other.numerator), denominator.multiply(other.denominator));
+    }
+
+    /**
+     * Returns this amount divided by {@code other}, exactly.
+     *
+     * @param other ExactAmount divisor; must be above zero
+     * @return ExactAmount exact quotient
+     * @throws IllegalArgumentException if {@code other} is zero or negative
+     */
+    public ExactAmount dividedBy(ExactAmount other) {
+        return new ExactAmount(numerator.multiply(other.denominator), denominator.multiply(other.numerator));
+    }
+
+    /**
+     * Whether this amount and {@code other} have the same value, however each is written: {@code 1/2}
+     * equals {@code 0.5}. The record's own {@code equals} compares the written parts.
+     *
+     * @param other ExactAmount amount to compare with, possibly {@code null}
+     * @return boolean {@code true} when the values are equal
+     */
+    public boolean sameValue(ExactAmount other) {
+        return other != null && compareValueTo(other) == 0;
+    }
+
+    /**
+     * Whether this amount is above {@code other}.
+     *
+     * @param other ExactAmount amount to compare with
+     * @return boolean {@code true} when this amount is the larger
+     */
+    public boolean isAbove(ExactAmount other) {
+        return compareValueTo(other) > 0;
+    }
+
+    /**
+     * The value of a whole number.
+     *
+     * @return int the value when this amount is a whole number from 0 to {@link Integer#MAX_VALUE},
+     *         otherwise {@code -1}
+     */
+    public int wholeValue() {
+        if (numerator.scale() == 0 && numerator.precision() < DIGITS_OF_MAX_INT && denominator.equals(BigDecimal.ONE)) {
+            return Math.max(numerator.intValue(), -1);                             // nearly every written number
+        }
+        BigDecimal[] parts = numerator.divideAndRemainder(denominator);
+        return parts[1].signum() != 0 || parts[0].signum() < 0 || parts[0].compareTo(MAX_INT) > 0
+                ? -1 : parts[0].intValue();
     }
 
     /**
@@ -164,5 +248,16 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
                 .max(BigDecimal.ZERO)
                 .min(MAX_INT)
                 .intValue();
+    }
+
+    /**
+     * The amount as it would be written: {@code 2}, {@code 0.5}, {@code 5/6}.
+     *
+     * @return String plain digits, with a slash for a fraction
+     */
+    @Override
+    public String toString() {
+        String top = numerator.toPlainString();
+        return denominator.compareTo(BigDecimal.ONE) == 0 ? top : top + "/" + denominator.toPlainString();
     }
 }
