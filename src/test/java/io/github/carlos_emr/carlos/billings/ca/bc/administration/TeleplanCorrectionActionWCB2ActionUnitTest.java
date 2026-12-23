@@ -501,6 +501,25 @@ class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
     }
 
+    /** Each text goes into one line of the claim. The longest prior problem has 160 letters, a line break counting as one. */
+    @Test
+    void shouldStoreOneBlank_forEachLineBreak() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_ftreatment("FAKE\r\nice");
+        action.setW_problem("P".repeat(80) + "\r\n" + "Q".repeat(79));
+        action.setW_diagnosis("FAKE strain\r\nleft knee");
+        action.setW_clinicinfo("FAKE one\r\n\r\ntwo");
+        action.setW_capreason("FAKE lifting\nbending");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(saved.getfTreatment()).isEqualTo("FAKE ice");
+        assertThat(saved.getProblem()).isEqualTo("P".repeat(80) + " " + "Q".repeat(79));
+        assertThat(saved.getDiagnosis()).isEqualTo("FAKE strain left knee");
+        assertThat(saved.getClinicInfo()).isEqualTo("FAKE one  two");
+        assertThat(saved.getCapReason()).isEqualTo("FAKE lifting bending");
+    }
+
     @ParameterizedTest
     @CsvSource({"121, 0, 0, 0", "0, 161, 0, 0", "0, 0, 241, 0", "0, 0, 0, 26"})
     void shouldRefuseOversizedNotes_beforeSettling(int diagnosis, int problem, int reason, int treatment) throws Exception {

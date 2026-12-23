@@ -77,13 +77,20 @@ class WcbContactPhoneUnitTest {
         report.setW_problem("FAKE first line\r\nsecond line");
         report.setW_capreason("FAKE lifting\r\nbending");
         report.setW_clinicinfo("a\r\n" + "b".repeat(398) + "SECOND PART");
+        report.setW_reporttype("F");
+        report.setW_estimatedate(new java.util.Date(0));
+        report.setW_workdate(new java.util.Date(0));
+        report.setW_ftreatment("FAKE\r\nice");
+        report.setW_diagnosis("FAKE strain\r\nleft knee");
         var submission = new WCBTeleplanSubmission(new Demographic(), "901237217300");
 
+        String first = submission.Line2("1", new Billingmaster(), report);
         String problem = submission.Line4("1", new Billingmaster(), report);
         String clinical = submission.Line6("1", new Billingmaster(), report);
         String rest = submission.Line8("1", new Billingmaster(), report);
 
-        assertThat(List.of(problem, clinical, rest)).allSatisfy(note -> assertThat(note).hasSize(426).doesNotContain("?"));
+        assertThat(first).contains("FAKE ice".concat(" ".repeat(17)) + "FAKE strain left knee".concat(" ".repeat(99)));
+        assertThat(List.of(first, problem, clinical, rest)).allSatisfy(note -> assertThat(note).hasSize(426).doesNotContain("?"));
         assertThat(problem.substring(26, 186)).isEqualTo("FAKE first line second line".concat(" ".repeat(133)));
         assertThat(problem.substring(186).stripTrailing()).isEqualTo("FAKE lifting bending");
         assertThat(clinical.substring(26)).isEqualTo("a " + "b".repeat(398));
