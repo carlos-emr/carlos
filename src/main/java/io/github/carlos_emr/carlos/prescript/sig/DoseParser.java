@@ -49,6 +49,7 @@ final class DoseParser {
 
     private final SigTokens tokens;
     private final AmountParser amounts;
+    private final DoseSumParser sums;
     private final ScheduleParser schedules;
     private final SiteParser sites;
     private final CourseParser courses;
@@ -64,10 +65,11 @@ final class DoseParser {
      * @param sites     SiteParser reader of its places
      * @param courses   CourseParser reader of its lengths
      */
-    DoseParser(SigTokens tokens, ProductForm product, AmountParser amounts, ScheduleParser schedules, SiteParser sites,
-            CourseParser courses) {
+    DoseParser(SigTokens tokens, ProductForm product, AmountParser amounts, DoseSumParser sums, ScheduleParser schedules,
+            SiteParser sites, CourseParser courses) {
         this.tokens = tokens;
         this.amounts = amounts;
+        this.sums = sums;
         this.schedules = schedules;
         this.sites = sites;
         this.courses = courses;
@@ -88,12 +90,18 @@ final class DoseParser {
             return ribbon ? new PhraseMatch<>(Dose.of(ExactAmount.ONE, ExactAmount.ONE, DoseUnit.APPLICATION, false),
                     size + 2) : combinationStrength(i);                            // "a thin ribbon"
         }
+        DoseSumParser.Sum whole = sums.dose(i);
+        if (whole != null) {
+            return new PhraseMatch<>(whole.dose(), whole.next());
+        }
         PhraseMatch<Dose> found = combinationProduct(count);
         found = found == null ? ribbon(count) : found;
         found = found == null ? measuresOfLiquid(count) : found;
         found = found == null ? timesUnit(count) : found;
         found = found == null ? unitsOfStrength(count) : found;
-        return found == null ? amountAndUnit(count) : found;
+        found = found == null ? amountAndUnit(count) : found;
+        DoseSumParser.Sum sum = found == null ? null : sums.sum(found.phrase(), found.next(), 1);
+        return sum == null || sum.dose() == null ? found : new PhraseMatch<>(sum.dose(), sum.next());
     }
 
     private static Dose of(AmountParser.Range range, DoseUnit unit, int scale) {
@@ -222,7 +230,10 @@ final class DoseParser {
         }
         int next = afterProductUnit(strength.next());
         next = bracket ? tokens.skip(next, "each") : next;
-        next = bracket && tokens.is(next, ")") ? next + 1 : next;
+        if (bracket && !tokens.is(next, ")")) {
+            return null;
+        }
+        next = bracket ? next + 1 : next;
         AmountParser.Unit unit = amounts.unit(next);
         ExactAmount amount = each.value().times(strength.scale());
         if (unit != null && unit.unit().isCounted()) {
@@ -438,8 +449,12 @@ final class DoseParser {
                 dose.unit(), dose.reversed()), end) : null;
     }
 
-    /** {@code (2 tabs)}, {@code (1 spray each nostril)}, {@code (1000 mg total)}, {@code = 500 mg} after an amount. */
+    /** {@code (2 tabs)}, {@code (1 spray each nostril)}, {@code (500 mg)}, or a sum, after an amount. */
     private PhraseMatch<Dose> bracketed(Dose dose, int next) {
+        DoseSumParser.Sum sum = sums.sum(dose, next, 1);
+        if (sum != null) {
+            return sum.dose() == null ? null : new PhraseMatch<>(sum.dose(), sum.next());
+        }
         boolean bracket = tokens.is(next, "(");
         PhraseMatch<Dose> times = bracket ? timesInBrackets(dose, next + 1) : null;
         if (times != null) {
@@ -452,10 +467,6 @@ final class DoseParser {
         int start = bracket && tokens.is(next + 1, "=") ? next + 2 : next + 1;
         boolean equals = tokens.is(start - 1, "=");
         AmountParser.Range range = bracket || equals ? amounts.range(start) : null;
-        PhraseMatch<Dose> units = range == null || !dose.unit().isStrength() ? null : unitsOfStrength(range);
-        if (units != null && (!bracket || tokens.is(units.next(), ")")) && units.phrase().isMadeOf(dose)) {
-            return new PhraseMatch<>(units.phrase(), bracket ? units.next() + 1 : units.next());
-        }
         AmountParser.Unit unit = range == null ? null : amounts.unit(range.next());
         if (unit == null || unit.unit() == DoseUnit.DOSE) {
             return null;
@@ -464,11 +475,7 @@ final class DoseParser {
         if (second.unit() == dose.unit()) {
             return bracket ? sameUnitInBrackets(dose, second, unit.next()) : null;
         }
-        if (bracket && tokens.is(unit.next(), "total") && tokens.is(unit.next() + 1, ")") && second.unit().isStrength()
-                && dose.unit().isCounted()) {
-            return new PhraseMatch<>(dose.withStrength(second.max(), second.unit(), Scope.TOTAL), unit.next() + 2);
-        }
-        int end = afterProductUnit(unit.next());
+        int end = tokens.skip(afterProductUnit(unit.next()), ".");                 // "(500 mg.)"
         boolean closes = !bracket || tokens.is(end, ")");
         boolean sameKind = second.unit().isStrength() == dose.unit().isStrength()
                 && (second.unit() == DoseUnit.MILLILITRE) == (dose.unit() == DoseUnit.MILLILITRE);
@@ -508,7 +515,7 @@ final class DoseParser {
         ExactAmount each = part.value().times(unit.scale());
         boolean again = unit.unit().equals(dose.unit()) && each.times(times).sameValue(dose.max());
         // "2 tabs (500 mg x 2)"
-        boolean counted = dose.unit().isCounted() && unit.unit().isStrength()
+        boolean counted = isCount(dose) && unit.unit().isStrength()
                 && dose.max().sameValue(ExactAmount.of(times));
         boolean divided = counted || again && times > 1 && dose.unit().isStrength();
         return again || counted ? new PhraseMatch<>(divided && dose.strength() == null
@@ -546,9 +553,29 @@ final class DoseParser {
         return shared ? new PhraseMatch<>(second, next) : null;
     }
 
+    private static boolean isCount(Dose dose) {
+        return dose.unit().isCounted() || dose.unit() == DoseUnit.UNSTATED;
+    }
+
+    /** {@code 2 (500 mg) BID}, {@code 1 (one tablet) daily}: what stands beside it says that the number counts tablets. */
+    private PhraseMatch<Dose> confirmedCount(Dose count, int next) {
+        AmountParser.Range again = tokens.is(next, "(") ? amounts.range(next + 1) : null;
+        AmountParser.Unit unit = again == null ? null : amounts.unit(again.next());
+        if (unit != null && !unit.unit().isStrength() && tokens.is(unit.next(), ")")) {
+            boolean same = again.min().sameValue(count.min()) && again.max().sameValue(count.max());
+            return same ? new PhraseMatch<>(of(again, unit.unit(), unit.scale()), unit.next() + 1) : null;
+        }
+        PhraseMatch<Dose> both = tokens.is(next, "(") ? combinationStrength(next + 1) : null;
+        if (both != null && tokens.is(both.next(), ")")) {
+            return new PhraseMatch<>(count.withStrengthOf(both.phrase(), Scope.UNSAID), both.next() + 1);
+        }
+        PhraseMatch<Dose> found = tokens.is(next, "(", "=", "total") ? bracketed(count, next) : null;
+        return found != null && found.phrase().strength() != null ? found : null;
+    }
+
     /**
      * Reads a number of units that are not named, where the words after it show it is a dose:
-     * {@code Take 1 BID}, {@code 2 at bedtime}.
+     * {@code Take 1 BID}, {@code 2 at bedtime}, {@code 2 (500 mg)}.
      *
      * @param i int position
      * @return PhraseMatch the dose, or {@code null}
@@ -562,11 +589,18 @@ final class DoseParser {
             return null;                                                           // "3/7" is three days
         }
         int at = count == null ? i + 1 : count.next();
+        at = tokens.is(at, "of") && tokens.is(at + 1, "these", "them") ? at + 2 : at;
+        PhraseMatch<Dose> confirmed = count == null ? null : confirmedCount(of(count, DoseUnit.UNSTATED, 1), at);
+        if (confirmed != null) {
+            return confirmed;
+        }
         boolean ends = tokens.isEnd(at) || tokens.is(at, ".", ",", "\n", ";", "and", "with", "for", "per", "a", "/");
         boolean words = tokens.is(at, "at") && schedules.dayTimes.timesOfDay(at) != null || tokens.is(at, "to")
                 && (tokens.is(at + 1, "be") || tokens.in(at + 1, SigVocabulary.PURPOSES))
                 || tokens.is(at, "up") && tokens.is(at + 1, "to") && schedules.single(at + 2) != null
-                || tokens.is(at, "on", "under") && tokens.is(tokens.skip(at + 1, "the", "your"), "tongue");
+                || tokens.is(at, "on", "under") && tokens.is(tokens.skip(at + 1, "the", "your"), "tongue")
+                || tokens.is(at, "each") && tokens.is(at + 1, "time")
+                || tokens.is(at, "at") && tokens.is(at + 1, "a") && tokens.is(at + 2, "time");
         return ends || words || schedules.schedule(at) != null || sites.route(at) != null || asNeeded(at) > 0
                 || sites.site(at) != null || courses.course(at, false) != null
                 ? new PhraseMatch<>(combined ? Dose.ofCombination(parts.getFirst(), parts.getLast(), DoseUnit.MILLIGRAM)

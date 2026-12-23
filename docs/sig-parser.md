@@ -176,10 +176,27 @@ CARLOS turns an amount of drug into tablets or millilitres with the strength of 
 | Take 1/2 daily x 30 days | tablet, 5 mg | 15 | half a tablet |
 | Take 2.5 daily x 30 days | tablet, 5 mg | none | 2.5 mg, or two and a half tablets? |
 | Take 0.125 daily x 30 days | tablet, 0.125 mg | none | nobody takes an eighth of a tablet |
+| Take 10 daily x 30 days | tablet, 20 mg | none | 10 mg, or ten tablets? |
+| Take 2 (500 mg) BID x 7 days | tablet, 250 mg | 28 | two tablets hold 500 mg |
 
 Always write the unit. A number without one counts tablets, unless it may as well be an amount of the drug.
 
 If no strength is on file, or in the name of a drug you typed in, one ordinary amount counts as one tablet. An amount that one tablet cannot hold (2 g), or a range (“100-200 mg”), gives no quantity.
+
+#### Sums, totals and tablets of another strength
+
+A sum beside the dose has to add up. If the patient takes tablets of another strength with these, only the tablets of this prescription are counted.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 2 tabs (2 x 250 mg = 500 mg) BID x 7 days | tablet, 250 mg | 28 | the sum is right |
+| Take 2 tabs (500 mg total) BID x 7 days | tablet, 250 mg | 28 | the same |
+| Take 2 tabs (750 mg) BID x 7 days | tablet, 250 mg | none | two tablets hold 500 mg |
+| Take 2 tabs BID (200 mg/day) x 30 days | tablet, 50 mg | 120 | the total of the day is right |
+| Take 1 tab with 25 mg tab for a total of 75 mg daily x 30 days | tablet, 50 mg | 30 | the 50 mg tablets |
+| Take 1 tab (total dose 75 mg) daily x 30 days | tablet, 50 mg | 30 | the rest comes from another prescription |
+| Take 1 tab with 25 mg tab to equal 100 mg daily x 30 days | tablet, 50 mg | none | 50 and 25 do not make 100 |
+| Take 1 tab with 1000 mg acetaminophen TID x 5 days | tablet, 400 mg | 15 | the other drug is not counted |
 
 #### A daily amount in divided doses
 
@@ -190,6 +207,7 @@ Write “a day” or “/day” when the amount is for the whole day.
 | Take 300 mg/day divided BID x 10 days | capsule, 150 mg | 20 | 150 mg, twice a day |
 | Take 300 mg/day in 3 divided doses x 10 days | tablet, 100 mg | 30 | 3 tablets a day |
 | Take 6 tabs daily in divided doses BID x 10 days | tablet | 60 | 3 tablets, twice a day |
+| Take 3 tabs per day in 3 doses x 10 days | tablet | 30 | one tablet, three times a day |
 | Take 300 mg divided BID x 10 days | capsule, 150 mg | none | 300 mg a day, or each time? |
 
 #### Creams, patches, inhalers and suppositories
@@ -232,6 +250,7 @@ Ampoules, vials, syringes, pens and injections are counted as they are written, 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
 | Take 1 tab BID. Mitte 60 | 60 | as written |
+| Take 1 tab BID. QS 30 days | 60 | enough for 30 days |
 | As directed. Disp 30 | 30 | as written |
 | Take 1 tab at onset, may repeat in 2 hours, max 2 per day. Disp 9 | 9 | how often is open, the count is not |
 | Take 1 tab BID x 7 days. Mitte 14 | 14 | both agree |
@@ -314,6 +333,8 @@ Some directions look countable and still have two reasonable meanings, or a tota
 | Take BID, 1 tab at bedtime x 7 days | none | two a day, or three? |
 | Take 1 tab TID and at bedtime x 7 days | 28 | clear: four a day |
 | Take 1 tab BID at bedtime x 7 days | none | twice a day, or once at bedtime? |
+| AM 1 tab, PM x 30 days | none | is there a dose in the evening, and how much? |
+| Take 1 tab in the AM and PM x 30 days | 60 | clear: two a day |
 | Take 1 tab biweekly x 8 weeks | none | twice a week, or every two weeks? |
 | Take 1 tab BIW x 8 weeks | none | the same |
 | Take 1 tab twice a week x 8 weeks | 16 | clear |
@@ -543,7 +564,7 @@ A `SigToken` has a kind, the word in its agreed spelling, the text as typed, and
 
 The work is split by subject. A `*Parser` reads one kind of thing at a position (`ScheduleParser` reads schedules) and knows nothing of the rules. A `*Rules` class decides whether the thing is wanted there.
 
-**The last rules are the safety net.** A word that no rule used is a remark only if the direction before it is complete, if it follows “for”, or if it is one of the known words of remarks and complaints. Any other word leaves a doubt, and a doubt means no quantity.
+**The last rules are the safety net.** A word that no rule used is a remark only if the direction before it is complete, if it follows “for”, or if it is one of the known words of remarks and complaints. Any other word leaves a doubt, and a doubt means no quantity. In French directions nothing is taken for a remark because the direction is complete: from the first dose on, every word has to be known. The list of French words is short, and a word such as “augmenter” would be missed.
 
 ### Doubts, reasons and questions
 
@@ -622,7 +643,24 @@ A question stops the save only for eye directions, for a reversed range and for 
 | 2 drops total (1 in each eye) twice weekly x 4 weeks | eye drops | 1 | 16 |
 | 2 drops (split between both eyes) twice weekly x 4 weeks | eye drops | 2 | 16 |
 
-**Numbers without a unit.** `Take 2 daily` is two tablets. A number that is not whole may be an amount of the drug. It has no quantity if it is no usual part of a tablet (`0.125`, `1/5`, `12.5`), or if it is a decimal that comes to a usual number of tablets by the strength (`2.5` of a 5 mg tablet). A written fraction (`1/2`, `1 1/2`) and “half” are always parts of a tablet. A whole number above 4 that is the strength, or a multiple of it, is also read as an amount of the drug.
+**Numbers without a unit.** `Take 2 daily` is two tablets. A number that is not whole may be an amount of the drug. It has no quantity if it is no usual part of a tablet (`0.125`, `1/5`, `12.5`), or if it is a decimal that comes to a usual number of tablets by the strength (`2.5` of a 5 mg tablet). A written fraction (`1/2`, `1 1/2`) and “half” are always parts of a tablet. Whole numbers up to 4 count tablets. From 5 to 20 there is no quantity if the number is a multiple of 5, or if the strength turns it into another usual number of tablets. Above 20 the number is an amount of the drug, and the strength says how many tablets hold it. A bracket that agrees settles the matter.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 6 daily x 7 days | tablet, 500 mg | 42 | only tablets can be meant |
+| Take 12 daily x 30 days | tablet, 3 mg | none | 12 mg are four tablets |
+| Take 500 BID x 7 days | tablet, 500 mg | 14 | 500 mg |
+| Take 5 (50 mg) daily x 30 days | tablet, 10 mg | 150 | five tablets hold 50 mg |
+
+**Sums and totals.** `DoseSumParser` reads what is written beside a dose to show how it is made up, and every part has to agree with the others and with the strength. A *total* may be larger than the tablets hold, because the patient may take another strength as well. It may not be smaller. A total for the day that also gives the only schedule has to be exact. An amount taken *with* the dose is another product. If a total is written, what the other product leaves of it has to be what this one holds.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 2 tabs (250 mg x 2 = 750 mg) BID x 7 days | tablet, 250 mg | none | a wrong sum |
+| Take 1 tab (total dose 25 mg) daily x 30 days | tablet, 50 mg | none | one tablet holds more |
+| Take 1 tab for a total of 75 mg daily x 30 days | tablet, 50 mg | none | one tablet a day, or one and a half? |
+| Take 2 tabs with 25 mg tab daily x 30 days | tablet, 25 mg | none | two tablets a day, or three? |
+| Take 1 tab + 25 mg daily x 30 days | tablet, 50 mg | none | which 25 mg? |
 
 **Combination products.** The order of the amounts does not matter. A direction that names two amounts has to name both strengths of the product, also beside a count. One amount is enough if it can be only one of the ingredients. If it is the strength of one ingredient and a usual part of the other, there is no quantity.
 
@@ -711,7 +749,7 @@ A class uses the classes of its own layer and of the layers above it in this tab
 | Values | `ExactAmount`, `Spelling`, `SigToken`, `SigTokens`, `DoseUnit`, `DayMoment`, `Course`, `Site`, `Dose`, `Schedule`, `SigPhrase`, `PhraseMatch`, `SigDoubt`, `SigClarification`, `NoQuantityReason`, `ParsedSig`, `SigText`, `ProductContext` |
 | Words | `SigVocabulary`, `ComplaintWords`, `FrenchWords`, `WrittenNumbers`, `SigLexer`, `MisspeltWords` |
 | Product | `UnitCount`, `ProductForm`, `ProductStrength`, `ProductNames`, `CombinedStrengths` |
-| Readers | `AmountParser`, `DoseParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
+| Readers | `AmountParser`, `DoseParser`, `DoseSumParser`, `DayTimeParser`, `CourseParser`, `EventLengthParser`, `CycleParser`, `ScheduleParser`, `SiteParser`, `SupplyParser`, `ConditionParser`, `NoteParser`, `NumberedWeekParser`, `AlternatingDoseParser` |
 | Rules | `SigPhraseScan`, `SeparatorRules`, `PharmacyRules`, `RemarkRules`, `DosingRules`, `NoteRules`, `MixtureRules`, `LeftoverRules`, `SigPhraseParser` |
 | Reading | `SigReading`, `StepDraft`, `ImpliedPartResolver`, `RepeatedDoseResolver`, `SigStepComposer` |
 | Answer | `CombinationDoseResolver`, `ProductDoseResolver`, `MaximumDoseValidator`, `CourseCalculator`, `QuestionResolver`, `RouteResolver`, `SigAnswerComposer`, `DispenseCalculator`, `DispenseCountParser`, `SigParser` |

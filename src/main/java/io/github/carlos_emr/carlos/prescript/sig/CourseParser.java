@@ -259,7 +259,8 @@ final class CourseParser {
             return null;
         }
         int after = tokens.is(length.next(), "in") ? length.next() + 1 : length.next();
-        if (tokens.is(after, "total", "altogether") || after > length.next() && tokens.is(after, "all")) {
+        if (tokens.is(after, "total", "altogether") && !tokens.isNumber(after + 1)
+                || after > length.next() && tokens.is(after, "all")) {
             return new PhraseMatch<>(length.phrase(), after + 1);
         }
         return total || tokens.is(length.next() - 1, "total", "supply") ? length : null;
@@ -286,7 +287,8 @@ final class CourseParser {
         }
         // "3 weeks on."
         boolean on = tokens.is(unit + 1, "on") && (tokens.isEnd(unit + 2) || tokens.is(unit + 2, "."));
-        int next = on || tokens.is(unit + 1, "course", "trial", "supply", "total", "duration", "only")
+        int next = on || tokens.is(unit + 1, "course", "trial", "supply", "duration", "only")
+                || tokens.is(unit + 1, "total") && !tokens.isNumber(unit + 2)
                 ? unit + 2 : afterRemaining(unit + 1);
         Course course = Course.of(count.max(), days);
         return new PhraseMatch<>(nights ? course.byNight() : course, next);

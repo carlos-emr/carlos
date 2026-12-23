@@ -73,8 +73,9 @@ class SigArchitectureUnitTest {
             // product
             "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths",
             // readers
-            "AmountParser DoseParser DayTimeParser CourseParser EventLengthParser CycleParser ScheduleParser SiteParser "
-                    + "SupplyParser ConditionParser NoteParser NumberedWeekParser AlternatingDoseParser",
+            "AmountParser DoseParser DoseSumParser DayTimeParser CourseParser EventLengthParser CycleParser "
+                    + "ScheduleParser SiteParser SupplyParser ConditionParser NoteParser NumberedWeekParser "
+                    + "AlternatingDoseParser",
             // rules
             "SigPhraseScan SeparatorRules PharmacyRules RemarkRules DosingRules NoteRules MixtureRules LeftoverRules "
                     + "SigPhraseParser",

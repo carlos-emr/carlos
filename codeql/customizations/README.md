@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # CodeQL sanitizer model for `PathValidationUtils`
 
 A CodeQL customization that teaches GitHub code scanning that

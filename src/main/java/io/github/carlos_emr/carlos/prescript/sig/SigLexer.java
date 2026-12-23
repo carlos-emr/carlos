@@ -55,6 +55,8 @@ final class SigLexer {
     /** Two words that name one thing; the first word leads to the second and the word both are read as. */
     private static final Map<String, Map<String, String>> PAIRS = Map.ofEntries(
             Map.entry("followed", Map.of("by", "then")),
+            Map.entry("along", Map.of("with", "with")),
+            Map.entry("together", Map.of("with", "with")),
             Map.entry("per", Map.of("os", "po", "vagina", "pv", "rectum", "pr")),
             Map.entry("international", Map.of("units", "iu", "unit", "iu")),
             Map.entry("heart", Map.of("rate", "heart rate")),
@@ -74,6 +76,10 @@ final class SigLexer {
             Map.entry("each", Map.of("single", "each")),
             Map.entry("c", Map.of("diff", "cdiff", "difficile", "cdiff")),
             Map.entry("hep", Map.of("a", "hepatitis", "b", "hepatitis", "c", "hepatitis")));
+
+    /** After {@code at once} these say how often: the words mean that the tablets are taken together. */
+    private static final String[] OFTEN = {"daily", "bid", "tid", "qid", "every", "each", "twice", "once", "od", "qhs",
+        "qam", "qpm", "hs", "in", "at"};
 
     /** After one of these, {@code hr} is an hour; anywhere else it is the heart rate. */
     private static final Set<String> BEFORE_AN_HOUR = Set.of("every", "q", "per", "/", "a", "an", "each", "half", "-");
@@ -509,8 +515,25 @@ final class SigLexer {
         if (token.is("rub") && tokens.is(i + 1, "well") && tokens.is(i + 2, "in")) {
             return tokens.joined(i, i + 2, SigToken.Kind.WORD, "rub well in", null);
         }
+        boolean equal = token.is("equal", "equivalent") && tokens.is(i + 1, "to");
+        if (equal || token.is("ie", "equals")) {                                   // "2 tabs (i.e. 500 mg)"
+            int last = equal || tokens.is(i + 1, ",") ? i + 1 : i;
+            return tokens.joined(i, last, SigToken.Kind.COMPARISON, "=", null);
+        }
         if (token.is("in") && tokens.is(i + 1, "case") && tokens.is(i + 2, "of")) {
             return tokens.joined(i, i + 2, SigToken.Kind.WORD, "if", null);        // "in case of pain"
+        }
+        if (token.is("in") && tokens.is(i + 1, "addition") && tokens.is(i + 2, "to")) {
+            return tokens.joined(i, i + 2, SigToken.Kind.WORD, "with", null);
+        }
+        int total = beforeTotal(tokens, i);
+        if (total > i) {
+            return tokens.joined(i, total - 1, SigToken.Kind.WORD, "total", null);
+        }
+        int once = token.is("all") ? i + 1 : i;
+        if (tokens.is(once, "at") && tokens.is(once + 1, "once")) {                // "2 tabs at once po BID"
+            boolean often = tokens.is(tokens.skip(once + 2, "po", "by", "mouth"), OFTEN);
+            return tokens.joined(i, once + 1, SigToken.Kind.WORD, often ? "together" : "once", null);
         }
         String pair = PAIRS.getOrDefault(token.word(), Map.of()).get(tokens.at(i + 1).word());
         if (pair != null) {
@@ -534,6 +557,17 @@ final class SigLexer {
         }
         return kindOf(token.word()) == SigToken.Kind.MEASUREMENT
                 ? tokens.joined(i, i, SigToken.Kind.MEASUREMENT, token.word(), null) : null;
+    }
+
+    /** The position after {@code to equal}, {@code for a total of} or {@code making} before an amount of drug. */
+    private static int beforeTotal(SigTokens tokens, int i) {
+        int words = tokens.is(i, "to") && tokens.is(i + 1, "equal", "make", "total")
+                || tokens.is(i, "which") && tokens.is(i + 1, "is", "=", "makes") ? i + 2
+                : tokens.is(i, "for", "making", "totalling", "totaling", "equalling", "equaling") ? i + 1 : i;
+        int next = words == i ? i : tokens.skip(words, "a", "total", "daily", "dose", "of");
+        DoseUnit.Written unit = tokens.isNumber(next) ? DoseUnit.of(tokens.at(next + 1).word()) : null;
+        boolean said = !tokens.is(i, "for") || next > words || tokens.is(next + 2, "total", "altogether");
+        return said && unit != null && unit.unit().isStrength() ? next : i;
     }
 
     /** {@code K+ at 1 week}, {@code sodium on day 7}, {@code potassium level}: a salt in the blood, not one to take. */

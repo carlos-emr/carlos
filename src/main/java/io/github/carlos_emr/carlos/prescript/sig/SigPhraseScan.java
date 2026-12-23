@@ -75,6 +75,7 @@ final class SigPhraseScan {
     final CourseParser courses;
     final EventLengthParser eventLengths;
     final DoseParser doses;
+    final DoseSumParser sums;
     final AlternatingDoseParser alternatingDoses;
     final SupplyParser supplies;
     final NoteParser notes;
@@ -131,7 +132,8 @@ final class SigPhraseScan {
         courses = new CourseParser(tokens, amounts, schedules, cycles);
         eventLengths = new EventLengthParser(tokens, amounts);
         sites = new SiteParser(tokens, product, schedules, courses);
-        doses = new DoseParser(tokens, product, amounts, schedules, sites, courses);
+        sums = new DoseSumParser(tokens, amounts);
+        doses = new DoseParser(tokens, product, amounts, sums, schedules, sites, courses);
         alternatingDoses = new AlternatingDoseParser(tokens, amounts, schedules, sites, doses);
         supplies = new SupplyParser(tokens, amounts, schedules);
         notes = new NoteParser(tokens, amounts, schedules, doses);
@@ -396,10 +398,27 @@ final class SigPhraseScan {
             }
             length |= phrases.get(k) instanceof Course;
             if (phrases.get(k) instanceof Schedule schedule) {
-                return !schedule.isOnce() && (length || !schedule.isMoments());
+                boolean timeOfDay = schedule.isMoments() && !length;               // "weekly in the morning"
+                if (schedule.isOnce() || !timeOfDay) {
+                    return !schedule.isOnce();
+                }
             }
         }
         return false;
+    }
+
+    /**
+     * How far apart the doses are, for the dose read last.
+     *
+     * @return int the longest period that its schedule names, in days: 7 after {@code weekly in the morning}, 0 when
+     *         nothing is known
+     */
+    int daysBetweenDoses() {
+        int days = 0;
+        for (int k = phrases.size() - 1; k >= 0 && !(phrases.get(k) instanceof Dose); k--) {
+            days = phrases.get(k) instanceof Schedule schedule ? Math.max(days, schedule.days()) : days;
+        }
+        return days;
     }
 
     /**

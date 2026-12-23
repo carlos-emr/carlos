@@ -280,7 +280,9 @@ final class DosingRules {
         boolean one = scan.last() instanceof Dose && tokens.is(i, "x") && tokens.at(i + 1).wholeValue() == 1;
         int next = tokens.is(i + 2, "dose") ? i + 3 : i + 2;
         boolean apart = tokens.is(next, ",");
-        PhraseMatch<Schedule> often = one ? scan.schedules.schedule(apart ? next + 1 : next) : null;
+        PhraseMatch<SigPhrase.Route> route = one ? scan.sites.route(next) : null;  // "250 mg x 1 po BID"
+        PhraseMatch<Schedule> often = one ? scan.schedules.schedule(route != null ? route.next()
+                : apart ? next + 1 : next) : null;
         if (often == null || often.phrase().isOnce()
                 || often.phrase().isMoments() && scan.courses.course(often.next(), false) == null) {
             return NOT_MINE;
@@ -791,7 +793,7 @@ final class DosingRules {
 
     /** {@code biweekly (every 2 weeks)}, {@code biweekly on Mon and Thu}, {@code twice a week (biweekly)}. */
     private static boolean isBiweeklyExplained(SigPhraseScan scan, int next) {
-        PhraseMatch<Schedule> after = scan.schedules.schedule(scan.tokens.skip(next, "(", ",", "-", "i.e", "ie", "on"));
+        PhraseMatch<Schedule> after = scan.schedules.schedule(scan.tokens.skip(next, "(", ",", "-", "=", "on"));
         return after != null && after.phrase().saysWhatBiweeklyIs()
                 || scan.lastBeforeJoint() instanceof Schedule known && known.saysWhatBiweeklyIs();
     }

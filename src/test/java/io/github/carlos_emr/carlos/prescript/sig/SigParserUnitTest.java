@@ -244,11 +244,55 @@ class SigParserUnitTest {
         "Take 12.5 daily x 30 days      | 25mg      | 0",
         "Take 0.5-1 daily x 30 days     | 0.5mg     | 0",
         "Take 1/5 daily x 28 days       | 1mg 5mcg  | 0",
-        "Take 1/5 tab daily x 30 days   | 5mg       | 6"})
+        "Take 1/5 tab daily x 30 days   | 5mg       | 6",
+        "Take 10 daily x 30 days        | 20mg      | 0",
+        "Take 10 daily x 30 days        | 10mg      | 0",
+        "Take 10 daily x 30 days        | 1mg       | 300",
+        "Take 5 BID x 30 days           | ''        | 0",
+        "Take 12 daily x 30 days        | 3mg       | 0",
+        "Take 8 weekly x 4 weeks        | 2.5mg     | 32",
+        "Take 6 daily x 7 days          | ''        | 42"})
     void shouldNotCountANumber_thatMayBeAnAmountOfDrug(String directions, String strength, int quantity) {
         ProductContext product = new ProductContext("TABLET", strength, "", "", false, "");
 
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** An amount of drug or a count in brackets says what a bare number means. */
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 2 (500 mg) BID x 7 days                | 250mg       | 28",
+        "Take two (500 mg total) BID x 7 days        | 250mg       | 28",
+        "Take 2 (250 mg each) BID x 7 days           | 250mg       | 28",
+        "Take 5 (50 mg) daily x 30 days              | 10mg        | 150",
+        "Take 1.5 (7.5 mg) daily x 7 days            | 5mg         | 11",
+        "Take 1 (one tablet) BID x 7 days            | 250mg       | 14",
+        "Take 1 (875/125 mg) BID x 7 days            | 875mg 125mg | 14",
+        "Take 2 (500 mg) on day 1 then 1 (250 mg) daily x 4 days | 250mg | 6",
+        "Take 2 (500 mg) BID x 7 days                | 100mg       | 0",
+        "Take 1 (500 mg) BID x 7 days                | 250mg       | 0",
+        "Take 1 (two tablets) BID x 7 days           | 250mg       | 0"})
+    void shouldBelieveANumber_whenTheBracketAgrees(String directions, String strength, int quantity) {
+        ProductContext product = new ProductContext("TABLET", strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** A time without a dose of its own is a second dose only when {@code and} says so. */
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab AM, PM x 30 days                                    | 60",
+        "Every morning 1 tab and at bedtime x 30 days                   | 60",
+        "AM 1 tab, PM x 30 days                                         | 0",
+        "qam 1 tab, qhs x 30 days                                       | 0",
+        "Take 1 tab weekly in the morning, same day each week x 4 weeks | 4",
+        "Take 1 tab every 4 weeks, same day each month x 12 weeks       | 3",
+        "Take 1 tab weekly, same date each month x 12 weeks             | 0",
+        "Take 1-2 tabs BID depending on pain x 10 days                  | 40",
+        "Take 1-2 tabs BID depending on weight x 10 days                | 0"})
+    void shouldNotCount_whenTheTimesLeaveADoubt(String directions, int quantity) {
+        assertThat(SigParser.parse(directions, ProductContext.ofForm("TABLET")).suggestedQuantity())
+                .isEqualTo(quantity);
     }
 
     /** Both amounts of a combination have to be those of the product, in any order. */

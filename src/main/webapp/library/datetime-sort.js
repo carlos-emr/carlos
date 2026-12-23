@@ -1,3 +1,7 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 /**
  * DataTables date sorting plugin for MM-DD-YYYY and M-D-YYYY formatted dates.
  * Vanilla JS replacement for datetime-moment.js (which required Moment.js).
