@@ -27,7 +27,9 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
 
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Rules for the whole course: its length, its steps, its cycles and the number of doses in it.
@@ -42,6 +44,8 @@ import java.util.List;
 final class CourseRules {
 
     /** Names of a dose that is taken once, before the others. */
+    /** More times of day than an amount is shared over. */
+    private static final int MOST_PARTS = 6;
     private static final String[] LOADING = {"loading", "initial", "starting"};
 
     private CourseRules() {
@@ -338,6 +342,23 @@ final class CourseRules {
         return scan.dosing(new SigPhrase.Divided(), next > i && tokens.is(next, "dose", "doses") ? next + 1 : NOT_MINE);
     }
 
+    /** {@code BID}, {@code am and hs}, {@code morning, noon and bedtime}: the times a day's amount is shared over. */
+    private static PhraseMatch<Schedule> partsOfDay(SigPhraseScan scan, int i) {
+        PhraseMatch<Schedule> part = scan.schedules.schedule(i);
+        if (part == null || !part.phrase().isMoments()) {
+            return part;
+        }
+        Set<DayMoment> moments = new LinkedHashSet<>();
+        int next = i;
+        for (int k = 0; k < MOST_PARTS && part != null && part.phrase().isMoments(); k++) {
+            moments.addAll(part.phrase().moments());
+            next = part.next();
+            int more = scan.tokens.skip(next, ",", "and", "&", "+", "/");
+            part = more > next ? scan.schedules.schedule(more) : null;
+        }
+        return new PhraseMatch<>(Schedule.at(moments), next);
+    }
+
     /** Whether the dose read last is said to be for a day and is enough for a number of doses. */
     private static boolean isAmountOfADay(SigPhraseScan scan, SigToken doses) {
         Dose dose = scan.last(Dose.class);
@@ -364,12 +385,15 @@ final class CourseRules {
         if (tokens.isEnd(next) || tokens.is(next, ",", ")", "x", "for")) {
             return scan.dosing(new SigPhrase.Divided(), next);                     // "4 tabs daily, divided"
         }
-        PhraseMatch<Schedule> often = scan.schedules.schedule(next);
+        PhraseMatch<Schedule> often = partsOfDay(scan, next);
         boolean parts = often != null && often.phrase().days() == 1 && often.phrase().times() > 1
                 && often.phrase().doubt() == null && dose.strength() == null;
-        ExactAmount each = parts ? dose.max().dividedBy(ExactAmount.of(often.phrase().times())) : ExactAmount.ZERO;
-        if (!parts || dose.unit().isCounted() && dose.unit() != DoseUnit.MILLILITRE && each.wholeValue() < 1) {
-            return NOT_MINE;                                                       // "5 tabs daily divided BID"
+        if (!parts) {
+            return NOT_MINE;
+        }
+        ExactAmount each = dose.max().dividedBy(ExactAmount.of(often.phrase().times()));
+        if (dose.unit().isCounted() && each.wholeValue() < 1) {
+            return scan.dosing(new SigPhrase.Divided(), often.next());             // "5 tabs daily divided BID"
         }
         scan.replace(dose, Dose.of(each, each, dose.unit(), false));
         scan.replace(day, often.phrase());

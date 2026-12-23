@@ -64,8 +64,8 @@ final class SigPhraseParser {
             SeparatorRules::comma, SeparatorRules::and, SeparatorRules::countAfterStrength,
             SeparatorRules::dailyTotal, SeparatorRules::sumOfDose, SeparatorRules::openingBracket,
             SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses, SeparatorRules::straySymbol,
-            PharmacyRules::dispensed, PharmacyRules::amountAtTheEnd, PharmacyRules::amountOnly,
-            PharmacyRules::packing,
+            PharmacyRules::dispensed, PharmacyRules::containersAtTheEnd, PharmacyRules::amountAtTheEnd,
+            PharmacyRules::amountOnly, PharmacyRules::packing,
             // Phrases that would otherwise be taken for a dose, a schedule or a length.
             CourseRules::cycles, CourseRules::longerCourse, CourseRules::again, CourseRules::daysOff,
             ScheduleRules::meals, OccasionRules::withOrWithoutFood, MixtureRules::diluent, PlaceRules::wornEveryDay,

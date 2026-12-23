@@ -58,7 +58,7 @@ class SigPhraseParserUnitTest {
         "Take 1500 mg/day divided TID              | take; 500 milligram; TID",
         "Take 1500 mg/day ÷ TID                    | take; 500 milligram; TID",
         "Take 6 tabs daily in divided doses BID    | take; 3 tablet; BID",
-        "Take 5 tabs daily divided BID   | take; 5 tablet; OD; UNREAD_SCHEDULING_WORD \"divided\"; BID",
+        "Take 5 tabs daily divided BID   | take; 5 tablet; OD; divided",
         "Inject 1 shot IM monthly x 3 months       | inject; 1 vial; route IM; Q1Month; 90 days",
         "1 auto-injector SC weekly x 4 weeks       | 1 vial; route SC; Q1Week; 28 days",
         "Apply to affected area BID                | apply; on the body; BID",

@@ -77,6 +77,7 @@ final class SigAnswerComposer {
     private final ProductContext product;
     private final ProductForm form;
     private final SigReading.Step firstStep;
+    private final Schedule often;
     private final Set<Doubtful> doubts = new LinkedHashSet<>();
     private final ProductDoseResolver resolver;
     private final Total total;
@@ -87,6 +88,7 @@ final class SigAnswerComposer {
         this.product = product;
         this.form = form;
         firstStep = reading.opening();
+        often = savedSchedule();
         doubts.addAll(reading.doubts());
         Consumer<SigDoubt> doubt = why -> doubts.add(new Doubtful(why, ""));
         if (reading.steps().stream().flatMap(step -> step.doses().stream()).anyMatch(this::isSwallowedAtPlaceOfDrops)) {
@@ -273,15 +275,24 @@ final class SigAnswerComposer {
         return reversed ? new UnitCount(units.max(), units.min()) : units;
     }
 
+    /** How often the saved dose is taken. {@code 1 tab as needed, max TID} names nothing but how often at most. */
+    private Schedule savedSchedule() {
+        SigPhrase.Maximum limit = reading.maxima().size() == 1 ? reading.maxima().getFirst() : null;
+        boolean limited = limit != null && limit.unit() == DoseUnit.DOSE && limit.days() > 0
+                && limit.amount().wholeValue() > 0 && reading.asNeeded()
+                && firstStep.doses().size() == 1 && firstStep.doses().getFirst().schedule() == null;
+        return limited ? Schedule.rate(limit.amount().wholeValue(), limit.days()) : reading.regular().schedule();
+    }
+
     private String frequencyCode() {
-        Schedule schedule = firstStep.schedule();
-        if (schedule == null || schedule.isOnce()) {
+        if (often == null || often.isOnce()) {
             return "";
         }
         // The times of several doses make one schedule only when everything was understood.
-        boolean certain = doubts.isEmpty() || schedule.code().equals(reading.firstDose().schedule().code());
+        Schedule first = reading.regular().doses().getFirst().schedule();
+        boolean certain = doubts.isEmpty() || first != null && often.code().equals(first.code());
         boolean decided = doubts.stream().noneMatch(doubt -> SCHEDULE_OPEN.contains(doubt.why()));
-        return certain && decided ? schedule.code() : "";
+        return certain && decided ? often.code() : "";
     }
 
     /** The course of the only step, or {@code null} when the length is that of several steps together. */
@@ -317,7 +328,7 @@ final class SigAnswerComposer {
         if (frequency.isEmpty()) {
             return "";
         }
-        int days = firstStep.schedule().basis() == Schedule.Basis.CYCLE ? 1 : firstStep.schedule().days();
+        int days = often.basis() == Schedule.Basis.CYCLE ? 1 : often.days();
         return days % 30 == 0 ? "M" : days % 7 == 0 ? "W" : "D";
     }
 

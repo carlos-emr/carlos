@@ -52,6 +52,7 @@ class MisspeltWordsUnitTest {
         "2 pufs at bedtme                      | 2 puff at bedtime",
         "1 spray in each nostirl               | 1 spray in each nostril",
         "1 tab nite                            | 1 tab night",
+        "2 inhalers pls                        | 2 inhalers please",
         "1 tab with bkfst                      | 1 tab with breakfast",
         "1 tab befroe suppr as neded           | 1 tab before supper as needed",
         "swish and swalow regulary             | swish and swallow regularly"})

@@ -144,6 +144,26 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
     }
 
     /**
+     * The first step in which the first dose is taken more than once: the second one in
+     * {@code 1 tab now, then 1 tab BID x 7 days}. A first dose of another size stays on its own.
+     *
+     * @return Step the step, or the {@linkplain #opening() opening} when no such step follows a single dose
+     */
+    Step regular() {
+        Step step = opening();
+        for (Step next : steps.subList(1, steps.size())) {
+            Schedule often = step.schedule();
+            boolean same = often != null && often.isOnce() && step.hasOneAmount() && next.hasOneAmount()
+                    && next.doses().getFirst().dose().isAsMany(step.doses().getFirst().dose());
+            if (!same) {
+                break;
+            }
+            step = next;
+        }
+        return step;
+    }
+
+    /**
      * Whether a written total, of the whole course or of one step, counts a unit.
      *
      * @param unit DoseUnit the unit

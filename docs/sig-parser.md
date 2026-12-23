@@ -139,6 +139,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | --- | ---: | --- |
 | Take 1 tab BID prn x 7 days | 14 | the schedule is complete |
 | Take 1 tab prn, max 3 per day, x 10 days | 30 | the most in 10 days |
+| Take 1 tab prn, max BID, x 10 days | 20 | twice a day at most |
 | Take 1 tab after each loose stool, max 6 per day, x 3 days | 18 | the most in 3 days |
 | Take 1 tab prn x 7 days | none | nothing says how many a day |
 | Take 1 tab TID or less often x 7 days | 21 | the most that is taken |
@@ -217,6 +218,8 @@ Write “a day” or “/day” when the amount is for the whole day.
 | Take 300 mg/day divided BID x 10 days | capsule, 150 mg | 20 | 150 mg, twice a day |
 | Take 300 mg/day in 3 divided doses x 10 days | tablet, 100 mg | 30 | 3 tablets a day |
 | Take 6 tabs daily in divided doses BID x 10 days | tablet | 60 | 3 tablets, twice a day |
+| Take 4 tabs daily divided morning and bedtime x 7 days | tablet | 28 | 2 tablets, twice a day |
+| Take 3 tabs daily divided BID x 7 days | tablet | 21 | 3 tablets a day, however they are shared out |
 | Take 3 tabs per day in 3 doses x 10 days | tablet | 30 | one tablet, three times a day |
 | Take 300 mg divided BID x 10 days | capsule, 150 mg | none | 300 mg a day, or each time? |
 
@@ -290,6 +293,8 @@ A dose with a time of its own is counted. A dose that is taken only when it is n
 | Take 1 tab at onset, may repeat in 2 hours, max 2 per day. Disp 9 | 9 | how often is open, the count is not |
 | Take 1 tab BID x 7 days. Mitte 14 | 14 | both agree |
 | Take 1 tab BID x 7 days. Dispense 20 tablets | none | 14 or 20? Correct one of them |
+| Take 1 tab BID x 7 days, 1 box | 14 | the doses are counted: nothing says how many a box holds |
+| Take 1 tab BID, 8 tabs | none | too few to be the supply for sure. Write “Mitte 8” |
 
 #### Notes, reasons and advice
 
@@ -529,6 +534,9 @@ The saved dose, frequency and length for a few directions:
 | Take 1 tab in the morning and 2 at bedtime x 7 days | tablet | | | 7D | 21 |
 | Take 2 tabs daily x 3 days, then 1 tab daily x 4 days | tablet | 2 | OD | 7D | 10 |
 | Take 500 mg BID x 7 days | tablet, 250 mg | 2 | BID | 7D | 28 |
+| Take 1 tab now, then 1 tab BID x 7 days | tablet | 1 | BID | 8D | 15 |
+| Take 2 tabs now, then 1 tab BID x 7 days | tablet | 2 | | 8D | 16 |
+| Take 1 tab prn, max TID x 10 days | tablet | 1 | TID | 10D | 30 |
 | Take 1 tab daily x 30 days, may increase to 2 tabs daily | tablet | 1 | OD | 30D | none |
 | Take 1 tab daily x 30 days, may increase to 1 tab BID | tablet | 1 | | 30D | none |
 | Apply BID x 2 weeks | cream | | BID | 2W | none |
@@ -738,7 +746,7 @@ A question stops the save only for eye directions, for a reversed range and for 
 
 **Containers.** If the strength has a volume (`300 mg/5 mL`), it is what one vial, ampoule, syringe or pen holds, and an amount written beside the containers has to agree with it. A strength per 1 mL, or without a volume, says nothing about the container, so the count is used as it is.
 
-**Divided doses.** `300 mg/day divided BID` is 150 mg each time, and that is the saved dose. For `300 mg/day in 2 divided doses` the saved dose is the amount of the day, once daily, because no schedule is written.
+**Divided doses.** `300 mg/day divided BID` is 150 mg each time, and that is the saved dose. For `300 mg/day in 2 divided doses` the saved dose is the amount of the day, once daily, because no schedule is written. The same goes for `3 tabs daily divided BID`, whose halves are not whole tablets.
 
 **Routes.** The saved route is a written code. If there are several, it is the first of `PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye, and not the first written.
 
