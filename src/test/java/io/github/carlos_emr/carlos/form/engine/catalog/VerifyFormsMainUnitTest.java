@@ -130,6 +130,24 @@ class VerifyFormsMainUnitTest {
     }
 
     @Test
+    @DisplayName("should compare an older presentation with what the site grants, too")
+    void shouldAnswerOne_forGrantsThatDoNotFitAnOlderPresentation() throws IOException {
+        for (String column : List.of("ID", "other")) {
+            var content = SamplePackage.of("shape-map").alternate("earlier", _ -> { }).set("registration", "/presentations", "[{'alternate': 'earlier', 'origins': ['oscar19']}]");
+            var older = (ObjectNode) content.json("assets/storage.json");
+            ((ObjectNode) older.get("record")).put("id", column);
+            content.file("assets/storage-earlier.json", older.toString().getBytes(StandardCharsets.UTF_8))
+                    .attachment("assets/questionnaire-earlier.json", root -> root.withObject("/companions/storage").put("path", "assets/storage-earlier.json"));
+            var generation = new SampleGeneration(root.resolve(column), 1);
+            generation.add(content, "active", SampleGeneration::grantShapes);
+            generation.write();
+            assertThat(run("verify", generation.directory().toString(), "--json")).as(column).isEqualTo(column.equals("ID") ? 0 : 1);
+            if (column.equals("ID")) assertThat(json().get("problems")).isEmpty();
+            else assertThat(json().get("problems")).singleElement().satisfies(problem -> assertThat(problem.get("message").textValue()).contains("fakeShapes", "relation record"));
+        }
+    }
+
+    @Test
     @DisplayName("should say nothing about what only the database knows or what the package does not need")
     void shouldAnswerZero_forGrantsThatFit() throws IOException {
         var known = shapes("known", "active", source -> relation(source, "record").remove(List.of("id", "patient")));

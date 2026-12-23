@@ -106,6 +106,43 @@ class AuthorHelpUnitTest {
                         "questionnaire.json#/item/1/item/3: has neither \"text\" nor a label, so messages can only call it \"comments\"");
     }
 
+    /** An author who declares a command and forgets its button would only hear of it from a clinician. */
+    @Test
+    @DisplayName("should name every command, operation and link that nothing uses")
+    void shouldGiveHints_forUnusedParts() throws SpecException {
+        String unused = ": is used nowhere in the package";
+        var content = SamplePackage.of("visit-check").set("behaviour", "/commands/forgotten", "{'steps': [{'do': 'open', 'link': 'notes'}]}")
+                .set("behaviour", "/links", "{'notes': {'to': 'billing.new'}, 'spare': {'to': 'billing.new'}}")
+                .set("behaviour", "/operations", "{'lengths': {'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKELEN']}}, "
+                        + "'weights': {'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKEWT']}}}")
+                .set("manifest.json", "/requires/operations", "['measurement.history@1']");
+        assertThat(hints(content)).containsExactlyInAnyOrder("behaviour.json#/commands/forgotten" + unused, "behaviour.json#/links/spare" + unused, "behaviour.json#/operations/lengths" + unused,
+                "behaviour.json#/operations/weights" + unused);
+        content.set("behaviour", "/commands/forgotten/steps/-", "{'do': 'invoke', 'operation': 'weights'}")
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'FAKE', 'command': 'forgotten', 'when': {'gt': [{'countRows': [{'result': 'lengths'}, {'answered': {'var': 'row', 'field': 'value'}}]}, 0]}}");
+        assertThat(hints(content)).containsExactly("behaviour.json#/links/spare" + unused);
+    }
+
+    /** Both presentations can have one behaviour. What one of them uses is used. */
+    @Test
+    @DisplayName("should not name what only another presentation of the package uses")
+    void shouldGiveNoHint_forPartsOfAnotherPresentation() throws SpecException {
+        var content = SamplePackage.of("visit-check").set("behaviour", "/commands/leave", "{'steps': [{'do': 'exit'}]}").alternate("earlier", _ -> { })
+                .set("registration", "/presentations", "[{'alternate': 'earlier', 'origins': ['oscar19']}]");
+        assertThat(hints(content)).containsExactly("behaviour.json#/commands/leave: is used nowhere in the package");
+        content.attachment("assets/questionnaire-earlier.json", root -> root.withArray("/layout/pages/0/items").add(SamplePackage.parse("{'kind': 'button', 'label': 'FAKE', 'command': 'leave'}")));
+        assertThat(hints(content)).isEmpty();
+    }
+
+    /** A button in the window of a help step is as good as one on the page, also for a command with a question as its argument. */
+    @Test
+    @DisplayName("should know a command that only a button in a help window uses")
+    void shouldFindCommand_behindAHelpWindow() throws SpecException {
+        assertThat(hints(SamplePackage.of("visit-check").set("behaviour", "/commands/clearOne", "{'arguments': {'target': 'item'}, 'steps': [{'do': 'clear', 'items': [{'var': 'target'}]}]}")
+                .set("behaviour", "/commands/explain", "{'steps': [{'do': 'help', 'title': 'FAKE', 'items': [{'kind': 'button', 'label': 'FAKE', 'command': {'name': 'clearOne', 'with': {'target': 'comments'}}}]}]}")
+                .set("layout", "/pages/0/items/-", "{'kind': 'button', 'label': 'FAKE', 'command': 'explain'}"))).isEmpty();
+    }
+
     /** On the added page of a report the reader has nothing but "name: yes". */
     @Test
     @DisplayName("should refuse two options that exclude each other and have one name")

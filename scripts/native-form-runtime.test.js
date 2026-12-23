@@ -212,6 +212,16 @@ describe('appearance of a package', () => {
         }
     });
 
+    it('needs a unit for the same sizes as the schema', () => {
+        const {properties} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style;
+        const target = {style: {setProperty() { }}};
+        const refuses = (name, value) => { try { appearance.setStyle(target, {[name]: value}); return false; } catch { return true; } };
+        assert.deepEqual([...appearance.SIZES].sort(), Object.keys(properties).sort());
+        for (const name of appearance.SIZES) assert.deepEqual(['10', '1px 2', '0', '10px'].map(value => refuses(name, value)), [true, true, false, false], name);
+        for (const name of ['line-height', 'font-weight', 'order', 'orphans', 'widows', 'z-index', 'zoom', 'tab-size', 'flex', 'flex-grow', 'flex-shrink', 'column-count', 'columns', 'grid-row', 'grid-column', 'font', 'border-image',
+            'border-color', 'border-style', 'border-collapse', 'background-color', 'list-style']) assert.equal(refuses(name, '10'), false, name);
+    });
+
     it('accepts and refuses the same style values as the schema', () => {
         const {pattern, not} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style.additionalProperties;
         const [allowed, refused] = [new RegExp(pattern), new RegExp(not.pattern.replace('(?i:', '(?:'), 'i')];

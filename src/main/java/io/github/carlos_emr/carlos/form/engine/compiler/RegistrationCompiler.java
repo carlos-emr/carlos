@@ -147,7 +147,10 @@ final class RegistrationCompiler {
         var aliases = registration.at("aliases");
         var history = registration.at("history");
         var badge = history.at("badge").at("operation");
-        if (badge.exists() && !check.scope().names().operations().containsKey(badge.text())) throw badge.unknown("operation");
+        if (badge.exists()) {
+            if (!check.scope().names().operations().containsKey(badge.text())) throw badge.unknown("operation");
+            check.scope().names().read().use(badge.text());
+        }
         var attachable = registration.at("attachable");
         if (attachable.exists() && !reports.contains(attachable.text())) throw attachable.unknown("report");
         return new Registration(Collections.unmodifiableMap(names), entries, Collections.unmodifiableSet(aliases.texts("names")),

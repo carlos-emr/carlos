@@ -152,6 +152,7 @@ public final class JsonSchema {
                     case "oneOf" -> rule.oneOf = rules(value, home);
                     case "allOf" -> rule.allOf = rules(value, home);
                     case "not" -> rule.not = rule(value, home);
+                    case "description" -> rule.description = value.textValue();
                     default -> {
                         if (!ANNOTATIONS.contains(entry.getKey())) {
                             throw new IllegalStateException(home + ": unsupported schema keyword " + entry.getKey());
@@ -199,6 +200,7 @@ public final class JsonSchema {
         private List<Rule> oneOf = List.of();
         private List<Rule> allOf = List.of();
         private Rule not;
+        private String description;
 
         /** Every violation in document order. */
         List<Failure> failures(JsonNode value, Place at) {
@@ -228,7 +230,10 @@ public final class JsonSchema {
                 default -> { }
             }
             for (var part : allOf) part.check(value, at, found);
-            if (not != null && not.failures(value, at).isEmpty()) found.add(new Failure(at, "contains something that is not allowed"));
+            if (not != null && not.failures(value, at).isEmpty()) {
+                // Such a rule can say in words what it forbids. Its pattern would tell an author nothing.
+                found.add(new Failure(at, "contains something that is not allowed" + (not.description == null ? "" : ": " + not.description)));
+            }
             if (!oneOf.isEmpty()) oneOf(value, at, found);
         }
 

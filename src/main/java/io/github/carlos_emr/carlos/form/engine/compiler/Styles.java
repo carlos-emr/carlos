@@ -28,7 +28,7 @@ import java.util.regex.Pattern;
 
 /**
  * Appearance that a package brings. Selectors follow a small grammar, so the browser can confine them to the sheet, and
- * properties come from a closed list. A value cannot end its declaration, which the schema checked.
+ * properties come from a closed list. A value cannot end its declaration and a size has its unit, which the schema checked.
  */
 final class Styles {
     private static final Set<String> TAGS = Set.of("table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col", "caption", "div",

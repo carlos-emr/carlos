@@ -98,6 +98,9 @@ class PackageRulesUnitTest {
             /item/1/item/1/answerOption   | []                                | SCHEMA      | | at least one entry
             /item/1/item/1/answerOption/1/valueCoding/code | 'phone'          | REFERENCE   | | is used by two options
             /item/1/item/1/answerOption/1/valueCoding/system | 'letters'      | SCHEMA      | | absolute address
+            /extension/0/valueAttachment/url         | 'https://example.org/layout.json' | SCHEMA | | unknown entry "url"
+            /extension/0/valueAttachment/contentType | 'text/html'            | SCHEMA      | | must be "application/json"
+            /extension/1/valueCoding/code            | 'integer'              | SCHEMA      | | must be "semver"
             /title                        | 'Another title'                   | REFERENCE   | /title | differs from the Questionnaire
             """)
     @DisplayName("should refuse a Questionnaire outside the closed profile")
@@ -134,12 +137,22 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
             /controls/patientName          | {'control': 'number'}            | TYPE      | | needs "number"
+            /controls/tobaccoNever         | {'control': 'radio', 'counter': {'characters': 84}} | TYPE | /layout/controls/tobaccoNever/counter | belongs to a text
+            /controls/birthDate            | {'counter': {'characters': 84}}  | TYPE      | /layout/controls/birthDate/counter | belongs to a text
+            /controls/totalScore           | {'counter': {'characters': 84}}  | TYPE      | /layout/controls/totalScore/counter | belongs to a text
+            /controls/contactMethod        | {'counter': {'lines': 3}}        | TYPE      | /layout/controls/contactMethod/counter | belongs to a text
+            /controls/patientName          | {'control': 'readout', 'counter': {'lines': 3}} | TYPE | /layout/controls/patientName/counter | belongs to a text
+            /controls/patientName          | {'control': 'number', 'number': {'min': 1}, 'counter': {'lines': 3}} | TYPE | /layout/controls/patientName/counter | belongs to a text
+            /controls/changeNote/counter   | {}                               | SCHEMA    | | needs "characters" or "lines"
+            /controls/changeNote/counter   | {'message': '{left}'}            | SCHEMA    | | needs "characters" or "lines"
+            /controls/changeNote/counter/characters | 0                       | SCHEMA    | | must be at least 1
             /pages/0/items/0/items/0       | {'kind': 'script'}               | SCHEMA    | /layout/pages/0/items/0/items/0/kind | must be one of
             /pages/0/items/0/tag           | 'script'                         | SCHEMA    | | must be one of
             /pages/0/items/0/onclick       | 'x()'                            | SCHEMA    | | unknown entry
             /pages/0/items/1/items/2/item  | 'nothing'                        | REFERENCE | | Unknown question
             /pages/0/items/1/items/2/item  | 'visitDate'                      | COVERAGE  | /layout/pages/0/items/2/items/2/item | has a field already
             /pages/0/items/1/items/2       | 'gone'                           | COVERAGE  | /layout/pages | "patientName" has no field on page "visit"
+            /pages/0/items/1/items/2       | {'kind': 'mirror', 'item': 'patientName'} | COVERAGE | /layout/pages | "patientName" has no field on page "visit"
             /pages/0/items/1/items/2/item  | 'comments'                       | REFERENCE | | is a question of page "followUp"
             /pages/0/items/1/items/2/item  | 'medicineName'                   | REFERENCE | | belongs in a repeat of "medicines"
             /pages/0/items/5/items/2       | ' no'                            | COVERAGE  | /layout/pages | has no field for the option "no"

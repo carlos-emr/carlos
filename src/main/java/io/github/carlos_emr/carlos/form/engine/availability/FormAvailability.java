@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import java.time.Duration;
 import java.time.InstantSource;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -135,11 +136,28 @@ public class FormAvailability {
                 (source == null ? "" : source + ": ") + mismatch.reason() + " " + mismatch.getMessage());
     }
 
+    /**
+     * Older presentations that do not fit the database. A record that needs one is refused when somebody opens it. New entries and
+     * all other records do not need them, so the form itself stays available and only the administration report asks for this.
+     */
+    public List<HandlerProblem> olderPresentations(FormPlan plan) {
+        var found = new ArrayList<HandlerProblem>();
+        plan.alternates().forEach((key, older) -> {
+            HandlerProblem problem = verify(older, FormBackend::verifyReadable);
+            if (problem != null) found.add(HandlerProblem.of(problem.state(), plan.id(), plan.title(), "only the records of the presentation \"" + key + "\": " + problem.detail()));
+        });
+        return found;
+    }
+
+    private interface Check {
+        void run(FormBackend backend, FormPlan plan) throws StorageMismatch;
+    }
+
     private Handler checked(FormPlan plan) {
         Instant now = time.instant();
         Checked last = checked.get(plan.manifest());
         if (last == null || !last.until().isAfter(now) || !last.generation().equals(catalog.generation())) {
-            HandlerProblem problem = verify(plan);
+            HandlerProblem problem = verify(plan, FormBackend::verify);
             last = new Checked(catalog.generation(), problem, now.plus(problem == null ? SOUND_FOR : FAULTY_FOR));
             checked.values().removeIf(entry -> !entry.until().isAfter(now));
             checked.put(plan.manifest(), last);
@@ -147,11 +165,11 @@ public class FormAvailability {
         return new Handler(plan, last.problem());
     }
 
-    private HandlerProblem verify(FormPlan plan) {
+    private HandlerProblem verify(FormPlan plan, Check check) {
         try {
             FormBackend backend = backends.stream().filter(candidate -> candidate.supports(plan)).findFirst().orElse(null);
             if (backend == null) return HandlerProblem.of(HandlerState.UNSUPPORTED, plan.id(), plan.title(), "no storage for " + plan.storage().backend());
-            backend.verify(plan);
+            check.run(backend, plan);
             return null;
         } catch (StorageMismatch mismatch) {
             return failure(mismatch, plan.id(), plan.title(), null);

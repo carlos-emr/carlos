@@ -83,6 +83,19 @@ class FormAvailabilityUnitTest {
         assertThat(availability.toStart("map").problem().detail()).isEqualTo(reason + " form_a");
     }
 
+    /** New entries and the records of the first presentation have nothing to do with an older one. */
+    @Test
+    void shouldKeepTheForm_whenOnlyAnOlderPresentationDiffers() {
+        FormPlan plan = site.presents(site.install("map", "a", FREE, entry("map", "FAKE map", true, 1)), "early", "late");
+        assertThat(availability.olderPresentations(plan)).isEmpty();
+        site.unreadable.put("early", new StorageMismatch(StorageMismatch.Reason.COLUMN_TYPE, "Column fake_size is not a text"));
+
+        assertThat(availability.toStart("map").state()).isEqualTo(HandlerState.AVAILABLE);
+        assertThat(availability.toRead(ROW, null, null).state()).isEqualTo(HandlerState.AVAILABLE);
+        assertThat(availability.olderPresentations(plan)).singleElement().extracting(HandlerProblem::state, HandlerProblem::formId, HandlerProblem::label, HandlerProblem::detail)
+                .containsExactly(HandlerState.STORAGE_MISMATCH, "map", "FAKE map", "only the records of the presentation \"early\": COLUMN_TYPE Column fake_size is not a text");
+    }
+
     @Test
     void shouldBeMissing_whenNothingIsInstalled() {
         assertThat(availability.toStart("map").state()).isEqualTo(HandlerState.MISSING);

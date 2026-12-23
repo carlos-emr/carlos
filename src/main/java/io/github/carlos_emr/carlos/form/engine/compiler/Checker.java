@@ -105,6 +105,11 @@ final class Checker {
         return scope;
     }
 
+    /** Another part of the package uses this one. */
+    void use(Cursor part) {
+        findings.use(part);
+    }
+
     /** Every compiled expression by its pointer. An expression that was checked for several uses is the last one. */
     Map<String, Expression> compiled() {
         return compiled;

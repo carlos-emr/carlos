@@ -42,7 +42,7 @@ final class Findings {
     /** The same place can be compiled several times, for example for every use of a command. */
     private final Map<List<Object>, SpecException> problems = new LinkedHashMap<>();
     private final Set<Hint> hints = new LinkedHashSet<>();
-    /** Wordings by file and key. */
+    /** File and pointer of wordings, commands, operations and links that something else in the package uses. */
     private final Set<List<String>> used = new HashSet<>();
     /** Keys that a locale file lacks, by file. */
     private final Map<String, Set<String>> missing = new HashMap<>();
@@ -72,8 +72,8 @@ final class Findings {
         hints.add(new Hint(at.file(), at.pointer(), message));
     }
 
-    void use(Cursor wording) {
-        used.add(List.of(wording.file(), wording.key()));
+    void use(Cursor part) {
+        used.add(List.of(part.file(), part.pointer()));
     }
 
     void miss(Cursor messages, String key) {
@@ -90,7 +90,12 @@ final class Findings {
             hint(messages, "lacks " + lacks.size() + " of the texts, which a window in this language shows in " + language + ": "
                     + lacks.stream().limit(NAMED).map(key -> '"' + key + '"').collect(Collectors.joining(", ")) + (lacks.size() > NAMED ? " and others" : ""));
         }
-        for (var wording : messages.entries()) if (!used.contains(List.of(wording.file(), wording.key()))) hint(wording, "is used nowhere in the package");
+        hintUnused(messages);
+    }
+
+    /** @param parts named parts of one file, which every presentation of the package could have used by now */
+    void hintUnused(Cursor parts) {
+        for (var part : parts.entries()) if (!used.contains(List.of(part.file(), part.pointer()))) hint(part, "is used nowhere in the package");
     }
 
     Set<Hint> hints() {

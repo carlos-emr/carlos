@@ -51,7 +51,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
      * @param numberFacts whether a fact is a number of somebody or a code
      * @param numbers questions and derived values that hold such a number
-     * @param read output fields that the package reads. They are entered while its expressions are compiled
+     * @param read what the package takes from its operations. It is entered while its expressions and commands are compiled
      * @param release release of the package
      */
     record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Predicate<String> numberFacts,
@@ -83,13 +83,22 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
         }
     }
 
-    /** Output fields of operations that expressions read, by the name that the package gave the operation. */
+    /** Output fields of operations that expressions read, by the name that the package gave the operation. One that only runs has none. */
     static final class Reads {
         private final Map<String, Set<String>> all = new HashMap<>();
         private final Map<String, Set<String>> inCommand = new HashMap<>();
 
         private void add(String operation, String field) {
             for (var read : List.of(all, inCommand)) read.computeIfAbsent(operation, _ -> new HashSet<>()).add(field);
+        }
+
+        void use(String operation) {
+            all.computeIfAbsent(operation, _ -> new HashSet<>());
+        }
+
+        /** Every operation that something uses. */
+        Set<String> operations() {
+            return all.keySet();
         }
 
         void startCommand() {
@@ -143,6 +152,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
 
     /** What a step of a command gets from an operation. */
     Variable resultOf(String operation) {
+        names.read.use(operation);
         return rowOf(operation).asRows();
     }
 
@@ -201,6 +211,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
     public ValueType result(String operation, String field) {
         var used = names.operations.get(operation);
         if (used == null) return null;
+        names.read.use(operation);
         if (field == null) return ValueType.ROWS;
         names.read.add(operation, field);
         return FormOperation.named(used.output(), field);

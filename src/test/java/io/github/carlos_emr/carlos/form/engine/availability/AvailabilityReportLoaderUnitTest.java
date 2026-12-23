@@ -146,6 +146,29 @@ class AvailabilityReportLoaderUnitTest {
         }
 
         @Test
+        void shouldAddALine_forAnOlderPresentationThatDoesNotFit() {
+            site.presents(site.install("one", "a", FREE, entry("one", "FAKE one", true, 1)), "early", "late");
+            installed("one", "active", true, null);
+            site.unreadable.put("late", new StorageMismatch(Reason.COLUMN_MISSING, "Relation form_a has no column fake_size"));
+
+            assertThat(lines()).filteredOn(line -> line.kind() == Kind.FORM).containsExactly(
+                    new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "STORAGE_MISMATCH", true, null, null, null,
+                            "only the records of the presentation \"late\": COLUMN_MISSING Relation form_a has no column fake_size"),
+                    new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "UNUSED", false, 0L, null, null, null));
+        }
+
+        /** The form itself does not fit then. One line says so. */
+        @Test
+        void shouldNotRepeatAFault_whenTheFormHasItToo() {
+            site.presents(site.install("one", "a", FREE, entry("one", "FAKE one", true, 1)), "early");
+            installed("one", "active", false, null);
+            site.unverified.put("one", new StorageMismatch(Reason.COLUMN_MISSING, "FAKE column"));
+            site.unreadable.put("early", new StorageMismatch(Reason.COLUMN_MISSING, "FAKE column"));
+
+            assertThat(line(Kind.FORM).detail()).isEqualTo("COLUMN_MISSING FAKE column");
+        }
+
+        @Test
         void shouldReportTheInstallationItself_whenItCannotBeRead() {
             site.formProblems.put("policy", new HandlerProblem(HandlerState.UNREADABLE, null, null, "", "policy.json"));
 
