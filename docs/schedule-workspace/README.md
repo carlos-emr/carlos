@@ -182,9 +182,11 @@ free, and it is not shown at all.
 - Click an empty slot to book an appointment there. To book a second appointment at a time that has
   one, click the template strip beside it.
 - When one provider's day is shown, each time in the time column books too, with the mouse or the
-  keyboard: Tab to the time and press Enter. With several providers, choose a provider's name first,
-  which shows that provider alone. In the week view the times do not book, because they stand beside
-  several days: click the day's own column.
+  keyboard: Tab to the time and press Enter. In the week view the times do not book, because they
+  stand beside several days: click the day's own column.
+- With several providers, Tab to a time, choose the provider with the left and right arrow keys (up and
+  down in the timeline) and press Enter. The heading of the provider chosen is outlined. With the
+  mouse, click the provider's own column.
 - Where the window is too narrow for the columns, the calendar scrolls sideways. An appointment with
   more on its line than its column has room for (two at the same time, say) ends in **…**: click it
   to see the whole line, over what is beside it, until the pointer leaves it. With the keyboard, the
@@ -305,9 +307,11 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
   the schedule still opens and a notice names what is missing, with **Retry**. It does not look like
   "no ticklers".
-- **The time column books for one provider at a time.** The legacy page gives each of several
-  providers a time column of their own, whose times are links. Here a click on a provider's column or
-  template strip books, and for the keyboard the provider's name shows them alone first.
+- **Several providers share one time column.** The legacy page gives each of them a time column of their
+  own, whose times are links. Here a click on a provider's column or template strip books, and with the
+  keyboard the arrow keys choose the provider whose time Enter books. Where the providers' slots have
+  different lengths, a slot that starts between two times of the shared column is reached by showing its
+  provider alone: choose their name.
 - **Background refreshes and your own clicks are told apart.** The legacy page's refresh and its
   own navigation both load `/provider/providercontrol`, which the inactivity timer ignores. The
   workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle

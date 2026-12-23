@@ -710,11 +710,6 @@
       return arg && arg.date ? arg.date.getHours() * 60 + arg.date.getMinutes() : 0;
     }
 
-    /** The one provider whose column is on the screen in the day views, else null. */
-    function singleProvider() {
-      return range && range.resources.length === 1 ? range.resources[0].id : null;
-    }
-
     /** The legacy month sheet's week numbers: the rows of the month shown, from 1. */
     function monthRow(date) {
       var first = calendar && calendar.view ? calendar.view.activeStart : date;
@@ -1221,7 +1216,7 @@
       if (state.zoomProvider && resourceById(state.zoomProvider)) {
         state.zoomName = resourceById(state.zoomProvider).title;
       }
-      Array.prototype.forEach.call(host.querySelectorAll('[data-sw-minute]'), markTime);
+      markTimes();
       var resourceView = state.mode === 'day' || state.mode === 'timeline';
       if (range && resourceView && range.resources.length === 0) {
         notice('noProviders', {level: 'info'});
@@ -2173,33 +2168,124 @@
       return toolbarModule.parseDate(value);
     }
 
-    /** The one provider a click on a time books: a week has several days beside one column of times. */
-    function timeProvider() {
-      return config.canEdit && (state.mode === 'day' || state.mode === 'timeline') ? singleProvider() : null;
+    // The provider whose times the keyboard books when several are on the screen.
+    var chosenProvider = null;
+
+    /** The providers whose day is beside the times. None in a week: it has several days beside them. */
+    function timeProviders() {
+      return config.canEdit && range && (state.mode === 'day' || state.mode === 'timeline') ? range.resources : [];
     }
 
-    /** A time of the time column: its slot on hover, and a button while it books, for the mouse and the keyboard. */
+    /** The provider a time books for: the one chosen with the arrow keys, else the first on the screen. */
+    function timeProvider() {
+      var providers = timeProviders();
+      return providers.filter(function (provider) {
+        return provider.id === chosenProvider;
+      })[0] || providers[0] || null;
+    }
+
+    function timeOf(cell) {
+      var day = parseDay(state.date);
+      var minute = Number(cell.getAttribute('data-sw-minute'));
+      return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minute / 60), minute % 60);
+    }
+
+    /**
+     * A time of the time column: its slot on hover, and a button while it books. Each of several
+     * providers had a time column of their own on the legacy page. Here they share one, so the button
+     * names the provider it books for, and that provider's slot, which can be longer or shorter.
+     */
     function markTime(cell) {
       // The slot's length is the range's, and FullCalendar keeps a cell whose time stays on the grid.
       cell.title = render.slotRangeTitle(Number(cell.getAttribute('data-sw-minute')),
         (range && range.slotMinutes) || Number(config.everyMin) || 15);
-      if (timeProvider()) {
-        cell.setAttribute('role', 'button');
-        cell.setAttribute('tabindex', '0');
-        cell.setAttribute('aria-label', label('bookTime', 'Book') + ' ' + cell.title);
-      } else {
-        ['role', 'tabindex', 'aria-label'].forEach(function (name) {
-          cell.removeAttribute(name);
-        });
+      var provider = timeProvider();
+      var choice = timeProviders().length > 1;
+      var name = null;
+      if (provider) {
+        var start = choice ? toSlot(provider.id, timeOf(cell), Math.floor) : null;
+        name = label('bookTime', 'Book') + ' ' + (choice
+          ? render.slotRangeTitle(start.getHours() * 60 + start.getMinutes(), columnSlot(provider.id, start)) + ', ' + provider.title
+          : cell.title);
+      }
+      // Each is taken off only when it no longer applies: a cell without its tabindex, even for a
+      // moment, loses the keyboard.
+      var attributes = {
+        role: provider ? 'button' : null,
+        tabindex: provider ? '0' : null,
+        'aria-label': name,
+        'aria-keyshortcuts': choice ? providerKeys().join(' ') : null
+      };
+      Object.keys(attributes).forEach(function (attribute) {
+        if (attributes[attribute] === null) {
+          cell.removeAttribute(attribute);
+        } else {
+          cell.setAttribute(attribute, attributes[attribute]);
+        }
+      });
+    }
+
+    /** The keys that go to the provider before and after: columns side by side, or the timeline's rows. */
+    function providerKeys() {
+      return state.mode === 'timeline' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    }
+
+    /** Whether the keyboard is on a time. */
+    function onTime() {
+      var node = doc.activeElement;
+      return !!node && host.contains(node) && node.getAttribute('data-sw-minute') !== null && node.matches(':focus-visible');
+    }
+
+    /** Marks the heading of the provider the time under the keyboard books for, while there is a choice. */
+    function markChosen(shown) {
+      var chosen = shown && timeProviders().length > 1 ? timeProvider() : null;
+      (range ? range.resources : []).forEach(function (provider) {
+        var heading = drawn['h' + provider.id];
+        if (heading) {
+          heading.classList.toggle('sw-heading-chosen', provider === chosen);
+        }
+      });
+    }
+
+    /** All the times, once the providers or the choice among them change. */
+    function markTimes() {
+      Array.prototype.forEach.call(host.querySelectorAll('[data-sw-minute]'), markTime);
+      markChosen(onTime());
+    }
+
+    function chooseProvider(step) {
+      var providers = timeProviders();
+      var next = providers[providers.indexOf(timeProvider()) + step];
+      if (!next) {
+        return;
+      }
+      chosenProvider = next.id;
+      markTimes();
+      markChosen(true);
+      if (drawn['h' + next.id]) {
+        // Its column can be off the screen: the calendar scrolls sideways.
+        drawn['h' + next.id].scrollIntoView({block: 'nearest', inline: 'nearest'});
       }
     }
 
     function bookTime(cell) {
       var provider = timeProvider();
       if (provider) {
-        var day = toolbarModule.parseDate(state.date);
-        var minute = Number(cell.getAttribute('data-sw-minute'));
-        book(provider, new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minute / 60), minute % 60));
+        book(provider.id, timeOf(cell));
+      }
+    }
+
+    function timeKey(event) {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !timeProvider()) {
+        return;
+      }
+      var step = timeProviders().length > 1 ? [-1, 1][providerKeys().indexOf(event.key)] : 0;
+      if (step) {
+        event.preventDefault();
+        chooseProvider(step);
+      } else if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        bookTime(event.currentTarget);
       }
     }
 
@@ -2389,17 +2475,21 @@
       },
       slotHeaderDidMount: function (arg) {
         // The legacy time column: the slot's range on hover, and a click books it when one
-        // provider's day is on the screen (each of several had a time column of their own).
+        // provider's day is on the screen. Beside several, a pointer has their own columns to click,
+        // but the press of a screen reader (a click without a pointer, detail 0) counts as Enter.
         arg.el.setAttribute('data-sw-minute', String(slotMinute(arg)));
         markTime(arg.el);
-        arg.el.addEventListener('click', function () {
-          bookTime(arg.el);
-        });
-        arg.el.addEventListener('keydown', function (event) {
-          if ((event.key === 'Enter' || event.key === ' ') && timeProvider()) {
-            event.preventDefault();
+        arg.el.addEventListener('click', function (event) {
+          if (timeProviders().length === 1 || event.detail === 0) {
             bookTime(arg.el);
           }
+        });
+        arg.el.addEventListener('keydown', timeKey);
+        arg.el.addEventListener('focusin', function () {
+          markChosen(onTime());
+        });
+        arg.el.addEventListener('focusout', function () {
+          markChosen(false);
         });
       },
       select: function (info) {

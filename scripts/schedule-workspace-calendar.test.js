@@ -349,19 +349,120 @@ test('a time books with the mouse and the keyboard while one provider\'s day is 
   assert.equal(cell.getAttribute('role'), null, 'nor does it say it can be pressed');
 });
 
-test('a time books nothing with several providers on the screen or without the right to book', async () => {
-  const two = rangeAnswer();
-  two.resources.push({id: '101', title: 'FAKE-TWO', order: 1, self: false, days: []});
-  const several = startCalendar();
-  await several.answer(two);
-  const readOnly = await shown({config: {canEdit: false}});
-  for (const page of [several, readOnly]) {
-    const cell = timeCell(page, 9);
-    cell.fire('click');
-    cell.fire('keydown', {key: 'Enter'});
-    assert.equal(cell.getAttribute('tabindex'), null);
-    assert.deepEqual(page.popups, []);
-  }
+/** Two providers' columns, whose headings FullCalendar has drawn. */
+async function twoProviders(extra = {}, second = {}) {
+  const answer = rangeAnswer(extra.mode ? {mode: extra.mode} : {});
+  answer.resources.push({id: '101', title: 'FAKE-TWO', order: 1, self: false, days: [], ...second});
+  const page = startCalendar(extra.mode ? {config: {mode: extra.mode}} : {});
+  await page.answer(answer);
+  page.headings = answer.resources.map((dto) => {
+    const heading = page.calendar.options.resourceDayHeaderContent(
+      {resource: {extendedProps: {sw: dto}}, date: new Date(2026, 11, 21)}).domNodes[0];
+    page.byId('sw-calendar').appendChild(heading);
+    return heading;
+  });
+  page.chosen = () => page.headings.map((heading) => heading.classList.contains('sw-heading-chosen'));
+  return page;
+}
+
+function booked(page) {
+  return page.popups.map((popup) => {
+    const query = new URL(popup.url, 'https://clinic.invalid').searchParams;
+    return query.get('provider_no') + ' ' + query.get('start_time');
+  });
+}
+
+test('with several providers the arrow keys choose whose time the keyboard books', async () => {
+  const page = await twoProviders();
+  const cell = timeCell(page, 9);
+  assert.deepEqual([cell.getAttribute('role'), cell.getAttribute('tabindex'), cell.getAttribute('aria-keyshortcuts')],
+    ['button', '0', 'ArrowLeft ArrowRight']);
+  assert.equal(cell.getAttribute('aria-label'), 'Book 09:00am - 09:14am, FAKE-DOCTOR', 'it says whose time it is');
+  assert.deepEqual(page.chosen(), [false, false], 'no heading is marked until the keyboard is on a time');
+
+  cell.focus();
+  assert.deepEqual(page.chosen(), [true, false]);
+  cell.fire('keydown', {key: 'Enter'});
+  cell.fire('keydown', {key: 'ArrowRight'});
+  assert.equal(page.doc.activeElement, cell, 'the keyboard stays on the time');
+  assert.deepEqual(page.chosen(), [false, true]);
+  assert.equal(cell.getAttribute('aria-label'), 'Book 09:00am - 09:14am, FAKE-TWO');
+  cell.fire('keydown', {key: ' '});
+  cell.fire('keydown', {key: 'ArrowRight'});
+  cell.fire('keydown', {key: 'Enter'});
+  cell.fire('keydown', {key: 'ArrowLeft'});
+  cell.fire('keydown', {key: 'Enter'});
+  assert.deepEqual(booked(page), ['999998 09:00', '101 09:00', '101 09:00', '999998 09:00'],
+    'the last column stays chosen at the end, it does not wrap');
+  cell.fire('focusout', {relatedTarget: null});
+  assert.deepEqual(page.chosen(), [false, false]);
+});
+
+test('the chosen provider stays chosen from one time to the next and over a refresh, and gives way when gone', async () => {
+  const page = await twoProviders();
+  const nine = timeCell(page, 9);
+  const ten = timeCell(page, 10);
+  nine.focus();
+  nine.fire('keydown', {key: 'ArrowRight'});
+  assert.equal(ten.getAttribute('aria-label'), 'Book 10:00am - 10:14am, FAKE-TWO', 'every time names the provider chosen');
+  page.controller.refresh();
+  const again = rangeAnswer();
+  again.resources.push({id: '101', title: 'FAKE-TWO', order: 1, self: false, days: []});
+  await page.answer(again);
+  assert.equal(page.doc.activeElement, nine, 'a refresh leaves the keyboard on its time');
+  assert.deepEqual(page.chosen(), [false, true]);
+  nine.fire('keydown', {key: 'Enter'});
+
+  page.controller.refresh();
+  const other = rangeAnswer();
+  other.resources.push({id: '102', title: 'FAKE-THREE', order: 1, self: false, days: []});
+  await page.answer(other);
+  assert.equal(nine.getAttribute('aria-label'), 'Book 09:00am - 09:14am, FAKE-DOCTOR');
+  nine.fire('keydown', {key: 'Enter'});
+  assert.deepEqual(booked(page), ['101 09:00', '999998 09:00']);
+});
+
+test('in the timeline the providers are rows, so the up and down keys choose', async () => {
+  const page = await twoProviders({mode: 'timeline'});
+  const cell = timeCell(page, 9);
+  cell.focus();
+  assert.equal(cell.getAttribute('aria-keyshortcuts'), 'ArrowUp ArrowDown');
+  cell.fire('keydown', {key: 'ArrowRight'});
+  assert.deepEqual(page.chosen(), [true, false], 'right scrolls the timeline');
+  cell.fire('keydown', {key: 'ArrowDown'});
+  cell.fire('keydown', {key: 'Enter'});
+  assert.deepEqual(booked(page), ['101 09:00']);
+});
+
+test('a time names the slot it books in a column with slots of its own', async () => {
+  const page = await twoProviders({}, {days: [{date: '2026-12-21', count: 0, scheduled: true, slotMinutes: 60}]});
+  const cell = element('div');
+  page.byId('sw-calendar').appendChild(cell);
+  page.calendar.options.slotHeaderDidMount({el: cell, time: {milliseconds: 9.5 * 3600000}});
+  cell.focus();
+  cell.fire('keydown', {key: 'ArrowRight'});
+  assert.equal(cell.getAttribute('aria-label'), 'Book 09:00am - 09:59am, FAKE-TWO');
+  cell.fire('keydown', {key: 'Enter'});
+  assert.deepEqual(booked(page), ['101 09:00']);
+});
+
+test('the mouse books no time with several providers, but a screen reader\'s press does', async () => {
+  const page = await twoProviders();
+  const cell = timeCell(page, 9);
+  cell.fire('click', {detail: 1});
+  assert.deepEqual(page.popups, [], 'the pointer has the providers\' own columns to click');
+  cell.fire('click', {detail: 0});
+  assert.deepEqual(booked(page), ['999998 09:00']);
+});
+
+test('a time books nothing without the right to book', async () => {
+  const page = await shown({config: {canEdit: false}});
+  const cell = timeCell(page, 9);
+  cell.focus();
+  cell.fire('click');
+  cell.fire('keydown', {key: 'Enter'});
+  assert.equal(cell.getAttribute('tabindex'), null);
+  assert.deepEqual(page.popups, []);
 });
 
 test('Today goes to the server\'s today, which moves past midnight', async () => {

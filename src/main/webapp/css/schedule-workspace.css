@@ -370,6 +370,16 @@ body.sw-page {
     cursor: pointer;
 }
 
+/* Beside several providers a time books from the keyboard, for the provider whose heading is marked. */
+.sw-calendar [data-sw-minute][aria-keyshortcuts] {
+    cursor: default;
+}
+
+.sw-heading-chosen {
+    outline: 3px solid #00283c;
+    outline-offset: -3px;
+}
+
 .sw-calendar [data-sw-minute]:focus-visible {
     outline: 2px solid #00283c;
     outline-offset: -2px;

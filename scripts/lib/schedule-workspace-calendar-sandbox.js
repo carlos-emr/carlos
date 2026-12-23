@@ -44,7 +44,11 @@ function element(tag) {
     get firstChild() { return node.childNodes[0] || null; },
     setAttribute(name, value) { attributes[name] = String(value); },
     getAttribute(name) { return Object.hasOwn(attributes, name) ? attributes[name] : null; },
-    removeAttribute(name) { delete attributes[name]; },
+    /** As the browser's: an element that loses its tabindex loses the focus, even if it gets one back. */
+    removeAttribute(name) {
+      if (name === 'tabindex' && name in attributes && focused.node === node) focused.node = null;
+      delete attributes[name];
+    },
     /** The one form the calendar uses: every element that has an attribute. */
     querySelectorAll(selector) {
       const name = /^\[([\w-]+)\]$/.exec(selector)[1];
@@ -66,10 +70,11 @@ function element(tag) {
     removeChild(child) { node.childNodes = node.childNodes.filter((c) => c !== child); child.parentNode = null; return child; },
     addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
     fire(type, extra) {
-      const event = Object.assign({preventDefault() {}, stopPropagation() {}}, extra);
+      const event = Object.assign({preventDefault() {}, stopPropagation() {}, currentTarget: node}, extra);
       (listeners[type] || []).forEach((listener) => listener(event));
     },
     getBoundingClientRect() { return {top: 0, bottom: 10, left: 0, right: 0}; },
+    scrollIntoView() {},
     get textContent() { return node.childNodes.map((child) => child.textContent).join(''); },
     set textContent(value) { node.childNodes = [{nodeType: 3, textContent: String(value)}]; }
   };

@@ -20,6 +20,8 @@
  *     providers (the session's providerBean, which only the legacy day sheet used to fill);
  *   - with the keyboard, Enter on an appointment's M link opens the master record, not the edit form
  *     of the appointment around it, and Enter on a time of the time column books it;
+ *   - with two providers on the screen the arrow keys choose whose time Enter books: the heading of the
+ *     provider chosen is marked, and a pointer's click on the shared time column books nothing;
  *   - the status icon stores the next status (the row in MariaDB matches the answer), and the
  *     appointment is repainted in the new status's colour;
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
@@ -60,7 +62,8 @@
  *
  * Fixtures: the throwaway login (lib/gap-provider-fixture.js: a provider number owning no
  * appointment rows; its property rows, the workspace choice among them, are removed with it), the
- * owned FAKE- patient, two appointments and one document routed to the throwaway, seeded by SQL.
+ * owned FAKE- patient, two appointments, one document routed to the throwaway and a group of the
+ * throwaway and the test login, seeded by SQL.
  * Cleanup deletes the document with its routing, the appointment and archive rows by the throwaway's
  * number, then the throwaway, and asserts they are gone.
  *
@@ -97,6 +100,7 @@ const STEP = {
   address: 'the address of a link pointed at has no reason while reasons are hidden, and a new tab opened by hand has it',
   narrow: 'a menu too long for the window goes on in a second row, Logout included',
   lostChoice: 'a group choice the server does not confirm leaves the selector on the group shown, and Reload page opens the schedule',
+  several: 'with two providers shown the arrow keys choose whose time Enter books, and a click on the shared time books none',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
   weekends: 'without weekends in the week view the month still starts on Sunday, and a Monday opens its day',
@@ -770,6 +774,83 @@ async function workflow(s) {
       await settled(page);
       h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace') && await group.isEnabled(),
         `Reload page opened ${h.pathOnly(page.url())} with the selector still closed`);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.several, async () => {
+      // This run's own group: the throwaway and the test login, whose column is there with View all.
+      const name = `SW${fixture.providerNo}`.slice(0, 10);
+      const members = `mygroup_no=${h.sqlString(name)}`;
+      h.assert(sql.value(`SELECT COUNT(*) FROM mygroup WHERE ${members}`) === '0', `The group ${name} already exists`);
+      s.cleanup(() => sql.execute(`DELETE FROM mygroup WHERE ${members}`));
+      sql.execute(`INSERT INTO mygroup (mygroup_no,provider_no,last_name,first_name)
+        VALUES (${h.sqlString(name)},${owner},'FAKE','One'),(${h.sqlString(name)},${h.sqlString(s.provider)},'FAKE','Two')`);
+      await assertNoViolations(page, 'the workspace before its group is added');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await settled(page);
+      const group = page.locator('#mygroup_no');
+      const before = await group.inputValue();
+      const read = () => page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      const option = await group.locator('option').evaluateAll((options, wanted) => options.map(node => node.value)
+        .find(value => value === wanted || value.endsWith(wanted)), name);
+      h.assert(option, `The group selector does not offer ${name}`);
+      const choose = async (value) => {
+        const [answer] = await Promise.all([read(), group.selectOption(value)]);
+        h.assert(answer.status() === 200, `The schedule of the group was answered ${answer.status()}`);
+        await settled(page);
+      };
+      await choose(option);
+      const headings = page.locator('.sw-resource-header');
+      const viewAll = page.locator('#sw-viewall');
+      const all = await headings.count() < 2;
+      if (all) {
+        await Promise.all([read(), viewAll.click()]);
+        await settled(page);
+      }
+      h.assert(await headings.count() === 2, `The group shows ${await headings.count()} provider(s), not its two`);
+
+      const time = page.locator('[title^="11:15am - "]').first();
+      const forms = [];
+      const opened = popup => forms.push(popup);
+      context.on('page', opened);
+      await time.click();
+      await page.waitForTimeout(500);
+      h.assert(forms.length === 0, 'A click on the time beside two providers opened a booking form for one of them');
+      context.off('page', opened);
+
+      const marked = () => page.locator('.sw-heading-chosen').evaluateAll(nodes => nodes.map(node => node.textContent));
+      const book = async () => {
+        const [popup] = await Promise.all([context.waitForEvent('page', { timeout: 20000 }), page.keyboard.press('Enter')]);
+        await popup.waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'), { timeout: 20000 });
+        const asked = new URL(popup.url()).searchParams;
+        await popup.waitForLoadState('domcontentloaded');
+        await popup.close();
+        h.assert(asked.get('start_time') === '11:15', `The time booked ${asked.get('start_time')}`);
+        return asked.get('provider_no');
+      };
+      // From the time before it, so that it is the keyboard that comes to this one.
+      await page.locator('[title^="11:00am - "]').first().focus();
+      await page.keyboard.press('Tab');
+      h.assert(await time.evaluate(node => document.activeElement === node), 'Tab did not go from one time to the next');
+      const first = await marked();
+      const booked = [await book()];
+      await time.focus();
+      await page.keyboard.press('ArrowRight');
+      const second = await marked();
+      const label = await time.getAttribute('aria-label');
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-several-providers');
+      booked.push(await book());
+      h.assert(first.length === 1 && second.length === 1 && first[0] !== second[0],
+        `The headings marked were "${first.join('|')}" and then "${second.join('|')}"`);
+      h.assert(new Set(booked).size === 2 && booked.includes(fixture.providerNo) && booked.includes(s.provider),
+        `The two providers' times booked for ${booked.join(' and ')}`);
+      h.assert(/11:15am - .*, \S/.test(label || ''), `The time is called "${label}", which names no provider`);
+
+      if (all) {
+        await Promise.all([read(), viewAll.click()]);
+        await settled(page);
+      }
+      await choose(before);
       await cell(seeded.first).waitFor({ state: 'visible' });
     });
 
