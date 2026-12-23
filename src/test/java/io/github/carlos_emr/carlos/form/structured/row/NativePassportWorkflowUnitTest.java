@@ -22,7 +22,9 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.operation.StoredPreventionDao.Stored;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDateDTO;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
@@ -55,9 +57,12 @@ class NativePassportWorkflowUnitTest {
         return new NativeRowSnapshot(FORM, 12, 0, 0, row, notices, false, false, Map.of(), page);
     }
 
-    private static Map<String, Object> event(String code, String status, int day) {
-        return Map.of("type", code, "refused", status,
-                "prevention_date_asDate", Date.valueOf(LocalDate.of(2024, Month.JANUARY, day)));
+    private static RecordedPrevention event(String code, String status, int day) {
+        return event(code, status, Date.valueOf(LocalDate.of(2024, Month.JANUARY, day)), null);
+    }
+
+    private static RecordedPrevention event(String code, String status, Date date, String format) {
+        return new RecordedPrevention(new Stored(1, code, null, date, null, "101", status, "0", Map.of("cdsDatePrecision", "PARTIAL")), PreventionDateDTO.from(date, format));
     }
 
     private static Map<String, String> catalogue(String code) {
@@ -127,7 +132,7 @@ class NativePassportWorkflowUnitTest {
     @Test
     void onlyPerformedImmunizationsCountAndRetiredCodesJoinCurrentRows() {
         var draft = fresh();
-        var events = new ArrayList<Map<String, Object>>();
+        var events = new ArrayList<RecordedPrevention>();
         events.add(event("Flu", "1", 24));
         events.add(event("Inf", "2", 25));
         for (int day = 1; day <= 8; day++) events.add(event(day % 2 == 0 ? "Flu" : "Inf", "0", day));
@@ -160,7 +165,7 @@ class NativePassportWorkflowUnitTest {
     @Test
     void screeningsDoNotConsumeVaccineSlotsAndUnclassifiedRecordsRequireReview() {
         var draft = fresh();
-        var events = new ArrayList<Map<String, Object>>();
+        var events = new ArrayList<RecordedPrevention>();
         for (var code : List.of("FOBT", "PAP", "Tuberculosis", "Smoking", "OtherB")) {
             events.add(event(code, "0", 14));
             events.add(event(code, "3", 15));
@@ -269,8 +274,8 @@ class NativePassportWorkflowUnitTest {
         assertEquals(2, denied.size());
         var partial = NativePassportWorkflow.populate(draft, 12, true, true,
                 () -> IntStream.rangeClosed(1, 29).mapToObj(NativePassportWorkflowUnitTest::drug).toList(),
-                () -> List.of(Map.of("type", "Td", "refused", "0", "prevention_date_no_time", "2024"),
-                        event("HepA", "unknown", 20)), NativePassportWorkflowUnitTest::catalogue);
+                () -> List.of(event("Td", "0", Date.valueOf("2024-01-01"), "YYYY"),
+                        event("HepA", "yes", 20), event("HA", "", 21), event("HA", null, 22)), NativePassportWorkflowUnitTest::catalogue);
         assertEquals(2, partial.size());
         assertNull(draft.get("pg1_tdDate1"));
         assertNull(draft.get("pg1_hepaDate1"));

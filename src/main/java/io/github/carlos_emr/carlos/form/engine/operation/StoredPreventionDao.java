@@ -33,13 +33,13 @@ import org.springframework.stereotype.Component;
 
 /**
  * Preventions of a chart as they are stored. Their state can be missing, and then the mapped class of CARLOS cannot be
- * loaded: one such row would take all the others of the list with it.
+ * loaded: one such row would take all the others of the list with it. The forms of the earlier engine read them here too.
  */
 @Component
-class StoredPreventionDao {
+public class StoredPreventionDao {
     private final NamedParameterJdbcTemplate database;
 
-    StoredPreventionDao(DataSource source) {
+    public StoredPreventionDao(DataSource source) {
         database = new NamedParameterJdbcTemplate(source);
     }
 
@@ -48,7 +48,7 @@ class StoredPreventionDao {
      * @param never whether no reminder is wanted, or null when nothing is stored
      * @param extensions details that have a value
      */
-    record Stored(int id, String type, String snomedCode, Date date, Date nextDate, String provider, String refused, String never, Map<String, String> extensions) {
+    public record Stored(int id, String type, String snomedCode, Date date, Date nextDate, String provider, String refused, String never, Map<String, String> extensions) {
         private static Stored of(ResultSet row) throws SQLException {
             return new Stored(row.getInt("id"), row.getString("prevention_type"), row.getString("snomedId"), row.getTimestamp("prevention_date"), row.getDate("next_date"),
                     row.getString("provider_no"), row.getString("refused"), row.getString("never"), new HashMap<>());
@@ -56,7 +56,7 @@ class StoredPreventionDao {
     }
 
     /** Those that are not deleted, in the order in which they were recorded. */
-    List<Stored> ofPatient(int demographicNo) {
+    public List<Stored> ofPatient(int demographicNo) {
         var found = new LinkedHashMap<Integer, Stored>();
         database.query("""
                 SELECT p.id, p.prevention_type, p.snomedId, p.prevention_date, p.next_date, p.provider_no, p.refused, p.never, e.keyval, e.val

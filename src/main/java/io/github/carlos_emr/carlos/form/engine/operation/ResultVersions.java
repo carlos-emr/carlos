@@ -115,21 +115,22 @@ final class ResultVersions {
      * @param counting the results of the last report that said something new, none when it took them back. When that is not clear,
      *                 all those that contradict each other, or none when the order of the reports is not known
      * @param withdrawal the last one that the laboratory took back, or null
+     * @param takenBack every result of the reports before that withdrawal
      * @param isClear false when nobody can tell which result counts
      */
-    private record LastWord(List<Version> counting, Version withdrawal, boolean isClear) {
+    private record LastWord(List<Version> counting, Version withdrawal, List<Version> takenBack, boolean isClear) {
         /** @param said every result of the reports before */
         LastWord followedBy(List<Version> report, List<Version> said) {
             var results = results(report);
             // Only a report without any result takes one back: with one, its laboratory stands by it. That is so each time it is said.
-            if (results.isEmpty()) return new LastWord(List.of(), report.getLast(), true);
+            if (results.isEmpty()) return new LastWord(List.of(), report.getLast(), List.copyOf(said), true);
             boolean corrects = results.getFirst().status().isCorrected();
             boolean contradicts = !counting.isEmpty() && results.stream().anyMatch(one -> counting.stream().noneMatch(one::isLike));
             // A final result that comes again is a late copy. A corrected one can also be the next correction, back to the first.
             boolean isKnown = results.stream().allMatch(one -> said.stream().anyMatch(one::repeats));
-            if (!isKnown && (corrects || counting.isEmpty())) return new LastWord(results, withdrawal, true);
+            if (!isKnown && (corrects || counting.isEmpty())) return new LastWord(results, withdrawal, takenBack, true);
             // Without the mark of a correction, another number replaces nothing.
-            return contradicts && (corrects || !isKnown) ? new LastWord(Stream.concat(counting.stream(), results.stream()).toList(), withdrawal, false) : this;
+            return contradicts && (corrects || !isKnown) ? new LastWord(Stream.concat(counting.stream(), results.stream()).toList(), withdrawal, takenBack, false) : this;
         }
 
         private boolean isTakenBack() {
@@ -218,7 +219,7 @@ final class ResultVersions {
     }
 
     private static LastWord lastWord(List<List<Version>> reports) {
-        var word = new LastWord(List.of(), null, !reports.isEmpty());
+        var word = new LastWord(List.of(), null, List.of(), !reports.isEmpty());
         var said = new ArrayList<Version>();
         for (var report : reports) {
             word = word.followedBy(report, said);
@@ -237,11 +238,14 @@ final class ResultVersions {
 
     /** @param isTakenBack whether nothing is left without the results that are not finished */
     private static Objection objection(Version one, LastWord word, boolean isTakenBack, List<Version> same) {
-        // Something that is not finished only counts after a withdrawal, and that is what speaks against the others, with or without a status.
-        if (word.counting().isEmpty() || isTakenBack && !one.status().isUnfinished() && word.counting().getFirst().status().isUnfinished()) {
+        if (word.counting().contains(one)) return null;
+        // Something that is not finished only counts after a withdrawal. That withdrawal is what speaks against the results before it, with or
+        // without a status, and against a late copy of them.
+        if (word.counting().isEmpty() || isTakenBack && !one.status().isUnfinished() && word.takenBack().stream().anyMatch(one::repeats)
+                && word.counting().stream().anyMatch(counting -> counting.status().isUnfinished())) {
             return Objection.quoting(word.withdrawal(), same, Objection.WITHDRAWN, Remark.of("result.laterMarked", word.withdrawal().status().quoted()));
         }
-        if (word.counting().stream().anyMatch(other -> other == one || one.isLike(other))) return null;
+        if (word.counting().stream().anyMatch(one::isLike)) return null;
         var other = word.counting().stream().min(Comparator.comparing(counting -> counting.status().isUnfinished())).orElseThrow();
         if (!other.status().isCorrected()) return Objection.quoting(other, same, Objection.REPLACED, Remark.of("result.later", other.named()));
         return Objection.quoting(other, same, Objection.REPLACED, other.value() == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other.named()));
