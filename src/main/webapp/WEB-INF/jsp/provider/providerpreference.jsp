@@ -258,13 +258,15 @@
             : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
     pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
     pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
-    // The rights the schedule's routing asks for (ViewProviderControl2Action): without either, the
-    // legacy schedule opens whatever is chosen here, so the choice is not offered.
+    // The schedule's routing asks the same (ViewProviderControl2Action): without the right to either
+    // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
     io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
             SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
     pageContext.setAttribute("scheduleWorkspaceOffered",
-            scheduleRights.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_day", "r", null)
-                    || scheduleRights.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_month", "r", null));
+            io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_day")
+                    || io.github.carlos_emr.carlos.providers.gate.ViewProviderControl2Action.mayOpenWorkspace(
+                    scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
 
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();

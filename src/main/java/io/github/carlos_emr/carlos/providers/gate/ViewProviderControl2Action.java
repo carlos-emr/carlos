@@ -151,9 +151,13 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
             // answers any other such request with 404, and still does.
             return false;
         }
+        // The legacy month page shows the provider or group of mygroup_no when providerview names none:
+        // its site selector sends the group that way.
         String providerView = request.getParameter("providerview");
-        if (month && providerView != null && !providerView.isEmpty() && !"all".equals(providerView)
-                && !ScheduleViewRoute.legacyRequested(request)) {
+        String group = request.getParameter("mygroup_no");
+        boolean picksOne = providerView == null || providerView.isEmpty()
+                ? group != null && !group.isEmpty() : !"all".equals(providerView);
+        if (month && picksOne && !ScheduleViewRoute.legacyRequested(request)) {
             // Asked for with scheduleView=legacy, it is still the legacy schedule being chosen: the
             // checks go on, so that checkRequest remembers it.
             return false;
@@ -166,14 +170,25 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             return false;
         }
-        if (OscarRoleObjectPrivilege.hasExactActiveRole(
-                securityInfoManager(), loggedInInfo, UserRoleUtils.Roles.er_clerk.name())) {
-            return false;
-        }
-        if (!securityInfoManager().hasPrivilege(loggedInInfo, month ? "_month" : "_day", "r", null)) {
-            return false;
-        }
-        return workspacePreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openWorkspace();
+        return mayOpenWorkspace(securityInfoManager(), loggedInInfo, month ? "_month" : "_day")
+                && workspacePreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openWorkspace();
+    }
+
+    /**
+     * Whether this login's rights let its schedule open in the workspace. An ER clerk's never does: that
+     * role has its own landing page. The Preferences page asks this too, so that it offers the choice only
+     * where the choice is followed.
+     *
+     * @param securityInfoManager the login's rights and roles
+     * @param loggedInInfo        the login
+     * @param scheduleObject      {@code _day} or {@code _month}, the schedule asked for
+     * @return {@code true} when the schedule may open there
+     */
+    public static boolean mayOpenWorkspace(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
+                                           String scheduleObject) {
+        return !OscarRoleObjectPrivilege.hasExactActiveRole(
+                securityInfoManager, loggedInInfo, UserRoleUtils.Roles.er_clerk.name())
+                && securityInfoManager.hasPrivilege(loggedInInfo, scheduleObject, "r", null);
     }
 
     @Override

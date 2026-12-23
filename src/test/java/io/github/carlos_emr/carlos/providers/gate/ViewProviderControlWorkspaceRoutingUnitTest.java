@@ -150,6 +150,42 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         assertThat(response.getRedirectedUrl()).isNull();
     }
 
+    @ParameterizedTest(name = "mygroup_no={0}, providerview={1}")
+    @CsvSource({"FAKE Group,", "FAKE Group,''", "999997,", ".default,"})
+    @DisplayName("a month whose site selector named the group stays on the legacy month page")
+    void shouldRenderLegacy_forMonthNamingGroup(String group, String providerView) throws Exception {
+        request.setParameter("displaymode", "month");
+        request.setParameter("dboperation", "searchappointmentmonth");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "1");
+        request.setParameter("mygroup_no", group);
+        if (providerView != null) {
+            request.setParameter("providerview", providerView);
+        }
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}, mygroup_no={1}, providerview={2}")
+    @CsvSource({"month,FAKE Group,all", "month,'',", "day,FAKE Group,"})
+    @DisplayName("a group that the legacy page would not use keeps no one from the workspace")
+    void shouldRedirect_whenNamedGroupIsNotUsed(String view, String group, String providerView) throws Exception {
+        request.setParameter("displaymode", view);
+        request.setParameter("dboperation", "searchappointment" + view);
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "1");
+        request.setParameter("mygroup_no", group);
+        if (providerView != null) {
+            request.setParameter("providerview", providerView);
+        }
+
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).startsWith("/carlos/schedule/workspace?mode=" + view + "&");
+    }
+
     @Test
     @DisplayName("a month of all providers opens the workspace month of all providers")
     void shouldRedirectMonth_forAllProviders() throws Exception {
@@ -309,6 +345,22 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
 
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("the Preferences page offers the workspace to no ER clerk, and to others for the schedule they may read")
+    void shouldOfferWorkspace_onlyWhereRoutingFollowsIt() throws Exception {
+        when(security.hasPrivilege(viewer, "_month", "r", null)).thenReturn(false);
+        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isTrue();
+        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_month")).isFalse();
+
+        when(security.getRoles(viewer)).thenReturn(List.of(role("doctor"), role("er_clerk")));
+        assertThat(ViewProviderControl2Action.mayOpenWorkspace(security, viewer, "_day")).isFalse();
+
+        // Both places ask the same question.
+        assertThat(java.nio.file.Files.readString(java.nio.file.Path.of(
+                "src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"), java.nio.charset.StandardCharsets.UTF_8))
+                .contains("ViewProviderControl2Action.mayOpenWorkspace(");
     }
 
     @Test
