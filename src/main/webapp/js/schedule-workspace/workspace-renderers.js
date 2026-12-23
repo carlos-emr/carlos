@@ -371,7 +371,8 @@
     more.tabIndex = -1;
     more.setAttribute('aria-hidden', 'true');
     more.setAttribute('data-sw-more', 'true');
-    holder.appendChild(more);
+    // A mouse click leaves the focus on it.
+    holder.appendChild(ownKeys(more));
     return [holder];
   }
 

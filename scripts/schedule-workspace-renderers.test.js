@@ -149,8 +149,8 @@ test('Enter and Space on a control of an appointment stay with it, and other key
   const nodes = render.appointmentNodes(fakeDocument(), appointment({badges: [{kind: 'tickler', text: '!', title: 'FAKE'}],
     links: [{kind: 'master', url: '/carlos/demographic/DemographicEdit', label: 'M'},
       {kind: 'tickler', url: '/carlos/tickler/ViewTicklerMain?demoview=1'}]}), options().opts);
-  const controls = byClass(nodes, 'sw-link').concat(byClass(nodes, 'sw-status'));
-  assert.equal(controls.length, 3);
+  const controls = byClass(nodes, 'sw-link').concat(byClass(nodes, 'sw-status'), byClass(nodes, 'sw-appt-more'));
+  assert.equal(controls.length, 4);
   for (const control of controls) {
     assert.equal(control.passes('Enter'), false, control.className + ': the appointment would open its edit form');
     assert.equal(control.passes(' '), false, control.className);

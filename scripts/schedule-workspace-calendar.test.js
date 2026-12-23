@@ -683,6 +683,19 @@ test('a selection that reaches a same-day or same-week slot it may not book is r
   assert.equal(allowed.popups.length, 1, 'within the week, the slot books');
 });
 
+test('a selection that ends at midnight follows no rule of the next day', async () => {
+  // Slots of 7 minutes from 08:00: the last one, from 23:59, is cut short by midnight.
+  const page = startCalendar();
+  await page.answer(rangeAnswer({slotMinutes: 7, axisMinutes: 7,
+    resources: rangeAnswer().resources.map((resource) => Object.assign({}, resource,
+      {days: resource.days.map((day) => Object.assign({}, day, {slotMinutes: 7}))})),
+    templates: [template('2026-12-22T00:00', '2026-12-22T00:07', 'Day')]}));
+  page.calendar.options.select(selection('2026-12-21T23:45:00', '2026-12-22T00:00:00'));
+  assert.deepEqual(page.alerts, []);
+  const query = new URL(page.popups[0].url, 'https://clinic.invalid').searchParams;
+  assert.deepEqual(['day', 'start_time', 'end_time', 'duration'].map((name) => query.get(name)), ['21', '23:45', '23:59', '15']);
+});
+
 test('a selection over a reserved and an on-call slot names both reasons in one question', async () => {
   const page = await shownWithTemplates([
     template('2026-12-21T09:00', '2026-12-21T09:15', 'Yes'),
@@ -2418,6 +2431,27 @@ test('an accepted move updates the tooltip and spoken time even when the range r
   assert.doesNotMatch(page.byId('sw-tooltip').textContent, /9:00-9:14/);
 });
 
+test('cancelled visits hidden during a move leave the screen even when the read after it fails', async () => {
+  const cancelled = appointment({id: 'a-2', appointmentNo: 2, cancelled: true});
+  const dto = appointment();
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [dto, cancelled]}));
+  const shownIds = () => page.calendar.drawn.map((entry) => entry.event.id).filter((id) => id.charAt(0) === 'a');
+  assert.deepEqual(shownIds(), ['aa-1', 'aa-2']);
+  page.calendar.options.eventDrop({
+    event: {start: new Date(Date.UTC(2026, 11, 21, 10, 0)), end: new Date(Date.UTC(2026, 11, 21, 10, 15)), extendedProps: {kind: 'appointment', sw: dto}},
+    newResource: {id: '999998'}, revert() { throw new Error('not reverted'); }
+  });
+  page.controller.setHideCancelled(true);
+  assert.deepEqual(shownIds(), ['aa-1', 'aa-2'], 'nothing is replaced during the move');
+  page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  await page.refuse({kind: 'network', status: 0});
+  assert.deepEqual(shownIds(), ['aa-1']);
+  assert.equal(page.calendar.drawn.find((entry) => entry.event.id === 'aa-1').event.start, '2026-12-21T10:00:00',
+    'and the moved visit stays where it was moved to');
+});
+
 test('a visit moved to a provider whose reasons are hidden stops showing its own at once', async () => {
   const stored = {reason_999998: 'true', reason_101: 'false'};
   const storage = {getItem: (key) => (key in stored ? stored[key] : null), setItem: (key, value) => { stored[key] = value; }};
@@ -2649,15 +2683,25 @@ test('stale provider and week day headings are dropped when unmounted or replace
   const firstButton = all(firstHeading, (node) => node.className === 'sw-resource-name')[0];
   firstButton.focus();
 
+  // As a browser does with a focused heading that FullCalendar takes out of the page.
+  const setOption = page.calendar.setOption;
+  page.calendar.setOption = function (name, value) {
+    setOption.call(this, name, value);
+    if (name === 'resources') {
+      page.doc.body.focus();
+    }
+  };
+  const renamed = rangeAnswer().resources.map((resource) => Object.assign({}, resource, {title: 'FAKE-RENAMED'}));
+  page.controller.refresh();
+  await page.answer(rangeAnswer({resources: renamed}));
+  assert.equal(page.doc.activeElement, firstButton, 'a provider still shown gets the focus back');
+
   // Switch to a different provider: the previous provider heading is pruned from drawn.
   const otherResource = {id: '101', title: 'FAKE-OTHER', order: 0, self: false,
     days: [{date: '2026-12-21', count: 0, scheduled: true}]};
   page.controller.refresh();
   await page.answer(rangeAnswer({resources: [otherResource], appointments: []}));
-  const outside = element('button');
-  page.controller.refresh();
-  await page.answer(rangeAnswer({resources: [otherResource], appointments: []}));
-  assert.notEqual(page.doc.activeElement, outside);
+  assert.equal(page.doc.activeElement, page.doc.body, 'a provider no longer shown does not');
 
   const otherHeading = page.calendar.options.resourceDayHeaderContent(
     {resource: {extendedProps: {sw: otherResource}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes[0];

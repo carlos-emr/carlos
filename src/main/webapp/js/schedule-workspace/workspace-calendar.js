@@ -783,7 +783,10 @@
       }
       var templates;
       var duration;
+      var left = 1440 - (date.getUTCHours() * 60 + date.getUTCMinutes());
       if (selectedMinutes) {
+        // Whole slots of the column can reach past midnight; the next day's rules are not this booking's.
+        selectedMinutes = Math.min(selectedMinutes, left);
         templates = templatesIn(resourceId, date, selectedMinutes);
         duration = String(selectedMinutes);
       } else {
@@ -792,7 +795,6 @@
         duration = template && template.duration ? String(template.duration) : '';
       }
       var length = selectedMinutes || Math.max(1, slot);
-      var left = 1440 - (date.getUTCHours() * 60 + date.getUTCMinutes());
       if (Math.max(length, Number(duration)) > left) {
         // Midnight cuts the slot short: the form refuses a booking that ends on the next day.
         length = Math.min(length, left);
@@ -1847,6 +1849,10 @@
         }
         if (!poll) {
           setBusy(-1);
+        }
+        if (mine === sequence && pendingRedraw && !interacting()) {
+          // The read that was to draw a change made during a move failed: draw it from what is shown.
+          redraw();
         }
       });
     }
