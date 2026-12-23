@@ -18,9 +18,9 @@
  * https://github.com/carlos-emr/carlos
  */
 import {el, freeId} from './dom.js';
-import {Day, formatValue, references} from './expression.js';
+import {Day, formatValue, isAnswer, needs} from './expression.js';
 import {say, show} from './messages.js';
-import {expression, isRecorded, rowOf} from './model.js';
+import {expression, rowOf} from './model.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DAY = 86400000;
@@ -85,34 +85,53 @@ function unshownBehind(model, expressions) {
     return [...new Set(results.filter(result => result?.message && result.state !== 'failed').map(({message}) => message))];
 }
 
-const isGiven = cell => cell && (isRecorded(cell.answer) || cell.answer.state === 'INVALID');
-
-/** Text of a field of an operation or of its row, empty without one. */
-const fieldText = (model, {kind, name, field}, place) => show((kind === 'result' ? model.results.get(name)?.rows[0] : place.variables?.[name])?.[field]).trim();
-
-/** Whether everything is recorded that an expression reads. A derived value counts when it could be calculated, or when all behind it is recorded. */
-function isAllRecorded(model, json, place) {
-    const known = references(expression(json).code).flatMap(read => {
-        switch (read.kind) {
-            case 'item': case 'written': return [isGiven(model.cell(read.name, place.row))];
-            case 'result': case 'var': return read.field === null ? [] : [fieldText(model, read, place) !== ''];
-            case 'derived': return [(model.derived.get(read.name) ?? null) !== null || isAllRecorded(model, model.derivedNodes.get(read.name).value, {})];
-            default: return [];
-        }
-    });
-    return known.length > 0 && known.every(Boolean);
-}
+const ANSWERS = new Set(['item', 'written', 'column']);
 
 /**
- * What is recorded behind a coordinate, though it may give no value, such as a word in a question for a weight. The answers of
- * this form decide when it reads any; otherwise what comes from the chart or from another form does.
+ * Recorded texts behind a reference to an answer of this form: that of the row, or those of every row for a question of a group
+ * that is read from outside. Null for a reference to anything else.
  */
+function answersOf(model, {kind, name, field}, {row, variables}) {
+    const own = kind === 'var' ? rowOf(variables?.[name])?.cells.get(field) : ANSWERS.has(kind) ? model.cell(name, row) : null;
+    if (!own && !ANSWERS.has(kind)) return null;
+    return (own ? [own] : model.cells(name)).map(({answer}) => answer.text).filter(isAnswer);
+}
+
+const readsAnswer = (model, need, place) => need.some ? need.some.flat().some(each => readsAnswer(model, each, place)) : answersOf(model, need, place) !== null;
+/** Text of a field of an operation or of its row, empty without one. */
+const fieldText = (model, {kind, name, field}, {variables}) => show((kind === 'result' ? model.results.get(name)?.rows[0] : variables?.[name])?.[field]).trim();
+/** Facts of the patient and what else every form has say nothing about whether this value is recorded. */
+const counts = need => need.some ? need.some.flat().some(counts) : need.kind === 'derived' || need.field !== null;
+
+/**
+ * Whether what a value needs is recorded, though it may give no value, such as a word in a question for a weight. The answers of
+ * this form decide when there are any; otherwise what comes from the chart or from another form does. A derived value counts when
+ * it could be calculated, or when what it needs is recorded.
+ */
+function isKnown(model, needed, place) {
+    const answers = needed.filter(need => readsAnswer(model, need, place));
+    const counted = answers.length ? answers : needed.filter(counts);
+    return counted.length > 0 && counted.every(need => {
+        if (need.some) return need.some.some(alternative => isKnown(model, alternative, place));
+        if (need.kind !== 'derived') return (answersOf(model, need, place) ?? [fieldText(model, need, place)]).some(text => text !== '');
+        return (model.derived.get(need.name) ?? null) !== null || isKnown(model, needs(expression(model.derivedNodes.get(need.name).value).code), {});
+    });
+}
+
+/** The references behind a value: of alternatives those that are recorded. */
+const taken = (model, needed, place) => needed.flatMap(need => {
+    if (!need.some) return [need];
+    const known = need.some.filter(each => isKnown(model, each, place));
+    return (need.isFirst ? known.slice(0, 1) : known).flatMap(each => taken(model, each, place));
+});
+
+/** What is recorded behind a coordinate without a value, empty when nothing is. Of more than answers or one field nobody can tell which text is the value. */
 function recordedText(model, json, place) {
-    const {code, keys} = expression(json);
-    const items = [...keys].filter(key => key.startsWith('item:')).map(key => model.cell(key.slice(5), place.row));
-    if (items.length) return items.every(isGiven) ? items.map(cell => cell.answer.text).join(', ') : '';
-    if (!isAllRecorded(model, json, place)) return '';
-    const reads = references(code);
+    const needed = needs(expression(json).code);
+    if (!isKnown(model, needed, place)) return '';
+    const reads = [...new Set(taken(model, needed, place))];
+    const answers = reads.map(read => answersOf(model, read, place));
+    if (!answers.includes(null)) return answers.flat().join(', ');
     return reads.length === 1 && reads[0].field !== null ? fieldText(model, reads[0], place) : say('plot.unusable');
 }
 

@@ -458,7 +458,7 @@ final class MarkSheet {
     private void plot(String id, ReportContext scope) {
         Located source = ChartPlot.source(values, id);
         float[] art = art(source);
-        var plot = new ChartPlot(values, source, scope);
+        var plot = new ChartPlot(values, source, scope, printed);
         plot.draw(canvas, width / art[0], height / art[1], height);
         lack(source, plot.isUnread() && (values.unshown(source).isEmpty() || values.isUntold(source)));
         // Nobody can see on a chart that a point is missing, so the upper left corner has a sign for the list on the last page.

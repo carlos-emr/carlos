@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.expression;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -28,6 +29,12 @@ public interface Expression {
 
     /** Every reference in this expression, for dependency order and for deciding what the browser needs. */
     Set<Reference> references();
+
+    /**
+     * What has to be recorded for a value: a reference for each that an operator reads, and {@link Some} where the operator leaves
+     * missing values out. The fields of rows of an operation that the expression goes through itself are not among them.
+     */
+    List<Need> needs();
 
     /**
      * Whether the value is or contains the number of a person, a practice or a telephone or a code of a list, also through a row, a
@@ -54,8 +61,18 @@ public interface Expression {
      */
     Object evaluate(EvaluationContext context);
 
+    /** One thing that a value needs. */
+    sealed interface Need permits Reference, Some { }
+
+    /**
+     * Arguments of which one is enough.
+     *
+     * @param isFirst whether the value is the first one that is there; otherwise it is made of all that are there
+     */
+    record Some(List<List<Need>> alternatives, boolean isFirst) implements Need { }
+
     /** Kind and name of a reference; {@code field} is null unless an output field is read. */
-    record Reference(Kind kind, String name, String field) {
+    record Reference(Kind kind, String name, String field) implements Need {
         /**
          * What a reference reads. {@code ITEM} is an answer of the form or of the same row, {@code COLUMN} a question
          * of a repeating group over all its rows, {@code GROUP} the rows themselves, {@code WRITTEN} the text of an answer,

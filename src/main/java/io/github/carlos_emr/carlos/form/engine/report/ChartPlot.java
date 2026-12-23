@@ -21,7 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
-import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.math.BigDecimal;
@@ -53,7 +53,7 @@ final class ChartPlot {
     }
 
     @SuppressWarnings("unchecked")
-    ChartPlot(ReportValues values, Located plot, ReportContext scope) {
+    ChartPlot(ReportValues values, Located plot, ReportContext scope, PrintedAnswers printed) {
         this.values = values;
         this.plot = plot;
         for (Located source : plot.at("series").items()) {
@@ -61,7 +61,7 @@ final class ChartPlot {
             series.add(new Series(source, points));
             Located wanted = source.at("points");
             if (wanted.node().isArray()) {
-                for (Located point : wanted.items()) add(points, source, point, scope, 0);
+                for (Located point : wanted.items()) add(points, source, point, new RecordedValue(values, printed, scope, null), 0);
                 continue;
             }
             Object rows = values.evaluate(wanted.at("from"), scope);
@@ -69,10 +69,11 @@ final class ChartPlot {
                 unread = true;
                 continue;
             }
-            boolean answers = MarkSheet.group(values.expression(wanted.at("from"))) != null;
-            int number = 1;
-            for (var row : rows == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) rows) {
-                add(points, source, wanted, scope.inRow(row, "row", answers), number++);
+            var found = rows == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) rows;
+            String group = MarkSheet.group(values.expression(wanted.at("from")));
+            List<Row> keys = group == null ? List.of() : printed.rows(group, scope.rows(group), found);
+            for (int i = 0; i < found.size(); i++) {
+                add(points, source, wanted, new RecordedValue(values, printed, scope.inRow(found.get(i), "row", group != null), group == null ? null : keys.get(i)), i + 1);
             }
         }
     }
@@ -90,14 +91,15 @@ final class ChartPlot {
      * A null in {@code points} interrupts a joined line: the gap of a visit without a value is part of the finding. A point whose
      * {@code when} does not hold belongs to another chart, so this one neither draws nor names it.
      */
-    private void add(List<Point> points, Located source, Located point, ReportContext scope, int row) {
+    private void add(List<Point> points, Located source, Located point, RecordedValue recorded, int row) {
+        ReportContext scope = recorded.scope();
         Holds belongs = values.holds(point, "when", scope);
         unread |= belongs == Holds.UNREAD;
         if (belongs != Holds.YES) return;
         Object x = values.evaluate(point.at("x"), scope);
         Object y = values.evaluate(point.at("y"), scope);
         unread |= x == ReportValues.UNREAD || y == ReportValues.UNREAD;
-        if (y == null && !recorded(point.at("y"), scope)) {
+        if (y == null && !recorded.isKnown(values.expression(point.at("y")))) {
             points.add(null);
             return;
         }
@@ -112,72 +114,29 @@ final class ChartPlot {
         var label = new ArrayList<String>(List.of(values.message(plot.at("title"), scope), values.message(source.at("label"), scope),
                 row == 0 || !name.isBlank() ? name : values.word("row", row)));
         label.removeIf(String::isBlank);
-        notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, point, scope) + ", " + axis("y", y, point, scope)));
+        notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, point, recorded) + ", " + axis("y", y, point, recorded)));
     }
 
-    private String axis(String name, Object value, Located point, ReportContext scope) {
-        String label = values.message(plot.at(name).at("label"), scope);
+    private String axis(String name, Object value, Located point, RecordedValue recorded) {
+        String label = values.message(plot.at(name).at("label"), recorded.scope());
         String text = switch (value) {
             case null -> {
-                Located coordinate = point.at(name);
-                if (!recorded(coordinate, scope)) yield values.word("missing");
-                String read = onlyRead(coordinate, scope);
-                yield read.isEmpty() ? values.word("unusable") : read + " (" + values.word("unusable") + ")";
+                Expression read = values.expression(point.at(name));
+                if (!recorded.isKnown(read)) yield values.word("missing");
+                String known = recorded.text(read);
+                yield known.isEmpty() ? values.word("unusable") : known + " (" + values.word("unusable") + ")";
             }
             // A calculation may end in many digits. A recorded number is shown as it is.
-            case BigDecimal number -> values.text(recorded(number, point.at(name), scope).orElse(number.scale() > 2 ? number.setScale(2, RoundingMode.HALF_UP) : number));
+            case BigDecimal number -> values.text(asWritten(number, point.at(name), recorded.scope()).orElse(number.scale() > 2 ? number.setScale(2, RoundingMode.HALF_UP) : number));
             default -> values.text(value);
         };
         return (label.isBlank() ? name : label) + " " + text;
     }
 
     /** The recorded number with this value, with the digits that somebody wrote: 0.1250 comes out of a calculation as 0.125. */
-    private Optional<BigDecimal> recorded(BigDecimal number, Located coordinate, ReportContext scope) {
-        return answers(coordinate).stream().map(scope::item).filter(BigDecimal.class::isInstance).map(BigDecimal.class::cast).filter(answer -> answer.compareTo(number) == 0).findFirst();
-    }
-
-    /**
-     * Whether everything that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight.
-     * The answers of this form decide when it reads any; otherwise what comes from the chart or from another form does.
-     */
-    private boolean recorded(Located coordinate, ReportContext scope) {
-        var answers = answers(coordinate);
-        return answers.isEmpty() ? allRecorded(values.expression(coordinate), scope) : answers.stream().allMatch(name -> isAnswered(name, scope));
-    }
-
-    private static boolean isAnswered(String name, ReportContext scope) {
-        return scope.item(name) != null || scope.written(name) != null || scope.stored(name) != null;
-    }
-
-    /** A derived value counts when it could be calculated, or when all that it is made of is recorded. */
-    private boolean allRecorded(Expression expression, ReportContext scope) {
-        var known = new ArrayList<Boolean>();
-        for (Expression.Reference read : expression.references()) {
-            switch (read.kind()) {
-                case ITEM, WRITTEN -> known.add(isAnswered(read.name(), scope));
-                case RESULT, VARIABLE -> { if (read.field() != null) known.add(!field(read, scope).isEmpty()); }
-                case DERIVED -> known.add(scope.derived(read.name()) != null || allRecorded(values.plan().behaviour().derived().get(read.name()), scope));
-                default -> { }
-            }
-        }
-        return !known.isEmpty() && !known.contains(false);
-    }
-
-    /** Text of a field of an operation or of its row, empty without one. */
-    private String field(Expression.Reference read, ReportContext scope) {
-        Object value = read.kind() == Kind.RESULT ? scope.result(read.name(), read.field()) : scope.variable(read.name()) instanceof Map<?, ?> row ? row.get(read.field()) : null;
-        return ReportValues.trimmed(values.text(value));
-    }
-
-    /** What a coordinate reads when it is one field of an operation and nothing else. No other place of the paper has this text. */
-    private String onlyRead(Located coordinate, ReportContext scope) {
-        var reads = values.expression(coordinate).references();
-        var read = reads.iterator().next();
-        return reads.size() == 1 && (read.kind() == Kind.RESULT || read.kind() == Kind.VARIABLE) ? field(read, scope) : "";
-    }
-
-    private List<String> answers(Located coordinate) {
-        return values.expression(coordinate).references().stream().filter(reference -> PrintedAnswers.ANSWERS.contains(reference.kind())).map(Expression.Reference::name).toList();
+    private Optional<BigDecimal> asWritten(BigDecimal number, Located coordinate, ReportContext scope) {
+        return values.expression(coordinate).references().stream().filter(reference -> PrintedAnswers.ANSWERS.contains(reference.kind())).map(Expression.Reference::name)
+                .map(scope::item).filter(BigDecimal.class::isInstance).map(BigDecimal.class::cast).filter(answer -> answer.compareTo(number) == 0).findFirst();
     }
 
     /** Position in the values of the axis, or null when the value is missing or beyond the axis. */

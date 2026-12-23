@@ -135,6 +135,16 @@ test('lists what an expression reads without duplicates', async () => {
     assert.deepEqual(read({each: ['visits', {var: 'row', field: 'place'}]}), ['group visits', 'column place']);
 });
 
+test('knows that one value is enough for an operator that leaves missing ones out, and that every other operator needs all', async () => {
+    const {compile, needs} = await language;
+    const names = list => list.map(({name, some, isFirst}) => some ? [isFirst, ...some.map(names)] : name);
+    assert.deepEqual(names(needs(compile({add: [{item: 'a'}, {first: [{mul: [{item: 'b'}, {item: 'c'}]}, 5, {first: [{item: 'd'}, {item: 'a'}]}]}, {item: 'a'}]}))),
+        ['a', [true, ['b', 'c'], [], [[true, ['d'], ['a']]]], 'a']);
+    assert.deepEqual(names(needs(compile({first: {items: ['a', 'b']}}))), [[true, ['a'], ['b']]]);
+    assert.deepEqual(names(needs(compile({sum: {items: ['a', 'b']}}))), [[false, ['a'], ['b']]]);
+    assert.deepEqual(names(needs(compile({add: {items: ['a', 'b']}}))), ['a', 'b']);
+});
+
 // Without a scope nothing has checked the types, and a rule that is true for every number would refuse nothing.
 test('never answers a question about a text for a number', async () => {
     const {compile, evaluate, parseDecimal} = await language;

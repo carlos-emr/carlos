@@ -56,6 +56,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
     /** Operators that count something in a text and do not give any of it. */
     private static final Set<String> ABOUT_TEXT = Set.of("length", "count");
+    /** Operators that leave missing arguments out, so that one of them is enough for a value. */
+    private static final Set<String> CONTENT_WITH_ONE = Set.of("first", "concat", "join", "sum", "mean", "min", "max");
     private static final String FIELD = "field";
     private static final String RELEASE = "release";
     private static final String ROW = "row";
@@ -74,7 +76,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             throw new SpecException(Code.COVERAGE, file, root.origin.cut, "shortens a number of somebody or a code, and what is left of it is another number or another code. "
                     + "Give all of it, or write \"part\" instead of \"slice\" where a part is meant, such as an area code");
         }
-        return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), root.origin.isNumber, root.origin.literals, root.node);
+        return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), List.copyOf(compilation.needs), root.origin.isNumber, root.origin.literals, root.node);
     }
 
     /** Evaluates to a value of its type, or null. */
@@ -86,7 +88,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /** What one evaluation reads: the context, and the row of the innermost loop. */
     private record Frame(EvaluationContext context, Map<String, Object> row, WorkLimit work) { }
 
-    private record Compiled(ValueType type, Set<Reference> references, boolean readsNumber, Map<String, String> literals, Node node) implements Expression {
+    private record Compiled(ValueType type, Set<Reference> references, List<Expression.Need> needs, boolean readsNumber, Map<String, String> literals, Node node) implements Expression {
         @Override
         public Object evaluate(EvaluationContext context) {
             return node.value(new Frame(context, null, context.work()));
@@ -148,6 +150,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final class Compilation {
         private final String file;
         private final Set<Reference> references = new LinkedHashSet<>();
+        /** What the part that is being compiled needs, see {@link Expression#needs}. */
+        private List<Expression.Need> needs = new ArrayList<>();
         private int nodes;
 
         Compilation(String file) {
@@ -170,6 +174,11 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             if (source.has(RELEASE)) throw error(Code.SCHEMA, pointer + '/' + RELEASE, "Only the record value savedBefore has a release");
             var reference = reference(name, value, field == null ? null : field.textValue(), site, at);
             return reference != null ? reference : operator(name, value, site, at, depth + 1);
+        }
+
+        private void refer(Reference reference) {
+            references.add(reference);
+            needs.add(reference);
         }
 
         private void count(String pointer) throws SpecException {
@@ -214,7 +223,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 case "var" -> variable(value, field, site, at);
                 case "submission" -> {
                     if (!value.isBoolean() || !value.booleanValue()) throw error(Code.SCHEMA, at, "submission is written as true");
-                    references.add(new Reference(Kind.SUBMISSION, name, null));
+                    refer(new Reference(Kind.SUBMISSION, name, null));
                     yield new Typed(ValueType.TEXT, frame -> read(frame, frame.context.submission()));
                 }
                 case "items" -> items(value, site, at);
@@ -239,7 +248,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             }
             var used = kind == Kind.ITEM && isOfEveryRow ? Kind.COLUMN : kind;
             var reference = new Reference(used, name, field);
-            references.add(reference);
+            refer(reference);
             return new Typed(type, frame -> read(frame, source.read(frame.context, name)), new Origin(site.scope.isNumber(reference), null));
         }
 
@@ -258,7 +267,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             if (release == null) throw error(Code.SCHEMA, at, "savedBefore needs a release, such as 1.2.0");
             var own = Release.of(site.scope.release());
             if (own != null && release.compareTo(own) > 0) throw error(Code.REFERENCE, at, "is higher than the release of the package");
-            references.add(new Reference(Kind.RECORD, SAVED_BEFORE, null));
+            refer(new Reference(Kind.RECORD, SAVED_BEFORE, null));
             return new Typed(ValueType.BOOLEAN, frame -> {
                 frame.work.spend();
                 if ("".equals(frame.context.record("firstRelease"))) return true;
@@ -271,7 +280,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             if (site.row != null && field != null && ROW.equals(value.textValue())) {
                 var type = site.row.field.apply(field);
                 if (type == null) throw error(Code.REFERENCE, at, "The row has no field " + quoted(field, null));
-                if (site.row.group != null) references.add(new Reference(Kind.COLUMN, field, null));
+                if (site.row.group != null) refer(new Reference(Kind.COLUMN, field, null));
                 return new Typed(type, frame -> read(frame, frame.row.get(field)), new Origin(site.row.isNumber.test(field), null));
             }
             var typed = read(Kind.VARIABLE, value, field, at, key -> site.scope.variable(key, field),
@@ -353,10 +362,19 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             limit(name, sources, parameters.size() - (last.optional() ? 1 : 0), last.many() ? ARGUMENTS : parameters.size(), at);
             var generic = new Unifier();
             var nodes = new ArrayList<Node>();
+            var around = needs;
+            var alternatives = new ArrayList<List<Expression.Need>>();
+            boolean isOneEnough = CONTENT_WITH_ONE.contains(name);
             for (int i = 0; i < sources.size(); i++) {
                 var parameter = parameters.get(Math.min(i, parameters.size() - 1));
+                if (isOneEnough) needs = new ArrayList<>();
                 nodes.add(argument(name, parameter, sources.get(i), generic, site, depth));
+                // Every answer of a list of answers is an alternative of its own.
+                if (isOneEnough && sources.get(i).source.has("items")) needs.forEach(need -> alternatives.add(List.of(need)));
+                else if (isOneEnough) alternatives.add(List.copyOf(needs));
             }
+            needs = around;
+            if (isOneEnough) needs.add(new Expression.Some(List.copyOf(alternatives), name.equals("first")));
             var type = result(operator.result(), generic);
             return new Typed(type, switch (name) {
                 case "and" -> decide(nodes, false);
@@ -611,7 +629,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 var group = source.source.textValue();
                 var inside = site.scope.isGroup(group) ? site.scope.inside(group) : null;
                 if (inside == null) throw error(Code.REFERENCE, source.pointer, "Unknown repeating group " + quoted(group, null));
-                references.add(new Reference(Kind.GROUP, group, null));
+                refer(new Reference(Kind.GROUP, group, null));
                 return new Typed(ValueType.ROWS, frame -> {
                     frame.work.spend();
                     return frame.context.rows(group);
