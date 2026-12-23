@@ -181,12 +181,14 @@ class ScheduleResourceResolverUnitTest {
         }
 
         @Test
-        @DisplayName("a group that is an active provider's number shows that provider, before a zoom")
+        @DisplayName("a group that is an active provider's number shows that provider, but a zoom the provider asked for")
         void shouldShowProvider_whenGroupIsActiveProvider() {
-            List<ScheduleResource> resources = resolver.resolve(zoom(ScheduleWorkspaceMode.DAY, THIRD),
-                    settings().group(OTHER).build(), ScheduleSiteScope.SINGLE_SITE, false);
+            ScheduleWorkspaceSettings saved = settings().group(OTHER).build();
 
-            assertThat(numbers(resources)).containsExactly(OTHER);
+            assertThat(numbers(resolver.resolve(day(), saved, ScheduleSiteScope.SINGLE_SITE, false)))
+                    .containsExactly(OTHER);
+            assertThat(numbers(resolver.resolve(zoom(ScheduleWorkspaceMode.DAY, THIRD), saved,
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(THIRD);
         }
 
         @Test

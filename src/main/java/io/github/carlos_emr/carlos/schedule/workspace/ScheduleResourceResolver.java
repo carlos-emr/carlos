@@ -32,11 +32,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * Decides which providers a Schedule Workspace view shows, and which groups and sites its selectors
  * offer (#7452). The columns follow the legacy day page ({@code appointmentprovideradminday.jsp}),
- * in its order:
+ * except that a zoom comes first there only after a saved provider:
  *
  * <ol>
- *   <li>a "group" that is an active provider's number shows that provider alone;</li>
  *   <li>a zoomed day sheet ({@code view=1&curProvider=}) shows that provider;</li>
+ *   <li>a "group" that is an active provider's number shows that provider alone;</li>
  *   <li>otherwise the group's members: with a site selected, those working at the site in the
  *       group's stored order; without one, by the group's view order;</li>
  *   <li>an empty group, a caller under {@code _team_schedule_only}, or the mobile schedule shows the
@@ -153,14 +153,16 @@ public class ScheduleResourceResolver {
         }
         Reach reach = reach(request.loggedInInfo(), sites);
         String group = settings.myGroupNo();
-        // The mobile schedule shows the caller alone, whatever was saved on another device; a zoom
-        // the address asks for is checked by mayView before it gets here.
+        if (request.zoomed()) {
+            // The provider asked for, before the one the saved view names, as in the month (resolveMonth).
+            // The legacy day sheet ignores the zoom there and shows the saved provider under an address that
+            // names another. mayView has checked the zoom before it gets here.
+            return named(List.of(request.zoomProvider()), self);
+        }
+        // The mobile schedule shows the caller alone, whatever was saved on another device.
         Provider groupProvider = mobile ? null : activeProvider(group);
         if (groupProvider != null && reach.provider(groupProvider.getProviderNo())) {
             return named(List.of(groupProvider.getProviderNo()), self);
-        }
-        if (request.zoomed()) {
-            return named(List.of(request.zoomProvider()), self);
         }
         if (mobile || groupProvider != null || !reach.group(group)) {
             // A saved provider or group the caller may no longer see falls back to their own

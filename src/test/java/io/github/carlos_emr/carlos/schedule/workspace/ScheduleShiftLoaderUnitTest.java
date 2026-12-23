@@ -150,7 +150,10 @@ class ScheduleShiftLoaderUnitTest {
             ScheduleDate newer = day(7, SELF, TODAY, 'b', '1');
             ScheduleDate unsaved = day(null, SELF, TODAY, 'b', '0');
             serve(newer, unsaved, older);
+            assertThat(loader.scheduleDates(List.of(SELF), TODAY, TOMORROW).get(new Column(SELF, TODAY)))
+                    .isSameAs(newer);
 
+            serve(older, unsaved, newer);
             assertThat(loader.scheduleDates(List.of(SELF), TODAY, TOMORROW).get(new Column(SELF, TODAY)))
                     .isSameAs(newer);
         }
