@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -104,6 +105,17 @@ final class ScheduleWorkspaceFixtures {
             request.setSession(session);
         }
         return request;
+    }
+
+    /**
+     * Gives the login the ER clerk role, whose schedule never opens in the workspace.
+     *
+     * @param security the mocked manager
+     */
+    static void erClerk(SecurityInfoManager security) {
+        Secuserrole role = new Secuserrole();
+        role.setRoleName("er_clerk");
+        when(security.getRoles(any())).thenReturn(java.util.List.of(role));
     }
 
     /**

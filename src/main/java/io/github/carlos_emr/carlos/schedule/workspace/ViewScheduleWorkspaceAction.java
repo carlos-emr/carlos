@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.concurrent.locks.Lock;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -144,6 +145,8 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         }
         // A HEAD asks what a GET would answer and changes nothing.
         boolean remember = !"HEAD".equals(request.getMethod());
+        // Counted before the site is read: a choice made between the two is a later one as well.
+        int choicesBefore = ScheduleViewContextLoader.siteChoices(session);
         ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, page.providerNo());
         String siteBefore = view.rememberedSite();
         String site = request.getParameter("site");
@@ -160,13 +163,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
                 new ScheduleWorkspaceViewModelAssembler.PageContext(contextPath,
                         ScheduleViewRoute.legacyUrl(contextPath, request), session.getCreationTime()));
         if (siteChosen && remember) {
-            synchronized (WebUtils.getSessionMutex(session)) {
-                // Only over the site this request read: a site and group chosen together since then
-                // (ScheduleWorkspaceContextAction) stay together, and the later choice stands.
-                if (Objects.equals(session.getAttribute(SITE_SELECTED), siteBefore)) {
-                    session.setAttribute(SITE_SELECTED, view.rememberedSite()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
-                }
-            }
+            rememberSite(session, view.rememberedSite(), siteBefore, choicesBefore);
         }
         // A constant, as the legacy day sheet writes it: the booking form this page opens reads it.
         if (remember) {
@@ -183,6 +180,27 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
         return SUCCESS;
+    }
+
+    /**
+     * Stores the page's site, but only over the choice this request read: a site and group chosen together
+     * since then ({@link ScheduleWorkspaceContextAction}) stay together, and the later choice stands. The
+     * count shows a site the workspace stored again; the site itself shows one a legacy page stored, which
+     * does not count.
+     */
+    private static void rememberSite(HttpSession session, String site, String siteBefore, int choicesBefore) {
+        Lock writeLock = ScheduleViewContextLoader.contextLock(session).writeLock();
+        writeLock.lock();
+        try {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                if (ScheduleViewContextLoader.siteChoices(session) == choicesBefore
+                        && Objects.equals(session.getAttribute(SITE_SELECTED), siteBefore)) {
+                    ScheduleViewContextLoader.rememberSite(session, site);
+                }
+            }
+        } finally {
+            writeLock.unlock();
+        }
     }
 
     /** Fills {@link #PROVIDER_NAMES} once per session, as the legacy day sheet does. */

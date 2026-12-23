@@ -72,7 +72,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
     /**
      * Creates the action; Struts asks Spring for a new one per request.
      *
-     * @param securityInfoManager checks the caller's {@code _appointment} write privilege
+     * @param securityInfoManager checks the caller's {@code _appointment} write privilege, and for an ER clerk
      * @param transitions         locks the appointment, checks the page's view of it and stores the
      *                            next status
      * @param settingsLoader      the caller's schedule settings
@@ -96,7 +96,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
      * Validates the posted change and stores it, writing the JSON answer or error status itself.
      *
      * @return {@link #NONE}: the response has been written
-     * @throws SecurityException without a session or the {@code _appointment} write privilege
+     * @throws SecurityException without a session or the {@code _appointment} write privilege, and for an ER clerk
      * @throws IOException       if writing the response fails
      */
     @Override
@@ -113,6 +113,7 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
+        ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
         if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }

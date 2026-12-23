@@ -149,6 +149,16 @@ class ScheduleWorkspaceStatusActionUnitTest {
     }
 
     @Test
+    @DisplayName("an ER clerk, who has no schedule view, changes no status here whatever the role may write")
+    void shouldRefuse_forErClerk() {
+        grant(security, "_appointment", "w");
+        ScheduleWorkspaceFixtures.erClerk(security);
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
+        verifyNoInteractions(transitions);
+    }
+
+    @Test
     @DisplayName("a POST without _appointment write names the object in the paren form")
     void shouldThrow_whenAppointmentWriteMissing() {
         grant(security, "_appointment", "r");

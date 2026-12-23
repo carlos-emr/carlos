@@ -24,8 +24,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -187,8 +185,7 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
      */
     public static boolean mayOpenWorkspace(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo,
                                            String scheduleObject) {
-        return !OscarRoleObjectPrivilege.hasExactActiveRole(
-                securityInfoManager, loggedInInfo, UserRoleUtils.Roles.er_clerk.name())
+        return !ScheduleViewRoute.erClerk(securityInfoManager, loggedInInfo)
                 && securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)
                 && securityInfoManager.hasPrivilege(loggedInInfo, scheduleObject, "r", null);
     }

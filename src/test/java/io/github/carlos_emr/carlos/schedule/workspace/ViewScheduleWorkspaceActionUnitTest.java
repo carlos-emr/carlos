@@ -45,6 +45,12 @@ import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Lock;
+import jakarta.servlet.http.HttpSession;
 
 /**
  * {@code GET /schedule/workspace} (#7452) answers under its own Content-Security-Policy with a fresh
@@ -333,6 +339,7 @@ class ViewScheduleWorkspaceActionUnitTest {
     void shouldKeepNewerSite_whenChangedWhileAssembling() throws Exception {
         request.setParameter("site", "FAKE Clinic");
         when(assembler.assemble(any(), any(), any())).thenAnswer(call -> {
+            // As the legacy month page stores it, without the workspace's count.
             request.getSession().setAttribute("site_selected", "FAKE Annex");
             return model;
         });
@@ -340,6 +347,73 @@ class ViewScheduleWorkspaceActionUnitTest {
         action(true).execute();
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
+    }
+
+    @Test
+    @DisplayName("a site chosen again while the page was being built stands too, with the group chosen for it")
+    void shouldKeepSite_whenSameSiteChosenAgainWhileAssembling() throws Exception {
+        request.getSession().setAttribute("site_selected", "FAKE Annex");
+        request.setParameter("site", "FAKE Clinic");
+        when(assembler.assemble(any(), any(), any())).thenAnswer(call -> {
+            // As ScheduleWorkspaceContextAction stores a site and a group chosen together.
+            ScheduleViewContextLoader.rememberSite(request.getSession(), "FAKE Annex");
+            return model;
+        });
+
+        action(true).execute();
+
+        assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
+    }
+
+    @Test
+    @DisplayName("a page's own site counts as a choice, so that an older page leaves it")
+    void shouldCountChoice_whenPageRemembersSite() throws Exception {
+        request.setParameter("site", "FAKE Clinic");
+
+        action(true).execute();
+
+        assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Clinic");
+        assertThat(ScheduleViewContextLoader.siteChoices(request.getSession())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a page's site waits for a context change in progress, which checked its group against the site it read")
+    void shouldWaitForContextChange_whenPageRemembersSite() throws Exception {
+        request.setParameter("site", "FAKE Clinic");
+        HttpSession session = request.getSession();
+        Lock lock = ScheduleViewContextLoader.contextLock(session).writeLock();
+        Thread page = Thread.currentThread();
+        CountDownLatch held = new CountDownLatch(1);
+        AtomicBoolean waited = new AtomicBoolean();
+        AtomicReference<Object> during = new AtomicReference<>("not looked at");
+        Thread change = new Thread(() -> {
+            lock.lock();
+            try {
+                held.countDown();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (page.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
+                    Thread.onSpinWait();
+                }
+                waited.set(page.getState() == Thread.State.WAITING);
+                during.set(session.getAttribute("site_selected"));
+            } finally {
+                lock.unlock();
+            }
+        });
+        when(assembler.assemble(any(), any(), any())).thenAnswer(call -> {
+            change.start();
+            while (held.getCount() > 0) {
+                Thread.onSpinWait();
+            }
+            return model;
+        });
+
+        action(true).execute();
+        change.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertThat(waited).as("the page waits for the change").isTrue();
+        assertThat(during.get()).isNull();
+        assertThat(session.getAttribute("site_selected")).isEqualTo("FAKE Clinic");
     }
 
     @Test

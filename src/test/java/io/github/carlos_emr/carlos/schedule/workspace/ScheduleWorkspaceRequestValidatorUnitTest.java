@@ -127,6 +127,17 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
         }
 
         @Test
+        @DisplayName("an ER clerk, whose schedule never opens here, reads no range whatever else the role may read")
+        void shouldRefuse_forErClerk() {
+            grantAll();
+            ScheduleWorkspaceFixtures.erClerk(security);
+
+            assertThatThrownBy(() -> validator.validateRange(
+                    get("mode", "day", "start", "2026-12-21", "end", "2026-12-22"), response))
+                    .isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
+        }
+
+        @Test
         @DisplayName("without _appointment read the request fails before its parameters are read")
         void shouldThrow_whenAppointmentReadMissing() {
             assertThatThrownBy(() -> validator.validateRange(get("mode", "bogus"), response))
@@ -337,6 +348,16 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
         void shouldThrow_whenNoSession() {
             assertThatThrownBy(() -> validator.validatePage(ScheduleWorkspaceFixtures.request("GET", null), response))
                     .isInstanceOf(SecurityException.class).hasMessage("missing session");
+        }
+
+        @Test
+        @DisplayName("an ER clerk is sent to that role's own page, as from the legacy schedule address")
+        void shouldRedirect_forErClerk() throws Exception {
+            grantAll();
+            ScheduleWorkspaceFixtures.erClerk(security);
+
+            assertThat(validator.validatePage(get(), response)).isEmpty();
+            assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/provider/ViewErClerk");
         }
 
         @Test

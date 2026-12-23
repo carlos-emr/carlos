@@ -11,6 +11,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -57,6 +61,9 @@ public final class ScheduleViewRoute {
     /** The legacy schedule route, relative to the context path. */
     public static final String LEGACY_PATH = "/provider/providercontrol";
 
+    /** The page an ER clerk's schedule address leads to, relative to the context path. */
+    static final String ER_CLERK_PATH = "/provider/ViewErClerk";
+
     /** Workspace mode parameter: {@code day}, {@code week}, {@code month} or {@code timeline}. */
     public static final String MODE_PARAMETER = "mode";
 
@@ -99,6 +106,32 @@ public final class ScheduleViewRoute {
         parameters.put("record", TOKEN);
         parameters.put("module", TOKEN);
         return parameters;
+    }
+
+    /**
+     * Whether the login is an ER clerk. That role has a landing page of its own in place of a schedule
+     * ({@code providercontrol.jsp}), so neither schedule opens for it, whatever else its role may read.
+     *
+     * @param securityInfoManager the login's roles
+     * @param loggedInInfo        the login
+     * @return {@code true} when one of its active roles is {@code er_clerk}
+     */
+    public static boolean erClerk(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
+        return OscarRoleObjectPrivilege.hasExactActiveRole(
+                securityInfoManager, loggedInInfo, UserRoleUtils.Roles.er_clerk.name());
+    }
+
+    /**
+     * Refuses a request for the workspace's data that comes from an ER clerk.
+     *
+     * @param securityInfoManager the login's roles
+     * @param loggedInInfo        the login
+     * @throws SecurityException for an ER clerk
+     */
+    static void refuseErClerk(SecurityInfoManager securityInfoManager, LoggedInInfo loggedInInfo) {
+        if (erClerk(securityInfoManager, loggedInInfo)) {
+            throw new SecurityException("the er_clerk role has no schedule view");
+        }
     }
 
     /**

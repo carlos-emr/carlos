@@ -89,7 +89,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
      *
      * @return {@link #NONE}: the response is complete
      * @throws IOException when the response cannot be written
-     * @throws SecurityException without a session or {@code _appointment} read
+     * @throws SecurityException without a session or {@code _appointment} read, and for an ER clerk
      */
     @Override
     public String execute() throws IOException {
@@ -105,6 +105,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
+        ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
         if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
@@ -216,7 +217,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             }
             // Remembered last: a refused or failed group change above leaves the session's site as it was.
             if (siteChosen) {
-                session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+                ScheduleViewContextLoader.rememberSite(session, selectedSite);
             }
         }
         return new Outcome(new ContextDto(currentGroup, selectedSite == null ? ALL_SITES : selectedSite, persisted),

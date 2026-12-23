@@ -74,7 +74,7 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
      *
      * @return {@link #NONE}: the response is complete
      * @throws IOException when the response cannot be written
-     * @throws SecurityException without a session or {@code _appointment} write
+     * @throws SecurityException without a session or {@code _appointment} write, and for an ER clerk
      */
     @Override
     public String execute() throws IOException {
@@ -90,6 +90,7 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
+        ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
         if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }

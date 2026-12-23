@@ -167,6 +167,17 @@ class ScheduleWorkspaceContextActionUnitTest {
     }
 
     @Test
+    @DisplayName("an ER clerk, who has no schedule view, chooses none here")
+    void shouldRefuse_forErClerk() {
+        grant(security, "_appointment", "r");
+        ScheduleWorkspaceFixtures.erClerk(security);
+        request.setParameter("group", "_grp_" + GROUP);
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
+        verifyNoInteractions(persister);
+    }
+
+    @Test
     @DisplayName("a POST without _appointment read names the object in the paren form")
     void shouldThrow_whenAppointmentReadMissing() {
         request.setParameter("group", "_grp_" + GROUP);
@@ -320,6 +331,25 @@ class ScheduleWorkspaceContextActionUnitTest {
         assertThat(json(response)).containsEntry("site", "FAKE Annex");
         assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
         verify(resourceResolver).siteScope(info, "FAKE Annex", true);
+    }
+
+    @Test
+    @DisplayName("a site chosen again counts as a choice, so that an older page load leaves it; a group alone does not")
+    void shouldCountSiteChoice_whenSameSiteChosenAgain() throws Exception {
+        grant(security, "_appointment", "r");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Annex");
+        request.setParameter("group", "_grp_" + GROUP);
+
+        action.execute();
+
+        assertThat(ScheduleViewContextLoader.siteChoices(session())).isZero();
+        request.setParameter("site", "FAKE Annex");
+
+        action.execute();
+
+        assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
+        assertThat(ScheduleViewContextLoader.siteChoices(session())).isEqualTo(1);
     }
 
     @Test

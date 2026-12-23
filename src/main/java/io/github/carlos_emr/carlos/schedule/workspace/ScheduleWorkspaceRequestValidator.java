@@ -70,7 +70,7 @@ public class ScheduleWorkspaceRequestValidator {
      * @param request  the request
      * @param response receives the 405 or 400 when a check fails
      * @return the validated read, or empty when an error status was written
-     * @throws SecurityException without a session or a required read privilege
+     * @throws SecurityException without a session or a required read privilege, and for an ER clerk
      * @throws IOException       if writing the error status fails
      */
     public Optional<ScheduleWorkspaceRequest> validateRange(HttpServletRequest request,
@@ -78,7 +78,9 @@ public class ScheduleWorkspaceRequestValidator {
         if (!readMethod(request, response)) {
             return Optional.empty();
         }
-        LoggedInInfo loggedInInfo = requireAppointmentReader(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
+        ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
+        requireAppointmentReader(loggedInInfo);
         Optional<ScheduleWorkspaceMode> mode = ScheduleWorkspaceMode.parse(request.getParameter("mode"));
         LocalDate start = isoDate(request.getParameter("start"));
         LocalDate end = isoDate(request.getParameter("end"));
@@ -122,9 +124,10 @@ public class ScheduleWorkspaceRequestValidator {
      * view) instead of failing, because the page is reached by redirect from legacy links.
      *
      * @param request  the request
-     * @param response receives the 405 when the method is not GET or HEAD
+     * @param response receives the 405 when the method is not GET or HEAD, and the redirect of an ER clerk
+     *                 to that role's own page, where the legacy schedule address leads as well
      * @return the page's starting view, with {@code start} the anchor date and {@code end} the day
-     *         after it; empty when an error status was written
+     *         after it; empty when an error status or the redirect was written
      * @throws SecurityException without a session or a required read privilege
      * @throws IOException       if writing the error status fails
      */
@@ -133,7 +136,12 @@ public class ScheduleWorkspaceRequestValidator {
         if (!readMethod(request, response)) {
             return Optional.empty();
         }
-        LoggedInInfo loggedInInfo = requireAppointmentReader(request);
+        LoggedInInfo loggedInInfo = requireLogin(request);
+        if (ScheduleViewRoute.erClerk(securityInfoManager, loggedInInfo)) {
+            response.sendRedirect(request.getContextPath() + ScheduleViewRoute.ER_CLERK_PATH);
+            return Optional.empty();
+        }
+        requireAppointmentReader(loggedInInfo);
         ScheduleWorkspaceMode mode = ScheduleWorkspaceMode.parse(ScheduleViewRoute.mode(request.getParameter("mode")))
                 .orElse(ScheduleWorkspaceMode.DAY);
         String weekProvider = ScheduleViewRoute.validated("provider_no", request.getParameter("provider_no"));
@@ -172,15 +180,18 @@ public class ScheduleWorkspaceRequestValidator {
         }
     }
 
-    private LoggedInInfo requireAppointmentReader(HttpServletRequest request) {
+    private static LoggedInInfo requireLogin(HttpServletRequest request) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
             throw new SecurityException("missing session");
         }
+        return loggedInInfo;
+    }
+
+    private void requireAppointmentReader(LoggedInInfo loggedInInfo) {
         if (!securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_appointment)");
         }
-        return loggedInInfo;
     }
 
     private static boolean readMethod(HttpServletRequest request, HttpServletResponse response) throws IOException {
