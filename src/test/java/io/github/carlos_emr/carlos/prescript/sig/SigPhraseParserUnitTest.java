@@ -54,6 +54,13 @@ class SigPhraseParserUnitTest {
         "Take 875/125 mg BID                       | take; 875/125 milligram; BID",
         "Take 5 mL (1 tsp) TID                     | take; 5 millilitre; TID",
         "Take 1500 mg daily in 3 divided doses     | take; 1500 milligram; OD; divided",
+        "Take 1500 mg daily divided into 3 doses   | take; 1500 milligram; OD; divided",
+        "Take 1500 mg/day divided TID              | take; 500 milligram; TID",
+        "Take 1500 mg/day ÷ TID                    | take; 500 milligram; TID",
+        "Take 6 tabs daily in divided doses BID    | take; 3 tablet; BID",
+        "Take 5 tabs daily divided BID   | take; 5 tablet; OD; UNREAD_SCHEDULING_WORD \"divided\"; BID",
+        "Inject 1 shot IM monthly x 3 months       | inject; 1 vial; route IM; Q1Month; 90 days",
+        "1 auto-injector SC weekly x 4 weeks       | 1 vial; route SC; Q1Week; 28 days",
         "Apply to affected area BID                | apply; on the body; BID",
         "2 puffs INH q4h PRN                       | 2 puff; route INH; q4h; as needed",
         "10 units SC at bedtime                    | 10 international unit; route SC; QHS",
@@ -78,6 +85,15 @@ class SigPhraseParserUnitTest {
         "biweekly                   | Q1Week BIWEEKLY",
         "stat                       | once",
         "every 5 minutes x 3 doses  | every 5 minutes; 3 doses",
+        "weekly x 3 injections      | Q1Week; 3 doses",
+        "q1.5-3h                    | q1.5-3h",
+        "every 1 1/2 hours          | Q1.5H",
+        "once within 72 hours       | once",
+        "every single day           | OD",
+        "q Mon and Thu              | 2 days weekly",
+        "BID with food every day    | BID",
+        "BID with a spacer each day | BID",
+        "x 5 days starting on day 3 | 5 days",
         "TID with meals             | TID; with meals",
         "with each meal             | at every meal",
         "daily x 2/52               | OD; 14 days",
@@ -85,7 +101,17 @@ class SigPhraseParserUnitTest {
         "daily x 7 nights           | OD; 7 nights",
         "BID for a total of 10 days | BID; 10 days",
         "BID x 21 days q28d         | BID; 21 days of 28; 21 days in every period",
-        "BID until finished         | BID"
+        "BID until finished         | BID",
+        "daily for the next 4 days  | OD; 4 days",
+        "BID, QS 30 days            | BID; comma; 30 days",
+        "BID, treatment duration 10 days | BID; comma; 10 days",
+        "every day of the week      | OD",
+        "daily except weekends      | OD; 5 days weekly",
+        "at waking                  | QAM",
+        "daily at a fixed time      | OD",
+        "every Monday and every Thursday | 2 days weekly",
+        "weekly, same day each week | Q1Week; comma",
+        "q2h for the day            | q2h; while awake"
     })
     void shouldReadHowOftenAndHowLong_inEveryWording(String written, String expected) {
         assertThat(SigPhraseText.of("Take 1 tab " + written, "TABLET")).isEqualTo("take; 1 tablet; " + expected);
@@ -180,6 +206,10 @@ class SigPhraseParserUnitTest {
         "Take 1,5 tabs BID                       | take; NOT_A_NUMBER \"1,5\"; UNKNOWN_WORD \"tabs\"; BID",
         "Take 1 tab BID, increase as tolerated   | take; 1 tablet; BID; comma; DOSE_CHANGE \"increase\"",
         "Take 1 tab BID; may repeat once         | take; 1 tablet; BID; stop; MAY_REPEAT \"may\"",
+        "Take 1 tab daily for at least 30 days   | take; 1 tablet; OD; LENGTH_OPEN \"for\"; 30 days",
+        "Take 1 tab daily x 30 days minimum      | take; 1 tablet; OD; LENGTH_OPEN \"x\"; 30 days",
+        "Take 1 tab daily x 30+ days             | take; 1 tablet; OD; LENGTH_OPEN \"x\"; 30 days",
+        "Take 1 tab daily, same day each week    | take; 1 tablet; OD; comma; SCHEDULES_DIFFER \"same\"",
         "Take 1 tab BID and                      | take; 1 tablet; BID; and; UNFINISHED \"and\""
     })
     void shouldNameTheWords_thatStandInTheWay(String written, String expected) {

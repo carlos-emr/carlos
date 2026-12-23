@@ -134,7 +134,7 @@ final class ProductNames {
             }
             i = next;
         }
-        return kept.size() == tokens.size() ? tokens : new SigTokens(tokens.text(), kept);
+        return kept.size() == tokens.size() ? tokens : tokens.with(kept);
     }
 
     private int endOfName(SigTokens tokens, int i) {

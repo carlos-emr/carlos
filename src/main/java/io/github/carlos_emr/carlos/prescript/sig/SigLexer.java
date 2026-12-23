@@ -69,6 +69,9 @@ final class SigLexer {
                     "pricks", "fingerpricks")),
             Map.entry("h", Map.of("pylori", "pylori")),
             Map.entry("pre", Map.of("filled", "prefilled")),
+            Map.entry("auto", Map.of("injector", "autoinjector", "injectors", "autoinjectors")),
+            Map.entry("every", Map.of("single", "every")),
+            Map.entry("each", Map.of("single", "each")),
             Map.entry("c", Map.of("diff", "cdiff", "difficile", "cdiff")),
             Map.entry("hep", Map.of("a", "hepatitis", "b", "hepatitis", "c", "hepatitis")));
 
@@ -130,11 +133,10 @@ final class SigLexer {
         SigTokens tokens = new SigTokens(written, scan(written)).join(SigLexer::abbreviation);
         List<String> words = new ArrayList<>();
         tokens.asList().forEach(token -> words.add(token.word()));
-        boolean french = FrenchWords.appearIn(words);
-        if (french) {
-            tokens = tokens.join(SigLexer::frenchWord);
+        if (FrenchWords.appearIn(words)) {
+            tokens = tokens.inFrench().join(SigLexer::frenchWord);
         }
-        return dayLetters(WrittenNumbers.read(tokens, french).join(SigLexer::dashedWord)
+        return dayLetters(WrittenNumbers.read(tokens).join(SigLexer::dashedWord)
                 .join(SigLexer::timesBeforeLength).join(SigLexer::namedPairOrMeasurement));
     }
 
@@ -239,12 +241,13 @@ final class SigLexer {
     }
 
     /**
-     * Whether the digits after a {@code q} are an interval, as in {@code q4h} or
+     * Whether the digits after a {@code q} are an interval, as in {@code q4h}, {@code q1.5-3h} or
      * {@code q4-6 hours}, not a name such as Q10.
      */
     private static boolean isInterval(String text, int digits) {
         int i = digits;
-        while (i < text.length() && (isDigit(text.charAt(i)) || text.charAt(i) == '-' || isBlank(text.charAt(i)))) {
+        while (i < text.length() && (isDigit(text.charAt(i)) || text.charAt(i) == '-' || isBlank(text.charAt(i))
+                || text.charAt(i) == '.' && i + 1 < text.length() && isDigit(text.charAt(i + 1)))) {
             i++;
         }
         String unit = i < text.length() && Character.isLetter(text.charAt(i))
@@ -287,6 +290,7 @@ final class SigLexer {
             case '\u2264' -> new SigToken(SigToken.Kind.COMPARISON, written, "<=", null, start, end, attached);
             case '\u2265' -> new SigToken(SigToken.Kind.COMPARISON, written, ">=", null, start, end, attached);
             case '\u00d7' -> new SigToken(SigToken.Kind.WORD, written, "x", null, start, end, attached);
+            case '\u00f7' -> new SigToken(SigToken.Kind.WORD, written, "divided", null, start, end, attached);
             case '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2212' ->
                     new SigToken(SigToken.Kind.PUNCTUATION, written, "-", null, start, end, attached);
             case '[', '{' -> new SigToken(SigToken.Kind.PUNCTUATION, written, "(", null, start, end, attached);
@@ -443,6 +447,9 @@ final class SigLexer {
         if (left.is("pre") && right.is("filled")) {
             return tokens.joined(i, i + 2, SigToken.Kind.WORD, "prefilled", null);
         }
+        if (left.is("auto") && right.is("injector", "injectors")) {
+            return tokens.joined(i, i + 2, SigToken.Kind.WORD, left.word() + right.word(), null);
+        }
         if (left.is("bi") && right.is("weekly")) {
             return tokens.joined(i, i + 2, SigToken.Kind.WORD, "biweekly", null);
         }
@@ -483,9 +490,11 @@ final class SigLexer {
         if (everyOther > i) {
             return tokens.joined(i, everyOther - 1, SigToken.Kind.WORD, "qod", null);
         }
-        Integer number = FrenchWords.numberOf(token.word());
-        if (number != null) {
-            return tokens.joined(i, i, SigToken.Kind.NUMBER, number.toString(), ExactAmount.of(number));
+        int number = FrenchWords.number(tokens, i);
+        if (number > i) {
+            int value = FrenchWords.valueOf(tokens, i, number);
+            return value > 0 ? tokens.joined(i, number - 1, SigToken.Kind.NUMBER, Integer.toString(value),
+                    ExactAmount.of(value)) : tokens.joined(i, number - 1, SigToken.Kind.UNREADABLE_NUMBER, "", null);
         }
         String english = FrenchWords.toEnglish(tokens, i);
         return english.equals(token.word()) ? null
@@ -499,6 +508,9 @@ final class SigLexer {
         }
         if (token.is("rub") && tokens.is(i + 1, "well") && tokens.is(i + 2, "in")) {
             return tokens.joined(i, i + 2, SigToken.Kind.WORD, "rub well in", null);
+        }
+        if (token.is("in") && tokens.is(i + 1, "case") && tokens.is(i + 2, "of")) {
+            return tokens.joined(i, i + 2, SigToken.Kind.WORD, "if", null);        // "in case of pain"
         }
         String pair = PAIRS.getOrDefault(token.word(), Map.of()).get(tokens.at(i + 1).word());
         if (pair != null) {
@@ -564,6 +576,6 @@ final class SigLexer {
             }
             i = letters.isEmpty() ? i + 1 : letters.getLast() + 1;
         }
-        return new SigTokens(tokens.text(), read);
+        return tokens.with(read);
     }
 }

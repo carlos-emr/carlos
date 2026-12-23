@@ -54,7 +54,11 @@ class SigStepComposerUnitTest {
         "Take 1 tab daily 5 days a week (Mon-Fri) x 4 weeks               | 1 tablet 5 days weekly 28 days",
         "Take 1 tab for 3 doses                                           | 1 tablet 3 doses",
         "Take 1 tab every 12 hours for 6 doses                            | 1 tablet Q12H 6 doses",
-        "Take 3 tabs daily in divided doses x 7 days                      | 3 tablet OD 7 days"})
+        "Take 3 tabs daily in divided doses x 7 days                      | 3 tablet OD 7 days",
+        "Take 4 tabs daily divided BID x 7 days                           | 2 tablet BID 7 days",
+        "Take 1 tab daily x 5 days starting on day 3 of the cycle         | 1 tablet OD 5 days",
+        "Take 1 tab daily x 10 days starting day 14 of each month         | 1 tablet OD 10 days",
+        "Take 1 tab daily starting on day 3 of the cycle                  | 1 tablet OD"})
     void shouldComposeOneStep_forASingleDose(String written, String reading) {
         assertThat(SigReadingText.of(written, "TABLET")).isEqualTo(reading);
     }
@@ -113,7 +117,8 @@ class SigStepComposerUnitTest {
         "Take 1 tab BID x 21 days, 7 days off x 3 cycles                  | 1 tablet BID 21 days of 28 84 days",
         "Take 1 tab daily, 21 days on 7 days off x 3 months               | 1 tablet 21 days of 28 90 days",
         "Take 1 tab BID x 14 days every 21 days for 6 cycles              | 1 tablet BID 14 days of 21 126 days",
-        "Take 1 tab BID for 5 days each month for 3 months                | 1 tablet BID 5 days monthly 90 days"})
+        "Take 1 tab BID for 5 days each month for 3 months                | 1 tablet BID 5 days monthly 90 days",
+        "Take 1 tab daily x 7 days starting on day 5 of chemo x 4 cycles  | 1 tablet OD 7 days; 4 cycles"})
     void shouldComposeTheWholeLength_forRepeatedCourses(String written, String reading) {
         assertThat(SigReadingText.of(written, "TABLET")).isEqualTo(reading);
     }

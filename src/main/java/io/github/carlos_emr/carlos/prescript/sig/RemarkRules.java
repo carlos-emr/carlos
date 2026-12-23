@@ -214,7 +214,7 @@ final class RemarkRules {
 
     // ---- when
 
-    /** {@code BID, same time each day}: when, for a dose whose schedule is known. */
+    /** {@code BID, same time each day}, {@code weekly, same day each week}: when, for a dose whose schedule is known. */
     static int sameTime(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
         boolean renewed = scan.product.is(ProductForm.Trait.PATCH) && scan.untimedDose() != null && tokens.is(i, "new")
@@ -222,8 +222,10 @@ final class RemarkRules {
         if (renewed) {
             return i + 2;                                                          // "21 mg patch, new one every AM"
         }
-        int at = tokens.skip(i, "at", "about", "around", "the");
-        if (!tokens.is(at, "same") || !tokens.is(at + 1, "time", "times", "hour")) {
+        int at = tokens.skip(i, "at", "about", "around", "on", "the", "a");
+        boolean hour = tokens.is(at, "same", "fixed", "set", "regular") && tokens.is(at + 1, "time", "times", "hour");
+        boolean day = tokens.is(at, "same") && tokens.is(at + 1, "day", "days", "date", "weekday");
+        if (!day && !hour) {
             return NOT_MINE;
         }
         if (!scan.isScheduled()) {
@@ -231,7 +233,26 @@ final class RemarkRules {
             return scan.untimedDose() != null && tokens.is(at + 2, "every", "each", "daily") ? at + 2 : NOT_MINE;
         }
         int period = tokens.skip(at + 2, "of", "the", "each", "every");
-        return tokens.is(period, "day", "days", "daily", "morning", "evening", "night") ? period + 1 : at + 2;
+        boolean named = tokens.is(period, "day", "days", "daily", "morning", "evening", "night", "week", "wk", "month");
+        if (day && tokens.is(period, "week", "wk", "month") && scan.last(Schedule.class).isDailyRate()) {
+            scan.doubt(SigDoubt.SCHEDULES_DIFFER, i);                              // "daily, on the same day each week"
+        }
+        return named ? period + 1 : day ? NOT_MINE : at + 2;
+    }
+
+    /**
+     * {@code 1-2 tabs BID depending on pain}, {@code according to need}: which of the written amounts is taken. The
+     * quantity is that of the highest use, so this changes nothing. {@code Depending on blood sugar} is a scale that the
+     * direction does not give.
+     */
+    static int choiceByNeed(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        boolean words = tokens.is(i, "depending", "dependent", "according", "based")
+                && tokens.is(i + 1, "on", "upon", "to");
+        int need = tokens.skip(i + 2, "the", "your", "severity", "intensity", "level", "degree", "of");
+        boolean named = ComplaintWords.contains(tokens.at(need).word())
+                || tokens.is(need, "need", "needs", "symptom", "tolerance", "comfort");
+        return words && named && scan.hasStarted() ? need + 1 : NOT_MINE;
     }
 
     /**

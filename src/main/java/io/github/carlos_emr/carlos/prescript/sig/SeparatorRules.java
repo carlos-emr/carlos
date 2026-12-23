@@ -152,6 +152,10 @@ final class SeparatorRules {
         boolean afterRemark = scan.isInBracket() && scan.last() instanceof SigPhrase.Joint joint
                 && joint.link() == Link.BRACKET && !scan.tokens.is(i - 1, "(")
                 && scan.schedules.dayTimes.timesOfDay(i + 1) != null;
+        int drink = scan.has(Dose.class) ? scan.notes.measureOfDrink(i + 1) : NOT_MINE;
+        if (drink > 0) {
+            return drink;                                                          // "with food and a glass of water"
+        }
         if (addsTimeToMeals(scan, i)) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);
         }

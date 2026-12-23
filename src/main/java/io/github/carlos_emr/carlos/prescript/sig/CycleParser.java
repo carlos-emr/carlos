@@ -264,6 +264,31 @@ final class CycleParser {
     }
 
     /**
+     * Reads the day on which a course starts, after a word such as {@code starting}: {@code on day 3 of the cycle},
+     * {@code day 5 of chemo}, {@code on the 14th day of each month}.
+     *
+     * @param i     int position
+     * @param brief boolean whether the course that starts is over before the next cycle. If it is not, it has to follow
+     *              how many cycles there are
+     * @return int position after it, or -1
+     */
+    int firstDay(int i, boolean brief) {
+        int at = tokens.skip(i, "the");
+        NumberedDays day = numbersOfDays(at);
+        int next = day != null && day.count() == 1 ? day.next()
+                : isOrdinal(at) && tokens.is(at + 1, "day") ? at + 2 : -1;
+        if (next < 0 || !tokens.is(next, "of")) {
+            return next;
+        }
+        int cycle = afterNamedCycle(next);
+        int event = tokens.skip(next + 1, "the", "your", "her", "his", "next", "menstrual");
+        int again = brief ? tokens.skip(event, "each", "every", "a") : event;
+        boolean named = tokens.is(again, "cycle", "period", "menses", "menstruation", "chemo", "chemotherapy",
+                "treatment", "therapy", "illness") || again > event && tokens.is(again, "month");
+        return cycle > 0 ? cycle : named ? again + 1 : -1;
+    }
+
+    /**
      * Reads days in a row that are a step of their own: {@code day 1}, {@code days 2 to 5}, {@code days 1 and 2},
      * {@code days 3 to 7 of the cycle}.
      *
@@ -338,8 +363,20 @@ final class CycleParser {
         return new PhraseMatch<>(Schedule.daysOf(days.count(), period.days()), period.next());
     }
 
-    /** Numbers in rising order after {@code day}, {@code days} or a {@code D}. A dose that follows is left alone. */
+    /** The days on which a dose is taken. {@code starting on day 3} is the first of them, not the only one. */
     private NumberedDays daysAt(int i) {
+        NumberedDays days = numbersOfDays(i);
+        int before = i - 1;
+        while (tokens.is(before, "on", "the")) {
+            before--;
+        }
+        boolean first = days != null && days.count() == 1 && tokens.is(before, "start", "starting", "started", "begin",
+                "beginning", "commence", "commencing", "from");
+        return first ? null : days;
+    }
+
+    /** Numbers in rising order after {@code day}, {@code days} or a {@code D}. A dose that follows is left alone. */
+    private NumberedDays numbersOfDays(int i) {
         int start = tokens.skip(i, "menstrual", "cycle");
         boolean words = tokens.is(start, "day", "days") && !tokens.isNumber(start - 1);  // "7 days 2 refills"
         int first = words ? wholeNumberAt(start + 1) : start == i ? codeOfDay(start) : -1;

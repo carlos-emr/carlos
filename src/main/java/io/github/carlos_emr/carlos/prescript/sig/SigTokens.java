@@ -61,6 +61,7 @@ final class SigTokens {
     private static final int MOST_SKIPPED = 8;
 
     private final String text;
+    private final boolean french;
     private final List<SigToken> tokens;
     private final int[] clauseStarts;
     private final int[] sentenceEnds;
@@ -72,7 +73,12 @@ final class SigTokens {
      * @param tokens List of SigToken tokens in written order
      */
     SigTokens(String text, List<SigToken> tokens) {
+        this(text, false, tokens);
+    }
+
+    private SigTokens(String text, boolean french, List<SigToken> tokens) {
         this.text = text;
+        this.french = french;
         this.tokens = List.copyOf(tokens);
         int size = this.tokens.size();
         clauseStarts = new int[size + 1];
@@ -217,7 +223,35 @@ final class SigTokens {
             read.add(joined == null ? tokens.get(i) : joined.token());
             i = joined == null ? i + 1 : joined.next();
         }
-        return new SigTokens(text, read);
+        return with(read);
+    }
+
+    /**
+     * The same direction with other tokens.
+     *
+     * @param read List of SigToken the tokens in written order
+     * @return SigTokens the direction
+     */
+    SigTokens with(List<SigToken> read) {
+        return new SigTokens(text, french, read);
+    }
+
+    /**
+     * The same direction, known to be written in French.
+     *
+     * @return SigTokens the direction
+     */
+    SigTokens inFrench() {
+        return new SigTokens(text, true, tokens);
+    }
+
+    /**
+     * Whether the direction is written in French.
+     *
+     * @return boolean {@code true} when it holds a word that is clearly French
+     */
+    boolean isFrench() {
+        return french;
     }
 
     /**

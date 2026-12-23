@@ -162,7 +162,12 @@ class SigLexerUnitTest {
         "un comprimé matin et soir                   | 1 tablet morning and evening",
         "1 à 2 comprimés au besoin                   | 1 to 2 tablet prn",
         "deux gouttes                                | 2 drops",
-        "1 comprimé 3 fois par jour pendant 7 jours  | 1 tablet 3 times per day for 7 days"
+        "1 comprimé 3 fois par jour pendant 7 jours  | 1 tablet 3 times per day for 7 days",
+        "1 comprimé pendant vingt-huit jours         | 1 tablet for 28 days",
+        "1 goutte BID OU x 7 jours                   | 1 drops bid ou x 7 days",
+        "4 gouttes AU BID                            | 4 drops au bid",
+        "4 gouttes au coucher                        | 4 drops at bedtime",
+        "1 comprimé BID selon avis                   | 1 tablet bid as directed"
     })
     void shouldReadEnglishWords_fromAFrenchDirection(String written, String expected) {
         assertThat(read(written)).isEqualTo(expected);

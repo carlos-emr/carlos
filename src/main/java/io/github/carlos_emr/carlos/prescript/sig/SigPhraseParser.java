@@ -59,7 +59,8 @@ final class SigPhraseParser {
             NoteRules::onAndOff, SeparatorRules::listInRemark, NoteRules::otherIntake, RemarkRules::fact,
             RemarkRules::strengthLabel,
             RemarkRules::sickDayRules, RemarkRules::history, RemarkRules::previousDose, RemarkRules::changedDose,
-            RemarkRules::describedDose, RemarkRules::sameTime, RemarkRules::dayOfTreatment, SeparatorRules::then,
+            RemarkRules::describedDose, RemarkRules::sameTime, RemarkRules::choiceByNeed, RemarkRules::dayOfTreatment,
+            SeparatorRules::then,
             PharmacyRules::totalCount, DosingRules::lengthOfAllSteps, SeparatorRules::comma, SeparatorRules::and,
             SeparatorRules::countAfterStrength, SeparatorRules::dailyTotal, SeparatorRules::strengthOfUnit,
             SeparatorRules::openingBracket, SeparatorRules::closingBracket, SeparatorRules::slashBetweenDoses,
@@ -85,7 +86,8 @@ final class SigPhraseParser {
             NoteRules::advice, DosingRules::nextStepAfter, DosingRules::takingTurns, DosingRules::alternatingSites,
             DosingRules::countsThroughTheDay, DosingRules::countsAtTimes, DosingRules::roughAmount,
             DosingRules::hoursBetween, DosingRules::singleDose, NoteRules::namedDose, NoteRules::startsNow,
-            NoteRules::laterDose, NoteRules::timing, NoteRules::dayBesideAnEvent, DosingRules::dividedDoses,
+            NoteRules::laterDose, NoteRules::timing, NoteRules::dayBesideAnEvent,
+            DosingRules::dividedThroughTheDay, DosingRules::dividedDoses,
             NoteRules::lengthOfState, DosingRules::timesOne, DosingRules::countOfDoses, DosingRules::doseCount,
             DosingRules::lengthOfAllDoses, DosingRules::course,
             DosingRules::rightEye, NoteRules::scheduledCheck, NoteRules::checksBesideDose, DosingRules::mealInPartOfDay,
@@ -138,8 +140,10 @@ final class SigPhraseParser {
     static List<SigPhrase> parse(SigTokens tokens, ProductForm product) {
         SigPhraseScan scan = new SigPhraseScan(tokens, product);
         int i = 0;
+        int started = tokens.size();
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
+            started = scan.hasStarted() ? Math.min(started, i) : started;
             i = readAt(scan, i);
         }
         int last = tokens.size() - 1;
@@ -147,6 +151,9 @@ final class SigPhraseParser {
             scan.doubt(tokens.is(last, "then") ? SigDoubt.UNREAD_STEP : SigDoubt.UNFINISHED, last);
         }
         addUnreadSteps(scan);
+        if (tokens.isFrench()) {
+            addUnknownWord(scan, started);
+        }
         return scan.phrases();
     }
 
@@ -160,7 +167,24 @@ final class SigPhraseParser {
         throw new IllegalStateException("No rule for a token of kind " + scan.tokens.at(i).kind());
     }
 
-    // ---- steps that were not read
+    // ---- what was not read
+
+    /**
+     * {@code 1 co die x 30 jours, augmenter selon tol\u00e9rance}: only part of the French vocabulary is known, so in a
+     * French direction a word without a meaning is never taken for a remark. In front of the first dose it is the name
+     * of the drug, unless it is known to be about the dose, as in {@code commencer par 1 co die}.
+     */
+    private static void addUnknownWord(SigPhraseScan scan, int started) {
+        for (int i = 0; !scan.tokens.isEnd(i); i++) {
+            String word = scan.tokens.at(i).word();
+            boolean translated = !word.equalsIgnoreCase(scan.tokens.at(i).text());
+            if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
+                    && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
+                scan.doubt(SigDoubt.UNKNOWN_WORD, i);
+                return;
+            }
+        }
+    }
 
     /** {@code 2 tabs daily x 1 week then as before}: a step that mentions dosing and gave no phrase. */
     private static void addUnreadSteps(SigPhraseScan scan) {

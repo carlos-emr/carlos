@@ -416,12 +416,17 @@ final class SupplyParser {
 
     /**
      * Finds the end of the words that open a length of supply: {@code mitte}, {@code fill for}, {@code give} before
-     * {@code a 3 month supply}.
+     * {@code a 3 month supply}, {@code QS} before {@code 30 days}.
      *
      * @param i int position
      * @return int the position after them, or -1
      */
     int afterFillWord(int i) {
+        int enough = tokens.skip(i, "fill", "give", "provide", "dispense", "disp", "mitte", "supply", "a", "qty",
+                "quantity", ":");
+        if (tokens.is(enough, "qs", "enough", "sufficient")) {                     // "dispense QS 30 days"
+            return tokens.skip(enough + 1, "quantity", "qty", "amount", "supply", "medication", "to", "last", ":");
+        }
         return tokens.is(i, "fill", "give", "provide", "prescribe", "renew") ? i + 1 : afterSupplyWord(i);
     }
 }

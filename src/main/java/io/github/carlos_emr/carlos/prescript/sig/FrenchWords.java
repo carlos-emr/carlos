@@ -34,6 +34,10 @@ import java.util.Set;
  * short ones mean something else in English: {@code ou} is both eyes, {@code au} both ears and
  * {@code six} a number in either language.
  *
+ * <p>The tables hold the common words of dosing and no more. In a French direction {@link SigPhraseParser} therefore
+ * gives no quantity as soon as one word is missing from them. The words that change a dose are among the
+ * {@link #MARKERS} although they have no translation: they make the direction French, and so leave it blank.
+ *
  * @since 2026-12-22
  */
 final class FrenchWords {
@@ -46,10 +50,21 @@ final class FrenchWords {
             "appliquez", "coucher", "bouff\u00e9e", "bouff\u00e9es", "jrs", "puis", "heures", "avant", "chaque", "dans",
             "souper", "d\u00eener", "d\u00e9jeuner", "servir", "remettre", "timbre", "timbres", "suppositoire",
             "suppositoires", "naus\u00e9e", "naus\u00e9es", "douleur", "douleurs", "ensuite", "th\u00e9",
-            "cuill\u00e8re", "cuill\u00e8res", "cuiller\u00e9e", "cuiller\u00e9es", "qt\u00e9", "quantit\u00e9");
+            "cuill\u00e8re", "cuill\u00e8res", "cuiller\u00e9e", "cuiller\u00e9es", "qt\u00e9", "quantit\u00e9",
+            "\u00e0", "nuit", "nuits", "retirer", "retirez", "enlever", "enlevez",
+            "ans", "ann\u00e9e", "ann\u00e9es", "toutes", "tous", "selon", "jusqu'\u00e0", "jusqu'a", "jusqu'au", "aux",
+            "augmenter", "augmentez", "diminuer", "diminuez", "r\u00e9duire", "reduire", "doubler", "doublez", "ajuster",
+            "ajustez", "titrer", "cesser", "cessez", "arr\u00eater", "arr\u00eatez", "arreter", "renouveler", "renouvelez",
+            "r\u00e9p\u00e9ter", "r\u00e9p\u00e9tez", "repeter", "commencer", "commencez", "d\u00e9buter", "debuter",
+            "deux", "trois", "quatre", "cinq", "huit", "neuf", "douze", "quinze", "vingt", "trente", "sauf", "seulement",
+            "maintenant", "aujourd'hui", "yeux", "oeil", "\u0153il", "repas", "apr\u00e8s", "avec", "lundi", "mardi",
+            "mercredi", "jeudi", "vendredi", "samedi", "dimanche");
 
     /** Codes between which {@code \u00e0} is a range: {@code DIE \u00e0 BID}. */
     private static final String[] CODES = {"die", "od", "bid", "tid", "qid"};
+
+    /** What the prescriber said, after {@code selon}. */
+    private static final String[] ADVICE = {"avis", "indication", "indications", "directives", "prescription"};
 
     private static final Map<String, String> ENGLISH = new HashMap<>();
 
@@ -82,6 +97,8 @@ final class FrenchWords {
         read("week", "semaine");
         read("weeks", "semaines sem");
         read("month", "mois");
+        read("year", "an ann\u00e9e");
+        read("years", "ans ann\u00e9es");
         read("hour", "heure");
         read("hours", "heures");
         read("for", "pendant pendent durant pour");
@@ -89,6 +106,7 @@ final class FrenchWords {
         read("apply", "appliquer appliquez");
         read("instill", "instiller mettre");
         read("inhale", "inhaler");
+        read("remove", "retirer retirez enlever enlevez");
         read("morning", "matin");
         read("noon", "midi");
         read("evening", "soir soirs");
@@ -125,13 +143,13 @@ final class FrenchWords {
         read("or", "ou");
         read("half", "demi demie");
         read("mouth", "bouche");
-        read("eye", "oeil \u0153il");
+        read("eye", "oeil \u0153il l'oeil l'\u0153il");
         read("eyes", "yeux");
         read("needed", "besoin");
         read("each", "chaque");
         read("nostril", "narine");
         read("nostrils", "narines");
-        read("ear", "oreille");
+        read("ear", "oreille l'oreille");
         read("ears", "oreilles");
         read("only", "seulement");
         read("wean", "sevrage");
@@ -165,6 +183,13 @@ final class FrenchWords {
         read("pregnant", "enceinte");
         read("skin", "peau");
         read("pain", "douleur douleurs");
+        read("nausea", "naus\u00e9e naus\u00e9es nausee nausees");
+        read("fever", "fi\u00e8vre fievre");
+        read("cough", "toux");
+        read("food", "nourriture");
+        read("right", "droit droite");
+        read("left", "gauche");
+        read("consecutive", "cons\u00e9cutifs cons\u00e9cutives");
     }
 
     private FrenchWords() {
@@ -177,14 +202,17 @@ final class FrenchWords {
     }
 
     /**
-     * Whether any word of a direction is clearly French.
+     * Whether any word of a direction is clearly French. {@code An} is, when no other word follows it, as in
+     * {@code x 1 an}.
      *
-     * @param words List of String lower-case words of the direction
+     * @param words List of String lower-case words and signs of the direction
      * @return boolean {@code true} when the direction is read as French
      */
     static boolean appearIn(List<String> words) {
-        for (String word : words) {
-            if (MARKERS.contains(word)) {
+        for (int i = 0; i < words.size(); i++) {
+            String next = i + 1 < words.size() ? words.get(i + 1) : "";
+            boolean year = words.get(i).equals("an") && (next.isEmpty() || !Character.isLetter(next.charAt(0)));
+            if (year || MARKERS.contains(words.get(i))) {
                 return true;
             }
         }
@@ -225,7 +253,38 @@ final class FrenchWords {
         if (word.equals("soirs") && isNumber(tokens.at(i - 1))) {
             return "nights";                                                       // "x 3 soirs"
         }
-        return inEnglish(word);
+        if (word.equals("selon") && tokens.is(i + 1, ADVICE)) {
+            return "as";                                                           // "ou selon avis": as directed
+        }
+        if (tokens.is(i, ADVICE) && tokens.is(i - 1, "selon")) {
+            return "directed";
+        }
+        if (word.equals("plus") && tokens.is(i - 1, "ou", "et")) {
+            return "more";                                                         // "10 jours ou plus"
+        }
+        if (tokens.is(i, "pendant", "durant", "dans") && tokens.is(i + 1, "la", "le")
+                && tokens.is(i + 2, "journ\u00e9e", "journee", "jour")) {
+            return "during";                                                       // "aux 2 heures pendant la journ\u00e9e"
+        }
+        return isBothEyes(tokens, i) || isBothEars(tokens, i) ? word : inEnglish(word);
+    }
+
+    /** {@code 1 goutte OU BID}, {@code BID OU x 7 jours}: here {@code ou} stands between no two choices. */
+    private static boolean isBothEyes(SigTokens tokens, int i) {
+        SigToken next = tokens.at(i + 1);
+        boolean choice = next.isWord() && !next.is("x", "pendant", "durant", "pour") || isNumber(next);
+        boolean drops = tokens.is(i - 1, "goutte", "gouttes", "gtt", "gtts") && !isNumber(next);
+        return tokens.is(i, "ou") && (!choice || drops);
+    }
+
+    /**
+     * {@code 4 gouttes AU BID}: the French {@code au} has the name of a time or a place behind it. In {@code au 4
+     * heures} it may be a slip for {@code aux}, so there it is not read as "at".
+     */
+    private static boolean isBothEars(SigTokens tokens, int i) {
+        SigToken next = tokens.at(i + 1);
+        return tokens.is(i, "au") && (!next.isWord() || isNumber(next) || next.is(CODES)
+                || next.is("q", "hs", "qhs", "prn", "x", "pendant", "durant", "pour"));
     }
 
     private static String inEnglish(String word) {
@@ -263,13 +322,39 @@ final class FrenchWords {
     }
 
     /**
-     * The value of a French number word.
+     * Finds the end of a number in words: {@code trois}, {@code vingt-huit}, {@code trente et un}.
      *
-     * @param word String lower-case word
-     * @return Integer the value, or {@code null} when the word is not a number
+     * @param tokens SigTokens the direction before translation
+     * @param i      int position
+     * @return int the position after the number, or {@code i} when there is none
      */
-    static Integer numberOf(String word) {
-        return NUMBERS.get(word);
+    static int number(SigTokens tokens, int i) {
+        int next = i;
+        int word = i;
+        while (NUMBERS.containsKey(tokens.at(word).word())) {
+            next = word + 1;
+            word = tokens.skip(next, "-", "et");
+        }
+        return next;
+    }
+
+    /**
+     * The value of a number in words. Of the longer ones only those from 17 to 39 are read, such as
+     * {@code vingt-huit}.
+     *
+     * @param tokens SigTokens the direction before translation
+     * @param i      int position of the first word
+     * @param next   int position after the last one
+     * @return int the value, or 0 when it is not read
+     */
+    static int valueOf(SigTokens tokens, int i, int next) {
+        int first = NUMBERS.get(tokens.at(i).word());
+        if (next == i + 1) {
+            return first;
+        }
+        int last = NUMBERS.get(tokens.at(next - 1).word());
+        boolean two = next <= i + 3 && last < 10 && (first == 10 ? last > 6 : first == 20 || first == 30);
+        return two ? first + last : 0;
     }
 
     /**

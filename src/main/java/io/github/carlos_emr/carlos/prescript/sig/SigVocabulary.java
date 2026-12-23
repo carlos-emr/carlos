@@ -68,7 +68,7 @@ final class SigVocabulary {
 
     /** Events a single dose is timed by: {@code 30 minutes before the procedure}. */
     static final Set<String> EVENTS = words("appointment procedure surgery dental dentist flight exam test scan mri ct"
-            + " imaging treatment operation colonoscopy chemotherapy chemo vaccination injection");
+            + " imaging treatment operation intervention colonoscopy chemotherapy chemo vaccination injection");
 
     /** Words that remark on a dose and never change its amount. */
     static final Set<String> REMARKS = words("well slowly gently evenly thinly generously sparingly liberally topically"
@@ -95,7 +95,7 @@ final class SigVocabulary {
             + " early last thing gone finished finish postop preop op operatively renally nkda nka previous current"
             + " present name causes contraindicated very ever slightly opening bedside working packed pocket burning"
             + " trouble turning batch cuff catch atc bolus opened sprinkled yogurt yoghurt applesauce pudding"
-            + " pregnant");
+            + " pregnant chewed swallowed neb nebs nebulized nebulised inj unprotected");
 
     /** Words that only link the parts of a direction. */
     static final Set<String> LINKING_WORDS = words("please patient pt basis to should must start starting begin"
@@ -121,7 +121,7 @@ final class SigVocabulary {
 
     /** Things that are measured but never dispensed: {@code 8 oz of water}, {@code 70 kg}. */
     static final Set<String> OTHER_MEASURES = words("oz ounce ounces glass glasses cup cups % kg lb lbs mmhg degrees"
-            + " years yrs breath breaths refill refills rf rfs repeat repeats l litre litres liter liters cm mm inch"
+            + " years yrs breath breaths refill refills rf rfs repeat repeats rpt rpts l litre litres liter liters cm mm inch"
             + " inches calories");
 
     /** Words that change how much is taken; left unread in a dosing clause, they withhold the quantity. */
@@ -141,7 +141,7 @@ final class SigVocabulary {
     /** Words about packing and handing out, addressed to the pharmacy. */
     static final Set<String> PACKING_WORDS = words("dispense dispensing dispensed disp deliver delivered delivery"
             + " blister bubble dosette dossette compliance pack packs packaging pharmacy fill fills pickup qty mitte"
-            + " witnessed observed supervised");
+            + " witnessed observed supervised dwi");
 
     /**
      * What a product is packed in: after a weight or a volume it says how much was handed out, not how much to take.
@@ -166,7 +166,7 @@ final class SigVocabulary {
 
     /** What a dose is given with: {@code using the syringe}, {@code in a prefilled pen}. */
     static final Set<String> HOLDERS = words("syringe syringes pen pens vial vials ampoule ampoules device inhaler"
-            + " puffer spacer aerochamber dropper spoon applicator nebulizer nebuliser autoinjector auto-injector"
+            + " puffer spacer aerochamber dropper spoon applicator nebulizer nebuliser autoinjector"
             + " bottle tube mask chamber");
 
     /**
@@ -220,13 +220,13 @@ final class SigVocabulary {
             "o2 sats");
 
     static {
-        weekdays(DayOfWeek.MONDAY, "mon monday mondays");
-        weekdays(DayOfWeek.TUESDAY, "tue tues tuesday tuesdays");
-        weekdays(DayOfWeek.WEDNESDAY, "wed weds wednesday wednesdays");
-        weekdays(DayOfWeek.THURSDAY, "thu thur thurs thursday thursdays");
-        weekdays(DayOfWeek.FRIDAY, "fri friday fridays");
-        weekdays(DayOfWeek.SATURDAY, "sat saturday saturdays");
-        weekdays(DayOfWeek.SUNDAY, "sun sunday sundays");
+        weekdays(DayOfWeek.MONDAY, "mon monday mondays qmon qmonday");
+        weekdays(DayOfWeek.TUESDAY, "tue tues tuesday tuesdays qtue qtues qtuesday");
+        weekdays(DayOfWeek.WEDNESDAY, "wed weds wednesday wednesdays qwed qwednesday");
+        weekdays(DayOfWeek.THURSDAY, "thu thur thurs thursday thursdays qthu qthur qthurs qthursday");
+        weekdays(DayOfWeek.FRIDAY, "fri friday fridays qfri qfriday");
+        weekdays(DayOfWeek.SATURDAY, "sat saturday saturdays qsat qsaturday");
+        weekdays(DayOfWeek.SUNDAY, "sun sunday sundays qsun qsunday");
         dayParts(DayMoment.Part.MORNING, "morning mornings morn am breakfast qam mane");
         dayParts(DayMoment.Part.NOON, "noon lunch lunchtime midday");
         dayParts(DayMoment.Part.AFTERNOON, "afternoon");

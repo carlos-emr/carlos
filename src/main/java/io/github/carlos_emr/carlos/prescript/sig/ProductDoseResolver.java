@@ -337,8 +337,11 @@ final class ProductDoseResolver {
             if (spoons || form.is(Trait.TOPICAL) && dose.unit() != DoseUnit.MILLILITRE) {
                 return weightOf(dose, beside);
             }
-            // "10 mL (500 mg)" of a liquid with 250 mg in an unknown volume cannot be checked
-            boolean unchecked = dose.unit() == DoseUnit.MILLILITRE && strength.volume() == null;
+            // "10 mL (500 mg)" of a liquid with 250 mg in an unknown volume cannot be checked, and neither can
+            // "1 vial (5 mg)" of a solution of 2 mg/mL
+            boolean unchecked = strength.volume() == null
+                    ? dose.unit() == DoseUnit.MILLILITRE || dose.unit() == DoseUnit.VIAL && form.is(Trait.LIQUID)
+                    : dose.unit() == DoseUnit.VIAL && strength.volume().sameValue(ExactAmount.ONE);
             if (!unchecked && strength.isComparableWith(beside.unit()) && !agrees(dose, beside)) {
                 return doubt(SigDoubt.STRENGTH_CONTRADICTS_COUNT);
             }
@@ -426,9 +429,11 @@ final class ProductDoseResolver {
 
     /** Whether a strength beside a count is the product's own, or what the whole count of this product holds. */
     private boolean agrees(Dose dose, Dose.Strength beside) {
-        boolean enemas = rectal && strength.volume() != null && dose.unit() != DoseUnit.MILLILITRE;
-        ExactAmount one = enemas ? strength.volume() : ExactAmount.ONE;
-        boolean each = (enemas || strength.volume() == null) && isHeldBy(beside, one);
+        // "1 enema (4 g)" of 4 g/60 mL, "1 syringe (40 mg)" of 40 mg/0.4 mL
+        boolean whole = strength.volume() != null
+                && (rectal && dose.unit() != DoseUnit.MILLILITRE || dose.unit() == DoseUnit.VIAL);
+        ExactAmount one = whole ? strength.volume() : ExactAmount.ONE;
+        boolean each = (whole || strength.volume() == null) && isHeldBy(beside, one);
         boolean total = isHeldBy(beside, dose.max().times(one));
         return switch (beside.scope()) {
             case EACH -> each;

@@ -110,6 +110,7 @@ final class NoteParser {
         int next = doses.concentration(i);
         next = next < 0 ? perBodyWeight(i) : next;
         next = next < 0 ? packageSize(i) : next;
+        next = next < 0 ? amountOfElement(i) : next;
         next = next < 0 ? takenWith(i) : next;
         next = next < 0 ? statedTotal(i) : next;
         next = next < 0 ? hoursOnAndOff(i) : next;
@@ -147,20 +148,50 @@ final class NoteParser {
         return measured && tokens.in(container, SigVocabulary.CONTAINERS) ? container + 1 : NONE;
     }
 
+    /**
+     * {@code (65 mg elemental iron)}, {@code 60 mg of elemental calcium}: what a tablet holds of the element alone,
+     * which is less than the strength its label may name.
+     */
+    private int amountOfElement(int i) {
+        AmountParser.Range amount = amounts.range(i);
+        AmountParser.Unit unit = amount == null ? null : amounts.unit(amount.next());
+        int at = unit == null || !unit.unit().isStrength() ? i : tokens.skip(unit.next(), "of");
+        return at > i && tokens.is(at, "elemental")
+                ? tokens.skip(at + 1, "iron", "fe", "calcium", "ca", "magnesium", "zinc", "zn") : NONE;
+    }
+
+    /**
+     * Reads a measure of something to drink: {@code a full glass of water}, {@code 8 oz of juice}.
+     *
+     * @param i int position
+     * @return int the position after it, or -1
+     */
+    int measureOfDrink(int i) {
+        int next = afterMeasure(i);
+        return next > 0 && tokens.in(next - 1, SigVocabulary.DRINKS) ? next : NONE;
+    }
+
+    /** The position after {@code a full glass of water}, {@code 8 oz}, or -1. */
+    private int afterMeasure(int i) {
+        int at = tokens.skip(i, "a", "the", "at", "least", "about", "full", "large", "small", "tall", "no", "not",
+                "more", "than");
+        AmountParser.Range count = amounts.range(at);
+        int measure = count == null ? at : count.next();
+        if (!tokens.in(measure, SigVocabulary.OTHER_MEASURES)) {
+            return NONE;
+        }
+        int next = tokens.skip(measure + 1, "of");
+        boolean choice = tokens.in(next, SigVocabulary.DRINKS) && tokens.is(next + 1, "or", "/")
+                && tokens.in(next + 2, SigVocabulary.DRINKS);
+        next = choice ? next + 2 : next;                                           // "in 1/2 cup water or juice"
+        return tokens.in(next, SigVocabulary.DRINKS) ? next + 1 : next;
+    }
+
     /** {@code with a full glass of juice}, {@code in 8 oz}, {@code with 75 mg tablet}. */
     private int takenWith(int i) {
-        if (tokens.is(i, "in", "with", "into")) {
-            int at = tokens.skip(i + 1, "a", "the", "at", "least", "about", "full", "large", "small", "tall", "no",
-                    "not", "more", "than");
-            AmountParser.Range count = amounts.range(at);
-            int measure = count == null ? at : count.next();
-            if (tokens.in(measure, SigVocabulary.OTHER_MEASURES)) {
-                int next = tokens.skip(measure + 1, "of");
-                boolean choice = tokens.in(next, SigVocabulary.DRINKS) && tokens.is(next + 1, "or", "/")
-                        && tokens.in(next + 2, SigVocabulary.DRINKS);
-                next = choice ? next + 2 : next;                                   // "in 1/2 cup water or juice"
-                return tokens.in(next, SigVocabulary.DRINKS) ? next + 1 : next;
-            }
+        int measured = tokens.is(i, "in", "with", "into") ? afterMeasure(i + 1) : NONE;
+        if (measured > 0) {
+            return measured;
         }
         PhraseMatch<Dose> other = tokens.is(i, "with", "alongside") && tokens.isNumber(i + 1)
                 ? doses.dose(i + 1) : null;
@@ -451,7 +482,7 @@ final class NoteParser {
      * {@code in the daytime} or just {@code awake}; elsewhere those words may say something else.
      */
     private int awake(int i, boolean hourly) {
-        boolean during = tokens.is(i, "during") || hourly && tokens.is(i, "in", "by", "through", "throughout");
+        boolean during = tokens.is(i, "during") || hourly && tokens.is(i, "in", "by", "through", "throughout", "for");
         int day = tokens.skip(i + 1, "the", "your");
         if (during && tokens.is(day, "day", "daytime")) {
             return tokens.skip(day + 1, "time", "hours", "only");
@@ -490,8 +521,9 @@ final class NoteParser {
         at = tokens.skip(at + 1, "need", "to", "be", "take", "taken", "use", "used", "give", "given", "instill", "wake",
                 "waking", "up", "patient", "child", "any", "dose", "doses", "for", "at", "during", "in", "through",
                 "throughout", "over", "the", "middle", "of");
-        return tokens.is(at, "night", "nights", "overnight", "nighttime")
+        int next = tokens.is(at, "night", "nights", "overnight", "nighttime")
                 ? tokens.skip(at + 1, "dose", "doses", "time", "hours") : NONE;
+        return tokens.is(next, "if", "when", "unless") ? NONE : next;              // "not at night if drowsy"
     }
 
     /**

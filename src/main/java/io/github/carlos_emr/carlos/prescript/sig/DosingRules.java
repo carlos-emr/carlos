@@ -299,10 +299,12 @@ final class DosingRules {
         return scan.dosing(during == null ? scan.courses.doses(i, often != null) : during);
     }
 
-    /** {@code q12h, 4 doses}: how many in all. {@code 1 dose BID} names no amount. */
+    /** {@code q12h, 4 doses}, {@code weekly, 3 injections}: how many in all. {@code 1 dose BID} names no amount. */
     static int countOfDoses(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
-        int count = tokens.is(i + 1, "dose", "doses") && tokens.isNumber(i) ? tokens.at(i).wholeValue() : 0;
+        boolean injections = tokens.is(i + 1, "injections", "shots");
+        boolean named = injections || tokens.is(i + 1, "dose", "doses");
+        int count = named && tokens.isNumber(i) ? tokens.at(i).wholeValue() : 0;
         if (count < 1 || scan.schedules.schedule(i) != null) {
             return NOT_MINE;
         }
@@ -311,7 +313,7 @@ final class DosingRules {
         if (ends && scan.lastBeforeJoint() instanceof Schedule) {
             return scan.dosing(new SigPhrase.DoseCount(count), after);
         }
-        if (count > 1 || scan.hasStarted()) {
+        if (injections || count > 1 || scan.hasStarted()) {
             return NOT_MINE;
         }
         scan.enter(Mode.DOSING);
@@ -335,14 +337,58 @@ final class DosingRules {
         return scan.dosing(new SigPhrase.SingleDose(false), tokens.is(next, "dose") ? next + 1 : NOT_MINE);
     }
 
-    /** {@code 1000 mg daily in 2 divided doses}: the amount is for the whole day. */
+    /** {@code 1000 mg daily in 2 divided doses}, {@code divided into 3 doses}: the amount is for the whole day. */
     static int dividedDoses(SigPhraseScan scan, int i) {
         SigTokens tokens = scan.tokens;
+        if (tokens.is(i, "in") && tokens.is(i + 2, "dose", "doses") && isAmountOfADay(scan, tokens.at(i + 1))) {
+            return scan.dosing(new SigPhrase.Divided(), i + 3);                    // "3 tabs per day in 3 doses"
+        }
         int at = tokens.is(i, "in", "as", "into") ? i + 1 : i;
         at = tokens.isNumber(at) ? at + 1 : at;
         at = tokens.skip(at, "equally", "equal", "evenly");
         int next = tokens.is(at, "divided", "split") ? tokens.skip(at + 1, "equal") : i;
+        next = next > i && tokens.is(next, "in", "into") && tokens.isNumber(next + 1)
+                ? tokens.skip(next + 2, "equal") : next;
         return scan.dosing(new SigPhrase.Divided(), next > i && tokens.is(next, "dose", "doses") ? next + 1 : NOT_MINE);
+    }
+
+    /** Whether the dose read last is said to be for a day and is enough for a number of doses. */
+    private static boolean isAmountOfADay(SigPhraseScan scan, SigToken doses) {
+        Dose dose = scan.last(Dose.class);
+        return dose != null && scan.last() instanceof Schedule day && day.isDailyRate() && day.times() == 1
+                && doses.wholeValue() > 0 && !ExactAmount.of(doses.wholeValue()).isAbove(dose.min());
+    }
+
+    /**
+     * {@code 300 mg/day divided BID}, {@code 6 tabs daily in divided doses TID}: the amount is for the whole day, and
+     * each dose is a part of it. Without {@code /day}, as in {@code 300 mg divided BID}, it may be the amount of each
+     * dose.
+     */
+    static int dividedThroughTheDay(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        int at = tokens.is(i, "in") ? i + 1 : i;
+        Schedule day = tokens.is(at, "divided", "split", "div") ? scan.last(Schedule.class) : null;
+        Dose dose = scan.last(Dose.class);
+        boolean daily = day != null && day.days() == 1 && day.times() == 1 && day.moments().isEmpty()
+                && dose != null && dose.isFixed() && scan.hasOneDose() && !scan.has(Course.class);
+        if (!daily) {
+            return NOT_MINE;
+        }
+        int next = tokens.skip(at + 1, ".", "equally", "evenly", "doses");
+        if (tokens.isEnd(next) || tokens.is(next, ",", ")", "x", "for")) {
+            return scan.dosing(new SigPhrase.Divided(), next);                     // "4 tabs daily, divided"
+        }
+        PhraseMatch<Schedule> often = scan.schedules.schedule(next);
+        boolean parts = often != null && often.phrase().days() == 1 && often.phrase().times() > 1
+                && often.phrase().doubt() == null && dose.strength() == null;
+        ExactAmount each = parts ? dose.max().dividedBy(ExactAmount.of(often.phrase().times())) : ExactAmount.ZERO;
+        if (!parts || dose.unit().isCounted() && dose.unit() != DoseUnit.MILLILITRE && each.wholeValue() < 1) {
+            return NOT_MINE;                                                       // "5 tabs daily divided BID"
+        }
+        scan.replace(dose, Dose.of(each, each, dose.unit(), false));
+        scan.replace(day, often.phrase());
+        scan.enter(Mode.DOSING);
+        return often.next();
     }
 
     /** {@code x 7 days}, {@code x 48 hours}. */
@@ -374,7 +420,7 @@ final class DosingRules {
         return length.next() + 1;
     }
 
-    /** {@code x 7 days or longer}, and {@code from 10 to 14 days}, which may also name days. */
+    /** {@code x 7 days or longer}, {@code at least 7 days}, and {@code from 10 to 14 days}, which may name days. */
     private static int lengthOrMore(SigPhraseScan scan, int i, PhraseMatch<Course> course) {
         SigTokens tokens = scan.tokens;
         if (tokens.is(course.next() - 1, "supply") && scan.has(Course.class)) {
@@ -385,7 +431,8 @@ final class DosingRules {
                 || scan.eventLengths.isOnePartAroundAnEvent(course.next()) || scan.eventLengths.mayBeLengthOfState(i)) {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);
         }
-        boolean more = tokens.is(course.next(), "or") && tokens.is(course.next() + 1, "more", "longer", "greater");
+        int next = scan.courses.afterOrMore(course.next());
+        boolean more = next > course.next() || scan.courses.isTheLeast(i, course.next());
         AmountParser.Range days = tokens.is(i - 1, "from") ? scan.amounts.range(i) : null;
         if (more || days != null && !days.min().sameValue(days.max())) {
             scan.doubt(SigDoubt.LENGTH_OPEN, i);
@@ -393,7 +440,7 @@ final class DosingRules {
         if (scan.isAfterThen() && scan.lastBeforeJoint() instanceof Schedule) {
             scan.endThen();                                                        // "then BID x 7 days"
         }
-        return scan.dosing(course.phrase(), more ? course.next() + 2 : course.next());
+        return scan.dosing(course.phrase(), next);
     }
 
     /**
@@ -790,6 +837,10 @@ final class DosingRules {
             scan.enter(Mode.DOSING);
             return everyDay;                                                       // "daily with breakfast and supper"
         }
+        boolean apart = scan.mode() == Mode.REMARK || scan.tokens.in(i - 1, SigVocabulary.HOLDERS);
+        if (everyDay > i + 1 && apart && isSaidOfTheDays(scan, everyDay)) {
+            return everyDay;                                                       // "BID with a spacer every day"
+        }
         // "1 patch (0.4 mg/24 h) twice a week": how fast the patch gives off its drug.
         boolean rate = scan.product.is(ProductForm.Trait.PATCH) && scan.tokens.is(i, "/", "per")
                 && scan.tokens.isNumber(i + 1);
@@ -813,6 +864,16 @@ final class DosingRules {
             scan.dropJoint();
         }
         return scan.dosing(schedule == null ? dosesADay(scan, i) : schedule);
+    }
+
+    /** {@code BID with food every day}: the days of a schedule that says how often a day, with no other dose near. */
+    private static boolean isSaidOfTheDays(SigPhraseScan scan, int next) {
+        Schedule often = scan.last(Schedule.class);
+        boolean several = often != null && often.days() == 1 && often.times() > 1;
+        List<SigPhrase> after = !several ? List.of()
+                : scan.phrases().subList(scan.phrases().lastIndexOf(often) + 1, scan.phrases().size());
+        return several && after.stream().noneMatch(phrase -> phrase instanceof Dose || phrase instanceof Course
+                || phrase instanceof SigPhrase.Joint) && !scan.doses.opensDose(next);
     }
 
     /** {@code 1 g and rub in BID}, {@code 1 tab and a glass of water daily}: how often the dose itself is used. */
