@@ -53,8 +53,6 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
 
     public List<BillingONExt> findByBillingNoAndKey(Integer billingNo, String key);
 
-    public List<BillingONExt> findByBillingNoAndPaymentIdAndKey(Integer billingNo, Integer paymentId, String key);
-
     /**
      * @param bExt a {@code payMethod} row
      * @return the payment type's name, or {@code null} when the row's value is not a number or
@@ -103,8 +101,6 @@ public interface BillingONExtDao extends AbstractDao<BillingONExt> {
      * {@code end} exclusive. Pass the day after the last reported day.
      */
     public List<BillingONExt> find(Integer billingNo, String key, Date start, Date end);
-
-    public List<BillingONExt> findByBillingNoAndPaymentNo(int billingNo, int paymentId);
 
     public List<BillingONExt> getClaimExtItems(int billingNo);
 

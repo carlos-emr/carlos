@@ -70,8 +70,9 @@ final class SigAnswerTable {
             return get("directions").replace("\\n", "\n");
         }
 
+        /** A product has several names, one on each line, as {@code RxUtil} passes them. */
         ProductContext product() {
-            return new ProductContext(get("form"), get("strength"), "", "", false, get("name"));
+            return new ProductContext(get("form"), get("strength"), "", "", false, get("name").replace("\\n", "\n"));
         }
 
         /** The expected answer, written as {@link #answer} writes the real one. */

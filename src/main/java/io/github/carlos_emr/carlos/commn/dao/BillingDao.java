@@ -113,6 +113,4 @@ public interface BillingDao extends AbstractDao<Billing> {
     List<Billing> search_bill_history_daterange(String providerNo, Date startBillingDate, Date endBillingDate);
 
     List<Billing> findByProviderStatusForTeleplanFileWriter(String hin);
-
-    List<Object[]> search_bill_generic(int billingNo);
 }

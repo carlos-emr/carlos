@@ -56,8 +56,6 @@ import java.util.*;
  * Updated by Eugene Petruhin on 21 jan 2009 while fixing missing "New Note" link
  */
 public class CaseManagementViewAction {
-
-    private static final Integer MAX_INVOICES = 20;
     private static Logger logger = MiscUtils.getLogger();
     private CaseManagementManager caseManagementManager = (CaseManagementManager) SpringUtils.getBean(CaseManagementManager.class);
     private IssueDAO issueDao = (IssueDAO) SpringUtils.getBean(IssueDAO.class);

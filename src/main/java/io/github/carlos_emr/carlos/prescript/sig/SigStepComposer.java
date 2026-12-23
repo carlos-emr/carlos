@@ -391,7 +391,7 @@ final class SigStepComposer {
         Dose count = strengthFirst ? second : first;
         Dose strength = strengthFirst ? first : second;
         boolean whole = strengthFirst && link == Link.BRACKET;                     // "500 mg (1 BID)"
-        return count.withStrength(strength.max(), strength.unit(), whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
+        return count.withStrengthOf(strength, whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
     }
 
     // ---- schedules

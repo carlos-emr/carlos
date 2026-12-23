@@ -94,11 +94,15 @@ class SigAnswerKeyUnitTest {
         assertThat(wrong).isEmpty();
     }
 
-    /** Where the key does not follow the independent reader, it says why. */
+    /**
+     * Where the key has a quantity and the independent reader another one or none, it says why. Where only the reader
+     * has a quantity, the reason in the answer says why.
+     */
     @ParameterizedTest(name = "{0}")
     @MethodSource("files")
     void shouldHaveANote_whereTheReaderGaveAnotherAnswer(Path file) throws IOException {
         List<String> unexplained = SigAnswerTable.rows(file).stream()
+                .filter(row -> !SigAnswerTable.NONE.equals(row.get("quantity")))
                 .filter(row -> !row.get("reader").isEmpty() && !row.get("reader").startsWith("same"))
                 .filter(row -> row.get("note").isEmpty())
                 .map(row -> row.place() + " " + row.get("directions")).toList();

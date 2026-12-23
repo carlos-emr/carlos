@@ -37,7 +37,6 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
 
 public interface ScheduleTemplateDao extends AbstractDao<ScheduleTemplate> {
-    List<ScheduleTemplate> findBySummary(String summary);
 
     List<Object[]> findSchedules(Date date_from, Date date_to, String provider_no);
 
@@ -46,8 +45,6 @@ public interface ScheduleTemplateDao extends AbstractDao<ScheduleTemplate> {
     List<ScheduleTemplate> findByProviderNoAndName(String providerNo, String name);
 
     List<ScheduleTemplate> findByProviderNo(String providerNo);
-
-    List<Object> findTimeCodeByProviderNo(String providerNo, Date date);
 
     List<Object> findTimeCodeByProviderNo2(String providerNo, Date date);
 }

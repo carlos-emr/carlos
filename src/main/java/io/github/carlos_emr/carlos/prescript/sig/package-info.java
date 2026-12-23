@@ -40,7 +40,9 @@
  *   <li><b>Tokens.</b> {@code SigLexer} splits the text into tokens and settles what each word is: it joins
  *       abbreviations ({@code b.i.d.}, {@code w/o}), reads French words as English ones ({@code FrenchWords}) and makes
  *       one number of every way a number is written ({@code WrittenNumbers}: {@code 1,000}, {@code one and a half},
- *       {@code 2 (two)}, {@code 250/50}). {@code ProductNames} takes the product's own name out.</li>
+ *       {@code 2 (two)}, {@code 250/50}). {@code ProductNames} takes the product's own name out,
+ *       {@code CombinedStrengths} makes one strength of {@code 875 mg/125 mg}, and {@code MisspeltWords} reads dosing
+ *       words that are one slip away from the right spelling.</li>
  *   <li><b>Phrases.</b> {@code SigPhraseParser} goes through the tokens once, from left to right. At each position the
  *       first rule that knows the text reads a {@code SigPhrase} from it: a dose, a schedule, a place, a length, a
  *       limit, a count for the pharmacy, a remark, or a doubt. The order of the rules in its two lists is part of the
@@ -51,7 +53,8 @@
  *       said twice ({@code RepeatedDoseResolver}). The product plays no part up to here, except that its form decides
  *       the meaning of a few words, such as {@code OD} and {@code os}.</li>
  *   <li><b>Answer.</b> {@code SigAnswerComposer} makes the {@code ParsedSig}: {@code ProductDoseResolver} turns an
- *       amount of drug into units of the product, {@code CourseCalculator} adds up the course in exact fractions,
+ *       amount of drug into units of the product ({@code CombinationDoseResolver} for a product with several
+ *       ingredients), {@code CourseCalculator} adds up the course in exact fractions,
  *       {@code MaximumDoseValidator} compares it with the written limits, {@code RouteResolver} and
  *       {@code QuestionResolver} choose the saved route and the question.</li>
  * </ol>

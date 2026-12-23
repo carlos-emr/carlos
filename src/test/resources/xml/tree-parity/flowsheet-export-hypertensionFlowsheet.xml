@@ -1,0 +1,22 @@
+<flowsheet name="hyptension" display_name="Hypertension Flowsheet" warning_colour="#E00000" recommendation_colour="yellow" ds_rules="hypertension.drl" dxcode_triggers="icd9:401" program_triggers="">
+  <indicator key="HIGH 1" colour="#E00000" />
+  <indicator key="HIGH" colour="orange" />
+  <indicator key="LOW" colour="#9999FF" />
+  <item measurement_type="BP" display_name="BP" guideline="Target &lt; 130/80" graphable="yes" value_name="BP" />
+  <item measurement_type="NOSK" display_name="Smoking" guideline="Number of Cigarettes/ per day" graphable="yes" value_name="#/per day" />
+  <item measurement_type="DIER" display_name="Diet/ Exercise" guideline="Proper diet; activity 2.5 hrs/wk" graphable="no" value_name="Reviewed" />
+  <item measurement_type="SODI" display_name="Salt Intake" guideline="" graphable="no" value_name="On Low Sodium Diet" />
+  <item measurement_type="DRPW" display_name="Drinks per Week" guideline="" graphable="no" value_name="# drinks per week" />
+  <item measurement_type="WT" display_name="Weight" guideline="" graphable="no" value_name="Kg" />
+  <item measurement_type="WAIS" display_name="Waist Circumference" guideline="" graphable="yes" value_name="cm" />
+  <item measurement_type="BMI" display_name="BMI" guideline="Target: 18.5 - 24.9 (kg/m&lt;sup&gt;2&lt;/sup&gt;)" graphable="yes" value_name="BMI" />
+  <item measurement_type="BMED" display_name="BP Med Changes" guideline="" graphable="no" value_name="Changed" />
+  <item measurement_type="ACR" display_name="Alb: creat ratio" guideline="Target: &lt; 2.0 M : &lt;2.8 F" graphable="yes" value_name="ACR" />
+  <item measurement_type="TCHD" display_name="Ratio (TC/HDL)" guideline="Ratio &lt; 4.0" graphable="yes" value_name="TC/HDL" />
+  <item measurement_type="TCHL" display_name="Total Cholestorol" guideline="" graphable="yes" value_name="T. Chol" />
+  <item measurement_type="LDL" display_name="LDL" guideline="LDL &lt; 2.5" graphable="yes" value_name="LDL" />
+  <item measurement_type="TG" display_name="Triglycerides" guideline="Target: &lt; 2.0 mmol/L" graphable="yes" value_name="TG" />
+  <item measurement_type="EGFR" display_name="eGFR" guideline="" graphable="yes" value_name="eGFR" />
+  <item prevention_type="Flu" display_name="Flu Vaccine" guideline="Annually" graphable="no" />
+  <item prevention_type="Pneumovax" display_name="Pneumococcal vaccine" guideline="" graphable="no" />
+</flowsheet>

@@ -43,32 +43,11 @@ import java.util.function.Consumer;
  */
 final class ProductDoseResolver {
 
-    /**
-     * One dose in units of the product.
-     *
-     * @param min ExactAmount smallest number of units
-     * @param max ExactAmount largest number of units
-     */
-    record Units(ExactAmount min, ExactAmount max) {
-
-        /**
-         * Compares two numbers of units by value.
-         *
-         * @param other Units another number of units
-         * @return boolean {@code true} for 1/2 and 2/4
-         */
-        boolean isSameAs(Units other) {
-            return min.sameValue(other.min) && max.sameValue(other.max);
-        }
-    }
-
     /** More tablets, puffs or patches than anyone takes at one time. */
     private static final ExactAmount MOST_UNITS = ExactAmount.of(20);
     /** More than anyone takes at one time, even when it says how much each holds: {@code 25 x 50 mg tabs}. */
     private static final ExactAmount MOST_CHECKED_UNITS = ExactAmount.of(40);
-    /** Less of a liquid than anyone can measure. */
-    private static final ExactAmount LEAST_MILLILITRES = ExactAmount.fraction(1, 20);
-    /** More of a liquid than one dose of a drug, when it was worked out from the strength. */
+    /** A bare number above this is no volume that anyone takes at once. */
     private static final ExactAmount MOST_MILLILITRES = ExactAmount.of(100);
     /** More cream than a pump or an applicator holds: {@code 1 pump (30 g)} names the tube. */
     private static final ExactAmount MOST_GRAMS_OF_CREAM = ExactAmount.of(10);
@@ -136,8 +115,10 @@ final class ProductDoseResolver {
         this.weighed = form.is(Trait.TOPICAL) || form.is(Trait.POWDER) && (applied || recorded.isPure())
                 || !recorded.written() && !form.is(Trait.ORAL_SOLID)
                 && (applied || form.is(Trait.POWDER) || product.isMeasuredInGrams());
-        ProductStrength typed = injected ? recorded : !recorded.written() ? ProductStrength.inNames(product.names())
-                : form.is(Trait.LIQUID) && recorded.volume() == null ? recorded.withVolumeIn(product.names()) : recorded;
+        boolean volumeMissing = form.is(Trait.LIQUID) && recorded.volume() == null;
+        ProductStrength typed = injected ? recorded
+                : !recorded.written() ? ProductStrength.inNames(product.names())
+                : volumeMissing ? recorded.withVolumeIn(product.names()) : recorded;
         // "Voltaren gel 100 g": the size of the tube
         this.strength = weighed && typed.isOnlyIn(DoseUnit.GRAM) ? recorded : typed;
         this.doubts = doubts;
@@ -174,9 +155,9 @@ final class ProductDoseResolver {
      * Works out one dose.
      *
      * @param dose Dose the dose, or {@code null}
-     * @return Units units of the product, or {@code null} when the dose cannot be counted
+     * @return UnitCount units of the product, or {@code null} when the dose cannot be counted
      */
-    Units resolve(Dose dose) {
+    UnitCount resolve(Dose dose) {
         if (dose == null) {
             return null;
         }
@@ -187,20 +168,20 @@ final class ProductDoseResolver {
         return dose.unit().isStrength() ? ofStrength(dose) : ofCount(dose);
     }
 
-    private Units doubt(SigDoubt why) {
+    private UnitCount doubt(SigDoubt why) {
         doubts.accept(why);
         return null;
     }
 
     // ---- an amount of drug
 
-    private Units ofStrength(Dose dose) {
+    private UnitCount ofStrength(Dose dose) {
         if (dose.isPairOrRange() && strength.ingredients().size() < 2) {
             return doubt(SigDoubt.NUMBER_UNCLEAR);                                 // "100-50 mg" of a 50 mg tablet
         }
         DoseUnit unit = dose.unit();
         if (unit == DoseUnit.GRAM && weighed && !injected) {
-            return new Units(dose.min(), dose.max());
+            return new UnitCount(dose.min(), dose.max());
         }
         if (unit == DoseUnit.INTERNATIONAL_UNIT && form.is(Trait.ORAL_SOLID) && !injected
                 && strength.isOnlyIn(DoseUnit.MICROGRAM)) {
@@ -236,19 +217,19 @@ final class ProductDoseResolver {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
         }
         if (isWrittenAsBothIngredients(dose) || dose.isFixed() && isWholeEnema(dose.max(), unit)) {
-            return new Units(ExactAmount.ONE, ExactAmount.ONE);
+            return UnitCount.ONE;
         }
-        Units held = unitsHolding(dose);
+        UnitCount held = unitsHolding(dose);
         return held == null ? doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE)
                 : strength.volume() == null ? asUnits(held) : asVolume(held);
     }
 
-    private Units unitsHolding(Dose dose) {
+    private UnitCount unitsHolding(Dose dose) {
         if (strength.ingredients().size() > 1) {
             return new CombinationDoseResolver(strength, form.is(Trait.SPLITTABLE)).resolve(dose);
         }
         return dose.second() != null ? null                                        // "875/125 mg" of an 875 mg tablet
-                : new Units(strength.holding(dose.min(), dose.unit()), strength.holding(dose.max(), dose.unit()));
+                : new UnitCount(strength.holding(dose.min(), dose.unit()), strength.holding(dose.max(), dose.unit()));
     }
 
     /** {@code 125 mg} of a suspension with 125 mg in an unknown volume. A vial and a sachet are counted. */
@@ -283,7 +264,7 @@ final class ProductDoseResolver {
      * Without a strength, one amount is taken for one unit when a unit can hold as much. {@code 100-200 mg} may be one
      * or two tablets, so it is not counted. {@code 2 x 500 mg} says how many there are.
      */
-    private Units asOneUnit(Dose dose) {
+    private UnitCount asOneUnit(Dose dose) {
         // "20 mEq IV" is drawn up from any number of vials
         boolean drawnUp = injected && (dose.unit() == DoseUnit.MILLIEQUIVALENT || dose.unit() == DoseUnit.MILLIMOLE);
         if (!drawnUp && !dose.min().isZero() && dose.saysWhatEachUnitHolds()) {
@@ -299,7 +280,7 @@ final class ProductDoseResolver {
         boolean spread = weighed || applied && form.isUnknown();
         boolean one = mayBeOneUnit && dose.isFixed() && !dose.min().isZero() && !drawnUp && !spread
                 && fitsInOneUnit(dose);
-        return one ? new Units(ExactAmount.ONE, ExactAmount.ONE) : doubt(SigDoubt.STRENGTH_UNKNOWN);
+        return one ? UnitCount.ONE : doubt(SigDoubt.STRENGTH_UNKNOWN);
     }
 
     private boolean fitsInOneUnit(Dose dose) {
@@ -309,7 +290,7 @@ final class ProductDoseResolver {
                 || !dose.unit().inBaseUnits(dose.max()).isAbove(DoseUnit.GRAM.inBaseUnits(most));
     }
 
-    private Units asUnits(Units units) {
+    private UnitCount asUnits(UnitCount units) {
         int parts = form.is(Trait.SPLITTABLE) ? 4 : 1;
         boolean divides = units.min().times(parts).wholeValue() > 0 && units.max().times(parts).wholeValue() > 0;
         // "17 g" of a powder with 3.4 g in a spoonful is an amount of the powder, not five spoonfuls
@@ -326,37 +307,28 @@ final class ProductDoseResolver {
         return rectal && strength.volume() != null && strength.isHeldBy(amount, unit, strength.volume());
     }
 
-    /**
-     * Whether anyone can measure a volume and take it at once.
-     *
-     * @param volume ExactAmount how many millilitres
-     * @return boolean {@code false} for 0.01 mL and for 500 mL
-     */
-    static boolean isMeasurable(ExactAmount volume) {
-        return !volume.isAbove(MOST_MILLILITRES) && !LEAST_MILLILITRES.isAbove(volume);
-    }
-
-    private Units asVolume(Units volume) {
+    private UnitCount asVolume(UnitCount volume) {
         if (rectal) {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
         }
-        boolean implausible = applied || !isMeasurable(volume.max()) || !isMeasurable(volume.min());
-        return implausible ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : volume;
+        return applied || !volume.isMeasurableVolume() ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : volume;
     }
 
     // ---- a number of units
 
-    private Units ofCount(Dose dose) {
+    private UnitCount ofCount(Dose dose) {
         if (!form.isTakenIn(dose.unit()) || isInjection() && NEVER_INJECTED.contains(dose.unit())) {
             return doubt(SigDoubt.UNIT_OF_ANOTHER_FORM);
         }
         boolean activity = isInjection() && !(dose.isFixed() && dose.max().sameValue(ExactAmount.ONE));
         if (dose.unit() == DoseUnit.UNSTATED && (isPoured || activity)) {
-            return doubt(SigDoubt.UNIT_MISSING);                                   // "1 BID" of a syrup, "10 BID" of insulin
+            return doubt(SigDoubt.UNIT_MISSING);                           // "1 BID" of a syrup, "10 BID" of insulin
         }
         Dose.Strength beside = dose.strength();
-        if (beside == null && dose.unit() == DoseUnit.MILLILITRE && strength.isPure() && form.is(Trait.POWDER) && !injected) {
-            return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);                       // "4 tsp" of a powder that is weighed
+        boolean spoonOfPowder = strength.isPure() && form.is(Trait.POWDER) && !injected
+                && dose.unit() == DoseUnit.MILLILITRE;
+        if (beside == null && spoonOfPowder) {
+            return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);               // "4 tsp" of a powder that is weighed
         }
         if (beside != null && beside.unit().isStrength()) {
             boolean spoons = form.is(Trait.POWDER) && beside.unit() == DoseUnit.GRAM && (dose.unit() == DoseUnit.SCOOP
@@ -374,10 +346,13 @@ final class ProductDoseResolver {
                 return doubt(SigDoubt.STRENGTH_UNKNOWN);
             }
         }
+        if (dose.unit() == DoseUnit.UNSTATED && (mayBeAnAmountOfDrug(dose.min()) || mayBeAnAmountOfDrug(dose.max()))) {
+            return doubt(SigDoubt.UNIT_MISSING);                                   // "0.125 daily" of a 0.125 mg tablet
+        }
         ExactAmount named = unitsNamedByStrength(dose);
         if (named != null) {
             // "Take 500 BID" of a 500 mg tablet is one tablet; "Take 10 daily" of a 5 mg tablet is ten or two
-            return dose.max().isAbove(MOST_UNITS) ? new Units(named, named) : doubt(SigDoubt.UNIT_MISSING);
+            return dose.max().isAbove(MOST_UNITS) ? new UnitCount(named, named) : doubt(SigDoubt.UNIT_MISSING);
         }
         boolean measured = form.is(Trait.LIQUID) || form.is(Trait.TOPICAL) || strength.volume() != null;
         boolean checked = beside != null && beside.unit().isStrength() && strength.isComparableWith(beside.unit());
@@ -387,7 +362,7 @@ final class ProductDoseResolver {
             default -> null;
         };
         return most != null && dose.max().isAbove(most)
-                ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new Units(dose.min(), dose.max());
+                ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : new UnitCount(dose.min(), dose.max());
     }
 
     /** A solution with units in each millilitre, such as insulin, is injected. */
@@ -395,6 +370,29 @@ final class ProductDoseResolver {
         boolean activity = strength.volume() != null && strength.ingredients().stream()
                 .allMatch(each -> each.unit() == DoseUnit.INTERNATIONAL_UNIT);
         return activity && !form.is(Trait.ORAL) && !form.is(Trait.TOPICAL);
+    }
+
+    /**
+     * Whether a number without a unit that is no whole number may be an amount of drug. {@code 0.125}, {@code 1/5} and
+     * {@code 12.5} are no parts of a tablet that anyone takes. {@code 2.5 daily} of a 5 mg tablet may be half a tablet
+     * or two and a half. {@code 1/2 daily} is half a tablet, whatever it holds.
+     */
+    private boolean mayBeAnAmountOfDrug(ExactAmount number) {
+        if (number.wholeValue() >= 0) {
+            return false;
+        }
+        boolean part = number.times(4).wholeValue() > 0 || number.times(3).wholeValue() > 0;
+        boolean decimal = number.toString().indexOf('/') < 0;
+        return !part || number.isAbove(MOST_NAMED_UNITS)
+                || decimal && strength.ingredients().stream().anyMatch(each -> isDose(number, each));
+    }
+
+    /** Whether so many milligrams, or so much in the unit of the strength, come to another number of units. */
+    private boolean isDose(ExactAmount number, ProductStrength.Ingredient each) {
+        ExactAmount units = number.dividedBy(each.amount());
+        ExactAmount inMilligrams = each.unit() == DoseUnit.MICROGRAM ? units.times(1000) : units;
+        return !units.sameValue(number) && (UnitCount.isTakenAtOnce(units, form.is(Trait.SPLITTABLE))
+                || UnitCount.isTakenAtOnce(inMilligrams, form.is(Trait.SPLITTABLE)));
     }
 
     /** How many units hold a number without a unit, when it may be an amount of drug, or {@code null}. */
@@ -414,7 +412,7 @@ final class ProductDoseResolver {
     }
 
     /** {@code 2 pumps (2.5 g)}, {@code 1 capful (17 g)}: a cream or a powder is dispensed by weight. */
-    private Units weightOf(Dose dose, Dose.Strength beside) {
+    private UnitCount weightOf(Dose dose, Dose.Strength beside) {
         boolean weight = beside.unit() == DoseUnit.GRAM && beside.scope() != Dose.Scope.EACH && !dose.max().isZero();
         if (!weight) {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
@@ -423,20 +421,27 @@ final class ProductDoseResolver {
         if (beside.amount().dividedBy(dose.max()).isAbove(most)) {
             return doubt(SigDoubt.IMPLAUSIBLE_COUNT);                              // "1 pump (30 g)"
         }
-        return new Units(beside.amount().times(dose.min()).dividedBy(dose.max()), beside.amount());
+        return new UnitCount(beside.amount().times(dose.min()).dividedBy(dose.max()), beside.amount());
     }
 
     /** Whether a strength beside a count is the product's own, or what the whole count of this product holds. */
     private boolean agrees(Dose dose, Dose.Strength beside) {
         boolean enemas = rectal && strength.volume() != null && dose.unit() != DoseUnit.MILLILITRE;
         ExactAmount one = enemas ? strength.volume() : ExactAmount.ONE;
-        boolean each = (enemas || strength.volume() == null) && strength.isHeldBy(beside.amount(), beside.unit(), one);
-        boolean total = strength.isHeldBy(beside.amount(), beside.unit(), dose.max().times(one));
+        boolean each = (enemas || strength.volume() == null) && isHeldBy(beside, one);
+        boolean total = isHeldBy(beside, dose.max().times(one));
         return switch (beside.scope()) {
             case EACH -> each;
             case TOTAL, RESTATED -> total;
             case UNSAID -> each || total;
         };
+    }
+
+    /** Both amounts have to fit a combination product: {@code 50/500 mg} is no tablet with 50 mg and 1000 mg. */
+    private boolean isHeldBy(Dose.Strength written, ExactAmount units) {
+        boolean one = written.second() == null || strength.ingredients().size() < 2;
+        return strength.isHeldBy(written.amount(), written.unit(), units)
+                && (one || strength.isHeldBy(written.second(), written.unit(), units));
     }
 
     /**

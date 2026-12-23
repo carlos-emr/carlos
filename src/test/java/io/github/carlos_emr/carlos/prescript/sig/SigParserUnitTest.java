@@ -226,6 +226,50 @@ class SigParserUnitTest {
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
     }
 
+    /** A number without a unit counts tablets, unless it may as well be an amount of the drug. */
+    @ParameterizedTest(name = "{0}, {1} -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 2 daily x 30 days         | 5mg       | 60",
+        "Take 1/2 daily x 30 days       | 0.5mg     | 15",
+        "Take 1 1/2 daily x 30 days     | 3mg       | 45",
+        "Take half daily x 30 days      | 0.5mg     | 15",
+        "Take 0.5 daily x 30 days       | 25mg      | 15",
+        "Take 0.5 daily x 30 days       | ''        | 15",
+        "Take 0.5 tab daily x 30 days   | 0.5mg     | 15",
+        "Take 0.5 daily x 30 days       | 0.5mg     | 0",
+        "Take 0.25 daily x 30 days      | 0.5mg     | 0",
+        "Take 2.5 daily x 30 days       | 5mg       | 0",
+        "Take 0.125 daily x 30 days     | 0.125mg   | 0",
+        "Take 0.1 daily x 30 days       | 100mcg    | 0",
+        "Take 12.5 daily x 30 days      | 25mg      | 0",
+        "Take 0.5-1 daily x 30 days     | 0.5mg     | 0",
+        "Take 1/5 daily x 28 days       | 1mg 5mcg  | 0",
+        "Take 1/5 tab daily x 30 days   | 5mg       | 6"})
+    void shouldNotCountANumber_thatMayBeAnAmountOfDrug(String directions, String strength, int quantity) {
+        ProductContext product = new ProductContext("TABLET", strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** Both amounts of a combination have to be those of the product, in any order. */
+    @ParameterizedTest(name = "{0}, {1} {2} -> {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1 tab 50/1000 mg BID x 7 days   | TABLET  | 1000mg 50mg  | 14",
+        "Take 1 tab 50/1000 BID x 7 days      | TABLET  | 50mg 1000mg  | 14",
+        "Take 1 tab 50/500 mg BID x 7 days    | TABLET  | 1000mg 50mg  | 0",
+        "Take 1 tab 50/500 BID x 7 days       | TABLET  | 50mg 1000mg  | 0",
+        "Take 50/500 mg 1 tab BID x 7 days    | TABLET  | 50mg 1000mg  | 0",
+        "5/325, 1-2 tabs q6h x 3 days         | TABLET  | 5mg 325mg    | 24",
+        "10/325, 1-2 tabs q6h x 3 days        | TABLET  | 5mg 325mg    | 0",
+        "2 puffs (250/25) BID x 30 days       | AEROSOL | 250mcg 25mcg | 120",
+        "2 puffs (125/25) BID x 30 days       | AEROSOL | 250mcg 25mcg | 0",
+        "Take 1 tab BID, BP goal 100/60, x 7 days | TABLET | 100mg 25mg | 14"})
+    void shouldCompareBothStrengths_ofACombination(String directions, String form, String strength, int quantity) {
+        ProductContext product = new ProductContext(form, strength, "", "", false, "");
+
+        assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
     /** A hand-typed drug has no strength on file; the one in its name counts, and its own numbers are no dose. */
     @ParameterizedTest(name = "{0}, {1} -> {2}")
     @CsvSource(delimiter = '|', value = {

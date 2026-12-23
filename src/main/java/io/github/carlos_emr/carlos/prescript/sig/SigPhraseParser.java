@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Turns the tokens of a direction into phrases.
@@ -47,6 +48,11 @@ final class SigPhraseParser {
         /** Reads the text at a position and answers the position after it, or {@link SigPhraseScan#NOT_MINE}. */
         int read(SigPhraseScan scan, int i);
     }
+
+    /** What says something about a step of its own. A step without one of these was not read. */
+    private static final Set<Class<? extends SigPhrase>> SAID_OF_A_STEP = Set.of(Dose.class, Schedule.class,
+            Course.class, SigPhrase.StepDown.class, SigPhrase.Stop.class, SigPhrase.Doubtful.class,
+            SigPhrase.Cycles.class, SigPhrase.Again.class, SigPhrase.DaysOff.class, SigPhrase.DoseCount.class);
 
     private static final List<Rule> IN_A_DIRECTION = List.of(
             SeparatorRules::sentenceEnd, SeparatorRules::listNumber, PharmacyRules::registrationNumber,
@@ -167,19 +173,11 @@ final class SigPhraseParser {
         for (int s = 0; s < steps.size(); s++) {
             int end = s + 1 < steps.size() ? steps.get(s + 1)[1] : size;
             boolean read = phrases.subList(steps.get(s)[1], end).stream()
-                    .anyMatch(SigPhraseParser::saysSomethingOfAStep);
+                    .anyMatch(phrase -> SAID_OF_A_STEP.contains(phrase.getClass()));
             if (!read && mentionsDosing(scan, steps.get(s)[0])) {
                 scan.doubt(SigDoubt.UNREAD_STEP, steps.get(s)[0]);
             }
         }
-    }
-
-    private static boolean saysSomethingOfAStep(SigPhrase phrase) {
-        return switch (phrase) {
-            case Dose _, Schedule _, Course _, SigPhrase.StepDown _, SigPhrase.Stop _, SigPhrase.Doubtful _,
-                    SigPhrase.Cycles _, SigPhrase.Again _, SigPhrase.DaysOff _, SigPhrase.DoseCount _ -> true;
-            default -> false;
-        };
     }
 
     /** {@code then switch to Tylenol}: the treatment with this drug ends. With a number it may be this drug. */

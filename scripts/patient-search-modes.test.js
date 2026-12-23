@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -49,7 +49,8 @@ test('every mode the form offers is checked, and no mode that it does not', () =
 
 test('the name predicate is a PREFIX match on the surname, as the DAO writes it', () => {
   assert.match(LIST_QUERY, /d\.lastName LIKE :lastName ESCAPE '!'/);
-  assert.match(LIST_QUERY, /parameters\.put\("lastName", escapeLike\(names\[0\]\.trim\(\)\) \+ "%"\)/);
+  assert.match(DAO, /private static final String FIELD_LAST_NAME = "lastName";/);
+  assert.match(LIST_QUERY, /parameters\.put\(FIELD_LAST_NAME, escapeLike\(names\[0\]\.trim\(\)\) \+ "%"\)/);
   const sql = MODES.find((mode) => mode.name === 'search_name').predicate('d', 'fake-smith,jo');
   assert.match(sql, /d\.last_name LIKE 'fake-smith%'/);
   // The DAO also matches the alias on the given-name half.
@@ -69,7 +70,8 @@ test('the HIN oracle matches the shared list query used by the search page', () 
 });
 
 test('phone and address are SUBSTRING matches, and phone covers both numbers', () => {
-  assert.match(LIST_QUERY, /parameters\.put\("phone", "%" \+ digits \+ "%"\)/);
+  assert.match(DAO, /private static final String FIELD_PHONE = "phone";/);
+  assert.match(LIST_QUERY, /parameters\.put\(FIELD_PHONE, "%" \+ digits \+ "%"\)/);
   assert.match(LIST_QUERY, /regexp_replace', d\.phone, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
   assert.match(LIST_QUERY, /regexp_replace', d\.phone2, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
   const mode = MODES.find((mode) => mode.name === 'search_phone');
@@ -114,7 +116,8 @@ test('the demographic-number predicate refuses anything but digits', () => {
 test('date of birth is three LIKE matches on three columns, bound from the parsed keyword', () => {
   assert.match(LIST_QUERY, /d\.yearOfBirth LIKE :year AND d\.monthOfBirth LIKE :month AND d\.dateOfBirth LIKE :day/);
   // Issue #3956: the DAO binds DobSearchPattern's segments, not "<segment>%".
-  assert.match(LIST_QUERY, /parameters\.put\("month", dob\.get\(\)\.month\(\)\)/);
+  assert.match(DAO, /private static final String PARAM_MONTH = "month";/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_MONTH, dob\.get\(\)\.month\(\)\)/);
   const [full, yearMonth, anyMonth] = MODES.filter((mode) => mode.name === 'search_dob');
   assert.ok(full && yearMonth && anyMonth, 'full, year-month and wildcard DOB shapes must all be checked');
 

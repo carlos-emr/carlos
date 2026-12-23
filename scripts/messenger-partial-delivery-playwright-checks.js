@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Messenger Reply ▸ Send and Archive to a colleague who stopped being an active provider while the compose page was
  * open (#6934). A ticked recipient with no active provider record cannot receive a message and is left out; the reply

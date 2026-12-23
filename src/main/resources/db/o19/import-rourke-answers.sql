@@ -1,4 +1,5 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 CARLOS Contributors
 -- The archive remains unchanged for P7, cleanup and recovery. Match the
 -- edition byte-for-byte even on case-insensitive databases. Newly created
 -- forms never have an imported ID. Duplicate or invalid answers must fail

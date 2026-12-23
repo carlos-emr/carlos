@@ -264,6 +264,15 @@ Each GitHub release contains:
   (>= ...)` in `debian/control` is the oldest CLI its maintainer scripts can
   run with, and is raised only when they start using a new verb or flag.
 
+The release WAR, SBOM and DrugRef builds accept a file from a Maven repository
+only if its SHA-512 is on the committed list (`.mvn/checksums/`,
+`debian/drugref-maven-checksums/`); see `docs/maven-trusted-checksums.md`. A
+pull request that bumps a dependency or plugin records the list again, so the
+release never meets an unlisted artifact. Those builds run Maven through
+`scripts/release-maven/mvn`, which waits out a Maven Central 429 for up to 10
+minutes and then continues through the Google Cloud mirror under the same list;
+if downloads are still refused after 25 minutes, re-run the failed job.
+
 GitHub source archives supplement but do not replace the compiled WAR. Verify a
 download before deployment:
 

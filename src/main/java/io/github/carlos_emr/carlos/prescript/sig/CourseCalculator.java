@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.ProductDoseResolver.Units;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -172,13 +171,13 @@ final class CourseCalculator {
 
     /** What a step comes to, or {@code null} when a part of it is missing. */
     private ExactAmount amountOf(SigReading.Step step) {
-        List<Units> units = new ArrayList<>();
+        List<UnitCount> units = new ArrayList<>();
         ExactAmount sum = ExactAmount.ZERO;
         boolean complete = !step.doses().isEmpty();
         boolean limited = reading.asNeeded() || reading.onOccasion();
         ExactAmount most = complete && limited ? maximums.most(step, reading.maxima()) : null;
         for (SigReading.TimedDose dose : step.doses()) {
-            Units one = product.resolve(dose.dose());
+            UnitCount one = product.resolve(dose.dose());
             ExactAmount times = administrations(step, dose.schedule());
             // a written count is what the prescriber wants handed out, so nothing is worked out from the maximum
             boolean open = most != null && reading.dispensed() != null;
@@ -208,7 +207,7 @@ final class CourseCalculator {
     }
 
     /** {@code daily x 30} is 30 days or 30 tablets, which is the same only for one tablet a day. */
-    private static boolean isUnclearNumber(SigReading.Step step, SigReading.TimedDose dose, Units one) {
+    private static boolean isUnclearNumber(SigReading.Step step, SigReading.TimedDose dose, UnitCount one) {
         boolean number = step.course() != null && step.course().counted() == Course.Counted.DAYS_OR_UNITS;
         boolean oneADay = step.doses().size() == 1 && one.min().sameValue(ExactAmount.ONE)
                 && one.max().sameValue(ExactAmount.ONE) && (dose.site() == null || dose.site().places() == 1);

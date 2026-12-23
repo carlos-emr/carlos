@@ -135,6 +135,9 @@ class SigStepComposerUnitTest {
         "Take 1 tab BID xyzzy x 7 days                                    | 1 tablet BID 7 days; UNKNOWN_WORD \"xyzzy\"",
         "Take 1 tab BID and PRN x 7 days                                  | 1 tablet BID 7 days; as needed; MAY_REPEAT",
         "Take 1 tab BID, may repeat once x 7 days                         | 1 tablet BID 7 days; MAY_REPEAT \"may\"",
+        "Take 1 tab BID or as needed x 7 days                             | 1 tablet BID 7 days; as needed; MAY_REPEAT",
+        "Take 1 tab BID or if in pain x 7 days                            | 1 tablet BID 7 days; MAY_REPEAT \"if\"",
+        "Take 1 tab prn or BID x 7 days                                   | 1 tablet BID 7 days; as needed; MAY_REPEAT",
         "Take 1 tab BID x 7 days. May take an extra tab if needed         | 1 tablet BID 7 days; EXTRA_DOSE \"take\"",
         "Take 1 tab BID, may take TID if needed x 7 days                  | 1 tablet BID 7 days; DOSE_CHANGE \"take\"",
         "Take 1 tab q4h while awake x 7 days                              | 1 tablet q4h 7 days; HOURLY_WHILE_AWAKE",
@@ -179,6 +182,10 @@ class SigStepComposerUnitTest {
         "Take 1 tab BID, may take with food x 7 days",
         "Take 1 tab BID, may take another antacid x 7 days",
         "Take 1 tab BID with food x 7 days",
+        "Take 1 tab BID for pain or if vomiting x 7 days",
+        "Take 1 tab BID or as directed x 7 days",
+        "Take 1 tab BID or less often x 7 days",
+        "Take 1 tab BID 2 hours before other medications x 7 days",
         "Take 1 tab BID for anxiety and sleep x 7 days"})
     void shouldHaveNoDoubt_whenARemarkGivesNoOtherDose(String written) {
         assertThat(SigReadingText.of(written, "TABLET")).isEqualTo("1 tablet BID 7 days");

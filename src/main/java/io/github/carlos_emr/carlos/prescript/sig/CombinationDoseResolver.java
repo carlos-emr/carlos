@@ -22,8 +22,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-import io.github.carlos_emr.carlos.prescript.sig.ProductDoseResolver.Units;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -39,9 +37,6 @@ import java.util.List;
  * @since 2026-12-23
  */
 final class CombinationDoseResolver {
-
-    /** Nobody writes a dose of more units of such a product by its strength. */
-    private static final ExactAmount MOST_UNITS = ExactAmount.of(4);
 
     /** The parts of a tablet that people take. */
     private static final int PARTS = 4;
@@ -67,25 +62,25 @@ final class CombinationDoseResolver {
      * Converts an amount of drug.
      *
      * @param dose Dose an amount of one ingredient, or of two as in {@code 100/25 mg}
-     * @return Units how many units, or millilitres when the strength is per volume; {@code null} when no ingredient
+     * @return UnitCount how many units, or millilitres when the strength is per volume; {@code null} when no ingredient
      *         fits, or two fit differently
      */
-    Units resolve(Dose dose) {
+    UnitCount resolve(Dose dose) {
         List<ProductStrength> parts = strength.parts(dose.unit());
-        List<Units> found = new ArrayList<>();
+        List<UnitCount> found = new ArrayList<>();
         boolean part = false;
         for (int i = 0; i < parts.size(); i++) {
-            Units units = new Units(parts.get(i).holding(dose.min(), dose.unit()),
+            UnitCount units = new UnitCount(parts.get(i).holding(dose.min(), dose.unit()),
                     parts.get(i).holding(dose.max(), dose.unit()));
             if (dose.second() != null && !isHeldByAnother(parts, i, dose, units.max())) {
                 continue;
             }
             part = part || isPartOfATablet(units.min());
-            if (isPlausible(units.min()) && isPlausible(units.max()) && found.stream().noneMatch(units::isSameAs)) {
+            if (isPlausible(units) && found.stream().noneMatch(units::isSameAs)) {
                 found.add(units);
             }
         }
-        Units one = new Units(whole, whole);
+        UnitCount one = new UnitCount(whole, whole);
         if (found.stream().anyMatch(one::isSameAs)) {
             return part ? null : one;
         }
@@ -97,12 +92,9 @@ final class CombinationDoseResolver {
                 && units.times(PARTS).wholeValue() > 0;
     }
 
-    private boolean isPlausible(ExactAmount units) {
-        if (strength.volume() != null) {
-            return ProductDoseResolver.isMeasurable(units);
-        }
-        int halves = splittable ? units.times(2).wholeValue() : -1;
-        return units.wholeValue() > 0 && !units.isAbove(MOST_UNITS) || halves == 1 || halves == 3;
+    private boolean isPlausible(UnitCount units) {
+        return strength.volume() != null ? units.isMeasurableVolume()
+                : UnitCount.isTakenAtOnce(units.min(), splittable) && UnitCount.isTakenAtOnce(units.max(), splittable);
     }
 
     /** {@code 400/80 mg} of an 800 mg/160 mg tablet: both ingredients have to come to the same number of tablets. */

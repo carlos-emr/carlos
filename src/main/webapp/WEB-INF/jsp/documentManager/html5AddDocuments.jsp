@@ -65,6 +65,7 @@
     <title><fmt:message key="inboxmanager.document.title"/></title>
     <!-- Prototype.js/Scriptaculous removed — using vanilla JS (Phase 1c migration) -->
     <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
+    <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/fontawesome-all.min.css"/>
 
     <%
         QueueDao queueDao = (QueueDao) SpringUtils.getBean(QueueDao.class);

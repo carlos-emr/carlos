@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Server-log signatures scripts/deb-server-log-audit.sh reports as KNOWN instead of failing.
 #
 # Format: one entry per line, an extended regex (matched against the whole

@@ -1,4 +1,4 @@
-# Flyway migrations shipped in a published CARLOS release tag: <tag> <path> <sha256 of the file, line endings ignored>.
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Read by scripts/flyway-upgrade-check.test.js. Paths are under database/mysql/migration/.
 #
 # A listed migration must never be renamed, removed or edited: installs of that tag have run it.
@@ -99,3 +99,51 @@ floor 2026.08 1.0.60
 2026.08.0-beta6 common/V1.0.59.32__preserve_native_archive_capacity.sql d373cdb6fba36ef51fe23a7a16b4d58215da75332179f8b5f702d2a64d385515
 2026.08.0-beta6 on/V1.0.59.28__preserve_oscar19_text_capacity.sql 8210ba25f89659279a0b067c44bc8a3d77ace1f90426bd200a4407b00c242eee
 2026.08.0-beta7 common/V1.0.59.33__audit_imported_billing_filenames.sql 75fbdd8acaa9ba818271b3ec4f0e984590030910c2715776866a67abb8bccef6
+2026.08.0-beta10 bc/V1.0.59.36__preserve_bc_history_amount.sql 1735d7c55bf0eea197a23cd1061b63381dd42803165ecfd53b390cbc734bff20
+2026.08.0-beta10 common/V1.0.59.34__preserve_unassigned_digital_signatures.sql c10bec960e0b6a18568cfd1159c8a613e924569187157391234711b82dd1c2b0
+2026.08.0-beta10 common/V1.0.59.35__freeze_imported_signature_ownership.sql 1c1e8606f53cddcfa23aac8343b9e326ec4bbc427ae34e8d705b8a531e8f3b2d
+2026.08.0-beta10 common/V1.0.59.37__rx_favorite_groups.sql 69d8da99b96b53f46f4a89ec66e72de47dcf3ff1a34c453b1a2bae70cf642423
+2026.08.0-beta10 common/V1.0.59.38__rx_submission_receipts.sql f3317efd934a3f0c0cc1ddafad80fbc4c6c26258a809566a317a1cc31bb976df
+2026.08.0-beta10 common/V1.0.59.39__rx_original_versions.sql 75d916bb905a540018caac03e570ee92cbca9af2ec0a1aa98fc31729ed2c58ac
+2026.08.0-beta10 common/V1.0.59.40__cds_native_field_baselines.sql face92d51901a295ef55c172e8446bdef0027b7b3158861e05d7cd7ae1044bf2
+2026.08.0-beta10 common/V1.0.59.41__cds_export_ledger.sql 7377d0fcbd33984ce1eb514f0c43b72b4cbe463e3c757d572f0ebb606cceb914
+2026.08.0-beta10 common/V1.0.59.42__cds_export_artifact_attempts.sql e948106108e1b3e24a6f2c9db3447784cf134b642ba3ea785b10f8b04ca3c598
+2026.08.0-beta10 common/V1.0.59.43__seed_admin_cds_import_permission.sql f187745ca21a296e36943347f26b9a3054a09597185e1e03fa73b0f1bc134103
+2026.08.0-beta10 common/V1.0.59.44__index_cds_hrm_patient_scope.sql 568e21aee912e53455683b0631a7081e28cb49dd1054ad4e0b9fcb46a3ac77ed
+2026.08.0-beta10 common/V1.0.59.45__cds_export_held_patients.sql b235460805a4d850b5a3dc4e1e9904db5934e556bf421509daa2e34ba6892239
+2026.08.0-beta10 common/V1.0.59.46__index_measurements_deleted_owners.sql 6efbc2f60f1013ee44fa46b39ec9aec3075d42f072f5bc3c25e4fb81cc5d1731
+2026.08.0-beta10 common/V1.0.59.47__index_cds_laboratory_result_native_lab.sql 94d32b7265e4d21ddb52f95b67ab2d08ce7cf79607d8e171c4e072f2a4a9764e
+2026.08.0-beta10 common/V1.0.59.48__index_cds_import_unit_patient_id.sql 0afd67b26282e51cf43e41ea805d5df86a51fd2a9841506e8be1538b52e403cf
+2026.08.0-beta10 common/V1.0.59.49__cds_export_attempt_checkpoint.sql fddca2d54a547bca14e649f11251c636d6133f4720c157d8eb2f574ca1f6292e
+2026.08.0-beta10 common/V1.0.59.50.1__index_historical_roster_provider_period.sql 8e7b95c1668dae5c27423691199fa42ff7c4583e7648fd966a49afc939314d80
+2026.08.0-beta10 common/V1.0.59.50.2__ensure_historical_roster_lookup.sql 67e88673f4a6b1499760a5e85302dcfcd9e34d886562ca601d32e5668fae4cb7
+2026.08.0-beta10 common/V1.0.59.50__cds_preparation_payload_capacity.sql 1b23f994a3a6d9f7137127f3420947c28ab5c5f9666ca0586bb8bb777717d603
+2026.08.0-beta10 common/V1.0.59.56__preserve_medication_archive_history.sql cd4aa5949f3c692b53bcfab4eaf6889a3acbcdc62a4009991242ba9916cc0d1c
+2026.08.0-beta10 common/V1.0.59.57__widen_bpmh_medication_history.sql d0c31f713714f1e099cba916b76d90ce7bd7e0c330073b17108b3b3d3afbb54d
+2026.08.0-beta10 common/V1.0.59.58__record_medication_components.sql 815e0267b4b16f63dd4bc04431fe643786aca06c445d59a36cc6f1853ca3fc9f
+2026.08.0-beta10 common/V1.0.59.59__widen_medication_favorites.sql bf8368a64d28ed7765ca1e115e4308676dd04cf605d89128835479813f25749a
+2026.08.0-beta10 common/V1.0.59.60__widen_bpmh_note.sql c11e39214e4f05253a5bbb324f74683b612e11416ac37946fa1c39eaafc2c27e
+2026.08.0-beta10 common/V1.0.59.61__widen_prescription_method.sql 441364b99a35ad47bf025b8df5f3c28878c305a91378c36d968018cfdcc57559
+2026.08.0-beta10 common/V1.0.59.62__queue_lab_measurement_filing.sql 03758a2816546ebefd8b1ea85d604b11081077d06b8149a3db44eee7bbadd5c1
+2026.08.0-beta10 on/V1.0.59.50.3__index_ohip_billing_file_owners.sql bd37dfd4b794c5523ed40574f80dd62be08caed88ba38b107ed548e23c8ce7cf
+2026.08.0-beta11 bc/V1.0.59.70__seed_bc_billing_reference_data.sql 805471fcfa812356ee3e55a9c69587b5679c95155974bd50e8ceff75b3d53cc2
+2026.08.0-beta11 bc/V1.0.59.84__align_wcb_provider_no.sql 657f6f537007d05f89a4d0121bf8f54c644164637c5290357654ce15decbeb74
+2026.08.0-beta11 common/V1.0.59.63__widen_oscar_lab_fields.sql 2f08f8854008ff1aede470e87de92c406f8a17bb8dc63f674e94b63eee48c3bc
+2026.08.0-beta11 common/V1.0.59.65__finish_oscar_text_widening.sql bdc6f23c61f88edba2a081d3ce75c4ee37a8bbf524b5a74f5f4d9f7f0fe7bf16
+2026.08.0-beta11 common/V1.0.59.67__index_scratch_pad_provider_history.sql 0307561a6be68d14fb2504a407003408c59c8eb66d497fe69970371e53a6441b
+2026.08.0-beta11 common/V1.0.59.69__record_teleplan_practitioners.sql d9b4ff4be864265b5510bb2ba181d23100990b6eb4fa53335a4e53f2b62f662f
+2026.08.0-beta11 common/V1.0.59.71.1__complete_adopted_phone_columns.sql 7e06f16694449102eafdc58e49b97a139554493151f58a14d539fa2baade240f
+2026.08.0-beta11 common/V1.0.59.71__phone_number_columns_and_archive.sql fa8f2c30fd90e80cb1337e821751bc880cfd893c14f0077532b63650b67408ed
+2026.08.0-beta11 common/V1.0.59.73__record_eform_replacements.sql 3ac6579415251cce798c648d2b157f01ad41d97a1f5b7e5ec1d1c829beb2ee44
+2026.08.0-beta11 common/V1.0.59.74__record_reciprocal_relationships.sql e716750cd1ef5569ce75ce593cb6a91b2ac2b70034e7350df42029fb9f3c6a66
+2026.08.0-beta11 common/V1.0.59.75__default_patient_program.sql fed489adc24dad281e67e4ec8803f8d6c9e5fc751bb9feaeca746ca265e6a993
+2026.08.0-beta11 common/V1.0.59.76__preserve_legacy_form_patient_details.sql 87a52f290df172a7d57dcd9a9394d9744176ad37d2fa9d510e1e1538e038b86f
+2026.08.0-beta11 common/V1.0.59.77__chartspace_layout.sql 6c7e294a7c8971142a966c70dc9994ef3b6bd34ffa379ed7024a755edc3f8ad9
+2026.08.0-beta11 common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql 5f00a726a709e067dd8c943735eaf99ca243b723527729b9ded7e7b425e40b7f
+2026.08.0-beta11 common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql de5cf2f6177019e74973ac4fa3270e526f8a4e95c9d689751a8d5052be94358a
+2026.08.0-beta11 common/V1.0.59.80__add_clinical_programs.sql 7430e30a142cef7ffa7eac0e0bac8f8daa9f88fbf81601190dc347344a5d356c
+2026.08.0-beta11 common/V1.0.59.81__fix_hibernate_schema_drift.sql 45b109c1982cecffdf0925aa074a96002218f92aa45ba9970fc62e7ab813cb10
+2026.08.0-beta11 common/V1.0.59.82__account_mfa_attempts.sql 4f31997816d260a303c101247066df0ada3c931664bed5fbfe7497b3a0857edf
+2026.08.0-beta11 common/V1.0.59.83__appointment_search.sql 258c0b04f482dd5467af15bce1307abf5670ec162b41a12592918eef2065baae
+2026.08.0-beta11 on/V1.0.59.64__widen_oscar_billing_fields.sql 8a0efd8bdde7e7ea51cb502e186ea3f9ae817afe95b1fa8decefda7aaa5d6445
+2026.08.0-beta11 common/V1_0_59_72__Convert_phone_numbers.java 3ae58fab7899a29f5b0d321eca05aef2607a9a2a30e5d82a70058ecdaa741368

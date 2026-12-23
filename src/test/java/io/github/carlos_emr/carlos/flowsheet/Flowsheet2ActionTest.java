@@ -145,7 +145,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
-        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var root = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent())).getRootElement();
         var namespace = root.getNamespace();
         assertThat(root.getChild("header", namespace).getChild("item", namespace)
                 .getChild("rules", namespace).getChild("recommendation", namespace).getAttributeValue("message"))
@@ -172,7 +172,7 @@ class Flowsheet2ActionTest extends CarlosWebTestBase {
         assertThat(executeAction(new Flowsheet2Action())).isEqualTo(ActionSupport.NONE);
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         verify(mockFlowSheetUserCreatedDao).merge(flowsheet);
-        var root = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent())).getRootElement();
+        var root = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent())).getRootElement();
         var namespace = root.getNamespace();
         var targets = root.getChild("header", namespace).getChild("item", namespace)
                 .getChild("ruleset", namespace).getChildren("rule", namespace);

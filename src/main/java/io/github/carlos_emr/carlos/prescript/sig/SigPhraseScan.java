@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Where the reader of one direction stands: the phrases read so far and the kind of text it is in.
@@ -43,6 +44,10 @@ final class SigPhraseScan {
 
     /** A larger number after a name is the strength: {@code Metformin 500. 1 tab BID}. */
     private static final ExactAmount MOST_COUNTED = ExactAmount.of(20);
+
+    /** After one of these the words before it belonged to a dose, so that they should have been understood. */
+    private static final Set<Class<? extends SigPhrase>> PART_OF_A_DOSE = Set.of(Dose.class, Schedule.class,
+            Course.class, SigPhrase.DoseCount.class, SigPhrase.Doubtful.class, SigPhrase.Maximum.class);
 
     /** What kind of text the reader is in, which decides what an unexpected word or number means. */
     enum Mode {
@@ -145,16 +150,11 @@ final class SigPhraseScan {
             append(new SigPhrase.Doubtful(SigDoubt.UNREAD_NUMBER, tokens.at(numberInName).text()));
             numberInName = -1;
         }
-        switch (phrase) {
-            case SigPhrase.Joint joint -> {
-                unexplained.clear();
-                numberInName = joint.link() != SigPhrase.Link.STOP || isCountInName() ? numberInName : -1;
-            }
-            case Dose _, Schedule _, Course _, SigPhrase.DoseCount _, SigPhrase.Doubtful _,
-                    SigPhrase.Maximum _ -> settleUnexplained();
-            default -> {
-                // The other phrases say nothing about whether the words before them belonged to a dose.
-            }
+        if (phrase instanceof SigPhrase.Joint joint) {
+            unexplained.clear();
+            numberInName = joint.link() != SigPhrase.Link.STOP || isCountInName() ? numberInName : -1;
+        } else if (PART_OF_A_DOSE.contains(phrase.getClass())) {
+            settleUnexplained();
         }
         if (!(phrase instanceof SigPhrase.Joint && phrase.equals(last()))) {
             append(phrase);                                                        // "((((" is one joint

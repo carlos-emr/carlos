@@ -186,7 +186,9 @@ class ProductUnitTest {
         "Take 1 Tylenol #3 BID                    | TYLENOL WITH CODEINE NO. 3 | ''    | Take 1 BID",
         "Take 1 Tylenol with codeine no. 3 BID    | TYLENOL WITH CODEINE NO. 3 | ''    | Take 1 BID",
         "Take 1 amoxicillin/clavulanate tab BID   | AMOXICILLIN CLAVULANATE    | ''    | Take 1 tab BID",
-        "Daily Relief 1 tab BID                   | DAILY RELIEF               | ''    | Daily 1 tab BID",
+        "Daily Relief 1 tab BID                   | DAILY RELIEF               | ''    | 1 tab BID",
+        "Phenazine 16 tab 16 mg BID               | PHENAZINE 16 TAB           | ''    | 16 mg BID",
+        "Metformin 500 mg BID                     | METFORMIN 500 MG           | ''    | 500 mg BID",
         "81 1 tab daily                           | ASA                        | 81mg  | 1 tab daily",
         "81 mg daily                              | ASA                        | 81mg  | 81 mg daily"
     })

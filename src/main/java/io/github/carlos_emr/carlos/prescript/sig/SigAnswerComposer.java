@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import io.github.carlos_emr.carlos.prescript.sig.CourseCalculator.Total;
-import io.github.carlos_emr.carlos.prescript.sig.ProductDoseResolver.Units;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Doubtful;
 import io.github.carlos_emr.carlos.prescript.sig.SigReading.TimedDose;
 
@@ -140,7 +139,7 @@ final class SigAnswerComposer {
         int quantity = ownQuantity || !asked.isEmpty() ? 0 : quantity();
         Doubtful why = doubts.isEmpty() ? null : doubts.iterator().next();
         NoQuantityReason reason = quantity > 0 || ownQuantity ? null : reason(why);
-        Units units = savedDose();
+        UnitCount units = savedDose();
         String length = length();
         String frequency = frequencyCode();
         boolean lasting = !length.equals("0");
@@ -264,12 +263,12 @@ final class SigAnswerComposer {
     // ---- the fields of the prescription
 
     /** The dose, or {@code null}. A range from high to low is saved as written, so that saving it is refused. */
-    private Units savedDose() {
+    private UnitCount savedDose() {
         boolean certain = doubts.stream().noneMatch(doubt -> DOSE_OPEN.contains(doubt.why()));
         Dose dose = certain && firstStep.hasOneAmount() ? reading.firstDose().dose() : null;
-        Units units = resolver.resolve(dose);
+        UnitCount units = resolver.resolve(dose);
         boolean reversed = units != null && dose.reversed() && !dose.isPairOrRange();
-        return reversed ? new Units(units.max(), units.min()) : units;
+        return reversed ? new UnitCount(units.max(), units.min()) : units;
     }
 
     private String frequencyCode() {

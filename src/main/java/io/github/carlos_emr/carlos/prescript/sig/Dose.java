@@ -58,10 +58,11 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * A strength written beside a count.
      *
      * @param amount ExactAmount how much
+     * @param second ExactAmount the second amount of a combination, or {@code null}
      * @param unit   DoseUnit in what
      * @param scope  Scope what it belongs to
      */
-    record Strength(ExactAmount amount, DoseUnit unit, Scope scope) {
+    record Strength(ExactAmount amount, ExactAmount second, DoseUnit unit, Scope scope) {
     }
 
     /**
@@ -112,7 +113,18 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the dose with its strength
      */
     Dose withStrength(ExactAmount amount, DoseUnit strengthUnit, Scope scope) {
-        return new Dose(min, max, unit, second, new Strength(amount, strengthUnit, scope), reversed);
+        return new Dose(min, max, unit, second, new Strength(amount, null, strengthUnit, scope), reversed);
+    }
+
+    /**
+     * This count with an amount of drug as the strength beside it.
+     *
+     * @param drug  Dose the amount, of one ingredient or of two
+     * @param scope Scope what the strength belongs to
+     * @return Dose the count with its strength
+     */
+    Dose withStrengthOf(Dose drug, Scope scope) {
+        return new Dose(min, max, unit, second, new Strength(drug.max, drug.second, drug.unit, scope), reversed);
     }
 
     /**
@@ -141,7 +153,7 @@ record Dose(ExactAmount min, ExactAmount max, DoseUnit unit, ExactAmount second,
      * @return Dose the count with its strength
      */
     Dose asCountOf(Dose whole) {
-        return new Dose(min, max, unit, null, new Strength(whole.max, whole.unit, Scope.TOTAL), reversed
+        return new Dose(min, max, unit, null, new Strength(whole.max, whole.second, whole.unit, Scope.TOTAL), reversed
                 || whole.reversed && !whole.isPairOrRange());
     }
 

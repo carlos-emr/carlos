@@ -71,18 +71,18 @@ class SigArchitectureUnitTest {
             // words
             "SigVocabulary ComplaintWords FrenchWords WrittenNumbers SigLexer MisspeltWords",
             // product
-            "ProductForm ProductStrength ProductNames",
+            "UnitCount ProductForm ProductStrength ProductNames CombinedStrengths",
             // readers
-            "AmountParser DoseParser DayTimeParser CourseParser CycleParser ScheduleParser SiteParser SupplyParser "
-                    + "ConditionParser NoteParser NumberedWeekParser AlternatingDoseParser",
+            "AmountParser DoseParser DayTimeParser CourseParser EventLengthParser CycleParser ScheduleParser SiteParser "
+                    + "SupplyParser ConditionParser NoteParser NumberedWeekParser AlternatingDoseParser",
             // rules
             "SigPhraseScan SeparatorRules PharmacyRules RemarkRules DosingRules NoteRules MixtureRules LeftoverRules "
                     + "SigPhraseParser",
             // reading
             "SigReading StepDraft ImpliedPartResolver RepeatedDoseResolver SigStepComposer",
             // answer
-            "ProductDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver RouteResolver "
-                    + "SigAnswerComposer DispenseCalculator DispenseCountParser SigParser")
+            "CombinationDoseResolver ProductDoseResolver MaximumDoseValidator CourseCalculator QuestionResolver "
+                    + "RouteResolver SigAnswerComposer DispenseCalculator DispenseCountParser SigParser")
             .map(names -> List.of(names.split(" "))).toList();
 
     /** The phrase and its kinds know each other: a sealed type names its records, and they implement it. */

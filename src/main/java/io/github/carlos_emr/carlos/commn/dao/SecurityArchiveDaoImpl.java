@@ -46,20 +46,6 @@ public class SecurityArchiveDaoImpl extends AbstractDaoImpl<SecurityArchive> imp
     }
 
     @Override
-    public List<SecurityArchive> findBySecurityNo(Integer securityNo) {
-
-        String sqlCommand = "select x from SecurityArchive x where x.securityNo=?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, securityNo);
-
-        @SuppressWarnings("unchecked")
-        List<SecurityArchive> results = query.getResultList();
-
-        return results;
-    }
-
-    @Override
     public List<String> findPreviousPasswordsByProviderNo(String providerNo, int maxResult) {
 
         String sqlCommand = "select distinct x.password from SecurityArchive x where x.providerNo=?1 order by x.passwordUpdateDate DESC";

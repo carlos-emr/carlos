@@ -1,4 +1,4 @@
--- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+-- Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later.
 -- Issue #6912 (UMB-05):
 -- 1. Create the missing AppointmentSearch table used by ScheduleService and BookingWs (BUG-D02-02).
 -- 2. Align billing_preferences.providerNo from int(10) unsigned to varchar(6) matching provider.provider_no (W2B-D02-02).

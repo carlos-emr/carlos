@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Reproducible single-commit orphan CLEAN_BASE_SHA generator for Clean-Room v2 (F1/F5/F6).
 
 Builds a zero-history orphan Git repository at `--out-dir` from `--source-repo`:

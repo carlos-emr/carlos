@@ -52,6 +52,22 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
     private static final int WEEKS_A_YEAR = 52;
 
     /**
+     * What the number under the line of a written length stands for: {@code 10/7} is 10 days, {@code 2/52} is 2 weeks
+     * and {@code 3/12} is 3 months.
+     *
+     * @param parts int the number under the line
+     * @return int days in one part, or 0 when the fraction is not a length
+     */
+    static int daysInPart(int parts) {
+        return switch (parts) {
+            case DAYS_A_WEEK -> 1;
+            case WEEKS_A_YEAR -> DAYS_A_WEEK;
+            case MONTHS_A_YEAR -> DAYS_A_MONTH;
+            default -> 0;
+        };
+    }
+
+    /**
      * A course of a number of days, weeks, months or years.
      *
      * @param amount   ExactAmount the written number
