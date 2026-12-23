@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -49,20 +50,32 @@ import org.springframework.stereotype.Component;
  * user could open are read. A record that cannot be read makes the operation fail, so that nobody takes it for "nothing recorded".
  * When the patient has others that the user may not see, every row says {@code withheld}, and without any row the answer is a refusal.
  * All records are searched until {@code limit} is reached. When older ones are left then, every row says {@code more}.
+ * The newest one is the last that was saved, or with {@code order} the last that was begun.
  */
 @Component
 class FormEarlierOperation extends ClinicalOperation {
     private static final String MORE = "more";
+    private static final String ORDER = "order";
+    private static final String CREATED = "created";
     static final Contract CONTRACT = Contract.of(Kind.READ, "form.earlier@1").needs("_form", "r")
             .fixed(ValueType.TEXT, "form").fixed(ValueType.TEXTS, "fields")
-            .option(ValueType.TEXT, "group", "distinctBy").option(ValueType.BOOLEAN, "changes").option(ValueType.DECIMAL, "limit")
+            .option(ValueType.TEXT, "group", "distinctBy", ORDER).option(ValueType.BOOLEAN, "changes").option(ValueType.DECIMAL, "limit")
             .agreeing(fixed -> {
                 if (Boolean.TRUE.equals(fixed.get("changes")) && (fixed.containsKey("group") || fixed.containsKey("distinctBy"))) {
                     throw new IllegalArgumentException("changes looks at single answers of every record, not at a group or at distinctBy");
                 }
+                if (fixed.containsKey(ORDER)) new Input(fixed).choice(ORDER, "edited", CREATED);
             })
-            .gives(ValueType.TEXT, "id", "row", "author", "origin").givesNumber(ValueType.TEXT, "answer.*").gives(ValueType.DATE, "created", "edited")
+            .gives(ValueType.TEXT, "id", "row", "author", "origin").givesNumber(ValueType.TEXT, "answer.*").gives(ValueType.DATE, CREATED, "edited")
             .gives(ValueType.BOOLEAN, WITHHELD, MORE).rows();
+    /**
+     * The record that was begun last, as some original pages choose it. Only the day of creation counts, because an old table has no time,
+     * and the last save stands in for a missing one. Of one day, the highest number is the newest, but only within one table: what a form
+     * keeps in its own storage came after its old tables.
+     */
+    private static final Comparator<HistoryEntry> LAST_BEGUN_FIRST = Comparator.comparing(FormEarlierOperation::begun, Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder()))
+            .thenComparing(entry -> !entry.ref().source().equals(entry.form())).thenComparing(entry -> entry.ref().source())
+            .thenComparing(entry -> entry.ref().id(), Comparator.reverseOrder());
     private static final int MOST_ROWS = 50;
     /** Records whose answers are read together at first. */
     private static final int PAGE = 50;
@@ -102,7 +115,8 @@ class FormEarlierOperation extends ClinicalOperation {
         var fields = input.texts("fields");
         var group = input.text("group");
         var distinctBy = input.text("distinctBy");
-        var all = history.records(context.user(), context.demographicNo(), input.needed("form"));
+        var records = history.records(context.user(), context.demographicNo(), input.needed("form"));
+        var all = CREATED.equals(input.text(ORDER)) ? records.stream().sorted(LAST_BEGUN_FIRST).toList() : records;
         int open = context.record() == null ? -1 : all.stream().map(HistoryEntry::ref).toList().indexOf(context.record());
         if (input.flag("changes", false)) return changes(all.subList(Math.max(open, 0), all.size()), fields, limit);
         // When a saved record of this form is open, those that were saved before it. Of another form all count, also later ones: the open
@@ -203,6 +217,10 @@ class FormEarlierOperation extends ClinicalOperation {
         return recorded;
     }
 
+    private static LocalDateTime begun(HistoryEntry entry) {
+        return entry.created() == null ? entry.edited() : entry.created().toLocalDate().atStartOfDay();
+    }
+
     private static LocalDate day(LocalDateTime time) {
         return time == null ? null : time.toLocalDate();
     }
@@ -232,7 +250,7 @@ class FormEarlierOperation extends ClinicalOperation {
 
     private static Row row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields, boolean isMore) {
         var row = new Row().text("id", record.ref().source() + "/" + record.ref().id()).text("row", key).text("author", record.author()).text("origin", record.origin())
-                .put("created", day(record.created())).put("edited", day(record.edited())).put(MORE, isMore ? true : null);
+                .put(CREATED, day(record.created())).put("edited", day(record.edited())).put(MORE, isMore ? true : null);
         for (var field : fields) {
             var answer = answers.get(field);
             if (answer != null && answer.isRecorded()) row.text("answer." + field, answer.text());

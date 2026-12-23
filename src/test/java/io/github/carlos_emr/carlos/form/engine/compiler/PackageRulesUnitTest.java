@@ -333,6 +333,10 @@ class PackageRulesUnitTest {
             measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': '0'}]} | least of another type
             measurement.latest@1 | {'types': ['FAKE', 'WT'], 'instructions': ['in cm', 'in kg']} |
             measurement.latest@1 | {'types': ['FAKE', 'WT'], 'instructions': ['in cm']} | instructions needs one entry for each of the types
+            form.earlier@1 | {'form': 'fake-map', 'fields': ['edgeTop'], 'order': 'created'} |
+            form.earlier@1 | {'form': 'fake-map', 'fields': ['edgeTop'], 'order': 'edited'} |
+            form.earlier@1 | {'form': 'fake-map', 'fields': ['edgeTop'], 'order': 'newest'} | Unknown value for order
+            form.earlier@1 | {'form': 'fake-map', 'fields': ['edgeTop'], 'order': ''} | Unknown value for order
             """)
     @DisplayName("should refuse options that do not fit together when the package is installed")
     void shouldRefuse_forOptionsOfAnOperation(String operation, String input, String message) throws SpecException {

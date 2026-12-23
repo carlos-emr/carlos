@@ -284,10 +284,14 @@ The vaccine catalogue can have no unique code for the name under which a vaccine
 
 ### `form.earlier@1` (read, `_form` r)
 
-In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
+In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=order?: text`, `=limit?: decimal`.
 Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boolean `withheld` `more`.
 
 Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record of this form, only those before it. Of another form all records count, also those that were saved after the open one, so the first row is its newest record. A form that needs to tell this shows `created` or `edited`. With `group`, one row for each entry of this repeating group. A record without an entry gives no row, so the list can be empty although an older record has some. `limit` is 1 to 50 records, by default 1. When older records are left at that point, every row says `more`.
+
+`order` says what "newest" means. With `edited` (default) it is the record that was saved last. With `created` it is the one that was begun last: an old record that is saved once more stays an old one. Some original pages choose the record of another form in this way. The order holds over all records that are read, also those of merged charts, and it decides which ones are before the open record, and what `distinctBy` and `changes` take for newer.
+
+With `created`, only the day of creation counts, because the old tables have no time. Records of the same day are equal, also when the engine knows the time of one of them. A record without a day of creation stands at the date and time of its last save, so before those that were begun on that day. One without either stands last. Of equal records, the one with the highest number comes first. Numbers are compared only within one table: when a form has old tables and a storage of its own, the records of its own storage stand before the old ones of the same day.
 
 When one of the questions has no readable place at this site, for example because its table is missing or not granted, the operation fails as soon as there is a record to read. Such a question is never given as unanswered.
 
