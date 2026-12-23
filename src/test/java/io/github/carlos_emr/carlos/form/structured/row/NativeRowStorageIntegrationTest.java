@@ -215,7 +215,7 @@ class NativeRowStorageIntegrationTest {
         // char and varchar treat blanks at the end differently, so neither stands for the other.
         assertFalse(NativeRowStore.compatibleType("char(2)", "varchar(3)"));
         assertFalse(NativeRowStore.compatibleType("varchar(10)", "char(20)"));
-        assertFalse(NativeRowStore.compatibleType("varchar(10)", "text"));
+        assertFalse(NativeRowStore.compatibleType("varchar(10)", "tinytext"));
         assertFalse(NativeRowStore.compatibleType("mediumtext", "longtext"));
     }
 }

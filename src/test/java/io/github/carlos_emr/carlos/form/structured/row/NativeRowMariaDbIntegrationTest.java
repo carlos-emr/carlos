@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreDatabase;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,6 +89,7 @@ class NativeRowMariaDbIntegrationTest {
     /** A copy of the invoice with one column changed; its own type is varchar(20). */
     private NativeRowStore changed(Connection connection, String type) {
         var form = NativeRowForm.INVOICE;
+        database.sql("DROP TABLE IF EXISTS " + TABLE);
         database.sql("CREATE TABLE " + TABLE + " LIKE " + form.table);
         database.sql("ALTER TABLE " + TABLE + " MODIFY c_phn " + type);
         return new NativeRowStore(connection, new NativeRowStore.Schema(TABLE, form.primary, form.columns, form.insert));
@@ -96,8 +98,10 @@ class NativeRowMariaDbIntegrationTest {
     @Test
     void shouldSaveAndRead_whenColumnIsWider() throws SQLException {
         try (var connection = connection()) {
-            savesAndReads(changed(connection, "varchar(60) CHARACTER SET utf8mb4 DEFAULT NULL"), NativeRowForm.INVOICE);
-            connection.rollback();
+            for (String type : List.of("varchar(60)", "text", "mediumtext", "longtext")) {
+                savesAndReads(changed(connection, type + " CHARACTER SET utf8mb4 DEFAULT NULL"), NativeRowForm.INVOICE);
+                connection.rollback();
+            }
         }
     }
 
@@ -106,7 +110,7 @@ class NativeRowMariaDbIntegrationTest {
     @CsvSource(delimiter = ';', value = {
             "varchar(19) CHARACTER SET utf8mb4 DEFAULT NULL",
             "char(60) CHARACTER SET utf8mb4 DEFAULT NULL",
-            "text CHARACTER SET utf8mb4 DEFAULT NULL",
+            "tinytext CHARACTER SET utf8mb4 DEFAULT NULL",
             "varchar(60) CHARACTER SET latin1 DEFAULT NULL",
             "varchar(60) CHARACTER SET utf8mb4 NOT NULL"})
     void shouldRefuse_whenColumnIsShorterOrOfAnotherType(String type) throws SQLException {

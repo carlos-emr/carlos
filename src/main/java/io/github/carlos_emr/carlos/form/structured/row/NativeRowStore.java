@@ -50,6 +50,9 @@ record NativeRowStore(Connection connection, Schema form) {
     private static final String SELECT = "SELECT ";
     private static final String FOR_UPDATE = " FOR UPDATE";
     private static final Pattern TEXT_TYPE = Pattern.compile("((?:var)?char)\\((\\d{1,5})\\)");
+    private static final long UTF8MB4_BYTES = 4;
+    /** The most bytes of each type that may stand for a varchar. A tinytext never may, its 255 bytes are too few for most of them. */
+    private static final Map<String, Long> TEXT_BYTES = Map.of("text", 65_535L, "mediumtext", 16_777_215L, "longtext", 4_294_967_295L);
 
     /**
      * Compile once, exclusively from the physical schema declared by the host.
@@ -184,14 +187,20 @@ record NativeRowStore(Connection connection, Schema form) {
                 || charset != null && !"utf8mb4".equals(charset)) throw new StorageUnavailable();
     }
 
-    /** The site may have a longer char or varchar column (migration 1.0.59.108), but no other type: char and varchar treat blanks at the end differently. */
+    /**
+     * The site may have a longer char or varchar column (migration 1.0.59.108), or a text column that holds every value of the declared varchar
+     * (migration 1.0.59.112), but no other type: char treats blanks at the end differently from varchar and text.
+     */
     static boolean compatibleType(String expected, String actual) {
+        if (expected.equals(actual) || expected.matches("(?:big)?int\\(\\d+\\)") && expected.startsWith(actual + "(")) return true;
         var declared = TEXT_TYPE.matcher(expected);
+        if (!declared.matches()) return false;
+        String kind = declared.group(1);
+        int length = Integer.parseInt(declared.group(2));
         var found = TEXT_TYPE.matcher(actual);
-        return expected.equals(actual)
-                || expected.matches("(?:big)?int\\(\\d+\\)") && expected.startsWith(actual + "(")
-                || declared.matches() && found.matches() && declared.group(1).equals(found.group(1))
-                && Integer.parseInt(declared.group(2)) <= Integer.parseInt(found.group(2));
+        if (found.matches()) return kind.equals(found.group(1)) && length <= Integer.parseInt(found.group(2));
+        // The length of a varchar counts characters, the limit of a text column counts bytes.
+        return "varchar".equals(kind) && length * UTF8MB4_BYTES <= TEXT_BYTES.getOrDefault(actual, 0L);
     }
 
     private static IllegalStateException incompatible() {
