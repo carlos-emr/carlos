@@ -70,11 +70,9 @@ class FormEarlierOperation extends ClinicalOperation {
             .gives(ValueType.BOOLEAN, WITHHELD, MORE).rows();
     /**
      * The record that was begun last, as some original pages choose it. Only the day of creation counts, because an old table has no time,
-     * and the last save stands in for a missing one. Of one day, the highest number is the newest, but only within one table: what a form
-     * keeps in its own storage came after its old tables.
+     * and the last save stands in for a missing one. Of one day, the highest number comes first, whichever table it is from.
      */
     private static final Comparator<HistoryEntry> LAST_BEGUN_FIRST = Comparator.comparing(FormEarlierOperation::begun, Comparator.nullsLast(Comparator.<LocalDateTime>reverseOrder()))
-            .thenComparing(entry -> !entry.ref().source().equals(entry.form())).thenComparing(entry -> entry.ref().source())
             .thenComparing(entry -> entry.ref().id(), Comparator.reverseOrder());
     private static final int MOST_ROWS = 50;
     /** Records whose answers are read together at first. */

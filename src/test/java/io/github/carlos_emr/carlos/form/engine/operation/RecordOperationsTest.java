@@ -342,14 +342,24 @@ class RecordOperationsTest {
             row(4, null, "2025-02-28T10:00");
             // The engine knows the time, and numbers its own records from the beginning.
             saved(new RecordRef("fake-growth", 1), OperationFixture.PATIENT, LocalDateTime.of(2025, 3, 1, 16, 0), LocalDateTime.of(2025, 3, 1, 16, 0), values("weight", "0"));
-            saved(new RecordRef("fake-growth", 2), OperationFixture.PATIENT, LocalDateTime.of(2025, 3, 1, 8, 0), LocalDateTime.of(2025, 3, 1, 8, 0), values("weight", "0"));
+            saved(new RecordRef("fake-growth", 7), OperationFixture.PATIENT, LocalDateTime.of(2025, 3, 1, 8, 0), LocalDateTime.of(2025, 3, 1, 8, 0), values("weight", "0"));
             // Of a chart that was merged into this one.
             saved(new RecordRef("fakeGrowth", 5), 31, LocalDateTime.of(2025, 3, 1, 0, 0), LocalDateTime.of(2025, 4, 1, 8, 0), values("weight", "0"));
-            var expected = new String[] {"fakeGrowth/3", "fake-growth/2", "fake-growth/1", "fakeGrowth/9", "fakeGrowth/5", "fakeGrowth/2", "fakeGrowth/4", "fakeGrowth/1"};
+            var expected = new String[] {"fakeGrowth/3", "fakeGrowth/9", "fake-growth/7", "fakeGrowth/5", "fakeGrowth/2", "fake-growth/1", "fakeGrowth/4", "fakeGrowth/1"};
 
             assertThat(found(fixture.reading(), "order", "created")).containsExactly(expected);
             Collections.reverse(entries);
             assertThat(found(fixture.reading(), "order", "created")).as("whatever the history gives first").containsExactly(expected);
+        }
+
+        /** The history gives the last save first. */
+        @Test
+        void shouldKeepTheLastSaveFirst_forOneDayAndOneNumber() throws Exception {
+            var day = LocalDateTime.of(2025, 3, 1, 0, 0);
+            saved(new RecordRef("fakeGrowth", 4), OperationFixture.PATIENT, day, day.plusDays(9), values("weight", "0"));
+            saved(new RecordRef("fake-growth", 4), OperationFixture.PATIENT, day.plusHours(16), day.plusHours(16), values("weight", "0"));
+
+            assertThat(found(fixture.reading(), "order", "created")).containsExactly("fakeGrowth/4", "fake-growth/4");
         }
 
         @Test
