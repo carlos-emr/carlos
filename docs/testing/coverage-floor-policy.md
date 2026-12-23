@@ -84,9 +84,13 @@ companion binding to the original run. Exclusion records must match that binding
 even when the measured Git commit is no longer available.
 It keeps higher active metric floors and all required refusal checks; it does
 not copy unrelated rows from the input. Floors are recorded unrounded, because
-the ratchet compares them unrounded. A floor that is only the two-decimal
-rounding of the new measurement, as older ones are, gives way to the exact share. New zero-floor review metadata must be
-explicitly present in the input and refer to the measured source blob. An active
+the ratchet compares them unrounded. Older floors were rounded to two decimals
+and can be above the share they were measured from (91.67 for 11 of 12). The
+importer keeps such a floor too, and says so: 90 can just as well be exact, and
+one new gap in thousands of instructions rounds to it. Once you have checked
+that the source has no new gap, `--correct-rounded-floors` lets the exact share
+replace a floor that is only its rounding. A floor of 100 is never replaced.
+New zero-floor review metadata must be explicitly present in the input and refer to the measured source blob. An active
 review persists when reimporting the same zero-floor source blob, retaining its
 original immutable evidence reference. A changed source blob cannot inherit
 that review; a floor raised above zero retires the no-longer-needed waiver.

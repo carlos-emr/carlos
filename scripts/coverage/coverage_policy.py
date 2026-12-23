@@ -7,6 +7,7 @@ import os
 from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 import tempfile
 
 from changed_line_audit import read_jacoco_lines
@@ -280,8 +281,12 @@ def _jacoco_metrics_for_source(jacoco_lines, source):
     }
 
 
-def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=False, jacoco_xml=None):
-    """Import only selected paths; retain existing higher floors and refusal checks unless clean-room rebaselining."""
+def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=False, jacoco_xml=None,
+                   correct_rounded_floors=False):
+    """Import only selected paths; retain existing higher floors and refusal checks unless clean-room rebaselining.
+
+    With correct_rounded_floors, a floor that is the two-decimal rounding of the new share gives way to that share.
+    """
     manifest = read_json(path)
     if manifest.get('schemaVersion') != 2:
         raise ValueError('Migrate the coverage policy before importing source records')
@@ -315,11 +320,18 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
                         raise ValueError(f'Incoming {metric} floor exceeds JaCoCo measurement for {source}')
             previous = {} if allow_cleanroom_rebaseline else active['files'].get(source, {})
             for metric in ('lines', 'instructions', 'branches'):
-                # Floors used to be written rounded to two decimals. One that is only the rounding of this
-                # measurement is the same measurement, and may be above it: the exact share replaces it. 100 is
-                # no rounding: it says that nothing is left out, and a single new gap must fail.
-                if previous.get(metric) == 100 or previous.get(metric) != round(floor[metric], 2):
-                    floor[metric] = max(floor[metric], previous.get(metric, 0))
+                # Floors used to be written rounded to two decimals, so an old one may be above the very share it
+                # was measured from. Only a person can say so: 90 may as well be exact, and one gap in thousands of
+                # instructions rounds to it. 100 is no rounding: it says that nothing is left out.
+                prior = previous.get(metric, 0)
+                rounded = prior != 100 and prior > floor[metric] and prior == round(floor[metric], 2)
+                if rounded and correct_rounded_floors:
+                    continue
+                if rounded:
+                    print(f'{source}: kept the {metric} floor {prior}, above the measured {floor[metric]}. If the '
+                          'code has no new gap, the floor was rounded up: pass --correct-rounded-floors.',
+                          file=sys.stderr)
+                floor[metric] = max(floor[metric], prior)
             refusals = retained_refusals(incoming, source, previous, floor)
             if refusals:
                 floor['requiredRefusalLines'] = refusals
@@ -351,7 +363,8 @@ def import_sources(path, incoming_path, sources, *, allow_cleanroom_rebaseline=F
         write_json(directory / (source + '.json'), record)
 
 
-def measure_from_jacoco(path, jacoco_xml, sources, lane, *, allow_cleanroom_rebaseline=False, head='HEAD'):
+def measure_from_jacoco(path, jacoco_xml, sources, lane, *, allow_cleanroom_rebaseline=False, head='HEAD',
+                        correct_rounded_floors=False):
     """Measure real JaCoCo coverage directly from XML against clean git HEAD and import selected sources."""
     env = _clean_git_env()
     if subprocess.check_output(['git', 'status', '--porcelain', '--untracked-files=all', '--', 'src/main/java'], env=env):
@@ -399,6 +412,7 @@ def measure_from_jacoco(path, jacoco_xml, sources, lane, *, allow_cleanroom_reba
             list(files),
             allow_cleanroom_rebaseline=allow_cleanroom_rebaseline,
             jacoco_xml=jacoco_path,
+            correct_rounded_floors=correct_rounded_floors,
         )
     finally:
         tmp_path.unlink(missing_ok=True)
