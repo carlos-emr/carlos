@@ -718,6 +718,7 @@ class RecordOpenerUnitTest {
         assertThat(opened.draft().patch().values()).isEqualTo(values("remark", "FAKE yesterday"));
 
         SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE two").keepDraft());
+        assertThat(first.hasDraft()).isTrue();
         assertThat(site.drafts()).hasSize(1);
         assertThat(site.open(FORM, "2").draft().patch().values()).isEqualTo(values("remark", "FAKE yesterday"));
 
@@ -739,6 +740,26 @@ class RecordOpenerUnitTest {
         assertThat(opened.draft().notice()).isEqualTo(PARTLY + " The part left out has answers to: FAKE phone. Enter them again if you still need them.");
         assertThat(texts(opened)).as("the sentence goes with the offer").isEmpty();
         site.save(edit(opened.token()).set("note", "FAKE merged"));
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    /** Else the older one would be offered again after the newer one was saved. Of what did not fit nothing is in the newer one. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReplaceTheOlderDraftOfTheWindow_unlessAPartOfItWasLeftOut(boolean isPartly) throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        if (isPartly) draft(slow, "remark", "FAKE unsaved", "phone", "far too long for this form");
+        else draft(slow, "remark", "FAKE unsaved");
+        site.day("2026-03-12");
+        String token = site.open(FORM, "2").token();
+
+        draft(token, "remark", "FAKE unsaved and more");
+
+        assertThat(site.drafts()).hasSize(isPartly ? 2 : 1);
+        assertThat(site.open(FORM, "2").draft()).returns(values("remark", "FAKE unsaved and more"), offered -> offered.patch().values()).returns(null, OpenedForm.OfferedDraft::notice);
+        site.save(edit(token).set("remark", "FAKE unsaved and more"));
         assertThat(site.drafts()).isEmpty();
     }
 

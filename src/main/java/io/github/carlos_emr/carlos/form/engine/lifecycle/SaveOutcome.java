@@ -45,12 +45,14 @@ import java.util.Set;
  * @param outdated all results of the saved record that do not belong to the answers beside them, as in {@link OpenedForm#outdated}
  * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
  *        of the earlier ones, and everything that is made of them is calculated again
+ * @param hasDraft this window still has a draft. After a repeat that found the save done it can hold more than the record, which the
+ *        clinician has entered, or entered and taken back, while the outcome was unknown. Only the page can tell the two apart
  * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
  * @param replayed the receipt had already been saved; nothing was written now
  */
 public record SaveOutcome(FormPlan plan, StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
                           Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored,
-                          List<Untouched> untouched, List<OpenedForm.Outdated> outdated, Map<String, OperationResult> results, Map<String, String> links, boolean replayed) {
+                          List<Untouched> untouched, List<OpenedForm.Outdated> outdated, Map<String, OperationResult> results, boolean hasDraft, Map<String, String> links, boolean replayed) {
     /** @param row stored key of the row, null outside of repeating groups */
     public record Untouched(String item, String row) { }
 

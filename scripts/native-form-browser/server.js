@@ -84,9 +84,13 @@ class Backend {
         const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', ...data.isWatched ? ['window'] : []].map(name =>
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
-            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, asked: new Set(), waiting: {...data.waiting}, outdated: data.outdated ?? [],
+            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, asked: new Set(), waiting: {...data.waiting}, outdated: data.outdated ?? [],
             offered: new Map(data.chartRefresh.map(({item, answer}) => [item, answer])),
             answers: {values: {...data.answers.values, ...data.initial}, rows: Object.fromEntries(Object.keys(data.groups).map(group => [group, data.answers.rows[group] ?? []]))}};
+        form.editor = 0;
+        // One draft for a new record and one for each record. The window that was opened last knows those that it can remove.
+        form.drafts = new Map(data.draft ? [[data.record.id ?? '', data.draft]] : []);
+        form.window = {base: '', drafts: new Map()};
         this.forms.set(key, form);
         return `${CONTEXT}/form/native?form=${key}&formId=${data.record.id ?? 'new'}`;
     }
@@ -109,9 +113,9 @@ class Backend {
         }
     }
 
-    answer(kind, form, body) {
+    answer(kind, form, body, how) {
         switch (kind) {
-            case 'nativeSave': return this.save(form, body);
+            case 'nativeSave': return this.save(form, body, how);
             case 'nativeDraft': return this.keep(form, body);
             case 'nativeInvoke': return this.invoke(form, body);
             case 'nativeWindow':
@@ -128,8 +132,8 @@ class Backend {
         if (!this.isForgetful) {
             if (token === readingToken) return {isReadOnly: true, isSuperseded: false};
             const isReadOnly = (form.record ?? form.data.record).isReadOnly;
-            if (token === 'token-' + form.revision) return {isReadOnly, isSuperseded: false};
-            if (form.revision && token === 'token-' + (form.revision - 1)) return {isReadOnly, isSuperseded: true};
+            if (token === 'token-' + form.editor) return {isReadOnly, isSuperseded: false};
+            if (form.editor && token === 'token-' + (form.editor - 1)) return {isReadOnly, isSuperseded: true};
         }
         throw isKnown ? new door.Refused(409, 'conflict', 'already done') : new door.Refused(400, 'expired', 'no such editor');
     }
@@ -141,13 +145,34 @@ class Backend {
         if (isReadOnly) throw new door.Refused(403, 'denied', 'read-only');
     }
 
-    save(form, body) {
+    /** A save makes the next editor of the window. That one goes on with the drafts that are left. */
+    advance(form, isLeft) {
+        form.editor++;
+        form.window = {base: form.record.id, drafts: this.discard(form, isLeft)};
+        return form.window.drafts.size > 0;
+    }
+
+    /** Removes the drafts of the window, but not one that another window has replaced. @return those that are left */
+    discard(form, isLeft = () => false) {
+        const own = [...form.window.drafts].filter(([base, draft]) => form.drafts.get(base) === draft);
+        for (const [base, draft] of own) if (!isLeft(draft)) form.drafts.delete(base);
+        return new Map(own.filter(([, draft]) => isLeft(draft)));
+    }
+
+    /** @param isUncertain the database carries the save out, but nobody learns it: the window has no next editor before the repeat */
+    save(form, body, {isUncertain = false} = {}) {
         const {data} = form;
         const content = JSON.stringify(body);
         const known = form.receipts.get(body.receipt);
         this.editor(form, body.token, Boolean(known));
         if (known) {
             if (known.content !== content) throw new door.Refused(409, 'conflict', 'another request with this receipt');
+            if (known.isWaiting) {
+                known.isWaiting = false;
+                // DraftService: what the draft has beside the answers of the request is in no record.
+                const isSaved = ({set, rows}) => [[set, body.set], [rows, body.rows]].every(([kept, sent]) => Object.entries(kept).every(([name, value]) => JSON.stringify(sent[name]) === JSON.stringify(value)));
+                known.reply[1].hasDraft = this.advance(form, draft => body.keepDraft || !form.record.isReadOnly && !isSaved(draft));
+            }
             return known.reply;
         }
         this.writer(form, body.token);
@@ -173,10 +198,12 @@ class Backend {
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = own ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: isComplete, page: body.page};
-        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], results: {}, notices: [],
+        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + (form.editor + 1), then, effects: [], results: {}, notices: [],
             rowKeys: Object.fromEntries(Object.entries(form.answers.rows).map(([group, rows]) => [group, rows.map(({key}) => key)])), waiting: {...form.waiting}, outdated: form.outdated,
             links: readOnlyAfter ? {} : form.linksOf?.(form.record.id) ?? data.links}];
-        form.receipts.set(body.receipt, {content, reply});
+        form.receipts.set(body.receipt, {content, reply, isWaiting: isUncertain});
+        if (isUncertain) return [500, {error: {code: 'uncertain', message: 'FAKE uncertain'}}];
+        reply[1].hasDraft = this.advance(form, () => body.keepDraft);
         return reply;
     }
 
@@ -188,7 +215,11 @@ class Backend {
             // A draft is not checked, but it may only name what the form has.
             door.answers(form, body);
         }
-        form.draft = isEmpty ? null : body;
+        // DraftService: a new draft takes the place of the others of its window.
+        this.discard(form);
+        const {window} = form;
+        window.drafts = new Map(isEmpty ? [] : [[window.base, {saved: '2026-06-15T10:20:30', page: body.page, isOlder: false, notice: null, set: body.set, rows: body.rows}]]);
+        for (const [base, draft] of window.drafts) form.drafts.set(base, draft);
         return [200, {saved: isEmpty ? null : '2026-06-15T10:20:30'}];
     }
 
@@ -240,10 +271,13 @@ class Backend {
         const form = this.forms.get(url.searchParams.get('form'));
         if (route === 'form/native' && form) {
             const record = form.record && url.searchParams.get('formId') !== 'new' ? form.record : form.data.record;
-            const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
+            const token = form.record?.isReadOnly ? null : 'token-' + form.editor;
+            const base = record.id ?? '';
+            const draft = form.drafts.get(base) ?? null;
+            form.window = {base, drafts: new Map(draft ? [[base, draft]] : [])};
             // A new form of the same patient is opened as this one was. The record has what was saved in it.
             const saved = record === form.record ? {answers: form.answers, initial: {}, waiting: form.waiting, chartRefresh: form.data.chartRefresh.filter(({item}) => form.offered.has(item))} : {};
-            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft: form.draft ? {saved: '2026-06-15T10:20:30', page: form.draft.page, isOlder: false, notice: null, set: form.draft.set, rows: form.draft.rows} : form.data.draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
+            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));
@@ -262,9 +296,9 @@ class Backend {
             if (request.headers['csrf-token'] !== CSRF || request.headers['x-requested-with'] !== 'XMLHttpRequest') return send(403, 'text/html', '<h1>Refused</h1>');
             const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
             this.requests.push({kind, body});
-            const answer = () => this.guarded(() => {
+            const answer = how => this.guarded(() => {
                 door.form(kind, request.headers['content-type'], body);
-                return this.answer(kind, form, body);
+                return this.answer(kind, form, body, how);
             });
             const [status, content] = await (this.queue[kind]?.shift() ?? (reply => reply()))(answer, body, response) ?? [];
             // A test can have the server ask something that only the server knows.

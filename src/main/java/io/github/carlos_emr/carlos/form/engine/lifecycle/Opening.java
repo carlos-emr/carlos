@@ -79,8 +79,9 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
     /**
      * @param base null when that draft was started as a new record
      * @param kept its moment, which tells it from the draft of another window
+     * @param isPartly it was offered here without a part that does not fit. The window does not have that part, so no newer draft holds it
      */
-    record KeptDraft(RecordRef base, LocalDateTime kept) { }
+    record KeptDraft(RecordRef base, LocalDateTime kept, boolean isPartly) { }
 
     /** @param asked question that each of the operations was asked. An operation that could not be asked has none */
     record Lookups(Map<String, OperationResult> results, Map<String, Map<String, Object>> asked) { }
