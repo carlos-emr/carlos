@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
@@ -611,6 +612,55 @@ class FormLifecycleIntegrationTest {
         // A new record has the words of today, and keeps them.
         assertThat(open(0).plan().title()).isEqualTo(plan.title()).isNotEqualTo(earlier);
         assertThat(open(order().record().ref().id()).plan().title()).isEqualTo(plan.title());
+    }
+
+    /**
+     * The form has a table of its own and also opens what an even earlier program left in another one. The records there can be
+     * read, but the database or the site does not take a new one.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "ALTER TABLE formFakeOldShapes ENGINE=MyISAM | append | true | ENGINE Relation formFakeOldShapes cannot take part in a transaction",
+            "ALTER TABLE formFakeOldShapes ADD x_day date NOT NULL | append | true | COLUMN_TYPE Column x_day of formFakeOldShapes needs a value that the package does not set",
+            "DROP TABLE formFakeOldShapeMarks | append | true | RELATION_MISSING The granted relation for marks does not exist",
+            "DO 0 | none | false | Source fakeOldShapes does not accept new records"})
+    void shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String change, String write, boolean attention, String reason) throws Exception {
+        var file = (ObjectNode) new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json").readAllBytes());
+        var source = (ObjectNode) file.at("/sources/0");
+        source.put("key", "fakeOldShapes").put("write", write).putArray("names").add("FakeOldShapes");
+        for (String role : List.of("record", "marks", "cells")) {
+            var relation = (ObjectNode) source.at("/relations/" + role);
+            String table = relation.get("table").textValue();
+            relation.put("table", table.replace("Shape", "OldShape"));
+            database.table("CREATE TABLE " + relation.get("table").textValue() + " LIKE " + table);
+        }
+        database.grant(file);
+        database.alter(change);
+        FormPlan today = site.forms.active.get(FORM);
+        FormPlan older = compile(SamplePackage.of(FORM).set("registration", "/history/sources", "['fakeOldShapes']").set("storage", "/source", "'fakeOldShapes'")
+                .set("storage", "/children/marks/optional", "true"), "older");
+        FormPlan plan = site.install(EditorAccessUnitTest.with(today, older, "unknown"));
+        site.forms.granted.put(plan.manifest(), Set.of("fakeShapes", "fakeOldShapes"));
+        int id = database.sql("INSERT INTO formFakeOldShapes (demographic_no, provider_no, formCreated, formEdited, remark, x_required) VALUES (?, '101', '2015-01-02', '2015-01-02 10:00:00', 'FAKE old', '')", PATIENT);
+        var known = new OpenRequest(FORM, PATIENT, Integer.toString(id), "fakeOldShapes", null, null, null, Map.of(), false);
+        var availability = new FormAvailability(site.forms, database.backends());
+        assertThat(availability.toRead("fakeOldShapes", null).problem()).isNull();
+
+        OpenedForm opened = site.lifecycle.open(site.user, site.session, known);
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, PATIENT, Integer.toString(id), "fakeOldShapes", null, null, "map", null));
+
+        assertThat(opened.token()).isNull();
+        assertThat(opened.notices()).extracting(Notice::text).contains("This record can only be read here. CARLOS cannot save changes to it, because the place where it is stored does not allow that."
+                + " If it has to be corrected, please ask your administrator.");
+        assertThat(opened.record().answers().values()).containsEntry("remark", Answer.of("FAKE old"));
+        assertThat(site.printed.getLast().answers().values()).containsEntry("remark", Answer.of("FAKE old"));
+        assertThat(site.forms.history(availability, database.directory()).chart(site.user, PATIENT).records()).filteredOn(entry -> entry.ref().source().equals("fakeOldShapes"))
+                .singleElement().satisfies(entry -> assertThat(entry.problem()).isNull());
+        assertThat(availability.olderPresentations(plan)).singleElement().extracting(HandlerProblem::state, HandlerProblem::detail)
+                .containsExactly(attention ? HandlerState.STORAGE_MISMATCH : HandlerState.AVAILABLE, "the records of the presentation \"earlier\" can be read, new versions cannot be saved: " + reason);
+        // The form itself goes on.
+        assertThat(open(order().record().ref().id()).token()).isNotNull();
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeOldShapes")).isEqualTo("1");
     }
 
     /** Number of each record that the chart can open, and whether it is the latest. */

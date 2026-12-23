@@ -190,6 +190,12 @@ public final class StoreDatabase implements AutoCloseable {
         tables.forget();
     }
 
+    /** @param statement changes a relation that the stores may have looked at already */
+    public void alter(String statement) {
+        sql(statement);
+        tables.forget();
+    }
+
     public void grant(String resource) {
         try (var input = getClass().getResourceAsStream(resource)) {
             grant(JSON.readTree(input));

@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -79,7 +80,7 @@ public class RecordLoader {
 
     /**
      * @param writable the user may save a new revision of it
-     * @param problem sentence for the clinician when this release can only be read, null otherwise
+     * @param problem sentence for the clinician when the record can only be read because of its release or its storage, null otherwise
      */
     record Loaded(FormPlan plan, StoredRecord record, boolean writable, String problem) { }
 
@@ -170,7 +171,11 @@ public class RecordLoader {
         if (!rights.mayRead(plan, record.author()) || !rights.mayRead(site, right, record.author())) throw hidden(user);
         FormPlan shown = presentation(plan, reader, record, user);
         if (shown != reader) record = read(shown, demographicNo, summary.ref(), user);
-        String problem = onlyReadable(plan, user).orElse(null);
+        FormAvailability.Handler saving = availability.toWrite(plan, shown);
+        // Whoever corrected the record would only learn at the save that nothing can be saved.
+        boolean isFixed = saving.state() == HandlerState.STORAGE_MISMATCH;
+        if (!isFixed) usable(saving, user);
+        String problem = onlyReadable(plan, user).orElseGet(() -> isFixed ? messages.engine(messages.language(shown, user.getLocale()), "notice.storedReadOnly") : null);
         return new Loaded(shown, record, problem == null && rights.mayWrite(plan, record.author()), problem);
     }
 

@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.Revision;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.nio.charset.StandardCharsets;
@@ -65,6 +66,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -232,6 +234,8 @@ final class FakeClinic {
     UnaryOperator<String> letters = text -> text.replaceAll("[^\\x00-\\xff]", "?");
     /** Questions for which this clinic has no place, because a table of its history does not exist. */
     final Set<String> withoutPlace = new HashSet<>();
+    /** What keeps the database from saving with a presentation whose records can be read. */
+    final Map<FormPlan, StorageMismatch> unwritable = new IdentityHashMap<>();
     /** Patient whose forms {@link #open} opens. */
     int patient = PATIENT;
     final FormLifecycle lifecycle;
@@ -505,7 +509,12 @@ final class FakeClinic {
         }
 
         @Override
-        public void verify(FormPlan plan) { }
+        public void verify(FormPlan plan) throws StorageMismatch {
+            if (unwritable.containsKey(plan)) throw unwritable.get(plan);
+        }
+
+        @Override
+        public void verifyReadable(FormPlan plan) { }
 
         @Override
         public Set<String> withheld(FormPlan plan, Map<String, String> values) {

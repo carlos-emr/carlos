@@ -89,8 +89,10 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, HistorySource.Access> releaseAccess = new HashMap<>();
     public final Map<String, String> labels = new HashMap<>();
     public final Map<String, StorageMismatch> unverified = new HashMap<>();
-    /** By the title of an older presentation. */
+    /** By the title of an older presentation. What cannot be read cannot be written either. */
     public final Map<String, StorageMismatch> unreadable = new HashMap<>();
+    /** By the title of an older presentation whose records can still be read. */
+    public final Map<String, StorageMismatch> unwritable = new HashMap<>();
     public final Map<String, Usage> usage = new HashMap<>();
     public final Map<String, Usage> releaseUsage = new HashMap<>();
     public final Map<String, SavedRelease> savedReleases = new HashMap<>();
@@ -439,6 +441,8 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
         if (unverified.containsKey(plan.id())) throw unverified.get(plan.id());
+        verifyReadable(plan);
+        if (unwritable.containsKey(plan.title())) throw unwritable.get(plan.title());
     }
 
     @Override

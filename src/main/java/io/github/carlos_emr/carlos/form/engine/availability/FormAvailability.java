@@ -53,6 +53,9 @@ public class FormAvailability {
 
     private record Checked(String generation, HandlerProblem problem, Instant until) { }
 
+    /** @param mismatch what the storage found, null when there is no storage or the comparison itself failed */
+    private record Fault(HandlerProblem problem, StorageMismatch mismatch) { }
+
     /**
      * What opens a form or record.
      *
@@ -137,14 +140,34 @@ public class FormAvailability {
     }
 
     /**
-     * Older presentations that do not fit the database. A record that needs one is refused when somebody opens it. New entries and
-     * all other records do not need them, so the form itself stays available and only the administration report asks for this.
+     * Whether a saved record can be changed with the presentation that shows it. {@link #toRead} compares only the first
+     * presentation of a form with the database. With {@code STORAGE_MISMATCH} the record can still be shown when its answers were
+     * read, but every save would be refused.
+     *
+     * @param shown {@code plan} or one of its alternates
+     */
+    public Handler toWrite(FormPlan plan, FormPlan shown) {
+        return checked(shown, plan.alternates().entrySet().stream().filter(older -> older.getValue() == shown).map(older -> plan.manifest() + ' ' + older.getKey())
+                .findFirst().orElse(plan.manifest()));
+    }
+
+    /**
+     * Older presentations that do not fit the database, for the administration report. New entries and all other records do not
+     * need them, so the form itself stays available. The detail says whether the records of such a presentation cannot be opened,
+     * or can be read and not changed. The latter has the state {@code AVAILABLE} when the site itself lets CARLOS only read the
+     * source, because then nothing is wrong.
      */
     public List<HandlerProblem> olderPresentations(FormPlan plan) {
         var found = new ArrayList<HandlerProblem>();
         plan.alternates().forEach((key, older) -> {
-            HandlerProblem problem = verify(older, FormBackend::verifyReadable);
-            if (problem != null) found.add(HandlerProblem.of(problem.state(), plan.id(), plan.title(), "only the records of the presentation \"" + key + "\": " + problem.detail()));
+            Fault fault = verify(older, FormBackend::verify);
+            if (fault == null) return;
+            Fault unreadable = fault.problem().state() == HandlerState.STORAGE_MISMATCH ? verify(older, FormBackend::verifyReadable) : fault;
+            // What a site has to grant for reading is granted here, so only the right to save is missing.
+            boolean chosen = unreadable == null && fault.mismatch().reason() == StorageMismatch.Reason.NOT_GRANTED;
+            HandlerProblem problem = unreadable == null ? fault.problem() : unreadable.problem();
+            found.add(HandlerProblem.of(chosen ? HandlerState.AVAILABLE : problem.state(), plan.id(), plan.title(), "the records of the presentation \"" + key + "\" "
+                    + (unreadable == null ? "can be read, new versions cannot be saved: " : "cannot be opened: ") + (chosen ? fault.mismatch().getMessage() : problem.detail())));
         });
         return found;
     }
@@ -154,28 +177,33 @@ public class FormAvailability {
     }
 
     private Handler checked(FormPlan plan) {
+        return checked(plan, plan.manifest());
+    }
+
+    /** @param key tells the presentations of one release apart */
+    private Handler checked(FormPlan plan, String key) {
         Instant now = time.instant();
-        Checked last = checked.get(plan.manifest());
+        Checked last = checked.get(key);
         if (last == null || !last.until().isAfter(now) || !last.generation().equals(catalog.generation())) {
-            HandlerProblem problem = verify(plan, FormBackend::verify);
-            last = new Checked(catalog.generation(), problem, now.plus(problem == null ? SOUND_FOR : FAULTY_FOR));
+            Fault fault = verify(plan, FormBackend::verify);
+            last = new Checked(catalog.generation(), fault == null ? null : fault.problem(), now.plus(fault == null ? SOUND_FOR : FAULTY_FOR));
             checked.values().removeIf(entry -> !entry.until().isAfter(now));
-            checked.put(plan.manifest(), last);
+            checked.put(key, last);
         }
         return new Handler(plan, last.problem());
     }
 
-    private HandlerProblem verify(FormPlan plan, Check check) {
+    private Fault verify(FormPlan plan, Check check) {
         try {
             FormBackend backend = backends.stream().filter(candidate -> candidate.supports(plan)).findFirst().orElse(null);
-            if (backend == null) return HandlerProblem.of(HandlerState.UNSUPPORTED, plan.id(), plan.title(), "no storage for " + plan.storage().backend());
+            if (backend == null) return new Fault(HandlerProblem.of(HandlerState.UNSUPPORTED, plan.id(), plan.title(), "no storage for " + plan.storage().backend()), null);
             check.run(backend, plan);
             return null;
         } catch (StorageMismatch mismatch) {
-            return failure(mismatch, plan.id(), plan.title(), null);
+            return new Fault(failure(mismatch, plan.id(), plan.title(), null), mismatch);
         } catch (RuntimeException failure) {
             // The cause can quote a statement; the class name is enough to look for it in the database log.
-            return HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, plan.id(), plan.title(), failure.getClass().getSimpleName());
+            return new Fault(HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, plan.id(), plan.title(), failure.getClass().getSimpleName()), null);
         }
     }
 }
