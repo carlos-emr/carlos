@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/service/AppointmentStatusTransitionService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 64,
+    "executableLines": 66,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "dda2a0ef8f31a84d523968a03b35ab71ebbe0e09"
+    "sourceBlob": "f66a4e3547e84574851dd68eed07eaa0d6b6fe4d"
   },
-  "evidenceSha256": "08d9fffb97f78b70987c172e0cf0faf6a5afa349a7c6bb71cb897c38551429c4"
+  "evidenceSha256": "d85aa34301f92f62f103972e3f1ce9c7a108c32873e3f7504f7050331432ccf3"
 }

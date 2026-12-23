@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWallClock.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 46,
+    "executableLines": 47,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 98.38709677419355,
-    "sourceBlob": "70f4a2426ad7334e24925cb3bc1655721581551a"
+    "branches": 98.57142857142857,
+    "sourceBlob": "8317a238050e2f50bdecb4f4b36aba223e180d39"
   },
-  "evidenceSha256": "c88e49c47a38f4c763b41a1702fac492f9b146357e3b929488c08b0896059da1"
+  "evidenceSha256": "d85aa34301f92f62f103972e3f1ce9c7a108c32873e3f7504f7050331432ccf3"
 }
