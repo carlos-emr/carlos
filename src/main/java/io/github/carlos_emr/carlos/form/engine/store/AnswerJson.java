@@ -25,6 +25,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,11 +36,14 @@ import java.util.regex.Pattern;
 
 /**
  * JSON of stored answers. A text is the exact answer, {@code null} an answer that is recorded as empty, and
- * {@code {"kept": text}} a stored value that the question type cannot express. Equal answers always give equal bytes.
+ * {@code {"kept": text}} a stored value that the question type cannot express. A draft can also have a text with half of a
+ * surrogate pair, which no record can hold. MariaDB takes neither the half nor its escape for JSON, so {@code {"typed": json}}
+ * has the escaped text once more as a text. Equal answers always give equal bytes.
  */
 final class AnswerJson {
     static final JsonMapper MAPPER = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final String KEPT = "kept";
+    private static final String TYPED = "typed";
     private static final Pattern HALF_CHARACTER = Pattern.compile("\\p{Cs}");
 
     private AnswerJson() { }
@@ -48,6 +52,7 @@ final class AnswerJson {
         ObjectNode json = MAPPER.createObjectNode();
         new TreeMap<>(answers).forEach((linkId, answer) -> {
             if (answer.state() == State.UNREPRESENTED) json.putObject(linkId).put(KEPT, answer.text());
+            else if (answer.text() != null && HALF_CHARACTER.matcher(answer.text()).find()) json.putObject(linkId).put(TYPED, escaped(answer.text()));
             else json.put(linkId, answer.text());
         });
         return json;
@@ -57,9 +62,15 @@ final class AnswerJson {
         var answers = new LinkedHashMap<String, Answer>();
         json.properties().forEach(entry -> {
             JsonNode value = entry.getValue();
-            answers.put(entry.getKey(), value.isObject() ? new Answer(State.UNREPRESENTED, value.get(KEPT).textValue()) : Answer.of(value.textValue()));
+            if (value.has(TYPED)) answers.put(entry.getKey(), Answer.of(parse(value.get(TYPED).textValue()).textValue()));
+            else answers.put(entry.getKey(), value.isObject() ? new Answer(State.UNREPRESENTED, value.get(KEPT).textValue()) : Answer.of(value.textValue()));
         });
         return answers;
+    }
+
+    /** A text as JSON of its own, with half of a surrogate pair as its escape. UTF-8 has no bytes for it. */
+    private static String escaped(String text) {
+        return HALF_CHARACTER.matcher(new TextNode(text).toString()).replaceAll(half -> String.format("\\\\u%04x", (int) half.group().charAt(0)));
     }
 
     static ObjectNode write(AnswerPatch patch) {
@@ -68,11 +79,6 @@ final class AnswerJson {
         ObjectNode groups = json.putObject("groups");
         new TreeMap<>(patch.rows()).forEach((group, rows) -> writeRows(groups.putArray(group), rows));
         return json;
-    }
-
-    /** Text of a draft. It keeps half of a surrogate pair, for which UTF-8 has no bytes, until its question has refused it. */
-    static String text(AnswerPatch patch) {
-        return HALF_CHARACTER.matcher(write(patch).toString()).replaceAll(half -> String.format("\\\\u%04x", (int) half.group().charAt(0)));
     }
 
     static AnswerPatch readPatch(String text) {

@@ -118,17 +118,19 @@ class SnapshotUnitTest {
     void shouldKeepHalfACharacter_inTheTextOfADraft() {
         var patch = new AnswerPatch(Map.of("a", Answer.of("\u0000 \ud83e FAKE"), "b", Answer.of("\ude7a\ud83e \ud83e\ude7a")), Map.of("medicines", List.of(row("new-1", "\ud83e"))));
 
-        String stored = new String(AnswerJson.text(patch).getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+        String stored = new String(AnswerJson.write(patch).toString().getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
 
         assertThat(AnswerJson.readPatch(stored)).isEqualTo(patch);
         assertThat(stored).contains("\ud83e\ude7a").doesNotContain("?");
+        // MariaDB refuses the escape of a half as JSON, so it is the text of an escape.
+        assertThat(stored).contains("\\\\ud83e").doesNotContainPattern("(?<!\\\\)\\\\u[dD]");
     }
 
     @Test
     void shouldKeepDraft_throughJson() {
         var patch = new AnswerPatch(Map.of("comments", Answer.of(HOSTILE), "comfortScore", Answer.NULL), Map.of("medicines", List.of(row("new-1", null), row("r1", "a")), "empty", List.of()));
 
-        assertThat(AnswerJson.readPatch(AnswerJson.text(patch))).isEqualTo(patch);
+        assertThat(AnswerJson.readPatch(AnswerJson.write(patch).toString())).isEqualTo(patch);
         assertThatThrownBy(() -> AnswerJson.readPatch("{\"answers\":{\"a\":\"FAKE secret")).isInstanceOf(StoreRefusal.class).hasMessageNotContaining("secret").hasNoCause();
     }
 }
