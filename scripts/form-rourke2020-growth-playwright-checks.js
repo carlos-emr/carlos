@@ -209,7 +209,7 @@ const PRINT_PAGE = Object.freeze({ width: 1700, height: 2200 });
 const PRINT_BOXES = Object.freeze({
   male: Object.freeze({ x: 970, y: 157, width: 20, height: 28 }),
   female: Object.freeze({ x: 1035, y: 157, width: 20, height: 28 }),
-  gestationalAge: Object.freeze({ x: 245, y: 190, width: 90, height: 22 }),
+  gestationalAge: Object.freeze({ x: 245, y: 190, width: 140, height: 22 }),
 });
 /** Slack around a box for text whose glyphs ride a little outside the cell the template gives it. */
 const BOX_SLACK = 6;

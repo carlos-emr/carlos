@@ -92,7 +92,16 @@ test('a picture or a number that a function of the page makes of a value stays a
 
 test('a value that is encoded only in part is reported', () => {
   const title = '<title><%= "Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("dob", "")%></title>';
-  assert.deepEqual(lib.classify(title).unhandled.map(o => o.reason), ['a part of the value is already encoded']);
+  const reasons = expression => lib.classify(`<p><%= ${expression} %></p>`).unhandled.map(o => o.reason);
+  const partly = ['a part of the value is already encoded'];
+  assert.deepEqual(lib.classify(title).unhandled.map(o => o.reason), partly);
+  const open = 'props.getProperty("b", "")';
+  for (const encoder of ['SafeEncode.forHtmlContent', 'Encode.forHtmlContent', 'UtilMisc.htmlEscape']) {
+    const encoded = `${encoder}(props.getProperty("a)", "\\")") + ")")`;
+    assert.deepEqual(reasons(`${encoded} + ${open}`), partly, `${encoder} first`);
+    assert.deepEqual(reasons(`${open} + ${encoded}`), partly, `${encoder} last`);
+    assert.deepEqual(reasons(`${encoded} + " " + ${encoded}`), [], `${encoder} twice`);
+  }
 });
 
 test('the growth charts write the name and the values of the record as text, and their dots as pictures', () => {

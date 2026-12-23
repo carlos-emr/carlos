@@ -248,6 +248,29 @@ function isEncoded(expr) {
   return /^SafeEncode\.for[A-Za-z]+\(/.test(expr) || /\bEncode\.for[A-Za-z]+\(/.test(expr) || /^UtilMisc\.htmlEscape\(/.test(expr);
 }
 
+const ENCODER_CALL = /\b(?:SafeEncode|Encode|UtilMisc)\.(?:for[A-Za-z]+|htmlEscape)\(/;
+const PARTLY = 'a part of the value is already encoded';
+
+/** True when an expression with an encoder reads another saved value outside of the encoder's brackets. */
+function hasOpenPart(expr) {
+  let rest = expr;
+  for (let call = ENCODER_CALL.exec(rest); call; call = ENCODER_CALL.exec(rest)) {
+    let end = call.index + call[0].length;
+    let quote = '';
+    for (let depth = 1; depth > 0 && end < rest.length; end++) {
+      const c = rest[end];
+      if (quote) {
+        if (c === '\\') end++;
+        else if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '(') depth++;
+      else if (c === ')') depth--;
+    }
+    rest = rest.slice(0, call.index) + rest.slice(end);
+  }
+  return readsSavedValue(rest);
+}
+
 /** The encoder that an already encoded expression begins with, without its class. */
 function encoderOf(expr) {
   return /\b(?:SafeEncode|Encode|UtilMisc)\.(\w+)\(/.exec(expr)[1];
@@ -351,6 +374,7 @@ function classify(src) {
       continue;
     }
     if (isEncoded(o.expr)) {
+      if (hasOpenPart(o.expr)) { unhandled.push({ ...o, reason: PARTLY }); continue; }
       const fits = FITTING_ENCODERS[o.ctx]?.includes(encoderOf(o.expr));
       (fits ? kept : unhandled).push({ ...o, reason: fits ? 'encoded' : `${encoderOf(o.expr)} does not fit ${o.ctx}` });
       continue;
@@ -358,10 +382,7 @@ function classify(src) {
     if (isConstantTernary(o.expr)) { kept.push({ ...o, reason: 'constant' }); continue; }
     const own = pageFunction(src, o.expr);
     if (own) { kept.push({ ...o, reason: own.reason }); continue; }
-    if (/\b(?:SafeEncode|UtilMisc)\.(?:for[A-Z]|htmlEscape)/.test(o.expr)) {
-      unhandled.push({ ...o, reason: 'a part of the value is already encoded' });
-      continue;
-    }
+    if (ENCODER_CALL.test(o.expr)) { unhandled.push({ ...o, reason: PARTLY }); continue; }
     if (o.ctx === 'TAG_BARE') {
       if (/\btype\s*=\s*["']?(checkbox|radio)\b/i.test(tagText(src, o))) kept.push({ ...o, reason: 'checkbox state' });
       else unhandled.push({ ...o, reason: 'bare value inside a tag that is not a checkbox or radio' });
