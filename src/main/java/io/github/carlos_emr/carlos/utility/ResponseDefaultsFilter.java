@@ -72,6 +72,11 @@ import jakarta.servlet.http.HttpServletResponse;
  *   <li>{@code X-Content-Type-Options: nosniff} — prevents MIME type sniffing attacks</li>
  * </ul>
  *
+ * <p>A request for this build's own static files by this build's address ({@code ?v=} and
+ * {@link BuildInfo#assetVersion()}) is also answered with {@value #ASSET_BUILD_HEADER}. It is for the
+ * packaged nginx front door, which lets a browser keep such a file for a year only when it is there,
+ * and does not pass it on.</p>
+ *
  * @since 2012 (OSCAR McMaster heritage; security headers added 2026-02-26; baseline CSP added 2026-12-06)
  * @see ResponseDefaultsFilterResponseWrapper
  */
@@ -89,6 +94,9 @@ public final class ResponseDefaultsFilter implements Filter {
             BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION + "; form-action 'self' https://www.ontariomd.ca";
     static final String ONTARIO_MD_REDIRECT_PATH = "/common/OntarioMDRedirect";
     static final String OAUTH_AUTHORIZE_PATH = "/ws/oauth/authorize";
+    /** Set to {@value #ASSET_BUILD_CURRENT} when the address asked for is this build's own. */
+    static final String ASSET_BUILD_HEADER = "X-Carlos-Asset-Build";
+    static final String ASSET_BUILD_CURRENT = "current";
 
     private static Logger logger = MiscUtils.getLogger();
     private boolean setEncoding = true;
@@ -98,7 +106,14 @@ public final class ResponseDefaultsFilter implements Filter {
     private boolean forceStrongETag = true;
     private boolean warnCharsetCacheChange = false;
 
+    private final BuildInfo build;
+
     public ResponseDefaultsFilter() {
+        this(BuildInfo.getInstance());
+    }
+
+    ResponseDefaultsFilter(BuildInfo build) {
+        this.build = build;
     }
 
     /**
@@ -173,6 +188,11 @@ public final class ResponseDefaultsFilter implements Filter {
 
         if (this.setNoCache) {
             this.setCaching(request, rawResponse);
+        }
+
+        // The raw query, never getParameter: that would read a POST's body here.
+        if (build.isAssetQuery(request.getQueryString())) {
+            rawResponse.setHeader(ASSET_BUILD_HEADER, ASSET_BUILD_CURRENT);
         }
 
         String requestMethod = request.getMethod();

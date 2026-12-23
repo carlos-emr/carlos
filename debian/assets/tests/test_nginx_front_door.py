@@ -46,6 +46,7 @@ SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-h
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
 SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
 STATIC_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-static-http.conf"
+PROXY_PARAMS = ROOT / "debian" / "assets" / "nginx" / "proxy-params.conf"
 HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP, STATIC_HTTP)
 
 
@@ -890,8 +891,11 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
                 return value
         return default_value
 
-    def _cache_headers(self, method, status, uri, arg_v=""):
-        cc = self._eval_map("$carlos_cache_control", f"{method}:{status}:{uri}:{arg_v}")
+    def _cache_headers(self, method, status, uri, arg_v="", build=None):
+        """build is the application's X-Carlos-Asset-Build; by default what the build that owns arg_v says."""
+        if build is None:
+            build = "current" if re.fullmatch(r"[0-9a-f]{10}", arg_v) else ""
+        cc = self._eval_map("$carlos_cache_control", f"{method}:{status}:{build}:{uri}:{arg_v}")
         pragma = self._eval_map("$carlos_pragma", cc)
         return cc, pragma
 
@@ -1008,6 +1012,33 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             with self.subTest(no_gzip=path):
                 _, _, body = route(path)
                 self.assertNotEqual(directives(body, "gzip"), [["on"]], f"must not gzip {path}")
+
+    def test_build_hashed_asset_is_kept_only_when_the_answering_build_owns_the_hash(self):
+        immutable = ("private, max-age=31536000, immutable", "")
+        no_store = ("no-store", "no-cache")
+        http_level = parse(tokenize(http_text()))[0]
+        keys = [args[0] for name, args, _ in http_level
+                if name == "map" and len(args) == 2 and args[1] == "$carlos_cache_control"]
+        self.assertEqual(keys, ["$request_method:$status:$upstream_http_x_carlos_asset_build:$uri:$arg_v"],
+                         "the map must read the key that the cases below build")
+
+        for uri in ("/carlos/js/schedule-workspace/workspace-calendar.js", "/carlos/css/schedule-workspace.css",
+                    "/carlos/share/javascript/mainMenu.js", "/carlos/css/topnav.css"):
+            for status in ("200", "304"):
+                with self.subTest(uri=uri, status=status):
+                    self.assertEqual(self._cache_headers("GET", status, uri, "abcdef0123", "current"), immutable)
+                    # Another WAR answers during an upgrade, or one from before the header.
+                    for build in ("", "abcdef0123", "previous", "current:x", "CURRENT"):
+                        self.assertEqual(self._cache_headers("GET", status, uri, "abcdef0123", build), no_store)
+
+        # The header by itself makes nothing cacheable.
+        for uri in ("/carlos/schedule/workspace/events", "/carlos/js/checkPassword.js.jsp", "/carlos/login"):
+            with self.subTest(uri=uri):
+                self.assertEqual(self._cache_headers("GET", "200", uri, "abcdef0123", "current"), no_store)
+
+        hidden = [args for name, args, _ in parse(tokenize(PROXY_PARAMS.read_text(encoding="utf-8")))[0]
+                  if name == "proxy_hide_header"]
+        self.assertIn(["X-Carlos-Asset-Build"], hidden)
 
     def test_cache_control_map_fails_closed_for_dynamic_errors_and_unversioned_assets(self):
         immutable = ("private, max-age=31536000, immutable", "")

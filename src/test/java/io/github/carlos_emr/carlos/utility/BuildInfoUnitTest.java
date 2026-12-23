@@ -86,6 +86,31 @@ class BuildInfoUnitTest {
     }
 
     @Test
+    @DisplayName("should own only the exact address it gives its static files")
+    void shouldOwnAssetQuery_forItsOwnTokenOnly() {
+        BuildInfo info = of("2026.08.0", "2026-09-01 10:15:07 AM", "", "");
+        BuildInfo next = of("2026.08.0", "2026-09-01 10:15:08 AM", "", "");
+        String own = "v=" + info.getAssetVersion();
+
+        assertThat(info.isAssetQuery(own)).isTrue();
+        assertThat(info.isAssetQuery("v=" + next.getAssetVersion())).as("another build's address").isFalse();
+        assertThat(info.isAssetQuery(own + "&x=1")).isFalse();
+        assertThat(info.isAssetQuery("x=1&" + own)).isFalse();
+        assertThat(info.isAssetQuery("")).isFalse();
+        assertThat(info.isAssetQuery(null)).isFalse();
+    }
+
+    @Test
+    @DisplayName("should own no address without a build date, which every build of the version would share")
+    void shouldOwnNoAssetQuery_whenDateMissing() {
+        for (String date : new String[]{null, "", "${build.dateTime}"}) {
+            BuildInfo info = of("2026.08.0", date, "", "");
+
+            assertThat(info.isAssetQuery("v=" + info.getAssetVersion())).isFalse();
+        }
+    }
+
+    @Test
     @DisplayName("should report unknown when nothing is stamped")
     void shouldReportUnknown_whenNothingStamped() {
         BuildInfo info = new BuildInfo(new Properties());

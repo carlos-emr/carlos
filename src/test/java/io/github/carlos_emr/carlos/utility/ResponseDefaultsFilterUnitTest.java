@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -467,6 +468,32 @@ class ResponseDefaultsFilterUnitTest {
         filter.doFilter(request, response, (req, res) -> {});
 
         assertThat(response.getHeader("Cache-Control")).isNull();
+    }
+
+    @Test
+    @DisplayName("should say that a static file's address is this build's own only when it is (#7452)")
+    void shouldNameTheAssetBuild_forItsOwnAddressOnly() throws Exception {
+        Properties stamp = new Properties();
+        stamp.setProperty(BuildInfo.VERSION_KEY, "2026.08.0");
+        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:07 AM");
+        BuildInfo build = new BuildInfo(stamp);
+        stamp.setProperty(BuildInfo.DATE_KEY, "2026-09-01 10:15:08 AM");
+        String own = "v=" + build.getAssetVersion();
+        String next = "v=" + new BuildInfo(stamp).getAssetVersion();
+
+        assertThat(assetBuild(build, "GET", own)).isEqualTo("current");
+        assertThat(assetBuild(build, "HEAD", own)).isEqualTo("current");
+        for (String other : new String[]{next, own + "&x=1", "v=", "", null}) {
+            assertThat(assetBuild(build, "GET", other)).as("query %s", other).isNull();
+        }
+    }
+
+    private static String assetBuild(BuildInfo build, String method, String query) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos/share/javascript/mainMenu.js");
+        request.setQueryString(query);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        new ResponseDefaultsFilter(build).doFilter(request, response, (req, res) -> {});
+        return response.getHeader("X-Carlos-Asset-Build");
     }
 
     @Test

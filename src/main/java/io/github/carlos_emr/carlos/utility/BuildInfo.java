@@ -143,6 +143,22 @@ public final class BuildInfo {
     }
 
     /**
+     * Whether a request asks for one of this artifact's own static files by the address this artifact
+     * gives them ({@code ?v=} and {@link #getAssetVersion()}, and nothing else). Only then may a
+     * browser keep the answer for good: during an upgrade a page of the one build can ask the other
+     * build for a script, and the bytes it gets are not the ones its address names.
+     *
+     * <p>A build without a date never says so. Its token is the same for every build of its version,
+     * so its addresses do not tell one build's files from another's.</p>
+     *
+     * @param queryString the request's raw query string, or {@code null}
+     * @return whether the address names this build
+     */
+    public boolean isAssetQuery(String queryString) {
+        return !buildDate.isEmpty() && ("v=" + assetVersion).equals(queryString);
+    }
+
+    /**
      * Human-readable build tag shown to authenticated users on the About page and carried in REST
      * response headers and the HL7 SFT segment: the project version, followed by the CI job / build
      * number in parentheses when the build carried one. It is deliberately NOT shown on the

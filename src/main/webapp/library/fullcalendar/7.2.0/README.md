@@ -24,8 +24,9 @@ bundles, so these are the non-minified `global.js` bundles under file names that
 are (964 KB and 408 KB raw). On a packaged install, the nginx front door compresses static JS and
 CSS on the fly (`gzip` level 6: ~203 KB and ~77 KB on the wire, scoped strictly to vetted static
 asset paths so dynamic/PHI responses stay uncompressed against BREACH) and serves path-versioned
-vendor libraries and build-hashed first-party assets with `Cache-Control: private, max-age=31536000,
-immutable` on `GET`/`HEAD` `200`/`304` responses (`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`).
+vendor libraries, and first-party assets whose build hash the answering build confirms, with
+`Cache-Control: private, max-age=31536000, immutable` on `GET`/`HEAD` `200`/`304` responses
+(`debian/assets/nginx/conf.d/carlos-emr-static-http.conf`).
 Every dynamic, clinical, redirect, and error response keeps `Cache-Control: no-store` and
 `Pragma: no-cache` (`debian/assets/nginx/snippets/carlos-emr-headers.conf`). Subresource Integrity
 hashes the decoded bytes, so compression leaves the SHA-384 pins unchanged.
