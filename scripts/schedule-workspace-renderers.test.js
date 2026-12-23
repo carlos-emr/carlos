@@ -113,7 +113,7 @@ test('openable keeps links inside the application, and lets only a clinic quick 
 });
 
 test('the clock helpers print the local wall-clock day and minute', () => {
-  const date = new Date(2026, 11, 21, 9, 5);
+  const date = new Date(Date.UTC(2026, 11, 21, 9, 5));
   assert.equal(render.hhmm(date), '09:05');
   assert.equal(render.isoDate(date), '2026-12-21');
   assert.equal(render.isoMinute(date), '2026-12-21T09:05');
@@ -396,6 +396,9 @@ test('a provider header offers week, links, zoom, the count and the schedule sta
   assert.equal(byClass(nodes, 'sw-header-search').length, 0, 'a link out of the application is not offered');
   assert.equal(byClass(nodes, 'sw-not-scheduled')[0].textContent, '[not on Schedule]');
   assert.equal(byClass(nodes, 'sw-reason-toggle')[0].getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(byClass(nodes, 'sw-header-button').map((button) => button.getAttribute('aria-label')),
+    ['Week view', 'Day sheet', 'Flip view', 'Expand Reason'].map((title) => title + ' \u2014 FAKE-DOCTOR, SAM'),
+    'each says whose it is: every column has the same ones');
   byClass(nodes, 'sw-header-button')[0].fire('click');
   byClass(nodes, 'sw-header-daySheet')[0].fire('click');
   byClass(nodes, 'sw-flip')[0].fire('click');
@@ -486,13 +489,13 @@ test('the month strip lays a month out by week, with week and day links only whe
   assert.deepEqual(weekLinks.map(link => link.textContent), ['1', '2', '3', '4', '5']);
   assert.equal(weekLinks[0].title, 'Week view');
   weekLinks.forEach(link => link.fire('click'));
-  assert.deepEqual(weeks.map(date => date.getDate()), [1, 6, 13, 20, 27], 'each row opens its own week');
+  assert.deepEqual(weeks.map(date => date.getUTCDate()), [1, 6, 13, 20, 27], 'each row opens its own week');
 
   const current = byClass([table], 'sw-mini-current');
   assert.equal(current.length, 1);
   assert.equal(current[0].textContent, '21');
   byClass([table], 'sw-mini-day')[14].childNodes[0].fire('click');
-  assert.deepEqual([days[0].getFullYear(), days[0].getMonth(), days[0].getDate()], [2026, 11, 15]);
+  assert.deepEqual([days[0].getUTCFullYear(), days[0].getUTCMonth(), days[0].getUTCDate()], [2026, 11, 15]);
 
   const plain = render.miniMonthGrid(doc, 2026, 11, {weekdays, weekLabel: 'Week', highlightDay: 21});
   assert.equal(byClass([plain], 'sw-mini-link').length, 0, 'a login that may not open them sees plain numbers');

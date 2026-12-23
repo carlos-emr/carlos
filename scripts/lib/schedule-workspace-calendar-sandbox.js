@@ -107,27 +107,24 @@ function all(node, predicate, found = []) {
 }
 
 function startOfDay(date) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
 }
 
-/**
- * Local midnight a number of calendar days away. Counted in days, not in 24-hour steps: a day
- * that changes the clocks is 23 or 25 hours long.
- */
+/** Midnight a number of days away, in the UTC fields that hold the clinic's clock on this page. */
 function addDays(date, days) {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + days));
 }
 
 /** The dates FullCalendar would show for a view and a date, whose weeks start on firstDay. */
 function viewRange(type, date, firstDay) {
   const day = startOfDay(date);
-  const weekOf = (from) => addDays(from, -((from.getDay() - firstDay + 7) % 7));
+  const weekOf = (from) => addDays(from, -((from.getUTCDay() - firstDay + 7) % 7));
   if (type === 'timeGridWeek') {
     const start = weekOf(day);
     return {start, end: addDays(start, 7), currentStart: start};
   }
   if (type === 'dayGridMonth') {
-    const first = new Date(day.getFullYear(), day.getMonth(), 1);
+    const first = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), 1));
     const start = weekOf(first);
     return {start, end: addDays(start, 42), currentStart: first};
   }

@@ -287,6 +287,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   `receptionist_alt_view=yes`: every column has its own times.
 - [45-minute slots to midnight, before and after](../images/schedule-workspace/26-workspace-slots-to-midnight.png):
   every visit is drawn at its time, and the last slot, 23:45, ends with the day.
+- [A computer whose own clocks skip 02:00 that night, before and after](../images/schedule-workspace/27-workspace-clock-change.png):
+  a visit let go at 02:30 is stored at 02:30. Times are the clinic's, whatever zone the computer is in.
 - [Two visits at the same time in narrow columns](../images/schedule-workspace/20-workspace-side-by-side.png):
   each line ends in **…**, and the second one has been opened. The message at the bottom right lies
   over the schedule.

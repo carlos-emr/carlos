@@ -25,18 +25,19 @@
 
   var MODES = ['day', 'week', 'month', 'timeline'];
 
+  /** A day ("2026-12-21") as a Date that has it in its UTC fields, as every Date of the page; null for none. */
   function parseDate(value) {
     var parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value));
     if (!parts) {
       return null;
     }
-    var date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]));
-    return date.getMonth() === Number(parts[2]) - 1 ? date : null;
+    var date = new Date(Date.UTC(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3])));
+    return date.getUTCMonth() === Number(parts[2]) - 1 ? date : null;
   }
 
   function formatDate(date) {
-    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-'
-      + String(date.getDate()).padStart(2, '0');
+    return date.getUTCFullYear() + '-' + String(date.getUTCMonth() + 1).padStart(2, '0') + '-'
+      + String(date.getUTCDate()).padStart(2, '0');
   }
 
   /**
@@ -49,14 +50,14 @@
       throw new Error('Not a date: ' + value);
     }
     if (unit === 'day') {
-      date.setDate(date.getDate() + count);
+      date.setUTCDate(date.getUTCDate() + count);
     } else if (unit === 'week') {
-      date.setDate(date.getDate() + count * 7);
+      date.setUTCDate(date.getUTCDate() + count * 7);
     } else if (unit === 'month') {
-      var day = date.getDate();
-      date.setDate(1);
-      date.setMonth(date.getMonth() + count);
-      date.setDate(Math.min(day, new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()));
+      var day = date.getUTCDate();
+      date.setUTCDate(1);
+      date.setUTCMonth(date.getUTCMonth() + count);
+      date.setUTCDate(Math.min(day, new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()));
     } else {
       throw new Error('Not a unit: ' + unit);
     }
@@ -79,15 +80,15 @@
    */
   function weekOfYear(value) {
     var date = parseDate(value);
-    var januaryFirst = new Date(date.getFullYear(), 0, 1);
+    var januaryFirst = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
     var firstSunday = new Date(januaryFirst);
-    firstSunday.setDate(1 - januaryFirst.getDay());
+    firstSunday.setUTCDate(1 - januaryFirst.getUTCDay());
     var sunday = new Date(date);
-    sunday.setDate(date.getDate() - date.getDay());
+    sunday.setUTCDate(date.getUTCDate() - date.getUTCDay());
     var weeks = Math.round((sunday - firstSunday) / (7 * 86400000)) + 1;
-    var nextJanuaryFirst = new Date(date.getFullYear() + 1, 0, 1);
+    var nextJanuaryFirst = new Date(Date.UTC(date.getUTCFullYear() + 1, 0, 1));
     var nextSunday = new Date(nextJanuaryFirst);
-    nextSunday.setDate(1 - nextJanuaryFirst.getDay());
+    nextSunday.setUTCDate(1 - nextJanuaryFirst.getUTCDay());
     return sunday.getTime() === nextSunday.getTime() ? 1 : weeks;
   }
 
@@ -98,9 +99,9 @@
   function viewParameters(state) {
     var date = parseDate(state.date);
     var params = [
-      ['year', String(date.getFullYear())],
-      ['month', String(date.getMonth() + 1)],
-      ['day', String(date.getDate())],
+      ['year', String(date.getUTCFullYear())],
+      ['month', String(date.getUTCMonth() + 1)],
+      ['day', String(date.getUTCDate())],
       ['mode', state.mode],
       ['view', state.zoomProvider ? '1' : '0'],
       ['viewall', state.viewAll ? '1' : '0']
@@ -190,7 +191,7 @@
       return pair[0] !== 'year' && pair[0] !== 'month' && pair[0] !== 'day';
     });
     return contextPath + '/share/CalendarPopup?urlfrom=' + encodeURIComponent(contextPath + '/schedule/workspace')
-      + '&year=' + date.getFullYear() + '&month=' + (date.getMonth() + 1)
+      + '&year=' + date.getUTCFullYear() + '&month=' + (date.getUTCMonth() + 1)
       + '&param=' + encodeURIComponent(queryTail(params));
   }
 
@@ -325,8 +326,8 @@
         event.preventDefault();
         var date = parseDate(controller.state().date);
         var name = finder.querySelector('input[name="providername"]');
-        root.popupPage(300, 400, ctx + '/provider/ViewReceptionistFindProvider?pyear=' + date.getFullYear()
-          + '&pmonth=' + (date.getMonth() + 1) + '&pday=' + date.getDate()
+        root.popupPage(300, 400, ctx + '/provider/ViewReceptionistFindProvider?pyear=' + date.getUTCFullYear()
+          + '&pmonth=' + (date.getUTCMonth() + 1) + '&pday=' + date.getUTCDate()
           + '&providername=' + encodeURIComponent(name ? name.value : ''));
       });
     }
@@ -430,7 +431,7 @@
       var date = parseDate(state.date);
       var weekday = '';
       try {
-        weekday = new Intl.DateTimeFormat(config.locale || 'en', {weekday: 'short'}).format(date);
+        weekday = new Intl.DateTimeFormat(config.locale || 'en', {weekday: 'short', timeZone: 'UTC'}).format(date);
       } catch (unsupported) {
         weekday = '';
       }

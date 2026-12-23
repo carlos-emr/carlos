@@ -122,6 +122,7 @@ const STEP = {
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
   weekends: 'without weekends in the week view the month still starts on Sunday, and a Monday opens its day',
   midnight: 'in 45-minute slots to midnight a late visit is drawn at its time, and the last slot books to the end of the day',
+  zone: 'in a browser whose own clocks skip 02:00 that night, a visit goes to 02:30 and free time at 02:00 books 02:00',
   print: 'the day, the timeline and the week print whole, as a table under their date, and a day not read yet says so',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there until the schedule is asked for afresh',
@@ -1333,6 +1334,65 @@ async function workflow(s) {
         sql.execute(`UPDATE ProviderPreference SET startHour=${stored[0]},endHour=${stored[1]},everyMin=${stored[2]} WHERE providerNo=${owner};
           DELETE FROM scheduledate WHERE ${rows}; DELETE FROM scheduletemplate WHERE provider_no=${owner} AND name=${template}`);
         if (late) sql.execute(`DELETE FROM appointment WHERE appointment_no=${h.sqlString(late)}`);
+      }
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.zone, async () => {
+      const stored = sql.rows(`SELECT startHour,endHour,everyMin FROM ProviderPreference WHERE providerNo=${owner}`)[0];
+      const base = `${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`;
+      const browser = await context.newCDPSession(page);
+      let early;
+      try {
+        sql.execute(`UPDATE ProviderPreference SET startHour=0,endHour=5,everyMin=15 WHERE providerNo=${owner}`);
+        early = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+            demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+          VALUES (${owner},'2026-03-08','03:30:00','03:44:00',${h.sqlString(`${marker},Workflow`)},
+            ${patient},${h.sqlString(`${marker} early`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+        'early appointment');
+        await browser.send('Emulation.setTimezoneOverride', { timezoneId: 'America/New_York' });
+        await page.goto(`${base}?mode=day&year=2026&month=3&day=8`, { waitUntil: 'domcontentloaded' });
+        await settled(page);
+        await cell(early).waitFor({ state: 'visible' });
+        const skipped = await page.evaluate(() => new Date(2026, 2, 8, 2, 30).getHours());
+        h.assert(skipped === 3, `The browser's own 02:30 that night is ${skipped}:30: it does not skip the hour`);
+        for (const [slot, start, end] of [['02:30am', '02:30', '02:44'], ['01:45am', '01:45', '01:59']]) {
+          const answered = awaitedLater(page.waitForResponse(response => isApi(response, '/schedule/workspace/move', 'POST')));
+          const read = awaitedLater(page.waitForResponse(response => isApi(response, '/schedule/workspace/events', 'GET')));
+          await dragTo(page, event(early), slot);
+          const status = (await answered).status();
+          h.assert(status === 200, `The move to ${slot} answered ${status}`);
+          await read;
+          await settled(page);
+          const at = row(early).slice(0, 3).join(' ');
+          h.assert(at === `2026-03-08 ${start} ${end}`, `Let go at ${slot}, the visit is stored at ${at}`);
+          const off = await event(early).evaluate((visit, title) => Math.round(visit.getBoundingClientRect().top
+            - document.querySelector(`[title^="${title} - "]`).getBoundingClientRect().top), slot);
+          h.assert(Math.abs(off) <= 3, `The visit at ${start} is drawn ${off} px from its time`);
+          if (start === '02:30') await h.screenshot(page, config.screenshotDir, 'schedule-workspace-clock-change');
+        }
+        const opened = awaitedLater(context.waitForEvent('page', { timeout: 20000 }));
+        const time = await page.locator('[title^="02:00am - "]').first().boundingBox();
+        const column = await page.locator('.sw-resource-header').first().boundingBox();
+        await page.mouse.click(column.x + column.width / 2, time.y + time.height / 2);
+        const form = await opened;
+        try {
+          await form.waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'), { timeout: 20000 });
+          const asked = new URL(form.url()).searchParams;
+          const booked = ['year', 'month', 'day', 'start_time', 'end_time'].map(name => asked.get(name)).join(' ');
+          h.assert(booked === '2026 3 8 02:00 02:14', `A click at 02:00 books ${booked}`);
+          await form.waitForLoadState('domcontentloaded');
+        } finally {
+          await form.close().catch(() => {});
+        }
+        await assertNoViolations(page, 'the day the clocks change');
+      } finally {
+        sql.execute(`UPDATE ProviderPreference SET startHour=${stored[0]},endHour=${stored[1]},everyMin=${stored[2]} WHERE providerNo=${owner}`);
+        if (early) sql.execute(`DELETE FROM appointment WHERE appointment_no=${h.sqlString(early)}`);
+        await browser.send('Emulation.setTimezoneOverride', { timezoneId: '' });
+        await browser.detach();
       }
       await page.goto(base, { waitUntil: 'domcontentloaded' });
       await settled(page);

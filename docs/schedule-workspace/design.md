@@ -133,6 +133,13 @@ load (ticklers, prevention warnings, alerts and notes, MRP colours) is left out 
 `warnings`; the page then shows a notice with **Retry**. Demographics are the schedule itself, so
 their failure fails the request.
 
+Times travel as the clinic's clock reads them, without a zone (`2026-12-21T09:00:00`). In the browser
+every `Date` of the workspace holds that clock in its UTC fields (`render.wallTime`, `parseDate` in
+`workspace-toolbar.js`), and FullCalendar runs with `timeZone: 'UTC'`. Read and write them with the
+`getUTC…` methods and `Date.UTC` only. A `Date` in the browser's own zone cannot hold a time in the hour
+that zone skips when its clocks change: a visit at 02:30, moved to another provider that night, would be
+stored at 03:30.
+
 A right that could not be read is not a refusal. The snapshot's `hasPrivilegeOrThrow` throws it, where
 `hasPrivilege` would answer no: a failed read of `_tickler` or `_prevention` is named in `warnings` as
 its source is, and one of a right that decides which patients and links are drawn fails the request.

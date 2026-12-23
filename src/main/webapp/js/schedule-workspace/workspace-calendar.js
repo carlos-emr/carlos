@@ -160,8 +160,9 @@
     // What late answers would do under the pointer (whenStill), in order.
     var held = [];
     // How far the clinic's clock is ahead of this computer's, which may be wrong or in another time zone:
-    // the line for the current time is the clinic's, as on the legacy page.
-    var clockAhead = 0;
+    // the line for the current time is the clinic's, as on the legacy page. Until the clinic's time is
+    // known, this computer's.
+    var clockAhead = -new Date().getTimezoneOffset() * 60000;
     followClock(config.now);
     // Counts the views opened (day, week, month, timeline): a move answered after another was opened
     // is not undone there.
@@ -706,7 +707,7 @@
      */
     function toSlot(resourceId, date, round, day) {
       var on = day || date;
-      var minute = date.getHours() * 60 + date.getMinutes();
+      var minute = date.getUTCHours() * 60 + date.getUTCMinutes();
       if (render.isoDate(date) > render.isoDate(on)) {
         minute = 1440;
       }
@@ -714,7 +715,8 @@
       var first = render.clockMinute(range.slotMinTime);
       var from = first + Math.floor((minute - first) / slot) * slot;
       var length = Math.min(slot, 1440 - from) || slot;
-      return new Date(on.getFullYear(), on.getMonth(), on.getDate(), 0, from + round((minute - from) / length) * length);
+      return new Date(Date.UTC(on.getUTCFullYear(), on.getUTCMonth(), on.getUTCDate(), 0,
+        from + round((minute - from) / length) * length));
     }
 
     /** The slot of a column a visit dropped at a time starts in: the nearest one of that day. */
@@ -790,7 +792,7 @@
         duration = template && template.duration ? String(template.duration) : '';
       }
       var length = selectedMinutes || Math.max(1, slot);
-      var left = 1440 - (date.getHours() * 60 + date.getMinutes());
+      var left = 1440 - (date.getUTCHours() * 60 + date.getUTCMinutes());
       if (Math.max(length, Number(duration)) > left) {
         // Midnight cuts the slot short: the form refuses a booking that ends on the next day.
         length = Math.min(length, left);
@@ -800,9 +802,9 @@
       var query = new URLSearchParams();
       query.append('provider_no', resourceId);
       query.append('bFirstDisp', 'true');
-      query.append('year', String(date.getFullYear()));
-      query.append('month', String(date.getMonth() + 1));
-      query.append('day', String(date.getDate()));
+      query.append('year', String(date.getUTCFullYear()));
+      query.append('month', String(date.getUTCMonth() + 1));
+      query.append('day', String(date.getUTCDate()));
       query.append('start_time', render.hhmm(date));
       query.append('end_time', render.hhmm(end));
       query.append('duration', duration);
@@ -877,7 +879,7 @@
       if (arg && arg.time && typeof arg.time.milliseconds === 'number') {
         return Math.round(arg.time.milliseconds / 60000) % 1440;
       }
-      return arg && arg.date ? arg.date.getHours() * 60 + arg.date.getMinutes() : 0;
+      return arg && arg.date ? arg.date.getUTCHours() * 60 + arg.date.getUTCMinutes() : 0;
     }
 
     /** The legacy month sheet's week numbers: the rows of the month shown, from 1. */
@@ -969,7 +971,7 @@
       if (event.end) {
         return event.end;
       }
-      var length = new Date(appointment.end) - new Date(appointment.start);
+      var length = render.wallTime(appointment.end) - render.wallTime(appointment.start);
       return new Date(event.start.getTime() + Math.max(length, 60000));
     }
 
@@ -1023,7 +1025,7 @@
           ends = toSlot(target, ends, Math.round, begins);
           if (ends <= begins) {
             ends = new Date(Math.min(begins.getTime() + columnSlot(target, begins) * 60000,
-              new Date(begins.getFullYear(), begins.getMonth(), begins.getDate() + 1).getTime()));
+              Date.UTC(begins.getUTCFullYear(), begins.getUTCMonth(), begins.getUTCDate() + 1)));
           }
         } else {
           var length = ends - begins;
@@ -1088,8 +1090,8 @@
       /** Stored inclusive time range matching ScheduleAppointmentComposer.range ("9:00-9:14"). */
       function movedTimeRange(start, end) {
         var inclusiveEnd = end.getTime() > start.getTime() ? new Date(end.getTime() - 60000) : start;
-        return start.getHours() + ':' + String(start.getMinutes()).padStart(2, '0') + '-'
-          + inclusiveEnd.getHours() + ':' + String(inclusiveEnd.getMinutes()).padStart(2, '0');
+        return start.getUTCHours() + ':' + String(start.getUTCMinutes()).padStart(2, '0') + '-'
+          + inclusiveEnd.getUTCHours() + ':' + String(inclusiveEnd.getUTCMinutes()).padStart(2, '0');
       }
 
       /** Takes the stale links away until the range is read again, whether or not the visit is drawn anew. */
@@ -1145,6 +1147,10 @@
             });
           }
           holdStaleLinks();
+          // Drawn with its old provider's choice, it would show the reason in a column that hides reasons.
+          if (drawn['a' + appointment.id]) {
+            render.showReasons(drawn['a' + appointment.id], reasonShown(target));
+          }
           // The pointer that let it go may have opened the tooltip before this answer, with the old time.
           hideTooltip();
           notice('moved', {level: 'success'});
@@ -1308,7 +1314,7 @@
               id: 'c' + resource.id + day.date,
               resourceId: resource.id,
               start: day.date + 'T' + range.slotMinTime,
-              end: new Date(toolbarModule.parseDate(day.date).setHours(0, render.clockMinute(range.slotMaxTime))),
+              end: new Date(toolbarModule.parseDate(day.date).setUTCHours(0, render.clockMinute(range.slotMaxTime))),
               display: 'background',
               color: 'transparent',
               extendedProps: {kind: 'slots', sw: {slotMinutes: day.slotMinutes || range.slotMinutes}}
@@ -1591,7 +1597,7 @@
 
     /** Takes the clinic's time ("2026-12-21T14:06:00") from an answer. */
     function followClock(now) {
-      var clinic = now ? new Date(now).getTime() : NaN;
+      var clinic = now ? render.wallTime(now).getTime() : NaN;
       if (!isNaN(clinic)) {
         clockAhead = clinic - Date.now();
       }
@@ -1887,8 +1893,8 @@
     /** The days a week view shows. */
     function weekDates() {
       var dates = [];
-      for (var date = new Date(calendar.view.activeStart); date < calendar.view.activeEnd; date.setDate(date.getDate() + 1)) {
-        if (config.weekends || (date.getDay() !== 0 && date.getDay() !== 6)) {
+      for (var date = new Date(calendar.view.activeStart); date < calendar.view.activeEnd; date.setUTCDate(date.getUTCDate() + 1)) {
+        if (config.weekends || (date.getUTCDay() !== 0 && date.getUTCDay() !== 6)) {
           dates.push(new Date(date));
         }
       }
@@ -1956,10 +1962,11 @@
 
     /** A date's name in the page's language, English when the browser does not know it. */
     function dateName(date, format) {
+      var shown = Object.assign({timeZone: 'UTC'}, format);
       try {
-        return new Intl.DateTimeFormat(config.locale || 'en', format).format(date);
+        return new Intl.DateTimeFormat(config.locale || 'en', shown).format(date);
       } catch (unknownLocale) {
-        return new Intl.DateTimeFormat('en', format).format(date);
+        return new Intl.DateTimeFormat('en', shown).format(date);
       }
     }
 
@@ -1988,10 +1995,10 @@
       var weekdays = [];
       for (var dow = 0; dow < 7; dow++) {
         // 4 January 2026 was a Sunday.
-        weekdays.push(dateName(new Date(2026, 0, 4 + dow), {weekday: 'short'}));
+        weekdays.push(dateName(new Date(Date.UTC(2026, 0, 4 + dow)), {weekday: 'short'}));
       }
       [-1, 1].forEach(function (offset) {
-        var first = new Date(shown.getFullYear(), shown.getMonth() + offset, 1);
+        var first = new Date(Date.UTC(shown.getUTCFullYear(), shown.getUTCMonth() + offset, 1));
         var section = render.el(doc, 'section', 'sw-mini-month ' + (offset < 0 ? 'sw-mini-prev' : 'sw-mini-next'));
         var heading = render.el(doc, 'div', 'sw-mini-heading');
         var nav = render.el(doc, 'button', 'sw-mini-nav');
@@ -2011,15 +2018,15 @@
           step(offset);
         });
         var caption = render.el(doc, 'span', 'sw-mini-caption',
-          first.getFullYear() + '-' + (first.getMonth() + 1) + ' ' + dateName(first, {month: 'long'}));
+          first.getUTCFullYear() + '-' + (first.getUTCMonth() + 1) + ' ' + dateName(first, {month: 'long'}));
         heading.appendChild(offset < 0 ? nav : caption);
         heading.appendChild(offset < 0 ? caption : nav);
         section.appendChild(heading);
-        section.appendChild(render.miniMonthGrid(doc, first.getFullYear(), first.getMonth(), {
+        section.appendChild(render.miniMonthGrid(doc, first.getUTCFullYear(), first.getUTCMonth(), {
           weekdays: weekdays,
           weekLabel: label('miniWeek', 'Week'),
           weekTitle: label('weekView', 'Week view'),
-          highlightDay: shown.getDate(),
+          highlightDay: shown.getUTCDate(),
           side: offset < 0 ? 'prev' : 'next',
           onWeek: allowed('week') ? openWeek : null,
           onDay: allowed('day') ? openDay : null
@@ -2065,7 +2072,7 @@
      * page shows. FullCalendar would take the week before.
      */
     function weekDate(date, mode) {
-      var sunday = mode === 'week' && !config.weekends && toolbarModule.parseDate(date).getDay() === 0;
+      var sunday = mode === 'week' && !config.weekends && toolbarModule.parseDate(date).getUTCDay() === 0;
       return sunday ? toolbarModule.jump(date, 'day', 1) : date;
     }
 
@@ -2520,7 +2527,7 @@
     function timeOf(cell) {
       var day = parseDay(state.date);
       var minute = Number(cell.getAttribute('data-sw-minute'));
-      return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(minute / 60), minute % 60);
+      return new Date(day.getTime() + minute * 60000);
     }
 
     /**
@@ -2538,7 +2545,7 @@
       if (provider) {
         var start = toSlot(provider.id, timeOf(cell), Math.floor);
         name = label('bookTime', 'Book') + ' '
-          + render.slotRangeTitle(start.getHours() * 60 + start.getMinutes(), columnSlot(provider.id, start))
+          + render.slotRangeTitle(start.getUTCHours() * 60 + start.getUTCMinutes(), columnSlot(provider.id, start))
           + (choice ? ', ' + provider.title : '');
       }
       // Each is taken off only when it no longer applies: a cell without its tabindex, even for a
@@ -2632,7 +2639,9 @@
       initialView: VIEWS[state.mode],
       initialDate: state.date,
       locale: config.locale && config.locale !== 'en' ? config.locale : undefined,
-      timeZone: 'local',
+      // The clinic's clock, as the server sends it, in every browser (render.wallTime): a browser
+      // whose own clocks change that night would move a visit in the hour they skip.
+      timeZone: 'UTC',
       headerToolbar: false,
       height: '100%',
       expandRows: false,
@@ -2728,7 +2737,7 @@
         if (kind === 'template') {
           var template = arg.event.extendedProps.sw;
           return {domNodes: range ? render.templateNodes(doc, template, Object.assign({}, range,
-            {slotMinutes: columnSlot(template.resourceId, new Date(template.start))}), state.mode === 'timeline') : []};
+            {slotMinutes: columnSlot(template.resourceId, render.wallTime(template.start))}), state.mode === 'timeline') : []};
         }
         if (kind === 'slots') {
           return {domNodes: range ? render.slotNodes(doc, arg.event.extendedProps.sw.slotMinutes, range) : []};

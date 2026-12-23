@@ -71,18 +71,27 @@
     }
   }
 
-  /** "HH:mm" for a Date, in the page's (the clinic's) wall clock. */
+  /**
+   * A time of the clinic's clock ("2026-12-21T09:00:00") as a Date. Every Date of the page keeps that
+   * clock in its UTC fields, FullCalendar's among them: the browser's own time zone can skip or repeat an
+   * hour that the clinic's does not, and a Date of that zone cannot hold the hour skipped.
+   */
+  function wallTime(text) {
+    return new Date(text + 'Z');
+  }
+
+  /** "HH:mm" for a Date, in the clinic's clock. */
   function hhmm(date) {
-    return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+    return String(date.getUTCHours()).padStart(2, '0') + ':' + String(date.getUTCMinutes()).padStart(2, '0');
   }
 
-  /** "yyyy-MM-dd" for a Date's local calendar day. */
+  /** "yyyy-MM-dd" for a Date's day in the clinic's clock. */
   function isoDate(date) {
-    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-'
-      + String(date.getDate()).padStart(2, '0');
+    return date.getUTCFullYear() + '-' + String(date.getUTCMonth() + 1).padStart(2, '0') + '-'
+      + String(date.getUTCDate()).padStart(2, '0');
   }
 
-  /** "yyyy-MM-ddTHH:mm" for a Date's local wall-clock minute (what /move expects). */
+  /** "yyyy-MM-ddTHH:mm" for a Date's minute in the clinic's clock (what /move expects). */
   function isoMinute(date) {
     return isoDate(date) + 'T' + hhmm(date);
   }
@@ -466,9 +475,16 @@
   function resourceHeaderNodes(doc, resource, day, opts) {
     var holder = el(doc, 'div', 'sw-resource-header');
     var tools = el(doc, 'span', 'sw-resource-tools noprint');
+
+    /** Says on hover what a button does. Every column has the same ones: its name adds whose it is. */
+    function describe(button, title) {
+      button.title = title;
+      button.setAttribute('aria-label', (title ? title + ' \u2014 ' : '') + resource.title);
+    }
+
     var week = el(doc, 'button', 'sw-header-button', opts.label('weekLetter', 'W'));
     week.type = 'button';
-    week.title = opts.label('weekView', 'Week view');
+    describe(week, opts.label('weekView', 'Week view'));
     week.setAttribute('data-sw-control', 'week');
     week.addEventListener('click', function (event) {
       event.preventDefault();
@@ -484,9 +500,8 @@
         flipLink = link;
         var flip = el(doc, 'button', 'sw-header-button sw-flip');
         flip.type = 'button';
-        flip.title = link.title || '';
+        describe(flip, link.title || '');
         flip.setAttribute('data-sw-control', 'flip');
-        flip.setAttribute('aria-label', (link.title || '') + ' \u2014 ' + resource.title);
         var flipIcon = el(doc, 'span', 'fa-solid fa-table-columns');
         flipIcon.setAttribute('aria-hidden', 'true');
         flip.appendChild(flipIcon);
@@ -499,7 +514,7 @@
       }
       var button = el(doc, 'button', 'sw-header-button sw-header-' + link.kind, link.label || '');
       button.type = 'button';
-      button.title = link.title || '';
+      describe(button, link.title || link.label || '');
       button.setAttribute('data-sw-control', link.kind);
       button.addEventListener('click', function (event) {
         event.preventDefault();
@@ -529,7 +544,7 @@
     if (opts.toggleReasonByProvider) {
       var reason = el(doc, 'button', 'sw-header-button sw-reason-toggle noprint', '*');
       reason.type = 'button';
-      reason.title = opts.label('expandReason', 'Expand Reason');
+      describe(reason, opts.label('expandReason', 'Expand Reason'));
       reason.setAttribute('data-sw-control', 'reason');
       followReasons(reason, opts.reasonShown(resource.id), function (shown) {
         reason.setAttribute('aria-pressed', shown ? 'true' : 'false');
@@ -762,8 +777,8 @@
     head.appendChild(headRow);
     table.appendChild(head);
     var body = el(doc, 'tbody');
-    var lead = new Date(year, month, 1).getDay();
-    var days = new Date(year, month + 1, 0).getDate();
+    var lead = new Date(Date.UTC(year, month, 1)).getUTCDay();
+    var days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
     var rows = Math.ceil((lead + days) / 7);
     for (var row = 0; row < rows; row++) {
       var line = el(doc, 'tr');
@@ -771,8 +786,8 @@
       var rowStart = Math.max(1, row * 7 - lead + 1);
       var week = el(doc, 'th', 'sw-mini-week');
       week.scope = 'row';
-      week.appendChild(miniLink(doc, String(row + 1), options.onWeek, new Date(year, month, rowStart),
-        options.weekTitle, options.side + ' week ' + isoDate(new Date(year, month, rowStart))));
+      week.appendChild(miniLink(doc, String(row + 1), options.onWeek, new Date(Date.UTC(year, month, rowStart)),
+        options.weekTitle, options.side + ' week ' + isoDate(new Date(Date.UTC(year, month, rowStart)))));
       line.appendChild(week);
       for (var dow = 0; dow < 7; dow++) {
         var day = row * 7 + dow - lead + 1;
@@ -781,8 +796,8 @@
           continue;
         }
         var cell = el(doc, 'td', day === options.highlightDay ? 'sw-mini-day sw-mini-current' : 'sw-mini-day');
-        cell.appendChild(miniLink(doc, String(day), options.onDay, new Date(year, month, day), options.dayTitle,
-          options.side + ' ' + isoDate(new Date(year, month, day))));
+        cell.appendChild(miniLink(doc, String(day), options.onDay, new Date(Date.UTC(year, month, day)), options.dayTitle,
+          options.side + ' ' + isoDate(new Date(Date.UTC(year, month, day)))));
         line.appendChild(cell);
       }
       body.appendChild(line);
@@ -796,6 +811,7 @@
     el: el,
     safeColour: safeColour,
     openable: openable,
+    wallTime: wallTime,
     hhmm: hhmm,
     isoDate: isoDate,
     isoMinute: isoMinute,

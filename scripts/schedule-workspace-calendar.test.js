@@ -18,7 +18,7 @@ const {startCalendar, rangeAnswer, appointment, all, element} = require('./lib/s
 /** A drop the way FullCalendar reports it: the moved event and the revert it offers. */
 function drop(page, dto, start = '2026-12-21T10:00:00') {
   const reverted = [];
-  const begin = new Date(start);
+  const begin = new Date(start + 'Z');
   const event = {start: begin, end: new Date(begin.getTime() + 15 * 60000), extendedProps: {kind: 'appointment', sw: dto},
     setDates(from, to) { Object.assign(this, {start: from, end: to}); }};
   page.dropped = event;
@@ -118,7 +118,7 @@ test('a reason or cancelled change during a refused move is drawn after the reve
   const adds = page.calendar.sourceAdds;
   let addsAtRevert = null;
   page.calendar.options.eventDrop({
-    event: {start: new Date('2026-12-21T10:00:00'), end: new Date('2026-12-21T10:15:00'),
+    event: {start: new Date('2026-12-21T10:00:00Z'), end: new Date('2026-12-21T10:15:00Z'),
       extendedProps: {kind: 'appointment', sw: appointment()}},
     newResource: null,
     revert: () => { addsAtRevert = page.calendar.sourceAdds; }
@@ -271,9 +271,9 @@ test('a login that may only see months is never sent to a day', async () => {
   const options = page.calendar.options;
   assert.equal(options.views.dayGridMonth.navLinks, false, 'the day and week numbers are not links');
 
-  options.dateClick({date: new Date(2026, 11, 22)});
-  options.navLinkDayClick(new Date(2026, 11, 22));
-  options.navLinkWeekClick(new Date(2026, 11, 20));
+  options.dateClick({date: new Date(Date.UTC(2026, 11, 22))});
+  options.navLinkDayClick(new Date(Date.UTC(2026, 11, 22)));
+  options.navLinkWeekClick(new Date(Date.UTC(2026, 11, 20)));
   options.eventClick({event: {extendedProps: {kind: 'shift', sw: {date: '2026-12-22'}}}, jsEvent: {preventDefault() {}}});
   assert.equal(page.calendar.view.type, 'dayGridMonth');
   assert.equal(page.controller.state().mode, 'month');
@@ -288,7 +288,7 @@ test('a login that may see days still opens a day from the month', async () => {
   const page = startCalendar({config: {mode: 'month'}});
   await page.answer(rangeAnswer({mode: 'month'}));
   assert.equal(page.calendar.options.views.dayGridMonth.navLinks, true);
-  page.calendar.options.dateClick({date: new Date(2026, 11, 22)});
+  page.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 22))});
   assert.equal(page.calendar.view.type, 'resourceTimeGridDay');
   assert.equal(page.controller.state().date, '2026-12-22');
 });
@@ -364,7 +364,7 @@ test('the current-time line is at the clinic\'s time, whatever this computer\'s 
   const page = startCalendar({config: {now: '2026-12-21T14:06:00'}});
   const shows = () => {
     const now = page.calendar.options.now();
-    return [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes()].join(' ');
+    return [now.getUTCFullYear(), now.getUTCMonth() + 1, now.getUTCDate(), now.getUTCHours(), now.getUTCMinutes()].join(' ');
   };
   assert.equal(shows(), '2026 12 21 14 6');
   page.clock.now += 5 * 60000;
@@ -412,7 +412,7 @@ async function twoProviders(extra = {}, second = {}) {
   await page.answer(answer);
   page.headings = answer.resources.map((dto) => {
     const heading = page.calendar.options.resourceDayHeaderContent(
-      {resource: {extendedProps: {sw: dto}}, date: new Date(2026, 11, 21)}).domNodes[0];
+      {resource: {extendedProps: {sw: dto}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes[0];
     page.byId('sw-calendar').appendChild(heading);
     return heading;
   });
@@ -537,11 +537,9 @@ test('a redraw hides a tooltip whose cell it replaces', async () => {
 });
 
 test('a range that crosses a clock change runs from midnight to midnight', async () => {
-  // The stand-in FullCalendar counts calendar days, as the real one does: the day the clocks go
-  // back is 25 hours long, and a 24-hour step from its midnight ends at 23:00 the same day.
-  const zone = process.env.TZ;
-  process.env.TZ = 'America/Toronto';
-  try {
+  // In the browser's own zone the day the clocks go back is 25 hours long, and a 24-hour step from its
+  // midnight ends at 23:00 the same day.
+  await inZone('America/Toronto', async () => {
     for (const [mode, date, start, end] of [
       ['day', '2026-11-01', '2026-11-01', '2026-11-02'],
       ['day', '2026-03-08', '2026-03-08', '2026-03-09'],
@@ -552,6 +550,15 @@ test('a range that crosses a clock change runs from midnight to midnight', async
       const url = new URL(page.unanswered()[0].url, 'https://clinic.invalid');
       assert.deepEqual([url.searchParams.get('start'), url.searchParams.get('end')], [start, end], mode + ' ' + date);
     }
+  });
+});
+
+/** Runs a check in a browser whose clocks follow a time zone. */
+async function inZone(name, check) {
+  const zone = process.env.TZ;
+  process.env.TZ = name;
+  try {
+    await check();
   } finally {
     if (zone === undefined) {
       delete process.env.TZ;
@@ -559,6 +566,45 @@ test('a range that crosses a clock change runs from midnight to midnight', async
       process.env.TZ = zone;
     }
   }
+}
+
+test('a browser whose own clocks change that night leaves the clinic\'s times as they are', async () => {
+  await inZone('America/New_York', async () => {
+    const open = async (date, extra = {}) => {
+      const page = startCalendar({config: {date, today: date}});
+      await page.answer(rangeAnswer({resources: ['999998', '101'].map((id, order) => ({id, title: 'FAKE ' + id, order,
+        days: [{date, count: 0, scheduled: true, slotMinutes: 15}], links: []})), ...extra}));
+      // As FullCalendar 7.2 gives a time to its callbacks (DateEnv.toDate), by the zone the page asks for.
+      page.at = (time) => new Date(date + 'T' + time + ':00' + (page.calendar.options.timeZone === 'UTC' ? 'Z' : ''));
+      page.booked = () => {
+        const query = new URL(page.popups.at(-1).url, 'https://clinic.invalid').searchParams;
+        return ['start_time', 'end_time', 'duration'].map((name) => query.get(name)).join(' ');
+      };
+      return page;
+    };
+
+    // 02:00 to 03:00 does not exist there on 8 March 2026. It does at a clinic in Saskatchewan.
+    const visit = appointment({start: '2026-03-08T02:30:00', end: '2026-03-08T02:45:00'});
+    const spring = await open('2026-03-08', {appointments: [visit]});
+    spring.calendar.options.eventDrop({
+      event: {start: spring.at('02:30'), end: spring.at('02:45'), extendedProps: {kind: 'appointment', sw: visit}},
+      newResource: {id: '101'}, revert() { throw new Error('not reverted'); }
+    });
+    const {start, end, providerNo} = spring.posts[0].fields;
+    assert.deepEqual([start, end, providerNo], ['2026-03-08T02:30', '2026-03-08T02:45', '101'], 'only the provider changes');
+    spring.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+    await spring.settle();
+    await spring.answer(rangeAnswer());
+    spring.calendar.options.dateClick({date: spring.at('02:30'), resource: {id: '999998'}});
+    assert.equal(spring.booked(), '02:30 02:44 ', 'the time clicked is the time booked');
+    spring.calendar.options.select({start: spring.at('01:30'), end: spring.at('03:00'), resource: {id: '999998'}});
+    assert.equal(spring.booked(), '01:30 02:59 90');
+
+    // 01:00 to 02:00 comes twice there on 1 November 2026.
+    const autumn = await open('2026-11-01');
+    autumn.calendar.options.select({start: autumn.at('00:30'), end: autumn.at('02:30'), resource: {id: '999998'}});
+    assert.equal(autumn.booked(), '00:30 02:29 120', 'two hours are two hours');
+  });
 });
 
 /** A template interval of the FAKE provider's column. */
@@ -570,7 +616,7 @@ function template(start, end, confirm, extra = {}) {
 
 /** A drag selection the way FullCalendar reports it. */
 function selection(start, end, resourceId = '999998') {
-  return {start: new Date(start), end: new Date(end), allDay: false, resource: resourceId ? {id: resourceId} : null};
+  return {start: new Date(start + 'Z'), end: new Date(end + 'Z'), allDay: false, resource: resourceId ? {id: resourceId} : null};
 }
 
 async function shownWithTemplates(templates, extra = {}) {
@@ -651,13 +697,13 @@ test('a selection over a reserved and an on-call slot names both reasons in one 
 test('a click whose pointer slips books once, with its template\'s length', async () => {
   const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', '', {duration: 30})]);
   // FullCalendar reports both for a pointer that travels a few pixels within one step of the grid.
-  page.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 21, 9, 0)), resource: {id: '999998'}});
   page.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
   assert.equal(page.popups.length, 1);
   assert.equal(new URL(page.popups[0].url, 'https://clinic.invalid').searchParams.get('duration'), '30');
 
   const mixed = await tenAndFifteen();
-  const at = (minute) => new Date(2026, 11, 21, 9, minute);
+  const at = (minute) => new Date(Date.UTC(2026, 11, 21, 9, minute));
   mixed.calendar.options.select({start: at(15), end: at(25), resource: {id: '101'}});
   const query = new URL(mixed.popups[0].url, 'https://clinic.invalid').searchParams;
   assert.deepEqual(['start_time', 'end_time', 'duration'].map((name) => query.get(name)), ['09:15', '09:29', ''],
@@ -667,12 +713,12 @@ test('a click whose pointer slips books once, with its template\'s length', asyn
 test('a click on the first minute of a template follows its rule, and one that has ended does not apply', async () => {
   const templates = [template('2026-12-21T09:00', '2026-12-21T09:15', 'Day')];
   const first = await shownWithTemplates(templates);
-  first.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 0), resource: {id: '999998'}});
+  first.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 21, 9, 0)), resource: {id: '999998'}});
   assert.equal(first.popups.length, 0, 'the same-day slot is refused from its first minute');
   assert.equal(first.alerts.length, 1);
 
   const after = await shownWithTemplates(templates);
-  after.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 15), resource: {id: '999998'}});
+  after.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 21, 9, 15)), resource: {id: '999998'}});
   after.calendar.options.select(selection('2026-12-21T09:15:00', '2026-12-21T09:45:00'));
   assert.equal(after.popups.length, 2, 'the slot after it is free: a click and a selection both book');
   assert.deepEqual(after.alerts, []);
@@ -680,7 +726,7 @@ test('a click on the first minute of a template follows its rule, and one that h
 
 test('a click still books one slot with its template\'s length', async () => {
   const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', '', {duration: 30})]);
-  page.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 21, 9, 0)), resource: {id: '999998'}});
   const url = new URL(page.popups[0].url, 'https://clinic.invalid');
   assert.equal(url.searchParams.get('duration'), '30');
   assert.equal(url.searchParams.get('end_time'), '09:14', 'the end is the slot the click was in');
@@ -689,12 +735,12 @@ test('a click still books one slot with its template\'s length', async () => {
 test('a selection keeps to one day, never in the month, and a login that may not book cannot select', async () => {
   const page = await shownWithTemplates([]);
   const allow = page.calendar.options.selectAllow;
-  assert.equal(allow({start: new Date(2026, 11, 21, 9), end: new Date(2026, 11, 21, 10), allDay: false}), true);
-  assert.equal(allow({start: new Date(2026, 11, 21, 23), end: new Date(2026, 11, 22, 0), allDay: false}), true,
+  assert.equal(allow({start: new Date(Date.UTC(2026, 11, 21, 9)), end: new Date(Date.UTC(2026, 11, 21, 10)), allDay: false}), true);
+  assert.equal(allow({start: new Date(Date.UTC(2026, 11, 21, 23)), end: new Date(Date.UTC(2026, 11, 22, 0)), allDay: false}), true,
     'a selection that ends at midnight stays in its day');
-  assert.equal(allow({start: new Date(2026, 11, 21, 9), end: new Date(2026, 11, 22, 10), allDay: false}), false,
+  assert.equal(allow({start: new Date(Date.UTC(2026, 11, 21, 9)), end: new Date(Date.UTC(2026, 11, 22, 10)), allDay: false}), false,
     'two days of a week are not one booking');
-  assert.equal(allow({start: new Date(2026, 11, 21), end: new Date(2026, 11, 22), allDay: true}), false);
+  assert.equal(allow({start: new Date(Date.UTC(2026, 11, 21)), end: new Date(Date.UTC(2026, 11, 22)), allDay: true}), false);
 
   const week = startCalendar({config: {mode: 'week', weekProvider: '999998'}});
   await week.answer(rangeAnswer({mode: 'week'}));
@@ -705,7 +751,7 @@ test('a selection keeps to one day, never in the month, and a login that may not
 
   const month = startCalendar({config: {mode: 'month'}});
   await month.answer(rangeAnswer({mode: 'month'}));
-  assert.equal(month.calendar.options.selectAllow({start: new Date(2026, 11, 21, 9), end: new Date(2026, 11, 21, 10),
+  assert.equal(month.calendar.options.selectAllow({start: new Date(Date.UTC(2026, 11, 21, 9)), end: new Date(Date.UTC(2026, 11, 21, 10)),
     allDay: false}), false);
   month.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T10:00:00'));
   assert.equal(month.popups.length, 0);
@@ -1061,7 +1107,7 @@ test('providers with 10 and 15 minute slots side by side each book on their own'
   const page = await tenAndFifteen();
   assert.equal(page.calendar.options.slotDuration, '00:10:00');
   assert.equal(page.calendar.options.snapDuration, '00:05:00', 'fine enough for the slots of both');
-  const at = (hour, minute) => new Date(2026, 11, 21, hour, minute);
+  const at = (hour, minute) => new Date(Date.UTC(2026, 11, 21, hour, minute));
   const booked = () => {
     const query = new URL(page.popups.at(-1).url, 'https://clinic.invalid').searchParams;
     return ['provider_no', 'start_time', 'end_time', 'duration'].map((name) => query.get(name)).join(' ');
@@ -1087,7 +1133,7 @@ test('a visit dropped or resized beside slots of another length goes to the near
   drop(page, dto, '2026-12-21T09:50:00');
   assert.deepEqual(sent(), ['09:45', '10:00']);
   assert.deepEqual([page.dropped.start.getTime(), page.dropped.end.getTime()],
-    [new Date('2026-12-21T09:45:00').getTime(), new Date('2026-12-21T10:00:00').getTime()],
+    [new Date('2026-12-21T09:45:00Z').getTime(), new Date('2026-12-21T10:00:00Z').getTime()],
     'and is drawn there at once: the read after the move may fail');
 
   const still = await tenAndFifteen([dto]);
@@ -1096,9 +1142,9 @@ test('a visit dropped or resized beside slots of another length goes to the near
 
   const longer = await tenAndFifteen([dto]);
   let drawn = null;
-  longer.calendar.options.eventResize({event: {start: new Date('2026-12-21T09:00:00'), end: new Date('2026-12-21T09:35:00'),
+  longer.calendar.options.eventResize({event: {start: new Date('2026-12-21T09:00:00Z'), end: new Date('2026-12-21T09:35:00Z'),
     extendedProps: {kind: 'appointment', sw: dto}, setDates(from, to) { drawn = to; }}, endDelta: {}, newResource: null, revert() {}});
-  assert.equal(drawn.getTime(), new Date('2026-12-21T09:30:00').getTime());
+  assert.equal(drawn.getTime(), new Date('2026-12-21T09:30:00Z').getTime());
   assert.deepEqual([longer.posts[0].fields.start.slice(11), longer.posts[0].fields.end.slice(11)], ['09:00', '09:30']);
 });
 
@@ -1174,7 +1220,7 @@ test('a slot of a view whose range has not arrived, or failed, books nothing unt
   const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Day')]);
   page.controller.step(1);
   assert.equal(page.unanswered().length, 1, 'the next day is being read');
-  page.calendar.options.dateClick({date: new Date(2026, 11, 22, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 22, 9, 0)), resource: {id: '999998'}});
   page.calendar.options.select(selection('2026-12-22T09:00:00', '2026-12-22T09:30:00'));
   assert.equal(page.popups.length, 0, 'the previous day\'s templates are never used for this one');
   assert.ok(noticesShown(page).includes('rangeLoading'));
@@ -1183,13 +1229,13 @@ test('a slot of a view whose range has not arrived, or failed, books nothing unt
   read.done = true;
   read.reject({kind: 'failed', status: 500});
   await page.settle();
-  page.calendar.options.dateClick({date: new Date(2026, 11, 22, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 22, 9, 0)), resource: {id: '999998'}});
   assert.equal(page.popups.length, 0, 'nor after the read failed');
 
   page.controller.refresh();
   await page.answer(rangeAnswer({start: '2026-12-22', end: '2026-12-23',
     templates: [template('2026-12-22T09:00', '2026-12-22T09:15', '', {duration: 30})]}));
-  page.calendar.options.dateClick({date: new Date(2026, 11, 22, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.dateClick({date: new Date(Date.UTC(2026, 11, 22, 9, 0)), resource: {id: '999998'}});
   assert.equal(page.popups.length, 1, 'once this day\'s range is in, the slot books');
   assert.equal(new URL(page.popups[0].url, 'https://clinic.invalid').searchParams.get('duration'), '30');
 });
@@ -1251,7 +1297,7 @@ test('after a move the appointment is moved again from its new column and versio
   const page = await shown();
   const dto = appointment();
   page.calendar.options.eventDrop({
-    event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
+    event: {start: new Date(Date.UTC(2026, 11, 21, 10, 0)), end: new Date(Date.UTC(2026, 11, 21, 10, 15)), extendedProps: {kind: 'appointment', sw: dto}},
     newResource: {id: '999997'}, revert() { throw new Error('not reverted'); }
   });
   page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
@@ -1303,7 +1349,7 @@ test('without weekends a Sunday means the week after it, from the month, the day
   const config = {weekends: false};
   const month = startCalendar({config: Object.assign({mode: 'month'}, config)});
   await month.answer(rangeAnswer({mode: 'month'}));
-  month.calendar.options.navLinkWeekClick(new Date(2026, 11, 6));
+  month.calendar.options.navLinkWeekClick(new Date(Date.UTC(2026, 11, 6)));
   assert.equal(month.controller.state().date, '2026-12-07', 'the second week of December starts on Monday the 7th');
   assert.equal(month.controller.state().mode, 'week');
 
@@ -1500,7 +1546,7 @@ test('a group chosen in the month forgets the week\'s provider of the old view',
   page.posts[0].resolve({persisted: true});
   await page.settle();
   await page.answer(rangeAnswer({mode: 'month', resources: []}));
-  page.calendar.options.navLinkWeekClick(new Date(2026, 11, 6));
+  page.calendar.options.navLinkWeekClick(new Date(Date.UTC(2026, 11, 6)));
   assert.equal(page.controller.state().weekProvider, '999998', 'the caller\'s own week, which is always offered');
   await page.answer(rangeAnswer({mode: 'week', resources: [{id: '999998', title: 'FAKE-SELF', order: 0, self: true, days: []}]}));
   assert.equal(page.byId('sw-week-provider').textContent, 'FAKE-SELF', 'the toolbar names the week\'s provider');
@@ -1623,7 +1669,7 @@ test('zooming keeps the provider\'s name for the legacy schedule\'s link', async
   const page = await shown({config: {zoomProvider: '101', zoomProviderName: 'FAKE TWO'}});
   assert.equal(page.controller.state().zoomName, 'FAKE TWO', 'known before the first read');
   const zoomed = await shown();
-  const header = zoomed.calendar.options.resourceDayHeaderContent({date: new Date(2026, 11, 21),
+  const header = zoomed.calendar.options.resourceDayHeaderContent({date: new Date(Date.UTC(2026, 11, 21)),
     resource: {extendedProps: {sw: rangeAnswer().resources[0]}}}).domNodes;
   const name = all({childNodes: header}, (node) => node.classList.contains('sw-resource-name'))[0];
   name.fire('click');
@@ -1740,14 +1786,14 @@ test('a visit with no status colour gets an edge, so it is not taken for free ti
 test('a week without weekends starts on Monday, and the month sheet on Sunday whatever the week does', async () => {
   const month = startCalendar({config: {mode: 'month', weekends: false}});
   await month.answer(rangeAnswer({mode: 'month'}));
-  assert.equal(month.calendar.view.activeStart.getDay(), 0, 'opened as a month');
-  month.calendar.options.navLinkWeekClick(new Date(2026, 11, 6));
-  assert.equal(month.calendar.view.activeStart.getDay(), 1, 'the week opened from it');
+  assert.equal(month.calendar.view.activeStart.getUTCDay(), 0, 'opened as a month');
+  month.calendar.options.navLinkWeekClick(new Date(Date.UTC(2026, 11, 6)));
+  assert.equal(month.calendar.view.activeStart.getUTCDay(), 1, 'the week opened from it');
   month.controller.changeMode('month');
-  assert.equal(month.calendar.view.activeStart.getDay(), 0, 'the month opened from the week');
+  assert.equal(month.calendar.view.activeStart.getUTCDay(), 0, 'the month opened from the week');
 
   const week = startCalendar({config: {mode: 'week', weekProvider: '999998'}});
-  assert.equal(week.calendar.view.activeStart.getDay(), 0, 'a week with weekends');
+  assert.equal(week.calendar.view.activeStart.getUTCDay(), 0, 'a week with weekends');
 });
 
 test('the focus stays on the same control of the same visit when the schedule is drawn again', async () => {
@@ -1783,7 +1829,7 @@ test('a provider heading drawn again keeps the focus on the same button', async 
   const page = await shown();
   const heading = () => {
     const nodes = page.calendar.options.resourceDayHeaderContent(
-      {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(2026, 11, 21)}).domNodes;
+      {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes;
     return all({childNodes: nodes}, (node) => node.className === 'sw-resource-name')[0];
   };
   heading().focus();
@@ -2220,7 +2266,7 @@ test('the hours shown are whole slots of the time axis, so visits are drawn at t
 
 test('a day of one slot length that midnight cuts short keeps that length, and its last slot ends with the day', async () => {
   const page = await slotted([45], {slotMaxTime: '24:00:00'});
-  const at = (hour, minute) => new Date(2026, 11, 21, hour, minute);
+  const at = (hour, minute) => new Date(Date.UTC(2026, 11, 21, hour, minute));
   const own = page.calendar.events().filter((event) => event.extendedProps.kind === 'slots');
   assert.deepEqual(own.map((event) => event.extendedProps.sw.slotMinutes), [45], 'its own lines, not those of the shorter step');
   const booked = () => {
@@ -2233,7 +2279,7 @@ test('a day of one slot length that midnight cuts short keeps that length, and i
     page.calendar.options.dateClick({date: at(23, minute), resource: {id: '999998'}});
     assert.equal(booked(), '21 23:45 23:59 15', 'the form refuses a booking that ends on the next day');
   }
-  page.calendar.options.select({start: at(23, 0), end: new Date(2026, 11, 22), resource: {id: '999998'}});
+  page.calendar.options.select({start: at(23, 0), end: new Date(Date.UTC(2026, 11, 22)), resource: {id: '999998'}});
   assert.equal(booked(), '21 23:00 23:59 60', 'a drag to the end of the day');
 
   const cell = timeCell(page, 8.5);
@@ -2251,7 +2297,7 @@ test('a visit let go or drawn out near midnight stays on its day', async () => {
 
   const drawnOut = async (lengths, visit, end) => {
     const page = await slotted(lengths, {slotMaxTime: '24:00:00'}, [visit]);
-    page.calendar.options.eventResize({event: {start: new Date(visit.start), end: new Date(end),
+    page.calendar.options.eventResize({event: {start: new Date(visit.start + 'Z'), end: new Date(end + 'Z'),
       extendedProps: {kind: 'appointment', sw: visit}, setDates() {}}, endDelta: {}, newResource: null, revert() {}});
     return sent(page);
   };
@@ -2340,7 +2386,7 @@ test('an accepted move updates the tooltip and spoken time even when the range r
   await page.answer(rangeAnswer({appointments: [dto]}));
   const visit = page.visit('aa-1');
   page.calendar.options.eventDrop({
-    event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
+    event: {start: new Date(Date.UTC(2026, 11, 21, 10, 0)), end: new Date(Date.UTC(2026, 11, 21, 10, 15)), extendedProps: {kind: 'appointment', sw: dto}},
     newResource: {id: '999998'}, revert() { throw new Error('not reverted'); }
   });
   page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}}, el: visit});
@@ -2356,6 +2402,33 @@ test('an accepted move updates the tooltip and spoken time even when the range r
   assert.doesNotMatch(page.byId('sw-tooltip').textContent, /9:00-9:14/);
 });
 
+test('a visit moved to a provider whose reasons are hidden stops showing its own at once', async () => {
+  const stored = {reason_999998: 'true', reason_101: 'false'};
+  const storage = {getItem: (key) => (key in stored ? stored[key] : null), setItem: (key, value) => { stored[key] = value; }};
+  const dto = appointment({
+    badges: [{kind: 'alert', text: 'A', title: 'FAKE alert'}],
+    links: [{kind: 'encounter', label: 'E', url: '/carlos/encounter?reason=FAKE+reason'},
+      {kind: 'eformLibrary', label: 'F', url: '/carlos/eforms?reason=FAKE+reason'}],
+    tooltip: [{kind: 'name', text: 'FAKE-PATIENT'}, {kind: 'reason', text: 'FAKE reason'}]
+  });
+  const page = startCalendar({storage});
+  await page.answer(rangeAnswer({appointments: [dto]}));
+  const visit = page.visit('aa-1');
+  const readable = () => all(visit, () => true).filter((part) => !part.hidden)
+    .map((part) => [part.childNodes.length === 1 ? part.textContent : '', part.title || '', part.href || ''].join(' ')).join(' ');
+  assert.match(readable(), /FAKE reason/);
+  page.calendar.options.eventDrop({
+    event: {start: new Date(Date.UTC(2026, 11, 21, 9, 0)), end: new Date(Date.UTC(2026, 11, 21, 9, 15)), extendedProps: {kind: 'appointment', sw: dto}},
+    newResource: {id: '101'}, revert() { throw new Error('not reverted'); }
+  });
+  page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  assert.equal(page.unanswered().length, 1, 'the range is not read again yet');
+  assert.doesNotMatch(readable(), /FAKE reason|FAKE\+reason|FAKE alert/);
+  page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}}, el: visit});
+  assert.doesNotMatch(page.byId('sw-tooltip').textContent, /FAKE reason/);
+});
+
 /** A visit at nine whose links say so, moved by `change`, once the move is answered by `outcome`. */
 async function movedVisit(change, outcome) {
   const link = (kind, label) => ({kind, label, url: '/carlos/' + kind + '?startTime=09:00:00', window: 'FAKE-' + kind});
@@ -2365,7 +2438,7 @@ async function movedVisit(change, outcome) {
   const page = startCalendar();
   await page.answer(rangeAnswer({appointments: [dto]}));
   const move = (to) => page.calendar.options.eventDrop({
-    event: {start: new Date(2026, 11, 21, to.hour, 0), end: new Date(2026, 11, 21, to.hour, 15),
+    event: {start: new Date(Date.UTC(2026, 11, 21, to.hour, 0)), end: new Date(Date.UTC(2026, 11, 21, to.hour, 15)),
       extendedProps: {kind: 'appointment', sw: dto}},
     newResource: {id: to.provider || dto.resourceId}, revert() {}
   });
@@ -2467,7 +2540,7 @@ test('an accepted move disables encounter and billing links until reload while e
   assert.equal(billing.href, oldBilling);
 
   page.calendar.options.eventDrop({
-    event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
+    event: {start: new Date(Date.UTC(2026, 11, 21, 10, 0)), end: new Date(Date.UTC(2026, 11, 21, 10, 15)), extendedProps: {kind: 'appointment', sw: dto}},
     newResource: {id: '999997'}, revert() { throw new Error('not reverted'); }
   });
   page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
