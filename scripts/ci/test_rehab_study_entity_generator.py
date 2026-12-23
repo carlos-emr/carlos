@@ -63,11 +63,16 @@ class RehabStudyEntityGeneratorTest(unittest.TestCase):
             self.assertIn("extends RehabStudyAssessment", generated[f"{MODULE.TABLES[table][0]}.java"])
 
     def test_maps_a_later_widening_instead_of_the_baseline_type(self):
-        self.assertEqual(MODULE.LATER_WIDENINGS, {("formIntakeInfo", "phone"): "varchar(40)"})
-        phone = [column for column in self.tables["formIntakeInfo"] if column[0] == "phone"]
-        self.assertEqual(phone, [("phone", "varchar(40)", "DEFAULT NULL")])
-        self.assertIn('@Column(name = "phone", columnDefinition = "varchar(40)")',
-                      MODULE.sources(self.tables)["FormIntakeInfo.java"])
+        # The baseline has 14 text columns in these two tables; the two for the number of the study are not answers.
+        self.assertEqual({table for table, _ in MODULE.LATER_WIDENINGS}, {"formIntakeInfo", "formInternetAccess"})
+        self.assertEqual(len(MODULE.LATER_WIDENINGS), 12)
+        generated = MODULE.sources(self.tables)
+        for table, name, physical in (("formIntakeInfo", "phone", "varchar(255)"), ("formIntakeInfo", "anyHealthPb", "mediumtext"),
+                                      ("formInternetAccess", "timeDaily", "varchar(255)")):
+            with self.subTest(table=table, name=name):
+                self.assertEqual([column for column in self.tables[table] if column[0] == name], [(name, physical, "DEFAULT NULL")])
+                self.assertIn(f'@Column(name = "{name}", columnDefinition = "{physical}")',
+                              generated[f"{MODULE.TABLES[table][0]}.java"])
 
     def test_refuses_to_share_answers_between_tables_that_differ(self):
         tables = dict(self.tables)

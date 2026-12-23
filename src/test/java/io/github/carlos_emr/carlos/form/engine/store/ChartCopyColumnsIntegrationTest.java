@@ -101,6 +101,8 @@ class ChartCopyColumnsIntegrationTest {
     private static final Map<String, String> ORDINARY = Map.of("patientAddress", "1234 Rue Sainte-Catherine Ouest", "patientName", "FAKE-Featherstonehaugh, FAKE-Marie-Antoinette",
             "c_surname", "FAKE-Montgomery-Featherstonehaugh", "c_givenName", "FAKE-Marie-Antoinette-Wilhelmina");
 
+    private static final Set<String> LONGER = Set.of("formBCNewBorn", "formBCNewBorn2008", "formBCClientChartChecklist");
+
     /** The most columns of a table of InnoDB. One form has more, so its table never belongs to that engine. */
     private static final int INNODB_COLUMNS = 1017;
 
@@ -179,7 +181,8 @@ class ChartCopyColumnsIntegrationTest {
     void shouldHoldCopyOfChart_inEveryForm() {
         for (String table : tables()) {
             var types = columns(table, "COLUMN_TYPE");
-            COPIES.get(table).forEach((column, copy) -> assertThat(types.get(column)).as(table + "." + column).isEqualTo("varchar(" + length(copy) + ")"));
+            // Three forms have more room in every text since migration 1.0.59.112.
+            COPIES.get(table).forEach((column, copy) -> assertThat(types.get(column)).as(table + "." + column).isEqualTo(LONGER.contains(table) ? "mediumtext" : "varchar(" + length(copy) + ")"));
         }
     }
 
@@ -283,8 +286,9 @@ class ChartCopyColumnsIntegrationTest {
         database.sql("SET SESSION innodb_strict_mode = DEFAULT");
     }
 
-    private void old(String table) {
-        database.table("CREATE TABLE " + FAKE + " LIKE " + table);
+    private void old(String table) throws Exception {
+        if (LONGER.contains(table)) database.original(StoreDatabase.BRITISH_COLUMBIA, table, FAKE);
+        else database.table("CREATE TABLE " + FAKE + " LIKE " + table);
         COPIES.get(table).forEach((column, copy) -> database.sql("ALTER TABLE " + FAKE + " MODIFY COLUMN " + column + " varchar(" + copy.before() + ") DEFAULT NULL"));
         database.tables.forget();
     }

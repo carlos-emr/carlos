@@ -65,6 +65,8 @@ public final class StoreDatabase implements AutoCloseable {
     public static final int PATIENT = 987_654_301;
     public static final int OTHER_PATIENT = 987_654_302;
     static final String PROVIDER = "999998";
+    /** Makes the tables of the forms that only this province has. */
+    static final String BRITISH_COLUMBIA = "bc/V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     final String mode;
@@ -209,12 +211,22 @@ public final class StoreDatabase implements AutoCloseable {
         if (!problems.isEmpty()) throw new IllegalStateException(problems.toString());
     }
 
-    /** The text of a migration for both provinces, from the tree of this test. */
+    /** The text of a migration, from the tree of this test: a file for both provinces, or one like {@code bc/V1__name.sql}. */
     static String migration(String file) throws IOException, URISyntaxException {
         // The narrow test runner starts elsewhere and puts the test resources of the same tree on the class path.
         Path root = Path.of(StoreDatabase.class.getResource("/native-forms/samples/inventory.json").toURI());
         while (!Files.isDirectory(root.resolve("database/mysql/migration"))) root = root.getParent();
-        return Files.readString(root.resolve("database/mysql/migration/common").resolve(file));
+        return Files.readString(root.resolve("database/mysql/migration").resolve(file.contains("/") ? file : "common/" + file));
+    }
+
+    /** A FAKE copy of a table as a migration first made it, whatever later ones have changed. A strict InnoDB would refuse some of them. */
+    void original(String file, String table, String fake) throws IOException, URISyntaxException {
+        var create = java.util.regex.Pattern.compile("CREATE TABLE (?:IF NOT EXISTS )?`?" + table + "`?\\s*(\\(.*?\\n\\)[^;]*);", java.util.regex.Pattern.DOTALL).matcher(migration(file));
+        if (!create.find()) throw new IllegalArgumentException(file + " does not make " + table);
+        sql("SET SESSION innodb_strict_mode = OFF");
+        table("CREATE TABLE " + fake + " " + create.group(1));
+        sql("ALTER TABLE " + fake + " CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci, ENGINE=InnoDB ROW_FORMAT=DYNAMIC");
+        tables.forget();
     }
 
     /** Runs the statements of a migration under the mode of this test. DELIMITER belongs to the client and not to the server. */
