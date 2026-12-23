@@ -65,7 +65,7 @@ class BirthTypeColumnsIntegrationTest {
     }
 
     private static String migration() throws Exception {
-        return StoreDatabase.migration("../bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql").replace("formBCAR", "formFakeBirths");
+        return StoreDatabase.migration("bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql").replace("formBCAR", "formFakeBirths");
     }
 
     @Test
