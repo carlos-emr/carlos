@@ -608,6 +608,18 @@ class MappedStoreIntegrationTest {
         assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
     }
 
+    @Test
+    void shouldRefuseWrite_withoutSuitableTransaction() {
+        FormPlan plan = shapes();
+        var revision = StoreDatabase.revision(null, new Answers(Map.of("remark", Answer.of("one"), "circleSeen", Answer.YES, "edgeTop", Answer.of("3")), Map.of()), VERSION, NOW);
+
+        database.refusesOutsideOfTransaction(database.mapped, plan, revision);
+
+        assertThat(shapeRows()).isEqualTo("000");
+        assertThat(database.save(database.mapped, plan, revision).answers().values()).containsEntry("remark", Answer.of("one"));
+        assertThat(shapeRows()).isEqualTo("111");
+    }
+
     /** Number of rows in the three relations of the shapes. */
     private String shapeRows() {
         return database.one("SELECT CONCAT((SELECT COUNT(*) FROM formFakeShapes), (SELECT COUNT(*) FROM formFakeShapeMarks), (SELECT COUNT(*) FROM formFakeShapeCells))");

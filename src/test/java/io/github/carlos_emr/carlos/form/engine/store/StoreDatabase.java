@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -245,6 +246,14 @@ public final class StoreDatabase implements AutoCloseable {
             ledger.write(receipt(plan, revision, stored.ref(), UUID.randomUUID()));
             return stored;
         });
+    }
+
+    /** No store writes without a transaction, or in one that does not see what others have saved since it began. */
+    void refusesOutsideOfTransaction(FormBackend backend, FormPlan plan, Revision revision) {
+        assertThatThrownBy(() -> backend.append(plan, revision)).isExactlyInstanceOf(IllegalStateException.class).hasMessageContaining("transaction");
+        var repeatable = new TransactionTemplate(manager);
+        repeatable.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        assertThatThrownBy(() -> repeatable.execute(_ -> backend.append(plan, revision))).isExactlyInstanceOf(IllegalStateException.class).hasMessageContaining("READ COMMITTED");
     }
 
     static FormLedger.Receipt receipt(FormPlan plan, Revision revision, RecordRef result, UUID id) {

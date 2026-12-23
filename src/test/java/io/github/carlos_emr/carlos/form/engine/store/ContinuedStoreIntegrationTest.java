@@ -139,6 +139,22 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
+    void shouldRefuseWrite_withoutSuitableTransaction() {
+        var before = source();
+        var base = read(old);
+        var values = new LinkedHashMap<>(base.answers().values());
+        values.put("remark", Answer.of("edited"));
+        var revision = StoreDatabase.revision(base, new Answers(values, Map.of()), Map.of(), NOW);
+
+        database.refusesOutsideOfTransaction(database.continued, plan, revision);
+
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_instance WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+        assertThat(source()).isEqualTo(before);
+        assertThat(database.save(database.continued, plan, revision).answers().values()).containsEntry("remark", Answer.of("edited"));
+        assertThat(source()).isEqualTo(before);
+    }
+
+    @Test
     void shouldCarryEveryValue_whenRecordContinues() throws Exception {
         database.sql("ALTER TABLE formFakeShapes ADD x_hidden varchar(20), ADD x_score tinyint, ADD x_blob varbinary(5), ADD x_blank varchar(5), ADD x_null int, ADD x_day date");
         database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, layout_version = '1', x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);

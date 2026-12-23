@@ -288,11 +288,10 @@ class GenericStoreIntegrationTest {
     void shouldRefuseWrite_withoutSuitableTransaction() {
         var revision = StoreDatabase.revision(null, new Answers(Map.of("comments", Answer.of("one")), Map.of()), Map.of(), NOW);
 
-        assertThatThrownBy(() -> database.generic.append(plan, revision)).isInstanceOf(IllegalStateException.class);
-        var repeatable = new org.springframework.transaction.support.TransactionTemplate(database.manager);
-        repeatable.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_REPEATABLE_READ);
-        assertThatThrownBy(() -> repeatable.execute(status -> database.generic.append(plan, revision))).isInstanceOf(IllegalStateException.class);
+        database.refusesOutsideOfTransaction(database.generic, plan, revision);
+
         assertThat(database.one("SELECT COUNT(*) FROM native_form_instance WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+        assertThat(database.save(database.generic, plan, revision).answers().values()).containsEntry("comments", Answer.of("one"));
     }
 
     // ---- drafts and deliveries
