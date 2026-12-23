@@ -745,4 +745,115 @@ class ScheduleAppointmentComposerUnitTest {
         assertThat(event.age()).isNull();
         assertThat(event.birthday()).isFalse();
     }
+
+    @Test
+    @DisplayName("a record with only its required fields is drawn from what it has, without the word null")
+    void shouldComposeFromBlankFields_whenOptionalValuesMissing() {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setLastName("FAKE-PATIENT");
+        patient.setFirstName("anna");
+        patient.setAlias("");
+        patient.setPronoun("");
+        DemographicCust custom = new DemographicCust();
+        custom.setId(PATIENT);
+        Appointment appointment = appointment(PATIENT, "t");
+        appointment.setType(null);
+        appointment.setNotes(null);
+        appointment.setReasonCode(9);
+
+        AppointmentEventDto event = composer.compose(appointment, false, dayContext(
+                settings().badges().showTypeWithReason().doctorColour().build(), ALL_RIGHTS,
+                new ScheduleDayData(Map.of(PATIENT, patient), Map.of(PATIENT, custom), Map.of(), Map.of(),
+                        Map.of(SELF, "#123456"), List.of())));
+
+        assertThat(event.name()).isEqualTo("Fake-patient, Anna");
+        assertThat(event.reason()).as("a code without a label adds nothing").isEqualTo("FAKE cough");
+        assertThat(event.type()).isEmpty();
+        assertThat(event.notes()).isEmpty();
+        assertThat(event.badges()).isEmpty();
+        assertThat(event.doctorColour()).as("a patient without a doctor").isNull();
+        assertThat(event.birthday()).isFalse();
+        assertThat(event.tooltip()).extracting(TooltipLineDto::kind)
+                .doesNotContain("type", "notes", "alert", "patientNotes", "prevention");
+        assertThat(event.tooltip()).extracting(TooltipLineDto::text).noneMatch(text -> text.contains("null"));
+        assertThat(event.links()).extracting(LinkDto::url).noneMatch(url -> url.contains("null"));
+    }
+
+    @Test
+    @DisplayName("no alert or patient-note marker appears for a patient who has neither")
+    void shouldOmitAlertAndNotes_whenPatientHasNone() {
+        ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(), Map.of(), Map.of(),
+                Map.of(), List.of());
+
+        AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
+                dayContext(settings().badges().build(), NO_RIGHTS, data));
+
+        assertThat(event.badges()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a birthday needs both the month and the day")
+    void shouldMarkBirthday_onlyOnMonthAndDay() {
+        assertThat(birthdayOf("12", "21")).isTrue();
+        assertThat(birthdayOf("11", "21")).isFalse();
+        assertThat(birthdayOf("12", "20")).isFalse();
+        assertThat(birthdayOf("12", null)).isFalse();
+    }
+
+    private boolean birthdayOf(String month, String day) {
+        Demographic patient = patient();
+        patient.setMonthOfBirth(month);
+        patient.setDateOfBirth(day);
+        return composer.compose(appointment(PATIENT, "t"), false, dayContext(settings().build(), NO_RIGHTS,
+                new ScheduleDayData(Map.of(PATIENT, patient), Map.of(), Map.of(), Map.of(), Map.of(), List.of())))
+                .birthday();
+    }
+
+    @Test
+    @DisplayName("a visit without a start time is a fixed marker whose links say midnight, as on the legacy page")
+    void shouldLinkToMidnight_whenStartTimeMissing() {
+        Appointment appointment = appointment(PATIENT, "t");
+        appointment.setStartTime(null);
+
+        AppointmentEventDto event = composer.compose(appointment, false,
+                dayContext(settings().build(), ALL_RIGHTS, fullData()));
+
+        assertThat(event.valid()).isFalse();
+        assertThat(event.editable()).isFalse();
+        assertThat(event.tooltip()).extracting(TooltipLineDto::kind).doesNotContain("time");
+        assertThat(link(event, "edit").url()).contains("&start_time=0%3A0&");
+        assertThat(link(event, "encounter").url()).contains("&startTime=00%3A00%3A00&");
+        assertThat(ScheduleAppointmentComposer.range(LocalTime.NOON, null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a quick link fills in what the record and the login hold, and leaves out what they do not")
+    void shouldFillQuickLink_withStoredValuesOnly() {
+        ScheduleWorkspaceSettings.ScreenLinks screen = new ScheduleWorkspaceSettings.ScreenLinks(List.of(),
+                List.of(), List.of(new ScheduleWorkspaceSettings.ScreenQuickLink("FAKE Card",
+                        "https://fake.example.invalid/${providerOhip}/look?ver=${demographicVer}&hin=${demographicHin}")),
+                25);
+        Demographic bare = patient();
+        bare.setHin(null);
+        bare.setVer(null);
+        LoggedInInfo biller = loggedIn(SELF);
+        biller.getLoggedInProvider().setOhipNo(" 123456 ");
+
+        assertThat(quickLinkUrl(screen, biller, patient()))
+                .isEqualTo("https://fake.example.invalid/123456/look?ver=%23%23&hin=9999999999");
+        assertThat(quickLinkUrl(screen, info, bare)).isEqualTo("https://fake.example.invalid//look?ver=&hin=");
+        assertThat(quickLinkUrl(screen, info, null)).as("a patient record that is gone")
+                .isEqualTo("https://fake.example.invalid//look?ver=&hin=");
+    }
+
+    private String quickLinkUrl(ScheduleWorkspaceSettings.ScreenLinks screen, LoggedInInfo caller, Demographic patient) {
+        ScheduleDayData data = new ScheduleDayData(patient == null ? Map.of() : Map.of(PATIENT, patient), Map.of(),
+                Map.of(), Map.of(), Map.of(), List.of());
+        CellContext context = new CellContext(CONTEXT, caller,
+                ScheduleWorkspaceFixtures.range(caller, ScheduleWorkspaceMode.DAY, TODAY, 1),
+                settings().screenLinks(screen).build(), ScheduleSiteScope.SINGLE_SITE, TODAY,
+                ScheduleMessages.of(Locale.ENGLISH), NO_RIGHTS, Map.of(), data, 0);
+        return link(composer.compose(appointment(PATIENT, "t"), false, context), "quickLink").url();
+    }
 }
