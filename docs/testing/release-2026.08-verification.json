@@ -7141,6 +7141,10 @@
                 {
                   "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[7]",
                   "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldNeverSayGiven_whenTheStoredStateIsUnknown(String, String, String)[8]",
+                  "container": "Preventions on MariaDB"
                 }
               ]
             },
@@ -7158,40 +7162,6 @@
                 },
                 {
                   "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)[3]",
-                  "container": "Preventions on MariaDB"
-                }
-              ]
-            },
-            {
-              "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)",
-              "container": "",
-              "destinations": [
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[1]",
-                  "container": "Preventions on MariaDB"
-                },
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[2]",
-                  "container": "Preventions on MariaDB"
-                },
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[3]",
-                  "container": "Preventions on MariaDB"
-                },
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[4]",
-                  "container": "Preventions on MariaDB"
-                },
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[5]",
-                  "container": "Preventions on MariaDB"
-                },
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[6]",
-                  "container": "Preventions on MariaDB"
-                },
-                {
-                  "name": "shouldSayThatTheStatusIsNotKnown_whenNothingIsStored(String, String)[7]",
                   "container": "Preventions on MariaDB"
                 }
               ]
