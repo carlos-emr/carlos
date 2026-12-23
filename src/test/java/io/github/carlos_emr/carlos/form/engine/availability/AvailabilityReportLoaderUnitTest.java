@@ -153,8 +153,24 @@ class AvailabilityReportLoaderUnitTest {
 
             assertThat(lines()).filteredOn(line -> line.kind() == Kind.FORM).containsExactly(
                     new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "STORAGE_MISMATCH", true, null, null, null,
-                            "only the records of the presentation \"late\": COLUMN_MISSING Relation form_a has no column fake_size"),
+                            "the records of the presentation \"late\" cannot be opened: COLUMN_MISSING Relation form_a has no column fake_size"),
                     new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "UNUSED", false, 0L, null, null, null));
+        }
+
+        /** What the site has decided itself stands there as a statement, or the report would ask for attention for ever. */
+        @Test
+        void shouldAskForAttention_unlessTheSiteLetsAnOlderSourceOnlyBeRead() {
+            site.presents(site.install("one", "a", FREE, entry("one", "FAKE one", true, 1)), "early", "late");
+            installed("one", "active", true, null);
+            site.unwritable.put("early", new StorageMismatch(Reason.NOT_GRANTED, "Source a does not accept new records"));
+            site.unwritable.put("late", new StorageMismatch(Reason.ENGINE, "Relation form_a cannot take part in a transaction"));
+
+            assertThat(lines()).filteredOn(line -> line.kind() == Kind.FORM).containsExactlyInAnyOrder(
+                    new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "UNUSED", false, 0L, null, null, null),
+                    new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "AVAILABLE", false, null, null, null,
+                            "the records of the presentation \"early\" can be read, new versions cannot be saved: Source a does not accept new records"),
+                    new Line(Kind.FORM, "FAKE one", "one", "1.0.0", "active", true, "STORAGE_MISMATCH", true, null, null, null,
+                            "the records of the presentation \"late\" can be read, new versions cannot be saved: ENGINE Relation form_a cannot take part in a transaction"));
         }
 
         /** The form itself does not fit then. One line says so. */

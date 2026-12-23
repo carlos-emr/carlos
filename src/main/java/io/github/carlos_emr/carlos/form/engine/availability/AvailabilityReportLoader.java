@@ -209,7 +209,8 @@ public class AvailabilityReportLoader {
                     usage == null ? null : usage.lastSaved(), null, problem == null ? null : problem.detail()));
             if (active == null || problem != null) return;
             for (HandlerProblem older : availability.olderPresentations(active.plan())) {
-                lines.add(new Line(Kind.FORM, label, form.formId(), form.release(), form.state(), form.required(), older.state().name(), true, null, null, null, older.detail()));
+                lines.add(new Line(Kind.FORM, label, form.formId(), form.release(), form.state(), form.required(), older.state().name(),
+                        older.state() != HandlerState.AVAILABLE, null, null, null, older.detail()));
             }
         }
 

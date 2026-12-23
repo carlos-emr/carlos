@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /** Which record opens, what is said when a newer one exists, and what a page may do that only shows a record. */
 @Tag("unit")
@@ -301,6 +303,63 @@ class RecordChoiceUnitTest {
         assertThat(edited.record().revisionOrigin()).isEqualTo("carlos");
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
         assertThat(site.open(FORM, "new").plan().questions()).containsKey("edition");
+    }
+
+    // A presentation with which nothing can be saved
+
+    /** The record of an earlier program with a presentation of its own, which the page of today does not show. */
+    private void earlierRecord() {
+        FormPlan earlier = site.compile(inTheOldTable("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE earlier note"}]}], "reports": {"reports": {"print": {}}}}
+                """, "note"));
+        plan = site.compile(inTheOldTable(TEMPLATE.replace("CAPTURE", "snapshot"), "note", "edition"));
+        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "oscar19"));
+        site.inSource("fakeChoices", 1, values("note", "FAKE"));
+        site.forms.row("fakeChoices", 1, "2020-01-02");
+    }
+
+    /** Whoever corrected such a record would type for nothing, because every save would be refused. */
+    @ParameterizedTest
+    @EnumSource(value = StorageMismatch.Reason.class, names = "UNAVAILABLE", mode = EnumSource.Mode.EXCLUDE)
+    void shouldOnlyShowARecord_whenItsPresentationCannotBeSaved(StorageMismatch.Reason reason) throws FormRefusal {
+        earlierRecord();
+        site.unwritable.put(plan.alternates().get("earlier"), new StorageMismatch(reason, "FAKE reason"));
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.token()).isNull();
+        assertThat(texts(opened)).containsExactly("This record can only be read here. CARLOS cannot save changes to it, because the place where it is stored does not allow that."
+                + " If it has to be corrected, please ask your administrator.");
+        assertThat(opened.plan().questions()).containsOnlyKeys("note");
+        assertThat(opened.record().answers().values()).containsEntry("note", Answer.of("FAKE"));
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
+        assertThat(site.printed.getLast().answers().values()).containsEntry("note", Answer.of("FAKE"));
+        // A new record has the questions of today, and the database takes it.
+        OpenedForm fresh = site.open(FORM, "new");
+        assertThat(texts(fresh)).isEmpty();
+        int saved = site.save(edit(fresh.token()).set("edition", "FAKE new")).record().ref().id();
+        assertThat(site.open(FORM, Integer.toString(saved)).token()).isNotNull();
+    }
+
+    @Test
+    void shouldStayEditable_whenThePresentationOfARecordCanBeSaved() throws FormRefusal {
+        earlierRecord();
+
+        assertThat(site.open(FORM, "1").token()).isNotNull();
+        assertThat(texts(site.open(FORM, "1"))).isEmpty();
+    }
+
+    /** As for the first presentation: it is not known what the database would do, and it may be over in a minute. */
+    @Test
+    void shouldRefuseARecord_whenItsPresentationCannotBeCompared() throws FormRefusal {
+        earlierRecord();
+        site.unwritable.put(plan.alternates().get("earlier"), new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "FAKE reason"));
+
+        FormRefusal refusal = refusal(() -> site.open(FORM, "1"));
+
+        assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(refusal).hasMessage("Saved records could not be read just now. There may be records that are not listed. Please try again, and tell your administrator if this continues.");
+        assertThat(site.open(FORM, "new").token()).isNotNull();
     }
 
     // The entry of a saved record

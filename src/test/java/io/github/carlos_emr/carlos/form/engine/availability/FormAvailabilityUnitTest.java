@@ -35,6 +35,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 @Tag("unit")
@@ -93,7 +94,48 @@ class FormAvailabilityUnitTest {
         assertThat(availability.toStart("map").state()).isEqualTo(HandlerState.AVAILABLE);
         assertThat(availability.toRead(ROW, null, null).state()).isEqualTo(HandlerState.AVAILABLE);
         assertThat(availability.olderPresentations(plan)).singleElement().extracting(HandlerProblem::state, HandlerProblem::formId, HandlerProblem::label, HandlerProblem::detail)
-                .containsExactly(HandlerState.STORAGE_MISMATCH, "map", "FAKE map", "only the records of the presentation \"early\": COLUMN_TYPE Column fake_size is not a text");
+                .containsExactly(HandlerState.STORAGE_MISMATCH, "map", "FAKE map", "the records of the presentation \"early\" cannot be opened: COLUMN_TYPE Column fake_size is not a text");
+    }
+
+    /** That a site lets CARLOS only read an older source is its decision. Nobody decides that a relation loses its transactions. */
+    @ParameterizedTest
+    @CsvSource({"ENGINE,STORAGE_MISMATCH,ENGINE FAKE reason", "RELATION_MISSING,STORAGE_MISMATCH,RELATION_MISSING FAKE reason", "COLUMN_MISSING,STORAGE_MISMATCH,COLUMN_MISSING FAKE reason",
+            "COLUMN_TYPE,STORAGE_MISMATCH,COLUMN_TYPE FAKE reason", "NOT_GRANTED,AVAILABLE,FAKE reason"})
+    void shouldTellThatRecordsCanOnlyBeRead_whenAnOlderPresentationCannotBeSaved(StorageMismatch.Reason reason, HandlerState state, String detail) {
+        FormPlan plan = site.presents(site.install("map", "a", FREE, entry("map", "FAKE map", true, 1)), "early", "late");
+        site.unwritable.put("early", new StorageMismatch(reason, "FAKE reason"));
+
+        assertThat(availability.toStart("map").state()).isEqualTo(HandlerState.AVAILABLE);
+        assertThat(availability.toRead(ROW, null, null).state()).isEqualTo(HandlerState.AVAILABLE);
+        assertThat(availability.olderPresentations(plan)).singleElement().extracting(HandlerProblem::state, HandlerProblem::formId, HandlerProblem::label, HandlerProblem::detail)
+                .containsExactly(state, "map", "FAKE map", "the records of the presentation \"early\" can be read, new versions cannot be saved: " + detail);
+    }
+
+    /** Nobody knows then whether anything can be saved, so nothing is said about it. */
+    @Test
+    void shouldNotPromiseReading_whenTheDatabaseDoesNotAnswer() {
+        FormPlan plan = site.presents(site.install("map", "a", FREE, entry("map", "FAKE map", true, 1)), "early");
+        site.unwritable.put("early", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "FAKE reason"));
+
+        assertThat(availability.olderPresentations(plan)).singleElement().extracting(HandlerProblem::state, HandlerProblem::detail)
+                .containsExactly(HandlerState.STORAGE_UNAVAILABLE, "the records of the presentation \"early\" cannot be opened: UNAVAILABLE FAKE reason");
+    }
+
+    /** Each presentation of a release has its own result, and a repair is noticed as for the form itself. */
+    @Test
+    void shouldCompareThePresentation_thatShowsARecord() {
+        FormPlan plan = site.presents(site.install("map", "a", FREE, entry("map", "FAKE map", true, 1)), "early", "late");
+        FormPlan early = plan.alternates().get("early");
+        site.unwritable.put("early", new StorageMismatch(StorageMismatch.Reason.ENGINE, "FAKE reason"));
+
+        assertThat(availability.toWrite(plan, early)).extracting(FormAvailability.Handler::plan, FormAvailability.Handler::state).containsExactly(early, HandlerState.STORAGE_MISMATCH);
+        assertThat(availability.toWrite(plan, plan.alternates().get("late")).problem()).isNull();
+        assertThat(availability.toWrite(plan, plan).problem()).isNull();
+        site.unwritable.clear();
+        now = now.plusSeconds(29);
+        assertThat(availability.toWrite(plan, early).problem()).isNotNull();
+        now = now.plusSeconds(2);
+        assertThat(availability.toWrite(plan, early).problem()).isNull();
     }
 
     @Test
