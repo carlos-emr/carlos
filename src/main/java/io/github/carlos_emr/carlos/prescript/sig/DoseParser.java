@@ -40,6 +40,8 @@ final class DoseParser {
 
     /** A larger number before {@code am} or {@code pm} is a time on the clock. */
     private static final ExactAmount MOST_AT_A_TIME = ExactAmount.of(4);
+    /** More counts with a time than a day has hours: such a list is not read any further. */
+    private static final int MOST_LISTED = 24;
     /** From this amount on, two numbers without a unit are the strengths of two ingredients: {@code 875/125 BID}. */
     private static final ExactAmount LEAST_COMBINED = ExactAmount.of(20);
     private static final String[] DRINKS = {"water", "fluid", "fluids", "juice", "milk"};
@@ -65,8 +67,8 @@ final class DoseParser {
      * @param sites     SiteParser reader of its places
      * @param courses   CourseParser reader of its lengths
      */
-    DoseParser(SigTokens tokens, ProductForm product, AmountParser amounts, DoseSumParser sums, ScheduleParser schedules,
-            SiteParser sites, CourseParser courses) {
+    DoseParser(SigTokens tokens, ProductForm product, AmountParser amounts, DoseSumParser sums,
+            ScheduleParser schedules, SiteParser sites, CourseParser courses) {
         this.tokens = tokens;
         this.amounts = amounts;
         this.sums = sums;
@@ -557,7 +559,7 @@ final class DoseParser {
         return dose.unit().isCounted() || dose.unit() == DoseUnit.UNSTATED;
     }
 
-    /** {@code 2 (500 mg) BID}, {@code 1 (one tablet) daily}: what stands beside it says that the number counts tablets. */
+    /** {@code 2 (500 mg) BID}, {@code 1 (one tablet) daily}: the bracket says that the number counts tablets. */
     private PhraseMatch<Dose> confirmedCount(Dose count, int next) {
         AmountParser.Range again = tokens.is(next, "(") ? amounts.range(next + 1) : null;
         AmountParser.Unit unit = again == null ? null : amounts.unit(again.next());
@@ -641,7 +643,7 @@ final class DoseParser {
         List<CountAtTime> counts = new ArrayList<>();
         int at = i;
         while (tokens.isNumber(at) && !tokens.at(at).value().isZero() && !tokens.at(at).value().isAbove(MOST_AT_A_TIME)
-                && (counts.isEmpty()
+                && counts.size() < MOST_LISTED && (counts.isEmpty()
                         ? tokens.is(at + 1, "am", "pm")
                         : SigVocabulary.DAY_PARTS.containsKey(tokens.at(at + 1).word()))) {
             counts.add(new CountAtTime(tokens.at(at).value(), schedules.dayTimes.timesOfDay(at + 1)));

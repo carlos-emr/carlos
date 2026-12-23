@@ -362,6 +362,12 @@ final class SigStepComposer {
         target.doses.add(current);
     }
 
+    private void keepScheduleWithoutDose() {
+        if (current.dose == null && current.schedule != null && step.doses.isEmpty()) {
+            step.doses.add(current);
+        }
+    }
+
     private void openStep() {
         scheduledAgain = false;
         step = new StepDraft();
@@ -564,7 +570,7 @@ final class SigStepComposer {
     private void combine(Schedule known, Schedule stated) {
         Schedule both = known.with(stated);
         boolean ended = step.isComplete() && current.dose != null;
-        if (link == Link.THEN && current.dose != null && !isLaterThatDay(stated)) {
+        if (link == Link.THEN && (current.dose != null || step.course != null) && !isLaterThatDay(stated)) {
             // "daily x 5 days then daily prn x 5 days" goes on, "BID x 7 days then BID x 7 days" may be a slip
             boolean goesOn = beforeNextDose(Course.class) != null && beforeNextDose(SigPhrase.AsNeeded.class) != null;
             if (step.course != null && known.sameRate(stated) && !goesOn) {
@@ -601,6 +607,7 @@ final class SigStepComposer {
     private void repeatDose(Schedule schedule) {
         StepDraft.TimedDose same = current;
         Link opening = link;
+        keepScheduleWithoutDose();                                                 // "apply BID x 2 weeks then daily"
         openStep();
         step.opening = opening == Link.NONE ? Link.COMMA : opening;
         step.hasSameDose = true;
@@ -924,10 +931,7 @@ final class SigStepComposer {
         if (placeAhead != null) {
             current.site = current.site == null ? placeAhead : current.site.and(placeAhead);
         }
-        if (current.dose == null && current.schedule != null && step.doses.isEmpty()) {
-            // "BID x 7 days": a schedule without a dose
-            step.doses.add(current);
-        }
+        keepScheduleWithoutDose();                                                 // "BID x 7 days"
         if (steps.size() == 1 && step.counted != null) {
             addDispensed(step.counted);
         }
@@ -944,7 +948,7 @@ final class SigStepComposer {
         StepDraft last = null;
         for (StepDraft each : steps) {
             implied.resolveSchedules(each, last);
-            RepeatedDoseResolver.resolve(each, this::doubt);
+            RepeatedDoseResolver.resolve(each, last, this::doubt);
             last = each;
         }
         implied.resolveSites(excludedSites);

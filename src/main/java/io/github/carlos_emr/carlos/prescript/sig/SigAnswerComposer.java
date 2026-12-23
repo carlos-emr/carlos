@@ -51,9 +51,9 @@ final class SigAnswerComposer {
             SigDoubt.SAME_DAY_TWICE, SigDoubt.BIWEEKLY,
             SigDoubt.SCHEDULE_WITHOUT_DOSE, SigDoubt.OTHER_DAYS, SigDoubt.RIGHT_EYE_OR_DAILY,
             SigDoubt.HOURLY_WHILE_AWAKE, SigDoubt.TWO_AMOUNTS,
-            SigDoubt.IMPLAUSIBLE_RATE,
-            // The frequency of the first dose is not that of the course.
-            SigDoubt.CONDITIONAL_DOSE, SigDoubt.DOSE_CHANGE, SigDoubt.EXTRA_DOSE, SigDoubt.LIMITED_USE,
+            SigDoubt.IMPLAUSIBLE_RATE, SigDoubt.DOSE_LEFT_OUT,
+            // The directions hold a second frequency, or a second dose on a condition. Neither is the frequency.
+            SigDoubt.CONDITIONAL_DOSE, SigDoubt.FREQUENCY_CHANGE, SigDoubt.EXTRA_DOSE_AT_A_TIME,
             SigDoubt.STEP_INCOMPLETE, SigDoubt.LAST_STEP_OPEN, SigDoubt.UNREAD_STEP);
 
     /** Doubts about which number is the dose: {@code 14 tablets (1 tablet BID)}, {@code 30 g (thin layer BID)}. */
@@ -67,8 +67,10 @@ final class SigAnswerComposer {
 
     /** Doubts about how often or how long the medicine is used. A written count for the pharmacy does not need that. */
     private static final Set<SigDoubt> USE_OPEN = EnumSet.of(SigDoubt.MAY_REPEAT, SigDoubt.LIMITED_USE,
-            SigDoubt.EXTRA_DOSE, SigDoubt.LENGTH_OPEN, SigDoubt.DOSE_CHANGE, SigDoubt.CONDITIONAL_DOSE,
-            SigDoubt.MAXIMUM_NOT_COMPARABLE, SigDoubt.LAST_STEP_OPEN, SigDoubt.DAYS_OFF, SigDoubt.DAYS_OF_A_PERIOD);
+            SigDoubt.DOSE_LEFT_OUT, SigDoubt.EXTRA_DOSE, SigDoubt.EXTRA_DOSE_AT_A_TIME, SigDoubt.LENGTH_OPEN,
+            SigDoubt.DOSE_CHANGE, SigDoubt.FREQUENCY_CHANGE,
+            SigDoubt.CONDITIONAL_DOSE, SigDoubt.MAXIMUM_NOT_COMPARABLE, SigDoubt.LAST_STEP_OPEN,
+            SigDoubt.DAYS_OFF, SigDoubt.DAYS_OF_A_PERIOD);
 
     private final SigTokens tokens;
     private final SigReading reading;

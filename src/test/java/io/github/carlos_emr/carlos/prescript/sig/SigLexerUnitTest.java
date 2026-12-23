@@ -95,6 +95,7 @@ class SigLexerUnitTest {
         "120/80     | RATIO:120/80",
         "2/52       | RATIO:2/52",
         "1,5 tabs   | UNREADABLE_NUMBER:1,5 tabs",
+        "1,8,15     | 1 , 8 , 15",
         "1/0 tab    | UNREADABLE_NUMBER:1/0 tab",
         "1.2.3      | UNREADABLE_NUMBER:1.2.3",
         "8:30 am    | CLOCK_TIME:8:30 am",

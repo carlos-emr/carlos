@@ -73,7 +73,7 @@ enum SigDoubt {
     COUNT_OPEN(NoQuantityReason.TWO_READINGS),
     /**
      * A number has two possible meanings: a range or the strengths of two ingredients in {@code 100-50 mg}, a result
-     * or a dose in {@code INR: 2.5 mg daily}.
+     * or a dose in {@code INR: 2.5 mg daily}, one dose or the day in {@code BID, decrease by 1 tab every week}.
      */
     NUMBER_UNCLEAR(NoQuantityReason.TWO_READINGS),
     /** Two doses are given at the same time of day. */
@@ -99,12 +99,18 @@ enum SigDoubt {
     CONDITIONAL_DOSE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
     /** The dose changes in a way that has no fixed size: {@code increase as tolerated}. */
     DOSE_CHANGE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    /** The change names another frequency: {@code increase to BID after 3 days}. */
+    FREQUENCY_CHANGE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
     /** An extra dose may be taken. */
     EXTRA_DOSE(NoQuantityReason.MAY_CHANGE),
+    /** An extra dose has a time of its own: {@code an extra tablet at bedtime if needed}. */
+    EXTRA_DOSE_AT_A_TIME(NoQuantityReason.MAY_CHANGE),
     /** A dose may be repeated an unknown number of times. */
     MAY_REPEAT(NoQuantityReason.MAY_CHANGE),
-    /** Some of the doses are not taken: {@code no more than 3 nights per week}, {@code skip the evening dose}. */
+    /** The medicine is not taken on all days: {@code no more than 3 nights per week}. */
     LIMITED_USE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
+    /** One of the doses of the day is left out: {@code TID, skip the evening dose}. */
+    DOSE_LEFT_OUT(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
     /** An hourly schedule for a part of the day: {@code every 2 hours while awake}. */
     HOURLY_WHILE_AWAKE(NoQuantityReason.MAY_CHANGE, SigClarification.FREQUENCY),
 

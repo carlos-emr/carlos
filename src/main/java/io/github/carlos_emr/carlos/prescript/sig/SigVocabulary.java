@@ -68,7 +68,13 @@ final class SigVocabulary {
 
     /** Events a single dose is timed by: {@code 30 minutes before the procedure}. */
     static final Set<String> EVENTS = words("appointment procedure surgery dental dentist flight exam test scan mri ct"
-            + " imaging treatment operation intervention colonoscopy chemotherapy chemo vaccination injection");
+            + " imaging treatment operation intervention colonoscopy chemotherapy chemo vaccination injection contrast"
+            + " biopsy endoscopy gastroscopy cystoscopy bronchoscopy sigmoidoscopy hysteroscopy angiogram ultrasound"
+            + " extraction extractions insertion travel travelling traveling trip departure");
+
+    /** Events that come back, nobody writes how often. */
+    static final Set<String> REPEATED_EVENTS = words("chemo chemotherapy treatment injection travel travelling"
+            + " traveling trip departure");
 
     /** Words that remark on a dose and never change its amount. */
     static final Set<String> REMARKS = words("well slowly gently evenly thinly generously sparingly liberally topically"
@@ -121,8 +127,8 @@ final class SigVocabulary {
 
     /** Things that are measured but never dispensed: {@code 8 oz of water}, {@code 70 kg}. */
     static final Set<String> OTHER_MEASURES = words("oz ounce ounces glass glasses cup cups % kg lb lbs mmhg degrees"
-            + " years yrs breath breaths refill refills rf rfs repeat repeats rpt rpts l litre litres liter liters cm mm inch"
-            + " inches calories");
+            + " years yrs breath breaths refill refills rf rfs repeat repeats rpt rpts l litre litres liter liters cm"
+            + " mm inch inches calories");
 
     /** Words that change how much is taken; left unread in a dosing clause, they withhold the quantity. */
     static final Set<String> SCHEDULING_WORDS = words("except other another alternate alternating alternately"
@@ -159,8 +165,9 @@ final class SigVocabulary {
             + " round oval prefilled");
 
     /** Words that may stand between an amount and its unit: {@code 1 chewable tablet}. */
-    static final Set<String> UNIT_ADJECTIVES = joined(LOOKS, words("chewable whole full entire sublingual coated vaginal"
-            + " rectal nasal oral heaping heaped rounded scored dissolvable dispersible orodispersible metered level"
+    static final Set<String> UNIT_ADJECTIVES = joined(LOOKS, words("chewable whole full entire sublingual coated"
+            + " vaginal rectal nasal oral heaping heaped rounded scored dissolvable dispersible orodispersible metered"
+            + " level"
             + " of the transdermal effervescent er xr sr cr la xl ec ds micro soft medicated single",
             "extended-release", "enteric-coated", "delayed-release"));
 
@@ -235,7 +242,7 @@ final class SigVocabulary {
     }
 
     /** Codes and count words that are read by the schedule rules alone. */
-    private static final Set<String> SCHEDULE_CODES = words("bid bd bds tid tds qid qds od qd daily everyday qhs hs"
+    static final Set<String> SCHEDULE_CODES = words("bid bd bds tid tds qid qds od qd daily everyday qhs hs"
             + " nightly qam qpm qod eod qow eow qday qdaily qwk qw weekly qweekly qweek monthly qmonthly qmonth"
             + " biweekly mwf weekdays weekend weekends tiw biw stat now today tonight immediately once twice thrice"
             + " time times prn ac pc po sl im sc sq iv pr pv inh top os ou au needed required meals meal eye eyes ear"

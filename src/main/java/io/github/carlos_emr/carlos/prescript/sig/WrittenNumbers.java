@@ -45,7 +45,8 @@ final class WrittenNumbers {
             "quarters", ExactAmount.fraction(1, 4), "third", ExactAmount.fraction(1, 3),
             "thirds", ExactAmount.fraction(1, 3));
 
-    private static final Map<String, String> ORDINALS = Map.of("1st", "first", "2nd", "second", "3rd", "third");
+    private static final Map<String, String> ORDINALS = Map.of("1st", "first", "2nd", "second", "3rd", "third",
+            "4th", "fourth");
 
     static {
         String[] small = ("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen"
@@ -176,8 +177,31 @@ final class WrittenNumbers {
         return time ? joined(tokens, i, i + 2, SigToken.Kind.CLOCK_TIME, ExactAmount.of(hour * 60L + minute)) : null;
     }
 
+    /** {@code days 1,8,15} and {@code 0,2,6 months}: a short number is in a list with the two beside it. */
+    private static boolean isInList(SigTokens tokens, int i) {
+        int before = shortNumbers(tokens, i, -2);
+        return isShort(tokens.at(i)) && before + shortNumbers(tokens, i, 2) >= 2;
+    }
+
+    /** How many short numbers, up to two, follow a number in one direction, with commas and no blanks between them. */
+    private static int shortNumbers(SigTokens tokens, int i, int step) {
+        int count = 0;
+        for (int at = i + step; count < 2 && isShort(tokens.at(at)); at += step) {
+            int comma = at - step / 2;
+            if (!tokens.is(comma, ",") || !allAttached(tokens, comma, comma + 1)) {
+                return count;
+            }
+            count++;
+        }
+        return count;
+    }
+
+    private static boolean isShort(SigToken token) {
+        return isDigits(token) && token.text().length() <= 2;
+    }
+
     private static SigTokens.Joined commas(SigTokens tokens, int i) {
-        if (!allAttached(tokens, i + 1, i + 2)) {
+        if (!allAttached(tokens, i + 1, i + 2) || isInList(tokens, i)) {
             return null;
         }
         int last = lastAttached(tokens, i, ",");

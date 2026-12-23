@@ -486,8 +486,9 @@ final class ScheduleParser {
         if (nth != null) {
             return nth;                                                            // "every 6th hour"
         }
-        Integer unit = ordinal(n) > 1 ? SigVocabulary.DAYS_IN.get(tokens.at(n + 1).word()) : null;
-        // "every 3rd day", "every third week"
+        Integer unit = ordinal(n) < 2 ? null : tokens.is(n + 1, "night", "evening", "morning")
+                ? Integer.valueOf(1) : SigVocabulary.DAYS_IN.get(tokens.at(n + 1).word());
+        // "every 3rd day", "every 3rd night", "every third week"
         if (unit != null) {
             return new PhraseMatch<>(unit == 1
                     ? Schedule.everyDays(ordinal(n)) : Schedule.rate(1, unit * ordinal(n)), n + 2);

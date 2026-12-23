@@ -92,9 +92,10 @@ final class SeparatorRules {
         boolean unknown = scan.tokens.at(next).isWord() && !SigVocabulary.hasMeaning(word) && !DoseUnit.isNearly(word)
                 && scan.supplies.afterSupplyWord(next) < 0;
         boolean remark = unknown || SigVocabulary.REMARKS.contains(word) || SigVocabulary.LIMBS.contains(word);
-        boolean unread = !inRemark || !remark || scan.schedules.schedule(next) != null
+        boolean amount = scan.tokens.is(next, "only") && scan.tokens.isNumber(next + 1);    // "prn, only 5 tabs"
+        boolean unread = !inRemark || !remark || amount || scan.schedules.schedule(next) != null
                 || scan.sites.route(next) != null
-                || scan.sites.site(next) != null;
+                || scan.sites.site(next) != null || scan.conditions.stepDown(next) != null;
         return unread ? NOT_MINE : next + 1;
     }
 

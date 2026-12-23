@@ -23,6 +23,8 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -54,16 +56,30 @@ final class ConditionParser {
     }
 
     private static final int NONE = -1;
-    static final Set<String> CHANGES_DOWN = Set.of("decrease", "reduce", "taper", "wean",
+    private static final Set<String> CHANGES_DOWN = Set.of("decrease", "reduce", "taper", "wean",
             "halve", "split", "cut");
 
     /** How many tokens after {@code if} a comparison is looked for. */
     private static final int CONDITION_REACH = 5;
 
+    /** How many tokens after {@code increase} another frequency is looked for. */
+    private static final int CHANGE_REACH = 20;
+
     private final SigTokens tokens;
     private final AmountParser amounts;
     private final ScheduleParser schedules;
     private final DoseParser doses;
+    private final Map<Integer, Clause> clauses = new HashMap<>();
+
+    /**
+     * What the rules ask about a clause for each of its words. It is read once.
+     *
+     * @param conditional boolean whether the clause depends on a condition
+     * @param denied      int position of the first word such as {@code not}, or behind the direction
+     * @param counted     int position of the first unit that follows a number, or behind the direction
+     */
+    private record Clause(boolean conditional, int denied, int counted) {
+    }
 
     /**
      * Reads the conditions of one direction.
@@ -136,8 +152,16 @@ final class ConditionParser {
      * @return boolean {@code true} for {@code if}, {@code when}, a comparison and the like
      */
     boolean isConditionalClause(int i) {
-        for (int at = tokens.clauseStart(i); !tokens.isEnd(at) && !tokens.endsSentence(at)
-                && !tokens.is(at, ")"); at++) {
+        return clauseAround(i).conditional();
+    }
+
+    private Clause clauseAround(int i) {
+        return clauses.computeIfAbsent(tokens.clauseStart(i),
+                start -> new Clause(holdsCondition(start), firstDenial(start), firstCount(start)));
+    }
+
+    private boolean holdsCondition(int start) {
+        for (int at = start; !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
             if (isComparison(at)
                     || tokens.is(at, "if", "when", "unless", "otherwise", "instead", "greater",
                             "higher", "lower", "exceeds")
@@ -156,13 +180,20 @@ final class ConditionParser {
      * @return boolean {@code true} when it is
      */
     boolean opensWithCondition(int i) {
-        int start = tokens.clauseStart(i);
-        for (int at = start; at < i; at++) {
-            if (tokens.isNumber(at - 1) && amounts.isCountedUnit(at)) {
-                return false;
-            }
+        return clauseAround(i).counted() >= i
+                && (isConditionalClause(i) || tokens.is(tokens.clauseStart(i) - 1, "("));
+    }
+
+    private int firstCount(int start) {
+        int at = start;
+        while (isInClause(at, start) && !(tokens.isNumber(at - 1) && amounts.isCountedUnit(at))) {
+            at++;
         }
-        return isConditionalClause(i) || tokens.is(start - 1, "(");
+        return isInClause(at, start) ? at : tokens.size();
+    }
+
+    private boolean isInClause(int at, int start) {
+        return !tokens.isEnd(at) && tokens.clauseStart(at) == start;
     }
 
     /**
@@ -173,16 +204,20 @@ final class ConditionParser {
      * @return boolean {@code true} when the text at the position is forbidden, not prescribed
      */
     boolean isDenied(int i) {
+        return clauseAround(i).denied() < i;
+    }
+
+    private int firstDenial(int start) {
         boolean condition = false;
-        for (int at = tokens.clauseStart(i); at < i; at++) {
+        for (int at = start; isInClause(at, start); at++) {
             condition |= tokens.is(at, "if", "when", "unless", "while");
             boolean ofVerb = tokens.in(at + 1, SigVocabulary.METHODS) || tokens.is(at + 1, "exceed", "repeat", "drive");
             if (tokens.is(at, "not", "don't", "dont", "never", "avoid", "no", "without", "cannot")
                     && (!condition || ofVerb)) {
-                return true;
+                return at;
             }
         }
-        return false;
+        return tokens.size();
     }
 
     /**
@@ -221,14 +256,53 @@ final class ConditionParser {
         boolean planned = false;
         for (int k = i + 1; !tokens.isEnd(k) && !tokens.endsSentence(k) && !tokens.is(k, "then"); k++) {
             advised |= tokens.is(k, "if");
-            planned |= tokens.is(k, "when", "once", "after", "unless", "as");
+            planned |= opensPlan(k);
         }
-        boolean first = !started && tokens.is(i, "increase", "decrease", "reduce", "change");
+        boolean first = !started && (tokens.is(i, "increase", "decrease", "reduce", "change") || isLoweredTo(i));
         if (tokens.is(at, "to") && amount && !advised && !planned && (afterThen || started || first)) {
-            return Change.STEP;                                                    // "increase to 2 tabs daily x 30 days"
+            return Change.STEP;                                                    // "increase to 2 tabs daily x 30 d"
         }
         // "if drowsy" is an exception. "When better" is part of the plan, and nobody knows when that is.
-        return advised && tokens.in(i, CHANGES_DOWN) ? Change.REMARK : Change.OPEN;
+        return advised && isDownwards(i) ? Change.REMARK : Change.OPEN;
+    }
+
+    /** {@code when better}, {@code once stable}, {@code after 2 weeks}, not {@code once daily}, {@code after meals}. */
+    private boolean opensPlan(int i) {
+        PhraseMatch<Schedule> often = tokens.is(i, "once") ? schedules.schedule(i) : null;
+        boolean meal = tokens.is(i, "after") && isMealAt(tokens.skip(i + 1, "each", "every", "the"));
+        boolean usual = tokens.is(i, "as") && tokens.is(i + 1, "directed", "instructed", "prescribed", "needed");
+        return tokens.is(i, "when", "once", "after", "unless", "as") && !meal && !usual
+                && (often == null || often.phrase().isOnce());
+    }
+
+    private boolean isMealAt(int i) {
+        return tokens.is(i, "meal", "meals", "food", "eating")
+                || SigVocabulary.DAY_PARTS.containsKey(tokens.at(i).word());
+    }
+
+    /**
+     * Whether a verb makes the dose smaller.
+     *
+     * @param i int position of the verb
+     * @return boolean {@code true} for {@code reduce}, {@code halve} and {@code drop to 1 tab}
+     */
+    boolean isDownwards(int i) {
+        return tokens.in(i, CHANGES_DOWN) || isLoweredTo(i);
+    }
+
+    /**
+     * Whether plain words say what the dose goes down to: {@code down to 1 tab}, {@code drop to 1 tab},
+     * {@code go down to 1 tab}, {@code step back to 1 tab}.
+     *
+     * @param i int position of the first word
+     * @return boolean {@code true} when a dose follows
+     */
+    boolean isLoweredTo(int i) {
+        int to = tokens.skip(i + 1, "down", "back");
+        boolean lowered = tokens.is(i, "drop", "lower", "down") || to > i + 1 && tokens.is(i, "go", "step", "come");
+        // "1 drop to 1 eye"
+        return lowered && tokens.is(to, "to")
+                && (tokens.is(i, "drop") ? doses.dose(to + 1) != null : doses.opensDose(to + 1));
     }
 
     /**
@@ -289,18 +363,50 @@ final class ConditionParser {
     }
 
     /**
-     * Reads an even reduction to nothing: {@code decrease by 5 mg every 3 days until off}.
+     * Whether the words of a change name another frequency: {@code increase to BID}, {@code an extra tablet at bedtime}.
+     * {@code Increase by 1 tab weekly} says how often the dose goes up, not how often it is taken, and
+     * {@code max 8 puffs/day} is a limit.
+     *
+     * @param i     int position of the change
+     * @param known Schedule the frequency before it, or {@code null} when there is none
+     * @return boolean {@code true} for such a frequency before the end of the sentence
+     */
+    boolean namesFrequency(int i, Schedule known) {
+        for (int at = i; at < i + CHANGE_REACH && !tokens.isEnd(at) && !tokens.endsSentence(at)
+                && !tokens.is(at, ".", ")", "max", "maximum", "no", "not"); at++) {
+            PhraseMatch<Schedule> often = schedules.schedule(at);
+            if (often != null && (often.phrase().days() == 1 || tokens.is(at - 1, "to"))
+                    && (known == null || !isSameFrequency(often.phrase(), known))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** {@code daily} and {@code at bedtime} are both once a day, but an extra tablet at bedtime has a time of its own. */
+    private static boolean isSameFrequency(Schedule other, Schedule known) {
+        return other.sameRate(known) && (!other.isMoments() || other.moments().equals(known.moments()));
+    }
+
+    /**
+     * Reads an even reduction to nothing: {@code decrease by 5 mg every 3 days until off}, {@code come down by 5 mg a
+     * day every week until off}.
      *
      * @param i int position
      * @return PhraseMatch the reduction, or {@code null}
      */
     PhraseMatch<SigPhrase.StepDown> stepDown(int i) {
-        if (!tokens.is(i, "decrease", "reduce", "taper", "wean", "lower", "decreasing", "tapering", "reducing")) {
+        boolean goes = tokens.is(i, "go", "come", "step", "cut") && tokens.is(i + 1, "down", "back");
+        if (!goes && !tokens.is(i, "decrease", "reduce", "taper", "wean", "lower", "decreasing", "tapering",
+                "reducing")) {
             return null;
         }
-        int at = tokens.skip(i + 1, "the", "dose", "dosage", "down", "gradually", "slowly");
+        int at = tokens.skip(i + 1, "the", "dose", "dosage", "down", "back", "gradually", "slowly");
         PhraseMatch<Dose> by = tokens.is(at, "by") ? doses.dose(at + 1) : null;
-        PhraseMatch<Schedule> every = by == null ? null : schedules.schedule(by.next());
+        PhraseMatch<Schedule> amount = by == null ? null : schedules.single(by.next());
+        PhraseMatch<Schedule> later = amount != null && amount.phrase().isOnceADay()
+                ? schedules.single(amount.next()) : null;
+        PhraseMatch<Schedule> every = later == null ? amount : later;              // "by 5 mg a day every 3 days"
         if (every == null || by.phrase().strength() != null || !by.phrase().isFixed() || every.phrase().times() != 1
                 || every.phrase().isOnce() || every.phrase().isMoments()
                 || !tokens.is(every.next(), "until", "till", "to")) {

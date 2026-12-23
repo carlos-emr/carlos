@@ -38,6 +38,15 @@ final class NoteParser {
     private static final int NONE = -1;
     /** Verbs that hold a drug for some time. */
     private static final String[] HOLDS = {"hold", "withhold", "skip", "omit", "stop", "pause"};
+    /** Verbs that name the first dose: {@code start with 2 tabs}. */
+    private static final String[] STARTS = {"start", "starting", "starts", "started", "begin", "beginning", "commence",
+            "commencing", "initiate", "initiating"};
+
+    /** What stands before a dose on top of the others: {@code another tablet}, {@code a second dose}. */
+    private static final String[] FURTHER = {"another", "extra", "additional", "second", "third", "fourth"};
+    /** What follows {@code another} and {@code one more} when no unit does. */
+    private static final String[] AFTER_ONE_MORE = {"if", "when", "for", "as", "prn", "in", "after", "at", "later",
+            "tonight", "tomorrow", ",", ")", ";"};
 
     /** What a sentence about the patient's complaint opens with. */
     private static final String[] COMPLAINTS = {"symptoms", "sx", "hx", "history", "had", "has", "having",
@@ -189,6 +198,9 @@ final class NoteParser {
 
     /** {@code with a full glass of juice}, {@code in 8 oz}, {@code with 1 tab} of another drug. */
     private int takenWith(int i) {
+        if (tokens.is(i, "with") && tokens.is(i - 1, STARTS)) {
+            return NONE;                                                           // "start with 2 tabs"
+        }
         int measured = tokens.is(i, "in", "with", "into") ? afterMeasure(i + 1) : NONE;
         if (measured > 0) {
             return measured;
@@ -196,6 +208,18 @@ final class NoteParser {
         PhraseMatch<Dose> other = tokens.is(i, "with", "alongside") && tokens.isNumber(i + 1)
                 ? doses.dose(i + 1) : null;
         return other == null ? NONE : other.next();
+    }
+
+    /**
+     * Reads the words that lead to the dose a treatment begins with: {@code start with}, {@code beginning at},
+     * {@code initially}.
+     *
+     * @param i int position
+     * @return int the position after them, or -1
+     */
+    int leadToFirstDose(int i) {
+        boolean start = tokens.is(i, STARTS) && tokens.is(i + 1, "with", "at");
+        return start ? tokens.skip(i + 2, "only", "just", "taking") : tokens.is(i, "initially") ? i + 1 : NONE;
     }
 
     /** {@code total daily dose 1000 mg}: a strength that sums up what was written before. */
@@ -361,8 +385,10 @@ final class NoteParser {
         if (time != null && time.phrase().times() == 1) {
             return new PhraseMatch<>(Schedule.once(), time.next());
         }
+        boolean atLength = tokens.is(at, "at") && isEndOfClause(afterLength(at + 1)) && !isWithinHours(at + 1);
+        at = atLength ? at + 1 : at;                                               // "2nd dose at 1 month"
         int next = afterLength(at);
-        boolean later = next > 0 && (tokens.is(at, "in", "after") || tokens.is(next, "later"));
+        boolean later = next > 0 && (atLength || tokens.is(at, "in", "after") || tokens.is(next, "later"));
         if (!later) {
             return null;
         }
@@ -370,6 +396,56 @@ final class NoteParser {
         Integer unit = SigVocabulary.DAYS_IN.get(tokens.at(next - 1).word());      // none for hours
         int days = unit == null || count == null || count.whole() < 1 ? 1 : count.whole() * unit;
         return new PhraseMatch<>(Schedule.onceAfter(days), tokens.skip(next, "later"));
+    }
+
+    /**
+     * A dose on top of the others.
+     *
+     * @param amount int where an amount of its own may stand: the {@code 2} of {@code another 2 tablets}
+     * @param next   int the position after the phrase
+     */
+    record Further(int amount, int next) {
+    }
+
+    /**
+     * Reads {@code another tablet}, {@code a second dose}, {@code one more}, {@code an extra 2 tabs}.
+     *
+     * @param i int position
+     * @return Further where it ends, or {@code null} when no such dose is named
+     */
+    Further furtherDose(int i) {
+        boolean number = tokens.isNumber(i);
+        int at = number || tokens.is(i, "a", "an", "the", "your") ? i + 1 : i;
+        boolean named = number ? tokens.is(at, "more", "extra", "additional") : tokens.is(at, FURTHER);
+        int unit = tokens.isNumber(at + 1) ? at + 2 : at + 1;
+        AmountParser.Unit written = named ? amounts.unit(unit) : null;
+        if (written != null) {
+            return new Further(at + 1, written.next());
+        }
+        boolean dose = tokens.is(unit, "dose", "doses", "injection", "injections", "shot", "shots");
+        boolean alone = unit == at + 1 && (tokens.isEnd(unit) || tokens.endsSentence(unit)
+                || tokens.is(unit, AFTER_ONE_MORE));
+        return named && (dose || alone) ? new Further(at + 1, dose ? unit + 1 : unit) : null;
+    }
+
+    /**
+     * Whether what the rest of the sentence says is taken only when it is needed: {@code in 2 hours if no better}.
+     *
+     * @param i int position
+     * @return boolean {@code true} when a condition, {@code prn} or {@code as needed} follows
+     */
+    boolean isOnlyIfNeeded(int i) {
+        for (int at = i; !tokens.isEnd(at) && !tokens.endsSentence(at) && !tokens.is(at, ")"); at++) {
+            if (tokens.is(at, "if", "when", "unless", "prn")
+                    || tokens.is(at, "as") && tokens.is(at + 1, "needed", "required", "necessary")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isEndOfClause(int i) {
+        return i > 0 && (tokens.isEnd(i) || tokens.endsSentence(i) || tokens.is(i, ",", ")", ";", "and", "&", "then"));
     }
 
     /**
@@ -413,6 +489,16 @@ final class NoteParser {
         int next = isWithinHours(at) ? afterLength(at) : -1;
         return next > 0 && (at > i || tokens.is(next, "later", "afterwards"))
                 ? tokens.skip(next, "later", "afterwards") : -1;
+    }
+
+    /**
+     * Whether a dose follows the one before it at once: {@code after 5 minutes}.
+     *
+     * @param i int position
+     * @return boolean {@code true} for minutes and seconds
+     */
+    boolean isMinutesLater(int i) {
+        return tokens.is(i, "in", "after") && tokens.in(afterLength(i + 1) - 1, SigVocabulary.SHORT_TIME_WORDS);
     }
 
     /**

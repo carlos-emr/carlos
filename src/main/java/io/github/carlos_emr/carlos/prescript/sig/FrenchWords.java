@@ -52,11 +52,12 @@ final class FrenchWords {
             "suppositoires", "naus\u00e9e", "naus\u00e9es", "douleur", "douleurs", "ensuite", "th\u00e9",
             "cuill\u00e8re", "cuill\u00e8res", "cuiller\u00e9e", "cuiller\u00e9es", "qt\u00e9", "quantit\u00e9",
             "\u00e0", "nuit", "nuits", "retirer", "retirez", "enlever", "enlevez",
-            "ans", "ann\u00e9e", "ann\u00e9es", "toutes", "tous", "selon", "jusqu'\u00e0", "jusqu'a", "jusqu'au", "aux",
-            "augmenter", "augmentez", "diminuer", "diminuez", "r\u00e9duire", "reduire", "doubler", "doublez", "ajuster",
-            "ajustez", "titrer", "cesser", "cessez", "arr\u00eater", "arr\u00eatez", "arreter", "renouveler", "renouvelez",
-            "r\u00e9p\u00e9ter", "r\u00e9p\u00e9tez", "repeter", "commencer", "commencez", "d\u00e9buter", "debuter",
-            "deux", "trois", "quatre", "cinq", "huit", "neuf", "douze", "quinze", "vingt", "trente", "sauf", "seulement",
+            "ans", "ann\u00e9e", "ann\u00e9es", "toutes", "tous", "selon", "jusqu'\u00e0", "jusqu'a", "jusqu'au",
+            "aux", "augmenter", "augmentez", "diminuer", "diminuez", "r\u00e9duire", "reduire", "doubler", "doublez",
+            "ajuster", "ajustez", "titrer", "cesser", "cessez", "arr\u00eater", "arr\u00eatez", "arreter",
+            "renouveler", "renouvelez", "r\u00e9p\u00e9ter", "r\u00e9p\u00e9tez", "repeter", "commencer",
+            "commencez", "d\u00e9buter", "debuter", "deux", "trois", "quatre", "cinq", "huit", "neuf", "douze",
+            "quinze", "vingt", "trente", "sauf", "seulement",
             "maintenant", "aujourd'hui", "yeux", "oeil", "\u0153il", "repas", "apr\u00e8s", "avec", "lundi", "mardi",
             "mercredi", "jeudi", "vendredi", "samedi", "dimanche");
 
@@ -264,7 +265,7 @@ final class FrenchWords {
         }
         if (tokens.is(i, "pendant", "durant", "dans") && tokens.is(i + 1, "la", "le")
                 && tokens.is(i + 2, "journ\u00e9e", "journee", "jour")) {
-            return "during";                                                       // "aux 2 heures pendant la journ\u00e9e"
+            return "during";                                                       // "aux 2 heures durant le jour"
         }
         return isBothEyes(tokens, i) || isBothEars(tokens, i) ? word : inEnglish(word);
     }

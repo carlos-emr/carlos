@@ -90,7 +90,10 @@ final class CourseCalculator {
             ExactAmount end = length == null ? start : start.plus(length);
             days = end.isAbove(days) ? end : days;
         }
-        if (reading.steps().size() > 1 && !reading.steps().stream().allMatch(CourseCalculator::isWrittenInFull)) {
+        boolean counted = reading.steps().stream().flatMap(step -> step.doses().stream())
+                .anyMatch(dose -> dose.dose() != null);                            // not "apply BID x 7 d then daily"
+        if (reading.steps().size() > 1 && counted
+                && !reading.steps().stream().allMatch(CourseCalculator::isWrittenInFull)) {
             doubts.accept(isOnlyTheLastStepOpen() ? SigDoubt.LAST_STEP_OPEN : SigDoubt.STEP_INCOMPLETE);
         }
         if (reading.steps().stream().anyMatch(CourseCalculator::endsBeforeSecondDose)) {

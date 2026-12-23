@@ -74,6 +74,7 @@ final class SigPhraseScan {
     final CycleParser cycles;
     final CourseParser courses;
     final EventLengthParser eventLengths;
+    final EventDoseParser events;
     final DoseParser doses;
     final DoseSumParser sums;
     final AlternatingDoseParser alternatingDoses;
@@ -131,6 +132,7 @@ final class SigPhraseScan {
         cycles = new CycleParser(tokens, amounts, schedules);
         courses = new CourseParser(tokens, amounts, schedules, cycles);
         eventLengths = new EventLengthParser(tokens, amounts);
+        events = new EventDoseParser(tokens, amounts);
         sites = new SiteParser(tokens, product, schedules, courses);
         sums = new DoseSumParser(tokens, amounts);
         doses = new DoseParser(tokens, product, amounts, sums, schedules, sites, courses);
@@ -198,6 +200,26 @@ final class SigPhraseScan {
     }
 
     /**
+     * Records that the dose may change, or the frequency if the words name another one.
+     *
+     * @param i int position of the change
+     */
+    void doubtChange(int i) {
+        boolean other = conditions.namesFrequency(i, last(Schedule.class));
+        doubt(other ? SigDoubt.FREQUENCY_CHANGE : SigDoubt.DOSE_CHANGE, i);
+    }
+
+    /**
+     * Records that an extra dose may be taken, at a time of its own if the words name one.
+     *
+     * @param i int position of the dose
+     */
+    void doubtExtraDose(int i) {
+        boolean other = conditions.namesFrequency(i, last(Schedule.class));
+        doubt(other ? SigDoubt.EXTRA_DOSE_AT_A_TIME : SigDoubt.EXTRA_DOSE, i);
+    }
+
+    /**
      * Records what stands between two parts.
      *
      * @param link Link the connection
@@ -236,17 +258,25 @@ final class SigPhraseScan {
     }
 
     /**
-     * The first dose of the whole direction, wherever the reader is: {@code For ear infection. 5 mL TID}.
+     * The first dose of the whole direction, wherever the reader is: {@code For ear infection. 5 mL TID}. What the
+     * pharmacy hands out is none: {@code Mitte 30 g}, and {@code , 30 g} at the end of the direction for a cream.
      *
      * @return Dose the dose, or {@code null} when none has a unit
      */
     Dose firstDose() {
-        for (int i = firstDoseSearched; firstDose == null && !tokens.isEnd(i); i++) {
-            PhraseMatch<Dose> dose = doses.dose(i);
-            firstDose = dose == null ? null : dose.phrase();
-            firstDoseSearched = i + 1;
+        while (firstDose == null && !tokens.isEnd(firstDoseSearched)) {
+            int i = firstDoseSearched;
+            PhraseMatch<SigPhrase.Dispensed> supply = supplies.dispensed(i);
+            PhraseMatch<Dose> dose = supply == null ? doses.dose(i) : null;
+            firstDose = dose == null || isWeightAtTheEnd(i, dose) ? null : dose.phrase();
+            firstDoseSearched = supply == null ? i + 1 : Math.max(i + 1, supply.next());
         }
         return firstDose;
+    }
+
+    private boolean isWeightAtTheEnd(int i, PhraseMatch<Dose> dose) {
+        return product.is(ProductForm.Trait.TOPICAL) && dose.phrase().unit() == DoseUnit.GRAM
+                && tokens.isEnd(dose.next()) && (tokens.is(i - 1, ",") || i > 0 && tokens.endsSentence(i - 1));
     }
 
     /**
@@ -282,6 +312,18 @@ final class SigPhraseScan {
     }
 
     /**
+     * Whether {@code and}, {@code plus} or {@code then} stands right before the last dose, which then comes on top of
+     * the others.
+     *
+     * @return boolean {@code true} after {@code 1 tab BID x 5 days and 1 tab}
+     */
+    boolean isAddedDose() {
+        int k = phrases.lastIndexOf(last(Dose.class)) - 1;
+        return k >= 0 && phrases.get(k) instanceof SigPhrase.Joint joint
+                && (joint.link() == SigPhrase.Link.AND || joint.link() == SigPhrase.Link.THEN);
+    }
+
+    /**
      * Whether a length was read since the last dose.
      *
      * @return boolean {@code true} after {@code 1 tab BID x 7 days}
@@ -289,6 +331,24 @@ final class SigPhraseScan {
     boolean hasLength() {
         Course course = last(Course.class);
         return course != null && phrases.lastIndexOf(course) > phrases.lastIndexOf(last(Dose.class));
+    }
+
+    /**
+     * The length of the doses before the one that is being read, unless {@code then} stands between them.
+     *
+     * @return Course {@code x 7 days} in {@code 1 tab daily x 7 days, 2 tabs}, or {@code null}
+     */
+    Course courseBeforeDose() {
+        int from = has(Course.class) ? phrases.lastIndexOf(last(Dose.class)) - 1 : -1;
+        for (int k = from; k >= 0; k--) {
+            if (phrases.get(k) instanceof SigPhrase.Joint joint && joint.link() == SigPhrase.Link.THEN) {
+                return null;
+            }
+            if (phrases.get(k) instanceof Course course) {
+                return course.eachDay() ? null : course;
+            }
+        }
+        return null;
     }
 
     /**
@@ -736,6 +796,16 @@ final class SigPhraseScan {
      */
     boolean isDoseExpectedAt(int i) {
         return doseExpectedAt == i;
+    }
+
+    /**
+     * Whether the dosing clause just said how often, for how long, with meals or how much to dispense.
+     *
+     * @return boolean {@code true} after such a phrase
+     */
+    boolean isAfterFrequencyOrLength() {
+        return mode() == Mode.DOSING && (last() instanceof Schedule || last() instanceof Course
+                || last() instanceof SigPhrase.Dispensed || last() instanceof SigPhrase.WithMeals);
     }
 
     /**

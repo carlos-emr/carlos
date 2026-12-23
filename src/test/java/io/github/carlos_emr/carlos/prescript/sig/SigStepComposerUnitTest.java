@@ -144,7 +144,7 @@ class SigStepComposerUnitTest {
         "Take 1 tab BID or if in pain x 7 days                            | 1 tablet BID 7 days; MAY_REPEAT \"if\"",
         "Take 1 tab prn or BID x 7 days                                   | 1 tablet BID 7 days; as needed; MAY_REPEAT",
         "Take 1 tab BID x 7 days. May take an extra tab if needed         | 1 tablet BID 7 days; EXTRA_DOSE \"take\"",
-        "Take 1 tab BID, may take TID if needed x 7 days                  | 1 tablet BID 7 days; DOSE_CHANGE \"take\"",
+        "Take 1 tab BID, may take TID if needed x 7 days                  | 1 tablet BID 7 days; FREQUENCY_CHANGE \"take\"",
         "Take 1 tab q4h while awake x 7 days                              | 1 tablet q4h 7 days; HOURLY_WHILE_AWAKE",
         "Take 1 tab daily x 7 days for 2 weeks                            | 1 tablet OD 7 days; LENGTHS_DIFFER",
         "Take 1 tab daily and 2 tabs on Sundays x 4 weeks                 | 1 tablet OD + 2 tablet Q1Week 28 days; TWO_SCHEDULES"})

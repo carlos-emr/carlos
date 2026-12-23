@@ -127,8 +127,8 @@ final class CourseParser {
             return i + 2;
         }
         int at = tokens.skip(i, "at", "a", "as", "the");
-        int next = tokens.is(at, "minimum", "min", "least") || tokens.is(i, "+") && tokens.at(i).attached() ? at + 1 : i;
-        next = tokens.is(i, "+") && next > i ? i + 1 : next;
+        boolean plus = tokens.is(i, "+") && tokens.at(i).attached();               // "x 30 days+"
+        int next = plus ? i + 1 : tokens.is(at, "minimum", "min", "least") ? at + 1 : i;
         boolean ends = tokens.isEnd(next) || tokens.endsSentence(next) || tokens.is(next, ",", ")", "then");
         return ends ? next : i;
     }
@@ -264,6 +264,17 @@ final class CourseParser {
             return new PhraseMatch<>(length.phrase(), after + 1);
         }
         return total || tokens.is(length.next() - 1, "total", "supply") ? length : null;
+    }
+
+    /**
+     * Reads a number of days whatever follows it: {@code 7 days} in {@code BID 7 days left eye}.
+     *
+     * @param i int position
+     * @return PhraseMatch the length, or {@code null}
+     */
+    PhraseMatch<Course> numberOfDays(int i) {
+        PhraseMatch<Course> length = tokens.isNumber(i) ? length(i, true) : null;
+        return length == null || tokens.is(length.next() - 1, "m") ? null : length;  // "3 m" may be minutes
     }
 
     private PhraseMatch<Course> length(int i, boolean introduced) {
