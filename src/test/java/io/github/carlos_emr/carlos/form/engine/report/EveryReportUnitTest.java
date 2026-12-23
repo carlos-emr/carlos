@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -119,22 +120,37 @@ class EveryReportUnitTest {
             report.source().path("unplaced").forEach(entry -> { if ("omit".equals(entry.path("print").asText())) omitted.add(entry.path("item").asText()); });
             for (int words : new int[] {1, 200}) {
                 var answers = answers(form.plan, words);
-                if (isEmpty(form, report, null, answers)) continue;
-                String text = String.join("", VisibleText.of(render(form, report.id(), null, answers)));
                 List<Question> texts = form.plan.questions().values().stream()
                         .filter(question -> isText(question) && !omitted.contains(question.linkId()) && question.group() == null && answers.containsKey(question.linkId())).toList();
-                assertThat(texts).as("%s with texts of %d words", report.id(), words).allSatisfy(question -> assertThat(text).contains(((String) answers.get(question.linkId())).split(" ")));
+                String what = "%s with texts of %d words".formatted(report.id(), words);
+                if (isEmpty(form, report, null, answers)) {
+                    // Only charts without a point: a page for an answer that is there may not be refused.
+                    assertThat(texts).as(what).noneMatch(question -> named(report, null).contains(question.linkId()));
+                    continue;
+                }
+                String text = String.join("", VisibleText.of(render(form, report.id(), null, answers)));
+                assertThat(texts).as(what).allSatisfy(question -> assertThat(text).contains(((String) answers.get(question.linkId())).split(" ")));
                 // A selection has at least what its own pages name.
                 for (var selection : report.selections().values()) {
+                    List<Question> own = texts.stream().filter(question -> named(report, selection.sheets()).contains(question.linkId())).toList();
+                    if (isEmpty(form, report, selection.id(), answers)) {
+                        // Its own condition can exclude it, such as two of three parts when the third has answers too.
+                        if (selection.when() == null) assertThat(own).as("%s, %s", what, selection.id()).isEmpty();
+                        continue;
+                    }
                     String chosen = String.join("", VisibleText.of(render(form, report.id(), selection.id(), answers)));
-                    var named = new HashSet<String>();
-                    report.source().path("sheets").forEach(sheet -> { if (selection.sheets().contains(sheet.path("id").asText())) named.addAll(sheet.findValuesAsText("item")); });
-                    report.source().path("unplaced").forEach(entry -> { if (entry.has("sheets")) named.remove(entry.path("item").asText()); });
-                    assertThat(texts).as("%s %s with texts of %d words", report.id(), selection.id(), words).filteredOn(question -> named.contains(question.linkId()))
-                            .allSatisfy(question -> assertThat(chosen).contains(((String) answers.get(question.linkId())).split(" ")));
+                    assertThat(own).as("%s, %s", what, selection.id()).allSatisfy(question -> assertThat(chosen).contains(((String) answers.get(question.linkId())).split(" ")));
                 }
             }
         }
+    }
+
+    /** The questions that these sheets print themselves, all sheets without a choice. */
+    private static Set<String> named(Reports.Report report, List<String> sheets) {
+        var named = new HashSet<String>();
+        report.source().path("sheets").forEach(sheet -> { if (sheets == null || sheets.contains(sheet.path("id").asText())) named.addAll(sheet.findValuesAsText("item")); });
+        report.source().path("unplaced").forEach(entry -> { if (sheets != null && entry.has("sheets")) named.remove(entry.path("item").asText()); });
+        return named;
     }
 
     /** Nobody may take the paper for the record, and nobody may read these words as part of an answer. Every answer has words that are longer than its box. */
@@ -147,7 +163,8 @@ class EveryReportUnitTest {
             byte[] written = render(form, report.id(), null, full);
             byte[] marked = render(form, report.id(), null, full, true);
             assertThat(PrintedPdf.pages(marked)).as(report.id()).hasSameSizeAs(PrintedPdf.pages(written));
-            List<Rectangle2D> answers = areas(written, "Q\\d+w\\d*");
+            // The line with the name of the patient at the head of a later page ends before the words.
+            List<Rectangle2D> answers = areas(marked, "Q\\d+w\\d*");
             var words = areas(marked, "UNSAVED|ANSWERS");
             // With empty boxes there seems to be more room.
             if (!isEmpty(form, report, null, Map.of())) words.addAll(areas(render(form, report.id(), null, Map.of(), true), "UNSAVED|ANSWERS"));
@@ -189,6 +206,8 @@ class EveryReportUnitTest {
                 }
                 form.plan.questions().values().stream().filter(question -> question.group() == null && isText(question)).forEach(question -> answers.put(question.linkId(), usual(question)));
                 answers.keySet().removeAll(listed);
+                // Rows of a group may go on behind the form, however many there are.
+                answers.values().removeIf(answer -> answer instanceof List);
                 assertThat(PrintedPdf.pages(render(form, report.id(), null, answers))).as("%s with choice %d", report.id(), choice).hasSize(1);
             }
         }
@@ -208,11 +227,11 @@ class EveryReportUnitTest {
         return control.has("number") ? "102.5" : question.maxLength() == 1 ? "1" : "10";
     }
 
-    /** Whether each of these pages has a condition and none is met, as for a chart without a point. */
+    /** Whether these pages have a condition, each or all together, and none is met, as for a chart without a point. */
     private boolean isEmpty(ReportFixture form, Reports.Report report, String selection, Map<String, Object> answers) {
         var chosen = selection == null ? null : report.selections().get(selection).sheets();
         boolean conditions = StreamSupport.stream(report.source().path("sheets").spliterator(), false).filter(sheet -> chosen == null || chosen.contains(sheet.path("id").asText())).allMatch(sheet -> sheet.has("when"));
-        if (!conditions) return false;
+        if (!conditions && (selection == null || report.selections().get(selection).when() == null)) return false;
         try {
             renderer.render(form.request(report.id(), selection, answers));
             return false;
