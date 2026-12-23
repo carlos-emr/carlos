@@ -27,6 +27,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -859,6 +860,20 @@ class ScheduleAppointmentComposerUnitTest {
         assertThat(quickLinkUrl(screen, info, bare)).isEqualTo("https://fake.example.invalid//look?ver=&hin=");
         assertThat(quickLinkUrl(screen, info, null)).as("a patient record that is gone")
                 .isEqualTo("https://fake.example.invalid//look?ver=&hin=");
+    }
+
+    @Test
+    @ResourceLock("java.util.Locale.default")
+    @DisplayName("times and colours keep plain digits on a server whose locale has others")
+    void shouldKeepPlainDigits_whenServerLocaleHasOthers() throws Throwable {
+        ScheduleWorkspaceFixtures.withArabicDigits(() -> {
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
+                    dayContext(settings().build(), ALL_RIGHTS, fullData()));
+
+            assertThat(link(event, "billing").url()).contains("&start_time=09%3A00%3A00&");
+            assertThat(ScheduleAppointmentComposer.range(LocalTime.of(9, 0), LocalTime.of(9, 14))).isEqualTo("9:00-9:14");
+            assertThat(ScheduleAppointmentComposer.letterColour("#FF")).isEqualTo("#0000FF");
+        });
     }
 
     private String quickLinkUrl(ScheduleWorkspaceSettings.ScreenLinks screen, LoggedInInfo caller, Demographic patient) {

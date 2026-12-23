@@ -48,6 +48,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -220,6 +221,18 @@ class ScheduleRangeComposerUnitTest {
     private static ColumnDayDto header(ScheduleRangeDto range, String providerNo) {
         return range.resources().stream().filter(resource -> resource.id().equals(providerNo)).findFirst()
                 .orElseThrow(() -> new AssertionError("no column " + providerNo)).days().get(0);
+    }
+
+    @Test
+    @ResourceLock("java.util.Locale.default")
+    @DisplayName("the day's bounds keep plain digits, which the page counts with, on a server whose locale has others")
+    void shouldKeepPlainDigits_whenServerLocaleHasOthers() throws Throwable {
+        ScheduleWorkspaceFixtures.withArabicDigits(() -> {
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(range.slotMinTime()).isEqualTo("08:00:00");
+            assertThat(range.slotMaxTime()).isEqualTo("19:00:00");
+        });
     }
 
     @Nested

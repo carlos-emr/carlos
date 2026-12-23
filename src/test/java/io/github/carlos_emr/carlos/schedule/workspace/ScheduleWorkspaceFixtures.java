@@ -17,6 +17,7 @@ import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Map;
 
+import org.junit.jupiter.api.function.Executable;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -105,6 +106,23 @@ final class ScheduleWorkspaceFixtures {
             request.setSession(session);
         }
         return request;
+    }
+
+    /**
+     * Runs a step on a server whose own locale writes numbers with Arabic-Indic digits. The caller's test
+     * holds {@code @ResourceLock("java.util.Locale.default")}.
+     *
+     * @param step what to run
+     * @throws Throwable from the step
+     */
+    static void withArabicDigits(Executable step) throws Throwable {
+        Locale before = Locale.getDefault(Locale.Category.FORMAT);
+        Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("ar-EG-u-nu-arab"));
+        try {
+            step.execute();
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, before);
+        }
     }
 
     /**

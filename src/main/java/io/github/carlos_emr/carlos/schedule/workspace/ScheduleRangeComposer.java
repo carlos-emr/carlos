@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -140,8 +141,8 @@ public class ScheduleRangeComposer {
         LocalDate today = now.toLocalDate();
         boolean canEdit = securityInfoManager.hasPrivilegeOrThrow(loggedInInfo, "_appointment",
                 SecurityInfoManager.WRITE, null);
-        String slotMin = String.format("%02d:00:00", settings.startHour());
-        String slotMax = String.format("%02d:00:00", settings.endHour() + 1);
+        String slotMin = String.format(Locale.ROOT, "%02d:00:00", settings.startHour());
+        String slotMax = String.format(Locale.ROOT, "%02d:00:00", settings.endHour() + 1);
         if (request.mode() == ScheduleWorkspaceMode.MONTH) {
             return month(request, settings, sites, view.mobile(), now, canEdit, slotMin, slotMax);
         }

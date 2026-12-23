@@ -215,7 +215,7 @@ public class ScheduleAppointmentComposer {
         String day = String.valueOf(date.getDayOfMonth());
         int startHour = startTime == null ? 0 : startTime.getHour();
         int startMinute = startTime == null ? 0 : startTime.getMinute();
-        String paddedStart = String.format("%02d:%02d:00", startHour, startMinute);
+        String paddedStart = String.format(Locale.ROOT, "%02d:%02d:00", startHour, startMinute);
         boolean week = context.request().mode() == ScheduleWorkspaceMode.WEEK;
 
         links.add(new LinkDto("edit", null, null, new ScheduleUrl(contextPath, "/appointment/editappointment")
@@ -379,8 +379,8 @@ public class ScheduleAppointmentComposer {
         if (start == null || end == null) {
             return "";
         }
-        return start.getHour() + ":" + String.format("%02d", start.getMinute()) + "-"
-                + end.getHour() + ":" + String.format("%02d", end.getMinute());
+        return start.getHour() + ":" + String.format(Locale.ROOT, "%02d", start.getMinute()) + "-"
+                + end.getHour() + ":" + String.format(Locale.ROOT, "%02d", end.getMinute());
     }
 
     /** The prevention warnings as lines: the text of each {@code [key=text]} entry. */
@@ -460,7 +460,7 @@ public class ScheduleAppointmentComposer {
         if (stored == null || !stored.matches("#[0-9A-Fa-f]{1,8}")) {
             return "#FFFFFF";
         }
-        return String.format("#%06X", Integer.parseUnsignedInt(stored.substring(1), 16) & 0xFFFFFF);
+        return String.format(Locale.ROOT, "#%06X", Integer.parseUnsignedInt(stored.substring(1), 16) & 0xFFFFFF);
     }
 
     /**
