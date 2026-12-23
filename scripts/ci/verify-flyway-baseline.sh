@@ -266,7 +266,8 @@ if [ "${PROV}" = "bc" ]; then
   fi
 
   BC_NOTE_STRUCTURED=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008' AND ((data_type='tinyint' AND LOWER(column_name) REGEXP '^problemlistseenotes(pg2|pg3)?$') OR (data_type='date' AND LOWER(column_name) REGEXP '^section13note[1-3]date(resolved)?(pg2|pg3)?$'))")
-  BC_STRUCTURED_FIELDS=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008' AND ((column_name='demographic_no' AND data_type='int') OR (column_name IN ('MothersName','Section9Date','SIGNATURE') AND data_type='varchar' AND character_maximum_length=70) OR (column_name='pg1_formDate' AND data_type='varchar' AND character_maximum_length=12))")
+  # V1.0.59.112 gives the short texts of this form the lengths of OSCAR 19.
+  BC_STRUCTURED_FIELDS=$($MYSQL -N -e "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema='carlos_bc' AND table_name='formBCNewBorn2008' AND ((column_name='demographic_no' AND data_type='int') OR (column_name IN ('MothersName','Section9Date','SIGNATURE','pg1_formDate') AND data_type='mediumtext' AND is_nullable='YES'))")
   if [ "${BC_NOTE_STRUCTURED}" != "21" ] || [ "${BC_STRUCTURED_FIELDS}" != "5" ]; then
     echo "::error::formBCNewBorn2008 structured field types changed unexpectedly (note exceptions=${BC_NOTE_STRUCTURED}/21, representatives=${BC_STRUCTURED_FIELDS}/5)"
     exit 1
