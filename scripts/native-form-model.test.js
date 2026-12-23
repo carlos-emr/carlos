@@ -99,15 +99,18 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual(items.map(({id}) => id).filter(id => form.gate(form.cell(id)).locked), locked);
     });
 
-    /** The part of a save response that concerns the answers: what the record holds for the questions without one. */
-    const reply = (form, stores, untouched) => {
+    const placeOf = text => { const [item, row = null] = text.split(' '); return {item, row}; };
+    const marked = form => [...form.everyCell()].filter(({isStale}) => isStale).map(({id, row}) => [id, ...row ? [row.key] : []].join(' '));
+
+    /** The part of a save response that concerns the answers: what the record holds for the questions without one, and what it marks. */
+    const reply = (form, stores, untouched, outdated) => {
         const texts = cells => Object.fromEntries([...cells].filter(({id, answer}) => id in stores && !model.isRecorded(answer)).map(({id}) => [id, VALUE(stores[id])]));
         const rows = [...form.groups.keys()].map(id => [id, form.rows(id)]);
         const changed = rows.map(([id, list]) => [id, list.map(row => ({key: row.key, values: texts(row.cells.values())})).filter(({values}) => Object.keys(values).length)]);
         // The page has sent its results, so the reply names only the places of the columns.
-        const places = untouched.map(place => { const [item, row = null] = place.split(' '); return {item, row}; }).filter(({item}) => item in stores);
+        const places = untouched.map(placeOf).filter(({item}) => item in stores);
         return {rowKeys: Object.fromEntries(rows.map(([id, list]) => [id, list.map(({key}) => key)])), waiting: {},
-            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))}, untouched: places};
+            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))}, untouched: places, outdated: outdated?.map(placeOf)};
     };
 
     /** Adds, removes and moves rows until these are there in this order. */
@@ -121,14 +124,14 @@ describe('answers in the browser and on the server', () => {
 
     const dose = (form, operation, gives) => form.typedResult(operation, gives ? {state: 'ok', rows: [{dose: gives}]} : {state: 'failed', rows: [], message: null});
 
-    for (const {name, pages, behaviour, stored, storedRows = {}, stores = {}, unavailable = [], steps} of saves) it(name, () => {
+    for (const {name, pages, behaviour, stored, storedRows = {}, stores = {}, unavailable = [], outdated, steps} of saves) it(name, () => {
         const results = Object.fromEntries(Object.keys(behaviour.operations ?? {}).map(id => [id, {state: unavailable.includes(id) ? 'failed' : 'ok', rows: []}]));
         const all = pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]));
         const groups = Object.fromEntries(all.filter(([, {type}]) => type === 'group').map(([id, {items, page}]) => [id, {page, items: Object.fromEntries(items.map(({id: item, ...question}) => [item, question]))}]));
         const rows = Object.fromEntries(Object.entries(storedRows).map(([id, list]) => [id, list.map((values, index) => ({key: String(index + 1), values: texts(values)}))]));
         const form = open({questions: Object.fromEntries(all.filter(([, {type}]) => type !== 'group')), groups, rows,
-            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, types: {results: Object.fromEntries(Object.keys(results).map(id => [id, {dose: 'decimal'}]))}, record: {isNew: !stored}, values: texts(stored)});
-        steps.forEach(({edits = {}, rows: order = {}, lookups = [], submission = 'save', refused = [], asks = [], sent, during = {}, shown: expected = {}, renewed: again = {}, untouched = []}, index) => {
+            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, types: {results: Object.fromEntries(Object.keys(results).map(id => [id, {dose: 'decimal'}]))}, record: {isNew: !stored}, values: texts(stored), outdated: outdated?.map(placeOf)});
+        steps.forEach(({edits = {}, rows: order = {}, lookups = [], submission = 'save', refused = [], asks = [], sent, during = {}, shown: expected = {}, renewed: again = {}, untouched = [], outdated: marks}, index) => {
             for (const {operation, gives, renewed} of lookups) form.setResult(operation, dose(form, operation, gives), renewed);
             for (const [id, keys] of Object.entries(order)) arrange(form, id, keys);
             for (const [id, given] of Object.entries(edits)) {
@@ -141,9 +144,11 @@ describe('answers in the browser and on the server', () => {
             assert.deepEqual(of('confirm').map(({id}) => id), refused.length ? [] : asks, 'asked in step ' + index);
             if (refused.length) return;
             if (sent) assert.deepEqual(form.patch(), {set: {}, rows: {}, ...sent}, 'sent in step ' + index);
-            const [snapshot, answer] = [form.snapshot(), reply(form, stores, untouched)];
+            if (outdated) assert.deepEqual(marked(form), marks, 'marked before the save of step ' + index);
+            const [snapshot, answer] = [form.snapshot(), reply(form, stores, untouched, marks)];
             for (const [id, text] of Object.entries(during)) enter(form, id, text);
             form.saved(snapshot, answer);
+            if (outdated) assert.deepEqual(marked(form), marks, 'marked after the save of step ' + index);
             for (const [id, value] of Object.entries(expected)) {
                 if (!groups[id]) assert.equal(shown(form, id) ?? null, value, id + ' after step ' + index);
                 else for (const [number, values] of Object.entries(value)) for (const [item, text] of Object.entries(values)) assert.equal(shown(form, item, form.rows(id)[number - 1]), text, item + ' of row ' + number);
@@ -1534,6 +1539,7 @@ describe('results that need chart information which is not available', () => {
         const sum = {item: 'sum', value: {add: [{item: 'risk'}, {item: 'more'}]}};
         const releases = {
             'this release no longer calculates it': {calculations: [sum]},
+            'this release calculates it only on command': {calculations: [{item: 'risk', mode: 'command', value: {mul: [{item: 'a'}, 2]}, override: 'allowed'}, sum]},
             'its chart information is still missing': {calculations: [{item: 'risk', value: {mul: [{item: 'a'}, {result: 'factor', field: 'value'}]}, override: 'allowed'}, sum]},
         };
         for (const [why, {calculations}] of Object.entries(releases)) for (const [way, [leave, comeBack]] of Object.entries(ways)) {
@@ -1567,6 +1573,17 @@ describe('results that need chart information which is not available', () => {
                 assert.deepEqual([shown(opened, 'risk'), opened.resultState(opened.cell('risk'))], ['20', null], 'the record has another answer now');
             });
         }
+
+        it('a result that was asked for is a current one, also when it is the recorded one again', () => {
+            for (const typed of [[], ['28']]) {
+                const opened = open({questions: {a: 'decimal', risk: 'decimal', more: 'decimal', sum: 'decimal'}, values: {a: VALUE('10'), risk: VALUE('20'), more: VALUE('1'), sum: VALUE('21')},
+                    outdated: [{item: 'risk', row: null}], behaviour: {calculations: [{item: 'risk', mode: 'command', value: {mul: [{item: 'a'}, 2]}, override: 'allowed'}, sum]}});
+                typed.forEach(text => enter(opened, 'risk', text));
+                opened.calculate(['risk']);
+                enter(opened, 'more', '2');
+                assert.deepEqual(['risk', 'sum'].map(id => [shown(opened, id), opened.resultState(opened.cell(id))]), [['20', null], ['22', null]]);
+            }
+        });
 
         it('marks what it names, and nothing else', () => {
             for (const [outdated, stored, expected] of [[both, {}, [['20', 'stale'], ['21', 'stale']]], [[], {risk: VALUE('30')}, [['30', null], ['21', null]]], [[], {risk: VALUE('30'), next: VALUE('31')}, [['30', null], ['31', null]]]]) {

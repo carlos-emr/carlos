@@ -1,5 +1,5 @@
 {
-  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed, 'storedRows' the rows of the opened record, whose keys are 1, 2 and so on, and 'stores' what the record holds for a question that nobody answered. A step of such a form names as 'untouched' the places where the record holds that and nobody has changed the question since the opening, a row by its key after the question; the server says this in its reply, also of a result that the request does not have and that is again the one of the opening. An entry with the id of a group names a row by its key. 'shown' is what the page and the record hold after a step was saved, null for no answer. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out. A step can name 'rows', all rows of a group in their order afterwards ('new-1' is an added one), and 'lookups': what the page asks an operation before the edits, with the dose that it 'gives' (none: it fails) and whether the result counts as 'renewed', which the server says in its reply. 'renewed' names what the server reads again after the save of a step, because an effect of that save has changed it; without a dose that read fails. A case can have 'calculated', the results that the clinician asks for after the edits, and 'kept', those of them that a rule has locked, so that the page says that they stay. 'pageOnly' is a case in which only the page can know what follows: the server takes back no answer of a choice and presses no button, so the entries alone give something else. A step can have 'sent', what the page sends then ('set' and 'rows', nothing where one is not named); the server gets that and, in another window, the entries alone, and has to store the same. 'during' are entries that are made while the save of the step is under way, so that the next one sends them.",
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed, 'storedRows' the rows of the opened record, whose keys are 1, 2 and so on, and 'stores' what the record holds for a question that nobody answered. A step of such a form names as 'untouched' the places where the record holds that and nobody has changed the question since the opening, a row by its key after the question; the server says this in its reply, also of a result that the request does not have and that is again the one of the opening. An entry with the id of a group names a row by its key. 'shown' is what the page and the record hold after a step was saved, null for no answer. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out. A step can name 'rows', all rows of a group in their order afterwards ('new-1' is an added one), and 'lookups': what the page asks an operation before the edits, with the dose that it 'gives' (none: it fails) and whether the result counts as 'renewed', which the server says in its reply. 'renewed' names what the server reads again after the save of a step, because an effect of that save has changed it; without a dose that read fails. A case can have 'calculated', the results that the clinician asks for after the edits, and 'kept', those of them that a rule has locked, so that the page says that they stay. 'pageOnly' is a case in which only the page can know what follows: the server takes back no answer of a choice and presses no button, so the entries alone give something else. A step can have 'sent', what the page sends then ('set' and 'rows', nothing where one is not named); the server gets that and, in another window, the entries alone, and has to store the same. 'during' are entries that are made while the save of the step is under way, so that the next one sends them. 'outdated' names the results that the opened record marks as not recalculated, and in each step those that the page and the record mark then, a row by its key after the question.",
   "cases": [
     {
       "name": "a length counts characters, also those outside the basic plane",
@@ -1055,6 +1055,64 @@
         "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}],
         "effects": [{"id": "entry", "operation": "fake.entry@1", "on": ["save"], "edited": ["note"], "when": {"missing": {"result": "highest", "field": "dose"}}, "input": {"text": {"item": "note"}}}]},
       "steps": [{"edits": {"note": "FAKE"}, "renewed": {"highest": {}}, "shown": {"limit": "99"}}, {"edits": {"factor": "3"}, "asks": ["calculation:limit"], "shown": {"limit": "99"}}]
+    },
+    {
+      "name": "what is typed over a marked result that waits for a command is no old result, and others are made of it",
+      "pages": [{"items": [{"id": "a", "type": "decimal"}, {"id": "risk", "type": "decimal"}, {"id": "next", "type": "decimal", "readOnly": true}]}],
+      "stored": {"a": "2", "risk": "20", "next": "21"},
+      "outdated": ["risk"],
+      "behaviour": {"calculations": [{"item": "risk", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "a"}, 2]}}, {"item": "next", "value": {"add": [{"item": "risk"}, 1]}}]},
+      "steps": [
+        {"edits": {"risk": "28"}, "sent": {"set": {"risk": "28", "next": "29"}}, "shown": {"risk": "28", "next": "29"}, "outdated": []},
+        {"edits": {"a": "3"}, "sent": {"set": {"a": "3"}}, "shown": {"risk": "28", "next": "29"}, "outdated": []}
+      ]
+    },
+    {
+      "name": "the recorded one has its mark again when it is typed again, also beside another answer that it is made of",
+      "pages": [{"items": [{"id": "a", "type": "decimal"}, {"id": "risk", "type": "decimal"}, {"id": "next", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string", "required": true}]}],
+      "stored": {"a": "2", "risk": "20", "next": "21"},
+      "outdated": ["risk"],
+      "behaviour": {"calculations": [{"item": "risk", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "a"}, 2]}}, {"item": "next", "value": {"add": [{"item": "risk"}, 1]}}]},
+      "steps": [
+        {"edits": {"a": "3", "risk": "28"}, "submission": "saveExit", "refused": ["note"]},
+        {"edits": {"risk": "20", "note": "FAKE"}, "submission": "saveExit", "sent": {"set": {"a": "3", "note": "FAKE"}}, "shown": {"risk": "20", "next": "21"}, "outdated": ["risk"]},
+        {"edits": {"risk": "28"}, "submission": "saveExit", "sent": {"set": {"risk": "28", "next": "29"}}, "shown": {"risk": "28", "next": "29"}, "outdated": []}
+      ]
+    },
+    {
+      "name": "it has none when it is typed again while the save of another one is under way",
+      "pages": [{"items": [{"id": "a", "type": "decimal"}, {"id": "risk", "type": "decimal"}, {"id": "next", "type": "decimal", "readOnly": true}]}],
+      "stored": {"a": "2", "risk": "20", "next": "21"},
+      "outdated": ["risk"],
+      "behaviour": {"calculations": [{"item": "risk", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "a"}, 2]}}, {"item": "next", "value": {"add": [{"item": "risk"}, 1]}}]},
+      "steps": [
+        {"edits": {"risk": "28"}, "during": {"risk": "20"}, "outdated": []},
+        {"sent": {"set": {"risk": "20", "next": "21"}}, "shown": {"risk": "20", "next": "21"}, "outdated": []}
+      ]
+    },
+    {
+      "name": "it keeps its mark, and nobody is asked about it, when an answer that it is made of is entered then",
+      "pages": [{"items": [{"id": "a", "type": "decimal"}, {"id": "risk", "type": "decimal"}, {"id": "next", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"a": "2", "risk": "20", "next": "21"},
+      "outdated": ["risk"],
+      "behaviour": {"calculations": [{"item": "risk", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "a"}, 2]}}, {"item": "next", "value": {"add": [{"item": "risk"}, 1]}}]},
+      "steps": [
+        {"edits": {"note": "FAKE"}, "during": {"a": "3"}, "outdated": ["risk"]},
+        {"sent": {"set": {"a": "3"}}, "shown": {"risk": "20", "next": "21"}, "outdated": ["risk"]},
+        {"edits": {"a": "4"}, "sent": {"set": {"a": "4"}}, "shown": {"risk": "20", "next": "21"}, "outdated": ["risk"]}
+      ]
+    },
+    {
+      "name": "a marked answer that this release no longer calculates loses its mark in the same way",
+      "pages": [{"items": [{"id": "risk", "type": "decimal"}, {"id": "next", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string", "required": true}]}],
+      "stored": {"risk": "20", "next": "21"},
+      "outdated": ["risk"],
+      "behaviour": {"calculations": [{"item": "next", "value": {"add": [{"item": "risk"}, 1]}}]},
+      "steps": [
+        {"edits": {"risk": "28"}, "submission": "saveExit", "refused": ["note"]},
+        {"edits": {"risk": "20", "note": "FAKE"}, "submission": "saveExit", "sent": {"set": {"note": "FAKE"}}, "shown": {"risk": "20", "next": "21"}, "outdated": ["risk"]},
+        {"edits": {"risk": "28"}, "submission": "saveExit", "sent": {"set": {"risk": "28", "next": "29"}}, "shown": {"risk": "28", "next": "29"}, "outdated": []}
+      ]
     }
   ],
   "suggestions": [

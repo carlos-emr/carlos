@@ -823,7 +823,7 @@ export class FormModel {
         cell.cleared = null;
         this.returned.delete(cell);
         this.#turn.cells.add(cell);
-        if (!this.calculations.has(cell.id)) this.#markOld(cell, seen);
+        if (!this.calculations.get(cell.id)?.automatic) this.#markOld(cell, seen);
         if (this.#turn.typed !== cell || next.state !== 'INVALID') this.#tellText(cell, seen);
         const isSame = sameValue(before, cell.value);
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
@@ -1044,12 +1044,13 @@ export class FormModel {
             // An accepted old result has to be accepted again, and so do the results that are made of it.
             if (cell.isAccepted) this.#touch('item:' + cell.id, seen);
             cell.isAccepted = false;
-            this.#markOld(cell, seen);
+            this.#markOld(cell, seen, true);
             return;
         }
-        this.#mark(cell, false, seen);
         const isUnedited = !cell.isEdited;
         this.#replace(cell, this.#resultOf(node, cell), seen);
+        // Last, because the recorded answer comes back with the mark of the record, and this one was calculated now.
+        this.#mark(cell, false, seen);
         // As at an opening, the value of the chart in a live question is no edit, unless an answer has changed it. The next save stores it with the rest.
         if (isUnedited && cell.isChanged && this.#isLive(cell) && this.#hasOldAnswers(node.sources, row)) cell.reset(cell.answer);
     }
@@ -1088,13 +1089,16 @@ export class FormModel {
     }
 
     /**
-     * Marks a result that is not the current one now. The mark of the record belongs to the recorded answer beside the recorded
-     * ones: it goes with that and comes back with it, accepted as it was, also where this release calculates nothing.
+     * Marks a result that is not the current one now. The mark of the record belongs to the recorded answer, for one that follows
+     * its answers beside the recorded ones: it goes with that and comes back with it, accepted as it was.
+     *
+     * @param follows whether the answer has to be the result of those beside it. One that waits for a command, or that this
+     *     release does not calculate, stays whatever changes there, so any other answer is nothing but what somebody has entered
      */
-    #markOld(cell, seen) {
+    #markOld(cell, seen, follows = this.calculations.get(cell.id)?.automatic === true) {
         const node = this.calculations.get(cell.id);
-        const isRecordedOne = cell.isOldInRecord && same(cell.answer, cell.base) && (!node || this.#isUntouched(node.sources, cell.row));
-        this.#mark(cell, isRecordedOne || Boolean(node) && this.#isOutdated(node, cell.row), seen);
+        const isRecordedOne = cell.isOldInRecord && same(cell.answer, cell.base) && (!follows || this.#isUntouched(node.sources, cell.row));
+        this.#mark(cell, isRecordedOne || follows && this.#isOutdated(node, cell.row), seen);
         if (isRecordedOne) cell.isAccepted = true;
     }
 
@@ -1539,7 +1543,10 @@ export class FormModel {
         for (const [cell, now] of later) cell.set(now);
         this.#during(seen => {
             // The clinician has accepted these, but not what has been entered behind them since. The server may have had what was missing here.
-            const isAsSaved = cell => this.#hasOldAnswers(this.calculations.get(cell.id)?.sources ?? [], cell.row);
+            const isAsSaved = cell => {
+                const node = this.calculations.get(cell.id);
+                return !node?.automatic || this.#hasOldAnswers(node.sources, cell.row);
+            };
             for (const cell of snapshot.stale.filter(({isStale}) => isStale)) {
                 cell.isAccepted = isAsSaved(cell);
                 if (cell.isAccepted && old && !leftOut.has(cell) && !old.has(cell)) this.#mark(cell, false, seen);
@@ -1551,7 +1558,7 @@ export class FormModel {
             }
             for (const cell of snapshot.answers.keys()) if (!leftOut.has(cell)) cell.isOldInRecord = old ? old.has(cell) : cell.isStale && cell.isAccepted;
             // What was entered meanwhile was compared with the record before this one.
-            for (const [cell] of later) if (!cell.isManual && this.calculations.get(cell.id)?.automatic !== false) this.#markOld(cell, seen);
+            for (const [cell] of later) if (!cell.isManual) this.#markOld(cell, seen);
             this.#followLater(later.map(([cell]) => cell), seen);
             // The save has settled what took the place of a typed value before it, not what did so while it was under way.
             for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {

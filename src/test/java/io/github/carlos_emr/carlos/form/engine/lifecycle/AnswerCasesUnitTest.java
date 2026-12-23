@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
@@ -33,6 +34,8 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -40,6 +43,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
@@ -247,6 +252,9 @@ class AnswerCasesUnitTest {
             if (each.has("stores")) {
                 assertThat(saved.untouched()).extracting(place -> place.item() + (place.row() == null ? "" : " " + place.row())).as("untouched").containsExactlyElementsOf(texts(step.path("untouched")));
             }
+            if (each.has("outdated")) {
+                assertThat(saved.outdated()).extracting(place -> place.item() + (place.row() == null ? "" : " " + place.row())).as("outdated").containsExactlyInAnyOrderElementsOf(texts(step.path("outdated")));
+            }
             Answers recorded = saved.record().answers();
             step.path("shown").properties().forEach(entry -> {
                 if (!entry.getValue().isObject()) assertThat(recorded.values().getOrDefault(entry.getKey(), Answer.NULL)).as(entry.getKey()).isEqualTo(stored(entry.getValue()));
@@ -301,7 +309,17 @@ class AnswerCasesUnitTest {
             for (JsonNode row : group.getValue()) list.add(new Answers.Row(Integer.toString(list.size() + 1), texts(AuthoredForm.JSON.createObjectNode().set("row", row), "row")));
             rows.put(group.getKey(), list);
         });
-        return site.open(FORM, Integer.toString(site.existing(plan, values, rows).id())).token();
+        RecordRef record = site.existing(plan, values, rows);
+        if (each.has("outdated")) mark(record, texts(each.path("outdated")));
+        return site.open(FORM, Integer.toString(record.id())).token();
+    }
+
+    /** The record says of these results that they do not belong to the answers beside them, as after a save that accepted them. */
+    private void mark(RecordRef record, List<String> places) {
+        var outdated = new LinkedHashMap<Place, Missing>();
+        places.stream().map(place -> place.split(" ")).forEach(place -> outdated.put(new Place(place[0], place.length > 1 ? place[1] : null), Missing.FAILED));
+        site.deliveries().add(new DeliveryStore.Delivery(UUID.randomUUID(), Evidence.EFFECT, Evidence.EFFECT, FakeClinic.PATIENT, 1, "101", record, DeliveryStore.State.ACKNOWLEDGED,
+                "", null, new Evidence(Set.of(), outdated).text()));
     }
 
     /** A text, or a state with its text as in the page data. */
