@@ -2177,19 +2177,89 @@ test('a week that can be read again after a refusal during a drag is drawn', asy
   assert.equal(page.controller.state().mode, 'week');
 });
 
-test('the last slot of a mixed axis is a whole one, so that all of it can be booked', async () => {
-  const day = (slotMinutes) => [{date: '2026-12-21', count: 0, scheduled: true, slotMinutes}];
-  const provider = (id, slotMinutes) => ({id, title: 'FAKE-' + id, order: 0, days: day(slotMinutes)});
-  const end = async (slotMinutes, resources, hours) => {
-    const page = startCalendar();
-    await page.answer(rangeAnswer(Object.assign({slotMinutes, resources}, hours)));
-    return [page.calendar.options.snapDuration, page.calendar.options.slotMaxTime];
+test('a visit the login may not change cannot be dragged, to another provider either', async () => {
+  const movable = async (dto, config = {}) => {
+    const page = startCalendar({config});
+    await page.answer(rangeAnswer({appointments: [appointment(dto)]}));
+    const drawn = page.calendar.events().find((event) => event.extendedProps.kind === 'appointment');
+    return [drawn.editable, drawn.resourceEditable];
   };
-  const mixed = [provider('999998', 45), provider('101', 60)];
-  assert.deepEqual(await end(45, mixed), ['00:15:00', '19:15:00'], '18:30 to 19:15, not half a slot');
-  assert.deepEqual(await end(45, mixed, {slotMaxTime: '24:00:00'}), ['00:15:00', '24:00:00'], 'never past the day');
-  assert.deepEqual(await end(45, mixed.slice(0, 1)), ['00:45:00', '19:00:00'], 'one length: each slot is one piece');
-  assert.deepEqual(await end(15, [provider('999998', 15), provider('101', 60)]), ['00:15:00', '19:00:00']);
+  assert.deepEqual(await movable({}), [true, true]);
+  // FullCalendar asks for the two separately: false for the first alone still lets a visit change provider.
+  assert.deepEqual(await movable({editable: false}), [false, false]);
+  assert.deepEqual(await movable({restricted: true, name: ''}), [false, false]);
+  assert.deepEqual(await movable({}, {canEdit: false}), [false, false]);
+});
+
+/** A day of providers, each with a slot length of its own, on the axis of the shortest. */
+async function slotted(lengths, hours, appointments = []) {
+  const page = startCalendar();
+  const resources = lengths.map((slotMinutes, order) => ({id: order ? '101' : '999998', title: 'FAKE-' + order, order,
+    days: [{date: '2026-12-21', count: 0, scheduled: true, slotMinutes}]}));
+  await page.answer(rangeAnswer(Object.assign({slotMinutes: Math.min(...lengths), resources, appointments}, hours)));
+  return page;
+}
+
+test('the hours shown are whole slots of the time axis, so visits are drawn at their times and all of the last slot can be booked', async () => {
+  const axis = async (lengths, hours) => {
+    const {options} = (await slotted(lengths, hours)).calendar;
+    return [options.slotDuration, options.slotHeaderInterval, options.snapDuration, options.slotMaxTime];
+  };
+  const midnight = {slotMaxTime: '24:00:00'};
+  assert.deepEqual(await axis([45, 60]), ['00:45:00', '00:45:00', '00:15:00', '19:15:00'], '18:30 to 19:15, not half a slot');
+  assert.deepEqual(await axis([45, 45]), ['00:45:00', '00:45:00', '00:45:00', '19:15:00'], 'one length too');
+  assert.deepEqual(await axis([15, 60]), ['00:15:00', '00:15:00', '00:15:00', '19:00:00'], 'already whole');
+  assert.deepEqual(await axis([40, 40], midnight), ['00:40:00', '00:40:00', '00:40:00', '24:00:00'], 'whole up to midnight');
+  // The day has no more minutes to give: a shorter step that divides the hours, never one past midnight.
+  assert.deepEqual(await axis([45, 60], midnight), ['00:30:00', '00:30:00', '00:15:00', '24:00:00']);
+  assert.deepEqual(await axis([45, 45], midnight), ['00:30:00', '00:30:00', '00:15:00', '24:00:00']);
+  assert.deepEqual(await axis([7, 14], midnight), ['00:06:00', '00:06:00', '00:01:00', '24:00:00']);
+  assert.deepEqual(await axis([110, 110], {slotMaxTime: '23:00:00'}), ['01:00:00', '01:00:00', '00:10:00', '23:00:00']);
+  assert.deepEqual(await axis([360, 360]), ['04:00:00', '04:00:00', '02:00:00', '20:00:00'], 'the longest step there is');
+});
+
+test('a day of one slot length that midnight cuts short keeps that length, and its last slot ends with the day', async () => {
+  const page = await slotted([45], {slotMaxTime: '24:00:00'});
+  const at = (hour, minute) => new Date(2026, 11, 21, hour, minute);
+  const own = page.calendar.events().filter((event) => event.extendedProps.kind === 'slots');
+  assert.deepEqual(own.map((event) => event.extendedProps.sw.slotMinutes), [45], 'its own lines, not those of the shorter step');
+  const booked = () => {
+    const query = new URL(page.popups.at(-1).url, 'https://clinic.invalid').searchParams;
+    return ['day', 'start_time', 'end_time', 'duration'].map((name) => query.get(name)).join(' ');
+  };
+  page.calendar.options.dateClick({date: at(8, 30), resource: {id: '999998'}});
+  assert.equal(booked(), '21 08:00 08:44 ', 'a click in the first slot, below the second line of the axis');
+  for (const minute of [45, 50, 55]) {
+    page.calendar.options.dateClick({date: at(23, minute), resource: {id: '999998'}});
+    assert.equal(booked(), '21 23:45 23:59 15', 'the form refuses a booking that ends on the next day');
+  }
+  page.calendar.options.select({start: at(23, 0), end: new Date(2026, 11, 22), resource: {id: '999998'}});
+  assert.equal(booked(), '21 23:00 23:59 60', 'a drag to the end of the day');
+
+  const cell = timeCell(page, 8.5);
+  assert.equal(cell.title, '08:30am - 08:59am');
+  assert.equal(cell.getAttribute('aria-label'), 'Book 08:00am - 08:44am', 'the slot the time books, not the step of the axis');
+  assert.equal(timeCell(page, 23.75).getAttribute('aria-label'), 'Book 11:45pm - 11:59pm');
+});
+
+test('a visit let go or drawn out near midnight stays on its day', async () => {
+  const dto = appointment({resourceId: '101', start: '2026-12-21T22:00:00', end: '2026-12-21T22:15:00'});
+  const sent = (page) => [page.posts.at(-1).fields.start, page.posts.at(-1).fields.end].map((time) => time.slice(8));
+  const dropped = await slotted([15, 60], {slotMaxTime: '24:00:00'}, [dto]);
+  drop(dropped, dto, '2026-12-21T23:45:00');
+  assert.deepEqual(sent(dropped), ['21T23:00', '21T23:15'], 'the nearest slot of that day, not midnight of the next');
+
+  const drawnOut = async (lengths, visit, end) => {
+    const page = await slotted(lengths, {slotMaxTime: '24:00:00'}, [visit]);
+    page.calendar.options.eventResize({event: {start: new Date(visit.start), end: new Date(end),
+      extendedProps: {kind: 'appointment', sw: visit}, setDates() {}}, endDelta: {}, newResource: null, revert() {}});
+    return sent(page);
+  };
+  const late = appointment({resourceId: '101', start: '2026-12-21T23:00:00', end: '2026-12-21T23:15:00'});
+  assert.deepEqual(await drawnOut([45, 45], late, '2026-12-22T00:00:00'), ['21T23:00', '22T00:00'], 'to the end of the last slot');
+  assert.deepEqual(await drawnOut([45, 45], late, '2026-12-21T23:50:00'), ['21T23:00', '21T23:45']);
+  const last = appointment({resourceId: '101', start: '2026-12-21T23:45:00', end: '2026-12-21T23:50:00'});
+  assert.deepEqual(await drawnOut([45, 45], last, '2026-12-21T23:50:00'), ['21T23:45', '22T00:00'], 'one slot is what is left of the day');
 });
 
 /** What the paper has: the note above the schedule, and the rows with something in them. */

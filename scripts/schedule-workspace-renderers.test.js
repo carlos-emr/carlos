@@ -460,7 +460,7 @@ test('slotRangeTitle prints the legacy time column hover text', () => {
   assert.equal(render.slotRangeTitle(12 * 60 + 30, 30), '12:30pm - 12:59pm');
   assert.equal(render.slotRangeTitle(13 * 60 + 45, 15), '01:45pm - 01:59pm');
   assert.equal(render.slotRangeTitle(0, 60), '00:00am - 00:59am');
-  assert.equal(render.slotRangeTitle(23 * 60 + 50, 15), '11:50pm - 00:04am');
+  assert.equal(render.slotRangeTitle(23 * 60 + 50, 15), '11:50pm - 11:59pm', 'a slot ends with its day');
   assert.equal(render.slotRangeTitle(9 * 60, 0), '09:00am - 09:00am');
 });
 

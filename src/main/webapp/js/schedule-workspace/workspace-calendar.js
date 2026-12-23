@@ -57,8 +57,11 @@
     return String(Math.floor(count / 60)).padStart(2, '0') + ':' + String(count % 60).padStart(2, '0') + ':00';
   }
 
+  /** The longest step of the time axis, in minutes. */
+  var LONGEST_STEP = 240;
+
   function minutes(count) {
-    return clock(Math.max(1, Math.min(240, Number(count) || 15)));
+    return clock(Math.max(1, Math.min(LONGEST_STEP, Number(count) || 15)));
   }
 
   function hour(value, fallback) {
@@ -651,14 +654,14 @@
     function ownSlots() {
       return !!range && range.resources.some(function (resource) {
         return (resource.days || []).some(function (day) {
-          return day.slotMinutes && day.slotMinutes !== range.slotMinutes;
+          return day.slotMinutes && day.slotMinutes !== range.axisMinutes;
         });
       });
     }
 
     /** The minutes every column's slots, counted from the first hour shown, can be placed on. */
     function snapMinutes() {
-      var common = range.slotMinutes;
+      var common = range.axisMinutes;
       range.resources.forEach(function (resource) {
         (resource.days || []).forEach(function (day) {
           var other = day.slotMinutes || common;
@@ -673,29 +676,51 @@
     }
 
     /**
-     * The end of the hours shown. Where columns differ in slot length the shared axis is divided finer
-     * than its slots, and FullCalendar draws a last slot that runs past the end at its full height but
-     * takes no click or selection on the part past it. So the hours run to the end of that slot.
+     * Makes the hours shown a whole number of slots of the time axis. FullCalendar gives the last slot its
+     * full size even when the hours end inside it. The day view then spreads the hours over that extra
+     * height, so every visit is drawn below its time, more so later in the day, and a click past the end of
+     * the hours has no answer. So the hours run to the end of the last slot. Where that would be past
+     * midnight they stay, and the axis takes the longest step no longer than the slot that divides an hour,
+     * as the hours shown start and end on one; each column then draws its own slots (ownSlots).
      */
-    function wholeSlotsEnd() {
-      if (snapMinutes() === range.slotMinutes) {
-        return range.slotMaxTime;
-      }
+    function fitAxis() {
       var first = render.clockMinute(range.slotMinTime);
-      var slots = Math.ceil((render.clockMinute(range.slotMaxTime) - first) / range.slotMinutes);
-      return clock(Math.min(1440, first + slots * range.slotMinutes));
+      var axis = Math.min(LONGEST_STEP, range.slotMinutes);
+      var end = first + Math.ceil((render.clockMinute(range.slotMaxTime) - first) / axis) * axis;
+      if (end <= 1440) {
+        range.slotMaxTime = clock(end);
+      } else {
+        axis = Math.min(60, axis);
+        while (60 % axis) {
+          axis--;
+        }
+      }
+      range.axisMinutes = axis;
     }
 
     /**
      * A time brought to a column's slots, which start at the first hour shown: round is Math.floor
-     * for the slot a time is in, Math.ceil for the end of the slot it reaches, Math.round for the
-     * nearest slot.
+     * for the slot a time is in, Math.round for the nearest slot. Midnight ends the last slot, which can
+     * then be shorter than the others. The day is the one the time belongs to, when not its own: that of
+     * the start, for an end at midnight.
      */
-    function toSlot(resourceId, date, round) {
-      var first = render.clockMinute(range.slotMinTime);
-      var slot = columnSlot(resourceId, date);
+    function toSlot(resourceId, date, round, day) {
+      var on = day || date;
       var minute = date.getHours() * 60 + date.getMinutes();
-      return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, first + round((minute - first) / slot) * slot);
+      if (render.isoDate(date) > render.isoDate(on)) {
+        minute = 1440;
+      }
+      var slot = columnSlot(resourceId, on);
+      var first = render.clockMinute(range.slotMinTime);
+      var from = first + Math.floor((minute - first) / slot) * slot;
+      var length = Math.min(slot, 1440 - from) || slot;
+      return new Date(on.getFullYear(), on.getMonth(), on.getDate(), 0, from + round((minute - from) / length) * length);
+    }
+
+    /** The slot of a column a visit dropped at a time starts in: the nearest one of that day. */
+    function startSlot(resourceId, date) {
+      var start = toSlot(resourceId, date, Math.round);
+      return render.isoDate(start) === render.isoDate(date) ? start : toSlot(resourceId, date, Math.floor);
     }
 
     /** The template interval of a provider at a time, or null. */
@@ -765,6 +790,12 @@
         duration = template && template.duration ? String(template.duration) : '';
       }
       var length = selectedMinutes || Math.max(1, slot);
+      var left = 1440 - (date.getHours() * 60 + date.getMinutes());
+      if (Math.max(length, Number(duration)) > left) {
+        // Midnight cuts the slot short: the form refuses a booking that ends on the next day.
+        length = Math.min(length, left);
+        duration = String(left);
+      }
       var end = new Date(date.getTime() + (length - 1) * 60000);
       var query = new URLSearchParams();
       query.append('provider_no', resourceId);
@@ -989,13 +1020,14 @@
       if (ownSlots()) {
         // Dropped on the grid the columns share: the nearest slot of the column it is in now.
         if (info.endDelta) {
-          ends = toSlot(target, ends, Math.round);
+          ends = toSlot(target, ends, Math.round, begins);
           if (ends <= begins) {
-            ends = new Date(begins.getTime() + columnSlot(target, begins) * 60000);
+            ends = new Date(Math.min(begins.getTime() + columnSlot(target, begins) * 60000,
+              new Date(begins.getFullYear(), begins.getMonth(), begins.getDate() + 1).getTime()));
           }
         } else {
           var length = ends - begins;
-          begins = toSlot(target, begins, Math.round);
+          begins = startSlot(target, begins);
           ends = new Date(begins.getTime() + length);
         }
         if (target === appointment.resourceId && render.isoMinute(begins) === appointment.start.slice(0, 16)
@@ -1243,13 +1275,16 @@
         // every appointment would take the theme's blue instead of its status colour. The site
         // colour is drawn inside the cell (render.appointmentNodes), as v7 has no border colour.
         var colour = render.safeColour(appointment.background);
+        var mayMove = !!(config.canEdit && appointment.editable && !appointment.restricted);
         list.push({
           id: 'a' + appointment.id,
           resourceId: appointment.resourceId,
           start: appointment.start,
           end: appointment.end,
           title: appointment.restricted ? label('restricted', 'Occupied (Restricted)') : (appointment.name || ''),
-          editable: !!(config.canEdit && appointment.editable && !appointment.restricted),
+          editable: mayMove,
+          // Asked for by itself: without it FullCalendar lets any visit be dragged to another provider.
+          resourceEditable: mayMove,
           color: colour || undefined,
           contrastColor: '#000000',
           extendedProps: {kind: 'appointment', sw: appointment}
@@ -1428,13 +1463,13 @@
       hideTooltip();
       var held = focusHeld();
       var own = ownSlots();
-      var slot = range ? [range.slotMinutes, range.slotMinTime, range.slotMaxTime, snapMinutes(), own].join('|') : '';
+      var slot = range ? [range.axisMinutes, range.slotMinTime, range.slotMaxTime, snapMinutes(), own].join('|') : '';
       var nextResources = JSON.stringify(range ? range.resources : []);
       calendar.batchRendering(function () {
         if (range && slot !== slotKey) {
           slotKey = slot;
-          calendar.setOption('slotDuration', minutes(range.slotMinutes));
-          calendar.setOption('slotHeaderInterval', minutes(range.slotMinutes));
+          calendar.setOption('slotDuration', minutes(range.axisMinutes));
+          calendar.setOption('slotHeaderInterval', minutes(range.axisMinutes));
           calendar.setOption('snapDuration', minutes(snapMinutes()));
           var width = COLUMN_WIDTHS[state.mode];
           calendar.setOption('dayMinWidth', width && own ? width + OWN_TIMES_WIDTH : width);
@@ -1729,7 +1764,7 @@
         followClock(answer.now);
         rangeKey = JSON.stringify(parameters);
         refusedView = false;
-        range.slotMaxTime = wholeSlotsEnd();
+        fitAxis();
         outdated = {};
         staleMovedLinks = {};
         holdUnconfirmed();
@@ -2496,15 +2531,15 @@
     function markTime(cell) {
       // The slot's length is the range's, and FullCalendar keeps a cell whose time stays on the grid.
       cell.title = render.slotRangeTitle(Number(cell.getAttribute('data-sw-minute')),
-        (range && range.slotMinutes) || Number(config.everyMin) || 15);
+        (range && range.axisMinutes) || Number(config.everyMin) || 15);
       var provider = timeProvider();
       var choice = timeProviders().length > 1;
       var name = null;
       if (provider) {
-        var start = choice ? toSlot(provider.id, timeOf(cell), Math.floor) : null;
-        name = label('bookTime', 'Book') + ' ' + (choice
-          ? render.slotRangeTitle(start.getHours() * 60 + start.getMinutes(), columnSlot(provider.id, start)) + ', ' + provider.title
-          : cell.title);
+        var start = toSlot(provider.id, timeOf(cell), Math.floor);
+        name = label('bookTime', 'Book') + ' '
+          + render.slotRangeTitle(start.getHours() * 60 + start.getMinutes(), columnSlot(provider.id, start))
+          + (choice ? ', ' + provider.title : '');
       }
       // Each is taken off only when it no longer applies: a cell without its tabindex, even for a
       // moment, loses the keyboard.

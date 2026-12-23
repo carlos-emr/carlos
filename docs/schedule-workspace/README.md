@@ -121,7 +121,9 @@ page:
   selection or a drop lands on that provider's own slots. A provider without a template that day has
   15-minute slots.
 
-Either way an appointment is drawn at its own start and length.
+Either way an appointment is drawn at its own start and length. When your hours are not a whole number of
+slots, the last slot runs a little past them. When it would run past midnight it ends there, and the
+time column counts in shorter steps, such as 30 minutes, beside columns that keep their own slots.
 
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
 shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says

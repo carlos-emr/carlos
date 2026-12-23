@@ -94,10 +94,10 @@
     return String(shown).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0') + (hour < 12 ? 'am' : 'pm');
   }
 
-  /** The legacy time column's hover text for a slot: "09:00am - 09:14am". */
+  /** The legacy time column's hover text for a slot: "09:00am - 09:14am". One cut short by midnight ends there. */
   function slotRangeTitle(startMinute, slotMinutes) {
     var length = Math.max(1, Number(slotMinutes) || 1);
-    return ampm(startMinute) + ' - ' + ampm((startMinute + length - 1) % 1440);
+    return ampm(startMinute) + ' - ' + ampm(Math.min(1439, startMinute + length - 1));
   }
 
   /**

@@ -56,6 +56,9 @@
  *     opens the week view, and the strip leaves with the month;
  *   - with weekends left out of the week view, the month still starts on Sunday and a Monday's number
  *     opens that day (the week number once covered it);
+ *   - with 45-minute slots from 08:00 to midnight, which do not divide those hours, a visit at 23:00 is
+ *     drawn at 23:00, and a click far into the last cell, in the day and in the timeline, opens the
+ *     booking form for 23:45 to 23:59;
  *   - printing, in the browser's order (beforeprint, then print media), leaves the toolbar off the
  *     paper and prints the day, the timeline and the week as a table no wider than the paper, on white,
  *     headed with the date, with every appointment in the row it starts in and its status icon;
@@ -118,6 +121,7 @@ const STEP = {
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
   weekends: 'without weekends in the week view the month still starts on Sunday, and a Monday opens its day',
+  midnight: 'in 45-minute slots to midnight a late visit is drawn at its time, and the last slot books to the end of the day',
   print: 'the day, the timeline and the week print whole, as a table under their date, and a day not read yet says so',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there until the schedule is asked for afresh',
@@ -775,7 +779,9 @@ async function workflow(s) {
 
     await s.step(STEP.template, async () => {
       // A same-week (Wk) block from 09:00 to 10:00, ten days from now: outside the week it may be booked in.
-      const weekly = sql.value(`SELECT BINARY code FROM scheduletemplatecode WHERE confirm='Wk' ORDER BY id LIMIT 1`);
+      // The schedule goes by a code's last row (ScheduleTemplateCodeDaoImpl), so an older Wk row does not count.
+      const weekly = sql.value(`SELECT BINARY code FROM scheduletemplatecode WHERE confirm='Wk'
+        AND id IN (SELECT MAX(id) FROM scheduletemplatecode GROUP BY BINARY code) ORDER BY id LIMIT 1`);
       h.assert(/^[A-Za-z0-9]$/.test(weekly || ''), 'The database has no same-week (Wk) template code');
       const timecode = '_'.repeat(36) + weekly.repeat(4) + '_'.repeat(56);
       // This run's own name, so the cleanup removes the two rows added here and nothing else.
@@ -1255,6 +1261,66 @@ async function workflow(s) {
         sql.execute(`DELETE FROM property WHERE ${property}`);
       }
       await page.goto(`${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`, { waitUntil: 'domcontentloaded' });
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.midnight, async () => {
+      // The row that saving the Preferences page added, in an earlier step.
+      const stored = sql.rows(`SELECT startHour,endHour,everyMin FROM ProviderPreference WHERE providerNo=${owner}`)[0];
+      h.assert(stored, 'The throwaway login has no preferences row');
+      // 32 codes for the day are 45-minute slots too, for a clinic whose columns follow the template.
+      const template = h.sqlString(`${marker.slice(-17)}-45`);
+      const rows = `provider_no=${owner} AND hour=${template}`;
+      const base = `${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`;
+      const [year, month, day] = today.split('-').map(Number);
+      let late;
+      await assertNoViolations(page, 'the workspace before the day to midnight');
+      try {
+        sql.execute(`UPDATE ProviderPreference SET startHour=8,endHour=23,everyMin=45 WHERE providerNo=${owner};
+          INSERT INTO scheduletemplate (provider_no,name,summary,timecode) VALUES (${owner},${template},'FAKE day','${'_'.repeat(32)}');
+          INSERT INTO scheduledate (sdate,provider_no,available,priority,hour,creator,status)
+            VALUES (${h.sqlString(today)},${owner},'1','b',${template},${h.sqlString(s.provider)},'A')`);
+        late = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
+            demographic_no,reason,notes,status,createdatetime,updatedatetime,creator,lastupdateuser)
+          VALUES (${owner},${h.sqlString(today)},'23:00:00','23:44:00',${h.sqlString(`${marker},Workflow`)},
+            ${patient},${h.sqlString(`${marker} late`)},'','t',NOW(),NOW(),${h.sqlString(s.provider)},${h.sqlString(s.provider)})`,
+        'late appointment');
+        for (const mode of ['day', 'timeline']) {
+          await page.goto(`${base}?mode=${mode}&year=${year}&month=${month}&day=${day}`, { waitUntil: 'domcontentloaded' });
+          await settled(page);
+          const last = page.locator('[data-sw-minute]').last();
+          await last.scrollIntoViewIfNeeded();
+          await cell(late).waitFor({ state: 'visible' });
+          const visit = await event(late).boundingBox();
+          const eleven = await page.locator(`[data-sw-minute="${23 * 60}"]`).first().boundingBox();
+          const off = mode === 'day' ? visit.y - eleven.y : visit.x - eleven.x;
+          h.assert(Math.abs(off) <= 3, `In the ${mode} view the visit at 23:00 is drawn ${Math.round(off)} px from 23:00`);
+          await h.screenshot(page, config.screenshotDir, `schedule-workspace-midnight-${mode}`);
+          const end = await last.boundingBox();
+          const row = await page.locator('.sw-resource-header').first().boundingBox();
+          // Once in each view: a second form asks for the same window, which the browser may still be closing.
+          const opened = awaitedLater(context.waitForEvent('page', { timeout: 20000 }));
+          await page.mouse.click(mode === 'day' ? row.x + row.width / 2 : end.x + end.width * 0.75,
+            mode === 'day' ? end.y + end.height * 0.75 : row.y + row.height / 2);
+          const form = await opened;
+          try {
+            await form.waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'), { timeout: 20000 });
+            const asked = new URL(form.url()).searchParams;
+            const booked = ['day', 'start_time', 'end_time', 'duration'].map(name => asked.get(name)).join(' ');
+            h.assert(booked === `${day} 23:45 23:59 15`, `The end of the last ${mode} slot books ${booked}`);
+            await form.waitForLoadState('domcontentloaded');
+          } finally {
+            await form.close().catch(() => {});
+          }
+          await assertNoViolations(page, `the ${mode} view to midnight`);
+        }
+      } finally {
+        sql.execute(`UPDATE ProviderPreference SET startHour=${stored[0]},endHour=${stored[1]},everyMin=${stored[2]} WHERE providerNo=${owner};
+          DELETE FROM scheduledate WHERE ${rows}; DELETE FROM scheduletemplate WHERE provider_no=${owner} AND name=${template}`);
+        if (late) sql.execute(`DELETE FROM appointment WHERE appointment_no=${h.sqlString(late)}`);
+      }
+      await page.goto(base, { waitUntil: 'domcontentloaded' });
       await settled(page);
       await cell(seeded.first).waitFor({ state: 'visible' });
     });
