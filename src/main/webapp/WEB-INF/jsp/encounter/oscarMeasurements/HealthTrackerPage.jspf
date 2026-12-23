@@ -1585,7 +1585,7 @@
 <%!
     /**
      * Maps the prevention row's "refused" flag to the label the strip shows.
-     * Legacy encoding: "1" = refused, "2" = ineligible, empty = not known, anything else completed.
+     * Legacy encoding: "1" = refused, "2" = ineligible, anything else completed.
      */
     String refused(Object refusedFlag) {
         if ("1".equals(refusedFlag)) {
@@ -1593,9 +1593,6 @@
         }
         if ("2".equals(refusedFlag)) {
             return "Ineligible";
-        }
-        if ("".equals(refusedFlag)) {
-            return "Status unknown";
         }
         return "Completed";
     }

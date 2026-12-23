@@ -119,8 +119,7 @@ public class PreventionListItemDTO implements Serializable {
      * Creates a DTO from a full {@link Prevention} entity. Preserves the raw
      * multi-valued {@code refused} status ('0'..'3') via {@code getRefusedRawValue()}
      * — the boolean accessor {@code isRefused()} would collapse '2' (ineligible) and
-     * '3' (completed externally) back to '0', which this helper avoids. An outcome that is not
-     * known stays unknown.
+     * '3' (completed externally) back to '0', which this helper avoids.
      *
      * @param p Prevention the entity to convert; must not be null
      * @param preventionDateFormat String the latest native partial_date format, read for this record;
@@ -131,13 +130,13 @@ public class PreventionListItemDTO implements Serializable {
     public static PreventionListItemDTO fromEntity(Prevention p, String preventionDateFormat) {
         Objects.requireNonNull(p, "Prevention entity must not be null for DTO conversion");
         int refusedRaw = p.getRefusedRawValue();
-        char known = (refusedRaw >= 0 && refusedRaw <= 3) ? (char) ('0' + refusedRaw) : '0';
+        char refused = (refusedRaw >= 0 && refusedRaw <= 3) ? (char) ('0' + refusedRaw) : '0';
         return new PreventionListItemDTO(
                 p.getId(), p.getDemographicId(), p.getPreventionType(),
                 p.getPreventionDate(), p.getCreationDate(), p.getProviderNo(),
                 p.getCreatorProviderNo(),
                 p.isDeleted() ? '1' : '0',
-                p.lacksOutcome() ? null : known,
+                refused,
                 p.isNever() ? '1' : '0',
                 p.getNextDate(), p.getLastUpdateDate(), preventionDateFormat, p.isCdsImported()
         );

@@ -124,7 +124,6 @@ public class ChildImmunizationReport implements PreventionReport {
             // Reports use the clinical calendar day, including administrations on the as-of day.
             String throughDate = UtilDateUtilities.DateToString(asofDate, "yyyy-MM-dd");
             for (List<Map<String, Object>> history : List.of(prevs1, prevsDtapIPVHIB, prevs2, prevs4)) {
-                history.removeIf(PreventionReportUtil::isOutcomeUnknown);
                 history.removeIf(row -> ((String) row.get("prevention_date")).split(" ", 2)[0].compareTo(throughDate) > 0);
             }
 

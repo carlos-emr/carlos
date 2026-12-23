@@ -93,7 +93,6 @@ public class FluReport implements PreventionReport {
 
 
             ArrayList<Map<String, Object>> noFutureItems = removeFutureItems(prevs, asofDate);
-            noFutureItems.removeIf(PreventionReportUtil::isOutcomeUnknown);
             PreventionReportDisplay prd = new PreventionReportDisplay();
             prd.demographicNo = demo;
             prd.bonusStatus = "N";

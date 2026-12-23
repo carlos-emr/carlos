@@ -51,7 +51,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -80,7 +79,6 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.PreventionSearchTo1;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
-import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
 import io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportDisplay;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -515,10 +513,6 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of());
             data.when(() -> PreventionData.getExactPrevention(user, "DTaP-IPV", UP_TO_DATE)).thenReturn(List.of());
             assertThat(builder.runReport(user, "-1", search).getItems().getFirst().getState()).isEqualTo("No Info");
-            Prevention unknown = new Prevention(); unknown.setPreventionDate(day("2025-02-01"));
-            ReflectionTestUtils.setField(unknown, "refused", null);
-            data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of(unknown));
-            assertThat(builder.runReport(user, "-1", search).getItems().getFirst().getState()).isEqualTo("No Info");
             data.when(() -> PreventionData.getExactPrevention(user, "MMR", UP_TO_DATE)).thenReturn(List.of(early, beforeCutoff));
             assertThat(builder.runReport(user, "-1", search).getUp2date()).isZero();
             data.when(() -> PreventionData.getExactPrevention(user, "DTaP-IPV", UP_TO_DATE)).thenReturn(List.of(future));
@@ -595,45 +589,6 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
                 assertThat(report.get("up2date")).isEqualTo(tied ? "1" : "0");
             }
         }
-    }
-
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"Flu", "PAP", "Mammogram", "FOBT", "ChildImmunizations"})
-    void shouldNotCountARecord_thatDoesNotSayWhetherItWasGiven(String reportName) throws Exception {
-        try (MockedStatic<PreventionData> data = mockStatic(PreventionData.class)) {
-            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), any(Integer.class)))
-                    .thenAnswer(call -> new ArrayList<Map<String, Object>>());
-            data.when(() -> PreventionData.getExactPreventionData(eq(user), anyString(), eq(UP_TO_DATE)))
-                    .thenAnswer(call -> new ArrayList<>(List.of(event("2026-10-10", ""))));
-            data.when(() -> PreventionData.getExtValue(any(), any())).thenReturn("");
-
-            var report = PreventionReportFactory.getPreventionReport(reportName).runReport(user, patients(), day("2026-11-01"));
-
-            var undocumented = row(rows(report), UP_TO_DATE);
-            assertThat(undocumented.state).isEqualTo("No Info");
-            assertThat(undocumented.lastDate).isEqualTo("------");
-            assertThat(undocumented.bonusStatus).isEqualTo("N");
-            assertThat(undocumented.billStatus).isEqualTo("N");
-            assertThat(report.get("up2date")).isEqualTo("0");
-        }
-    }
-
-    /** Only a column without any value is read in another way; every other character is shown as before. */
-    @ParameterizedTest
-    @CsvSource(nullValues = "NULL", value = {"NULL,''", "0,0", "1,1", "2,2", "3,3", "4,0", "y,0"})
-    void shouldNameTheOutcome_onlyWhenOneIsStored(Character stored, String shown) throws Exception {
-        var shot = new Prevention();
-        ReflectionTestUtils.setField(shot, "id", 9001);
-        shot.setDemographicId(UP_TO_DATE);
-        shot.setPreventionType("Flu");
-        shot.setPreventionDate(day("2026-10-10"));
-        ReflectionTestUtils.setField(shot, "refused", stored);
-        when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(shot));
-
-        assertThat(PreventionData.getPreventionData(user, "Flu", UP_TO_DATE)).singleElement().satisfies(row -> assertThat(row).containsEntry("refused", shown));
-        assertThat(shot.lacksOutcome()).isEqualTo(stored == null);
-        assertThat(shot.isComplete()).isEqualTo(!shown.isEmpty() && !"1".equals(shown) && !"2".equals(shown));
-        assertThat(PreventionListItemDTO.fromEntity(shot, null).getRefused()).isEqualTo(shown.isEmpty() ? '\0' : shown.charAt(0));
     }
 
     private static Map<String, Object> event(String date, String outcome) {

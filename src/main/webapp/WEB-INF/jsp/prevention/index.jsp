@@ -1029,7 +1029,6 @@
                                         Age: <carlos:encode value='<%= (String)hdata.get("age") %>' context="html"/> <%if(result!=null && result.equals("abnormal")){out.print("result:"+SafeEncode.forHtml(result));}%>
                                         <br/>
                                         <!--<%=refused(hdata.get("refused"))%>-->
-                                        <% if ("".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>
                                         Date: <carlos:encode value='<%= (String)hdata.get("prevention_date_no_time") %>' context="html"/>
                                                 <%if (hExt.get("comments") != null && (hExt.get("comments")).length()>0) {
                     if (io.github.carlos_emr.CarlosProperties.getInstance().getBooleanProperty("prevention_show_comments","yes")){%>
@@ -1126,7 +1125,6 @@
                                              data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText((String)hdata.get("age")) %> -- Date:<%= SafeEncode.forTooltipText((String)hdata.get("prevention_date_no_time")) %>] body=[<%= SafeEncode.forTooltipText((String)hExt.get("comments")) %>&lt;br/&gt;Administered By: <%= SafeEncode.forTooltipText((String)hdata.get("provider_name")) %>]">
                                             <p <%=r(hdata.get("refused"), result)%>>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
                                                 <!--<%=refused(hdata.get("refused"))%>-->
-                                                <% if ("".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>
                                                 Date: <carlos:encode value='<%= (String)hdata.get("prevention_date_no_time") %>' context="html"/>
                                                         <%if (hExt.get("comments") != null && (hExt.get("comments")).length()>0) {
                      if (io.github.carlos_emr.CarlosProperties.getInstance().getBooleanProperty("prevention_show_comments","yes")){ %>
@@ -1237,7 +1235,6 @@
                                         <div class="preventionProcedure" onclick="<%=onClickCode%>">
                                             <p <%=r(hdata.get("refused"), result)%>>Age: <carlos:encode value='<%= hdata.get("age") != null ? String.valueOf(hdata.get("age")) : "" %>' context="html"/> <br/>
                                                 <!--<%=refused(hdata.get("refused"))%>-->
-                                                <% if ("".equals(hdata.get("refused"))) { %><strong><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>
                                                 Date: <carlos:encode value='<%= (String) hdata.get("prevention_date_no_time") %>' context="html"/>
                                                                                             </p>
                                         </div>
@@ -1627,7 +1624,7 @@
 </html>
 <%!
     String refused(Object re) {
-        String ret = "".equals(re) ? "Unknown" : "Given";
+        String ret = "Given";
         if (re instanceof java.lang.String) {
 
             if (re != null && re.equals("1")) {

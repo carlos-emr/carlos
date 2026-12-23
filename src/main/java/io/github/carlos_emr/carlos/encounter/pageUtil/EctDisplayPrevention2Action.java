@@ -177,10 +177,6 @@ public class EctDisplayPrevention2Action extends EctDisplayAction {
                             } else if ("2".equals(refused)) {
                                 prefix = PREFIX_DASH;
                                 colour = COLOUR_INELIGIBLE;
-                            } else if ("".equals(refused)) {
-                                // The record does not say whether it was given.
-                                prefix = PREFIX_CIRCLE;
-                                colour = COLOUR_NOT_DOCUMENTED;
                             } else if (result != null && result.equalsIgnoreCase("pending")) {
                                 prefix = PREFIX_HOURGLASS;
                                 colour = COLOUR_PENDING;
