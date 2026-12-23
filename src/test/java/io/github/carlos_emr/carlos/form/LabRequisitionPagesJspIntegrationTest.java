@@ -100,8 +100,11 @@ class LabRequisitionPagesJspIntegrationTest {
         }).assertOk().document();
     }
 
+    /** What the box holds in a browser, which leaves out the first line break. jsoup keeps it, so the page must have written one of its own. */
     private static String text(Document page, String name) {
-        return page.selectFirst("textarea[name=" + name + "]").wholeText();
+        String written = page.selectFirst("textarea[name=" + name + "]").wholeText();
+        assertThat(written).as(name + " begins with a line break of the page").matches("(?s)\\r?\\n.*");
+        return written.replaceFirst("\\r?\\n", "");
     }
 
     @ParameterizedTest
