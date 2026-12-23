@@ -3290,8 +3290,10 @@ describe('a window that CARLOS keeps open', () => {
     it('says nothing about a message that was lost', async () => {
         const page = await opened();
         backend.next('nativeWindow', () => [500, {}]);
+        const answered = page.waitForResponse(response => response.status() === 500);
         await comeBack(page);
-        await eventually(() => assert.equal(backend.bodies('nativeWindow').length, 1));
+        await (await answered).finished();
+        assert.equal(backend.bodies('nativeWindow').length, 1);
         await fill(page, {guide: 'FAKE Moss'});
         assert.equal(await page.locator('.nf-notice').count(), 0);
     });
@@ -6442,7 +6444,9 @@ describe('printing and reports', () => {
         backend.next('nativeReport', () => [422, {error: {code: 'report', message: 'It does not fit.', items: [{item: 'wind', message: 'Wind'}], confirm: []}}]);
         await button(page, 'Kept').click();
         await answer(page, 'Print anyway');
-        assert.deepEqual(await page.locator('.nf-notice', {hasText: 'It does not fit.'}).locator('li').allTextContents(), ['Wind']);
+        const refusal = notice(page, 'It does not fit.');
+        await refusal.waitFor();
+        assert.deepEqual(await refusal.locator('li').allTextContents(), ['Wind']);
     });
 
     for (const [name, words, ...replies] of [['was not confirmed', 'did not confirm', lost, lost], ['met a newer record', 'This record was changed in another window', () => [409, {error: {code: 'stale', message: 'FAKE stale'}}]],
