@@ -139,9 +139,15 @@ public class MessageComposer {
 
     /** Names for a sentence, without an endless list. */
     public String questions(FormPlan plan, String language, Collection<String> items) {
-        String names = String.join(", ", items.stream().distinct().limit(LISTED).map(item -> question(plan, language, item, 0)).toList());
+        List<String> some = items.stream().distinct().limit(LISTED).toList();
         long more = items.stream().distinct().count() - LISTED;
+        String names = eachQuestion(plan, language, some);
         return more > 0 ? engine(language, "question.more", names, more) : names;
+    }
+
+    /** All of their names, where the clinician must not miss one. */
+    String eachQuestion(FormPlan plan, String language, List<String> items) {
+        return String.join(", ", items.stream().map(item -> question(plan, language, item, 0)).toList());
     }
 
     /** Names of the questions that an entry in the chart is made of, or that it has none. */

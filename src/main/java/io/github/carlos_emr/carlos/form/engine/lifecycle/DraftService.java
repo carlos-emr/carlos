@@ -32,10 +32,10 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -115,6 +115,29 @@ public class DraftService {
         opening.drafts().forEach(own -> drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), own.base(), own.kept()));
     }
 
+    /**
+     * Removes the drafts of one window after a repeated request found its answers saved. While nobody knew whether they are, the
+     * clinician can have gone on and the page can have kept a newer draft. It then holds answers that no record has, and stays.
+     *
+     * @return the drafts that this window still has
+     */
+    static List<KeptDraft> discardSaved(DraftStore drafts, Editor editor, SaveRequest request) {
+        Opening opening = editor.opening();
+        var saved = new HashMap<>(request.patch().values());
+        // Of a chart value that was taken over, the request has only the name.
+        request.refreshItems().forEach(item -> saved.putIfAbsent(item, opening.refresh().get(item)));
+        var left = new ArrayList<KeptDraft>();
+        for (Draft draft : drafts.find(editor.securityNo(), opening.demographicNo(), opening.plan().id())) {
+            var kept = new KeptDraft(draft.base(), draft.kept());
+            if (!opening.drafts().contains(kept)) continue;
+            boolean isSaved = saved.entrySet().containsAll(draft.patch().values().entrySet())
+                    && request.patch().rows().entrySet().containsAll(draft.patch().rows().entrySet());
+            if (isSaved) drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), kept.base(), kept.kept());
+            else left.add(kept);
+        }
+        return left;
+    }
+
     /** The newest draft of this user that belongs to the opened record, or to an earlier revision of it. */
     Offer offer(int securityNo, FormPlan plan, String language, int demographicNo, StoredRecord record) {
         RecordRef opened = record == null ? null : record.ref();
@@ -129,17 +152,20 @@ public class DraftService {
         return null;
     }
 
+    /** The page does not show what is left out, and the save of the rest removes it. So the sentence names each question of it. */
     private String notice(FormPlan plan, String language, Draft draft, AnswerPatch usable) {
-        LocalDate day = draft.kept().toLocalDate();
-        AnswerPatch all = draft.patch();
-        if (!usable.isEmpty()) {
-            boolean complete = usable.values().size() == all.values().size() && usable.rows().size() == all.rows().size();
-            return messages.engine(language, complete ? "notice.draftOlder" : "notice.draftPartly", day);
+        List<String> leftOut = Stream.concat(draft.patch().values().keySet().stream().filter(item -> !usable.values().containsKey(item)),
+                draft.patch().rows().keySet().stream().filter(group -> !usable.rows().containsKey(group))).toList();
+        List<String> named = leftOut.stream().filter(item -> plan.questions().containsKey(item) || plan.groups().containsKey(item)).toList();
+        boolean isUnusable = usable.isEmpty();
+        String fits = isUnusable ? "notice.draftUnusable" : leftOut.isEmpty() ? "notice.draftOlder" : "notice.draftPartly";
+        var sentences = new ArrayList<String>();
+        sentences.add(messages.engine(language, fits, draft.kept().toLocalDate()));
+        if (!named.isEmpty()) {
+            sentences.add(messages.engine(language, isUnusable ? "notice.draftHolds" : "notice.draftLeftOut", messages.eachQuestion(plan, language, named)));
         }
-        String text = messages.engine(language, "notice.draftUnusable", day);
-        List<String> named = Stream.concat(all.values().keySet().stream(), all.rows().keySet().stream())
-                .filter(item -> plan.questions().containsKey(item) || plan.groups().containsKey(item)).toList();
-        return named.isEmpty() ? text : text + ' ' + messages.engine(language, "notice.draftHolds", messages.questions(plan, language, named));
+        if (named.size() < leftOut.size()) sentences.add(messages.engine(language, "notice.draftGone"));
+        return String.join(" ", sentences);
     }
 
     /** Page of its first change in the order of the form, null when the form has no pages. */

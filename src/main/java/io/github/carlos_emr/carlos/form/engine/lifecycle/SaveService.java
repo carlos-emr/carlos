@@ -191,9 +191,8 @@ public class SaveService {
         Decision decision = decide(opening, submission, request, day, wasWritten);
         decision = assigned(opening, submission, decision, given(opening.plan(), decision, record), day, wasWritten);
         Set<Window.Step> left = leftBehind(opening, request, decision, decision.stored().on(day), opening.call(user, record.ref(), receipt.id().toString(), day)).keySet();
-        // The page can have kept these answers once more, while nobody knew whether they are saved.
-        if (!request.keepDraft()) DraftService.discard(drafts, editor);
-        return result(user, opening, submission, request, record, decision, left, receipt.id(), notices(Remarks.of(entries)), true);
+        List<Opening.KeptDraft> unsaved = request.keepDraft() ? opening.drafts() : DraftService.discardSaved(drafts, editor, request);
+        return result(user, opening.withDrafts(unsaved), submission, request, record, decision, left, receipt.id(), notices(Remarks.of(entries)), true);
     }
 
     private Decision decide(Opening opening, Behaviour.Submission submission, SaveRequest request, LocalDate today, Predicate<Behaviour.Effect> mayWrite)
@@ -442,10 +441,11 @@ public class SaveService {
                 DeliveryStore.State.ACKNOWLEDGED, command, null, evidence.text());
         if (!evidence.isEmpty()) deliveries.write(kept);
         if (!remarks.isEmpty()) deliveries.write(Remarks.entry(kept, remarks));
+        // A timer kept them before this save. What they have beyond it was taken back since.
         if (!request.keepDraft()) DraftService.discard(drafts, editor);
         var warnings = new ArrayList<>(findings.warnings());
         warnings.addAll(remarks);
-        return result(user, opening, submission, request, saved, decision, left.keySet(), receipt, notices(warnings), false);
+        return result(user, request.keepDraft() ? opening : opening.withDrafts(List.of()), submission, request, saved, decision, left.keySet(), receipt, notices(warnings), false);
     }
 
     private static List<Notice> notices(List<String> warnings) {
@@ -495,7 +495,7 @@ public class SaveService {
         var done = new HashSet<>(decision.effects().handled());
         done.addAll(left);
         return opening.after(saved, request.page(), decision.answers(), outdated(decision.resolved().work(), decision.answers(), saved), initial,
-                decision.waiting(), done, request.keepDraft(), isDone);
+                decision.waiting(), done, isDone);
     }
 
     /** Entries in the chart that this save cannot make. The clinician has to know that. */
