@@ -402,10 +402,10 @@ final class SiteParser {
             return Od.OTHER_WORD;
         }
         PartClues clues = partOf(i);
-        boolean swallowed = product.is(ProductForm.Trait.ORAL_SOLID) && firstDrop >= i;
-        Site eye = swallowed ? null : eyeOfDose(i, clues);
+        boolean tablet = product.is(ProductForm.Trait.ORAL_SOLID) && firstDrop >= i;
+        Site eye = tablet ? null : eyeOfDose(i, clues);
         boolean forEyes = product.is(ProductForm.Trait.EYE) || firstDrop < i || eye != null
-                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || !swallowed && isNamedEyeBefore(clues);
+                || product.is(ProductForm.Trait.DROPS) && !clues.measured() || !tablet && isNamedEyeBefore(clues);
         if (!forEyes || product.is(ProductForm.Trait.EAR) || clues.elsewhere() && eye == null) {
             return Od.ONCE_DAILY;
         }

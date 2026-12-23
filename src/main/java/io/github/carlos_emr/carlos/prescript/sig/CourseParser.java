@@ -454,7 +454,9 @@ final class CourseParser {
         }
         int at = tokens.skip(i + 1, "dose", "the", "same", "treatment");
         boolean once = tokens.is(at, "once") || tokens.is(at, "x") && tokens.at(at + 1).wholeValue() == 1;
-        at = !once ? at : tokens.is(at, "x") ? at + 2 : at + 1;
+        if (once) {
+            at = tokens.is(at, "x") ? at + 2 : at + 1;
+        }
         if (tokens.is(at, "on") && tokens.is(at + 1, "day") && tokens.at(at + 2).wholeValue() > 1) {
             return at + 3;
         }

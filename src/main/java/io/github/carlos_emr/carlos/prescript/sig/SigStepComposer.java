@@ -225,6 +225,9 @@ final class SigStepComposer {
             doubt(SigDoubt.REVERSED_RANGE);
         }
         Dose known = current.dose;
+        if (known != null && isAmountForAllPlaces(known, stated)) {
+            return;
+        }
         // "1 tab for sleep (5 mg)"
         boolean untimed = current.isUntimed() || current.forSleep && current.schedule == null && link == Link.BRACKET;
         if (known == null) {
@@ -233,8 +236,6 @@ final class SigStepComposer {
             }
             current.dose = stated;
             step.doses.add(current);
-        } else if (isAmountForAllPlaces(known, stated)) {
-            return;
         } else if (link == Link.OR) {
             doubt(SigDoubt.ALTERNATIVE_DOSE);
             if (step.isComplete()) {                                               // "... or 1 tab TID x 5 days"

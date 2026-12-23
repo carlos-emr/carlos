@@ -170,7 +170,7 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      * @return ExactAmount exact sum
      */
     public ExactAmount plus(ExactAmount other) {
-        if (denominator.equals(other.denominator)) {
+        if (denominator.compareTo(other.denominator) == 0) {
             return new ExactAmount(numerator.add(other.numerator), denominator);
         }
         return new ExactAmount(
@@ -227,7 +227,8 @@ public record ExactAmount(BigDecimal numerator, BigDecimal denominator) {
      *         otherwise {@code -1}
      */
     public int wholeValue() {
-        if (numerator.scale() == 0 && numerator.precision() < DIGITS_OF_MAX_INT && denominator.equals(BigDecimal.ONE)) {
+        if (numerator.scale() == 0 && numerator.precision() < DIGITS_OF_MAX_INT
+                && denominator.compareTo(BigDecimal.ONE) == 0) {
             return Math.max(numerator.intValue(), -1);                             // nearly every written number
         }
         BigDecimal[] parts = numerator.divideAndRemainder(denominator);

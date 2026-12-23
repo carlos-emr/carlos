@@ -116,10 +116,10 @@ final class ProductForm {
     private static final List<String> UNCUT_STEMS = List.of("enteric", "disintegrat");
 
     private final Set<Trait> traits = EnumSet.noneOf(Trait.class);
-    private final boolean unknown;
+    private final boolean unnamed;
 
     private ProductForm(List<String> words) {
-        unknown = words.isEmpty();
+        unnamed = words.isEmpty();
         for (String word : words) {
             addTraitsOf(word);
         }
@@ -236,6 +236,6 @@ final class ProductForm {
      * @return boolean {@code true} when nothing is known
      */
     boolean isUnknown() {
-        return unknown;
+        return unnamed;
     }
 }

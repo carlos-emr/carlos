@@ -716,8 +716,8 @@ final class SigPhraseScan {
 
     /** Returns to the kind of text a bracket interrupted. */
     void closeBracket() {
-        boolean firstDose = started && !startedBeforeBracket;                      // "2 fingertip units (1 g) BID"
-        mode = modeBeforeBracket == Mode.NOTE && !firstDose ? Mode.NOTE : Mode.DOSING;
+        boolean opened = started && !startedBeforeBracket;                      // "2 fingertip units (1 g) BID"
+        mode = modeBeforeBracket == Mode.NOTE && !opened ? Mode.NOTE : Mode.DOSING;
         conditional = conditionalBeforeBracket;
         negated = negatedBeforeBracket;
         inBracket = false;

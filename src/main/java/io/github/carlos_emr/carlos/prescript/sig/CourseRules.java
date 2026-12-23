@@ -553,7 +553,7 @@ final class CourseRules {
         boolean onceDaily = often != null && often.days() == 1 && often.times() == 1 && read.schedules() == 1;
         boolean certain = !read.hasSingleDose() || onceDaily;
         return certain && before > 0 && all > before
-                ? scan.dosing(Course.of(ExactAmount.of(all - before), 1), total.next()) : total.next();
+                ? scan.dosing(Course.of(ExactAmount.of((long) all - before), 1), total.next()) : total.next();
     }
 
     /**

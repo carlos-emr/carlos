@@ -124,7 +124,8 @@ final class StepDraft {
 
     /** {@code 2 tabs daily} may be what is taken in the whole day. */
     private boolean saysWholeDay() {
-        Schedule often = onlyDose() == null ? null : onlyDose().schedule;
+        TimedDose only = onlyDose();
+        Schedule often = only == null ? null : only.schedule;
         return often != null && often.isDailyRate() && often.times() == 1 && often.moments().isEmpty();
     }
 
@@ -136,9 +137,9 @@ final class StepDraft {
     private ExactAmount total() {
         ExactAmount sum = ExactAmount.ZERO;
         for (TimedDose each : doses) {
-            boolean counted = each.dose != null && each.schedule != null && !each.schedule.isOnce()
+            boolean adds = each.dose != null && each.schedule != null && !each.schedule.isOnce()
                     && each.dose.unit() == doses.getFirst().dose.unit();
-            if (!counted) {
+            if (!adds) {
                 return null;
             }
             sum = sum.plus(course.administrations(each.schedule).times(each.dose.max()));

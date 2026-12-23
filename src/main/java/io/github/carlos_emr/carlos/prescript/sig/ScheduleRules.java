@@ -184,9 +184,11 @@ final class ScheduleRules {
     private static boolean isSaidOfTheDays(SigPhraseScan scan, int next) {
         Schedule often = scan.last(Schedule.class);
         boolean several = often != null && often.days() == 1 && often.times() > 1;
-        List<SigPhrase> after = !several ? List.of()
-                : scan.phrases().subList(scan.phrases().lastIndexOf(often) + 1, scan.phrases().size());
-        return several && after.stream().noneMatch(phrase -> phrase instanceof Dose || phrase instanceof Course
+        if (!several) {
+            return false;
+        }
+        List<SigPhrase> after = scan.phrases().subList(scan.phrases().lastIndexOf(often) + 1, scan.phrases().size());
+        return after.stream().noneMatch(phrase -> phrase instanceof Dose || phrase instanceof Course
                 || phrase instanceof SigPhrase.Joint) && !scan.doses.opensDose(next);
     }
 

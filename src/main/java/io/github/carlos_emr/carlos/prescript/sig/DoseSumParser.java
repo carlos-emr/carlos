@@ -352,8 +352,7 @@ final class DoseSumParser {
             boolean whole = all == null || all.holdsAsMuchAs(product)
                     || all.holdsAsMuchAs(product(count, each, times)) || open && stated && isAbove(all, product);
             boolean unnamed = written.unit().isStrength() && count.unit() == DoseUnit.UNSTATED;
-            return !whole ? null : (unnamed ? written : count).withStrength(each.max(), each.unit(),
-                    Dose.Scope.EACH);
+            return whole ? (unnamed ? written : count).withStrength(each.max(), each.unit(), Dose.Scope.EACH) : null;
         }
 
         private static boolean isAbove(Dose more, Dose less) {

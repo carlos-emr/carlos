@@ -145,7 +145,7 @@ final class DoseParser {
         if (pair.isEmpty() || slip || bracket && !tokens.is(close, ")")) {
             return null;
         }
-        AmountParser.Unit counted = !strength ? unit : amounts.unit(bracket ? close + 1 : unit.next());
+        AmountParser.Unit counted = strength ? amounts.unit(bracket ? close + 1 : unit.next()) : unit;
         if (counted != null && counted.unit().isCounted()) {
             return new PhraseMatch<>(of(count, counted.unit(), 1), counted.next());
         }

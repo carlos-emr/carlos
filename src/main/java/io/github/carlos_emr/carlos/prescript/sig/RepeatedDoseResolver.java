@@ -131,9 +131,12 @@ final class RepeatedDoseResolver {
      * how many units, there are in a period.
      */
     private static void dropRestatedRate(StepDraft step) {
-        StepDraft.TimedDose whole = step.doses.isEmpty() ? null : step.doses.getFirst();
-        StepDraft.TimedDose again = step.doses.size() == 2 ? step.doses.getLast() : null;
-        boolean restated = again != null && again.link == Link.BRACKET && again.site == null
+        if (step.doses.size() != 2) {
+            return;
+        }
+        StepDraft.TimedDose whole = step.doses.getFirst();
+        StepDraft.TimedDose again = step.doses.getLast();
+        boolean restated = again.link == Link.BRACKET && again.site == null
                 && whole.dose != null && whole.schedule != null && whole.schedule.isRate()
                 && again.dose != null && again.dose.unit() == DoseUnit.UNSTATED && again.dose.isFixed()
                 && again.schedule != null && again.schedule.isRate() && again.schedule.times() == 1

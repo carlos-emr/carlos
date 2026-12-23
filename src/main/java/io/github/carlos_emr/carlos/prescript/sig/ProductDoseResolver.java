@@ -72,7 +72,7 @@ final class ProductDoseResolver {
 
     private static final Set<String> APPLYING = Set.of("apply", "rub", "rub well in", "massage", "instill", "spray");
     private static final Set<String> ON_THE_BODY = Set.of("TOP.", "PV");
-    private static final Set<String> INJECTED = Set.of("SC", "IM", "IV");
+    private static final Set<String> INJECTING_ROUTES = Set.of("SC", "IM", "IV");
     private static final Set<String> INHALING = Set.of("inhale", "nebulize", "puff");
     private static final Set<DoseUnit> NEVER_INJECTED = Set.of(DoseUnit.PUFF, DoseUnit.SPRAY, DoseUnit.PUMP,
             DoseUnit.APPLICATION);
@@ -107,7 +107,7 @@ final class ProductDoseResolver {
         this.form = form;
         ProductStrength recorded = ProductStrength.of(product.dosage());
         this.injected = reading.method().verb().equals("inject")
-                || reading.routes().stream().anyMatch(INJECTED::contains);
+                || reading.routes().stream().anyMatch(INJECTING_ROUTES::contains);
         boolean tabletTaken = form.is(Trait.ORAL_SOLID) && reading.routes().contains("PO");
         this.applied = APPLYING.contains(reading.method().verb())
                 || reading.routes().stream().anyMatch(ON_THE_BODY::contains)
@@ -123,13 +123,19 @@ final class ProductDoseResolver {
         this.weighed = form.is(Trait.TOPICAL) || form.is(Trait.POWDER) && (applied || recorded.isPure())
                 || !recorded.written() && !form.is(Trait.ORAL_SOLID)
                 && (applied || form.is(Trait.POWDER) || product.isMeasuredInGrams());
-        boolean volumeMissing = form.is(Trait.LIQUID) && recorded.volume() == null;
-        ProductStrength typed = injected ? recorded
-                : !recorded.written() ? ProductStrength.inNames(product.names())
-                : volumeMissing ? recorded.withVolumeIn(product.names()) : recorded;
+        ProductStrength typed = injected ? recorded : completed(recorded, product);
         // "Voltaren gel 100 g": the size of the tube
         this.strength = weighed && typed.isOnlyIn(DoseUnit.GRAM) ? recorded : typed;
         this.doubts = doubts;
+    }
+
+    /** The strength on record, with what only the names of the product say: the whole strength, or a liquid's volume. */
+    private ProductStrength completed(ProductStrength recorded, ProductContext product) {
+        if (!recorded.written()) {
+            return ProductStrength.inNames(product.names());
+        }
+        boolean volumeMissing = form.is(Trait.LIQUID) && recorded.volume() == null;
+        return volumeMissing ? recorded.withVolumeIn(product.names()) : recorded;
     }
 
     /** {@code 2 g to the affected area}, {@code 2 g to the left knee}. */
@@ -290,10 +296,10 @@ final class ProductDoseResolver {
         // "1 g IV" of a powder is a vial, and "250 mcg/dose" of an inhaled one an inhalation
         boolean vial = injected
                 && !dose.unit().inBaseUnits(dose.max()).isAbove(DoseUnit.GRAM.inBaseUnits(ExactAmount.ONE));
-        boolean weighed = form.is(Trait.POWDER) && (injected || !form.is(Trait.LIQUID)) && !vial && !inhaled
+        boolean loose = form.is(Trait.POWDER) && (injected || !form.is(Trait.LIQUID)) && !vial && !inhaled
                 && dose.unit().measuresSameAs(DoseUnit.GRAM);
-        boolean spread = weighed || applied && form.isUnknown();
-        boolean one = mayBeOneUnit && dose.isFixed() && !dose.min().isZero() && !drawnUp && !spread
+        boolean open = loose || applied && form.isUnknown();
+        boolean one = mayBeOneUnit && dose.isFixed() && !dose.min().isZero() && !drawnUp && !open
                 && fitsInOneUnit(dose);
         return one ? UnitCount.ONE : doubt(SigDoubt.STRENGTH_UNKNOWN);
     }
@@ -309,9 +315,9 @@ final class ProductDoseResolver {
         int parts = form.is(Trait.SPLITTABLE) ? 4 : 1;
         boolean divides = units.min().times(parts).wholeValue() > 0 && units.max().times(parts).wholeValue() > 0;
         // "17 g" of a powder with 3.4 g in a spoonful is an amount of the powder, not five spoonfuls
-        boolean weighed = form.is(Trait.POWDER) && !injected && units.max().isAbove(MOST_NAMED_UNITS)
+        boolean ofPowder = form.is(Trait.POWDER) && !injected && units.max().isAbove(MOST_NAMED_UNITS)
                 && strength.isAtLeast(LEAST_GRAMS_IN_A_SACHET, DoseUnit.GRAM);
-        if (!divides || weighed) {
+        if (!divides || ofPowder) {
             return doubt(SigDoubt.STRENGTH_NOT_CONVERTIBLE);
         }
         return units.max().isAbove(MOST_UNITS) ? doubt(SigDoubt.IMPLAUSIBLE_COUNT) : units;
@@ -528,6 +534,6 @@ final class ProductDoseResolver {
         }
         ExactAmount amount = beside.unit().inBaseUnits(beside.amount());
         boolean each = beside.scope() == Dose.Scope.EACH || beside.scope() == Dose.Scope.UNSAID;
-        return !each ? amount : amount.times(dose.max());
+        return each ? amount.times(dose.max()) : amount;
     }
 }

@@ -217,7 +217,7 @@ class ProductUnitTest {
 
     @Test
     void shouldNameWhatIsKnown_onlyWhenItCanBeCompared() {
-        assertThat(Set.of(DoseUnit.MILLIGRAM, DoseUnit.GRAM, DoseUnit.MICROGRAM))
+        assertThat(Set.of(DoseUnit.MILLIGRAM, DoseUnit.GRAM, DoseUnit.MICROGRAM)).isNotEmpty()
                 .allMatch(unit -> ProductStrength.of("500mg").isComparableWith(unit));
         assertThat(ProductStrength.of("500mg").isComparableWith(DoseUnit.INTERNATIONAL_UNIT)).isFalse();
         assertThat(ProductStrength.of("0.5%").isComparableWith(DoseUnit.MILLIGRAM)).isFalse();

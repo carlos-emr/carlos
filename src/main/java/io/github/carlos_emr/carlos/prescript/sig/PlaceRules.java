@@ -312,7 +312,7 @@ final class PlaceRules {
             return NOT_MINE;
         }
         // "1 ou 2 times daily": both eyes, or the French "or"
-        boolean either = site != null && scan.tokens.at(i).text().equals("ou") && scan.tokens.isNumber(i - 1)
+        boolean either = scan.tokens.at(i).text().equals("ou") && scan.tokens.isNumber(i - 1)
                 && scan.tokens.isNumber(i + 1) && scan.tokens.is(i + 2, "times", "x");
         if (either) {
             scan.doubt(SigDoubt.TIMES_UNCLEAR, i);

@@ -139,9 +139,7 @@ final class WrittenNumbers {
             last += 2;
         }
         int parts = (last - i) / 2 + 1;
-        ExactAmount upper = tokens.at(i).value();
-        ExactAmount lower = tokens.at(i + 2).value();
-        if (parts > 3 || lower.isZero()) {
+        if (parts > 3 || tokens.at(i + 2).value().isZero()) {
             return unreadable(tokens, i, last);
         }
         if (parts == 3) {
