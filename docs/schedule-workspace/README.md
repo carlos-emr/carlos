@@ -291,6 +291,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   schedule.
 - [A move CARLOS did not answer](../images/schedule-workspace/24-workspace-move-unknown.png): the 09:45
   appointment is drawn where the schedule has it, without **E** and **B** until the message is closed.
+- [A status click on a visit moved since](../images/schedule-workspace/25-workspace-changed-elsewhere.png):
+  the first visit was drawn at 09:00 when its status icon was clicked, and had been moved to 10:30.
+  Its status is unchanged, and the schedule shows the new time.
 - [A booking form the browser blocked](../images/schedule-workspace/23-workspace-booking-blocked.png):
   the message at the bottom right has a button that opens it.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
