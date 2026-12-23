@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionScope;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -43,7 +44,6 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.ZoneId;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -207,16 +207,15 @@ final class ReportFixture {
 
         private Object value(String linkId, Answer answer) {
             if (answer == null || answer.state() != Answer.State.VALUE) return null;
-            try {
-                return switch (plan.questions().get(linkId).valueType()) {
-                    case BOOLEAN -> Boolean.valueOf(answer.text());
-                    case DATE -> LocalDate.parse(answer.text());
-                    case DECIMAL -> new BigDecimal(answer.text());
-                    default -> answer.text();
-                };
-            } catch (DateTimeParseException | NumberFormatException _) {
-                return null; // a text column with other words than the number or date that it normally holds
-            }
+            Question question = plan.questions().get(linkId);
+            // Null for a text column with other words than the number or the date that it normally holds.
+            return switch (question.valueType()) {
+                case BOOLEAN -> Boolean.valueOf(answer.text());
+                // Only a text column has a date as people write it.
+                case DATE -> Values.date(answer.text(), question.type() == Question.Type.DATE ? "year-first" : question.control().source().path("date").path("order").asText("year-first"));
+                case DECIMAL -> Values.number(answer.text());
+                default -> answer.text();
+            };
         }
 
         @Override
