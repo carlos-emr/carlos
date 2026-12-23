@@ -903,7 +903,7 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             r"\s*\$\(STAGE\)/etc/nginx/conf\.d/carlos-emr-static-http\.conf",
         )
         static_http = STATIC_HTTP.read_text(encoding="utf-8")
-        self.assertNotRegex(static_http, r"^\s*limit_(?:req|conn)_zone\b", re.M)
+        self.assertNotRegex(static_http, re.compile(r"^\s*limit_(?:req|conn)_zone\b", re.M))
 
         headers = self.HEADERS.read_text(encoding="utf-8")
         self.assertRegex(headers, r"(?m)^add_header\s+Cache-Control\s+\$carlos_cache_control\s+always;")
@@ -946,10 +946,29 @@ class TestStaticAssetCompressionAndCaching(unittest.TestCase):
             gzip_types,
             {"application/javascript", "text/javascript", "application/x-javascript", "text/css"},
         )
+        self.assertEqual(directives(gzip_body, "proxy_intercept_errors"), [["on"]],
+                         "static gzip location must intercept 403/404 so Tomcat HTML error pages are never compressed")
+        self.assertEqual(
+            directives(gzip_body, "error_page"),
+            [["403", "=", "@carlos_static_403"], ["404", "=", "@carlos_static_404"]],
+        )
         self.assertEqual(directives(gzip_body, "proxy_pass"), [["http://carlos_backend"]])
         self.assertIn("/etc/carlos-emr/nginx/proxy-params.conf", includes(gzip_body))
         self.assertEqual(directives(gzip_body, "add_header"), [],
                          "static gzip location must not declare add_header so server-level headers inherit")
+
+        named = {args[0]: body for args, body in locations if len(args) == 1 and args[0].startswith("@")}
+        for code, handler_name in (("403", "@carlos_static_403"), ("404", "@carlos_static_404")):
+            self.assertIn(handler_name, named)
+            handler_body = named[handler_name]
+            self.assertEqual(directives(handler_body, "gzip"), [["off"]])
+            self.assertEqual(directives(handler_body, "default_type"), [["text/plain"]])
+            self.assertEqual([body for name, _, body in handler_body if name == "types"], [[]])
+            self.assertEqual(directives(handler_body, "add_header"), [],
+                             f"{handler_name} must inherit server-level security and no-store headers")
+            returns = directives(handler_body, "return")
+            self.assertEqual(len(returns), 1)
+            self.assertEqual(returns[0][0], code)
 
     def test_gzip_routing_matches_only_vetted_static_js_and_css(self):
         should_gzip = (

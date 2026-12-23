@@ -168,6 +168,8 @@
     var moving = {};
     // Appointments whose status was just changed: held until a range brings their new version.
     var outdated = {};
+    // Appointments whose move was stored but whose encounter/billing links still await a range reload.
+    var staleMovedLinks = {};
     var pendingReload = false;
     // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
     var pendingRedraw = false;
@@ -462,6 +464,10 @@
     /** Opens a link from a cell or a header the way the legacy page opens it. */
     function openLink(link, appointment) {
       if (!render.openable(link, ctx, root.location.href)) {
+        return;
+      }
+      if (appointment && staleMovedLinks[appointment.id]
+          && (link.kind === 'encounter' || link.kind === 'billing')) {
         return;
       }
       var height = link.height || 700;
@@ -881,6 +887,35 @@
         delete moving[appointment.id];
       }
 
+      /** Stored inclusive time range matching ScheduleAppointmentComposer.range ("9:00-9:14"). */
+      function movedTimeRange(start, end) {
+        var inclusiveEnd = end.getTime() > start.getTime() ? new Date(end.getTime() - 60000) : start;
+        return start.getHours() + ':' + String(start.getMinutes()).padStart(2, '0') + '-'
+          + inclusiveEnd.getHours() + ':' + String(inclusiveEnd.getMinutes()).padStart(2, '0');
+      }
+
+      /** Updates the mounted cell's spoken time and disables stale encounter/billing links until reload. */
+      function syncMovedDom(movedAppointment) {
+        var visit = drawn['a' + movedAppointment.id];
+        if (!visit || typeof visit.querySelectorAll !== 'function') {
+          return;
+        }
+        Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-spoken]'), function (node) {
+          node.textContent = render.spokenText(movedAppointment);
+        });
+        Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-control]'), function (node) {
+          var control = node.getAttribute('data-sw-control') || '';
+          if (control.indexOf('encounter ') === 0 || control.indexOf('billing ') === 0) {
+            node.removeAttribute('href');
+            if (Object.prototype.hasOwnProperty.call(node, 'href')) {
+              delete node.href;
+            }
+            node.setAttribute('aria-disabled', 'true');
+            node.classList.add('sw-link-disabled');
+          }
+        });
+      }
+
       // The server names what needs confirming (a Yes or on-call template code, an overlap) and
       // accepts the move only when every one of those codes comes back. Ask only about codes not
       // yet confirmed: a code that appears between the first answer and the second (an overlap
@@ -899,6 +934,22 @@
           if (answer && answer.editVersion) {
             appointment.editVersion = answer.editVersion;
           }
+          if (Array.isArray(appointment.tooltip)) {
+            var movedTime = movedTimeRange(begins, ends);
+            appointment.tooltip = appointment.tooltip.map(function (entry) {
+              return entry && entry.kind === 'time' ? {kind: 'time', text: movedTime} : entry;
+            });
+          }
+          // Encounter and billing links carry the pre-move date, start time and provider in their
+          // query parameters; disable them until the range reload refreshes them from the server.
+          // The edit link stays active because it reads date and start time from the stored record.
+          if (Array.isArray(appointment.links)) {
+            appointment.links = appointment.links.filter(function (link) {
+              return !link || (link.kind !== 'encounter' && link.kind !== 'billing');
+            });
+          }
+          staleMovedLinks[appointment.id] = true;
+          syncMovedDom(appointment);
           notice('moved', {level: 'success'});
           load();
         }).catch(function (failure) {
@@ -1482,6 +1533,7 @@
         refusedView = false;
         range.slotMaxTime = wholeSlotsEnd();
         outdated = {};
+        staleMovedLinks = {};
         var force = pendingRedraw;
         pendingRedraw = false;
         apply(force);

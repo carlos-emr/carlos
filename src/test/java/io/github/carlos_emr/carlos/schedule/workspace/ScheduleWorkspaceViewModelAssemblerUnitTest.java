@@ -269,6 +269,17 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("a null clinic message list from the manager renders as empty without marking a failure")
+    void shouldReturnEmptyClinicMessages_whenManagerReturnsNull() {
+        when(clinicMessages.getActiveMessagesForSchedule(info, null)).thenReturn(null);
+
+        ScheduleWorkspaceViewModel model = assembler.assemble(day(), VIEW, PAGE);
+
+        assertThat(model.clinicMessagesFailed()).isFalse();
+        assertThat(model.clinicMessages()).isEmpty();
+    }
+
+    @Test
     @DisplayName("a week view of a provider the caller is not offered is refused before anything else loads")
     void shouldThrow_whenWeekProviderNotOffered() {
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq(OTHER))).thenReturn(false);

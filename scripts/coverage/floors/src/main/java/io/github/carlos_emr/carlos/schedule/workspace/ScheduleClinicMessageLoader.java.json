@@ -5,9 +5,9 @@
   "floor": {
     "executableLines": 18,
     "lines": 100.0,
-    "instructions": 98.04,
-    "branches": 91.67,
+    "instructions": 100.0,
+    "branches": 100.0,
     "sourceBlob": "663d9f619296b8ee5f6fc6bf057aa89cb6a2be50"
   },
-  "evidenceSha256": "80dc9737233140f79386aede5b8a60416f0283ef49c2d1973e02ad8b8793a7a2"
+  "evidenceSha256": "35e718ae7efeef939f8c5c061b3fc8cf44a1cdc932e52c93d54ac0f9e564931c"
 }

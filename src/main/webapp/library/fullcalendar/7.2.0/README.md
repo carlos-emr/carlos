@@ -94,6 +94,8 @@ whether a newer release has them before patching anything here.
 
 Unpack the new tarballs and copy the same paths under a new `library/fullcalendar/<version>/`
 directory. Update the table, the checksums, `LICENSE-preact`, `debian/copyright`, the `allowedAsset` pattern in
-`scripts/schedule-workspace-integrity.js` and the links in `WEB-INF/jsp/schedule/workspace.jsp`.
+`scripts/schedule-workspace-integrity.js`, the versioned asset paths, rejection cases and published
+bundle digests in `scripts/schedule-workspace-integrity.test.js` (keeping its unsupported-version
+rejection test aligned with the new version) and the links in `WEB-INF/jsp/schedule/workspace.jsp`.
 Then run `node scripts/schedule-workspace-integrity.js --write` and repeat the security review
 above.

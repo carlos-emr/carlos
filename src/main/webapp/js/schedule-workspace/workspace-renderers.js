@@ -137,9 +137,14 @@
       // browser reads it right after these events.
       ['auxclick', 'contextmenu'].forEach(function (type) {
         anchor.addEventListener(type, function () {
+          if (anchor.getAttribute('aria-disabled') === 'true') {
+            return;
+          }
           anchor.href = link.url;
           setTimeout(function () {
-            anchor.href = shown;
+            if (anchor.getAttribute('aria-disabled') !== 'true') {
+              anchor.href = shown;
+            }
           }, 0);
         });
       });
@@ -173,14 +178,22 @@
     return tooltipText(appointment, 'name') || appointment.name || '';
   }
 
+  /** Text announced by a screen reader for an appointment's time and whole name. */
+  function spokenText(appointment, name) {
+    var time = tooltipText(appointment, 'time')
+      || String(appointment.start).slice(11, 16) + '-' + String(appointment.end).slice(11, 16);
+    var labelName = name !== undefined ? name : (appointment.restricted ? '' : fullName(appointment));
+    return time + ' ' + (labelName ? labelName + ' ' : '');
+  }
+
   /**
    * An appointment's time and whole name for a screen reader. The page shows the time only by the place
    * the appointment is in, and two patients' cut names can be the same.
    */
   function spokenNode(doc, appointment, name) {
-    var time = tooltipText(appointment, 'time')
-      || String(appointment.start).slice(11, 16) + '-' + String(appointment.end).slice(11, 16);
-    return el(doc, 'span', 'sw-spoken', time + ' ' + (name ? name + ' ' : ''));
+    var node = el(doc, 'span', 'sw-spoken', spokenText(appointment, name));
+    node.setAttribute('data-sw-spoken', 'true');
+    return node;
   }
 
   /** The text a restricted (hidden) appointment shows. */
@@ -752,6 +765,7 @@
     templateNodes: templateNodes,
     slotNodes: slotNodes,
     fullName: fullName,
+    spokenText: spokenText,
     paperTable: paperTable,
     shiftNodes: shiftNodes,
     miniMonthGrid: miniMonthGrid
