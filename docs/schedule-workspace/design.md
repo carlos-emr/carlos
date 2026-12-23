@@ -201,9 +201,12 @@ on MariaDB.
 
 A page, range or move reads the session's site, its mobile flag and the group in effect as one
 snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
-only, or else the saved preference. All three are read under the session lock that
-`ScheduleWorkspaceContextAction` changes them under. A read therefore never pairs one context
-change's site with another's group, even when the change saved the group to the preference.
+only, or else the saved preference. All three are read under the read side of a lock the session
+holds, and `ScheduleWorkspaceContextAction` stores a change under its write side. A read therefore
+never pairs one context change's site with another's group, even when the change saved the group to
+the preference. Reads do not wait for each other, and the session mutex that the rest of the
+application uses is not held while the database is asked. A change is checked before it takes the
+lock; when the site has changed by then, its group is checked again.
 
 A page opened with `?site=` (a legacy schedule link) remembers that site, as the legacy page does,
 unless another choice changed the session's site while the page was being built. A `HEAD` changes
