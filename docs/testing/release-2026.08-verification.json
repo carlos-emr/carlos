@@ -7014,6 +7014,78 @@
             {
               "name": "shouldNotAnswerAsDone_insideATransactionOfTheCaller(String)[3][3]",
               "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[1][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[1][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[1][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[1][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[1]"
+            },
+            {
+              "name": "shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[2][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[2][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[2][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[2][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[2]"
+            },
+            {
+              "name": "shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[3][1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[3][2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[3][3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
+            },
+            {
+              "name": "shouldOnlyShowARecord_whenTheDatabaseCannotSaveItsPresentation(String, String, boolean, String)[3][4]",
+              "container": "io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycleIntegrationTest[3]"
             }
           ]
         },
@@ -9738,6 +9810,113 @@
             {
               "name": "shouldKeepStrictModeOfTheSession_afterSuccessAndFailure()[3]",
               "container": "io.github.carlos_emr.carlos.form.engine.store.ChartCopyColumnsIntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldCompleteWhatWasInterrupted_whenItIsRepeated()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldHoldEveryTextOfOscar19_inEveryForm()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldKeepEveryRowAndProperty_inEveryRowFormat()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldLeaveOtherColumnsAlone_whenTheSiteHasItsOwn()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheMappedStore()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheOriginalForm()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheOriginalQuestionnaire()[1]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[1]"
+            },
+            {
+              "name": "shouldCompleteWhatWasInterrupted_whenItIsRepeated()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldHoldEveryTextOfOscar19_inEveryForm()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldKeepEveryRowAndProperty_inEveryRowFormat()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldLeaveOtherColumnsAlone_whenTheSiteHasItsOwn()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheMappedStore()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheOriginalForm()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheOriginalQuestionnaire()[2]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[2]"
+            },
+            {
+              "name": "shouldCompleteWhatWasInterrupted_whenItIsRepeated()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            },
+            {
+              "name": "shouldHoldEveryTextOfOscar19_inEveryForm()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            },
+            {
+              "name": "shouldKeepEveryRowAndProperty_inEveryRowFormat()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            },
+            {
+              "name": "shouldLeaveOtherColumnsAlone_whenTheSiteHasItsOwn()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheMappedStore()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheOriginalForm()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            },
+            {
+              "name": "shouldReadBackLongestTexts_throughTheOriginalQuestionnaire()[3]",
+              "container": "io.github.carlos_emr.carlos.form.engine.store.TextLengthsOfOscar19IntegrationTest[3]"
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.row.NativePassportWorkflowIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldWriteNoVaccine_whenNoStatusIsStored",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.structured.specialized.RhFormIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldNotSayGiven_whenNoStatusIsStored",
+              "container": ""
             }
           ]
         }
