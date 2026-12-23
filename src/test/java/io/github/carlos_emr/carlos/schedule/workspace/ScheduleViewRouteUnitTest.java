@@ -27,6 +27,9 @@ import org.springframework.mock.web.MockHttpServletRequest;
 @DisplayName("ScheduleViewRoute")
 class ScheduleViewRouteUnitTest {
 
+    /** The date the workspace shows, as its validator read it from the request. */
+    private static final LocalDate SHOWN = LocalDate.of(2026, 12, 1);
+
     @Test
     @DisplayName("a legacy day request becomes a workspace day URL with its date, group and view")
     void shouldCarryContext_toWorkspace() {
@@ -151,7 +154,7 @@ class ScheduleViewRouteUnitTest {
         request.setParameter("day", "1");
         request.setParameter("providerview", "_grp_FAKE Group");
 
-        String url = ScheduleViewRoute.legacyUrl("/carlos", request);
+        String url = ScheduleViewRoute.legacyUrl("/carlos", request, SHOWN);
 
         assertThat(url).isEqualTo("/carlos/provider/providercontrol?scheduleView=legacy"
                 + "&displaymode=month&dboperation=searchappointmentmonth"
@@ -168,9 +171,9 @@ class ScheduleViewRouteUnitTest {
         request.setParameter("mode", "week");
         request.setParameter("provider_no", "999998");
 
-        assertThat(ScheduleViewRoute.legacyUrl("/carlos", request)).isEqualTo(
+        assertThat(ScheduleViewRoute.legacyUrl("/carlos", request, SHOWN)).isEqualTo(
                 "/carlos/provider/providercontrol?scheduleView=legacy&displaymode=day"
-                        + "&dboperation=searchappointmentday&provider_no=999998&weekView=true");
+                        + "&dboperation=searchappointmentday&year=2026&month=12&day=1&provider_no=999998&weekView=true");
     }
 
     @ParameterizedTest
@@ -181,9 +184,19 @@ class ScheduleViewRouteUnitTest {
         request.setParameter("mode", "week");
         request.setParameter("provider_no", providerNo);
 
-        assertThat(ScheduleViewRoute.legacyUrl("/carlos", request)).isEqualTo(
+        assertThat(ScheduleViewRoute.legacyUrl("/carlos", request, SHOWN)).isEqualTo(
                 "/carlos/provider/providercontrol?scheduleView=legacy&displaymode=day"
-                        + "&dboperation=searchappointmentday");
+                        + "&dboperation=searchappointmentday&year=2026&month=12&day=1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"month", "day", "timeline"})
+    @DisplayName("the legacy link always names the date shown: the legacy month page fails without one")
+    void shouldNameDateShown_whenRequestHasNone(String mode) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/schedule/workspace");
+        request.setParameter("mode", mode);
+
+        assertThat(ScheduleViewRoute.legacyUrl("/carlos", request, SHOWN)).endsWith("&year=2026&month=12&day=1");
     }
 
     @ParameterizedTest
@@ -195,7 +208,7 @@ class ScheduleViewRouteUnitTest {
         request.setParameter("weekView", weekView);
         request.setParameter("provider_no", "999998");
 
-        String url = ScheduleViewRoute.legacyUrl("/carlos", request);
+        String url = ScheduleViewRoute.legacyUrl("/carlos", request, SHOWN);
 
         assertThat(url).endsWith("&provider_no=999998" + expected);
         assertThat(url.split("weekView", -1)).hasSize(expected.isEmpty() ? 1 : 2);

@@ -161,7 +161,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         // throws here and leaves the session's site as it was.
         ScheduleWorkspaceViewModel model = assembler.assemble(page, view,
                 new ScheduleWorkspaceViewModelAssembler.PageContext(contextPath,
-                        ScheduleViewRoute.legacyUrl(contextPath, request), session.getCreationTime()));
+                        ScheduleViewRoute.legacyUrl(contextPath, request, page.start()), session.getCreationTime()));
         if (siteChosen && remember) {
             rememberSite(session, view.rememberedSite(), siteBefore, choicesBefore);
         }
@@ -183,10 +183,10 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     }
 
     /**
-     * Stores the page's site, but only over the choice this request read: a site and group chosen together
-     * since then ({@link ScheduleWorkspaceContextAction}) stay together, and the later choice stands. The
-     * count shows a site the workspace stored again; the site itself shows one a legacy page stored, which
-     * does not count.
+     * Stores the page's site, but only over the choice this request read: a site or group chosen since then
+     * ({@link ScheduleWorkspaceContextAction}) stands, with the site it was checked against. The count shows
+     * a choice that left the site as it was; the site itself shows one a legacy page stored, which does not
+     * count.
      */
     private static void rememberSite(HttpSession session, String site, String siteBefore, int choicesBefore) {
         Lock writeLock = ScheduleViewContextLoader.contextLock(session).writeLock();

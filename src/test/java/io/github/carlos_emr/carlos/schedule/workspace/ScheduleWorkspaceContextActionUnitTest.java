@@ -334,8 +334,8 @@ class ScheduleWorkspaceContextActionUnitTest {
     }
 
     @Test
-    @DisplayName("a site chosen again counts as a choice, so that an older page load leaves it; a group alone does not")
-    void shouldCountSiteChoice_whenSameSiteChosenAgain() throws Exception {
+    @DisplayName("a site chosen again, or a group checked against it, counts as a choice, so that an older page load leaves it")
+    void shouldCountSiteChoice_whenSiteOrGroupChosen() throws Exception {
         grant(security, "_appointment", "r");
         multisites();
         session().setAttribute(SITE_SELECTED, "FAKE Annex");
@@ -343,13 +343,28 @@ class ScheduleWorkspaceContextActionUnitTest {
 
         action.execute();
 
-        assertThat(ScheduleViewContextLoader.siteChoices(session())).isZero();
+        assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
+        assertThat(ScheduleViewContextLoader.siteChoices(session())).isEqualTo(1);
         request.setParameter("site", "FAKE Annex");
 
         action.execute();
 
         assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
-        assertThat(ScheduleViewContextLoader.siteChoices(session())).isEqualTo(1);
+        assertThat(ScheduleViewContextLoader.siteChoices(session())).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("a group that is refused settles no site, so that a page load under way still stores its own")
+    void shouldNotCountChoice_whenGroupRefused() throws Exception {
+        grant(security, "_appointment", "r");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Annex");
+        request.setParameter("group", "_grp_FAKE Unknown");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(ScheduleViewContextLoader.siteChoices(session())).isZero();
     }
 
     @Test

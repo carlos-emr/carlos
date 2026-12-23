@@ -177,7 +177,8 @@ class ViewScheduleWorkspaceActionUnitTest {
         verify(assembler).assemble(eq(page), eq(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null)),
                 pageContext.capture());
         assertThat(pageContext.getValue().contextPath()).isEqualTo("/carlos");
-        assertThat(pageContext.getValue().legacyUrl()).isEqualTo(ScheduleViewRoute.legacyUrl("/carlos", request));
+        assertThat(pageContext.getValue().legacyUrl())
+                .isEqualTo(ScheduleViewRoute.legacyUrl("/carlos", request, page.start()));
         assertThat(pageContext.getValue().sessionCreated()).isEqualTo(request.getSession().getCreationTime());
     }
 

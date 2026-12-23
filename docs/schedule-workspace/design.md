@@ -212,7 +212,8 @@ lock; when the site has changed by then, its group is checked again.
 
 A page opened with `?site=` (a legacy schedule link) remembers that site, as the legacy page does,
 unless another choice was made while the page was being built. A site the workspace stores is counted
-(`ScheduleViewContextLoader.siteChoices`), so the same site chosen again, with a group, is a choice too;
+(`ScheduleViewContextLoader.siteChoices`), and so is a group it stores, which was checked against the
+session's site. Either is a later choice even when the site stays the same;
 one a legacy page stores is not counted, and shows as another site. A `HEAD` changes
 nothing in the session.
 

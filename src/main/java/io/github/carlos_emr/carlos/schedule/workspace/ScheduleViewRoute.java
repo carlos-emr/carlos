@@ -235,13 +235,15 @@ public final class ScheduleViewRoute {
 
     /**
      * The legacy schedule URL for a workspace request: the same date, view and group, marked
-     * {@code scheduleView=legacy} so the routing seam leaves it on the legacy page.
+     * {@code scheduleView=legacy} so the routing seam leaves it on the legacy page. It always names the
+     * date: the legacy month page fails without one.
      *
      * @param contextPath the web application context path
      * @param request     the workspace request whose context parameters travel along
+     * @param date        the date the workspace shows
      * @return the legacy day or month URL
      */
-    public static String legacyUrl(String contextPath, HttpServletRequest request) {
+    public static String legacyUrl(String contextPath, HttpServletRequest request, LocalDate date) {
         // The view the workspace shows, as its validator reads the mode, decides the legacy view: a
         // weekView the request also carries is not copied, so the two pages never disagree.
         String mode = mode(request.getParameter(MODE_PARAMETER));
@@ -250,7 +252,7 @@ public final class ScheduleViewRoute {
                 .append(VIEW_PARAMETER).append('=').append(LEGACY)
                 .append(month ? "&displaymode=month&dboperation=searchappointmentmonth"
                         : "&displaymode=day&dboperation=searchappointmentday");
-        url.append(context(request, LocalDate.now(), "weekView"));
+        url.append(context(request, date, "weekView"));
         // A week view without a provider is drawn as the day sheet, so its legacy link is the day too.
         if ("week".equals(mode) && validated("provider_no", request.getParameter("provider_no")) != null) {
             url.append("&weekView=true");
@@ -309,18 +311,12 @@ public final class ScheduleViewRoute {
         return true;
     }
 
-    private static String context(HttpServletRequest request, LocalDate today) {
-        return context(request, today, null);
-    }
-
     /**
      * @param request a schedule request
      * @param today   the date a partial date is completed from
-     * @param left    a context parameter to leave out, or {@code null}
-     * @return the well-formed context parameters, each as {@code &name=value}
+     * @return the well-formed context parameters, each as {@code &name=value}, with a date when it has one
      */
-    private static String context(HttpServletRequest request, LocalDate today, String left) {
-        StringBuilder query = new StringBuilder();
+    private static String context(HttpServletRequest request, LocalDate today) {
         LocalDate date = null;
         // Carried only when some part is a number: malformed parts alone are dropped, as any other
         // malformed value is, and the other page opens on today.
@@ -329,6 +325,17 @@ public final class ScheduleViewRoute {
             date = lenientDate(request.getParameter("year"), request.getParameter("month"),
                     request.getParameter("day"), today);
         }
+        return context(request, date, null);
+    }
+
+    /**
+     * @param request a schedule request
+     * @param date    the date to name, or {@code null} for none
+     * @param left    a context parameter to leave out, or {@code null}
+     * @return the date and the well-formed context parameters, each as {@code &name=value}
+     */
+    private static String context(HttpServletRequest request, LocalDate date, String left) {
+        StringBuilder query = new StringBuilder();
         for (String name : CONTEXT_PARAMETERS.keySet()) {
             if (DATE_PARAMETERS.contains(name)) {
                 if (date != null) {

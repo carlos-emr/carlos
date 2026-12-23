@@ -218,6 +218,9 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             // Remembered last: a refused or failed group change above leaves the session's site as it was.
             if (siteChosen) {
                 ScheduleViewContextLoader.rememberSite(session, selectedSite);
+            } else if (group != null) {
+                // The answer names this site with the group: an older page load must not replace it.
+                ScheduleViewContextLoader.countSiteChoice(session);
             }
         }
         return new Outcome(new ContextDto(currentGroup, selectedSite == null ? ALL_SITES : selectedSite, persisted),

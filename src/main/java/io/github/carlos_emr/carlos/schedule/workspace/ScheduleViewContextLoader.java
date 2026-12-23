@@ -36,7 +36,7 @@ public class ScheduleViewContextLoader {
     /** Per-session read/write lock coordinating workspace view-context reads and commits. */
     static final String CONTEXT_LOCK = ScheduleViewContextLoader.class.getName() + ".CONTEXT_LOCK";
 
-    /** How often this session's workspace has stored a site, counted by {@link #rememberSite}. */
+    /** How often a choice in this session's workspace has settled the site: {@link #countSiteChoice}. */
     private static final String SITE_CHOICES = ScheduleViewContextLoader.class.getName() + ".SITE_CHOICES";
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
@@ -70,11 +70,12 @@ public class ScheduleViewContextLoader {
     }
 
     /**
-     * How often the workspace has stored a site in this session. A page load compares it before it stores
-     * its own: the site alone does not show that the same one was chosen again meanwhile, with a group.
+     * How often a choice made in the workspace has settled this session's site: a site was stored, or a
+     * group checked against the site it has. A page load compares it before it stores its own site: the
+     * site alone does not show such a choice when it is still the same one.
      *
      * @param session the active HTTP session
-     * @return the number of {@link #rememberSite} calls so far
+     * @return the number of choices counted so far
      */
     static int siteChoices(HttpSession session) {
         synchronized (WebUtils.getSessionMutex(session)) {
@@ -92,6 +93,18 @@ public class ScheduleViewContextLoader {
     static void rememberSite(HttpSession session, String site) {
         synchronized (WebUtils.getSessionMutex(session)) {
             session.setAttribute(SITE_SELECTED, site); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            countSiteChoice(session);
+        }
+    }
+
+    /**
+     * Counts a choice that settles the session's site without changing it: a group stored after it was
+     * checked against that site. The caller holds the write lock, as for {@link #rememberSite}.
+     *
+     * @param session the active HTTP session
+     */
+    static void countSiteChoice(HttpSession session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
             session.setAttribute(SITE_CHOICES, siteChoices(session) + 1);
         }
     }
