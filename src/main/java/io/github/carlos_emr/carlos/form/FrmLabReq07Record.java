@@ -87,8 +87,7 @@ public class FrmLabReq07Record extends FrmRecord {
 
                 //props.setProperty("formEdited",
                 // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                java.util.Date dob = UtilDateUtilities.calcDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth());
-                props.setProperty("birthDate", StringUtils.trimToEmpty(UtilDateUtilities.DateToString(dob, "yyyy/MM/dd")));
+                props.setProperty("birthDate", LegacyLabOrder.birthDate(demographic.getYearOfBirth(), demographic.getMonthOfBirth(), demographic.getDateOfBirth()));
 
                 props.setProperty("phoneNumber", StringUtils.trimToEmpty(demographic.getPhone()));
                 props.setProperty("patientAddress", StringUtils.trimToEmpty(demographic.getAddress()));

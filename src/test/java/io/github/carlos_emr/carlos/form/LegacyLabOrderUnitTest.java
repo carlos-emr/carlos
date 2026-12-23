@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Kind;
 import io.github.carlos_emr.carlos.form.structured.service.LabOrderPresets;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -77,6 +79,20 @@ class LegacyLabOrderUnitTest {
                 Map.of("patientBirthYear", "1998", "patientBirthMth", "", "patientBirthDay", ""));
         assertThat(LegacyLabOrder.birthDateForPrint(null, "", "02", "31")).isEmpty();
         assertThat(LegacyLabOrder.birthDateForPrint("", null, "4", "31")).isEmpty();
+    }
+
+    /** A lenient calendar makes 1979/12/21 of the first one. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "NULL", value = {"1980, 00, 21", "1980, 05, 00", "0000, 00, 00", "0000, 05, 01", "1980, 13, 01", "1990, 02, 30", "1980, --, 21",
+            "'', 05, 01", "1980, '', 01", "1980, 05, ' '", "NULL, 05, 01", "1980, NULL, 01", "1980, 05, NULL", "80, 05, 01", "-1980, 05, 01"})
+    void shouldGiveNoBirthDate_whenThePartsAreNoDayOfTheCalendar(String year, String month, String day) {
+        assertThat(LegacyLabOrder.birthDate(year, month, day)).isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheBirthDate_forADayOfTheCalendar() {
+        assertThat(LegacyLabOrder.birthDate("1980", "05", "01")).isEqualTo("1980/05/01");
+        assertThat(LegacyLabOrder.birthDate(" 2000 ", "2", "29 ")).isEqualTo("2000/02/29");
     }
 
     @Test

@@ -159,7 +159,7 @@ class LabRequisitionPagesJspIntegrationTest {
 
     /** The oldest edition always reads the chart. */
     @ParameterizedTest
-    @CsvSource(value = {"1992,03,14,1992/03/14", "1992,03,'',''", "'','','',''", "NULL,NULL,NULL,''"}, nullValues = "NULL")
+    @CsvSource(value = {"1992,03,14,1992/03/14", "1992,03,'',''", "'','','',''", "NULL,NULL,NULL,''", "1992,00,14,''", "1992,03,00,''", "1992,--,14,''"}, nullValues = "NULL")
     void shouldOpenTheOldestEdition_forEveryBirthDateOfAChart(String year, String month, String day, String shown) throws Exception {
         var database = new JdbcTemplate(chart);
         database.update("DELETE FROM demographic");

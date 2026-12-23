@@ -62,9 +62,6 @@ public class FrmLabReqRecord extends FrmRecord {
             ResultSet rs = LegacyJdbcQuery.getPreparedResultSet(sql, demographicNo);
 
             if (rs.next()) {
-                java.util.Date dob = UtilDateUtilities.calcDate(Misc.getString(rs, "year_of_birth"), rs
-                        .getString("month_of_birth"), Misc.getString(rs, "date_of_birth"));
-
                 props.setProperty("demographic_no", Misc.getString(rs, "demographic_no"));
                 props.setProperty("patientName", Misc.getString(rs, "patientName"));
                 props.setProperty("healthNumber", Misc.getString(rs, "hin"));
@@ -73,7 +70,7 @@ public class FrmLabReqRecord extends FrmRecord {
                         "yyyy/MM/dd"));
                 //props.setProperty("formEdited",
                 // UtilDateUtilities.DateToString(new Date(), "yyyy/MM/dd"));
-                props.setProperty("birthDate", UtilDateUtilities.DateToString(dob, "yyyy/MM/dd"));
+                props.setProperty("birthDate", LegacyLabOrder.birthDate(rs.getString("year_of_birth"), rs.getString("month_of_birth"), rs.getString("date_of_birth")));
                 props.setProperty("phoneNumber", patientPhone(rs, "phone"));
                 props.setProperty("patientAddress", Misc.getString(rs, "address"));
                 props.setProperty("patientCity", Misc.getString(rs, "city"));

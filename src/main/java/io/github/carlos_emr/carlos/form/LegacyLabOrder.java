@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.stream.Stream;
 
 /** Temporary bridge for the three original lab JSPs. A stored order always wins over launch parameters. */
 public final class LegacyLabOrder {
@@ -135,6 +136,22 @@ public final class LegacyLabOrder {
         if (expected == null) return SexReview.UNCONFIRMED;
         String selected = maleSelected ? "male" : FEMALE_MARKER;
         return expected.equals(selected) ? SexReview.NONE : SexReview.CONFLICT;
+    }
+
+    /**
+     * The birth date of a chart for a new requisition. A chart can hold {@code 00} or a word where the month or the day is
+     * not known. A lenient reading makes another date of it, so only a day of the calendar counts.
+     *
+     * @return the date as {@code 1980/05/01}, or an empty text when the three parts are not a complete date
+     */
+    public static String birthDate(String year, String month, String day) {
+        var parts = Stream.of(year, month, day).map(part -> part == null ? "" : part.strip()).toList();
+        if (!parts.get(0).matches("(?!0000)\\d{4}") || !parts.get(1).matches("\\d{1,2}") || !parts.get(2).matches("\\d{1,2}")) return "";
+        try {
+            return LocalDate.of(Integer.parseInt(parts.get(0)), Integer.parseInt(parts.get(1)), Integer.parseInt(parts.get(2))).toString().replace('-', '/');
+        } catch (DateTimeException _) {
+            return "";
+        }
     }
 
     /**

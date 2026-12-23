@@ -34,6 +34,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import javax.sql.DataSource;
 import java.sql.Timestamp;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -67,6 +69,30 @@ class FrmLabReqHistoryIntegrationTest {
             assertThat(formRecord.getProperty("male")).isEqualTo(male);
             assertThat(formRecord.getProperty("female")).isEqualTo(female);
             assertThat(formRecord.getProperty("sex")).isEqualTo(sex == null ? "" : sex);
+        }
+    }
+
+    /** A month that is not known is stored as 00 in some charts. The requisition showed 1979/12/21 for the second one. */
+    @ParameterizedTest
+    @CsvSource({"1980, 05, 21, 1980/05/21", "1980, 00, 21, ''", "1980, 05, 00, ''", "1980, --, 21, ''", "'', '', '', ''"})
+    void shouldStartWithTheBirthDateOfTheChart_onlyWhenItIsComplete(String year, String month, String day, String shown) throws Exception {
+        try (var spring = mockStatic(SpringUtils.class)) {
+            var demographics = mock(DemographicManager.class);
+            var clinics = mock(ClinicDAO.class);
+            var patient = new Demographic(17, "Ada", "Example");
+            patient.setYearOfBirth(year);
+            patient.setMonthOfBirth(month);
+            patient.setDateOfBirth(day);
+            patient.setRosterStatus("");
+            when(demographics.getDemographic(null, 17)).thenReturn(patient);
+            var clinic = new Clinic();
+            Stream.<Consumer<String>>of(clinic::setClinicName, clinic::setClinicProvince, clinic::setClinicAddress, clinic::setClinicCity, clinic::setClinicPostal)
+                    .forEach(field -> field.accept("FAKE"));
+            when(clinics.getClinic()).thenReturn(clinic);
+            spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
+            spring.when(() -> SpringUtils.getBean(ClinicDAO.class)).thenReturn(clinics);
+            assertThat(new FrmLabReq07Record().getFormRecord(null, 17, 0).getProperty("birthDate")).isEqualTo(shown);
+            assertThat(new FrmLabReq10Record().getFormRecord(null, 17, 0).getProperty("birthDate")).isEqualTo(shown);
         }
     }
 
