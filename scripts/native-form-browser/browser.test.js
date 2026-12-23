@@ -1320,7 +1320,8 @@ describe('commands of a package', () => {
         Object.assign(data.layout.controls.remark, {newline: 'blank'});
         const page = await openData(data, {assets: directory('kite-club')});
         const remark = field(page, 'remark');
-        await remark.focus();
+        await page.keyboard.press('Alt+R');
+        await eventually(async () => assert.equal(await focused(page), 'remark'));
         await page.keyboard.type('one\ntwo');
         assert.equal(await remark.inputValue(), 'one\ntwo');
         await page.keyboard.press('Control+S');
@@ -4002,7 +4003,7 @@ describe('row keys and suggested answers after a save', () => {
         assert.match(await description(page, 'guide'), /Suggested, not saved/);
         await field(page, 'startTime').fill('08:30');
         await button(page, 'Save').click();
-        await waitForState(page, 'without 4 suggested answers');
+        await waitForState(page, 'Suggested answers that were not saved: 4.');
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {startTime: '08:30'});
         await page.emulateMedia({media: 'print'});
         assert.equal(await remark(page, 'guide').isVisible(), true);
@@ -4015,7 +4016,7 @@ describe('row keys and suggested answers after a save', () => {
         await page.getByRole('button', {name: 'Distance in km: Use this answer'}).click();
         assert.equal(await remark(page, 'speed').count(), 0);
         await button(page, 'Save').click();
-        await waitForState(page, 'without 1 suggested');
+        await waitForState(page, 'Suggested answers that were not saved: 1.');
         assert.deepEqual(backend.bodies('nativeSave')[1].set, {guide: 'FAKE Moss', distance: '6'});
         await page.getByRole('tab', {name: 'Notes'}).click();
         assert.equal(await remark(page, 'homeTown').isVisible(), true);
@@ -4031,7 +4032,7 @@ describe('row keys and suggested answers after a save', () => {
         const page = await openWalk({initial: {homeTown: ['VALUE', 'FAKE Town']}, waiting: {homeTown: 'notes'}, record});
         await fill(page, {startTime: '08:30'});
         await button(page, 'Save').click();
-        await waitForState(page, 'without 1 suggested');
+        await waitForState(page, 'Suggested answers that were not saved: 1.');
         await page.getByRole('tab', {name: 'Notes'}).click();
         await fill(page, {summary: 'FAKE dry'});
         await page.getByRole('tab', {name: 'Walk', exact: true}).click();
@@ -4483,7 +4484,7 @@ describe('drafts and timed saves', () => {
         const page = await openData(data, {assets: directory('kite-club')});
         backend.next('nativeSave', lost, lost);
         await fill(page, {line1: 'FAKE one'});
-        await waitForState(page, 'CARLOS did not confirm the timed save. Your entries may already be in the record.');
+        await waitForState(page, 'CARLOS did not confirm the automatic save. Your entries may already be in the record.');
         await fill(page, {line1: 'FAKE two'});
         await page.waitForTimeout(2500);
         assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeDraft').length], [2, 0], 'only the repeat after the lost answer');
@@ -4538,7 +4539,7 @@ describe('drafts and timed saves', () => {
         // The records of the fixture have no damaged text, so that it does not know a name in this list.
         data.unreadable.push('guide');
         const page = await openData(data, {assets: directory('river-walk')});
-        const [damaged, missing] = [notice(page, 'is damaged and cannot be read'), notice(page, 'Either this clinic has no place for them')];
+        const [damaged, missing] = [notice(page, 'is damaged and cannot be read'), notice(page, 'Either the database of this clinic has no field for them')];
         const {guide, homeTown} = pageData(directory('river-walk')).questions;
         assert.deepEqual([(await damaged.textContent()).includes(guide.text), (await damaged.textContent()).includes(homeTown.text)], [true, false]);
         assert.deepEqual([(await missing.textContent()).includes(guide.text), (await missing.textContent()).includes(homeTown.text)], [false, true]);
@@ -5038,7 +5039,7 @@ describe('chart information that is not available', () => {
         const [lines, table, words] = await shown(['crewName', 'crewRole']);
         assert.deepEqual([lines, table], ['Not available', 'Not available']);
         assert.match(words, /: Crew(?!.*Role)/, 'the list has one name, not one for each of its questions');
-        assert.match(words, /no place for them, or what is stored cannot be read/);
+        assert.match(words, /no field for them, or what is stored cannot be read/);
     });
 
     /** Every kind of node that can show, or be shown for, what an operation gave. */
