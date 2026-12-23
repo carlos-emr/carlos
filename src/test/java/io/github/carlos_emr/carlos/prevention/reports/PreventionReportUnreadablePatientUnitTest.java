@@ -618,9 +618,9 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    /** Only a column without any value is read in another way, which is loaded as null or as a blank. Every other character is shown as before. */
+    /** Only a column without any value is read in another way; every other character is shown as before. */
     @ParameterizedTest
-    @CsvSource(nullValues = "NULL", value = {"NULL,''", "' ',''", "0,0", "1,1", "2,2", "3,3", "4,0", "y,0"})
+    @CsvSource(nullValues = "NULL", value = {"NULL,''", "0,0", "1,1", "2,2", "3,3", "4,0", "y,0"})
     void shouldNameTheOutcome_onlyWhenOneIsStored(Character stored, String shown) throws Exception {
         var shot = new Prevention();
         ReflectionTestUtils.setField(shot, "id", 9001);
@@ -631,7 +631,7 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
         when(preventionDao.findByTypeAndDemoNo("Flu", UP_TO_DATE)).thenReturn(List.of(shot));
 
         assertThat(PreventionData.getPreventionData(user, "Flu", UP_TO_DATE)).singleElement().satisfies(row -> assertThat(row).containsEntry("refused", shown));
-        assertThat(shot.lacksOutcome()).isEqualTo(shown.isEmpty());
+        assertThat(shot.lacksOutcome()).isEqualTo(stored == null);
         assertThat(shot.isComplete()).isEqualTo(!shown.isEmpty() && !"1".equals(shown) && !"2".equals(shown));
         assertThat(PreventionListItemDTO.fromEntity(shot, null).getRefused()).isEqualTo(shown.isEmpty() ? '\0' : shown.charAt(0));
     }

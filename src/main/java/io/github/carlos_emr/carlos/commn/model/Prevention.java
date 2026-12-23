@@ -297,7 +297,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
         return text(never);
     }
 
-    /** An empty column is loaded as a blank, or as the character 0. */
+    /** An empty column is loaded as the character 0. */
     private static String text(Character stored) {
         return stored == null || stored == '\0' ? "" : stored.toString();
     }
@@ -607,10 +607,10 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
         return !lacksOutcome() && !isNever() && !isRefused() && !requiresEligibilityReview();
     }
 
-    /** The import and older programs left the status of some records empty. It is then not known what became of them, and nobody may read them as given. */
+    /** Nothing is stored for some older and imported records. It is then not known what became of them, and nobody may read them as given. */
     @Override
     public boolean lacksOutcome() {
-        return text(refused).isBlank();
+        return refused == null;
     }
 
     public boolean requiresEligibilityReview() {
