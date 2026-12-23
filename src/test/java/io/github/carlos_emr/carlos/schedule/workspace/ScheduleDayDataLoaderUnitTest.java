@@ -32,7 +32,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -58,7 +57,7 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleDayDataLoader.Tick
 /**
  * The patient data of a Schedule Workspace range (#7452). Demographics are read 500 patients a
  * query and a failure there fails the range; a failure in an auxiliary source (alerts and notes,
- * ticklers, prevention warnings, MRP colours, pregnancy forms) drops only that source and adds its
+ * ticklers, prevention warnings, MRP colours) drops only that source and adds its
  * warning token, while the other sources still load. Ticklers are read only under the caller's
  * global and per-patient tickler privilege.
  *
@@ -80,7 +79,6 @@ class ScheduleDayDataLoaderUnitTest {
     private PreventionManager preventionManager;
     private SecurityInfoManager.PrivilegeSnapshot access;
     private final Map<String, List<UserProperty>> colourRows = new HashMap<>();
-    private final Map<Integer, String> pregnancyForms = new HashMap<>();
     private ScheduleDayDataLoader loader;
 
     @BeforeEach
@@ -91,7 +89,7 @@ class ScheduleDayDataLoaderUnitTest {
         userPropertyDao = mock(UserPropertyDAO.class);
         preventionManager = mock(PreventionManager.class);
         access = mock(SecurityInfoManager.PrivilegeSnapshot.class);
-        loader = loader(true);
+        loader = new ScheduleDayDataLoader(demographicDao, customDao, ticklerDao, userPropertyDao, preventionManager);
 
         when(demographicDao.getDemographics(anyList())).thenAnswer(call -> {
             List<Demographic> rows = new ArrayList<>();
@@ -102,8 +100,8 @@ class ScheduleDayDataLoaderUnitTest {
         });
         when(customDao.findByDemographicNos(any())).thenReturn(Map.of(ANNA, custom(ANNA)));
         for (String object : List.of("_tickler", "_prevention")) {
-            when(access.hasPrivilege(eq(object), eq("r"), isNull())).thenReturn(true);
-            when(access.hasPrivilege(eq(object), eq("r"), anyString())).thenReturn(true);
+            when(access.hasPrivilegeOrThrow(eq(object), eq("r"), isNull())).thenReturn(true);
+            when(access.hasPrivilegeOrThrow(eq(object), eq("r"), anyString())).thenReturn(true);
         }
         when(ticklerDao.findActiveByDemographicNosAndDate(any(), any())).thenAnswer(call -> {
             Map<Integer, List<Tickler>> found = new HashMap<>();
@@ -125,19 +123,6 @@ class ScheduleDayDataLoaderUnitTest {
             }
             return rows;
         });
-        pregnancyForms.put(ANNA, "ON AR Enhanced");
-    }
-
-    private ScheduleDayDataLoader loader(boolean pregnancyEnabled) {
-        IntFunction<String> forms = patient -> {
-            String form = pregnancyForms.get(patient);
-            if ("FAIL".equals(form)) {
-                throw new IllegalStateException("FAKE pregnancy failure");
-            }
-            return form;
-        };
-        return new ScheduleDayDataLoader(demographicDao, customDao, ticklerDao, userPropertyDao, preventionManager,
-                forms, pregnancyEnabled);
     }
 
     /** Matches the loaded record of one patient. */
@@ -200,7 +185,6 @@ class ScheduleDayDataLoaderUnitTest {
                 .containsEntry(new TicklerKey(BOB, TODAY), List.of("FAKE tickler 6002 " + TODAY));
         assertThat(data.preventions()).containsExactly(Map.entry(ANNA, "[flu=FAKE flu due]"));
         assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#112233"));
-        assertThat(data.pregnancyForms()).containsExactly(Map.entry(ANNA, "ON AR Enhanced"));
         assertThat(data.warnings()).isEmpty();
     }
 
@@ -327,7 +311,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("ticklers: a tickler right that cannot be answered warns ticklers")
         void shouldWarnTicklers_whenRightCheckFails() {
-            when(access.hasPrivilege(eq("_tickler"), eq("r"), isNull()))
+            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), isNull()))
                     .thenThrow(new IllegalStateException("FAKE failure"));
 
             ScheduleDayData data = loadBoth(false);
@@ -338,14 +322,23 @@ class ScheduleDayDataLoaderUnitTest {
         }
 
         @Test
-        @DisplayName("pregnancy forms: warns pregnancy and keeps the other patients' forms")
-        void shouldWarnPregnancy_whenOnePatientFails() {
-            pregnancyForms.put(BOB, "FAIL");
+        @DisplayName("prevention warnings: a prevention right that cannot be read warns preventions, for all or for one patient")
+        void shouldWarnPreventions_whenRightCheckFails() {
+            when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), eq(String.valueOf(ANNA))))
+                    .thenThrow(new IllegalStateException("FAKE failure"));
 
+            assertThat(loadBoth(false).warnings()).containsExactly("preventions");
+
+            when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), isNull()))
+                    .thenThrow(new IllegalStateException("FAKE failure"));
             ScheduleDayData data = loadBoth(false);
 
-            assertThat(data.warnings()).containsExactly("pregnancy");
-            assertThat(data.pregnancyForms()).containsExactly(Map.entry(ANNA, "ON AR Enhanced"));
+            assertThat(data.warnings()).containsExactly("preventions");
+            assertThat(data.preventions()).isEmpty();
+            assertThat(data.demographics()).hasSize(2);
+            verify(preventionManager, never()).getWarnings(any());
+            // The question that answers a failed read as a refusal is not the one asked.
+            verify(access, never()).hasPrivilege(any(), any(), any());
         }
 
         @Test
@@ -370,7 +363,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("without the tickler read right no tickler is read")
         void shouldSkipTicklers_withoutGlobalRight() {
-            when(access.hasPrivilege(eq("_tickler"), eq("r"), isNull())).thenReturn(false);
+            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), isNull())).thenReturn(false);
 
             ScheduleDayData data = loadBoth(false);
 
@@ -382,7 +375,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("a patient the tickler right refuses is left out of the tickler query")
         void shouldSkipPatient_whenPatientTicklerRightRefused() {
-            when(access.hasPrivilege(eq("_tickler"), eq("r"), eq(String.valueOf(BOB)))).thenReturn(false);
+            when(access.hasPrivilegeOrThrow(eq("_tickler"), eq("r"), eq(String.valueOf(BOB)))).thenReturn(false);
 
             ScheduleDayData data = loadBoth(false);
 
@@ -412,7 +405,7 @@ class ScheduleDayDataLoaderUnitTest {
     @Test
     @DisplayName("without the prevention read right no prevention warning is read, and nothing is reported missing")
     void shouldSkipPreventions_withoutGlobalRight() {
-        when(access.hasPrivilege(eq("_prevention"), eq("r"), isNull())).thenReturn(false);
+        when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), isNull())).thenReturn(false);
 
         ScheduleDayData data = loadBoth(false);
 
@@ -424,7 +417,7 @@ class ScheduleDayDataLoaderUnitTest {
     @Test
     @DisplayName("a patient the prevention right refuses has no prevention warning read")
     void shouldSkipPatient_whenPatientPreventionRightRefused() {
-        when(access.hasPrivilege(eq("_prevention"), eq("r"), eq(String.valueOf(ANNA)))).thenReturn(false);
+        when(access.hasPrivilegeOrThrow(eq("_prevention"), eq("r"), eq(String.valueOf(ANNA)))).thenReturn(false);
 
         ScheduleDayData data = loadBoth(false);
 
@@ -485,16 +478,5 @@ class ScheduleDayDataLoaderUnitTest {
 
         assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#444444"));
         verify(userPropertyDao).getAllProperties(UserPropertyDAO.COLOR_PROPERTY, List.of(SELF, OTHER));
-    }
-
-    @Test
-    @DisplayName("pregnancy forms are not looked up when the clinic does not show them")
-    void shouldSkipPregnancy_whenDisabled() {
-        pregnancyForms.put(BOB, "FAIL");
-
-        ScheduleDayData data = loader(false).load(access, List.of(ANNA, BOB), Map.of(), false);
-
-        assertThat(data.pregnancyForms()).isEmpty();
-        assertThat(data.warnings()).isEmpty();
     }
 }

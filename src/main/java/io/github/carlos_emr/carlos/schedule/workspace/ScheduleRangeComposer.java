@@ -171,7 +171,9 @@ public class ScheduleRangeComposer {
             }
         }
         // One read-only snapshot answers every privilege question of the range: two batched reads
-        // instead of several per patient, and no account lock from a passive read or poll.
+        // instead of several per patient, and no account lock from a passive read or poll. A right
+        // that could not be read is not taken for a refusal, which would silently hide patients or
+        // links: the range fails, and the page says so.
         SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(loggedInInfo,
                 privilegeObjects(patients));
         Set<Integer> readable = readable(access, patients);
@@ -183,10 +185,10 @@ public class ScheduleRangeComposer {
             }
         }
         CellRights rights = new CellRights(canEdit,
-                access.hasPrivilege("_billing", SecurityInfoManager.READ, null),
-                access.hasPrivilege("_appointment.doctorLink", SecurityInfoManager.READ, null),
-                access.hasPrivilege("_masterLink", SecurityInfoManager.READ, null),
-                access.hasPrivilege("_program", SecurityInfoManager.WRITE, null));
+                access.hasPrivilegeOrThrow("_billing", SecurityInfoManager.READ, null),
+                access.hasPrivilegeOrThrow("_appointment.doctorLink", SecurityInfoManager.READ, null),
+                access.hasPrivilegeOrThrow("_masterLink", SecurityInfoManager.READ, null),
+                access.hasPrivilegeOrThrow("_program", SecurityInfoManager.WRITE, null));
         // MRP colours are shown only with the doctor link, so a caller without it reads none.
         ScheduleDayData data = dayDataLoader.load(access, readable, datesByPatient,
                 settings.doctorColour() && rights.doctorLink());
@@ -353,14 +355,15 @@ public class ScheduleRangeComposer {
     /**
      * The patients whose appointments the caller may see in full: {@code _demographic r} and the
      * appointment read policy for that patient, and the patient's own access rule. Read-only checks,
-     * so looking at a day sheet never locks the account for a patient the caller cannot open.
+     * so looking at a day sheet never locks the account for a patient the caller cannot open. A
+     * check that failed is thrown, not answered as a refusal.
      */
     private static Set<Integer> readable(SecurityInfoManager.PrivilegeSnapshot access, Set<Integer> patients) {
         Set<Integer> readable = new HashSet<>();
         for (Integer patient : patients) {
             String id = String.valueOf(patient);
-            if (access.hasPrivilege("_demographic", SecurityInfoManager.READ, id)
-                    && access.hasPrivilege("_appointment", SecurityInfoManager.READ, id)
+            if (access.hasPrivilegeOrThrow("_demographic", SecurityInfoManager.READ, id)
+                    && access.hasPrivilegeOrThrow("_appointment", SecurityInfoManager.READ, id)
                     && access.isAllowedAccessToPatientRecord(patient)) {
                 readable.add(patient);
             }

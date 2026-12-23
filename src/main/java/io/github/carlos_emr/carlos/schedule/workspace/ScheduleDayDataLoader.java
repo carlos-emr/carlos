@@ -14,16 +14,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.function.IntFunction;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.PregnancyFormsDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -44,9 +41,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * privilege snapshot it decided that from, so a tickler or prevention right is answered from the
  * same batch read and looking at a schedule never changes the session's account-lock state. A
  * failure reading an auxiliary source (ticklers, prevention warnings, alerts and notes, the MRP
- * colour, pregnancy forms) does not fail the schedule: the source is left out and its token is added to
- * {@link ScheduleDayData#warnings()}, so the page can say what is missing instead of showing an
- * absence that looks like "no ticklers". Patient demographics are the schedule itself and a
+ * colour), or the right to it, does not fail the schedule: the source is left out and its token is
+ * added to {@link ScheduleDayData#warnings()}, so the page can say what is missing instead of showing
+ * an absence that looks like "no ticklers". Patient demographics are the schedule itself and a
  * failure there propagates.</p>
  *
  * @since 2026-12-21
@@ -62,8 +59,6 @@ public class ScheduleDayDataLoader {
     private final TicklerDao ticklerDao;
     private final UserPropertyDAO userPropertyDao;
     private final PreventionManager preventionManager;
-    private final IntFunction<String> pregnancyForms;
-    private final boolean pregnancyEnabled;
 
     /**
      * @param demographicDao     patients of the range, read together
@@ -76,21 +71,11 @@ public class ScheduleDayDataLoader {
     public ScheduleDayDataLoader(DemographicDao demographicDao, DemographicCustDao demographicCustDao,
                                  TicklerDao ticklerDao, UserPropertyDAO userPropertyDao,
                                  PreventionManager preventionManager) {
-        this(demographicDao, demographicCustDao, ticklerDao, userPropertyDao, preventionManager,
-                ScheduleDayDataLoader::latestPregnancyForm,
-                "true".equals(CarlosProperties.getInstance().getProperty("appt_pregnancy")));
-    }
-
-    ScheduleDayDataLoader(DemographicDao demographicDao, DemographicCustDao demographicCustDao, TicklerDao ticklerDao,
-                          UserPropertyDAO userPropertyDao, PreventionManager preventionManager,
-                          IntFunction<String> pregnancyForms, boolean pregnancyEnabled) {
         this.demographicDao = demographicDao;
         this.demographicCustDao = demographicCustDao;
         this.ticklerDao = ticklerDao;
         this.userPropertyDao = userPropertyDao;
         this.preventionManager = preventionManager;
-        this.pregnancyForms = pregnancyForms;
-        this.pregnancyEnabled = pregnancyEnabled;
     }
 
     /**
@@ -118,9 +103,7 @@ public class ScheduleDayDataLoader {
         Map<TicklerKey, List<String>> ticklers = loadTicklers(access, datesByPatient, warnings);
         Map<Integer, String> preventions = loadPreventions(access, demographics, warnings);
         Map<String, String> colours = doctorColour ? loadColours(demographics.values(), warnings) : Map.of();
-        Map<Integer, String> pregnancy = loadPregnancy(ids, warnings);
-        return new ScheduleDayData(demographics, custom, ticklers, preventions, colours, pregnancy,
-                List.copyOf(warnings));
+        return new ScheduleDayData(demographics, custom, ticklers, preventions, colours, List.copyOf(warnings));
     }
 
     private Map<Integer, DemographicCust> loadCustom(List<Integer> ids, Set<String> warnings) {
@@ -143,13 +126,13 @@ public class ScheduleDayDataLoader {
         try {
             // Read-only: a patient whose ticklers the caller may not read is left out without the
             // account lock a stateful check sets, which a passive poll must never trigger.
-            if (!access.hasPrivilege("_tickler", SecurityInfoManager.READ, null)) {
+            if (!access.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, null)) {
                 return Map.of();
             }
             Map<LocalDate, List<Integer>> patientsByDate = new HashMap<>();
             for (Map.Entry<Integer, Set<LocalDate>> patientDates : datesByPatient.entrySet()) {
                 // The legacy cell checks _tickler against each patient before reading their ticklers.
-                if (access.hasPrivilege("_tickler", SecurityInfoManager.READ, String.valueOf(patientDates.getKey()))) {
+                if (access.hasPrivilegeOrThrow("_tickler", SecurityInfoManager.READ, String.valueOf(patientDates.getKey()))) {
                     for (LocalDate date : patientDates.getValue()) {
                         patientsByDate.computeIfAbsent(date, d -> new ArrayList<>()).add(patientDates.getKey());
                     }
@@ -183,17 +166,18 @@ public class ScheduleDayDataLoader {
      * legacy cell shows them to anyone who sees the schedule; they are clinical, so here they need
      * {@code _prevention r}, for the patient too, as the prevention pages do. The rights come from the
      * snapshot and the patient from the batch already read, so no patient is looked up again and no
-     * stateful check runs.
+     * stateful check runs. A right that could not be read warns: a stop sign left out without a word
+     * would look like nothing is due.
      */
     private Map<Integer, String> loadPreventions(SecurityInfoManager.PrivilegeSnapshot access,
                                                  Map<Integer, Demographic> demographics, Set<String> warnings) {
         List<Demographic> permitted = new ArrayList<>();
         try {
-            if (demographics.isEmpty() || !access.hasPrivilege("_prevention", SecurityInfoManager.READ, null)) {
+            if (demographics.isEmpty() || !access.hasPrivilegeOrThrow("_prevention", SecurityInfoManager.READ, null)) {
                 return Map.of();
             }
             demographics.forEach((patient, demographic) -> {
-                if (access.hasPrivilege("_prevention", SecurityInfoManager.READ, String.valueOf(patient))) {
+                if (access.hasPrivilegeOrThrow("_prevention", SecurityInfoManager.READ, String.valueOf(patient))) {
                     permitted.add(demographic);
                 }
             });
@@ -262,37 +246,6 @@ public class ScheduleDayDataLoader {
         return other.getId() != null && other.getId() < one.getId() ? other : one;
     }
 
-    private Map<Integer, String> loadPregnancy(List<Integer> ids, Set<String> warnings) {
-        if (!pregnancyEnabled) {
-            return Map.of();
-        }
-        Map<Integer, String> forms = new HashMap<>();
-        for (Integer patient : ids) {
-            try {
-                String form = pregnancyForms.apply(patient);
-                if (form != null) {
-                    forms.put(patient, form);
-                }
-            } catch (RuntimeException failure) {
-                warn("pregnancy", failure, warnings);
-            }
-        }
-        return forms;
-    }
-
-    /**
-     * The antenatal record the legacy cell links to: the enhanced Ontario record when the patient has
-     * one, else the 2005 record, else none.
-     */
-    static String latestPregnancyForm(int patient) {
-        Integer enhanced = PregnancyFormsDao.getLatestFormIdByDemographicNo(patient);
-        if (enhanced != null && enhanced > 0) {
-            return "ON AR Enhanced";
-        }
-        Integer ar2005 = PregnancyFormsDao.getLatestAR2005FormIdByDemographicNo(patient);
-        return ar2005 != null && ar2005 > 0 ? "AR2005" : null;
-    }
-
     private static void warn(String token, RuntimeException failure, Set<String> warnings) {
         // Class name only: a message could carry a patient identifier.
         LOGGER.warn("Schedule workspace could not load {} ({})", token, failure.getClass().getSimpleName());
@@ -316,12 +269,10 @@ public class ScheduleDayDataLoader {
      * @param ticklers          active tickler messages due by each appointment date, newest first
      * @param preventions       raw prevention warning text by patient
      * @param doctorColours     MRP colours by provider number
-     * @param pregnancyForms    the antenatal record form name by patient
      * @param warnings          tokens of the sources that could not be read
      */
     public record ScheduleDayData(Map<Integer, Demographic> demographics, Map<Integer, DemographicCust> custom,
                                   Map<TicklerKey, List<String>> ticklers, Map<Integer, String> preventions,
-                                  Map<String, String> doctorColours, Map<Integer, String> pregnancyForms,
-                                  List<String> warnings) {
+                                  Map<String, String> doctorColours, List<String> warnings) {
     }
 }

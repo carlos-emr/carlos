@@ -148,11 +148,11 @@ class ScheduleAppointmentComposerUnitTest {
         return new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(PATIENT, custom()),
                 Map.of(new TicklerKey(PATIENT, TODAY), List.of("FAKE tickler one", "FAKE tickler two")),
                 Map.of(PATIENT, "[flu=FAKE flu shot due]\n[covid=FAKE booster due]"), Map.of(SELF, "#123456"),
-                Map.of(PATIENT, "ON AR Enhanced"), List.of());
+                List.of());
     }
 
     private static ScheduleDayData noData() {
-        return new ScheduleDayData(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of());
+        return new ScheduleDayData(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), List.of());
     }
 
     private CellContext context(ScheduleWorkspaceMode mode, ScheduleWorkspaceSettings settings, CellRights rights,
@@ -245,7 +245,7 @@ class ScheduleAppointmentComposerUnitTest {
             turningTen.setMonthOfBirth("12");
             turningTen.setDateOfBirth("22");
             ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, turningTen), Map.of(), Map.of(), Map.of(),
-                    Map.of(), Map.of(), List.of());
+                    Map.of(), List.of());
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().build(), ALL_RIGHTS, data));
@@ -372,7 +372,7 @@ class ScheduleAppointmentComposerUnitTest {
             demographic.setRosterStatus("NR");
             demographic.setVer("FAKE");
             ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, demographic), Map.of(), Map.of(), Map.of(),
-                    Map.of(), Map.of(), List.of());
+                    Map.of(), List.of());
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().build(), ALL_RIGHTS, data));
@@ -390,7 +390,7 @@ class ScheduleAppointmentComposerUnitTest {
             demographic.setRosterStatus(roster);
             demographic.setVer("FAKE");
             ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, demographic), Map.of(), Map.of(), Map.of(),
-                    Map.of(), Map.of(), List.of());
+                    Map.of(), List.of());
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().build(), ALL_RIGHTS, data));
@@ -407,7 +407,7 @@ class ScheduleAppointmentComposerUnitTest {
             demographic.setRosterStatus(roster);
             demographic.setVer("FAKE");
             ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, demographic), Map.of(), Map.of(), Map.of(),
-                    Map.of(), Map.of(), List.of());
+                    Map.of(), List.of());
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().build(), ALL_RIGHTS, data));
@@ -520,12 +520,9 @@ class ScheduleAppointmentComposerUnitTest {
                     dayContext(settings().eformInAppointment().screenLinks(screen).build(), ALL_RIGHTS, fullData()));
 
             assertThat(kinds(event.links())).containsExactly("edit", "tickler", "eformLibrary", "encounter", "billing", "master",
-                    "rx", "program", "form", "eform", "quickLink", "pregnancy", "pregnancy");
+                    "rx", "program", "form", "eform", "quickLink");
             assertThat(link(event, "form").label()).isEqualTo("FAKE");
             assertThat(link(event, "quickLink").url()).isEqualTo("/carlos/fake?demo=4242");
-            assertThat(event.links()).filteredOn(link -> link.kind().equals("pregnancy")).extracting(LinkDto::url)
-                    .containsExactly("/carlos/form/forwardshortcutname?formname=ON+AR+Enhanced&demographic_no=4242",
-                            "/carlos/form/forwardshortcutname?formname=ON+AR+Enhanced&demographic_no=4242&pg=2");
         }
 
         @Test
@@ -619,7 +616,7 @@ class ScheduleAppointmentComposerUnitTest {
                     new ScheduleWorkspaceSettings.ScreenQuickLink("FAKE Script", "javascript:alert(1)")), 25);
 
             ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(), Map.of(), Map.of(),
-                    Map.of(), Map.of(), List.of());
+                    Map.of(), List.of());
 
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                     dayContext(settings().hideEncounterLink().screenLinks(screen).build(), NO_RIGHTS, data));
@@ -693,7 +690,7 @@ class ScheduleAppointmentComposerUnitTest {
         Appointment undated = appointment(PATIENT, "t");
         undated.setAppointmentDate(null);
         ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(), Map.of(), Map.of(),
-                Map.of(), Map.of(), List.of());
+                Map.of(), List.of());
         CellContext context = dayContext(settings().build(), NO_RIGHTS, data);
 
         assertThatThrownBy(() -> composer.compose(undated, false, context))
@@ -706,7 +703,7 @@ class ScheduleAppointmentComposerUnitTest {
         Map<TicklerKey, List<String>> ticklers = new HashMap<>();
         ticklers.put(new TicklerKey(PATIENT, LocalDate.of(2026, 12, 22)), List.of("FAKE tomorrow"));
         ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(), ticklers, Map.of(),
-                Map.of(), Map.of(), List.of());
+                Map.of(), List.of());
 
         AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
                 dayContext(settings().build(), NO_RIGHTS, data));
@@ -741,7 +738,7 @@ class ScheduleAppointmentComposerUnitTest {
         patient.setDateOfBirth("21");
 
         AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, dayContext(settings().build(),
-                NO_RIGHTS, new ScheduleDayData(Map.of(PATIENT, patient), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                NO_RIGHTS, new ScheduleDayData(Map.of(PATIENT, patient), Map.of(), Map.of(), Map.of(), Map.of(),
                         List.of())));
 
         assertThat(event.name()).startsWith("Fake Patient");

@@ -275,13 +275,6 @@ public class ScheduleAppointmentComposer {
                             .toString(), null, 760, 680, null));
         }
         screenLinks(links, appointment, demographic, context);
-        String pregnancy = context.data().pregnancyForms().get(demographicNo);
-        if (pregnancy != null) {
-            ScheduleUrl first = new ScheduleUrl(contextPath, "/form/forwardshortcutname").param("formname", pregnancy)
-                    .param("demographic_no", String.valueOf(demographicNo));
-            links.add(new LinkDto("pregnancy", "AR1", pregnancy, first.toString(), null, null, null, null));
-            links.add(new LinkDto("pregnancy", "AR2", pregnancy, first.param("pg", "2").toString(), null, null, null, null));
-        }
         return links;
     }
 

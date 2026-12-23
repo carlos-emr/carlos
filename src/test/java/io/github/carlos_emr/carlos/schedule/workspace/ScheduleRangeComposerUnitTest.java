@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -46,6 +47,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
@@ -145,6 +148,7 @@ class ScheduleRangeComposerUnitTest {
 
         // The interface's own snapshot asks hasPrivilegeReadOnly and isAllowedAccessToPatientRecord.
         when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(security.hasPrivilegeReadOnlyOrThrow(any(), any(), any(), any())).thenCallRealMethod();
         when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), anyString()))
                 .thenAnswer(call -> !denied.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), anyString())).thenReturn(true);
@@ -154,7 +158,7 @@ class ScheduleRangeComposerUnitTest {
             for (Integer patient : call.<Collection<Integer>>getArgument(1)) {
                 demographics.put(patient, demographic(patient));
             }
-            return new ScheduleDayData(demographics, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), dataWarnings);
+            return new ScheduleDayData(demographics, Map.of(), Map.of(), Map.of(), Map.of(), dataWarnings);
         });
     }
 
@@ -290,6 +294,19 @@ class ScheduleRangeComposerUnitTest {
             ScheduleRangeDto range = composer.compose(day(true), VIEW);
 
             assertThat(event(range, "2").restricted()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"_demographic", "_appointment", "_billing", "_appointment.doctorLink", "_masterLink", "_program"})
+        @DisplayName("a right that could not be read fails the range, instead of hiding a patient or a link without a word")
+        void shouldFailRange_whenARightCannotBeRead(String object) {
+            book(2, OTHER, READABLE, "t");
+            // Not when(...): it would run the real method, and stub the call that one makes.
+            doThrow(new IllegalStateException("FAKE failure"))
+                    .when(security).hasPrivilegeReadOnlyOrThrow(any(), eq(object), any(), any());
+
+            assertThatThrownBy(() -> composer.compose(day(true), VIEW)).isInstanceOf(IllegalStateException.class);
+            verifyNoInteractions(dayDataLoader);
         }
 
         @Test

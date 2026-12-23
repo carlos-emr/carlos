@@ -355,7 +355,8 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
      * ordinary rules ({@link #evaluatePrivilege} without the account-lock side effect, and
      * {@link #allowedAccessToPatientRecord}). The rows are read when the first question is asked,
      * inside the caller's operation, so a failed read is answered as a refusal exactly as
-     * {@link #hasPrivilegeReadOnly} answers it, and is tried again by the next question.
+     * {@link #hasPrivilegeReadOnly} answers it, or thrown to a caller that asked to be told
+     * ({@link #hasPrivilegeOrThrow}), and is tried again by the next question.
      */
     private final class Snapshot implements PrivilegeSnapshot {
         private final LoggedInInfo identityInfo;
@@ -409,15 +410,20 @@ public class SecurityInfoManagerImpl implements SecurityInfoManager {
         @Override
         public boolean hasPrivilege(String objectName, String privilege, String demographicNo) {
             try {
-                load();
-                return evaluatePrivilege(identityInfo, objectName, privilege, demographicNo, false,
-                        resolvedIdentity, this::rows);
+                return hasPrivilegeOrThrow(objectName, privilege, demographicNo);
             } catch (PatientDirectiveException ex) {
                 throw ex;
             } catch (Exception ex) {
                 MiscUtils.getLogger().error("Error checking privileges", ex);
             }
             return false;
+        }
+
+        @Override
+        public boolean hasPrivilegeOrThrow(String objectName, String privilege, String demographicNo) {
+            load();
+            return evaluatePrivilege(identityInfo, objectName, privilege, demographicNo, false,
+                    resolvedIdentity, this::rows);
         }
 
         @Override
