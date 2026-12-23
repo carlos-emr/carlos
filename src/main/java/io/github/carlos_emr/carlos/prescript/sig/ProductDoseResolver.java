@@ -346,6 +346,9 @@ final class ProductDoseResolver {
                 return doubt(SigDoubt.STRENGTH_UNKNOWN);
             }
         }
+        if (dose.unit() == DoseUnit.UNSTATED && (mayBeAnAmountOfDrug(dose.min()) || mayBeAnAmountOfDrug(dose.max()))) {
+            return doubt(SigDoubt.UNIT_MISSING);                                   // "0.125 daily" of a 0.125 mg tablet
+        }
         ExactAmount named = unitsNamedByStrength(dose);
         if (named != null) {
             // "Take 500 BID" of a 500 mg tablet is one tablet; "Take 10 daily" of a 5 mg tablet is ten or two
@@ -367,6 +370,29 @@ final class ProductDoseResolver {
         boolean activity = strength.volume() != null && strength.ingredients().stream()
                 .allMatch(each -> each.unit() == DoseUnit.INTERNATIONAL_UNIT);
         return activity && !form.is(Trait.ORAL) && !form.is(Trait.TOPICAL);
+    }
+
+    /**
+     * Whether a number without a unit that is no whole number may be an amount of drug. {@code 0.125}, {@code 1/5} and
+     * {@code 12.5} are no parts of a tablet that anyone takes. {@code 2.5 daily} of a 5 mg tablet may be half a tablet
+     * or two and a half. {@code 1/2 daily} is half a tablet, whatever it holds.
+     */
+    private boolean mayBeAnAmountOfDrug(ExactAmount number) {
+        if (number.wholeValue() >= 0) {
+            return false;
+        }
+        boolean part = number.times(4).wholeValue() > 0 || number.times(3).wholeValue() > 0;
+        boolean decimal = number.toString().indexOf('/') < 0;
+        return !part || number.isAbove(MOST_NAMED_UNITS)
+                || decimal && strength.ingredients().stream().anyMatch(each -> isDose(number, each));
+    }
+
+    /** Whether so many milligrams, or so much in the unit of the strength, come to another number of units. */
+    private boolean isDose(ExactAmount number, ProductStrength.Ingredient each) {
+        ExactAmount units = number.dividedBy(each.amount());
+        ExactAmount inMilligrams = each.unit() == DoseUnit.MICROGRAM ? units.times(1000) : units;
+        return !units.sameValue(number) && (UnitCount.isTakenAtOnce(units, form.is(Trait.SPLITTABLE))
+                || UnitCount.isTakenAtOnce(inMilligrams, form.is(Trait.SPLITTABLE)));
     }
 
     /** How many units hold a number without a unit, when it may be an amount of drug, or {@code null}. */
@@ -402,13 +428,20 @@ final class ProductDoseResolver {
     private boolean agrees(Dose dose, Dose.Strength beside) {
         boolean enemas = rectal && strength.volume() != null && dose.unit() != DoseUnit.MILLILITRE;
         ExactAmount one = enemas ? strength.volume() : ExactAmount.ONE;
-        boolean each = (enemas || strength.volume() == null) && strength.isHeldBy(beside.amount(), beside.unit(), one);
-        boolean total = strength.isHeldBy(beside.amount(), beside.unit(), dose.max().times(one));
+        boolean each = (enemas || strength.volume() == null) && isHeldBy(beside, one);
+        boolean total = isHeldBy(beside, dose.max().times(one));
         return switch (beside.scope()) {
             case EACH -> each;
             case TOTAL, RESTATED -> total;
             case UNSAID -> each || total;
         };
+    }
+
+    /** Both amounts have to fit a combination product: {@code 50/500 mg} is no tablet with 50 mg and 1000 mg. */
+    private boolean isHeldBy(Dose.Strength written, ExactAmount units) {
+        boolean one = written.second() == null || strength.ingredients().size() < 2;
+        return strength.isHeldBy(written.amount(), written.unit(), units)
+                && (one || strength.isHeldBy(written.second(), written.unit(), units));
     }
 
     /**

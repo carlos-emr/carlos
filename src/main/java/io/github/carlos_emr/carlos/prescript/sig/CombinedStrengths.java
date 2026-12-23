@@ -149,6 +149,9 @@ final class CombinedStrengths {
         if (combination && isOnRecord(group)) {
             return group.unit() != null || !isLength(group);
         }
+        if (combination && group.unit() == null) {
+            return isStrengthOfAnother(group) && isBesideACount(i, group.next());
+        }
         // "800 mg/160 mg" of a 400 mg/80 mg tablet, "one 80 mg/12.5 mg tablet" of an unknown product
         boolean pair = group.amounts().size() == 2 && group.slashes() && group.unit() != null;
         int before = tokens.is(i - 1, "x", "(", "of") ? i - 2 : i - 1;
@@ -167,6 +170,27 @@ final class CombinedStrengths {
             left.remove(same);
         }
         return group.amounts().size() == 2 || left.isEmpty();
+    }
+
+    /** {@code 50/500} of a tablet with 50 mg and 1000 mg: one amount fits, so the direction is for another strength. */
+    private boolean isStrengthOfAnother(Group group) {
+        long same = group.amounts().stream().filter(amount -> strength.ingredients().stream()
+                .anyMatch(each -> isSame(each, amount, null))).count();
+        return group.amounts().size() == 2 && same == 1 && !isLength(group);
+    }
+
+    /** {@code Janumet 50/500, 1 tab}, {@code 2 puffs (125/25)}. Elsewhere a pair may be a blood pressure or a date. */
+    private boolean isBesideACount(int i, int next) {
+        int after = tokens.skip(next, ":", ",", "-");
+        int before = tokens.is(i - 1, "(", "of") ? i - 3 : i - 2;
+        return isCount(after) || isCount(before);
+    }
+
+    /** {@code 1 tab}, {@code 1-2 tabs}. */
+    private boolean isCount(int i) {
+        int last = tokens.is(i + 1, "-", "to", "or") && tokens.isNumber(i + 2) ? i + 2 : i;
+        DoseUnit.Written unit = tokens.isNumber(i) ? DoseUnit.of(tokens.at(last + 1).word()) : null;
+        return unit != null && unit.unit().isCounted();
     }
 
     private boolean isSame(ProductStrength.Ingredient ingredient, ExactAmount amount, SigToken unit) {

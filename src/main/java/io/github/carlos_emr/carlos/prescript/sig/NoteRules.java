@@ -560,6 +560,14 @@ final class NoteRules {
         return scan.note(i);
     }
 
+    /** {@code in pain}, {@code you have pain}, and {@code pain} alone, but not {@code pain persists}. */
+    private static boolean isComplaint(SigTokens tokens, int i) {
+        int complaint = tokens.skip(i, "in", "you", "have", "having");
+        int end = complaint + 1;
+        boolean alone = tokens.isEnd(end) || tokens.is(end, ",", "x", "for", ")", ".", "\n");
+        return ComplaintWords.contains(tokens.at(complaint).word()) && (complaint > i || alone);
+    }
+
     /** {@code if pain persists}, {@code when you feel dizzy}. */
     static int conditionOpens(SigPhraseScan scan, int i) {
         boolean once = scan.tokens.is(i, "once") && scan.tokens.is(i + 1, "you", "symptoms", "a", "opened")
@@ -567,9 +575,7 @@ final class NoteRules {
         if (!once && !scan.tokens.is(i, "if", "unless", "when", "should", "while")) {
             return NOT_MINE;
         }
-        int complaint = scan.tokens.skip(i + 1, "in", "you", "have", "having");
-        if (complaint > i + 1 && scan.tokens.is(i, "if", "when") && isAddedToSchedule(scan, i)
-                && ComplaintWords.contains(scan.tokens.at(complaint).word())) {
+        if (scan.tokens.is(i, "if", "when") && isAddedToSchedule(scan, i) && isComplaint(scan.tokens, i + 1)) {
             scan.doubt(SigDoubt.MAY_REPEAT, i);                                    // "1 tab BID and when in pain"
         }
         int step = scan.hasStarted() && scan.tokens.is(i, "if", "when") && scan.tokens.is(i + 1, "tolerated")
@@ -967,7 +973,7 @@ final class NoteRules {
 
     /**
      * Whether {@code and}, {@code also} or {@code as well as} stands between a schedule and this position, so that one
-     * more dose may follow.
+     * more dose may follow. After {@code or} it is another way to take the same dose, which leaves the use as open.
      *
      * @param scan SigPhraseScan the reader
      * @param i    int position
@@ -977,7 +983,8 @@ final class NoteRules {
         SigTokens tokens = scan.tokens;
         int at = tokens.is(i - 1, "also") ? i - 1 : tokens.is(i - 1, "as") && tokens.is(i - 2, "well")
                 && tokens.is(i - 3, "as") ? i - 3 : i;
-        int joint = tokens.is(at - 1, "and", "&", "+", "plus") ? at - 1 : at;
+        boolean or = tokens.is(at - 1, "or") && !scan.has(SigPhrase.AsNeeded.class);
+        int joint = or || tokens.is(at - 1, "and", "&", "+", "plus") ? at - 1 : at;
         int end = tokens.is(joint - 1, ",") ? joint - 1 : joint;
         return joint < i && scan.isRightAfterDosing(end) && scan.has(Dose.class)
                 && (scan.lastBeforeJoint() instanceof Schedule || scan.lastBeforeJoint() instanceof Course);

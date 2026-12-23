@@ -329,7 +329,7 @@ final class RepeatedDoseResolver {
         }
         // "50 mg BID (half a tablet)" is 50 mg in all; "1 tab BID (500 mg)" may name the tablet or the dose.
         boolean whole = strengthFirst && link == Link.BRACKET;
-        before.dose = count.withStrength(strength.max(), strength.unit(), whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
+        before.dose = count.withStrengthOf(strength, whole ? Dose.Scope.TOTAL : Dose.Scope.UNSAID);
         return true;
     }
 

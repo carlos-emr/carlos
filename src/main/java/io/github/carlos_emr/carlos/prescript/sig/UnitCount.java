@@ -34,6 +34,8 @@ record UnitCount(ExactAmount min, ExactAmount max) {
     /** One tablet, one patch. */
     static final UnitCount ONE = new UnitCount(ExactAmount.ONE, ExactAmount.ONE);
 
+    /** Nobody writes a dose of more units by its strength. */
+    private static final ExactAmount MOST_BY_STRENGTH = ExactAmount.of(4);
     /** Less of a liquid than anyone can measure. */
     private static final ExactAmount LEAST_MILLILITRES = ExactAmount.fraction(1, 20);
     /** More of a liquid than one dose of a drug, when it was worked out from the strength. */
@@ -47,6 +49,18 @@ record UnitCount(ExactAmount min, ExactAmount max) {
      */
     boolean isSameAs(UnitCount other) {
         return min.sameValue(other.min) && max.sameValue(other.max);
+    }
+
+    /**
+     * Whether an amount of drug that comes to so many units is a usual dose.
+     *
+     * @param units      ExactAmount how many units hold the amount
+     * @param splittable boolean whether the product may be cut in halves
+     * @return boolean {@code true} for one to four units and, if they may be cut, for a half and for one and a half
+     */
+    static boolean isTakenAtOnce(ExactAmount units, boolean splittable) {
+        int halves = splittable ? units.times(2).wholeValue() : -1;
+        return units.wholeValue() > 0 && !units.isAbove(MOST_BY_STRENGTH) || halves == 1 || halves == 3;
     }
 
     /**

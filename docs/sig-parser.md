@@ -115,6 +115,7 @@ Write the dose, the frequency and the length of each step. A step takes over wha
 | Take 1 tab prn, max 3 per day, x 10 days | 30 | the most in 10 days |
 | Take 1 tab after each loose stool, max 6 per day, x 3 days | 18 | the most in 3 days |
 | Take 1 tab prn x 7 days | none | nothing says how many a day |
+| Take 1 tab TID or less often x 7 days | 21 | the most that is taken |
 | Take 1-2 tabs q4h prn, max 8 per day, x 5 days | none | the schedule comes to 12 a day, the maximum is 8 |
 
 #### Eyes, ears and nostrils
@@ -148,6 +149,15 @@ CARLOS turns an amount of drug into tablets or millilitres with the strength of 
 | Apply 2 g BID x 14 days | gel | 56 g | |
 | Take 500 mg BID x 7 days | tablet | 14 | no strength on file: see below |
 | Take 500 mg BID x 7 days | tablet, 300 mg | none | 500 mg is no usual part of 300 mg tablets |
+| Take 500/125 mg BID x 7 days | tablet, 500 mg/125 mg | 14 | both amounts are those of the tablet |
+| Take 1 tab 50/500 mg BID x 7 days | tablet, 50 mg/1000 mg | none | that is another tablet |
+| Take 500 mg BID x 7 days | suspension, 250 mg | none | 250 mg in how many mL? |
+| Take 10 mL (500 mg) BID x 7 days | suspension, 250 mg | 140 mL | the millilitres are written |
+| Take 1/2 daily x 30 days | tablet, 5 mg | 15 | half a tablet |
+| Take 2.5 daily x 30 days | tablet, 5 mg | none | 2.5 mg, or two and a half tablets? |
+| Take 0.125 daily x 30 days | tablet, 0.125 mg | none | nobody takes an eighth of a tablet |
+
+Always write the unit. A number without one counts tablets, unless it may as well be an amount of the drug.
 
 If no strength is on file, or in the name of a drug you typed in, one ordinary amount counts as one tablet. An amount that one tablet cannot hold (2 g), or a range (“100-200 mg”), gives no quantity.
 
@@ -195,6 +205,7 @@ Reasons, warnings, monitoring and appointments do not change the quantity.
 | Take 1 tab daily x 30 days. Hold if HR < 60 | 30 | counted as written |
 | Take 1 tab BID x 30 days. Reduce to 1/2 tab BID if drowsy | 60 | counted as written |
 | Take 1 tab BID x 7 days, repeat x 2 | 14 | the repeats are refills |
+| Take 1 tab daily 30 minutes before breakfast and other medications x 30 days | 30 | the other drugs are not counted |
 
 #### Typing errors
 
@@ -262,6 +273,10 @@ Some directions look countable and still have two reasonable meanings, or a tota
 | Take 1 tab BID x 7 days, 2 tabs daily x 7 days | none | a second week, or the same week said again? |
 | Take 1 tab BID x 7 days, then 2 tabs daily x 7 days | 28 | clear: “then” makes it a second week |
 | Take 1 tab BID or 2 tabs daily x 7 days | none | one or the other |
+| Take 1 tab BID or as needed x 7 days | none | twice a day, or only when needed? |
+| Take 1 tab BID or if in pain x 7 days | none | the same |
+| Take 1 tab BID as needed x 7 days | 14 | clear |
+| Take 1 tab BID until clear for 14 days | none | 14 days of treatment, or 14 clear days? |
 | Take 1 tab q4h while awake x 7 days | none | depends on how long the patient sleeps |
 | Take 1 tab daily x 30 | 30 | 30 days, which is also 30 tablets |
 | Take 2 tabs daily x 30 | none | 30 days or 30 tablets? |
@@ -555,6 +570,17 @@ A question stops the save only for eye directions, for a reversed range and for 
 | 1 drop in each eye twice weekly x 4 weeks | eye drops | 1 | 16 |
 | 2 drops total (1 in each eye) twice weekly x 4 weeks | eye drops | 1 | 16 |
 | 2 drops (split between both eyes) twice weekly x 4 weeks | eye drops | 2 | 16 |
+
+**Numbers without a unit.** `Take 2 daily` is two tablets. A number that is not whole may be an amount of the drug. It has no quantity if it is no usual part of a tablet (`0.125`, `1/5`, `12.5`), or if it is a decimal that comes to a usual number of tablets by the strength (`2.5` of a 5 mg tablet). A written fraction (`1/2`, `1 1/2`) and “half” are always parts of a tablet. A whole number above 4 that is the strength, or a multiple of it, is also read as an amount of the drug.
+
+**Combination products.** The order of the amounts does not matter. A direction that names two amounts has to name both strengths of the product, also beside a count. One amount is enough if it can be only one of the ingredients. If it is the strength of one ingredient and a usual part of the other, there is no quantity.
+
+| Directions | Product | Quantity | Working |
+| --- | --- | ---: | --- |
+| Take 125/875 mg BID x 7 days | tablet, 875 mg/125 mg | 14 | the tablet's two amounts |
+| Take 875 mg BID x 7 days | tablet, 875 mg/125 mg | 14 | only one ingredient can be meant |
+| Take 25 mg daily x 30 days | tablet, 50 mg/25 mg | none | one tablet by one ingredient, half a tablet by the other |
+| 2 puffs (125/25) BID x 30 days | inhaler, 250 mcg/25 mcg | none | another strength |
 
 **Amounts of drug.** The strength comes from the product's record, or from the name of a drug that was typed in by hand. Without a strength, one fixed amount counts as one unit, as in earlier releases, if one unit can hold it: up to 1.5 g by mouth, up to 4.5 g by injection or rectally, and any amount of a form that is known not to be a tablet or capsule, such as a sachet. A range, two different amounts, and an amount to inhale, inject, insert or use give no quantity. An amount in brackets that is repeated in tablets is one dose; an amount before a bracket that holds the dose is the size of the package.
 

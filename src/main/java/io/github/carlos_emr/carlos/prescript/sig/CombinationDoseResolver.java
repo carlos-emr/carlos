@@ -38,9 +38,6 @@ import java.util.List;
  */
 final class CombinationDoseResolver {
 
-    /** Nobody writes a dose of more units of such a product by its strength. */
-    private static final ExactAmount MOST_UNITS = ExactAmount.of(4);
-
     /** The parts of a tablet that people take. */
     private static final int PARTS = 4;
 
@@ -97,12 +94,7 @@ final class CombinationDoseResolver {
 
     private boolean isPlausible(UnitCount units) {
         return strength.volume() != null ? units.isMeasurableVolume()
-                : isTakenAtOnce(units.min()) && isTakenAtOnce(units.max());
-    }
-
-    private boolean isTakenAtOnce(ExactAmount units) {
-        int halves = splittable ? units.times(2).wholeValue() : -1;
-        return units.wholeValue() > 0 && !units.isAbove(MOST_UNITS) || halves == 1 || halves == 3;
+                : UnitCount.isTakenAtOnce(units.min(), splittable) && UnitCount.isTakenAtOnce(units.max(), splittable);
     }
 
     /** {@code 400/80 mg} of an 800 mg/160 mg tablet: both ingredients have to come to the same number of tablets. */
