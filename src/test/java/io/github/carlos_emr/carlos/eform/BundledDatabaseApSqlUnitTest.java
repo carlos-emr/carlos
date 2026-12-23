@@ -255,6 +255,8 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"next_appt_date", "next_appt_time", "nextf_appt_date", "next_appt_provider_id",
             "next_appt_provider_name"})
     void shouldFindNextAppointment_whenItHasNoStatus(String name) throws Exception {
+        // Read once, for the rows and for what is expected of them: midnight may pass between the two.
+        LocalDate today = LocalDate.now();
         ParameterizedSql query = new EForm().parameterizeAllFields(definition(name).getApSQL());
         try (var connection = DriverManager.getConnection("jdbc:h2:mem:bundled_next_appt;MODE=MySQL");
              var schema = connection.createStatement()) {
@@ -273,9 +275,10 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                     "1, '09:30:00', 'NV', '101'", "1, '09:45:00', 'D', '101'", "2, '15:00:00', 't', '103'",
                     "2, '10:00:00', NULL, '102'", "3, '11:00:00', 't', '103'")) {
                 String[] visit = row.split(", ");
-                try (var insert = connection.prepareStatement("INSERT INTO appointment VALUES (?, DATEADD('DAY', "
-                        + visit[0] + ", CURRENT_DATE), " + visit[1] + ", " + visit[2] + ", " + visit[3] + ")")) {
+                try (var insert = connection.prepareStatement("INSERT INTO appointment VALUES (?, ?, "
+                        + visit[1] + ", " + visit[2] + ", " + visit[3] + ")")) {
                     insert.setObject(1, patient == null || patient.toString().isBlank() ? 0 : patient);
+                    insert.setObject(2, today.plusDays(Long.parseLong(visit[0])));
                     insert.executeUpdate();
                 }
             }
@@ -290,8 +293,8 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                         case "next_appt_provider_id" -> assertThat(rows.getString("provider_no")).isEqualTo("102");
                         case "next_appt_provider_name" -> assertThat(rows.getString("last_name")).isEqualTo("FAKE-102");
                         case "next_appt_date" -> assertThat(rows.getString(1) + " " + rows.getString("start_time"))
-                                .isEqualTo(LocalDate.now().plusDays(2) + " 10:00:00");
-                        default -> assertThat(rows.getString(1)).isEqualTo(LocalDate.now().plusDays(2).toString());
+                                .isEqualTo(today.plusDays(2) + " 10:00:00");
+                        default -> assertThat(rows.getString(1)).isEqualTo(today.plusDays(2).toString());
                     }
                 }
             }

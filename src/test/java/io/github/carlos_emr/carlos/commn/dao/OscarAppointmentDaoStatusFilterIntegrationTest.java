@@ -106,6 +106,15 @@ class OscarAppointmentDaoStatusFilterIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should name the earliest visit of the day as the patient's next appointment")
+    void shouldReturnEarliestVisit_whenTheNextDayHasSeveral() {
+        Appointment early = persist("08:00:00", "T");
+
+        assertThat(oscarAppointmentDao.findNextAppointment(PATIENT)).isNotNull()
+                .extracting(Appointment::getId).isEqualTo(early.getId());
+    }
+
+    @Test
     @DisplayName("should find it when warning of a second booking in the group on one day")
     void shouldFindVisit_forGroupAndDay() {
         MyGroup member = new MyGroup();

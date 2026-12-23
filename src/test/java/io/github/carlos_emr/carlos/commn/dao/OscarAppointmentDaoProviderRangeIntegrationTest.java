@@ -205,6 +205,29 @@ class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    @DisplayName("should order a provider's day alike for a large group and a small one")
+    void shouldKeepTheOrderOfADay_whenProvidersExceedOneBatch() {
+        persist(PROVIDER_A, monday, 9, 0, "T", null);
+        persist(PROVIDER_A, monday, 9, 0, null, null);
+        persist(PROVIDER_A, monday, 9, 0, "a", null);
+        Appointment untimed = persist(PROVIDER_A, monday, 9, 0, "t", null);
+        untimed.setStartTime(null);
+        entityManager.flush();
+        List<String> many = new ArrayList<>(List.of(PROVIDER_A));
+        for (int i = 0; i < OscarAppointmentDaoImpl.PROVIDER_BATCH_SIZE; i++) {
+            many.add(String.format("97%04d", i));
+        }
+
+        List<Appointment> alone = oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday,
+                0, null);
+
+        assertThat(alone).hasSize(4);
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(many, monday, monday, 0, null))
+                .extracting(Appointment::getId)
+                .containsExactlyElementsOf(alone.stream().map(Appointment::getId).toList());
+    }
+
+    @Test
     @DisplayName("should return an empty list without querying for no providers")
     void shouldReturnEmptyList_forNoProviders() {
         assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(), monday, monday, 0, null)).isEmpty();

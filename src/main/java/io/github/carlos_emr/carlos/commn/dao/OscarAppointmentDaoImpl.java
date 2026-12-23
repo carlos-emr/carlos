@@ -593,7 +593,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         Query query = entityManager.createQuery(
                 "SELECT a FROM Appointment a WHERE a.demographicNo = ?1" + VISIT_NOT_CANCELLED_OR_DELETED
                         + "AND (a.appointmentDate > CURRENT_DATE OR (a.appointmentDate = CURRENT_DATE AND a.startTime >= CURRENT_TIME)) "
-                        + "ORDER BY a.appointmentDate");
+                        + "ORDER BY a.appointmentDate, a.startTime, a.id");
         query.setParameter(1, demographicId);
         query.setMaxResults(1);
         return getSingleResultOrNull(query);
@@ -985,13 +985,15 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
     /** Provider numbers bound per IN list; keeps one statement's parameter count bounded for large groups. */
     static final int PROVIDER_BATCH_SIZE = 500;
 
-    /** The day sheet's in-column order, extended across dates and providers; the id breaks ties. */
-    private static final Comparator<Appointment> WORKSPACE_ORDER = Comparator
+    /**
+     * Merges the batches of {@link #findByProvidersAndDateRange}: by date, then provider. A provider's
+     * day is in one batch, already in the day sheet's order, and a stable sort keeps it there. Repeating
+     * that order here would put a visit without a start time, or two statuses that the database's
+     * collation orders otherwise, elsewhere for a large group than for a small one.
+     */
+    private static final Comparator<Appointment> BATCH_ORDER = Comparator
             .comparing(Appointment::getAppointmentDate, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(Appointment::getProviderNo, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(Appointment::getStartTime, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(Appointment::getStatus, Comparator.nullsLast(Comparator.<String>reverseOrder()))
-            .thenComparing(Appointment::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+            .thenComparing(Appointment::getProviderNo, Comparator.nullsLast(Comparator.naturalOrder()));
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the "none" site sentinel); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (the \"none\" site sentinel); not a security or authorization decision")
@@ -1032,7 +1034,7 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         }
         if (providers.size() > PROVIDER_BATCH_SIZE) {
             // Each chunk is ordered on its own; restore the documented order across chunks.
-            results.sort(WORKSPACE_ORDER);
+            results.sort(BATCH_ORDER);
         }
         return results;
     }
