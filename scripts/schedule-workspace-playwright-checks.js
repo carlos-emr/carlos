@@ -1290,13 +1290,27 @@ async function workflow(s) {
           await page.goto(`${base}?mode=${mode}&year=${year}&month=${month}&day=${day}`, { waitUntil: 'domcontentloaded' });
           await settled(page);
           const last = page.locator('[data-sw-minute]').last();
-          await last.scrollIntoViewIfNeeded();
-          await cell(late).waitFor({ state: 'visible' });
-          const visit = await event(late).boundingBox();
-          const eleven = await page.locator(`[data-sw-minute="${23 * 60}"]`).first().boundingBox();
-          const off = mode === 'day' ? visit.y - eleven.y : visit.x - eleven.x;
-          h.assert(Math.abs(off) <= 3, `In the ${mode} view the visit at 23:00 is drawn ${Math.round(off)} px from 23:00`);
+          await cell(late).waitFor({ state: 'attached' });
+          // The timeline goes to the time of day once it is drawn, and its rows follow the times a frame
+          // later: a distance counts once it is the same twice, with the end of the day in the window.
+          const distance = async () => {
+            let before;
+            for (let reads = 0; reads < 30; reads++) {
+              await last.scrollIntoViewIfNeeded();
+              const now = await event(late).evaluate((visit, [minute, edge]) => {
+                const time = document.querySelector(`[data-sw-minute="${minute}"]`);
+                return [visit, time].map(node => Math.round(node.getBoundingClientRect()[edge]));
+              }, [23 * 60, mode === 'day' ? 'top' : 'left']);
+              if (before && now.join() === before.join()) break;
+              before = now;
+              await page.waitForTimeout(100);
+            }
+            return before[0] - before[1];
+          };
+          const off = await distance();
+          h.assert(Math.abs(off) <= 3, `In the ${mode} view the visit at 23:00 is drawn ${off} px from 23:00`);
           await h.screenshot(page, config.screenshotDir, `schedule-workspace-midnight-${mode}`);
+          await distance();
           const end = await last.boundingBox();
           const row = await page.locator('.sw-resource-header').first().boundingBox();
           // Once in each view: a second form asks for the same window, which the browser may still be closing.

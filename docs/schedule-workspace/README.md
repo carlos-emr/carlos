@@ -285,6 +285,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   each slot's code beside the appointments. The calendar scrolls sideways to the fifth provider.
 - [Providers with 10 and 15 minute slots](../images/schedule-workspace/15-workspace-own-slots.png), with
   `receptionist_alt_view=yes`: every column has its own times.
+- [45-minute slots to midnight, before and after](../images/schedule-workspace/26-workspace-slots-to-midnight.png):
+  every visit is drawn at its time, and the last slot, 23:45, ends with the day.
 - [Two visits at the same time in narrow columns](../images/schedule-workspace/20-workspace-side-by-side.png):
   each line ends in **…**, and the second one has been opened. The message at the bottom right lies
   over the schedule.
