@@ -168,7 +168,8 @@
     var moving = {};
     // Appointments whose status was just changed: held until a range brings their new version.
     var outdated = {};
-    // Appointments whose move was stored but whose encounter/billing links still await a range reload.
+    // Appointments moved, or perhaps moved, since the range was read, each with the kinds of its links that
+    // still say the date, time or provider it had (ScheduleAppointmentComposer.links).
     var staleMovedLinks = {};
     var pendingReload = false;
     // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
@@ -466,8 +467,11 @@
       if (!render.openable(link, ctx, root.location.href)) {
         return;
       }
-      if (appointment && staleMovedLinks[appointment.id]
-          && (link.kind === 'encounter' || link.kind === 'billing')) {
+      if (appointment && (moving[appointment.id] || staleMovedLinks[appointment.id] || []).indexOf(link.kind) >= 0) {
+        notice('rangeLoading', {level: 'info'});
+        if (!inFlight) {
+          load();
+        }
         return;
       }
       var height = link.height || 700;
@@ -864,8 +868,12 @@
         end: render.isoMinute(ends)
       };
       var shownOn = viewsShown;
+      // The links whose address says when the visit is and, if it changes provider, with whom. The edit
+      // link says neither: its form reads the stored record. Added to those an earlier move left stale.
+      var staleKinds = (staleMovedLinks[appointment.id] || []).concat('encounter', 'billing',
+        target === appointment.resourceId ? [] : ['master', 'form']);
       pendingMoves++;
-      moving[appointment.id] = true;
+      moving[appointment.id] = staleKinds;
       send([]);
 
       // Puts the appointment back where it was, unless another view has been opened meanwhile:
@@ -894,7 +902,18 @@
           + inclusiveEnd.getHours() + ':' + String(inclusiveEnd.getMinutes()).padStart(2, '0');
       }
 
-      /** Updates the mounted cell's spoken time and disables stale encounter/billing links until reload. */
+      /** Takes the stale links away until the range is read again, whether or not the visit is drawn anew. */
+      function holdStaleLinks() {
+        if (Array.isArray(appointment.links)) {
+          appointment.links = appointment.links.filter(function (link) {
+            return !link || staleKinds.indexOf(link.kind) < 0;
+          });
+        }
+        staleMovedLinks[appointment.id] = staleKinds;
+        syncMovedDom(appointment);
+      }
+
+      /** Updates the mounted cell's spoken time and disables its stale links until reload. */
       function syncMovedDom(movedAppointment) {
         var visit = drawn['a' + movedAppointment.id];
         if (!visit || typeof visit.querySelectorAll !== 'function') {
@@ -905,7 +924,7 @@
         });
         Array.prototype.forEach.call(visit.querySelectorAll('[data-sw-control]'), function (node) {
           var control = node.getAttribute('data-sw-control') || '';
-          if (control.indexOf('encounter ') === 0 || control.indexOf('billing ') === 0) {
+          if (staleKinds.indexOf(control.split(' ')[0]) >= 0) {
             node.removeAttribute('href');
             if (Object.prototype.hasOwnProperty.call(node, 'href')) {
               delete node.href;
@@ -940,16 +959,9 @@
               return entry && entry.kind === 'time' ? {kind: 'time', text: movedTime} : entry;
             });
           }
-          // Encounter and billing links carry the pre-move date, start time and provider in their
-          // query parameters; disable them until the range reload refreshes them from the server.
-          // The edit link stays active because it reads date and start time from the stored record.
-          if (Array.isArray(appointment.links)) {
-            appointment.links = appointment.links.filter(function (link) {
-              return !link || (link.kind !== 'encounter' && link.kind !== 'billing');
-            });
-          }
-          staleMovedLinks[appointment.id] = true;
-          syncMovedDom(appointment);
+          holdStaleLinks();
+          // The pointer that let it go may have opened the tooltip before this answer, with the old time.
+          hideTooltip();
           notice('moved', {level: 'success'});
           load();
         }).catch(function (failure) {
@@ -980,6 +992,7 @@
           if (!failure || failure.kind === 'network' || failure.kind === 'failed') {
             // Held until then: the place it was put back to may no longer be its own.
             outdated[appointment.id] = true;
+            holdStaleLinks();
             pendingReload = true;
           }
           flushReload();

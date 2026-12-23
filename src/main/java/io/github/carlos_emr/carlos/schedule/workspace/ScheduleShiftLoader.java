@@ -42,6 +42,10 @@ public class ScheduleShiftLoader {
     private final ScheduleDateDao scheduleDateDao;
     private final ScheduleHolidayDao scheduleHolidayDao;
 
+    /**
+     * @param scheduleDateDao    the days providers work, and the template of each
+     * @param scheduleHolidayDao the clinic's holidays
+     */
     public ScheduleShiftLoader(ScheduleDateDao scheduleDateDao, ScheduleHolidayDao scheduleHolidayDao) {
         this.scheduleDateDao = scheduleDateDao;
         this.scheduleHolidayDao = scheduleHolidayDao;

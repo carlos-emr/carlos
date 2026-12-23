@@ -159,6 +159,7 @@
       dropdown.hidden = true;
       clear(dropdown);
       input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
       activeIndex = -1;
     }
 
@@ -267,6 +268,7 @@
     function resultRow(item, index) {
       var row = doc.createElement('div');
       row.className = 'qs-result-row' + (index % 2 === 1 ? ' qs-alt' : '');
+      row.id = 'qs-result-' + index;
       row.setAttribute('role', 'option');
       row.setAttribute('aria-selected', 'false');
       row.addEventListener('click', function (event) {
@@ -370,6 +372,7 @@
 
     function render(data) {
       clear(dropdown);
+      input.removeAttribute('aria-activedescendant');
       activeIndex = -1;
       if (!Array.isArray(data) || data.length === 0) {
         dropdown.appendChild(message('qs-no-results', label('quickSearch.noPatientsFound', 'No patients found')));
@@ -422,12 +425,17 @@
       });
     }
 
+    /** The focus stays in the search box: the box names the row the arrow keys are on, for a screen reader. */
     function updateActive(rows) {
+      if (activeIndex < 0) {
+        input.removeAttribute('aria-activedescendant');
+      }
       Array.prototype.forEach.call(rows, function (row, index) {
         var isActive = index === activeIndex;
         row.classList.toggle('qs-active', isActive);
         row.setAttribute('aria-selected', isActive ? 'true' : 'false');
         if (isActive) {
+          input.setAttribute('aria-activedescendant', row.id);
           row.scrollIntoView({block: 'nearest'});
         }
       });

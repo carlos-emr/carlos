@@ -72,6 +72,13 @@ public class ScheduleResourceResolver {
     private final MyGroupAccessRestrictionDao restrictionDao;
     private final ProviderDao providerDao;
 
+    /**
+     * @param securityInfoManager the login's rights
+     * @param siteDao             the sites, and the providers who work at them
+     * @param myGroupDao          the providers of a group
+     * @param restrictionDao      the groups a login may not open
+     * @param providerDao         the providers themselves
+     */
     @Autowired
     public ScheduleResourceResolver(SecurityInfoManager securityInfoManager, SiteDao siteDao, MyGroupDao myGroupDao,
                                     MyGroupAccessRestrictionDao restrictionDao, ProviderDao providerDao) {

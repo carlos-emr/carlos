@@ -38,6 +38,10 @@ public class ScheduleWorkspacePreferenceResolver {
     private final UserPropertyDAO userPropertyDao;
     private final SystemPreferencesDao systemPreferencesDao;
 
+    /**
+     * @param userPropertyDao      the provider's own choices
+     * @param systemPreferencesDao the clinic default, for a provider who made none
+     */
     public ScheduleWorkspacePreferenceResolver(UserPropertyDAO userPropertyDao,
                                                SystemPreferencesDao systemPreferencesDao) {
         this.userPropertyDao = userPropertyDao;

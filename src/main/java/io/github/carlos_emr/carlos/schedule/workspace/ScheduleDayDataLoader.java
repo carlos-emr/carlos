@@ -65,6 +65,13 @@ public class ScheduleDayDataLoader {
     private final IntFunction<String> pregnancyForms;
     private final boolean pregnancyEnabled;
 
+    /**
+     * @param demographicDao     patients of the range, read together
+     * @param demographicCustDao their notes and alerts
+     * @param ticklerDao         their active ticklers
+     * @param userPropertyDao    the colours of the patients' own doctors
+     * @param preventionManager  their prevention warnings
+     */
     @Autowired
     public ScheduleDayDataLoader(DemographicDao demographicDao, DemographicCustDao demographicCustDao,
                                  TicklerDao ticklerDao, UserPropertyDAO userPropertyDao,

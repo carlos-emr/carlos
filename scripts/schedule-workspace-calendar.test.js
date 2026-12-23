@@ -1965,8 +1965,10 @@ test('an accepted move updates the tooltip and spoken time even when the range r
     event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
     newResource: {id: '999998'}, revert() { throw new Error('not reverted'); }
   });
+  page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}}, el: visit});
   page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
   await page.settle();
+  assert.equal(page.byId('sw-tooltip').hidden, true, 'opened before the answer, it says the old time');
   await page.refuse({kind: 'network', status: 0});
 
   assert.equal(dto.tooltip.find((line) => line.kind === 'time').text, '10:00-10:14');
@@ -1974,6 +1976,66 @@ test('an accepted move updates the tooltip and spoken time even when the range r
   page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}}, el: visit});
   assert.match(page.byId('sw-tooltip').textContent, /10:00-10:14/);
   assert.doesNotMatch(page.byId('sw-tooltip').textContent, /9:00-9:14/);
+});
+
+/** A visit at nine whose links say so, moved by `change`, once the move is answered by `outcome`. */
+async function movedVisit(change, outcome) {
+  const link = (kind, label) => ({kind, label, url: '/carlos/' + kind + '?startTime=09:00:00', window: 'FAKE-' + kind});
+  const dto = appointment({
+    links: [link('encounter', 'E'), link('billing', 'B'), link('master', 'M'), link('form', 'F'), link('rx', 'Rx')]
+  });
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [dto]}));
+  const move = (to) => page.calendar.options.eventDrop({
+    event: {start: new Date(2026, 11, 21, to.hour, 0), end: new Date(2026, 11, 21, to.hour, 15),
+      extendedProps: {kind: 'appointment', sw: dto}},
+    newResource: {id: to.provider || dto.resourceId}, revert() {}
+  });
+  move(change);
+  /** The kinds of links that open something, from the visit as it is drawn now. */
+  const opening = () => dtoLinks.filter((kind) => {
+    const before = page.popups.length;
+    all(page.visit('aa-1'), (node) => node.classList.contains('sw-link-' + kind)).forEach((node) => node.fire('click'));
+    return page.popups.length > before;
+  });
+  const dtoLinks = dto.links.map((entry) => entry.kind);
+  const unanswered = opening();
+  if (outcome) page.posts[0].reject(outcome);
+  else page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  return {page, move, unanswered, opening};
+}
+
+test('a moved visit keeps every link that says neither its old time nor its old provider', async () => {
+  const sameProvider = await movedVisit({hour: 10});
+  assert.deepEqual(sameProvider.unanswered, ['master', 'form', 'rx'], 'the server may put it at its new time any moment');
+  assert.deepEqual(sameProvider.opening(), ['master', 'form', 'rx']);
+  const otherProvider = await movedVisit({hour: 10, provider: '999997'});
+  assert.deepEqual(otherProvider.unanswered, ['rx']);
+  assert.deepEqual(otherProvider.opening(), ['rx'], 'the master record and the forms name the provider too');
+
+  // Moved on within the new column before any range was read, it still names the first provider there.
+  await otherProvider.page.refuse({kind: 'network', status: 0});
+  otherProvider.move({hour: 11, provider: '999997'});
+  otherProvider.page.posts[1].resolve({appointmentNo: 1, editVersion: '1766300100000'});
+  await otherProvider.page.settle();
+  assert.deepEqual(otherProvider.opening(), ['rx']);
+});
+
+test('a click on a link that waits for the schedule says so, and asks for the schedule if nothing has', async () => {
+  const {page, opening} = await movedVisit({hour: 10});
+  await page.refuse({kind: 'network', status: 0});
+  assert.equal(page.unanswered().length, 0);
+  assert.deepEqual(opening(), ['master', 'form', 'rx']);
+  assert.match(page.byId('sw-notices').textContent, /rangeLoading/);
+  assert.equal(page.unanswered().length, 1);
+});
+
+test('the links wait after a move whose answer was lost, and not after a refused one', async () => {
+  const lost = await movedVisit({hour: 10}, {kind: 'network', status: 0});
+  assert.deepEqual(lost.opening(), ['master', 'form', 'rx'], 'it may have been moved');
+  const refused = await movedVisit({hour: 10}, {kind: 'invalid', status: 422, error: 'siteMismatch'});
+  assert.deepEqual(refused.opening(), ['encounter', 'billing', 'master', 'form', 'rx']);
 });
 
 test('an accepted move disables encounter and billing links until reload while edit keeps working', async () => {
@@ -2016,10 +2078,9 @@ test('an accepted move disables encounter and billing links until reload while e
   assert.equal(page.popups.length, 1);
   assert.equal(page.popups[0].url, editUrl);
 
-  // Once the range reload succeeds, refreshed server links are active again.
+  // Once the range reload the clicks asked for succeeds, refreshed server links are active again.
   const freshEncounter = '/carlos/encounter/IncomingEncounter?appointmentNo=1&appointmentDate=2026-12-21&startTime=10:00:00';
   const freshBilling = '/carlos/billing?appointment_no=1&appointment_date=2026-12-21&start_time=10:00:00';
-  page.controller.refresh();
   await page.answer(rangeAnswer({appointments: [appointment({
     resourceId: '999997', start: '2026-12-21T10:00:00', end: '2026-12-21T10:15:00',
     links: [

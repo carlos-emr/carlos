@@ -112,6 +112,9 @@ function fakeElement(extra) {
     setAttribute(name, value) {
       this.attributes[name] = value;
     },
+    removeAttribute(name) {
+      delete this.attributes[name];
+    },
     focus() {},
     contains() {
       return true;
@@ -294,6 +297,9 @@ function searchPage(t, slotAnswer, extra = {}) {
       appendChild(child) { element.childNodes.push(child); return child; },
       removeChild(child) { element.childNodes = element.childNodes.filter((c) => c !== child); return child; },
       setAttribute(name, value) { element.attributes[name] = String(value); },
+      removeAttribute(name) { delete element.attributes[name]; },
+      classList: {toggle() {}},
+      scrollIntoView() {},
       addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
       fire(type, event) {
         (listeners[type] || []).forEach((listener) => listener(Object.assign({preventDefault() {}, stopPropagation() {}},
@@ -301,7 +307,8 @@ function searchPage(t, slotAnswer, extra = {}) {
       },
       focus() {},
       contains: () => true,
-      querySelectorAll: () => [],
+      querySelectorAll: (selector) => (selector === '.qs-result-row'
+        ? element.childNodes.filter((child) => /\bqs-result-row\b/.test(child.className)) : []),
       get textContent() { return element.childNodes.map((child) => child.textContent).join(''); },
       set textContent(value) { element.childNodes = [{nodeType: 3, textContent: String(value)}]; }
     };
@@ -398,6 +405,31 @@ test('a search posts its text with the token, and one that is never answered say
   await page.settle();
   assert.match(dropdown.textContent, /The patient search failed\./);
   assert.equal(dropdown.hidden, false);
+});
+
+test('the search box names the result the arrow keys are on, and none once the list is gone', async (t) => {
+  const page = searchPage(t);
+  await page.search();
+  const {quickSearch: box, quickSearchDropdown: list} = page.elements;
+  const key = (name) => box.fire('keydown', {key: name});
+  const named = () => list.childNodes.filter((row) => row.id && row.id === box.attributes['aria-activedescendant'])
+    .map((row) => row.textContent.slice(0, 13));
+  const ids = list.childNodes.filter((row) => row.id).map((row) => row.id);
+  assert.equal(new Set(ids).size, 3, 'each result can be told from the others');
+  assert.equal('aria-activedescendant' in box.attributes, false, 'nothing is chosen until a key chooses it');
+  key('ArrowDown');
+  assert.deepEqual(named(), ['FAKE, PATIENT']);
+  key('ArrowDown');
+  assert.deepEqual(named(), ['FAKE, NOMRP (']);
+  key('ArrowUp');
+  key('ArrowUp');
+  assert.equal('aria-activedescendant' in box.attributes, false, 'back in the text');
+  key('ArrowDown');
+  await page.search();
+  assert.equal('aria-activedescendant' in box.attributes, false, 'new results: none is chosen yet');
+  key('ArrowDown');
+  key('Escape');
+  assert.equal('aria-activedescendant' in box.attributes, false, 'the list is closed');
 });
 
 test('Appt finds the provider\'s next free slot, moves the schedule to its day and opens the booking there', async (t) => {

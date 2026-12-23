@@ -84,6 +84,17 @@ public class ScheduleRangeComposer {
     private final SecurityInfoManager securityInfoManager;
     private final Clock clock;
 
+    /**
+     * @param settingsLoader      the login's settings
+     * @param resourceResolver    the providers offered, by group, site and view
+     * @param shiftLoader         the days they work, and the holidays
+     * @param templateComposer    their templates, in the slots of each
+     * @param referenceLoader     the names of the appointment reasons
+     * @param dayDataLoader       what is read about the patients of the range, together
+     * @param appointmentComposer one appointment's cell
+     * @param appointmentDao      the appointments of the range
+     * @param securityInfoManager the login's rights
+     */
     @Autowired
     public ScheduleRangeComposer(ScheduleWorkspaceSettingsLoader settingsLoader,
                                  ScheduleResourceResolver resourceResolver, ScheduleShiftLoader shiftLoader,

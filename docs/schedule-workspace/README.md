@@ -193,7 +193,10 @@ free, and it is not shown at all.
   line opens when you come to the appointment. Pointing at an appointment never covers the one
   beside it.
 - An appointment you have just moved, or whose status you have just changed, takes the next change once
-  the schedule has been read again.
+  the schedule has been read again. After a move, its **E** and **B** links open only then too: they
+  would begin a note or a bill at the old time. So do **M** and its forms, if it went to another
+  provider. This takes a moment, unless the schedule cannot be read; the page then says so and offers
+  **Retry**.
 - If CARLOS does not answer when you move an appointment or change its status, the page reads the
   schedule again and says that the change may not have been saved. The message stays until you
   close it, and the appointment cannot be dragged or changed until the schedule has been read.
@@ -272,6 +275,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [Two visits at the same time in narrow columns](../images/schedule-workspace/20-workspace-side-by-side.png):
   each line ends in **…**, and the second one has been opened. The message at the bottom right lies
   over the schedule.
+- [A moved visit while the schedule cannot be read](../images/schedule-workspace/22-workspace-moved-links-wait.png):
+  the details already give the new time, and **E** and **B** are grey until **Retry** has read the
+  schedule.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
   the date has moved on, the day's appointments and template are still being read, and the click
   books nothing and says so.

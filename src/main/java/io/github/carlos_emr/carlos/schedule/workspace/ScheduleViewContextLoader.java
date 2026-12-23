@@ -31,6 +31,9 @@ public class ScheduleViewContextLoader {
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
 
+    /**
+     * @param settingsLoader the group the login saved, used when the session has none
+     */
     @Autowired
     public ScheduleViewContextLoader(ScheduleWorkspaceSettingsLoader settingsLoader) {
         this.settingsLoader = settingsLoader;

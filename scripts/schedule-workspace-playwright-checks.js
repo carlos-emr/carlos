@@ -91,6 +91,7 @@ const STEP = {
   confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
   crowded: 'pointing at one of two visits side by side never covers the other; its hidden links open from "..."',
   move: 'a drag to a free slot stores the new time',
+  unread: 'a moved visit says its new time at once, and its E link opens nothing, the edit form included, until the schedule is read again',
   notice: 'a notice that goes during a drag moves no row: the appointment is stored where it was let go',
   held: 'while the button is down on the calendar no refresh replaces it and no question comes up; both follow the release',
   focus: 'a refresh leaves the keyboard on the link it was on, with the details of its visit shown',
@@ -206,10 +207,11 @@ async function workflow(s) {
   const origin = new URL(config.baseUrl).origin;
 
   await s.step(STEP.legacy, async () => {
-    // Without a choice of its own the login follows the clinic, which may have opted everyone in.
+    // Without a choice of its own (only "true" and "false" are one: ScheduleWorkspacePreferenceResolver)
+    // the login follows the clinic, which may have opted everyone in.
     const own = sql.value(`SELECT COALESCE(MAX(value),'') FROM property
       WHERE provider_no=${h.sqlString(s.provider)} AND name='schedule_open_workspace'`);
-    const workspace = own ? own === 'true' : clinicOpens(sql);
+    const workspace = own === 'true' || (own !== 'false' && clinicOpens(sql));
     const path = new URL(s.schedule.url()).pathname;
     h.assert(path.endsWith('/schedule/workspace') === workspace,
       `The shared test login opened ${path}, not the ${workspace ? 'workspace' : 'legacy schedule'}`);
@@ -471,6 +473,67 @@ async function workflow(s) {
       await reload;
       await settled(page);
       await cell(seeded.second).waitFor({ state: 'visible' });
+    });
+
+    await s.step(STEP.unread, async () => {
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      const visit = cell(seeded.second);
+      const encounter = visit.locator('.sw-link-encounter');
+      const startTime = () => encounter.evaluate(link => link.href && new URL(link.href).searchParams.get('startTime'));
+      h.assert(await startTime() === '10:00:00', `The E link says ${await startTime()}, not the 10:00:00 the visit is at`);
+      const events = '**/schedule/workspace/events?**';
+      await context.route(events, route => route.fulfill({ status: 500, contentType: 'text/plain', body: 'FAKE failure' }));
+      const failed = [];
+      const collect = r => { if (isApi(r, '/schedule/workspace/events', 'GET')) failed.push(r); };
+      page.on('response', collect);
+      try {
+        await Promise.all([
+          page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST') && r.status() === 200),
+          dragTo(page, event(seeded.second), '10:15am'),
+        ]);
+        await page.locator('[data-sw-notice="loadFailed"]').waitFor({ state: 'visible' });
+        await page.waitForFunction(id => document.querySelectorAll(`[data-sw-appointment="${id}"]`).length === 1, seeded.second);
+        const spoken = await visit.locator('.sw-spoken').textContent();
+        h.assert(spoken.startsWith('10:15-10:29 '), `A screen reader is told "${spoken.slice(0, 12)}", not 10:15-10:29`);
+        // Read at once: the tooltip may be closing.
+        const left = await page.evaluate(() => document.querySelector('#sw-tooltip .sw-tooltip-time')?.textContent || '');
+        h.assert(left === '' || left === '10:15-10:29', `Where the visit was let go the tooltip still says ${left}`);
+        await page.mouse.move(5, 5);
+        await event(seeded.second).hover();
+        await page.locator('#sw-tooltip .sw-tooltip-time', { hasText: '10:15-10:29' }).waitFor({ state: 'visible' });
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-moved-unread');
+        h.assert(await encounter.getAttribute('aria-disabled') === 'true' && !await startTime(),
+          `The E link of the moved visit still says ${await startTime()}`);
+        const windows = context.pages().length;
+        const box = await encounter.boundingBox();
+        for (const button of ['left', 'middle']) {
+          await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button });
+        }
+        await page.locator('[data-sw-notice="rangeLoading"]').waitFor({ state: 'visible' });
+        await page.waitForTimeout(500);
+        h.assert(context.pages().length === windows, 'A press on the E link of the moved visit opened a window');
+        const [chart] = await Promise.all([context.waitForEvent('page', { timeout: 15000 }), visit.locator('.sw-link-master').click()]);
+        await chart.waitForURL(/\/demographic\/DemographicEdit\?/, { waitUntil: 'domcontentloaded' });
+        await chart.close();
+      } finally {
+        page.off('response', collect);
+        await context.unroute(events);
+      }
+      await settled(page);
+      failed.forEach(response => excuse(recorder, response, 500, mark));
+      const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET') && r.status() === 200);
+      await page.locator('[data-sw-notice="loadFailed"] .sw-notice-action').click();
+      await reload;
+      await settled(page);
+      h.assert(await startTime() === '10:15:00', `Read again, the E link says ${await startTime()}, not 10:15:00`);
+      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await Promise.all([
+        page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST') && r.status() === 200),
+        dragTo(page, event(seeded.second), '10:00am'),
+      ]);
+      await back;
+      await settled(page);
+      await page.mouse.move(5, 5);
     });
 
     await s.step(STEP.notice, async () => {

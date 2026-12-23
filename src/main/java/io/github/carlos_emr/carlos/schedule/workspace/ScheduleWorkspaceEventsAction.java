@@ -47,6 +47,12 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
     private final transient ScheduleViewContextLoader viewContextLoader;
     private final transient ScheduleClinicMessageLoader clinicMessageLoader;
 
+    /**
+     * @param validator           refuses a range the login may not read
+     * @param rangeComposer       reads and composes the range
+     * @param viewContextLoader   the session's group and site
+     * @param clinicMessageLoader the clinic messages sent with every range
+     */
     @Autowired
     public ScheduleWorkspaceEventsAction(ScheduleWorkspaceRequestValidator validator,
                                          ScheduleRangeComposer rangeComposer,

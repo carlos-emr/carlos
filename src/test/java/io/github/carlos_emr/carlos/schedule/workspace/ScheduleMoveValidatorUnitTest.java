@@ -155,7 +155,7 @@ class ScheduleMoveValidatorUnitTest {
             "editVersion,null", "editVersion,'v 1'", "editVersion,''",
             "providerNo,null", "providerNo,'999997<'", "providerNo,'../x'",
             "start,null", "start,2026-12-21 09:00", "start,2026-12-21T09:00Z", "start,1899-12-31T09:00",
-            "end,null", "end,FAKE", "end,3000-01-01T09:15",
+            "end,null", "end,FAKE", "end,3000-01-01T00:01", "end,3000-01-01T09:15",
             "acknowledged,1", "acknowledged,2", "acknowledged,yes", "acknowledged,OVERLAP",
             "acknowledged,'overlap,'", "acknowledged,',overlap'", "acknowledged,'overlap,FAKE'",
             "acknowledged,'overlap confirmBooking'",
@@ -243,14 +243,25 @@ class ScheduleMoveValidatorUnitTest {
         verifyNoInteractions(templateComposer, appointmentDao);
     }
 
-    @Test
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"2026-12-21T23:00,2026-12-22T00:00", "2999-12-31T23:45,3000-01-01T00:00"})
     @DisplayName("an interval ending at the next midnight is on one date and stored ending 23:59")
-    void shouldAccept_whenEndingAtMidnight() {
-        ScheduleMoveValidator.Result result = validator.validate(
-                move("start", "2026-12-21T23:00", "end", "2026-12-22T00:00"), info, VIEW);
+    void shouldAccept_whenEndingAtMidnight(String start, String end) {
+        ScheduleMoveValidator.Result result = validator.validate(move("start", start, "end", end), info, VIEW);
 
         assertThat(result.accepted()).isTrue();
+        assertThat(result.move().stored().date()).isEqualTo(LocalDate.parse(start.substring(0, 10)));
         assertThat(result.move().stored().end()).isEqualTo(LocalTime.of(23, 59));
+    }
+
+    @Test
+    @DisplayName("the midnight that ends the last year a visit may be in never begins one")
+    void shouldRefuseBadRequest_whenStartingAtTheLastMidnight() {
+        ScheduleMoveValidator.Result result = validator.validate(
+                move("start", "3000-01-01T00:00", "end", "3000-01-01T00:15"), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(400);
+        verifyNoInteractions(settingsLoader, resourceResolver, templateComposer, appointmentDao);
     }
 
     @Test

@@ -67,7 +67,13 @@ function element(tag) {
     },
     matches(selector) { return selector === ':focus-visible' && focused.node === node && focused.keyboard; },
     appendChild(child) { child.parentNode = node; node.childNodes.push(child); return child; },
-    removeChild(child) { node.childNodes = node.childNodes.filter((c) => c !== child); child.parentNode = null; return child; },
+    /** As the browser's: the focus is lost with whatever is taken out of the page around it. */
+    removeChild(child) {
+      if (child.contains && child.contains(focused.node)) focused.node = null;
+      node.childNodes = node.childNodes.filter((c) => c !== child);
+      child.parentNode = null;
+      return child;
+    },
     addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
     fire(type, extra) {
       const event = Object.assign({preventDefault() {}, stopPropagation() {}, currentTarget: node}, extra);
@@ -76,7 +82,10 @@ function element(tag) {
     getBoundingClientRect() { return {top: 0, bottom: 10, left: 0, right: 0}; },
     scrollIntoView() {},
     get textContent() { return node.childNodes.map((child) => child.textContent).join(''); },
-    set textContent(value) { node.childNodes = [{nodeType: 3, textContent: String(value)}]; }
+    set textContent(value) {
+      node.childNodes.slice().forEach(node.removeChild);
+      node.childNodes = [{nodeType: 3, textContent: String(value)}];
+    }
   };
   return node;
 }
@@ -153,7 +162,6 @@ class FakeCalendar {
     this.drawn.splice(0).forEach(({event, el}) => {
       this.options.eventWillUnmount({event, el});
       this.host.removeChild(el);
-      if (el.contains(focused.node)) focused.node = null;
     });
   }
   /** Draws each appointment into an element of its own, as FullCalendar does within the batch. */
@@ -172,7 +180,6 @@ class FakeCalendar {
   redrawContent(id) {
     const {event, el} = this.drawn.find((entry) => entry.event.id === id);
     el.childNodes.slice().forEach((node) => el.removeChild(node));
-    if (el.contains(focused.node)) focused.node = null;
     this.options.eventContent({event}).domNodes.forEach((node) => el.appendChild(node));
   }
   events() { return this.sources.flatMap((source) => source.events); }

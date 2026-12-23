@@ -70,7 +70,7 @@ Direct audit of upstream `fullcalendar/fullcalendar-workspace` (v7.2.0):
    Content-Security-Policy: script-src 'self'; script-src-attr 'none'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'
    ```
    - `style-src-elem 'self'` blocks `<style>` tag injection while `style-src-attr 'unsafe-inline'` allows FullCalendar's element-level positioning attributes (`style="top:...; bottom:...; --fc-event-color:..."`).
-   - `connect-src 'self'` enforces at the browser engine level that no script can ever contact an external origin.
+   - `connect-src 'self'` has the browser refuse any `fetch`, `XMLHttpRequest`, `WebSocket`, `EventSource` or `sendBeacon` to another origin. It does not govern navigation: the page still opens the clinic's own Resources and Help addresses.
    - `request.setAttribute("carlosLinkedScripts", Boolean.TRUE)` ensures shared filters keep linked-script mode with zero inline scripts.
 3. **No PHI caching or storage**:
    - `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` on `/schedule/workspace` and every `/schedule/workspace/*` JSON endpoint.

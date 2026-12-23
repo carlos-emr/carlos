@@ -779,7 +779,6 @@ body.sw-page {
     background-color: transparent;
     color: inherit;
     cursor: default;
-    pointer-events: none;
 }
 
 .sw-link-separator {

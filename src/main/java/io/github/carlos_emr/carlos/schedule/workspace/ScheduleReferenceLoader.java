@@ -54,6 +54,10 @@ public class ScheduleReferenceLoader {
     private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
     private final LookupListDao lookupListDao;
 
+    /**
+     * @param scheduleTemplateCodeDao the template codes and their colours
+     * @param lookupListDao           the appointment reason codes
+     */
     public ScheduleReferenceLoader(ScheduleTemplateCodeDao scheduleTemplateCodeDao, LookupListDao lookupListDao) {
         this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
         this.lookupListDao = lookupListDao;

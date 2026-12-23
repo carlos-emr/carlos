@@ -68,6 +68,9 @@ public class ScheduleMoveValidator {
     private static final Pattern VERSION = Pattern.compile("[A-Za-z0-9:._+-]{1,64}");
     private static final Pattern LOCAL_DATE_TIME = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
     static final int PRECONDITION_REQUIRED = 428;
+    /** The midnight that ends 2999, the last year a visit may be in. */
+    private static final LocalDateTime LATEST_END = LocalDateTime.of(3000, 1, 1, 0, 0);
+
     private static final int UNPROCESSABLE = 422;
 
     /** A {@code Yes} template code: the legacy booking prompt asks before booking into it. */
@@ -318,13 +321,17 @@ public class ScheduleMoveValidator {
         return codes;
     }
 
-    /** An ISO local time in whole minutes (a seconds field other than {@code :00} is malformed). */
+    /**
+     * An ISO local time in whole minutes (a seconds field other than {@code :00} is malformed) in the
+     * years 1900 to 2999, whose last midnight is the end of a visit and never the start of one: an end
+     * must come after the start, and none does.
+     */
     private static LocalDateTime dateTime(String value) {
         if (value == null || !LOCAL_DATE_TIME.matcher(value).matches()) {
             return null;
         }
         LocalDateTime parsed = ScheduleWallClock.parse(value);
-        return parsed == null || parsed.getYear() < 1900 || parsed.getYear() > 2999 ? null : parsed;
+        return parsed == null || parsed.getYear() < 1900 || parsed.isAfter(LATEST_END) ? null : parsed;
     }
 
     /**

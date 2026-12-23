@@ -34,6 +34,10 @@ final class ScheduleUrl {
         return this;
     }
 
+    /**
+     * @return the address so far. Its parameters are encoded for a query string; it is not encoded for
+     *         HTML, which is for whoever writes it into a page
+     */
     @Override
     public String toString() {
         return url.toString();
