@@ -80,6 +80,15 @@ class LegacyLabOrderUnitTest {
     }
 
     @Test
+    void shouldGiveThreeEmptyParts_whenTheBirthDateIsNotComplete() {
+        for (String birth : new String[] {null, "", "  ", " / / ", "1980", "1980/05", "1980/05/", "//", "1980/05/01/2", "FAKE"}) {
+            assertThat(LegacyLabOrder.birthDateParts(birth)).as("birth date '%s'", birth).containsExactly("", "", "");
+        }
+        assertThat(LegacyLabOrder.birthDateParts("1980/05/01")).containsExactly("1980", "05", "01");
+        assertThat(LegacyLabOrder.birthDateParts(" 1980-5-1 ")).containsExactly("1980", "5", "1");
+    }
+
+    @Test
     void dateReviewAcceptsTheJspDateFormatAndLeavesConflictingHistoryIntact() {
         for (String form : List.of("LabReq07", "LabReq10")) {
             var history = new Properties();
