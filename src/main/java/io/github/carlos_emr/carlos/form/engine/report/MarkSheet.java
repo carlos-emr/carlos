@@ -114,8 +114,8 @@ final class MarkSheet {
             String kind = mark.text("kind", "");
             float x = mark.number("x", 0) * scaleX;
             float y = y(mark.number("y", 0) + shift);
-            if ("text".equals(kind) || "mark".equals(kind)) reserve(mark, x, y);
             Holds holds = values.holds(mark, "when", scope);
+            if ("mark".equals(kind) || "text".equals(kind) && (holds != Holds.NO || printed.isAnswer(values.expression(mark.at("value"))))) reserve(mark, x, y);
             if (holds == Holds.UNREAD) unread(mark, shift);
             // An empty box does not say why it is empty.
             else if (holds == Holds.NO && "mark".equals(kind) && printed.isEmptyWithRemark(values.expression(mark.at("when")), row)) sign(mark, x, y);
