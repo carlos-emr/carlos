@@ -2,7 +2,7 @@
   "$comment": "One definition of a plot gives the same picture on paper (ChartPlotUnitTest) and on screen. For every series: the place of each point in points from the upper left corner of the art, null where a joined line is interrupted. notDrawn counts the points that are named beside the chart instead. The places are calculated by hand: x runs from 100 to 300 for 0 to 10, y from 400 up to 200 for 0 to 50.",
   "questions": {
     "first": {"type": "decimal", "text": "First"}, "second": {"type": "decimal", "text": "Second"}, "third": {"type": "decimal", "text": "Third"},
-    "day": {"type": "date", "text": "Day"}, "note": {"type": "string", "text": "Note"},
+    "day": {"type": "date", "text": "Day"}, "note": {"type": "string", "text": "Note"}, "unit": {"type": "string", "text": "Unit"},
     "age": {"type": "decimal", "text": "Age", "group": "visits"}, "weight": {"type": "decimal", "text": "Weight", "group": "visits"}
   },
   "x": {"min": 0, "max": 10, "from": 100, "to": 300},
@@ -116,6 +116,35 @@
       ]}],
       "answers": {"second": "25"}, "results": {"list": [{"one": "12 lb"}]},
       "places": [[null, null, null, null, [300, 300]]], "notDrawn": 2
+    },
+    {
+      "name": "the results of if and cases are alternatives: a recorded text in the chosen one is named also when another one is empty",
+      "series": [
+        {"points": [{"x": 0, "y": {"cases": [[{"eq": [{"item": "unit"}, "kg"]}, {"number": {"result": "list", "field": "one"}}], {"number": {"result": "list", "field": "none"}}]}},
+          {"x": 5, "y": {"if": [{"eq": [{"item": "unit"}, "lb"]}, {"item": "first"}, {"number": {"item": "note"}}]}}, {"x": 5, "y": {"cases": [[{"eq": [{"item": "unit"}, "lb"]}, {"item": "first"}], {"item": "second"}]}}]}
+      ],
+      "answers": {"unit": "kg", "note": "about 40", "second": "25"}, "results": {"list": [{"one": "12 lb"}]},
+      "places": [[null, null, [200, 300]]], "notDrawn": 2
+    },
+    {
+      "name": "the condition of if and cases does not count: a recorded text is named also when the condition asks for an empty value",
+      "series": [{"points": [
+        {"x": 0, "y": {"if": [{"answered": [{"item": "first"}]}, {"item": "first"}, {"number": {"item": "note"}}]}}, {"x": 5, "y": {"if": [{"eq": [{"item": "unit"}, "lb"]}, {"item": "first"}, {"number": {"item": "note"}}]}},
+        {"x": 5, "y": {"cases": [[{"eq": [{"item": "unit"}, "lb"]}, {"item": "first"}], [{"eq": [{"item": "unit"}, "kg"]}, {"item": "second"}]]}},
+        {"x": 10, "y": {"cases": [[{"answered": [{"result": "list", "field": "none"}]}, {"number": {"result": "list", "field": "none"}}], {"number": {"result": "list", "field": "one"}}]}}
+      ]}],
+      "answers": {"note": "12 lb", "second": "25"}, "results": {"list": [{"one": "12 lb"}]},
+      "places": [[null, null, null, null]], "notDrawn": 4
+    },
+    {
+      "name": "without a value in any result of if and cases there is nothing to name, whatever the condition reads",
+      "series": [{"points": [
+        {"x": 0, "y": {"if": [{"eq": [{"item": "unit"}, "kg"]}, {"item": "first"}, {"item": "second"}]}}, {"x": 5, "y": {"if": [{"eq": [{"item": "unit"}, "lb"]}, {"item": "first"}, {"item": "second"}]}},
+        {"x": 5, "y": {"cases": [[{"eq": [{"item": "unit"}, "kg"]}, {"item": "first"}], [{"answered": [{"result": "list", "field": "one"}]}, {"number": {"result": "list", "field": "none"}}]]}},
+        {"x": 10, "y": {"cases": [[{"answered": [{"result": "list", "field": "one"}]}, {"number": {"result": "list", "field": "none"}}], {"number": {"result": "list", "field": "empty"}}]}}
+      ]}],
+      "answers": {"unit": "kg", "note": "FAKE"}, "results": {"list": [{"one": "12 lb", "empty": "  "}]},
+      "places": [[null, null, null, null]], "notDrawn": 0
     },
     {
       "name": "a reading that another reading of the same time gives the second value: the observation date can be missing",

@@ -1754,6 +1754,9 @@ describe('the points of a plot', () => {
         assert.deepEqual(given(3, {number: {first: [{item: 'day'}, {result: 'list', field: 'weight'}]}}), [[null, 'Age 3, 12 lb']], 'an empty answer in front of it');
         assert.deepEqual(given(3, {number: {first: [{item: 'day'}, {result: 'list', field: 'none'}]}}), [[null, null]]);
         assert.deepEqual(given(3, {number: {concat: [{item: 'note'}, {result: 'list', field: 'weight'}]}}), [[null, 'Age 3, not usable here']], 'neither of the two is the value');
+        const choice = (chosen, other) => ({number: {if: [{answered: [{item: 'note'}]}, chosen, other]}});
+        assert.deepEqual(given(3, choice({result: 'list', field: 'weight'}, {result: 'list', field: 'none'})), [[null, 'Age 3, 12 lb']]);
+        assert.deepEqual(given(3, choice({result: 'list', field: 'weight'}, {result: 'list', field: 'more'})), [[null, 'Age 3, not usable here']], 'nobody can tell which of the two it was');
         assert.deepEqual(given(3, read('none')), [[null, null]]);
     });
 
