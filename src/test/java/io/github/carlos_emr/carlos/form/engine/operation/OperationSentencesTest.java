@@ -57,7 +57,7 @@ class OperationSentencesTest {
     private static final Pattern SAID = Pattern.compile("(?:new OperationFailure|Remark[.]of|OperationFailure[.]about|return about)\\(");
     private static final Pattern WORDS = Pattern.compile("\\p{L}{2,}[,:]? \\p{L}{2,}");
     /** For whoever writes a package or runs the site, and never shown: programming errors, faults of a package, missing rights, the log and the audit. */
-    private static final Pattern TECHNICAL = Pattern.compile("(?:IllegalArgument|IllegalState|UnsupportedOperation|Security)Exception\\(|getLogger\\(\\)|requireNonNull\\(|\\brequire\\(|\\baudit\\(|\"missing required sec object |SELECT ");
+    private static final Pattern TECHNICAL = Pattern.compile("(?:IllegalArgument|IllegalState|UnsupportedOperation|Security)Exception\\(|getLogger\\(\\)|requireNonNull\\(|\\brequire\\(|\\baudit\\(|\"missing required sec object |SELECT |\"UPDATE \\w+ SET ");
     /** What laboratories and the clinic have stored is compared with these. */
     private static final Set<String> STORED = Set.of("\"CHANGED TO FINAL\"", "\"ENTERED - NOT VERIFIED\"", "\"Blood Pressure\"");
 
