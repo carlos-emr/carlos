@@ -226,6 +226,19 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should throw a failed read of the grants as it does one of the roles, and read again")
+    void shouldThrowAndReadAgain_whenTheGrantsCannotBeRead() {
+        grant("_lab", "doctor", "r", 0);
+        var outage = new IllegalStateException("synthetic outage");
+        var rows = privileges.findByObjectNames(names());
+        doThrow(outage).doReturn(rows).when(privileges).findByObjectNames(any());
+        var snapshot = security.readOnlySnapshot(info, names());
+
+        assertThatThrownBy(() -> snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isSameAs(outage);
+        assertThat(snapshot.hasPrivilegeOrThrow("_lab", "r", null)).isTrue();
+    }
+
+    @Test
     @DisplayName("should answer as hasPrivilege does when an implementation cannot tell a failure from a refusal")
     void shouldAnswerAsHasPrivilege_forAnImplementationWithoutTheDistinction() {
         var snapshot = new SecurityInfoManager.PrivilegeSnapshot() {

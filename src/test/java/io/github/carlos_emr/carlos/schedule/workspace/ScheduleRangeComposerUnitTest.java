@@ -33,6 +33,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -200,6 +201,8 @@ class ScheduleRangeComposerUnitTest {
         appointment.setName("FAKE-Booked" + patient);
         appointment.setReason("FAKE reason " + patient);
         appointment.setNotes("FAKE notes " + patient);
+        // Fixed: the clock's own digits would reach the answer, and could hold a patient's number.
+        appointment.setUpdateDateTime(new Date(1_766_300_000_000L));
         appointments.add(appointment);
         return appointment;
     }

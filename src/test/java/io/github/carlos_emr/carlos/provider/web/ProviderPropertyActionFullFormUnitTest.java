@@ -45,6 +45,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -337,12 +338,15 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     @ParameterizedTest
+    @NullSource
     @ValueSource(strings = {"", "yes", "on", "TRUE"})
     @DisplayName("Save ignores a malformed or missing Schedule Workspace value instead of turning it off (#7452)")
     void shouldLeaveScheduleWorkspaceSettings_whenValueMalformed(String value) {
         request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
-        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, value);
-        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, value);
+        if (value != null) {
+            request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, value);
+            request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, value);
+        }
 
         save();
 

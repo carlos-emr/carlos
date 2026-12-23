@@ -155,7 +155,8 @@ function excuse(recorder, response, status, mark) {
   for (let i = recorder.consoleIssues.length - 1; i >= mark.console; i--) {
     const entry = recorder.consoleIssues[i];
     const statuses = Array.from(entry.text.matchAll(/status of (\d{3})\b/g), match => Number(match[1]));
-    if (statuses.includes(status)) recorder.consoleIssues.splice(i, 1);
+    // The line's place is the address that was refused: another one's line stays, whatever its status.
+    if (statuses.includes(status) && entry.location.url === response.url()) recorder.consoleIssues.splice(i, 1);
   }
 }
 
@@ -1345,6 +1346,7 @@ async function workflow(s) {
       const base = `${String(config.baseUrl).replace(/\/$/, '')}/schedule/workspace`;
       const browser = await context.newCDPSession(page);
       let early;
+      await assertNoViolations(page, 'the workspace before the day the clocks change');
       try {
         sql.execute(`UPDATE ProviderPreference SET startHour=0,endHour=5,everyMin=15 WHERE providerNo=${owner}`);
         early = h.insertId(sql, `INSERT INTO appointment (provider_no,appointment_date,start_time,end_time,name,
