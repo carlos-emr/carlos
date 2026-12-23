@@ -385,3 +385,13 @@ class CoveragePolicyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Fabricated executableLines'):
             policy.import_sources(manifest, bad_path, [self.source], allow_cleanroom_rebaseline=True, jacoco_xml=report)
 
+    def test_a_measured_floor_is_the_share_the_checker_computes_from_the_same_report(self):
+        manifest = self.migrate()
+        report = self.root / 'jacoco.xml'
+        report.write_text('<report><package name="example"><sourcefile name="Guard.java">'
+                          '<line nr="1" ci="1" mi="0" cb="11" mb="1"/></sourcefile></package></report>')
+        policy.measure_from_jacoco(manifest, report, [self.source], 'FAKE lane', allow_cleanroom_rebaseline=True)
+        branches = policy.load_policy(manifest)['files'][self.source]['branches']
+        self.assertEqual(branches, floors.percentage(11, 1))
+        self.assertLess(branches, 91.67, 'rounded up, the floor is more than what it was measured from')
+

@@ -269,7 +269,8 @@ def _jacoco_metrics_for_source(jacoco_lines, source):
     miss_br = sum(mb for _ci, _mi, _cb, mb in rows.values())
 
     def pct(cov, miss):
-        return round(100.0 * cov / (cov + miss), 2) if (cov + miss) else 100.0
+        # Not rounded: check-coverage-floors.py compares the same quotient, and 91.67 is more than 11 of 12.
+        return 100.0 * cov / (cov + miss) if (cov + miss) else 100.0
 
     return {
         'executableLines': exec_lines,
