@@ -241,6 +241,8 @@ class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
     void shouldRejectRange_whenDatesAreMissingOrReversed() {
         assertThatThrownBy(() -> oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), null, monday,
                 0, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, null,
+                0, null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), tuesday,
                 monday, 0, null)).isInstanceOf(IllegalArgumentException.class);
     }
