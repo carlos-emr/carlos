@@ -60,6 +60,39 @@ class DispenseCalculatorUnitTest {
         assertThat(DispenseCalculator.findNPerDay(code)).isEqualTo(doses);
     }
 
+    @Test
+    void shouldPreserveTheWeekdayRestriction_whenTheCodeAloneLosesIt() {
+        ParsedSig named = parse("1 tab every Monday for 10 days starting Tuesday");
+        ParsedSig weekly = parse("1 tab every week for 10 days");
+
+        assertThat(named.frequencyCode()).isEqualTo(weekly.frequencyCode());
+        assertThat(named.calendarDependent()).isTrue();
+        assertThat(named.suggestedQuantity()).isOne();
+        assertThat(named.suggestionSites()).isZero();
+        assertThat(weekly.calendarDependent()).isFalse();
+        assertThat(weekly.suggestedQuantity()).isEqualTo(2);
+        assertThat(weekly.suggestionSites()).isOne();
+    }
+
+    @Test
+    void shouldPermitWholeWeeksButNotPartialWeeks_whenConvertingFromARestrictedSchedule() {
+        String base = "Take 1 tab on Mon and Tue";
+        assertThat(parse(base).suggestionSites()).isOne();
+        assertThat(parse(base + " for 14 days").suggestionSites()).isOne();
+        assertThat(parse(base + " for 10 days").suggestionSites()).isZero();
+        assertThat(parse(base + " for 10 days starting Monday").suggestionSites()).isZero();
+    }
+
+    @Test
+    void shouldRequireCompletePeriodsForAWeekdayPattern_evenWithAFractionalDose() {
+        String frequency = "BID 2 days weekly";
+        ExactAmount dose = ExactAmount.parse("1/3");
+        assertThat(DispenseCalculator.wholeWeeksCoveredBy(new BigDecimal("4.0"), dose, frequency)).isEqualTo("3");
+        assertThat(DispenseCalculator.wholeWeeksCoveredBy(new BigDecimal("3.9"), dose, frequency)).isNull();
+        assertThat(DispenseCalculator.wholeWeeksCoveredBy(BigDecimal.ZERO, dose, frequency)).isNull();
+        assertThat(DispenseCalculator.wholeWeeksCoveredBy(BigDecimal.ONE, dose, "BID")).isNull();
+    }
+
     /**
      * Every code that is saved for a direction means the same when it is read back, and it can be converted exactly
      * when the direction offers places to multiply by: the card asks this class for a length only then.

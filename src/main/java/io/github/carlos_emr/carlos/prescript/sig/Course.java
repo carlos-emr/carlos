@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.time.DayOfWeek;
+
 /**
  * How long something is taken.
  *
@@ -83,9 +85,17 @@ record Course(ExactAmount days, ExactAmount amount, int unitDays, Counted counte
      * for a year is taken 12 times. 31 days hold one month, and 92 days three.
      *
      * @param schedule Schedule how often the dose is taken
-     * @return ExactAmount number of administrations
+     * @return ExactAmount number of administrations, or {@code null} for an unresolved calendar
      */
     ExactAmount administrations(Schedule schedule) {
+        return administrations(schedule, null);
+    }
+
+    /** A weekday schedule uses all the calendar days, including the extra day after 52 full weeks. */
+    ExactAmount administrations(Schedule schedule, DayOfWeek start) {
+        if (schedule.calendarDependent()) {
+            return schedule.calendarAdministrations(days, start);
+        }
         if (unitDays == DAYS_A_YEAR && schedule.days() % DAYS_A_MONTH == 0) {
             return schedule.administrations(amount.times(MONTHS_A_YEAR * DAYS_A_MONTH));
         }

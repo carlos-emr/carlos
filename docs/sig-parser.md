@@ -598,6 +598,7 @@ A `SigToken` has a kind, the word in its agreed spelling, the text as typed, and
 | --- | --- |
 | `Dose` | 1 tab, 1-2 tabs, 500 mg |
 | `Schedule` | BID, every 2 days, on Mon and Wed, at bedtime |
+| `StartDay` | starting Monday |
 | `Course` | for 7 days, x 2/52, for 6 doses |
 | `Site` | in both eyes, in each nostril |
 | `Method`, `Route` | take, PO |
@@ -625,11 +626,11 @@ A `SigDoubt` is one exact way in which a quantity could be wrong. The prescriber
 | `MAY_CHANGE` | `CONDITIONAL_DOSE`, `DOSE_CHANGE`, `FREQUENCY_CHANGE`, `DOSE_LEFT_OUT`, `EXTRA_DOSE`, `EXTRA_DOSE_AT_A_TIME`, `MAY_REPEAT`, `LIMITED_USE`, `HOURLY_WHILE_AWAKE` | Take 1 tab BID x 7 days. May take an extra tablet if needed | tablet | none |
 | `LENGTH_UNCLEAR` | `LENGTHS_DIFFER`, `LENGTH_OPEN` | Take 1 tab daily x 7 days for 2 weeks | tablet | none |
 | `TOO_SHORT` | `COURSE_TOO_SHORT` | Take 1 tab every 2 weeks x 7 days | tablet | none |
-| `DAYS_OFF` | `DAYS_OFF`, `DAYS_OF_A_PERIOD` | Take 1 tab daily on dialysis days x 4 weeks | tablet | none |
+| `DAYS_OFF` | `DAYS_OFF`, `DAYS_OF_A_PERIOD`, `CALENDAR_UNRESOLVED` | Take 1 tab daily on dialysis days x 4 weeks | tablet | none |
 | `OVER_MAXIMUM` | `OVER_MAXIMUM` | Take 2 tabs QID x 7 days, max 6 tabs daily | tablet | none |
 | `MAXIMUM_UNCLEAR` | `MAXIMUM_NOT_COMPARABLE` | Take 1 tab BID x 7 days, max 10 mL daily | tablet | none |
 | `SITES_UNCLEAR` | `SITES_DIFFER`, `SITES_UNKNOWN`, `SITE_OF_AN_ORAL_PRODUCT`, `TOTAL_DIFFERS` | Take 1 tab in the left eye BID x 7 days | tablet | none |
-| `STRENGTH` | `STRENGTH_NOT_CONVERTIBLE`, `STRENGTH_CONTRADICTS_COUNT` | Take 2 x 500 mg BID x 7 days | tablet, 250 mg | none |
+| `STRENGTH` | `STRENGTH_NOT_CONVERTIBLE`, `STRENGTH_CONTRADICTS_COUNT`, `ACTIVITY_MASS_MISMATCH` | Take 2 x 500 mg BID x 7 days | tablet, 250 mg | none |
 | `STRENGTH_UNKNOWN` | `STRENGTH_UNKNOWN` | Take 2 g BID x 7 days | tablet | none |
 | `DOSE_FORM` | `UNIT_OF_ANOTHER_FORM` | Take 1 puff BID x 7 days | tablet | none |
 | `UNITS_DIFFER` | `UNITS_DIFFER` | 1 tab BID x 7 days then 1 puff BID x 7 days | no product | none |
@@ -651,7 +652,7 @@ A question stops the save only for eye directions, for a reversed range and for 
 
 **Numbers.** `ExactAmount` is a fraction. Doses, rates and days are added and multiplied as fractions, and the quantity is rounded up once, at the very end. Schedules in hours, days, weeks and months count whole administrations. Other schedules stay exact.
 
-**Lengths.** A month is 30 days and a year is 12 months or 52 weeks; an amount that repeats monthly is taken once a month. Part of a week counts in proportion, rounded up to whole treatment days.
+**Lengths.** A month is 30 days. For named weekdays the written start is day one. Count full weeks first, then the scheduled days in the remainder. If the number of treatment days depends on information the directions omit, withhold the quantity. An unresolved eye schedule also requires clarification before saving.
 
 | Directions | Quantity | Working |
 | --- | ---: | --- |
@@ -659,7 +660,11 @@ A question stops the save only for eye directions, for a reversed range and for 
 | Take 2 tabs q8h x 1.5 days | 10 | five whole administrations |
 | Take 1 tab TID x 1.5 days | 5 | 4.5, rounded up |
 | Take 1 tab every 3 days x 7 days | 3 | days 1, 4 and 7 |
-| Take 1 tab daily, 5 days per week, for 10 days | 8 | 5/7 of 10 days, rounded up |
+| Take 1 tab daily, 5 days per week, for 10 days | none | the treatment days in the last three days are unknown |
+| Take 1 tab on Mondays and Tuesdays for 10 days starting Monday | 4 | days 1, 2, 8 and 9 |
+| Take 1 tab on Mondays and Fridays for 11 days starting Monday | 3 | days 1, 5 and 8 |
+| Take 1 tab on Mondays and Tuesdays for 10 days | none | the starting weekday matters |
+| Take 1 tab on Mondays and Tuesdays for 14 days | 4 | two complete weeks |
 | Take 1 tab weekly x 3 months | 13 | 90 days hold 13 weekly doses |
 
 **A schedule written twice is checked, never added.** Only “and” with a time of day adds a dose, and only if the schedule before it does not say the whole day.
@@ -739,7 +744,9 @@ A question stops the save only for eye directions, for a reversed range and for 
 | --- | --- | ---: | --- |
 | Take 1500 mg daily x 7 days | tablet | 7 | one unit can hold it |
 | Take 1600 mg daily x 7 days | tablet | none | it cannot |
-| Take 1000 IU daily x 30 days | tablet, 25 mcg | 30 | units of vitamin D are converted |
+| Take 1000 IU daily x 30 days | tablet, 25 mcg | none | converting activity to mass requires verified ingredient information |
+| Take 1000 IU (2 tabs) daily x 7 days | tablet, 0.025 mg | none | a written count cannot resolve the incompatible measures |
+| Take 1000 IU daily x 30 days | tablet, 1000 IU | 30 | one tablet per dose |
 | Take 50 units (0.5 mL) SC QHS x 10 days | no product | 5 | 0.5 mL × 10 |
 | Take 500 mg (1 tablet BID) x 7 days | tablet | 14 | the tablets are the dose |
 | Apply 30 g (1 pump BID) x 7 days | gel | none | 30 g is the size of the tube |
@@ -831,7 +838,7 @@ A direction of ordinary length takes a fraction of a millisecond. The time grows
 
 ### Known limits
 
-- Doses in units of insulin and the like are not counted, and the dose fields stay empty (issue #7335). Units of a vitamin are converted with the strength.
+- A product name alone cannot establish a conversion between IU and mass. For insulin and other injections, specify the dispensing quantity separately (issue #7335). The historical one-unit assumption for a new fixed oral dose without a strength is disabled when a product edit removes a known strength.
 - Doses by body weight, dates, tube feeding and pump rates are not calculated.
 - Only English and French are read.
 - The quantity counts units, not packages.

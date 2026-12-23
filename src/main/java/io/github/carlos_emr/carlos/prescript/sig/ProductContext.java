@@ -27,20 +27,27 @@ import java.util.Locale;
 /**
  * What the prescription card knows about the product the directions are for.
  *
- * @param drugForm   String dose form, such as {@code TABLET} or {@code OPHTHALMIC SOLUTION}
- * @param dosage     String strength, such as {@code 500.0mg} or {@code 250.0mg/5.0ml}
- * @param unit       String unit the drug database measures the drug in, such as {@code gm}
- * @param unitName   String unit the prescriber typed behind the quantity, such as {@code bottles}
- * @param customNote boolean whether the prescription is a note without a drug
- * @param names      String the product's names, one on each line; a direction may repeat one of them, and the name of a
- *                   drug that was typed in by hand often holds its strength
+ * @param drugForm             String dose form, such as {@code TABLET} or {@code OPHTHALMIC SOLUTION}
+ * @param dosage               String strength, such as {@code 500.0mg} or {@code 250.0mg/5.0ml}
+ * @param unit                 String unit the drug database measures the drug in, such as {@code gm}
+ * @param unitName             String unit the prescriber typed behind the quantity, such as {@code bottles}
+ * @param customNote           boolean whether the prescription is a note without a drug
+ * @param names                String the product's names, one per line. Directions may repeat a name, and a
+ *                             hand-typed name often holds the strength.
+ * @param requireKnownStrength boolean whether a product edit rules out assuming one unit for an amount of drug
  * @since 2026-12-15
  */
 public record ProductContext(String drugForm, String dosage, String unit, String unitName, boolean customNote,
-        String names) {
+        String names, boolean requireKnownStrength) {
 
     /** Directions without a product. */
     public static final ProductContext EMPTY = new ProductContext("", "", "", "", false, "");
+
+    /** A product for which the legacy one-unit default still applies when the strength is missing. */
+    public ProductContext(String drugForm, String dosage, String unit, String unitName, boolean customNote,
+            String names) {
+        this(drugForm, dosage, unit, unitName, customNote, names, false);
+    }
 
     /** Reads a missing text as an empty one. */
     public ProductContext {

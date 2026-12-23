@@ -64,6 +64,7 @@ final class SigPhraseText {
             case Schedule schedule -> schedule(schedule);
             case Course course -> course.days() + (course.nights() ? " nights" : " days") + (course.eachDay() ? " each" : "");
             case Site site -> name(site.side()) + " " + name(site.organ()) + " x" + site.places();
+            case SigPhrase.StartDay start -> "starting " + name(start.day());
             case SigPhrase.Method method -> method.verb();
             case SigPhrase.Route route -> "route " + route.code();
             case SigPhrase.DoseCount count -> count.count() + " doses";

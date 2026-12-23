@@ -340,6 +340,35 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("calQuantity").asText()).isEqualTo("30000");
     }
 
+    @Test
+    void shouldStageAndReportOneNewCalculation_whenTheCustomStrengthChanges() throws Exception {
+        RxSessionBean bean = stageReRxSession(1001);
+        var rx = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        rx.setRandomId(123);
+        rx.setCustomName("Metformin 500 mg");
+        rx.setSpecial("Take 1000 mg BID x 7 days");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo("28");
+        bean.getStashList().add(rx);
+        addRequestParameter("demographicNo", "1001");
+        addRequestParameter("randomId", "123");
+        addRequestParameter("draftRevision", rx.getDraftRevision());
+        addRequestParameter("calculationAck", "0");
+        addRequestParameter("customName", "Metformin 1000 mg");
+
+        executeActionMethod(action, "saveCustomName");
+
+        assertThat(getMockResponse().getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        JsonNode body = OBJECT_MAPPER.readTree(getMockResponse().getContentAsString());
+        assertThat(body.path("calculationSequence").asInt()).isEqualTo(1);
+        assertThat(body.path("takeMin").asDouble()).isEqualTo(1);
+        assertThat(body.path("takeMax").asDouble()).isEqualTo(1);
+        assertThat(body.path("calQuantity").asText()).isEqualTo("14");
+        assertThat(rx.getSpecial()).isEqualTo("Take 1000 mg BID x 7 days");
+        assertThat(rx.getQuantity()).isEqualTo("14");
+        assertThat(rx.getTakeMax()).isEqualTo(1f);
+    }
+
     /** The quantity callback divides by the exact interval of a periodic frequency: one dose every three months lasts three months. */
     @Test
     void shouldDeriveWholeMonths_whenUpdateQtyFollowsAQuarterlyDose() throws Exception {

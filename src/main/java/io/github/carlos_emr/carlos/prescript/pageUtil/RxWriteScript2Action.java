@@ -393,6 +393,17 @@ public final class RxWriteScript2Action extends ActionSupport {
                 logger.error("Unable to get DrugForm from drugref");
             }
 
+            if (!rx.isCustomNote() && !Objects.equals(current.getPrescribingName(), rx.getPrescribingName())) {
+                if (rx.isCustom()) {
+                    // The legacy form echoes catalogue fields in hidden inputs, even after a custom rename.
+                    clearSelectedProduct(rx);
+                    if (this.getUnit() != null) rx.setUnit(removeExtraChars(this.getUnit()));
+                    rx.clearProductSpecificDetails();
+                }
+                recordProductChange(current, rx);
+                if (legacyNeedsProductReview(current, rx)) return reportLegacyRecovery("oscarRx.draftReviewRequired");
+            }
+
             if (rx.getSpecial() == null) {
                 logger.error("Prescription drug instructions are missing");
             } else if (rx.getSpecial().length() < 6) {
@@ -429,7 +440,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             } catch (Drug.InvalidDoseRangeException invalid) {
                 return reportInvalidDoseRange();
             }
-            rx.retainStructuredDirections();
+            rx.markStructuredDirectionsEdited();
             rx.advanceCalculationSequence();
             rx.copyDraftFieldsTo(current);
             bean.setStashIndex(bean.getIndexFromRx((int) current.getRandomId()));
@@ -722,19 +733,78 @@ public final class RxWriteScript2Action extends ActionSupport {
         // Clearing a name is a valid draft edit. Issuing a custom medication still requires a name.
         if (customName == null || !validCustomName(customName, true)) return reportInvalidDraft();
         if (customName.isBlank()) customName = null;
-        if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
-                org.apache.commons.lang3.StringUtils.trimToNull(customName))) {
-            rx.clearProductSpecificDetails();
+        boolean changed = !Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rx.getCustomName()),
+                org.apache.commons.lang3.StringUtils.trimToNull(customName));
+        var result = changed ? renamedProduct(rx, customName) : rx;
+        if (result.isCustomNote()) {
+            JsonResponseWriter.write(response, Map.of("calculationSequence", result.getCalculationSequence()));
+        } else {
+            JsonResponseWriter.write(response, calculationResult(result, true, result.getCalculationSequence()));
         }
-        if (!Objects.equals(rx.getCustomName(), customName) || rx.getBrandName() != null || rx.getGenericName() != null) {
-            rx.setCustomName(customName);
-            rx.setBrandName(null);
-            rx.setGenericName(null);
-            rx.advanceCalculationSequence();
+        if (changed) {
+            result.copyDraftFieldsTo(rx);
             bean.setStashItem(bean.getIndexFromRx(cardId), rx);
         }
-        JsonResponseWriter.write(response, Map.of("calculationSequence", rx.getCalculationSequence()));
         return NONE;
+    }
+
+    /** The full-page form posts its structured fields directly. Never accept a stale generated value as an override. */
+    private boolean legacyNeedsProductReview(RxPrescriptionData.Prescription current, RxPrescriptionData.Prescription edited) {
+        String written = Objects.toString(edited.getSpecial(), "").replace("\r\n", "\n");
+        if (!current.getPrescribingName().isBlank() && written.startsWith(current.getPrescribingName() + "\n")) return true;
+        if (!current.hasParsedDose() && !current.isQuantitySuggested()) return false;
+        var expected = edited.copyForCalculation();
+        calculateDirections(current, expected, productDirections(current), true);
+        boolean doseKept = current.hasParsedDose() && (unchangedStaleDose(current.getTakeMin(), edited.getTakeMin(), expected.getTakeMin())
+                || unchangedStaleDose(current.getTakeMax(), edited.getTakeMax(), expected.getTakeMax()));
+        boolean amountKept = current.isQuantitySuggested() && !current.getDispenseQuantityText().isEmpty()
+                && Objects.equals(current.getRecordedQuantity(), edited.getRecordedQuantity())
+                && !Objects.equals(edited.getRecordedQuantity(), expected.getRecordedQuantity());
+        return doseKept || amountKept;
+    }
+
+    private static boolean unchangedStaleDose(float previous, float submitted, float expected) {
+        return Float.compare(previous, submitted) == 0 && Float.compare(submitted, expected) != 0;
+    }
+
+    private static void clearSelectedProduct(RxPrescriptionData.Prescription rx) {
+        rx.setBrandName(null);
+        rx.setGenericName(null);
+        rx.setDrugPrescribed(null);
+        rx.setDrugForm("");
+        rx.setDrugFormList(null);
+        rx.setDosage("");
+        rx.setUnit("");
+        rx.setGCN_SEQNO("0");
+        rx.setRegionalIdentifier("");
+        rx.setAtcCode("");
+    }
+
+    private static void recordProductChange(RxPrescriptionData.Prescription current, RxPrescriptionData.Prescription changed) {
+        changed.recordProductChange((current.isKnownStrengthRequired() || RxUtil.hasKnownProductStrength(current))
+                && !RxUtil.hasKnownProductStrength(changed));
+    }
+
+    /** Keep raw directions verbatim. Strip a generated prescription against its original heading. */
+    private static String productDirections(RxPrescriptionData.Prescription card) {
+        String written = Objects.toString(card.getSpecial(), "");
+        String name = card.getPrescribingName();
+        return !name.isBlank() && written.stripLeading().startsWith(name) ? RxUtil.trimSpecial(card) : written;
+    }
+
+    /** Replace the product and recalculate its dependent fields together on a detached draft. */
+    private RxPrescriptionData.Prescription renamedProduct(RxPrescriptionData.Prescription current, String name) {
+        var changed = current.copyForCalculation();
+        changed.setCustomName(name);
+        clearSelectedProduct(changed);
+        if (!current.isCustomNote()) {
+            recordProductChange(current, changed);
+            calculateDirections(current, changed, productDirections(current), true);
+            changed.retainStructuredDirections();
+        }
+        changed.clearProductSpecificDetails();
+        changed.advanceCalculationSequence();
+        return changed;
     }
 
     private void setDefaultQuantity(final HttpServletRequest request) {
@@ -1016,24 +1086,11 @@ public final class RxWriteScript2Action extends ActionSupport {
                 return NONE;
             }
             if (!validCustomName(customDrugName, false)) return reportInvalidDraft();
-            RxPrescriptionData.Prescription customRx = normalRx.copyForCalculation();
-            customRx.setCustomName(customDrugName);
-            customRx.setRandomId(Long.parseLong(randomId));
-            customRx.setGenericName(null);
-            customRx.setBrandName(null);
-            customRx.setDrugForm("");
-            customRx.setRoute("");
-            customRx.setDosage("");
-            customRx.setUnit("");
-            customRx.clearProductSpecificDetails();
-            customRx.setGCN_SEQNO("0");
-            customRx.setRegionalIdentifier("");
-            customRx.setAtcCode("");
+            var customRx = renamedProduct(normalRx, customDrugName);
             if (!RxUtil.isRxUniqueInStash(bean, customRx)) {
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;
             }
-            customRx.advanceCalculationSequence();
             customRx.copyDraftFieldsTo(normalRx);
             bean.setStashItem(bean.getIndexFromRx(Integer.parseInt(randomId)), normalRx);
             request.setAttribute("listRxDrugs", List.of(normalRx));
@@ -1352,28 +1409,16 @@ public final class RxWriteScript2Action extends ActionSupport {
             // The page knows that the quantity was typed even when the number is the same or has not been sent yet.
             if (Boolean.parseBoolean(request.getParameter("quantityTyped"))) staged.claimQuantity();
             var calculated = staged.copyForCalculation();
-            String reportedQuantity;
-            boolean clearCalculatedQuantity = false;
             if (parseInstructions) {
-                calculateStagedInstructions(calculated, input);
-                boolean counted = calculated.isQuantitySuggested();
-                RxCardQuantityResolver.settle(staged, calculated);
-                if (!counted && !calculated.isCustomNote() && !calculated.isDurationSpecifiedByUser()) {
-                    deriveDurationFromQuantity(calculated);
-                }
-                // Zero tells the page to keep the quantity it shows.
-                reportedQuantity = calculated.isQuantitySuggested() ? cardQuantity(calculated) : "0";
-                clearCalculatedQuantity = reportedQuantity.isEmpty();
+                calculateDirections(staged, calculated, input, false);
             } else {
                 calculateStagedQuantity(calculated, input);
-                reportedQuantity = cardQuantity(calculated);
             }
             if (!Float.isFinite(calculated.getTakeMin()) || !Float.isFinite(calculated.getTakeMax())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST);
                 return NONE;
             }
-            Map<String, Object> fields = calculationResult(calculated, reportedQuantity, sequence);
-            if (clearCalculatedQuantity) fields.put("clearCalculatedQuantity", true);
+            Map<String, Object> fields = calculationResult(calculated, parseInstructions, sequence);
             byte[] result = objectMapper.writeValueAsBytes(fields);
             response.setContentType("application/json");
             response.getOutputStream().write(result);
@@ -1388,6 +1433,25 @@ public final class RxWriteScript2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             }
             return NONE;
+        }
+    }
+
+    private void calculateDirections(RxPrescriptionData.Prescription before, RxPrescriptionData.Prescription calculated,
+                                     String instructions, boolean productEdit) {
+        calculateStagedInstructions(calculated, instructions);
+        boolean counted = calculated.isQuantitySuggested();
+        if (!productEdit) calculated.acceptParsedDirections();
+        if (productEdit && !before.isQuantitySuggested()) {
+            // A product-only edit does not authorize replacing an entered or recorded dispensing amount.
+            calculated.copyDispenseFieldsFrom(before);
+        } else {
+            RxCardQuantityResolver.settle(before, calculated);
+        }
+        if (productEdit && before.hasStructuredOverrides()) {
+            calculated.retainStructuredOverridesFrom(before);
+            if (before.isQuantitySuggested()) calculated.leaveQuantityBlank();
+        } else if (!counted && !calculated.isCustomNote() && !calculated.isDurationSpecifiedByUser()) {
+            deriveDurationFromQuantity(calculated);
         }
     }
 
@@ -1458,8 +1522,11 @@ public final class RxWriteScript2Action extends ActionSupport {
         rx.setDurationUnit(derivedDuration == null ? null : resolvedDurationUnit);
     }
 
-    private Map<String, Object> calculationResult(RxPrescriptionData.Prescription rx, String calQuantity, int sequence) {
+    private Map<String, Object> calculationResult(RxPrescriptionData.Prescription rx, boolean directions, int sequence) {
         Map<String, Object> result = new HashMap<>();
+        // Zero tells the page to keep the quantity it shows. An empty suggestion explicitly clears it.
+        String calQuantity = directions && !rx.isQuantitySuggested() ? "0" : cardQuantity(rx);
+        if (directions && calQuantity.isEmpty()) result.put("clearCalculatedQuantity", true);
         result.put("calculationSequence", sequence);
         result.put("method", rx.getMethod());
         result.put("takeMin", rx.getTakeMin());
@@ -1694,7 +1761,7 @@ public final class RxWriteScript2Action extends ActionSupport {
             }
             current.applyCalculation(rx, rx.getCalculationSequence());
             if (clinicalFieldUpdated && Set.of("method", "route", "frequency", "minimum", "maximum",
-                    "duration", "durationUnit", "prnVal").contains(strArr[0])) current.retainStructuredDirections();
+                    "duration", "durationUnit", "prnVal").contains(strArr[0])) current.markStructuredDirectionsEdited();
             if (elem.equals("repeats_" + num) && clinicalFieldUpdated) current.setRepeat(rx.getRepeat());
             if (elem.equals("siInput_" + num) && clinicalFieldUpdated) current.setSpecialInstruction(rx.getSpecialInstruction());
         }
@@ -1809,6 +1876,27 @@ public final class RxWriteScript2Action extends ActionSupport {
         return result;
     }
 
+    /** Mirror the card's selected display alias without rewriting the catalogue identity. */
+    private static boolean matchesCardName(RxPrescriptionData.Prescription card, String name) {
+        String rendered = card.usesCustomNameEditor() ? card.getCustomName()
+                : org.apache.commons.lang3.StringUtils.defaultIfEmpty(card.getDrugPrescribed(), card.getPrescribingName());
+        return Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(rendered),
+                org.apache.commons.lang3.StringUtils.trimToNull(name));
+    }
+
+    private boolean matchesProductCalculation(RxPrescriptionData.Prescription card, String key, String name) {
+        if (!matchesCardName(card, name)) return false;
+        if (!card.hasChangedProduct()) return true;
+        String quantity = request.getParameter("quantity_" + key);
+        if (card.isQuantitySuggested() && quantity != null && !quantity.strip().equals(card.getDispenseQuantityText())) {
+            return false;
+        }
+        String instructions = request.getParameter("instructions_" + key);
+        if (instructions == null) return true;
+        String submitted = instructions.replace("\r\n", "\n").replace('\r', '\n').strip();
+        return submitted.equals(productDirections(card).replace("\r\n", "\n").replace('\r', '\n').strip());
+    }
+
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of internal domain values")
     private String updateSaveAllDrugsLocked(RxSessionBean bean, LoggedInInfo loggedInInfo) throws IOException {
         Map<RxPrescriptionData.Prescription, String> draftInstructions = new java.util.IdentityHashMap<>();
@@ -1840,6 +1928,13 @@ public final class RxWriteScript2Action extends ActionSupport {
                 if ((!card.isCustomNote() && org.apache.commons.lang3.StringUtils.isBlank(submittedName))
                         || (submittedName == null && org.apache.commons.lang3.StringUtils.isNotBlank(recordedName))) {
                     return reportInvalidDraft();
+                }
+                // A rename is a separate, acknowledged calculation. Never issue stale generated fields
+                // alongside an unacknowledged product, or silently replace them during a save.
+                if (!card.isCustomNote() && (card.hasParsedDose() || card.isQuantitySuggested() || card.hasCarriedDirections())
+                        && !matchesProductCalculation(card, key, submittedName)) {
+                    refuseStaleStash();
+                    return NONE;
                 }
                 for (String field : List.of("repeats_", "refillDuration_", "refillQuantity_")) {
                     String value = request.getParameter(field + key);
@@ -1922,14 +2017,11 @@ public final class RxWriteScript2Action extends ActionSupport {
                         String submittedValue = request.getParameter(elem);
                         String val = submittedValue.trim();
                         if (elem.equals("drugName_" + num)) {
-                            String oldName = rx.getPrescribingName();
-                            if (!Objects.equals(org.apache.commons.lang3.StringUtils.trimToNull(oldName),
-                                    org.apache.commons.lang3.StringUtils.trimToNull(val))) {
-                                rx.clearProductSpecificDetails();
-                            }
+                            if (matchesCardName(rx, val)) continue;
+                            rx.clearProductSpecificDetails();
                             if (rx.usesCustomNameEditor()) {
                                 rx.setCustomName(org.apache.commons.lang3.StringUtils.trimToNull(val));
-                            } else if (!Objects.equals(oldName.trim(), val)) {
+                            } else {
                                 rx.setBrandName(val);
                             }
                         } else if ("rxPharmacyId".equals(elem)) {

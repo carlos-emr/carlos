@@ -1287,6 +1287,45 @@ test('a taper or a manual change of site cannot reuse a single schedule suggesti
   }
 });
 
+test('the full-page editor keeps named days when the frequency field holds only a weekly count', () => {
+  const text = 'Instill 1 drop OU BID on Mondays and Tuesdays for 10 days starting Monday';
+  const {frm, context, select} = legacyDrops(text, 1, 2, '16');
+  frm.quantity.dataset.calendarDependent = 'true';
+  frm.frequencyCode = select('BID 2 days weekly');
+  frm.durationUnit = select('D');
+  frm.cmbDuration = select('10');
+  frm.duration.value = frm.txtDuration.value = '10';
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  const original = frm.special.value;
+  frm.autoQty.checked = true;
+  context.refreshSuggestedQuantity();
+  context.first = false;
+  context.writeScriptDisplay();
+  assert.equal(frm.special.value, original);
+  assert.equal(frm.quantity.value, '16');
+  assert.equal(frm.autoQty.checked, false);
+  assert.equal(frm.sugQtyMax.value, '');
+  assert.match(jsp, /data-calendar-dependent="[^>]*stagedDirections\.calendarDependent\(\)/);
+});
+
+test('changing a custom strength invalidates automatic quantities and shows a review notice', () => {
+  const {frm, context} = legacyEditorForRedraw('Metformin 500 mg\nTake 1000 mg BID for 7 days\nQty:28 Repeats:0');
+  delete frm.brandName;
+  frm.customName = {value: 'Metformin 500 mg'};
+  frm.quantity.value = '28';
+  frm.quantity.dataset = {dispensingSites: '1'};
+  frm.autoQty.checked = true;
+  frm._rxWrittenPrescription = context.writtenPrescription();
+  frm.customName.value = 'Metformin 1000 mg';
+  const notice = {hidden: true};
+  context.document.getElementById = id => id === 'productChangedNotice' ? notice : null;
+  context.writeScriptDisplay();
+  assert.equal(frm.autoQty.checked, false);
+  assert.equal(frm.sugQtyMax.value, '');
+  assert.equal(notice.hidden, false);
+  assert.equal(frm.quantity.dataset.dispensingSites, '0');
+});
+
 test('legacy eye-drop counts cannot replace a bottle, volume or time-based supply', () => {
   for (const unit of ['bottle', 'bottles', 'bottle (5 mL)', 'mL', 'weeks']) {
     const {frm, context, submissions} = legacyDrops('Instill 1 drop in each eye twice weekly for 4 weeks', 1, 2, '1');

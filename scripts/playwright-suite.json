@@ -17972,7 +17972,7 @@
       "timeoutSec": 180,
       "env": [],
       "fixtures": "Owned synthetic patient and custom prescription; cleanup after browser closes; must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
-      "notes": "Issue #3876: strength values default to one unit per dose; explicit counts, volumes and per-dose amounts (also before the frequency) take precedence; a concentration alone calculates nothing and leaves the card quantity as it was; an amount typed in units or IU is a dose only directly after Take, Apply or Rub well in, as in OSCAR 19, and otherwise calculates nothing (PR #7327); fractions round once at the final division. The quantity update after a 1000-unit dose derives the duration; a spaced range, written daily counts, the n/7 shorthand, a trailing ', take with food', a second day word before the duration and a 'then' taper are read; 'grams' and 'international units' are classified like 'g' and 'IU', and a method word after a product name opens the dose; a parenthesised product count and a date after the frequency are read correctly, an amount of time before the dose is skipped for the dose written after it, and a taper segment inherits the first segment's method. AJAX, card quantity and saved drugs row are asserted."
+      "notes": "Issues #3876 and #7223, PR #7327. Check the response, displayed dose, quantity, saved row and reprint for custom drugs. Cover strength changes with calculated and typed counts, incompatible IU and mass, explicit volumes, dose fractions, tapers and dated instructions. Check eligible weekdays in a partial week and the save blocker when the eye schedule lacks a start."
     },
     {
       "name": "rx-medication-preservation",

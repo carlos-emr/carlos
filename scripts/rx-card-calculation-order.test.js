@@ -49,7 +49,7 @@ function fixture() {
     calculationSequence: Number(new URLSearchParams(request.options.parameters).get('calculationSequence')),
     method: 'tab', route: 'PO', takeMin: 1, takeMax: 1, frequency: 'BID', duration: '14',
     durationUnit: 'D', calQuantity: '28', priceQuantity: '28', unitName: null, prn: false,
-    policyViolations: [], ...values,
+    policyViolations: [], quantityNotice: '', ...values,
   }) });
   return { context, elements, requests, quotes, failures, reply,
     field: (prefix, card = '11') => elements.get(`${prefix}_${card}`) };
@@ -562,6 +562,97 @@ test('a successful parseIntr clears aria-invalid and failed edit state on a prev
   assert.equal(f.field('route').value, 'PO');
   assert.equal(f.field('route').attributes.has('aria-invalid'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(f.field('set')._rxFailedPropertyEdits, 'route'), false);
+});
+
+function customStrengthFixture() {
+  const f = fixture();
+  const attrs = new Map();
+  const name = {id: 'drugName_11', value: 'Metformin 500 mg', dataset: {customNote: 'false'},
+    setAttribute: (key, value) => attrs.set(key, value), removeAttribute: key => attrs.delete(key)};
+  f.elements.set(name.id, name);
+  f.field('set').querySelector = () => f.field('quantity');
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function saveCustomName('),
+    jsp.indexOf('function openSavedPrescriptionPreview(')), f.context);
+  f.field('instructions').value = 'Take 1000 mg BID x 7 days';
+  f.context.parseIntr(f.field('instructions'));
+  f.reply(f.requests[0], {takeMin: 2, takeMax: 2, duration: '7', calQuantity: '28'});
+  assert.equal(f.field('quantity').value, '28');
+  name.value = 'Metformin 1000 mg';
+  return {...f, name, attrs};
+}
+
+test('renaming a custom product replaces its calculated dose and quantity together (#7327)', () => {
+  const f = customStrengthFixture();
+  f.context.saveCustomName(f.name);
+  assert.equal(new URLSearchParams(f.requests[1].options.parameters).get('calculationAck'), '1');
+  f.reply(f.requests[1], {calculationSequence: 2, takeMin: 1, takeMax: 1, duration: '7',
+    calQuantity: '14', priceQuantity: '14'});
+  assert.equal(f.field('calculationAck').value, '2');
+  assert.equal(f.field('minimum').value, '1');
+  assert.equal(f.field('maximum').dataset.storedDose, '1');
+  assert.equal(f.field('quantity').value, '14');
+  assert.equal(f.field('quantityStr').textContent, '14');
+  assert.equal(f.quotes.at(-1).quantity, '14');
+  f.context.saveCustomName(f.name);
+  assert.equal(f.requests.length, 2, 'no second calculation is needed on save');
+  f.name.value = 'Metformin';
+  f.context.saveCustomName(f.name);
+  f.reply(f.requests[2], {calculationSequence: 3, takeMin: 0, takeMax: 0, calQuantity: '',
+    clearCalculatedQuantity: true, quantityNotice: 'Strength unknown', priceQuantity: null});
+  assert.equal(f.field('quantity').value, '');
+  assert.equal(f.field('rxCalculationStatus').textContent, 'Strength unknown');
+});
+
+test('a custom product change waits for a manual amount and keeps it when the server reports no suggestion', () => {
+  const f = customStrengthFixture();
+  const quantity = f.field('quantity');
+  quantity.value = '2 boxes';
+  f.context.markRxQuantityInput(quantity);
+  f.context.updateQty(quantity);
+  f.context.saveCustomName(f.name);
+  assert.equal(f.requests.length, 2);
+  f.reply(f.requests[1], {takeMin: 2, takeMax: 2, calQuantity: '2', unitName: 'boxes'});
+  assert.equal(new URLSearchParams(f.requests[2].options.parameters).get('calculationAck'), '2');
+  f.reply(f.requests[2], {calculationSequence: 3, calQuantity: '0', unitName: 'boxes',
+    quantityNotice: 'Check the quantity.'});
+  assert.equal(quantity.value, '2 boxes');
+  assert.equal(f.field('maximum').value, '1');
+  assert.equal(f.field('rxCalculationStatus').textContent, 'Check the quantity.');
+});
+
+test('a quantity typed to match the original suggestion stays manual through a queued rename', () => {
+  const f = customStrengthFixture();
+  const quantity = f.field('quantity');
+  f.context.markRxQuantityInput(quantity);
+  f.context.updateQty(quantity);
+  f.context.saveCustomName(f.name);
+  assert.equal(new URLSearchParams(f.requests[1].options.parameters).get('quantityTyped'), 'true');
+  f.reply(f.requests[1], {takeMin: 2, takeMax: 2, calQuantity: '28'});
+  f.reply(f.requests[2], {calculationSequence: 3, calQuantity: '0', quantityNotice: 'Check the quantity.'});
+  assert.equal(quantity.value, '28');
+  assert.equal(f.field('maximum').value, '1');
+});
+
+test('a replacement card restores blocking policy warnings without a second calculation', () => {
+  const f = fixture();
+  vm.runInNewContext(jsp.slice(jsp.indexOf('function calculateRxData('), jsp.indexOf('function Delete2(')), f.context);
+  f.field('rxCalculationStatus').dataset.policy = 'Clarify the dose frequency.';
+  f.context.calculateRxData('11', '14', true);
+  assert.equal(f.requests.length, 0);
+  assert.equal(f.field('set').attributes.get('data-calculation-blocked'), 'true');
+  assert.equal(f.field('rxCalculationStatus').textContent, 'Clarify the dose frequency.');
+});
+
+test('a sequence alone cannot acknowledge a medication rename or authorize a stale amount', () => {
+  const f = customStrengthFixture();
+  let refused = 0;
+  f.context.reportRefusedRequest = () => { refused++; };
+  f.context.saveCustomName(f.name);
+  f.requests[1].options.onSuccess({responseText: '{"calculationSequence":2}'});
+  assert.equal(String(f.field('calculationAck').value), '1');
+  assert.equal(f.attrs.get('aria-invalid'), 'true');
+  assert.equal(refused, 1);
+  assert.equal(f.name._rxAcceptedName, undefined);
 });
 
 test('typing and clearing a custom note title waits for the initial calculation and posts its latest spelling', () => {

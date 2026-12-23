@@ -153,7 +153,8 @@ final class SigAnswerComposer {
                 reading.method().text(), new RouteResolver(tokens, reading, doubts).route(), frequency,
                 length, lasting ? lengthUnit() : unitOfPeriod(frequency), lasting, reading.asNeeded(), quantity,
                 reason, reason == NoQuantityReason.UNREAD_TEXT ? why.text() : "", asked, blocker, places,
-                places > 1 ? firstStep.doses().getFirst().site().organ().word() : "");
+                places > 1 ? firstStep.doses().getFirst().site().organ().word() : "",
+                reading.steps().stream().anyMatch(SigReading.Step::calendarDependent));
     }
 
     private boolean isEyeDoseWithoutSchedule() {
@@ -364,6 +365,11 @@ final class SigAnswerComposer {
         boolean scheduled = firstStep.doses().stream().anyMatch(dose -> dose.schedule() != null);
         if (!firstStep.hasOneAmount() && !firstStep.hasNoAmount() || scheduled
                 && (schedule == null || !DispenseCalculator.isConvertible(schedule))) {
+            return 0;
+        }
+        // A frequency code such as "BID 2 days weekly" cannot reconstruct part of a week after an edit.
+        if (schedule != null && schedule.calendarDependent() && firstStep.course() != null
+                && firstStep.course().days().wholeValue() % schedule.days() != 0) {
             return 0;
         }
         return placesOfEachTime();

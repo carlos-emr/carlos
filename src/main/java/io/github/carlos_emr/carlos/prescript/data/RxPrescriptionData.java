@@ -943,7 +943,10 @@ public class RxPrescriptionData {
             copy.datesReprinted = datesReprinted;
             copy.dispenseInternal = dispenseInternal;
             copy.policyViolations = policyViolations == null ? new ArrayList<>() : new ArrayList<>(policyViolations);
-            copy.noQuantityReason = noQuantityReason;
+            copy.setNoQuantityReason(noQuantityReason, unreadDirections);
+            copy.knownStrengthRequired = knownStrengthRequired;
+            copy.productChanged = productChanged;
+            copy.structuredDirectionsEdited = structuredDirectionsEdited;
             copy.drugReferenceId = drugReferenceId;
             copy.drugReasonCode = drugReasonCode;
             copy.drugReasonCodeSystem = drugReasonCodeSystem;
@@ -977,7 +980,9 @@ public class RxPrescriptionData {
             prn = calculated.prn;
             copyDispenseFieldsFrom(calculated);
             policyViolations = calculated.policyViolations;
-            noQuantityReason = calculated.noQuantityReason;
+            setNoQuantityReason(calculated.noQuantityReason, calculated.unreadDirections);
+            structuredDirectionsEdited = calculated.structuredDirectionsEdited;
+            productChanged = calculated.productChanged;
             calculationSequence = sequence;
             calculationWindow = null;
         }
@@ -1001,6 +1006,65 @@ public class RxPrescriptionData {
         private String defaultQuantity;
         private NoQuantityReason noQuantityReason;
         private String unreadDirections = "";
+
+        // Staged only. A product edit can invalidate both an exact dose and a quantity independently.
+        private boolean knownStrengthRequired;
+        private boolean productChanged;
+        private boolean structuredDirectionsEdited;
+
+        /** Losing a known strength must not turn a dose in mg into a one-tablet default. */
+        public boolean isKnownStrengthRequired() { return knownStrengthRequired; }
+
+        /** Whether the card has had its product changed since the last directions edit. */
+        public boolean hasChangedProduct() { return productChanged; }
+
+        public void recordProductChange(boolean missingStrength) {
+            productChanged = true;
+            knownStrengthRequired = missingStrength;
+        }
+
+        /** A new directions calculation supersedes older edits, but cannot restore a missing strength. */
+        public void acceptParsedDirections() {
+            structuredDirectionsEdited = false;
+            productChanged = false;
+        }
+
+        /** A structured edit takes precedence over any future re-reading of the same text for a renamed product. */
+        public void markStructuredDirectionsEdited() {
+            structuredDirectionsEdited = true;
+            retainStructuredDirections();
+        }
+
+        /** The parser writes both exact fractions. A numeric edit clears only the bound it replaces. */
+        public boolean hasParsedDose() {
+            return exactTakeMin != null || takeMaxNumerator != null;
+        }
+
+        public boolean hasStructuredOverrides() {
+            return structuredDirectionsEdited || (carriedDirections && (exactTakeMin == null || takeMaxNumerator == null));
+        }
+
+        /** Preserve each recorded or edited field independently of a recalculated bound on the same dose. */
+        public void retainStructuredOverridesFrom(Prescription source) {
+            structuredDirectionsEdited = true;
+            if (source.exactTakeMin == null) setTakeMin(source.takeMin);
+            if (source.takeMaxNumerator == null) setTakeMax(source.takeMax);
+            // A generated bound conflicting with the manual one must be reviewed. Keep its parsed origin
+            // so a further product change can calculate it again.
+            if (takeMin > takeMax && takeMax > 0) {
+                if (takeMaxNumerator != null) setTakeMax(BigDecimal.ZERO, BigDecimal.ONE);
+                else if (exactTakeMin != null) setTakeMin(BigDecimal.ZERO, BigDecimal.ONE);
+            }
+            method = source.method;
+            route = source.route;
+            frequencyCode = source.frequencyCode;
+            prn = source.prn;
+            duration = source.duration;
+            durationUnit = source.durationUnit;
+            durationSpecifiedByUser = source.durationSpecifiedByUser;
+            durationFromMitte = source.durationFromMitte;
+            durationEstimatedFromQuantity = source.durationEstimatedFromQuantity;
+        }
 
         /**
          * Whether CARLOS, not the prescriber, chose what the quantity field holds now: the prescriber's default, a
@@ -2370,6 +2434,11 @@ public class RxPrescriptionData {
 
         /** An absent historical upper bound may be zero. Two recorded bounds must agree on their order. */
         public void requireOrderedDose() {
+            // Only historical rows may carry a one-sided dose without reconciling a product edit.
+            if (productChanged && ((takeMin > 0 && takeMax == 0 && takeMaxNumerator != null && exactTakeMin == null)
+                    || (takeMax > 0 && takeMin == 0 && exactTakeMin != null && takeMaxNumerator == null))) {
+                throw new Drug.InvalidDoseRangeException();
+            }
             Drug.requireOrderableDose(takeMin, takeMax);
         }
 

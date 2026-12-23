@@ -70,9 +70,9 @@ final class SigPhraseParser {
             CourseRules::cycles, CourseRules::longerCourse, CourseRules::again, CourseRules::daysOff,
             ScheduleRules::meals, OccasionRules::withOrWithoutFood, MixtureRules::diluent, PlaceRules::wornEveryDay,
             ChangeRules::startingDose, ChangeRules::firstDaysOfCourse, PlaceRules::betweenTwoTimes,
-            OccasionRules::aside, ChangeRules::conditionOnDose, ScheduleRules::wakingHours, CourseRules::cycle,
-            ScheduleRules::limitedUse, ScheduleRules::longestCourse, CourseRules::dosesOf, ChangeRules::goingUpTo,
-            ScheduleRules::maximum, SeparatorRules::or, ScheduleRules::wholeDose,
+            OccasionRules::startingDay, OccasionRules::aside, ChangeRules::conditionOnDose, ScheduleRules::wakingHours,
+            CourseRules::cycle, ScheduleRules::limitedUse, ScheduleRules::longestCourse, CourseRules::dosesOf,
+            ChangeRules::goingUpTo, ScheduleRules::maximum, SeparatorRules::or, ScheduleRules::wholeDose,
             // Clauses that hold, change or advise.
             PlaceRules::patchChanged, PlaceRules::onePatch, CourseRules::stepDown, NoteRules::purpose,
             NoteRules::restBetweenDoses, NoteRules::technique, RepeatRules::adviceOnExtraDoses,

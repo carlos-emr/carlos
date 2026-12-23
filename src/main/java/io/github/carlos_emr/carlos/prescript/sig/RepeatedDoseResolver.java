@@ -119,7 +119,8 @@ final class RepeatedDoseResolver {
         StepDraft.TimedDose only = step.onlyDose();
         boolean counted = step.doseCount > 0 && step.course != null && only != null && only.schedule != null
                 && !only.schedule.isEveryFewMinutes();
-        if (counted && !step.course.administrations(only.schedule).sameValue(ExactAmount.of(step.doseCount))) {
+        ExactAmount times = counted ? step.course.administrations(only.schedule, step.startDay) : null;
+        if (times != null && !times.sameValue(ExactAmount.of(step.doseCount))) {
             doubts.accept(SigDoubt.LENGTHS_DIFFER);
         }
     }

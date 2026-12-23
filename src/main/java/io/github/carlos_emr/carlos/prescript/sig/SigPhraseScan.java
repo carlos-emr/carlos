@@ -47,7 +47,8 @@ final class SigPhraseScan {
 
     /** After one of these the words before it belonged to a dose, so that they should have been understood. */
     private static final Set<Class<? extends SigPhrase>> PART_OF_A_DOSE = Set.of(Dose.class, Schedule.class,
-            Course.class, SigPhrase.DoseCount.class, SigPhrase.Doubtful.class, SigPhrase.Maximum.class);
+            Course.class, SigPhrase.DoseCount.class, SigPhrase.Doubtful.class, SigPhrase.Maximum.class,
+            SigPhrase.StartDay.class);
 
     /** What kind of text the reader is in, which decides what an unexpected word or number means. */
     enum Mode {

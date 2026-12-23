@@ -51,20 +51,21 @@ import java.util.List;
  *                              dose, length and quantity; 0 when it must not convert
  * @param pairedPlace           String {@code eye}, {@code ear} or {@code nostril} when the dose goes into both of a
  *                              pair, which makes {@code suggestionSites} 2; empty otherwise
+ * @param calendarDependent     boolean whether the saved frequency alone loses the treatment days in a partial week
  * @since 2026-12-15
  */
 public record ParsedSig(ExactAmount minDose, ExactAmount maxDose, String method, String route, String frequencyCode,
         String duration, String durationUnit, boolean durationSpecifiedByUser, boolean prn, int suggestedQuantity,
         NoQuantityReason noQuantityReason, String unreadText, List<SigClarification> clarifications,
-        SigClarification saveBlocker, int suggestionSites, String pairedPlace) {
+        SigClarification saveBlocker, int suggestionSites, String pairedPlace, boolean calendarDependent) {
 
     /** Directions without any text. */
     static final ParsedSig EMPTY = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false,
-            false, 0, null, "", List.of(), null, 1, "");
+            false, 0, null, "", List.of(), null, 1, "", false);
 
     /** Directions that are too long to read. */
     static final ParsedSig TOO_LONG = new ParsedSig(ExactAmount.ZERO, ExactAmount.ZERO, "", "", "", "0", "", false,
-            false, 0, NoQuantityReason.TOO_LONG, "", List.of(), null, 0, "");
+            false, 0, NoQuantityReason.TOO_LONG, "", List.of(), null, 0, "", false);
 
     /** Keeps the questions from changing. */
     public ParsedSig {

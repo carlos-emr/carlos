@@ -70,6 +70,10 @@ public final class RxCardQuantityResolver {
      */
     public static String notice(Prescription card, ServletRequest request) {
         NoQuantityReason reason = card.getNoQuantityReason();
+        if (card.hasChangedProduct() && (card.hasStructuredOverrides() || !card.isQuantitySuggested()
+                && (reason == null || reason == NoQuantityReason.NO_LENGTH || RxUtil.hasUnitName(card.getUnitName())))) {
+            return LocaleUtils.getMessage(request, "WriteScript.quantityNotice.productChanged");
+        }
         if (reason == null || card.isCustomNote() || RxUtil.hasUnitName(card.getUnitName())) {
             return "";
         }

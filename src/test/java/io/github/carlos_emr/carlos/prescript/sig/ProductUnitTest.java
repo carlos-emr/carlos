@@ -162,6 +162,38 @@ class ProductUnitTest {
                 .isEqualTo("500 milligram");
     }
 
+    @ParameterizedTest(name = "{0} / {1} has a known strength: {2}")
+    @CsvSource(delimiter = '|', value = {
+        "500 mg         | ''                  | true",
+        "100 units/mL   | ''                  | true",
+        "''             | Metformin 500 mg    | true",
+        "''             | Metformin           | false",
+        "''             | Metformin 500       | false",
+        "0 mg           | Metformin 500 mg    | false"})
+    void shouldDistinguishAKnownStrength_fromANumberWithoutUnits(String dosage, String name, boolean known) {
+        ProductContext product = new ProductContext("", dosage, "", "", false, name);
+
+        assertThat(SigParser.hasKnownStrength(product)).isEqualTo(known);
+    }
+
+    @ParameterizedTest(name = "{0} / {1} after changing product -> {2}")
+    @CsvSource(delimiter = '|', value = {
+        "Vitamin D         | Take 1000 IU daily x 30 days       | 0",
+        "Metformin         | Take 1000 mg BID x 7 days          | 0",
+        "Metformin 1000    | Take 1000 mg BID x 7 days          | 0",
+        "Metformin 500 mg  | Take 1000 mg BID x 7 days          | 28",
+        "Metformin 1000 mg | Take 1000 mg BID x 7 days          | 14",
+        "Metformin         | Take 2 tablets BID x 7 days        | 28",
+        "Metformin         | Take 2 x 500 mg BID x 7 days       | 28",
+        "Metformin         | Take 1000 mg (2 tabs) BID x 7 days | 28"})
+    void shouldRequireStrengthAfterProductChange_onlyForAnInferredCount(String name, String directions, int quantity) {
+        ProductContext product = new ProductContext("", "", "", "", false, name, true);
+        ParsedSig answer = SigParser.parse(directions, product);
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(quantity);
+        assertThat(answer.noQuantityReason()).isEqualTo(quantity == 0 ? NoQuantityReason.STRENGTH_UNKNOWN : null);
+    }
+
     @ParameterizedTest(name = "{0} {1} of {2} -> {3}")
     @CsvSource(delimiter = '|', value = {
         "1000 | MILLIGRAM  | 500.0mg         | 2",

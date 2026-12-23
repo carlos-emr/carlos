@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.prescript.sig;
 
 
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -80,15 +81,31 @@ final class CourseCalculator {
         ExactAmount start = ExactAmount.ZERO;
         boolean complete = true;
         List<ExactAmount> each = new ArrayList<>();
+        List<Integer> offsets = new ArrayList<>();
+        DayOfWeek firstDay = null;
         for (SigReading.Step step : reading.steps()) {
-            ExactAmount taken = amountOf(step);
+            start = step.alongside() ? start : days;
+            int offset = start.wholeValue();
+            offsets.add(offset);
+            if (step.startDay() != null) {
+                DayOfWeek implied = step.startDay().minus(offset);
+                if (offset < 0 || firstDay != null && firstDay != implied) {
+                    doubts.accept(SigDoubt.CALENDAR_UNRESOLVED);
+                }
+                firstDay = implied;
+            }
             ExactAmount length = lengthOf(step);
+            ExactAmount end = length == null ? start : start.plus(length);
+            days = end.isAbove(days) ? end : days;
+        }
+        // A weekday on either of two parallel steps gives the start of both.
+        for (int i = 0; i < reading.steps().size(); i++) {
+            int offset = offsets.get(i);
+            DayOfWeek first = firstDay == null || offset < 0 ? null : firstDay.plus(offset);
+            ExactAmount taken = amountOf(reading.steps().get(i), first);
             complete &= taken != null;
             each.add(taken);
             amount = taken == null ? amount : amount.plus(taken);
-            start = step.alongside() ? start : days;
-            ExactAmount end = length == null ? start : start.plus(length);
-            days = end.isAbove(days) ? end : days;
         }
         boolean counted = reading.steps().stream().flatMap(step -> step.doses().stream())
                 .anyMatch(dose -> dose.dose() != null);                            // not "apply BID x 7 d then daily"
@@ -162,18 +179,21 @@ final class CourseCalculator {
         }
         Course ofFourWeeks = Course.of(course.amount(), FOUR_WEEKS);
         return step.doses().stream().map(SigReading.TimedDose::schedule)
-                .anyMatch(schedule -> schedule != null && schedule.isCycleOfWeeks()
+                .anyMatch(schedule -> schedule != null && schedule.isCycleOfWeeks() && !schedule.calendarDependent()
                         && !course.administrations(schedule).sameValue(ofFourWeeks.administrations(schedule)));
     }
 
     /** Whether a step has every part, even when the strength of the product is not known. */
     private static boolean isWrittenInFull(SigReading.Step step) {
+        boolean counted = step.course() == null && step.doseCount() > 0;
         return !step.doses().isEmpty() && step.doses().stream()
-                .allMatch(dose -> dose.dose() != null && administrations(step, dose.schedule()) != null);
+                .allMatch(dose -> dose.dose() != null && (counted
+                        || dose.schedule() != null && !dose.schedule().isEveryFewMinutes()
+                        && (dose.schedule().isOnce() || step.course() != null)));
     }
 
     /** What a step comes to, or {@code null} when a part of it is missing. */
-    private ExactAmount amountOf(SigReading.Step step) {
+    private ExactAmount amountOf(SigReading.Step step, DayOfWeek first) {
         List<UnitCount> units = new ArrayList<>();
         ExactAmount sum = ExactAmount.ZERO;
         boolean complete = !step.doses().isEmpty();
@@ -181,7 +201,13 @@ final class CourseCalculator {
         ExactAmount most = complete && limited ? maximums.most(step, reading.maxima()) : null;
         for (SigReading.TimedDose dose : step.doses()) {
             UnitCount one = product.resolve(dose.dose());
-            ExactAmount times = administrations(step, dose.schedule());
+            ExactAmount times = administrations(step, dose.schedule(), first);
+            if (step.course() != null && dose.schedule() != null && dose.schedule().calendarDependent()) {
+                if (times == null || times.isZero() || reading.cycles() > 1
+                        || step.doseCount() > 0 && !times.sameValue(ExactAmount.of(step.doseCount()))) {
+                    doubts.accept(SigDoubt.CALENDAR_UNRESOLVED);
+                }
+            }
             // a written count is what the prescriber wants handed out, so nothing is worked out from the maximum
             boolean open = most != null && reading.dispensed() != null;
             units.add(one);
@@ -198,7 +224,7 @@ final class CourseCalculator {
             doubts.accept(SigDoubt.TWO_DOSES);
         }
         for (SigPhrase.Maximum maximum : most == null ? reading.maxima() : List.<SigPhrase.Maximum>of()) {
-            SigDoubt excess = maximums.check(step, units, maximum);
+            SigDoubt excess = maximums.check(step, units, maximum, first);
             if (excess != null) {
                 doubts.accept(excess);
             }
@@ -228,7 +254,7 @@ final class CourseCalculator {
         return dose.site().places();
     }
 
-    private static ExactAmount administrations(SigReading.Step step, Schedule schedule) {
+    private static ExactAmount administrations(SigReading.Step step, Schedule schedule, DayOfWeek first) {
         if (step.course() == null && step.doseCount() > 0) {
             return ExactAmount.of(step.doseCount());
         }
@@ -238,7 +264,7 @@ final class CourseCalculator {
         if (schedule.isOnce()) {
             return ExactAmount.ONE;
         }
-        return step.course() == null ? null : step.course().administrations(schedule);
+        return step.course() == null ? null : step.course().administrations(schedule, first);
     }
 
     private static ExactAmount lengthOf(SigReading.Step step) {

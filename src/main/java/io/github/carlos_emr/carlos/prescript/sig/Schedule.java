@@ -608,15 +608,59 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         return isEveryFewDays() && ExactAmount.of(shortest).isAbove(course);
     }
 
+    /** A weekday list or a restriction like {@code 5 days per week}, distinct from a regular interval. */
+    boolean calendarDependent() {
+        return !weekdays.isEmpty() || basis == Basis.DAYS && days == WEEK && daysOn() < WEEK;
+    }
+
     /**
-     * How many administrations fall in a course. A period that has begun counts in full, because
-     * directions do not say on which weekday a course starts. So does a dose of an hourly schedule: 36 hours hold 5
-     * doses every 8 hours. A part of a day of any other schedule stays exact, as in the editor on the card.
+     * Counts whole periods, then the named treatment days in the remaining part of a week. Without the starting
+     * weekday, even a single remaining day could add a dose or none. For alternate weeks the weekday alone does
+     * not tell us which week is on.
      *
      * @param course ExactAmount length of the course in days
-     * @return ExactAmount number of administrations
+     * @param start DayOfWeek day one, when known
+     * @return ExactAmount number of administrations, or {@code null} if the calendar is unresolved
+     */
+    ExactAmount calendarAdministrations(ExactAmount course, DayOfWeek start) {
+        int length = course.wholeValue();
+        int rest = length % days;
+        if (length < 0 || rest > 0 && (days != WEEK || start == null || weekdays.isEmpty())) {
+            return null;
+        }
+        long count = (long) (length / days) * times;
+        for (int offset = 0; offset < rest; offset++) {
+            if (weekdays.contains(start.plus(offset))) {
+                count += timesADay;
+            }
+        }
+        return ExactAmount.of(count);
+    }
+
+    /** In a maximum's window, align all doses on the same weekday. Unnamed days can fall together. */
+    ExactAmount mostInWindow(ExactAmount window, DayOfWeek start) {
+        if (!calendarDependent()) {
+            return administrations(window);
+        }
+        int length = window.ceilingUnits();
+        if (days == WEEK && !weekdays.isEmpty()) {
+            return calendarAdministrations(ExactAmount.of(length), start);
+        }
+        long whole = (long) (length / days) * times;
+        return ExactAmount.of(whole + (long) Math.min(length % days, daysOn()) * timesADay);
+    }
+
+    /**
+     * Counts administrations without a starting date. An hourly schedule counts whole doses: 36 hours hold 5
+     * doses every 8 hours. A part of a day of a daily rate stays exact, as in the editor on the card.
+     *
+     * @param course ExactAmount length of the course in days
+     * @return ExactAmount number of administrations, or {@code null} for an unresolved calendar
      */
     ExactAmount administrations(ExactAmount course) {
+        if (calendarDependent()) {
+            return calendarAdministrations(course, null);
+        }
         if (days == 1) {
             ExactAmount taken = course.times(times);
             return isHourly() ? ExactAmount.of(taken.ceilingUnits()) : taken;
@@ -792,6 +836,9 @@ record Schedule(String code, Basis basis, int times, int days, int timesADay, Se
         // "every 2 weeks on Monday", and "every 2 weeks (every 15 days)", as some languages count two weeks
         boolean oneOfSeveralWeeks = rate.days % WEEK == 0 && rate.days > WEEK && rate.times == 1 && times == 1
                 && (days == WEEK || Math.abs(days - rate.days) == 1);
+        if (oneOfSeveralWeeks && !weekdays.isEmpty()) {
+            return new Schedule(rate.code, Basis.DAYS, 1, rate.days, 1, Set.of(), weekdays, rate.doubt);
+        }
         return oneOfSeveralWeeks ? rate : null;
     }
 

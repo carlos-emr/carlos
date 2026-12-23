@@ -26,6 +26,8 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.NOT_MINE;
 
 import io.github.carlos_emr.carlos.prescript.sig.SigPhraseScan.Mode;
 
+import java.time.DayOfWeek;
+
 /**
  * Rules for the moment of a dose beside its schedule: {@code with food}, {@code 30 minutes before breakfast},
  * {@code starting today}.
@@ -40,6 +42,21 @@ final class OccasionRules {
     private static final ExactAmount USUAL_CYCLE = ExactAmount.of(28);
 
     private OccasionRules() {
+    }
+
+    /** Read a written starting weekday before the general rule for dates and remarks. */
+    static int startingDay(SigPhraseScan scan, int i) {
+        SigTokens tokens = scan.tokens;
+        if (!tokens.is(i, "starting", "start", "beginning", "begin", "commencing", "commence")) {
+            return NOT_MINE;
+        }
+        int at = tokens.skip(i + 1, "on", "date", ":");
+        DayOfWeek day = SigVocabulary.WEEKDAYS.get(tokens.at(at).word());
+        if (day == null) {
+            return NOT_MINE;
+        }
+        scan.add(new SigPhrase.StartDay(day));
+        return at + 1;
     }
 
     /** {@code 250 mg/5 mL}, {@code with a glass of water}, {@code starting tomorrow}. */

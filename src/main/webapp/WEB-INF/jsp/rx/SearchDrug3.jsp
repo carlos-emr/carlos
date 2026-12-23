@@ -1991,6 +1991,12 @@ function renderRxStage() {
 
     function calculateRxData(randomId, initialPriceQuantity, carriedDirections){
 	    if (carriedDirections) {
+            const policy = document.getElementById('rxCalculationStatus_' + randomId)?.dataset?.policy;
+            if (policy) {
+                const card = document.getElementById('set_' + randomId);
+                card._rxPolicy = [policy];
+                showRxCalculationState(card, randomId);
+            }
             refreshDrugPrice(randomId, initialPriceQuantity);
 		    return false;
 	    }
@@ -2207,7 +2213,10 @@ function saveCustomName(element) {
     const acknowledgement = document.getElementById('calculationAck_' + cardId);
     const observed = Number.isInteger(card._rxObservedSequence) ? card._rxObservedSequence : -1;
     const sequence = Math.max(observed, Number(acknowledgement.value));
-    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(element.value)
+    const submittedName = element.value;
+    const quantityAtSubmit = document.getElementById('quantity_' + cardId)?.value;
+    const propertyVersions = Object.assign({}, card._rxPropertyVersions);
+    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(submittedName)
         + '&randomId=' + encodeURIComponent(cardId)
         + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
         + '&calculationAck=' + encodeURIComponent(sequence);
@@ -2222,19 +2231,28 @@ function saveCustomName(element) {
             }
         },
         onSuccess(transport) {
-            let accepted;
+            if (document.getElementById('set_' + cardId) !== card) return;
+            let result;
             try {
-                accepted = JSON.parse(transport.responseText)?.calculationSequence;
+                result = JSON.parse(transport.responseText);
             } catch {
-                accepted = null;
+                result = null;
             }
-            if (!Number.isSafeInteger(accepted) || accepted < sequence) {
+            const accepted = result?.calculationSequence;
+            const medication = element.dataset.customNote !== 'true';
+            if ((accepted !== sequence && accepted !== sequence + 1)
+                    || (medication && (!validRxCalculation(result, accepted) || typeof result.quantityNotice !== 'string'
+                        || (result.calQuantity === '') !== (result.clearCalculatedQuantity === true)))) {
                 element.setAttribute('aria-invalid', 'true');
                 reportRefusedRequest(transport);
                 return;
             }
+            if (medication) {
+                applyRxCalculation(card, cardId, result, {propertyVersions, quantityAtSubmit,
+                    instructions: true, refreshPrice: true, rename: true});
+            }
             element.removeAttribute('aria-invalid');
-            element._rxAcceptedName = element.value;
+            element._rxAcceptedName = submittedName;
             card._rxObservedSequence = accepted;
             card._rxSequence = accepted;
             acknowledgement.value = String(accepted);
@@ -3187,70 +3205,8 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
             delete card._rxCalculationErrors[action];
             const acknowledgement = document.getElementById('calculationAck_' + rand);
             if (acknowledgement) acknowledgement.value = sequence;
-            card._rxPolicy = result.policyViolations;
-            card._rxQuantityNotice = result.quantityNotice || '';
-            const field = name => document.getElementById(name + '_' + rand);
-            const hasPendingEdit = name => Boolean(card._rxPendingPropertyEdits
-                && (Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name + '_' + rand)
-                    || Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name)));
-            const hasFailedEdit = name => Boolean(!instructions && card._rxFailedPropertyEdits
-                && Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, name));
-            const isSuperseded = name => field(name)?._rxUnsentDose || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
-                || hasFailedEdit(name)
-                || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
-            const updateQuantity = !instructions || ((result.clearCalculatedQuantity === true || !['', '0'].includes(result.calQuantity))
-                && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit) && !isSuperseded('quantity'));
-            for (const [property, name] of Object.entries({
-                method: 'method', route: 'route', frequency: 'frequency', takeMin: 'minimum', takeMax: 'maximum',
-                duration: 'duration', durationUnit: 'durationUnit'
-            })) {
-                if (isSuperseded(name)) continue;
-                if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[name];
-                const value = result[property];
-                const formatted = property === 'takeMin' || property === 'takeMax' ? formatPlainDose(value) : value;
-                const el = field(name);
-                const display = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
-                el.value = display;
-                if (name === 'minimum' || name === 'maximum') el.dataset.storedDose = display;
-                if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-invalid');
-                delete el._rxInvalidMessage;
-            }
-            if (updateQuantity) {
-                for (const [property, name] of Object.entries({calQuantity: 'quantityStr', unitName: 'unitName'})) {
-                    const value = result[property];
-                    field(name).textContent = value == null || String(value).toLowerCase() === 'null' ? '' : value;
-                }
-            }
-            if (!isSuperseded('minimum')) {
-                field('minimum').removeAttribute('aria-invalid');
-                if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                    RxInputValidation.showDoseNotation(field('minimum'), 'rxDoseNotation_' + rand);
-                }
-            }
-            if (!isSuperseded('maximum')) {
-                field('maximum').removeAttribute('aria-invalid');
-                if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
-                    RxInputValidation.showDoseNotation(field('maximum'), 'rxDoseNotation_' + rand);
-                }
-            }
-            if (!isSuperseded('prnVal')) {
-                if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits['prnVal'];
-                field('prn').textContent = result.prn ? 'prn' : '';
-                field('prn').style.textDecoration = 'none';
-                const prnValEl = field('prnVal');
-                prnValEl.value = result.prn;
-                if (typeof prnValEl.removeAttribute === 'function') prnValEl.removeAttribute('aria-invalid');
-                delete prnValEl._rxInvalidMessage;
-            }
-            if (instructions && updateQuantity) {
-                delete card._rxCalculationErrors.updateQty;
-                card._rxQuantityTyped = false;
-                field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
-            }
-            showRxCalculationState(card, rand);
-            if (!deferPrice && (instructions ? updateQuantity : element.value === submittedValue)) {
-                refreshDrugPrice(rand, result.priceQuantity);
-            }
+            applyRxCalculation(card, rand, result, {propertyVersions, quantityAtSubmit, instructions,
+                refreshPrice: !deferPrice && (instructions || element.value === submittedValue)});
             // A normal-to-custom rename replaces the card. Apply its other queued edits first.
             const pendingEntries = Object.entries(card._rxPendingPropertyEdits || {}).sort(([a], [b]) =>
                 Number(a.startsWith('drugName_')) - Number(b.startsWith('drugName_')));
@@ -3289,6 +3245,75 @@ function requestRxCalculation(element, action, deferPrice, finishBeforeSave = fa
         }
     });
     return true;
+}
+
+// A product rename, like an instruction edit, can change every derived field at once.
+function applyRxCalculation(card, rand, result, {propertyVersions, quantityAtSubmit, instructions, refreshPrice, rename = false}) {
+    card._rxPolicy = result.policyViolations;
+    card._rxQuantityNotice = result.quantityNotice || '';
+    const field = name => document.getElementById(name + '_' + rand);
+    const hasPendingEdit = name => Boolean(card._rxPendingPropertyEdits
+        && (Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name + '_' + rand)
+            || Object.prototype.hasOwnProperty.call(card._rxPendingPropertyEdits, name)));
+    const hasFailedEdit = name => Boolean((!instructions || rename) && card._rxFailedPropertyEdits
+        && Object.prototype.hasOwnProperty.call(card._rxFailedPropertyEdits, name));
+    const isSuperseded = name => field(name)?._rxUnsentDose || card._rxTypingProperties?.has(name + '_' + rand) || hasPendingEdit(name)
+        || hasFailedEdit(name)
+        || (card._rxPropertyVersions?.[name] || 0) !== (propertyVersions[name] || 0);
+    const updateQuantity = !instructions || (!(rename && card._rxCalculationErrors?.updateQty)
+        && (result.clearCalculatedQuantity === true || !['', '0'].includes(result.calQuantity))
+        && (quantityAtSubmit === undefined || field('quantity')?.value === quantityAtSubmit) && !isSuperseded('quantity'));
+    for (const [property, name] of Object.entries({
+        method: 'method', route: 'route', frequency: 'frequency', takeMin: 'minimum', takeMax: 'maximum',
+        duration: 'duration', durationUnit: 'durationUnit'
+    })) {
+        if (isSuperseded(name)) continue;
+        if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits[name];
+        const value = result[property];
+        const formatted = property === 'takeMin' || property === 'takeMax' ? formatPlainDose(value) : value;
+        const el = field(name);
+        const display = formatted == null || String(formatted).toLowerCase() === 'null' ? '' : formatted;
+        el.value = display;
+        if (name === 'minimum' || name === 'maximum') el.dataset.storedDose = display;
+        if (typeof el.removeAttribute === 'function') el.removeAttribute('aria-invalid');
+        delete el._rxInvalidMessage;
+    }
+    if (updateQuantity) {
+        for (const [property, name] of Object.entries({calQuantity: 'quantityStr', unitName: 'unitName'})) {
+            const value = result[property];
+            field(name).textContent = value == null || String(value).toLowerCase() === 'null' ? '' : value;
+        }
+    }
+    if (!isSuperseded('minimum')) {
+        field('minimum').removeAttribute('aria-invalid');
+        if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
+            RxInputValidation.showDoseNotation(field('minimum'), 'rxDoseNotation_' + rand);
+        }
+    }
+    if (!isSuperseded('maximum')) {
+        field('maximum').removeAttribute('aria-invalid');
+        if (typeof RxInputValidation !== 'undefined' && typeof RxInputValidation.showDoseNotation === 'function') {
+            RxInputValidation.showDoseNotation(field('maximum'), 'rxDoseNotation_' + rand);
+        }
+    }
+    if (!isSuperseded('prnVal')) {
+        if (instructions && card._rxFailedPropertyEdits) delete card._rxFailedPropertyEdits['prnVal'];
+        field('prn').textContent = result.prn ? 'prn' : '';
+        field('prn').style.textDecoration = 'none';
+        const prnValEl = field('prnVal');
+        prnValEl.value = result.prn;
+        if (typeof prnValEl.removeAttribute === 'function') prnValEl.removeAttribute('aria-invalid');
+        delete prnValEl._rxInvalidMessage;
+    }
+    if (instructions && updateQuantity) {
+        if (card._rxCalculationErrors) delete card._rxCalculationErrors.updateQty;
+        card._rxQuantityTyped = false;
+        field('quantity').value = [result.calQuantity, field('unitName').textContent].filter(Boolean).join(' ');
+    }
+    showRxCalculationState(card, rand);
+    if (refreshPrice && (!instructions || updateQuantity || rename)) {
+        refreshDrugPrice(rand, result.priceQuantity);
+    }
 }
 
 function validRxCalculation(result, sequence) {

@@ -35,9 +35,8 @@ import java.util.function.Consumer;
  *
  * <p>A dose that does not fit the product gives no number and a {@link SigDoubt}. A drug typed in by hand
  * has no strength on record, but its name often says it: {@code Prednisone 5 mg}. One guess is kept from
- * the release before: when the name does not say it either, an amount of drug counts as one unit. That
- * holds for one amount only, and one that a unit can hold: 40 mg, then 20 mg cannot both be one tablet, and
- * no tablet holds 2 g.
+ * the release before. When the name also omits the strength, a single amount of drug may count as one unit
+ * if a unit could hold it. A product edit that loses a known strength disables this default.
  *
  * @since 2026-12-22
  */
@@ -55,8 +54,6 @@ final class ProductDoseResolver {
     private static final ExactAmount MOST_GRAMS_OF_POWDER = ExactAmount.of(50);
     /** What a tablet with vitamins holds at least; fewer units of activity may be insulin. */
     private static final ExactAmount LEAST_UNITS_IN_A_TABLET = ExactAmount.of(200);
-    /** One unit of vitamin D in micrograms: tablets of 1,000 units may be labelled 25 mcg. */
-    private static final ExactAmount UNIT_OF_VITAMIN_D = ExactAmount.fraction(1, 40);
     /** No tablet holds more: 2 g is several tablets, and 17 g a powder. */
     private static final ExactAmount MOST_GRAMS_IN_A_TABLET = ExactAmount.fraction(3, 2);
     /** A larger number without a unit may be millilitres: {@code 60 PR at bedtime}. */
@@ -114,7 +111,8 @@ final class ProductDoseResolver {
                 || !injected && !tabletTaken && isPutOnTheBody(reading);
         this.rectal = reading.routes().contains("PR");
         this.inhaled = reading.routes().contains("INH") || INHALING.contains(reading.method().verb());
-        this.mayBeOneUnit = !NEVER_ONE_UNIT.contains(reading.method().verb()) && hasOneAmountOfDrug(reading);
+        this.mayBeOneUnit = !product.requireKnownStrength() && !NEVER_ONE_UNIT.contains(reading.method().verb())
+                && hasOneAmountOfDrug(reading);
         this.hasAmountsOfDrug = reading.steps().stream().flatMap(step -> step.doses().stream())
                 .map(SigReading.TimedDose::dose).filter(Objects::nonNull)
                 .anyMatch(dose -> dose.unit().isStrength() && !dose.saysWhatEachUnitHolds());
@@ -186,6 +184,11 @@ final class ProductDoseResolver {
             boolean own = !one && strength.isHeldBy(beside.amount(), beside.unit(), ExactAmount.ONE);
             return own ? doubt(SigDoubt.TWO_DOSES) : resolve(dose.alone());
         }
+        // A count beside an amount ("1000 IU (2 tabs)") still needs to agree with the selected product.
+        if (strength.requiresActivityConversion(dose.unit())
+                || beside != null && strength.requiresActivityConversion(beside.unit())) {
+            return doubt(SigDoubt.ACTIVITY_MASS_MISMATCH);
+        }
         return dose.unit().isStrength() ? ofStrength(dose) : ofCount(dose);
     }
 
@@ -203,11 +206,6 @@ final class ProductDoseResolver {
         DoseUnit unit = dose.unit();
         if (unit == DoseUnit.GRAM && weighed && !injected) {
             return new UnitCount(dose.min(), dose.max());
-        }
-        if (unit == DoseUnit.INTERNATIONAL_UNIT && form.is(Trait.ORAL_SOLID) && !injected
-                && strength.isOnlyIn(DoseUnit.MICROGRAM)) {
-            return ofStrength(Dose.of(dose.min().times(UNIT_OF_VITAMIN_D), dose.max().times(UNIT_OF_VITAMIN_D),
-                    DoseUnit.MICROGRAM, false));
         }
         if (unit == DoseUnit.INTERNATIONAL_UNIT && (isActivityOfALiquid(dose) || isCountOrActivity(dose))) {
             return doubt(SigDoubt.DOSE_IN_UNITS);

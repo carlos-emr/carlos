@@ -72,6 +72,16 @@ class RxCardQuantityResolverUnitTest {
     }
 
     @Test
+    void shouldShowAReviewNoticeForAnEnteredAmount_whenTheProductWasChanged() {
+        read(COUNTED);
+        card.claimQuantity();
+        card.recordProductChange(false);
+        assertThat(notice()).contains("Check the dose and quantity");
+        card.acceptParsedDirections();
+        assertThat(notice()).isEmpty();
+    }
+
+    @Test
     void shouldGiveTheSameAnswer_forAnyOrderOfEdits() {
         read(COUNTED);
         read(UNREADABLE);

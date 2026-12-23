@@ -33,7 +33,13 @@ If the two eyes need different doses, name each eye with its dose: “1 drop in 
 
 For a fixed number of treatment days each week, write the daily frequency, days per week and number of full weeks. “Instill 1 drop in each eye twice daily, 5 days per week for 4 weeks” uses 80 drops over 20 treatment days. The course lasts four weeks.
 
-Weekdays (“twice a day on Mondays and Thursdays”), every other day, and cycles such as “21 days on, 7 days off for 12 weeks” are counted too. A week that is cut short counts in proportion: “5 days per week for 10 days” has 8 treatment days.
+For a partial week, name the treatment days and the starting weekday. “1 drop OU BID on Mondays and Tuesdays for 10 days starting Monday” uses 16 drops on days 1, 2, 8 and 9. Without a start, the count can change. “5 days per week for 10 days” also leaves the last three days unclear. Clarify an uncertain eye schedule before saving, even if you typed a quantity. Every-other-day intervals and explicit cycles keep their own timing.
+
+## Changing the product
+
+Check the dose and quantity again after changing the drug name or strength. For “Take 1000 mg BID for 7 days”, changing a 500 mg tablet to a 1000 mg tablet changes the suggested dose from two tablets to one and the quantity from 28 to 14. A quantity you entered stays for review. If you remove the strength, a previously calculated tablet count may disappear.
+
+CARLOS cannot convert an amount in IU to a product strength in mg or mcg from the product name alone. Confirm the preparation and units before issuing the prescription.
 
 ## Checking the calculation
 
@@ -54,7 +60,7 @@ Every word has to be understood. If one is not, CARLOS suggests no quantity and 
 
 - **Quantity** is the amount to dispense. **Calculated** shows the suggestion. Opening the editor preserves the stored quantity and directions.
 - **auto** lets changes to dosing fields update the quantity. The **`<<`** button copies the suggested maximum into Quantity. The editor disables the suggestion if the units differ, for example when the dose is in drops and the quantity is in bottles.
-- **RD** redraws the directions from the selected fields. Read the resulting text, especially any site, taper or monitoring instructions that were entered by hand.
+- **RD** redraws the directions from the selected fields. For named weekdays, the editor preserves the written schedule and disables automatic calculations. Check the dose and dispensing amount manually after changing a custom drug.
 - A taper, a manual change to the directions or a change away from a per-eye route can leave **Calculated** blank and turn off **auto**. Review the existing quantity and enter the intended amount. A blank suggestion does not mean zero.
 - Before **Update, Print and Save**, compare the final directions, quantity, dispensing unit and repeats on every prescription being submitted. If the editor cannot reconcile a change, correct the text to match the fields.
 

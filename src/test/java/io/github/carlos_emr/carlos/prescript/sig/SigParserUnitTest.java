@@ -226,11 +226,56 @@ class SigParserUnitTest {
         "Take 10 mL BID x 7 days     | SUSPENSION | 250.0mg/5.0ml | 140",
         "Take 10 mL BID x 7 days     | TABLET     | 250.0mg       | 0",
         "Take 1 tab BID x 7 days     | CREAM      | ''            | 0",
-        "Take 1000 IU daily x 7 days | TABLET     | 25 mcg        | 7"})
+        "Take 1000 IU daily x 7 days | TABLET     | 25 mcg        | 0",
+        "Take 1000 IU daily x 7 days | TABLET     | 1000 IU       | 7",
+        "Take 1000 IU daily x 7 days | TABLET     | 1000 IU/25 mcg | 7",
+        "Take 25 mcg daily x 7 days  | TABLET     | 0.025 mg      | 7",
+        "Take 1000 IU (2 tabs) daily x 7 days | TABLET | 500 IU    | 14",
+        "Take 1000 IU (2 tabs) daily x 7 days | TABLET | ''        | 14",
+        "50 units (0.5 mL) SC QHS x 30 days   | SOLUTION | 100 units/mL | 15"})
     void shouldAnswerForTheProduct_forTheSameDirection(String directions, String form, String strength, int quantity) {
         ProductContext product = new ProductContext(form, strength, "", "", false, "Vitamin D");
 
         assertThat(SigParser.parse(directions, product).suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /** An IU has no universal weight. A name alone cannot establish a conversion, even for vitamin D. */
+    @ParameterizedTest(name = "{0}, {1} {2} {3}")
+    @CsvSource(delimiter = '|', value = {
+        "Take 1000 IU daily x 7 days          | TABLET  | 25 mcg        | ''",
+        "Take 1000 IU daily x 7 days          | TABLET  | 25 mcg        | Levothyroxine",
+        "Take 1000 IU daily x 7 days          | TABLET  | 0.025 mg      | Levothyroxine",
+        "Take 1000 units daily x 7 days       | CAPSULE | 25 mcg        | Vitamin D",
+        "Take 1000 IU daily x 7 days          | TABLET  | ''            | Levothyroxine 25 mcg",
+        "Take 1000 IU daily x 7 days          | TABLET  | 500 mg/25 mcg | ''",
+        "Take 25 mcg daily x 7 days           | TABLET  | 1000 IU       | ''",
+        "Take 1000 IU (2 tabs) daily x 7 days | TABLET  | 25 mcg        | ''",
+        "Take 2 tabs (1000 IU) daily x 7 days | TABLET  | 25 mcg        | ''",
+        "Take 1000 IU daily x 7 days. Dispense 7 tablets | TABLET | 25 mcg | ''",
+        "Take 2 tabs (25 mcg) daily x 7 days  | TABLET  | 1000 IU       | ''"})
+    void shouldWithholdDoseQuantityAndInverse_whenActivityAndMassCannotBeCompared(
+            String directions, String form, String strength, String name) {
+        ParsedSig answer = SigParser.parse(directions, new ProductContext(form, strength, "", "", false, name));
+
+        assertThat(answer.minDose()).isEqualTo(ExactAmount.ZERO);
+        assertThat(answer.maxDose()).isEqualTo(ExactAmount.ZERO);
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+        assertThat(answer.suggestionSites()).isZero();
+        assertThat(answer.frequencyCode()).isEqualTo("OD");
+        assertThat(answer.duration()).isEqualTo("7");
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @Test
+    void shouldWithholdQuantity_whenAMaximumInUnitsCannotBeComparedToMass() {
+        ProductContext tablet = new ProductContext("TABLET", "25 mcg", "", "", false, "");
+        ParsedSig answer = SigParser.parse("Take 1 tab daily x 7 days, max 1000 IU daily", tablet);
+
+        assertThat(answer.maxDose()).isEqualTo(ExactAmount.ONE);
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.MAXIMUM_UNCLEAR);
+        assertThat(answer.suggestionSites()).isZero();
     }
 
     /** A number without a unit counts tablets, unless it may as well be an amount of the drug. */

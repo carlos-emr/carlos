@@ -128,6 +128,8 @@ enum SigDoubt {
     DAYS_OFF(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
     /** Doses on certain days of each month or cycle: {@code on days 1 to 14 of each month}. */
     DAYS_OF_A_PERIOD(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
+    /** A partial week needs both the days of treatment and the weekday on which the course begins. */
+    CALENDAR_UNRESOLVED(NoQuantityReason.DAYS_OFF, SigClarification.FREQUENCY),
     /** The course is longer than ten years. */
     COURSE_TOO_LONG(NoQuantityReason.IMPLAUSIBLE),
 
@@ -152,6 +154,8 @@ enum SigDoubt {
     // ---- the product
     /** The dose cannot be turned into a number of units of this product. */
     STRENGTH_NOT_CONVERTIBLE(NoQuantityReason.STRENGTH),
+    /** An IU cannot be compared with a weight without verified ingredient-specific information. */
+    ACTIVITY_MASS_MISMATCH(NoQuantityReason.STRENGTH),
     /** The dose is written for another kind of product: {@code 1 puff} of a tablet, {@code 1 tab} of a cream. */
     UNIT_OF_ANOTHER_FORM(NoQuantityReason.DOSE_FORM),
     /** An amount of drug cannot be counted, because the product has no strength. */

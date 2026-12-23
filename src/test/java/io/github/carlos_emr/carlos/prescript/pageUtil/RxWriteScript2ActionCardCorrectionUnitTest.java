@@ -626,11 +626,20 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             "Instill 2 drops - 2 in each eye BID x 7 days",
             "Instill 1 drop in each eye every 2 hours during the day for 7 days"})
     void shouldRefuseUnsupportedOphthalmicSchedulesOnSave(String directions) throws Exception {
+        // A quantity carried over from an earlier calculation must not override clarification.
+        assertOphthalmicSaveRefused(directions, "14");
+    }
+
+    @Test
+    void shouldRefuseAnUnresolvedEyeSchedule_evenWithAManuallyEnteredQuantity() throws Exception {
+        assertOphthalmicSaveRefused("1 drop OU BID on Mondays and Tuesdays for 10 days", "16");
+    }
+
+    private void assertOphthalmicSaveRefused(String directions, String quantity) throws Exception {
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("drugName_1", "SYNTHETIC DRUG");
         request.setParameter("instructions_1", directions);
-        // A quantity carried over from an earlier calculation must not override clarification.
-        request.setParameter("quantity_1", "14");
+        request.setParameter("quantity_1", quantity);
         action = spy(action);
 
         assertThat(action.updateSaveAllDrugs()).isEqualTo(RxWriteScript2Action.NONE);
@@ -1030,6 +1039,222 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(card.getCustomName()).isEqualTo(status == 200 ? name : "Original");
+    }
+
+    private static final String MASS_DIRECTIONS = "Take 1000 mg BID x 7 days";
+
+    private void calculateCustomStrength() throws Exception {
+        card.setBrandName(null);
+        card.setCustomName("Metformin 500 mg");
+        calculate("parseInstructions", "instruction", MASS_DIRECTIONS);
+        assertThat(card.getTakeMax()).isEqualTo(2f);
+        assertThat(card.getQuantity()).isEqualTo("28");
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode renameCustom(String name) throws Exception {
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("randomId", "1");
+        request.setParameter("customName", name);
+        request.setParameter("calculationAck", Integer.toString(card.getCalculationSequence()));
+        new RxWriteScript2Action(mockSignatureStampService).saveCustomName();
+        assertThat(response.getStatus()).isEqualTo(200);
+        return new ObjectMapper().readTree(response.getContentAsString());
+    }
+
+    @Test
+    void shouldExtractDirectionsAgainstTheOldHeading_whenChangingAFormattedProduct() throws Exception {
+        calculateCustomStrength();
+        card.setSpecial("Metformin 500 mg\n" + MASS_DIRECTIONS + "\nQty:28 Repeats:2");
+
+        var renamed = renameCustom("Metformin 1000 mg");
+
+        assertThat(renamed.path("calQuantity").asText()).isEqualTo("14");
+        assertThat(card.getSpecial()).isEqualTo(MASS_DIRECTIONS);
+    }
+
+    @Test
+    void shouldKeepCatalogueDetails_whenCustomNameIsUnchanged() throws Exception {
+        calculateCustomStrength();
+        card.setDrugPrescribed("Metformin tablet 500 mg");
+        card.setMedicationComponents("[]");
+        var unchanged = renameCustom("Metformin 500 mg");
+
+        assertThat(unchanged.path("calculationSequence").asInt()).isEqualTo(1);
+        assertThat(unchanged.path("calQuantity").asText()).isEqualTo("28");
+        assertThat(card.getDrugPrescribed()).isEqualTo("Metformin tablet 500 mg");
+        assertThat(card.getMedicationComponents()).isEqualTo("[]");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2,28,409", "2,14,409", "1,28,409", "1,14,200", "3,42,200"})
+    void shouldRequireReviewOfStaleGeneratedValues_whenLegacyEditorChangesProduct(String dose, String quantity,
+                                                                                int status) throws Exception {
+        calculateCustomStrength();
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("calculationAck_1", "1");
+        action = new RxWriteScript2Action(mockSignatureStampService);
+        action.setAction("update");
+        action.setGCN_SEQNO("0");
+        action.setCustomName("Metformin 1000 mg");
+        action.setRxDate("2026-11-01");
+        action.setWrittenDate("2026-11-01");
+        action.setTakeMin(dose);
+        action.setTakeMax(dose);
+        action.setRepeat(2);
+        action.setDuration("7");
+        action.setDurationUnit("D");
+        action.setFrequencyCode("BID");
+        action.setQuantity(quantity);
+        action.setUnit("tab");
+        action.setDosage("");
+        action.setSpecial("Metformin 1000 mg\n" + MASS_DIRECTIONS + "\nQty:" + quantity + " Repeats:2");
+
+        String result = action.execute();
+        assertThat(response.getStatus()).as(response.getContentAsString()).isEqualTo(status);
+        assertThat(result).isEqualTo(status == 200 ? "refresh" : ActionSupport.NONE);
+        assertThat(card.getCustomName()).isEqualTo(status == 200 ? "Metformin 1000 mg" : "Metformin 500 mg");
+        assertThat(card.getQuantity()).isEqualTo(status == 200 ? quantity : "28");
+        assertThat(card.getTakeMax()).isEqualTo(status == 200 ? Float.parseFloat(dose) : 2f);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Metformin 750 mg", "Metformin", ""})
+    void shouldClearCalculatedFields_whenReplacementStrengthCannotBeUsed(String name) throws Exception {
+        calculateCustomStrength();
+
+        var renamed = renameCustom(name);
+
+        assertThat(renamed.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(renamed.path("quantityNotice").asText()).isNotBlank();
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(card.getTakeMax()).isZero();
+        assertThat(card.getTakeMin()).isZero();
+        assertThat(card.getDuration()).isEqualTo("7");
+        if (!name.contains("750")) {
+            calculate("parseInstructions", "instruction", MASS_DIRECTIONS);
+            assertThat(card.getDispenseQuantityText()).isEmpty();
+        }
+        assertThat(renameCustom("Metformin 500 mg").path("calQuantity").asText()).isEqualTo("28");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"28", "45", "2 boxes"})
+    void shouldKeepManualQuantity_whenOnlyProductNameChanges(String quantity) throws Exception {
+        calculateCustomStrength();
+        request.setParameter("quantityTyped", "true");
+        calculate("updateQty", "quantity", quantity);
+
+        var renamed = renameCustom("Metformin 1000 mg");
+
+        assertThat(renamed.path("calQuantity").asText()).isEqualTo("0");
+        assertThat(renamed.path("quantityNotice").asText()).isNotBlank();
+        assertThat(card.getDispenseQuantityText()).isEqualTo(quantity);
+        assertThat(card.getTakeMax()).isEqualTo(1f);
+        assertThat(card.isQuantitySuggested()).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"minimum,1,1,1", "maximum,3,1,3", "minimum,1.5,1.5,0"})
+    void shouldRefreshOnlyTheGeneratedBound_whenOneDoseBoundWasEdited(String field, String typed, float minimum,
+                                                                    float maximum) throws Exception {
+        calculateCustomStrength();
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("elementId", field + "_1");
+        request.setParameter("propertyValue", typed);
+        request.setParameter("calculationAck", "1");
+        new RxWriteScript2Action(mockSignatureStampService).updateProperty();
+        assertThat(response.getStatus()).isEqualTo(200);
+
+        var renamed = renameCustom("Metformin 1000 mg");
+
+        assertThat(renamed.path("takeMin").floatValue()).isEqualTo(minimum);
+        assertThat(renamed.path("takeMax").floatValue()).isEqualTo(maximum);
+        assertThat(renamed.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(renamed.path("quantityNotice").asText()).isNotBlank();
+        if (maximum == 0) {
+            assertThatThrownBy(card::requireOrderedDose).isInstanceOf(Drug.InvalidDoseRangeException.class);
+            renameCustom("Metformin 500 mg");
+            assertThat(card.getTakeMax()).isEqualTo(2f);
+            card.requireOrderedDose();
+        }
+    }
+
+    @Test
+    void shouldKeepEditedDoseAndWithdrawGeneratedQuantity_whenChangingTheProduct() throws Exception {
+        calculateCustomStrength();
+        card.setTakeMin(3);
+        card.setTakeMax(3);
+
+        var renamed = renameCustom("Metformin 1000 mg");
+
+        assertThat(renamed.path("takeMin").asDouble()).isEqualTo(3);
+        assertThat(renamed.path("takeMax").asDouble()).isEqualTo(3);
+        assertThat(renamed.path("clearCalculatedQuantity").asBoolean()).isTrue();
+        assertThat(card.getDispenseQuantityText()).isEmpty();
+        assertThat(renamed.path("quantityNotice").asText()).isNotBlank();
+    }
+
+    @Test
+    void shouldRejectADirectProductChange_whenTheDoseWasCarriedFromAFavourite() throws Exception {
+        stageFavoriteCourse("10", "D");
+        request.setParameter("drugName_1", "Other product");
+        request.setParameter("quantity_1", "20 tablets");
+        action = spy(action);
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(action, never()).persistStash(any(), any());
+        assertThat(card.getBrandName()).isEqualTo("SYNTHETIC DRUG");
+    }
+
+    @Test
+    void shouldKeepRecordedQuantity_whenConvertingAFavouriteToCustom() throws Exception {
+        stageFavoriteCourse("10", "D");
+        request.setParameter("randomId", "1");
+        request.setParameter("customDrugName", "Other product");
+        assertThat(action.normalDrugSetCustom()).isEqualTo("newRx");
+        assertThat(card.getQuantity()).isEqualTo("20");
+        assertThat(card.getUnitName()).isEqualTo("tablets");
+        assertThat(card.getDuration()).isEqualTo("10");
+    }
+
+    @Test
+    void shouldKeepUnreadText_whenAcknowledgingAndRedrawingTheQuantity() throws Exception {
+        card.suggestDefaultQuantity("30");
+        var parsed = calculate("parseInstructions", "instruction", "Take 1 tab BID xyzzy x 7 days");
+        assertThat(parsed.path("quantityNotice").asText()).contains("xyzzy");
+        var acknowledged = calculate("updateQty", "quantity", "");
+        assertThat(acknowledged.path("quantityNotice").asText()).contains("xyzzy");
+        assertThat(RxCardQuantityResolver.notice(card.copyForCalculation(), request)).contains("xyzzy");
+        calculate("parseInstructions", "instruction", "Take 1 tab BID x 7 days");
+        assertThat(card.getUnreadDirections()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "false | 28 | Take 1000 mg BID x 7 days",
+            "true  | 28 | Take 1000 mg BID x 7 days",
+            "true  | 14 | Take 2000 mg BID x 7 days"})
+    void shouldRefuseStaleInputsAtIssue_withOrWithoutAnAcknowledgedRename(boolean acknowledged, String quantity,
+                                                                         String directions) throws Exception {
+        calculateCustomStrength();
+        if (acknowledged) renameCustom("Metformin 1000 mg");
+        response = new MockHttpServletResponse();
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        request.setParameter("drugName_1", "Metformin 1000 mg");
+        request.setParameter("quantity_1", quantity);
+        request.setParameter("instructions_1", directions);
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+        action = spy(new RxWriteScript2Action(mockSignatureStampService));
+
+        assertThat(action.updateSaveAllDrugs()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(action, never()).persistStash(any(), any());
+        assertThat(card.getQuantity()).isEqualTo(acknowledged ? "14" : "28");
     }
 
     @Test
@@ -1683,7 +1908,7 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
     }
 
     private void saveStagedQuantity(String submitted) throws Exception {
-        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+        request.setParameter("drugName_1", card.isCustom() ? card.getCustomName() : "SYNTHETIC DRUG");
         request.setParameter("draftRevision_1", card.getDraftRevision());
         request.setParameter("quantity_1", submitted);
         action = spy(action);
@@ -3056,6 +3281,57 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
             assertThat(saved.getDurUnit()).isEqualTo(period);
             assertThat(saved.getEndDate()).isEqualTo(java.sql.Date.valueOf(end));
             assertThat(saved.getSpecial()).contains(directions, "Qty:" + units + " Repeats:0");
+        }
+
+        @Test
+        void shouldKeepCatalogueIdentity_whenSubmittingItsSelectedDisplayName() throws Exception {
+            card.setDrugPrescribed("Metformin 500 mg");
+            card.setDosage("500 mg");
+            card.setDrugForm("TABLET");
+            calculate("parseInstructions", "instruction", MASS_DIRECTIONS);
+
+            Drug saved = saveWithQuantity("28", "0", "Metformin 500 mg");
+
+            assertThat(saved.getBrandName()).isEqualTo("SYNTHETIC DRUG");
+            assertThat(saved.getQuantity()).isEqualTo("28");
+            assertThat(saved.getTakeMax()).isEqualTo(2f);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldIssueTheNewDoseAndQuantity_whenChangingProductWithoutRetypingDirections(boolean catalogue)
+                throws Exception {
+            String next = "Metformin 1000 mg";
+            if (catalogue) {
+                card.setDrugPrescribed("Metformin 500 mg");
+                card.setDosage("500 mg");
+                card.setDrugForm("TABLET");
+                calculate("parseInstructions", "instruction", MASS_DIRECTIONS);
+                assertThat(card.getQuantity()).isEqualTo("28");
+                request.setParameter("calculationAck", "1");
+                request.setParameter("customDrugName", next);
+                assertThat(action.normalDrugSetCustom()).isEqualTo("newRx");
+                assertThat(card.getDrugPrescribed()).isNull();
+            } else {
+                calculateCustomStrength();
+                var renamed = renameCustom(next);
+                assertThat(renamed.path("takeMin").asDouble()).isEqualTo(1);
+                assertThat(renamed.path("takeMax").asDouble()).isEqualTo(1);
+                assertThat(renamed.path("calQuantity").asText()).isEqualTo("14");
+                assertThat(renamed.path("calculationSequence").asInt()).isEqualTo(2);
+                assertThat(renameCustom(next).path("calculationSequence").asInt()).isEqualTo(2);
+            }
+            assertThat(card.getSpecial()).isEqualTo(MASS_DIRECTIONS);
+            assertThat(card.getCalculationSequence()).isEqualTo(2);
+            assertThat(card.getTakeMax()).isEqualTo(1f);
+            assertThat(card.getQuantity()).isEqualTo("14");
+
+            Drug saved = saveWithQuantity("14", "0", next);
+
+            assertThat(saved.getTakeMin()).isEqualTo(1f);
+            assertThat(saved.getTakeMax()).isEqualTo(1f);
+            assertThat(saved.getQuantity()).isEqualTo("14");
+            assertThat(saved.getSpecial()).isEqualTo(next + "\n" + MASS_DIRECTIONS + "\nQty:14 Repeats:0");
         }
 
         private Drug saveWithQuantity(String quantity) throws Exception {

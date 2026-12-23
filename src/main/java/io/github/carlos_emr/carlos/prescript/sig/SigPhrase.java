@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.time.DayOfWeek;
+
 /**
  * One part of a direction that has one meaning.
  *
@@ -36,9 +38,17 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
         SigPhrase.Joint,
         SigPhrase.Doubtful, SigPhrase.Stop,
         SigPhrase.WithMeals, SigPhrase.DaysOff, SigPhrase.RepeatedCourse, SigPhrase.Cycles, SigPhrase.DayHeader,
-        SigPhrase.Again, SigPhrase.StepDown,
+        SigPhrase.Again, SigPhrase.StepDown, SigPhrase.StartDay,
         SigPhrase.ExcludedSite, SigPhrase.WholeDose, SigPhrase.WakingHours, SigPhrase.Divided, SigPhrase.SingleDose,
         SigPhrase.OnBody, SigPhrase.ForSleep, SigPhrase.Supply {
+
+    /**
+     * The first day of a course, independent of the weekdays on which a dose is given.
+     *
+     * @param day DayOfWeek day one, as in {@code starting Monday}
+     */
+    record StartDay(DayOfWeek day) implements SigPhrase {
+    }
 
     /**
      * What is done with a dose.

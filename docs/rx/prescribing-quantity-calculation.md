@@ -24,6 +24,12 @@ A notice never blocks saving. A blank quantity is stored as no quantity and the 
 
 The response gives the page four values. `calQuantity` is the number to show; `"0"` means that the page keeps the number it has. `clearCalculatedQuantity` is true when the field must be emptied, and `calQuantity` is then `""`. `quantityNotice` is the text for the status line. The request's `quantityTyped` tells the server that the number in the field was typed, even if it equals the default or its own request is still on the way. See also [dispensing units and staged edits](release-2026.08-recovery.md).
 
+### When the product changes
+
+The table above applies to an instructions edit. For a product-only edit, both custom renaming and catalogue conversion use the original directions without the old generated heading or footer. The server clears old product metadata and calculates the new dose and quantity together on a copy. A generated count can change or disappear. A recorded or typed quantity, including one equal to the previous suggestion, stays for review. A manual dose correction also requires review. The card publishes the calculation with its sequence so a stale response cannot replace a newer edit.
+
+The parser requires compatible measures. IU and mass cannot be compared using a free-text ingredient name. When an edit removes a known strength, the staged prescription remembers that the strength is required for a calculated count.
+
 ## How the directions are read
 
 `RxUtil` hands the directions and the product's form, strength, dispensing unit and names to the SIG parser in [`prescript.sig`](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java). The [SIG parser guide](../sig-parser.md) explains how it reads and counts, lists every reason for giving no quantity with an example, and tells a developer how to teach it a new wording. The [behaviour ledger](sig-parser-behaviour-changes.md) lists, decision by decision, where it answers differently from release 2026.08.
@@ -44,6 +50,8 @@ The quantity is the highest dose, times the number of places, times the number o
 When the prescriber edits the quantity, the calculation runs backwards. `wholeDurationUnits` uses the same number of places and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration, so 16 drops of the example above last four weeks. A stated course takes precedence over this estimate. The card skips the estimate for as-needed orders, a dispensing unit or incomplete dose bounds. `DispenseCalculator` reads the saved frequency code back with the grammar of the parser.
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.
+
+A saved weekly rate loses the identity of the treatment days. For a partial week the parser uses the weekday written in the directions as day one. It never infers it from the date the prescription is issued. When that information is needed and missing, the quantity stays open. For a calendar-dependent schedule, the inverse calculation requires an unchanged frequency and dose and an exact number of complete weeks. The full-page editor preserves the written days on redraw and disables conversion from a weekly average.
 
 ## Reopening and saving
 

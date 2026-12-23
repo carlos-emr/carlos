@@ -33,6 +33,17 @@ public final class SigParser {
     }
 
     /**
+     * Whether the selected product supplies a strength with a unit, on file or in a typed name.
+     *
+     * @param product ProductContext the product before or after an edit
+     * @return boolean whether an amount and its unit are known
+     */
+    public static boolean hasKnownStrength(ProductContext product) {
+        ProductStrength strength = ProductStrength.of(product);
+        return !strength.ingredients().isEmpty() && !strength.isNumberOnly();
+    }
+
+    /**
      * Reads directions for a product.
      *
      * @param written String the directions as typed; may be {@code null}

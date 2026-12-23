@@ -777,11 +777,9 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
          * enteric-coated tablet is never split. A patch named after what it gives off ("25.0mcg/hr") counts as
          * one patch when the dose is the same amount. A liquid is counted in millilitres: 250 mg of
          * "250.0mg/5.0ml" is 5 mL. A count that contradicts the strength (two tablets of 1000 mg for 1000 mg)
-         * leaves the dose unset as well. A combination product ("325.0mg 30.0mg" on the Rx page, "5.0 mg / 325.0 mg" on
-         * the legacy page) or a strength in another measure keeps the one-unit default; the typed
-         * strength is not compared with the components. With a tablet or capsule in IU
-         * selected (vitamin D), an IU amount is its strength even without a route, while an IU
-         * amount typed for an insulin solution with no method is left unset, as in OSCAR 19.
+         * leaves the dose unset as well. Only comparable strengths can be used, including an IU
+         * amount for a tablet or capsule labelled in IU. The weight of one IU depends on the
+         * ingredient. Insulin doses in units alone leave the dose fields empty.
          */
         @ParameterizedTest(name = "{0} with {1} {2} gives {3}-{4}, quantity {5}")
         @CsvSource(delimiter = '|', value = {
@@ -819,7 +817,7 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "Take 250 mg po tid x 10 days | 250.0 mg/5.0ml | SUSPENSION | 5 | 5 | 150",
             "Take 125 mg po tid x 10 days | 125.0 mg / 31.25 mg | SUSPENSION | 0 | 0 | 0",
             "Apply 50 mg bid x 14 days | 50.0mg/1.0g | CREAM | 0 | 0 | 0",
-            "Take 1000 IU po daily x 30 days | 25.0mcg | TABLET | 1 | 1 | 30",
+            "Take 1000 IU po daily x 30 days | 25.0mcg | TABLET | 0 | 0 | 0",
             "1000 IU daily x 90 days | 1000.0unit | TABLET | 1 | 1 | 90",
             "2000 IU daily x 90 days | 1000.0unit | CAPSULE | 2 | 2 | 180",
             "20 IU qhs x 30 days | 100.0unit/ml | SOLUTION | 0 | 0 | 0",
@@ -840,6 +838,25 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
         void shouldDivideByProductStrength_whenSelectedProductStrengthIsKnown(String instructions,
                 String dosage, String drugForm, float minimum, float maximum, String quantity) {
             assertParsedDose(instructions, dosage, drugForm, minimum, maximum, quantity);
+        }
+
+        @Test
+        void shouldNotReuseAStoredDose_whenActivityAndMassCannotBeCompared() {
+            String instructions = "Take 1000 IU daily";
+            RxPrescriptionData.Prescription rx = prescriptionWithSpecial(instructions);
+            rx.setDosage("25 mcg");
+            rx.setDrugForm("TABLET");
+            rx.setFrequencyCode("OD");
+            rx.setTakeMin(1f);
+            rx.setTakeMax(1f);
+            rx.suggestQuantity("30");
+
+            assertThat(RxUtil.wholeDurationUnits(rx, "D")).isNull();
+            RxUtil.instrucParser(rx);
+
+            assertDoseAndQuantity(rx, 0, 0, "0");
+            assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.STRENGTH);
+            assertThat(rx.getSpecial()).isEqualTo(instructions);
         }
 
         /**

@@ -24,9 +24,12 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.DayOfWeek;
+import java.time.format.TextStyle;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -261,6 +264,39 @@ class SigGeneratedDirectionsUnitTest {
             check(text, 0);
         }
         assertAllRight();
+    }
+
+    /** Walk each date independently of the parser. A dose goes in each eye twice per treatment day. */
+    @Test
+    void shouldCountOnlyNamedWeekdays_fromTheWrittenStart() {
+        for (DayOfWeek start : DayOfWeek.values()) {
+            for (DayOfWeek other : DayOfWeek.values()) {
+                if (start == other) {
+                    continue;
+                }
+                int drops = 0;
+                for (int day = 1; day <= 20; day++) {
+                    DayOfWeek today = start.plus(day - 1L);
+                    if (today == start || today == other) {
+                        drops += 4;
+                    }
+                    if (day >= 7) {
+                        String pair = weekday(start) + "s and " + weekday(other) + "s";
+                        String text = "1 drop OU BID on " + pair + " for " + day + " days";
+                        check("OPHTHALMIC SOLUTION", text + " starting " + weekday(start), drops);
+                        // A complete week holds both days regardless of the start. A partial week may not.
+                        if (start.compareTo(other) < 0) {
+                            check("OPHTHALMIC SOLUTION", text, day % 7 == 0 ? drops : 0);
+                        }
+                    }
+                }
+            }
+        }
+        assertAllRight();
+    }
+
+    private static String weekday(DayOfWeek day) {
+        return day.getDisplayName(TextStyle.FULL, Locale.ENGLISH);
     }
 
     private static int quantity(Part dose, Part often, Part length) {

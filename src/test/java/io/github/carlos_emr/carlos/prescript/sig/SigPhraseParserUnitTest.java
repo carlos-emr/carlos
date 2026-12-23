@@ -107,6 +107,7 @@ class SigPhraseParserUnitTest {
         "BID, treatment duration 10 days | BID; comma; 10 days",
         "every day of the week      | OD",
         "daily except weekends      | OD; 5 days weekly",
+        "on Mon and Tue for 10 days starting Monday | 2 days weekly; 10 days; starting monday",
         "at waking                  | QAM",
         "daily at a fixed time      | OD",
         "every Monday and every Thursday | 2 days weekly",

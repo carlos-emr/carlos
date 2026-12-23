@@ -201,6 +201,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
          String unitName=rx.getUnitName();
          String priceQuantity = DrugPriceEstimate.dispenseQuantity(quantity, unitName, drugForm);
          String quantityNotice = RxCardQuantityResolver.notice(rx, request);
+         String policyNotice = rx.getPolicyViolations() == null ? "" : String.join(" ", rx.getPolicyViolations());
          String duration        = rx.getDuration();
          String method          = rx.getMethod();
          String outsideProvName = rx.getOutsideProviderName();
@@ -301,6 +302,7 @@ List<RxPrescriptionData.Prescription> listRxDrugs=(List)request.getAttribute("li
               data-pending="${carlos:forHtmlAttribute(calculationPending)}"
               data-failure="${carlos:forHtmlAttribute(calculationFailed)}"
               data-conflict="${carlos:forHtmlAttribute(calculationConflict)}"
+              data-policy="<carlos:encode value='<%= policyNotice %>' context="htmlAttribute"/>"
               data-quantity-notice="<carlos:encode value='<%= quantityNotice %>' context="htmlAttribute"/>"><carlos:encode value='<%= quantityNotice %>'/></span>
         <button type="button" class="btn btn-sm btn-outline-secondary" id="rxCalculationRetry_<%=rand%>"
                 hidden onclick="retryRxCalculation(this)"><fmt:message key="WriteScript.calculationRetry"/></button>

@@ -428,7 +428,8 @@
             }
 
             function quantitySuggestionUnavailable() {
-                if (frm.quantity.dataset?.dispensingSites === '0' || frm.takeOther?.validity?.valid === false
+                if (frm.quantity.dataset?.calendarDependent === 'true'
+                        || frm.quantity.dataset?.dispensingSites === '0' || frm.takeOther?.validity?.valid === false
                         || !(Number(frm.takeMin.value) > 0 && Number(frm.takeMax.value) >= Number(frm.takeMin.value))) {
                     return true;
                 }
@@ -535,6 +536,9 @@
                 const current = writtenPrescription();
                 const changed = field => current[field] !== previous[field]
                     || current[field + 'Text'] !== previous[field + 'Text'];
+                if (frm.quantity.dataset?.calendarDependent === 'true' && changed('frequencyCode')) {
+                    return cannotRedraw("${carlos:forJavaScript(rxMsgManual)}");
+                }
                 let needsManualEdit = false;
                 // Historical directions can only be rewritten where the edited field has one recognizable location.
                 const replaceField = (text, field, pattern, replacement, label) => {
@@ -880,7 +884,13 @@
             }
 
             function writeScriptDisplay() {
-                //alert ("f"+first);
+                if (frm.customName && frm._rxWrittenPrescription
+                        && frm.customName.value !== frm._rxWrittenPrescription.customName) {
+                    invalidateQuantitySuggestion();
+                    document.getElementById('productChangedNotice').hidden = false;
+                }
+                // The saved weekly count cannot reconstruct the named days or the written start.
+                if (frm.quantity.dataset?.calendarDependent === 'true' && frm.special.value) first = true;
 
                 var disabled = frm.customInstr.checked;
 
@@ -1438,7 +1448,9 @@
                                     <td colspan=2 valign="top">Custom Drug:</td>
                                     <td colspan=2><textarea name="customName" cols="50"
                                                                  rows="3"
-                                                            onchange="javascript:writeScriptDisplay();"><carlos:encode value='<%= thisForm.getCustomName() %>' context="html"/></textarea></td>
+                                                            onchange="javascript:writeScriptDisplay();"><carlos:encode value='<%= thisForm.getCustomName() %>' context="html"/></textarea>
+                                        <span id="productChangedNotice" role="status" hidden><fmt:message key="WriteScript.quantityNotice.productChanged"/></span>
+                                    </td>
                                     <td valign=top rowspan=8>
                                         <div style="z-index: 0;"><select size=20 name="selSpecial"
                                                                          ondblclick="javascript:cmdSpecial_click();">
@@ -1639,6 +1651,7 @@
                                     <td colspan="2" style="width:65%"><input type="text" name="quantity" id="legacyQuantity" aria-describedby="quantityError"
                                                                        size="8"
                                                                        data-dispensing-sites="<carlos:encode value='<%= Integer.toString(stagedDirections == null ? 1 : stagedDirections.suggestionSites()) %>' context="htmlAttribute"/>"
+                                                                       data-calendar-dependent="<carlos:encode value='<%= Boolean.toString(stagedDirections != null && stagedDirections.calendarDependent()) %>' context="htmlAttribute"/>"
                                                                        data-dispensing-place="<carlos:encode value='<%= stagedDirections == null ? "" : stagedDirections.pairedPlace() %>' context="htmlAttribute"/>"
                                                                        onchange="javascript:if( chkQty(this.value) ) {writeScriptDisplay(); customQty(this.value);}"
                                                                        onkeyup="customQty(this.value);" value="<carlos:encode value='<%= thisForm.getQuantity() %>' context="htmlAttribute"/>"/> <input

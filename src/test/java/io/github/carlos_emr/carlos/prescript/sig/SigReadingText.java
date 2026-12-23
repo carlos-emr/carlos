@@ -89,6 +89,9 @@ final class SigReadingText {
         if (step.course() != null) {
             parts.add(SigPhraseText.of(step.course()));
         }
+        if (step.startDay() != null) {
+            parts.add(SigPhraseText.of(new SigPhrase.StartDay(step.startDay())));
+        }
         if (step.doseCount() > 0) {
             parts.add(step.doseCount() + " doses");
         }

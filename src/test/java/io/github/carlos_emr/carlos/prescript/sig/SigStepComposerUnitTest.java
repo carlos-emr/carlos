@@ -51,6 +51,7 @@ class SigStepComposerUnitTest {
         "Take 1 or 2 tabs BID x 7 days                                    | 1-2 tablet BID 7 days",
         "Take 1 tab BID or TID x 7 days                                   | 1 tablet BID-TID 7 days",
         "Take 1 tab daily on Mon, Wed and Fri x 4 weeks                   | 1 tablet 3 days weekly 28 days",
+        "1 tab on Mon and Tue x 10 days starting Monday  | 1 tablet 2 days weekly 10 days starting monday",
         "Take 1 tab daily 5 days a week (Mon-Fri) x 4 weeks               | 1 tablet 5 days weekly 28 days",
         "Take 1 tab for 3 doses                                           | 1 tablet 3 doses",
         "Take 1 tab every 12 hours for 6 doses                            | 1 tablet Q12H 6 doses",

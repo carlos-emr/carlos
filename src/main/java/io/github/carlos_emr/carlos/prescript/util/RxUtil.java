@@ -750,7 +750,9 @@ public class RxUtil {
         ParsedSig directions = readStoredDirections(rx);
         int sites = directions.suggestionSites();
         if (sites == 0) return null;
-        if (rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
+        if (directions.calendarDependent() && (!"W".equalsIgnoreCase(durationUnit)
+                || !directions.frequencyCode().equalsIgnoreCase(rx.getFrequencyCode()))) return null;
+        if (!directions.calendarDependent() && rx.getTakeMaxNumerator() != null && rx.getTakeMaxDenominator() != null) {
             ExactAmount dose = new ExactAmount(rx.getTakeMaxNumerator(), rx.getTakeMaxDenominator());
             return durationCoveredBy(parsedQuantity.text(), dose.times(sites),
                     rx.getFrequencyCode(), durationUnit);
@@ -761,11 +763,16 @@ public class RxUtil {
             probe.setTakeMin(directions.minDose().numerator(), directions.minDose().denominator());
             probe.setTakeMax(directions.maxDose().numerator(), directions.maxDose().denominator());
             if (probe.getTakeMin() == rx.getTakeMin() && probe.getTakeMax() == rx.getTakeMax()) {
+                if (directions.calendarDependent()) {
+                    return DispenseCalculator.wholeWeeksCoveredBy(parsedQuantity.amount(),
+                            directions.maxDose().times(sites), directions.frequencyCode());
+                }
                 return durationCoveredBy(parsedQuantity.text(), directions.maxDose().times(sites),
                         rx.getFrequencyCode(), durationUnit);
             }
         }
-        return wholeDurationUnits(quantity, rx.getTakeMax() * sites, rx.getFrequencyCode(), durationUnit);
+        return directions.calendarDependent() ? null
+                : wholeDurationUnits(quantity, rx.getTakeMax() * sites, rx.getFrequencyCode(), durationUnit);
     }
 
     /** Compare the proposed number of tablets or capsules with the written dispensing count. */
@@ -870,11 +877,22 @@ public class RxUtil {
         rx.setPolicyViolations(policyViolations);
     }
 
+    /**
+     * Checks all strength sources used for a calculation before a product edit replaces them.
+     *
+     * @param rx Prescription staged medication
+     * @return boolean whether the parser recognizes a strength on this product
+     */
+    public static boolean hasKnownProductStrength(RxPrescriptionData.Prescription rx) {
+        return rx != null && SigParser.hasKnownStrength(productContextOf(rx));
+    }
+
     private static ProductContext productContextOf(RxPrescriptionData.Prescription rx) {
         String names = Stream.of(rx.getCustomName(), rx.getBrandName(), rx.getGenericName(), rx.getDrugPrescribed())
                 .filter(StringUtils::isNotBlank).distinct().collect(Collectors.joining("\n"));
         return new ProductContext(
-                rx.getDrugForm(), rx.getDosage(), rx.getUnit(), rx.getUnitName(), rx.isCustomNote(), names);
+                rx.getDrugForm(), rx.getDosage(), rx.getUnit(), rx.getUnitName(), rx.isCustomNote(), names,
+                rx.isKnownStrengthRequired());
     }
 
     private static void setEmptyValues(RxPrescriptionData.Prescription rx) {

@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Doubtful;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Maximum;
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Method;
 
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,8 +55,8 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
         List<Doubtful> doubts) {
 
     /** The reading of a direction that says nothing. */
-    static final SigReading EMPTY = new SigReading(List.of(new Step(List.of(), null, 0, null, false)), Method.NONE,
-            List.of(), false, false, false, 0, 0, false, List.of(), null, List.of());
+    static final SigReading EMPTY = new SigReading(List.of(new Step(List.of(), null, 0, null, false, null)),
+            Method.NONE, List.of(), false, false, false, 0, 0, false, List.of(), null, List.of());
 
     /**
      * One step of a course.
@@ -65,8 +66,15 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
      * @param doseCount int how many doses it has, when the direction counts doses instead of days; otherwise 0
      * @param counted   Dispensed the count written beside it, or {@code null}
      * @param alongside boolean whether it starts on the same day as the step before, at another place or time of day
+     * @param startDay  DayOfWeek first day named for this step, or {@code null} if none is written
      */
-    record Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, boolean alongside) {
+    record Step(List<TimedDose> doses, Course course, int doseCount, Dispensed counted, boolean alongside,
+            DayOfWeek startDay) {
+
+        /** Whether any dose is restricted to particular days of the week. */
+        boolean calendarDependent() {
+            return doses.stream().anyMatch(dose -> dose.schedule() != null && dose.schedule().calendarDependent());
+        }
 
         /**
          * Whether every dose of this step has the same amount.
@@ -140,7 +148,7 @@ record SigReading(List<Step> steps, Method method, List<String> routes, boolean 
         for (int i = 1; i < steps.size() && steps.get(i).alongside(); i++) {
             together.addAll(steps.get(i).doses());
         }
-        return new Step(List.copyOf(together), first.course(), first.doseCount(), null, false);
+        return new Step(List.copyOf(together), first.course(), first.doseCount(), null, false, first.startDay());
     }
 
     /**

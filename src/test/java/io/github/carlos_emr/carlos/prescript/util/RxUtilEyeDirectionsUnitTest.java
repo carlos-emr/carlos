@@ -162,6 +162,34 @@ class RxUtilEyeDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(RxUtil.eyeDirectionClarification(text, prescription(text, FORM, ""))).isNull();
     }
 
+    @Test
+    void shouldNeverEstimateFromTheSavedWeeklyAverage_whenTheStartAffectsTheCount() {
+        String directions = "1 drop OU BID on Mondays and Tuesdays for 10 days";
+        var rx = parse(directions + " starting Monday");
+        assertThat(rx.getQuantity()).isEqualTo("16");
+        assertThat(RxUtil.wholeDurationUnits("16", rx, "D")).isNull();
+        assertThat(RxUtil.eyeDirectionClarification(rx.getSpecial(), rx)).isNull();
+
+        rx.setSpecial(directions);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getNoQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
+        rx.setQuantity("16");
+        rx.setUnitName("drops");
+        assertThat(RxUtil.eyeDirectionClarification(directions, rx)).isNotBlank();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    @Test
+    void shouldOnlyDeriveWholeWeeks_fromAnUnchangedWeekdayPattern() {
+        var rx = parse("1 drop OU BID on Mondays and Tuesdays");
+        assertThat(RxUtil.wholeDurationUnits("16", rx, "W")).isEqualTo("2");
+        assertThat(RxUtil.wholeDurationUnits("12", rx, "W")).isNull();
+        assertThat(RxUtil.wholeDurationUnits("12", rx, "D")).isNull();
+        rx.setFrequencyCode("BID");
+        assertThat(RxUtil.wholeDurationUnits("16", rx, "W")).isNull();
+    }
+
     // One of the two lengths must be a slip, so the card asks for it instead of counting one dose.
     @ParameterizedTest
     @ValueSource(strings = {

@@ -238,6 +238,20 @@ record ProductStrength(List<Ingredient> ingredients, ExactAmount volume, boolean
     }
 
     /**
+     * Whether comparing this amount would require an ingredient-specific conversion between IU and mass.
+     * A combination may already list a matching ingredient in the written measure.
+     *
+     * @param unit DoseUnit the measure in the directions
+     * @return boolean whether the product gives only the other measure for this comparison
+     */
+    boolean requiresActivityConversion(DoseUnit unit) {
+        if (unit == DoseUnit.INTERNATIONAL_UNIT) {
+            return !isComparableWith(unit) && isComparableWith(DoseUnit.MILLIGRAM);
+        }
+        return unit.isMass() && !isComparableWith(unit) && isComparableWith(DoseUnit.INTERNATIONAL_UNIT);
+    }
+
+    /**
      * Whether all of the product is the drug, as in {@code 1 g} and {@code 999 mg} for each gram.
      *
      * @return boolean {@code true} when an amount of the drug is as much of the product

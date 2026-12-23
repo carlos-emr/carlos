@@ -41,6 +41,91 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("Schedule: how often a dose is taken")
 class ScheduleUnitTest {
 
+    @ParameterizedTest(name = "{0} -> {1} drops")
+    @CsvSource(delimiter = '|', value = {
+        "on Mondays and Tuesdays for 10 days starting Monday   | 16",
+        "on Mondays and Fridays for 11 days starting Monday    | 12",
+        "on Tuesdays and Mondays for 10 days starting on Mon   | 16",
+        "on weekends for 3 days starting Friday                | 8",
+        "on weekdays for 10 days starting Monday               | 32",
+        "on weekdays for 10 days starting Friday               | 24",
+        "every Monday for 1 year starting Monday               | 212",
+        "every Monday for 1 year starting Tuesday              | 208",
+        "on Monday and Tuesday for 14 days                     | 16",
+        "2 days on 5 days off for 10 days                      | 16",
+        "every other day for 9 days                            | 20"
+    })
+    void shouldUseTheCalendar_forThePartialWeek(String words, int expected) {
+        ParsedSig answer = SigParser.parse("1 drop OU BID " + words, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', value = {
+        "on Mondays and Tuesdays for 10 days",
+        "on weekdays for 10 days starting Monday starting Friday",
+        "on weekends for 1.5 days starting Sunday",
+        "5 days per week for 10 days",
+        "on Mondays and Tuesdays for 10 days, dispense 12 drops"
+    })
+    void shouldAskAboutUnresolvedEyeSchedules_evenWithATypedUnit(String words) {
+        String text = "1 drop OU BID " + words;
+        ParsedSig answer = SigParser.parse(text, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
+        assertThat(answer.suggestionSites()).isZero();
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.FREQUENCY);
+        ProductContext bottle = new ProductContext("OPHTHALMIC SOLUTION", "", "", "bottles", false, "");
+        assertThat(SigParser.parse(text, bottle).saveBlocker()).isEqualTo(SigClarification.FREQUENCY);
+    }
+
+    @Test
+    void shouldWithholdAnUncertainCalendarCount_withoutBlockingTablets() {
+        ParsedSig answer = SigParser.parse("Take 1 tab on Mon and Tue for 10 days", ProductContext.ofForm("TABLET"));
+
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(NoQuantityReason.DAYS_OFF);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "1/2 tab on Mondays and Fridays for 11 days starting Monday                               | 2",
+        "1 tab on Mon, Tue and Wed for 3 days starting Monday then 2 tabs on Thu and Fri for 2 days | 7",
+        "1 tab Mon to Fri, 2 tabs Sat and Sun for 10 days starting Friday, max 2 tablets daily     | 14",
+        "1 tab on Mondays and Tuesdays for 10 days starting Monday, max 1 tab every 2 days         | 0",
+        "1 tab every 2 weeks on Monday for 15 days starting Monday                                  | 0",
+        "1 tab on Mon and Tue for 10 days. Check blood pressure starting Monday.                     | 0"
+    })
+    void shouldCountActualDays_forEachDoseAndLimit(String words, int expected) {
+        ParsedSig answer = SigParser.parse(words, ProductContext.ofForm("TABLET"));
+        assertThat(answer.suggestedQuantity()).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldShareTheStartAcrossBothEyes_whenTheCoursesRunTogether() {
+        String words = "Instill 1 drop in right eye on Mondays and Tuesdays for 10 days "
+                + "and 1 drop in left eye on Wednesdays and Thursdays for 11 days starting Monday";
+        ParsedSig answer = SigParser.parse(words, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantity()).isEqualTo(8);
+        assertThat(answer.saveBlocker()).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"maximum 3 drops daily, OVER_MAXIMUM", "dispense 12 drops, DISPENSED_DIFFERS"})
+    void shouldCompareWrittenCountsWithActualUse_onTheEligibleDays(String qualifier, NoQuantityReason reason) {
+        String words = "1 drop OU BID on Mon and Tue for 10 days starting Monday, " + qualifier;
+        ParsedSig answer = SigParser.parse(words, ProductContext.ofForm("OPHTHALMIC SOLUTION"));
+
+        assertThat(answer.suggestedQuantity()).isZero();
+        assertThat(answer.noQuantityReason()).isEqualTo(reason);
+        assertThat(answer.saveBlocker()).isEqualTo(SigClarification.COURSE);
+    }
+
     /** A schedule that is said twice is compared, never added up. */
     @ParameterizedTest(name = "{0}, {1} -> {2}")
     @CsvSource(delimiter = '|', value = {
@@ -107,7 +192,7 @@ class ScheduleUnitTest {
         assertThat(both.with(read("on Tue and Thu"))).isNull();
     }
 
-    /** A period that has begun counts in full: directions do not say on which day of the week a course starts. */
+    /** Intervals count each dose that falls within the course. */
     @ParameterizedTest(name = "{0} for {1} days -> {2}")
     @CsvSource(delimiter = '|', value = {
         "BID                    | 7   | 14",

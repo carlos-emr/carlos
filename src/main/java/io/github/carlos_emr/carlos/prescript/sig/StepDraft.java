@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.sig;
 
 import io.github.carlos_emr.carlos.prescript.sig.SigPhrase.Link;
 
+import java.time.DayOfWeek;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -79,6 +80,7 @@ final class StepDraft {
 
     final List<TimedDose> doses = new ArrayList<>();
     Course course;
+    DayOfWeek startDay;
     int doseCount;
     /**
      * What goes into all places together, when the direction says it beside the amount for each: {@code 2 drops total}.
@@ -142,7 +144,11 @@ final class StepDraft {
             if (!adds) {
                 return null;
             }
-            sum = sum.plus(course.administrations(each.schedule).times(each.dose.max()));
+            ExactAmount times = course.administrations(each.schedule, startDay);
+            if (times == null) {
+                return null;
+            }
+            sum = sum.plus(times.times(each.dose.max()));
         }
         return doses.isEmpty() ? null : sum;
     }
@@ -176,6 +182,6 @@ final class StepDraft {
     SigReading.Step toReading(StepDraft before) {
         boolean alongside = before != null && (opening == Link.OR || runsBeside(before));
         return new SigReading.Step(doses.stream().map(TimedDose::toReading).toList(), course,
-                doseCount, counted, alongside);
+                doseCount, counted, alongside, startDay);
     }
 }

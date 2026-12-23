@@ -130,6 +130,13 @@ final class SigStepComposer {
                 afterVerb = true;
                 return;
             }
+            case SigPhrase.StartDay start -> {
+                if (step.startDay != null && step.startDay != start.day() || link == Link.THEN) {
+                    doubt(SigDoubt.CALENDAR_UNRESOLVED);
+                }
+                step.startDay = start.day();
+                return;
+            }
             case SigPhrase.Divided _ -> {
                 current.divided = true;
                 return;
@@ -279,8 +286,8 @@ final class SigStepComposer {
             return false;
         }
         boolean bulk = stated.unit() == DoseUnit.GRAM || stated.unit() == DoseUnit.MILLILITRE;
-        return bulk || stated.unit().isCounted()
-                && !current.schedule.administrations(step.course.days()).isAbove(stated.max());
+        ExactAmount times = step.course.administrations(current.schedule, step.startDay);
+        return bulk || stated.unit().isCounted() && times != null && !times.isAbove(stated.max());
     }
 
     /**

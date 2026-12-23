@@ -110,6 +110,25 @@ public final class DispenseCalculator {
     }
 
     /**
+     * A saved weekly rate omits the actual weekdays. Only a supply of complete periods has an exact week count.
+     *
+     * @param quantity BigDecimal number of units supplied
+     * @param dose ExactAmount units per administration, for all places together
+     * @param frequency String saved weekly frequency code
+     * @return String exact whole weeks, or {@code null} for a partial or unknown period
+     */
+    public static String wholeWeeksCoveredBy(BigDecimal quantity, ExactAmount dose, String frequency) {
+        Schedule schedule = scheduleOf(frequency);
+        if (schedule == null || schedule.days() % 7 != 0 || quantity == null || quantity.signum() <= 0
+                || dose == null || dose.compareValueTo(ExactAmount.ZERO) <= 0) return null;
+        BigDecimal[] periods = quantity.multiply(dose.denominator())
+                .divideAndRemainder(dose.numerator().multiply(BigDecimal.valueOf(schedule.times())));
+        if (periods[1].signum() != 0) return null;
+        BigDecimal weeks = periods[0].multiply(BigDecimal.valueOf(schedule.days() / 7));
+        return weeks.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0 ? null : weeks.toBigIntegerExact().toString();
+    }
+
+    /**
      * How long a quantity lasts when the dose comes from the database, where it was stored as a rounded number.
      *
      * @param quantity     BigDecimal the quantity

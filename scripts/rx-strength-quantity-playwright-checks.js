@@ -3,18 +3,15 @@
 /*
  * Issue #3876: Schedule > patient master record > E-Chart > Rx > Custom Drug >
  * Instructions > Save. Verify the parser's AJAX response, displayed quantity,
- * and persisted prescription. A custom drug has no product strength to divide
- * by, so a strength defaults to one unit per dose and a strength range keeps
- * its proportions; an explicit count, volume or gram per-dose amount keeps
- * its value, a vehicle volume is not a dose, and a concentration alone
- * calculates nothing. A card whose directions calculate nothing empties a
+ * and persisted prescription. A custom name can supply the product strength.
+ * Check the dose again when it changes, keep typed quantities, and reprint
+ * the saved instructions and quantity. IU cannot be converted to a mass from
+ * a name alone. Count named weekdays from the written start of treatment.
+ * A card whose directions calculate nothing empties a
  * quantity that CARLOS filled in and says why, brings the default quantity
  * back when only the length of treatment is missing, and never touches a
- * quantity the prescriber typed (PR #7327). An amount typed
- * in units or IU is a dose only directly after Take, Apply or Rub well in, as
- * in OSCAR 19; without one, alone or as a step of a sequence, it calculates
- * nothing. The quantity
- * update after a 1000-unit dose derives the duration, a spaced range, written
+ * quantity the prescriber typed (PR #7327). The quantity
+ * update after a 1000 mL dose derives the duration, a spaced range, written
  * daily counts, the n/7 shorthand, a trailing ", take with food", a second
  * day word before the duration and a "then" taper are read; "grams" is the
  * same unit as "g", "international units" the same as "IU", and a method word
@@ -44,6 +41,68 @@ function isRxActionPost(response, route, action) {
     && new URLSearchParams(request.postData() || '').get('action') === action;
 }
 
+/** Wait for the acknowledgement so the next edit uses the version that accepted this quantity. */
+async function typeQuantity(rx, key, text) {
+  const field = rx.locator(`#quantity_${key}`);
+  await field.fill(text);
+  const [response] = await Promise.all([
+    rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')
+      && new URLSearchParams(r.request().postData()).get('randomId') === String(key)),
+    field.blur(),
+  ]);
+  h.assert(response.status() === 200, `Quantity update answered HTTP ${response.status()}`);
+  const updated = await response.json();
+  await rx.waitForFunction(({ key, sequence }) =>
+    document.getElementById(`calculationAck_${key}`).value === String(sequence),
+  { key, sequence: updated.calculationSequence });
+  return updated;
+}
+
+/** Save and Print can be the first click after typing the new strength. */
+async function renameProduct(rx, key, name, saveAndPrint = false) {
+  const field = rx.locator(`#drugName_${key}`);
+  const ack = rx.locator(`#calculationAck_${key}`);
+  const previous = Number(await ack.inputValue());
+  await field.fill(name);
+  const [response, saved] = await Promise.all([
+    rx.waitForResponse(r => {
+      if (r.request().method() !== 'POST' || !h.pathOnly(r.url()).endsWith('/rx/WriteScript')) return false;
+      const data = new URLSearchParams(r.request().postData());
+      return data.get('parameterValue') === 'saveCustomName' && data.get('randomId') === String(key)
+        && data.get('customName') === name;
+    }),
+    saveAndPrint && rx.waitForResponse(r => r.request().method() === 'POST'
+      && h.pathOnly(r.url()).endsWith('/rx/WriteScript')
+      && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+    saveAndPrint ? rx.locator('#saveButton').click() : field.blur(),
+  ]);
+  h.assert(response.status() === 200, `Product rename answered HTTP ${response.status()}`);
+  const result = await response.json();
+  // Opening the saved preview resets the sequence on the new draft. Check the actual submitted version.
+  const posted = saved && new URLSearchParams(saved.request().postData());
+  const acknowledged = posted ? posted.get(`calculationAck_${key}`) : await ack.inputValue();
+  if (posted) {
+    h.assert(saved.status() === 200 && posted.get(`drugName_${key}`) === name
+      && posted.get(`quantity_${key}`) === result.calQuantity, 'The immediate save sent stale product details');
+  }
+  h.assert(result.calculationSequence === previous + 1 && Number(acknowledged) === previous + 1
+    && await field.inputValue() === name && await field.getAttribute('aria-invalid') !== 'true',
+  'The card did not acknowledge the new product and its calculation together');
+  return result;
+}
+
+/** Check the server response and both ends of the dose range on the actual card. */
+async function checkDose(rx, key, result, directions, dose, quantity, typed = false) {
+  h.assert(sameDose(result.takeMin, dose) && sameDose(result.takeMax, dose)
+    && result.calQuantity === (typed ? '0' : quantity) && Boolean(result.clearCalculatedQuantity) === (quantity === ''),
+  `Incorrect calculation for ${directions}: ${JSON.stringify(result)}`);
+  for (const [field, expected] of Object.entries({ instructions: directions, minimum: String(dose),
+    maximum: String(dose), quantity })) {
+    h.assert(await rx.locator(`#${field}_${key}`).inputValue() === expected,
+      `Expected ${field} "${expected}" for ${directions}`);
+  }
+}
+
 /** Verifies parsed and displayed dose quantities before Save, then checks the persisted original prescription. */
 async function workflow(s) {
   s.cleanup(() => clearOwnedPrescriptionRows(s.sql, s.patient, s.marker));
@@ -55,17 +114,8 @@ async function workflow(s) {
 
   await s.step('a calendar date supplies no course length when the dispense quantity is blank', async () => {
     const quantity = rx.locator(`#quantity_${key}`);
-    await quantity.fill('');
-    const [response] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')),
-      quantity.blur(),
-    ]);
-    h.assert(response.status() === 200, `Clearing quantity answered HTTP ${response.status()}`);
-    const cleared = await response.json();
+    const cleared = await typeQuantity(rx, key, '');
     h.assert(cleared.calQuantity === '0', `The cleared dispense count was ${cleared.calQuantity}`);
-    await rx.waitForFunction(({ key, sequence }) =>
-      document.getElementById(`calculationAck_${key}`).value === String(sequence),
-    { key, sequence: cleared.calculationSequence });
     const parsed = await enterInstructions(rx, key, datedDirections);
     h.assert(sameDose(parsed.takeMin, 1) && sameDose(parsed.takeMax, 1) && parsed.frequency === 'OD'
       && parsed.duration === '0' && parsed.durationUnit === 'D' && parsed.calQuantity === '0',
@@ -76,20 +126,9 @@ async function workflow(s) {
 
   // The dose text used to render 1000 as "1,000", which made the quantity update throw; the
   // AJAX path swallowed it and the card never derived a duration from the typed quantity.
-  await s.step('updating the quantity after a 1000-unit dose derives a 30-day duration', async () => {
-    await rx.locator(`#instructions_${key}`).fill('Take 1000 units po daily');
-    await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/UpdateScript', 'parseInstructions')),
-      rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
-    ]);
-    const quantity = rx.locator(`#quantity_${key}`);
-    await quantity.fill('30000');
-    const [response] = await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')),
-      quantity.blur(),
-    ]);
-    h.assert(response.status() === 200, `Quantity update answered HTTP ${response.status()}`);
-    const updated = await response.json();
+  await s.step('updating the quantity after a 1000 mL dose derives a 30-day duration', async () => {
+    await enterInstructions(rx, key, 'Take 1000 mL po daily');
+    const updated = await typeQuantity(rx, key, '30000');
     h.assert(sameDose(updated.takeMax, 1000) && String(updated.duration) === '30' && updated.durationUnit === 'D'
       && String(updated.calQuantity) === '30000', `Incorrect derived duration: ${JSON.stringify(updated)}`);
     await rx.waitForFunction(({ key, text }) => document.getElementById(`duration_${key}`).value === text,
@@ -98,13 +137,9 @@ async function workflow(s) {
 
   await s.step('a typed quantity stays, with a note to check it, when the directions cannot be counted', async () => {
     const quantity = rx.locator(`#quantity_${key}`);
-    await quantity.fill('45');
-    await Promise.all([
-      rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')),
-      quantity.blur(),
-    ]);
+    await typeQuantity(rx, key, '45');
     const parsed = await enterInstructions(rx, key, 'Use as discussed');
-    h.assert(parsed.calQuantity === '0' && parsed.clearCalculatedQuantity === false,
+    h.assert(parsed.calQuantity === '0' && !parsed.clearCalculatedQuantity,
       `Uncountable directions replaced a typed quantity: ${JSON.stringify(parsed)}`);
     await rx.locator(`#rxCalculationStatus_${key}`).filter({ hasText: /^Check the quantity, not calculated: / }).waitFor();
     h.assert(await quantity.inputValue() === '45', 'The typed quantity changed');
@@ -121,25 +156,24 @@ async function workflow(s) {
     ['Take 5 mL po tid x 7 days', 5, 5, '105'],
     ['Take 5mL po tid x 7 days', 5, 5, '105'],
     ['Take 5-10mL po tid x 7 days', 5, 10, '210'],
-    // An amount typed in units or IU is a dose only directly after Take, Apply or Rub well in, as in
-    // OSCAR 19; without one the prescriber sets the quantity (PR #7327).
-    ['Take 20 units po tid x 7 days', 20, 20, '420'],
+    // Small activity doses may be insulin. The method alone cannot establish a product count.
+    ['Take 20 units po tid x 7 days', 0, 0, ''],
     ['20 units po tid x 7 days', 0, 0, ''],
     ['Apply 2g BID x 7 days', 2, 2, '28', 'BID'],
     ['Rub well in 2 g BID x 7 days', 2, 2, '28', 'BID'],
     ['Apply 1/2g BID x 7 days', 0.5, 0.5, '7', 'BID'],
     ['2g TOP. BID x 7 days', 2, 2, '28', 'BID'],
-    ['Take 20 IU SC BID x 7 days', 20, 20, '280', 'BID'],
+    ['Take 20 IU SC BID x 7 days', 0, 0, '', 'BID'],
     ['20 IU SC BID x 7 days', 0, 0, '', 'BID'],
     ['10-20IU IM BID x 7 days', 0, 0, '', 'BID'],
     ['10 units SC QHS x 7 days then 12 units SC QHS x 7 days', 0, 0, '', 'QHS', '14'],
-    ['20 mEq IV daily x 3 days', 20, 20, '60', 'OD', '3'],
+    ['20 mEq IV daily x 3 days', 0, 0, '', 'OD', '3'],
     ['20 IU per dose PO BID x 7 days', 0, 0, '', 'BID'],
     ['20IU/dose SL BID x 7 days', 0, 0, '', 'BID'],
     ['20 IU qhs x 7 days', 0, 0, '', 'QHS'],
     ['20IU IV qhs x 7 days', 0, 0, '', 'QHS'],
-    ['Take 17 g per dose PO daily x 7 days', 17, 17, '119', 'OD'],
-    ['Take 17g/dose PO daily x 7 days', 17, 17, '119', 'OD'],
+    ['Take 17 g per dose PO daily x 7 days', 0, 0, '', 'OD'],
+    ['Take 17g/dose PO daily x 7 days', 0, 0, '', 'OD'],
     ['500 mg per dose PO BID x 7 days', 1, 1, '14', 'BID'],
     ['100IU/mL SC BID x 7 days', 0, 0, '', 'BID'],
     ['100IU/5mL IM BID x 7 days', 0, 0, '', 'BID'],
@@ -166,7 +200,7 @@ async function workflow(s) {
     ['0.5IU SC OD x 7 days', 0, 0, '', 'OD'],
     ['5/6 tab PO daily x 6 days', 5 / 6, 5 / 6, '5', 'OD', '6'],
     ['5/3 tab PO TID x 1 days', 5 / 3, 5 / 3, '5', 'TID', '1'],
-    ['500-1000 mg po tid x 7 days', 1, 2, '42'],
+    ['500-1000 mg po tid x 7 days', 0, 0, ''],
     ['1000 mg (2 tabs) po tid x 7 days', 2, 2, '42'],
     ['Take 1 1/2 TID x 10 days', 1.5, 1.5, '45', 'TID', '10'],
     ['1 g IV in 100 mL Q8H x 7 days', 1, 1, '21', 'Q8H'],
@@ -178,12 +212,12 @@ async function workflow(s) {
     ['Take 1 tab PO BID x 5/7', 1, 1, '10', 'BID', '5'],
     ['1 tab po bid x 7 days, take with food', 1, 1, '14', 'BID'],
     ['Take 1 tablet PO BID x 6 days', 1, 1, '12', 'BID', '6'],
-    ['Take 1 tablet PO 2 or 3 times a week for 4 weeks', 1, 1, '', '', '4', 'W'],
+    ['Take 1 tablet PO 2 or 3 times a week for 4 weeks', 1, 1, '12', '3 TIMES WEEKLY', '4', 'W'],
     ['Take 1 tablet PO 3 times a week for 4 weeks', 1, 1, '12', '3 TIMES WEEKLY', '4', 'W'],
-    ['Take 1 tab po on alternate days x 10 days with food', 1, 1, '', '', '10'],
+    ['Take 1 tab po on alternate days x 10 days with food', 1, 1, '5', 'EVERY 2 DAYS', '10'],
     ['Take 2 tabs BID x 5 days then 1 tab BID x 5 days', 2, 2, '30', 'BID', '10'],
     ['Take 2 tabs po bid x 3 days then 1 tab po bid x 3 days then stop', 2, 2, '18', 'BID', '6'],
-    ['Take 2 grams po tid x 7 days', 1, 1, '21'],
+    ['Take 2 grams po tid x 7 days', 0, 0, ''],
     ['Apply 2 grams BID x 7 days', 2, 2, '28', 'BID'],
     ['Amoxicillin 250 mg/5 mL: take 7.5 mL po tid x 10 days', 7.5, 7.5, '225', 'TID', '10'],
     ['1000 international units po daily x 30 days', 1, 1, '30', 'OD', '30'],
@@ -251,7 +285,8 @@ async function workflow(s) {
       h.assert(await rx.locator(`#quantity_${key}`).inputValue() === quantity,
         `Displayed quantity is not "${quantity}"`);
       const status = (await rx.locator(`#rxCalculationStatus_${key}`).innerText()).trim();
-      h.assert(status === parsed.quantityNotice && status.startsWith('Quantity not calculated: ') === (quantity === ''),
+      h.assert(status === (parsed.policyViolations.join(' ') || parsed.quantityNotice)
+        && parsed.quantityNotice.startsWith('Quantity not calculated: ') === (quantity === ''),
         `The card shows "${status}" beside the quantity "${quantity}"`);
       h.assert(s.sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient}`) === '0',
         'Editing instructions saved a prescription before Save');
@@ -269,18 +304,89 @@ async function workflow(s) {
       && duration === '7' && unit === 'D' && quantity === '21'
       && special.includes('1000 mg po tid x 7 days'), 'Saved dose, instructions, or quantity is incorrect');
   });
-  await s.step('clarify an ambiguous eye direction and reopen the issued drop order for reprint', async () => {
-    const name = `${s.marker}-drops`;
+
+  await s.step('a product measured in micrograms cannot supply a dose in IU', async () => {
+    const name = `${s.marker} Levothyroxine 25 mcg`;
     const card = await stageCustomDrugSettled(rx, name);
-    const directions = '1 drop OD QID x 7 days';
+    const comparable = 'Take 25 mcg daily x 30 days';
+    await checkDose(rx, card, await enterInstructions(rx, card, comparable), comparable, 1, '30');
+    const mismatch = 'Take 1000 IU daily x 30 days';
+    for (const directions of ['Take 1000 IU (2 tabs) daily x 7 days', mismatch]) {
+      const result = await enterInstructions(rx, card, directions);
+      await checkDose(rx, card, result, directions, 0, '');
+      h.assert(result.frequency === 'OD' && result.duration === (directions === mismatch ? '30' : '7')
+        && /strength/i.test(result.quantityNotice)
+        && await rx.locator(`#rxCalculationStatus_${card}`).innerText() === result.quantityNotice,
+      'The card lost the course or did not explain the incompatible strength');
+    }
+    await saveOnly(rx);
+    await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient}
+      AND customName=${h.sqlString(name)} AND takemin=0 AND takemax=0 AND quantity IS NULL
+      AND duration='30' AND freqcode='OD' AND special LIKE ${h.sqlString(`%${mismatch}%`)}
+      AND special NOT LIKE '%Qty:%'`) === '1', 'An unsupported conversion reached the saved dose or quantity');
+  });
+
+  const massDirections = 'Take 1000 mg BID x 7 days';
+  await s.step('a retyped quantity of 28 survives a change to 1000 mg with a review notice', async () => {
+    const card = await stageCustomDrugSettled(rx, `${s.marker} manual 500 mg`);
+    await checkDose(rx, card, await enterInstructions(rx, card, massDirections), massDirections, 2, '28');
+    // Claim the exact generated value. Comparing just the two numbers cannot determine ownership.
+    await rx.locator(`#quantity_${card}`).fill('');
+    await typeQuantity(rx, card, '28');
+    const name = `${s.marker} manual 1000 mg`;
+    const renamed = await renameProduct(rx, card, name);
+    await checkDose(rx, card, renamed, massDirections, 1, '28', true);
+    h.assert(/check.*quantity/i.test(renamed.quantityNotice)
+      && await rx.locator(`#rxCalculationStatus_${card}`).innerText() === renamed.quantityNotice,
+    'The product change did not prompt review of the retained quantity');
+    await saveOnly(rx);
+    await rx.locator(`#set_${card}`).waitFor({ state: 'detached' });
+    h.assert(s.sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient}
+      AND customName=${h.sqlString(name)} AND takemin=1 AND takemax=1 AND quantity='28'`) === '1',
+    'Save lost the typed quantity or retained the old dose');
+  });
+
+  const name = `${s.marker}-drops`;
+  const directions = '1 drop OD QID x 7 days';
+  const card = await stageCustomDrugSettled(rx, name);
+  await s.step('count actual treatment days and require a start when a partial week is ambiguous', async () => {
+    const partial = '1 drop OU BID on Mondays and Tuesdays for 10 days';
+    for (const [text, quantity] of [
+      [`${partial} starting Monday`, '16'],
+      ['1 drop OU BID on Mondays and Fridays for 11 days starting Monday', '12'],
+      ['1 drop OU BID on weekdays for 10 days starting Monday', '32'],
+      ['1 drop OU BID on weekdays for 10 days starting Friday', '24'],
+    ]) {
+      const result = await enterInstructions(rx, card, text);
+      await checkDose(rx, card, result, text, 1, quantity);
+      h.assert(result.route === 'OU' && !result.policyViolations.length, `Unexpected eye clarification for ${text}`);
+    }
+    const unresolved = await enterInstructions(rx, card, partial);
+    await checkDose(rx, card, unresolved, partial, 1, '');
+    h.assert(unresolved.duration === '10' && unresolved.policyViolations.some(message => /frequency/i.test(message))
+      && await rx.locator(`#set_${card}`).getAttribute('data-calculation-blocked') === 'true',
+    'An incomplete weekly schedule did not require clarification');
+    await typeQuantity(rx, card, '12');
+    const alerts = await h.withExpectedDialogs(rx, () => rx.locator('#saveOnlyButton').click());
+    h.assert(alerts.length === 1 && alerts[0].type === 'alert' && /frequency/i.test(alerts[0].text)
+      && s.sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${s.patient} AND customName=${h.sqlString(name)}`) === '0',
+    'Typing a quantity bypassed the unresolved eye schedule');
+    const complete = '1 drop OU BID on Mondays and Tuesdays for 14 days';
+    await checkDose(rx, card, await enterInstructions(rx, card, complete), complete, 1, '16');
+    h.assert(await rx.locator(`#set_${card}`).getAttribute('data-calculation-blocked') === null,
+      'A complete two-week schedule still requires a start');
+  });
+
+  await s.step('clarify an ambiguous eye direction before issuing the drop order', async () => {
     await enterInstructions(rx, card, '1 drop OS, BID x 7 days. Monitor glucose OD');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '14', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
     await enterInstructions(rx, card, 'Instill 1 drop in each eye BID x 7 days then instill 1 drop daily x 3 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '34', card);
     const shared = await enterInstructions(rx, card, 'Instill 1 drop twice daily in the right and left eyes for 7 days');
-    h.assert(shared.clearCalculatedQuantity === true, 'A shared eye label after the schedule selected a single eye');
-    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '', card);
+    h.assert(shared.route === 'OU' && shared.calQuantity === '28', 'The shared schedule lost a treated eye');
+    await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     await enterInstructions(rx, card, 'Instill 2 drops split evenly (1 drop in each eye) BID x 7 days');
     await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '28', card);
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'Allocated drops lost their bilateral site');
@@ -333,10 +439,10 @@ async function workflow(s) {
       h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OU', 'Two equal named doses lost the bilateral site');
       const split = paired.replace('and 1 drop', 'and 2 drops').replace('and 1 in', 'and 2 in');
       const separate = await enterInstructions(rx, card, split);
-      h.assert(separate.clearCalculatedQuantity === true && separate.calQuantity === '',
-        'A single card cannot represent unequal doses for the two eyes');
-      await rx.locator(`#rxCalculationStatus_${card}`).filter({ hasText: /separate directions/ }).waitFor();
-      h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '', 'Unequal doses retained the bilateral quantity');
+      // Three drops per administration, twice a day for seven days. Neither eye's dose applies to both.
+      h.assert(separate.calQuantity === '42' && !separate.policyViolations.length,
+        'The separate right and left doses did not add up to 42 drops');
+      await rx.waitForFunction(key => document.getElementById(`quantity_${key}`).value === '42', card);
       h.assert(await rx.locator(`#instructions_${card}`).inputValue() === split, 'The unequal eye doses changed');
     }
 
@@ -356,22 +462,50 @@ async function workflow(s) {
     for (const [field, expected] of Object.entries({route: 'OD', frequency: 'QID', duration: '7', quantity: '28'})) {
       h.assert(await rx.locator(`#${field}_${card}`).inputValue() === expected, `Incorrect ${field} on the prescription card`);
     }
-    await rx.locator('#saveButton').click();
-    const preview = await previewText(rx, [name, directions]);
-    h.assert(preview.includes(name) && preview.includes(directions) && /(?:Qty|Quantity)\s*:\s*28\b/i.test(preview),
-      'The saved print preview must show the original directions and a quantity of 28');
+  });
+
+  await s.step('Save and Print on a strength edit replaces 28 tablets with 14 and keeps the other card', async () => {
+    const original = `${s.marker} Metformin 500 mg`;
+    const replacement = `${s.marker} Metformin 1000 mg`;
+    const card = await stageCustomDrugSettled(rx, original);
+    await checkDose(rx, card, await enterInstructions(rx, card, massDirections), massDirections, 2, '28');
+    const incompatible = await renameProduct(rx, card, `${s.marker} Metformin 750 mg`);
+    await checkDose(rx, card, incompatible, massDirections, 0, '');
+    h.assert(/strength/i.test(incompatible.quantityNotice), 'The unusable strength has no explanation');
+    await checkDose(rx, card, await renameProduct(rx, card, original), massDirections, 2, '28');
+    const renamed = await renameProduct(rx, card, replacement, true);
+    await checkDose(rx, card, renamed, massDirections, 1, '14');
+    const checkPreview = async () => {
+      const text = await previewText(rx, [name, directions, replacement, massDirections]);
+      for (const [product, instruction, amount] of [[name, directions, '28'], [replacement, massDirections, '14']]) {
+        const start = text.indexOf(product);
+        const end = text.indexOf(s.marker, start + product.length);
+        const order = text.slice(start, end < 0 ? undefined : end);
+        h.assert(start >= 0 && order.includes(instruction) && /(?:Qty|Quantity)\s*:\s*(\d+)\b/i.exec(order)?.[1] === amount,
+          `The print preview lost the directions or quantity ${amount} for ${product}`);
+      }
+      h.assert(!text.includes(original), 'The previous product is still on the prescription');
+    };
+    await checkPreview();
     const rows = s.sql.rows(`SELECT route,freqcode,duration,durunit,quantity,script_no FROM drugs
       WHERE demographic_no=${s.patient} AND customName=${h.sqlString(name)}`);
     h.assert(rows.length === 1 && rows[0].slice(0, 5).join('|') === 'OD|QID|7|D|28',
       'The stored order does not match the right eye, QID seven-day course');
     const scriptId = rows[0][5];
     h.assert(/^[1-9]\d*$/.test(scriptId), 'The saved right-eye course has no prescription number');
-    await rx.reload({ waitUntil: 'domcontentloaded' });
+    const saved = s.sql.rows(`SELECT drugid,takemin,takemax,freqcode,duration,durunit,quantity,special FROM drugs
+      WHERE demographic_no=${s.patient} AND script_no=${scriptId} AND customName=${h.sqlString(replacement)}`);
+    h.assert(saved.length === 1 && Number(saved[0][1]) === 1 && Number(saved[0][2]) === 1
+      && saved[0].slice(3, 7).join('|') === 'BID|7|D|14' && saved[0][7].includes(massDirections)
+      && !saved[0][7].includes(original) && !/Qty\s*:\s*28\b/i.test(saved[0][7]),
+    'The saved medication retained its previous strength, dose or quantity');
+    await rx.reload({ waitUntil: 'networkidle' });
+    const profile = await rx.locator(`#prescrip_${saved[0][0]}`).innerText();
+    h.assert(profile.includes(replacement) && profile.includes(massDirections) && /Qty\s*:\s*14\b/i.test(profile),
+      'The reopened profile lost the edited strength, directions or quantity');
     await rx.locator('a').filter({ hasText: /^Reprint$/ }).first().click();
     await rx.locator(`#reprint a[onclick*="reprint2('${scriptId}')"]`).first().click();
-    const reopened = await previewText(rx, [name, directions]);
-    h.assert(reopened.includes(name) && reopened.includes(directions) && /(?:Qty|Quantity)\s*:\s*28\b/i.test(reopened),
-      'Reprinting the stored prescription lost the original directions or the calculated quantity');
+    await checkPreview();
   });
 }
 
