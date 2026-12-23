@@ -190,6 +190,8 @@ final class FakeClinic {
 
     final FakeForms forms = new FakeForms();
     final Map<String, Object> facts = new HashMap<>();
+    /** Where this clinic reads the facts of its charts, instead of {@link #facts}. */
+    FactSource chart;
     final Map<String, FakeOperation> operations = new LinkedHashMap<>();
     final MockHttpSession session = new MockHttpSession();
     final List<ReportRequest> printed = new ArrayList<>();
@@ -656,6 +658,7 @@ final class FakeClinic {
 
         @Override
         public Map<String, Object> read(OperationContext context, Set<String> names) {
+            if (chart != null) return chart.read(context, names);
             var found = new HashMap<>(facts);
             found.put("today", context.today());
             found.keySet().retainAll(names);

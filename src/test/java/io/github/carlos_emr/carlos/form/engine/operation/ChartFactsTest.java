@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -230,6 +231,24 @@ class ChartFactsTest {
 
         assertThatThrownBy(() -> read("patient.lastName")).isInstanceOf(SecurityException.class).hasMessageNotContaining("FAKE");
         verifyNoInteractions(charts);
+    }
+
+    /** Nothing of the chart, not even that it has no such number: an empty value would be one that nobody has recorded. */
+    @Test
+    void shouldRefuseEveryFactOfTheChart_whenThereIsNoneOrTheOneOfAnotherPatient() {
+        var other = new Demographic();
+        other.setDemographicNo(PATIENT + 1);
+        other.setLastName("FAKE-Other");
+        var names = ChartFacts.names().stream().filter(name -> name.startsWith("patient.") || name.startsWith("mrp.")).map(name -> name.replace("<key>", "example")).toList();
+        assertThat(names).contains("patient.fullName", "patient.hin", "patient.phoneCell", "patient.familyDoctor.name", "patient.extension.example", "mrp.number");
+
+        for (var found : Arrays.asList(null, other, new Demographic())) {
+            when(charts.getDemographic(any(), anyInt())).thenReturn(found);
+            for (var name : names) {
+                assertThatThrownBy(() -> facts.read(fixture.reading(), Set.of("today", name))).as(name).isInstanceOf(IllegalStateException.class).hasMessage("Chart is not available");
+            }
+        }
+        verifyNoInteractions(extensions, providers);
     }
 
     @Test

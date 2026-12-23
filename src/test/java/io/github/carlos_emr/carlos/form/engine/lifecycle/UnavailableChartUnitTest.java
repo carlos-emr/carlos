@@ -24,20 +24,35 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.port;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
+import io.github.carlos_emr.carlos.form.engine.operation.ChartFacts;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
+import io.github.carlos_emr.carlos.form.engine.operation.SiteSettings;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.managers.AppointmentManager;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,6 +120,36 @@ class UnavailableChartUnitTest {
                 ? "Not filled in, because information that is needed is not available to you: FAKE allergies, FAKE none."
                 : "Not filled in, because information that is needed could not be read: FAKE allergies, FAKE none.");
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
+    }
+
+    private static Demographic chart(int number) {
+        var chart = new Demographic();
+        chart.setDemographicNo(number);
+        chart.setLastName("FAKE");
+        return chart;
+    }
+
+    /** This form names nothing of the chart and has no report. It would open empty, and nobody could see whose form it is. */
+    @Test
+    void shouldRefuseToOpen_withoutTheChartOfThisPatient() throws FormRefusal {
+        FormPlan plan = install("");
+        site.existing(plan, values("note", "FAKE"), Map.of());
+        var charts = mock(DemographicManager.class);
+        site.chart = new ChartFacts(site.forms.security, charts, mock(DemographicExtDao.class), mock(ProviderDao.class), mock(ProviderExtDao.class), mock(UserPropertyDAO.class),
+                mock(ClinicDAO.class), mock(AppointmentManager.class), mock(SiteSettings.class));
+
+        for (var found : Arrays.asList(null, chart(FakeClinic.OTHER_PATIENT))) {
+            when(charts.getDemographic(site.user, FakeClinic.PATIENT)).thenReturn(found);
+            for (String record : List.of("new", "1")) {
+                assertThatThrownBy(() -> site.open(FORM, record)).as(record).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(FormRefusal.Code.UNAVAILABLE))
+                        .hasMessageStartingWith("CARLOS could not finish this request.");
+            }
+        }
+        assertThat(Collections.list(site.session.getAttributeNames())).as("nothing that a save could name").isEmpty();
+
+        when(charts.getDemographic(site.user, FakeClinic.PATIENT)).thenReturn(chart(FakeClinic.PATIENT));
+        assertThat(site.open(FORM, "new").initial()).isEmpty();
+        assertThat(site.open(FORM, "1").record().answers().values()).isEqualTo(values("note", "FAKE"));
     }
 
     /** Nobody sees these columns on the page, so the save says which one stays empty and why. */
