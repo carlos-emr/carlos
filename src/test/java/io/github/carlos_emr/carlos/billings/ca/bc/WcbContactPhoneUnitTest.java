@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.billings.ca.bc;
 
+import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBTeleplanSubmission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -67,6 +68,26 @@ class WcbContactPhoneUnitTest {
         assertThat(note).hasSize(426);
         assertThat(note.substring(208, 218)).isEqualTo("6045550123");
         assertThat(note.substring(269, 279)).isEqualTo("2505550199");
+    }
+
+    /** Reports that CARLOS saved before the save itself took the line breaks out. */
+    @Test
+    void shouldSendOneBlank_forEachLineBreakOfASavedReport() {
+        WCB report = new WCB();
+        report.setW_problem("FAKE first line\r\nsecond line");
+        report.setW_capreason("FAKE lifting\r\nbending");
+        report.setW_clinicinfo("a\r\n" + "b".repeat(398) + "SECOND PART");
+        var submission = new WCBTeleplanSubmission(new Demographic(), "901237217300");
+
+        String problem = submission.Line4("1", new Billingmaster(), report);
+        String clinical = submission.Line6("1", new Billingmaster(), report);
+        String rest = submission.Line8("1", new Billingmaster(), report);
+
+        assertThat(List.of(problem, clinical, rest)).allSatisfy(note -> assertThat(note).hasSize(426).doesNotContain("?"));
+        assertThat(problem.substring(26, 186)).isEqualTo("FAKE first line second line".concat(" ".repeat(133)));
+        assertThat(problem.substring(186).stripTrailing()).isEqualTo("FAKE lifting bending");
+        assertThat(clinical.substring(26)).isEqualTo("a " + "b".repeat(398));
+        assertThat(rest.substring(26).stripTrailing()).isEqualTo("SECOND PART");
     }
 
     @Test
