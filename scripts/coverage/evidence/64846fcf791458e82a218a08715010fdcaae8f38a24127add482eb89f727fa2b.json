@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "66a055caabe9b8fc757129cfa66f5b600a8f2feb",
+  "comparisonSha256": "70cb5bbbd0aea05bd9900b668b66b8b4802d3d2db55710dc94a58c02a330bb0c",
+  "baselineCommit": "56a9c26280163434d5d4feb7d07107c90fdc34c0",
+  "baselineSourceTree": "66a055caabe9b8fc757129cfa66f5b600a8f2feb",
+  "baselineReportSha256": "e54eae12e0a0233aab5b12291a7133223c770356338888e44b0288d01c5bd262",
+  "baselineLane": "Focused schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java": {
+      "executableLines": 57,
+      "lines": 100.0,
+      "instructions": 98.31,
+      "branches": 92.86,
+      "sourceBlob": "da209a367fac93012f637c959a0082a3dc64663f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceRequestValidator.java": {
+      "executableLines": 83,
+      "lines": 97.59,
+      "instructions": 98.74,
+      "branches": 96.05,
+      "sourceBlob": "123c69a0755645535521bc3fad84c12fd4081e60"
+    }
+  }
+}
