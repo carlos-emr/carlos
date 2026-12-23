@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -78,14 +79,16 @@ class ChartCopyColumnsIntegrationTest {
             "patientPC", new Copy(7, "{demographic.postal}"), "provName", new Copy(60, PROVIDER_NAME), "reqProvName", new Copy(60, PROVIDER_NAME), "clinicAddress", new Copy(30, "{clinic.clinic_address}"),
             "clinicCity", new Copy(20, "{clinic.clinic_city}"), "clinicPC", new Copy(7, "{clinic.clinic_postal}")));
     private static final Map<String, Copy> CHART = with(names("c_surname", "c_givenName"), Map.of("c_city", new Copy(60, "{demographic.city}"), "c_postal", new Copy(8, "{demographic.postal}")));
-    private static final Map<String, Copy> ANTENATAL = with(CHART, whole("pg1_moName", 60));
-    private static final Map<String, Map<String, Copy>> OF_BRITISH_COLUMBIA = Map.of("formBCAR", ANTENATAL, "formBCAR2007", ANTENATAL, "formBCAR2012", ANTENATAL, "formBCBirthSumMo", CHART, "formBCBirthSumMo2008", CHART,
-            "formBCNewBorn", with(CHART, whole("c_motherName", 80)), "formBCNewBorn2008", with(whole("MothersName", 70), Map.of("c_city", new Copy(70, "{demographic.city}"))), "formBCClientChartChecklist", names("c_surname", "c_givenName"));
+    private static final Copy CLINICIAN = new Copy(60, "{provider.first_name} {provider.last_name}");
+    private static final Map<String, Copy> BIRTH = with(CHART, Map.of("c_phyMid", CLINICIAN));
+    private static final Map<String, Copy> ANTENATAL = with(CHART, with(whole("pg1_moName", 60), Map.of("pg1_priCare", CLINICIAN)));
+    private static final Map<String, Map<String, Copy>> OF_BRITISH_COLUMBIA = Map.of("formBCAR", with(ANTENATAL, BIRTH), "formBCAR2007", ANTENATAL, "formBCAR2012", ANTENATAL, "formBCBirthSumMo", BIRTH, "formBCBirthSumMo2008", BIRTH,
+            "formBCNewBorn", with(BIRTH, whole("c_motherName", 80)), "formBCNewBorn2008", with(whole("MothersName", 70), Map.of("c_city", new Copy(70, "{demographic.city}"))), "formBCClientChartChecklist", names("c_surname", "c_givenName"));
     private static final Map<String, Map<String, Copy>> OF_BOTH = Map.ofEntries(Map.entry("formLabReq", REQUISITIONS.get("formLabReq")), Map.entry("formAdfV2", whole("c_patientname", 60)), Map.entry("formAlpha", whole("pName", 60)),
             Map.entry("formBPMH", Map.of("familyDrName", new Copy(55, "{Contact.lastName},{Contact.firstName}"))),
             Map.entry("formConsult", with(whole("p_name", 60), Map.of("cl_name", new Copy(60, "{clinic.clinic_name}"), "doc_name", new Copy(60, "Dr. {provider.first_name} {provider.last_name}"),
                     "t_name", new Copy(60, "Dr. {professionalSpecialists.fName} {professionalSpecialists.lName}"), "t_address1", new Copy(170, "{professionalSpecialists.address}")))),
-            Map.entry("formCounseling", Map.of("p_name", new Copy(60, PATIENT_NAME_AND_ALIAS), "cl_name", new Copy(60, "{clinic.clinic_name}"))),
+            Map.entry("formCounseling", Map.of("p_name", new Copy(60, PATIENT_NAME_AND_ALIAS), "cl_name", new Copy(60, "{clinic.clinic_name}"), "doc_name", CLINICIAN)),
             Map.entry("formDischargeSummary", with(whole("clientName", 60), Map.of("providerName", new Copy(60, PROVIDER_NAME)))), Map.entry("formGrowth0_36", whole("patientName", 80)),
             Map.entry("formMentalHealth", with(whole("c_pName", 60), Map.of("c_referredBy", new Copy(30, PROVIDER_NAME),
                     "c_address", new Copy(80, "{demographic.address}, {demographic.city}, {demographic.province} {demographic.postal}")))),
@@ -94,7 +97,7 @@ class ChartCopyColumnsIntegrationTest {
             Map.entry("formRourke2006", whole("c_pName", 60)), Map.entry("formRourke2009", Map.of("c_pName", new Copy(60, PATIENT_NAME_AND_ALIAS))), Map.entry("formchf", whole("pName", 60)));
     private static final Map<String, Map<String, Copy>> COPIES = with(with(REQUISITIONS, OF_BRITISH_COLUMBIA), OF_BOTH);
     /** The first two stay shorter, because the import of OSCAR 19 data copies them only between columns of the same type. The form does not fill the others. */
-    private static final Set<String> SHORTER = Set.of("formInvoice.patientName", "formRourke2017.c_pName", "formBCClientChartChecklist.patientName", "formCounseling.doc_name", "formCounseling.t_name");
+    private static final Set<String> SHORTER = Set.of("formInvoice.patientName", "formRourke2017.c_pName", "formBCClientChartChecklist.patientName", "formCounseling.t_name", "formCounseling.t_address1");
     private static final Map<String, String> ORDINARY = Map.of("patientAddress", "1234 Rue Sainte-Catherine Ouest", "patientName", "FAKE-Featherstonehaugh, FAKE-Marie-Antoinette",
             "c_surname", "FAKE-Montgomery-Featherstonehaugh", "c_givenName", "FAKE-Marie-Antoinette-Wilhelmina");
 
@@ -244,7 +247,7 @@ class ChartCopyColumnsIntegrationTest {
             for (String strict : List.of("1", "0")) {
                 String as = column.getKey() + ", session began with " + strict;
                 database.sql("SET SESSION innodb_strict_mode = 0");
-                database.table("CREATE TABLE " + FAKE + " (ID int AUTO_INCREMENT PRIMARY KEY, " + column.getValue() + " varchar(60) CHARACTER SET utf8mb4, other varchar(60), "
+                database.table("CREATE TABLE " + FAKE + " (ID int AUTO_INCREMENT PRIMARY KEY, " + column.getValue() + " varchar(60) CHARACTER SET utf8mb4, other varchar(200), "
                         + String.join(", ", IntStream.range(0, 40).mapToObj(i -> "text" + i + " varchar(700)").toList()) + ") ENGINE=InnoDB ROW_FORMAT=COMPACT DEFAULT CHARSET=latin1");
                 database.sql("INSERT INTO " + FAKE + " (" + column.getValue() + ") VALUES ('FAKE-Name')");
                 database.sql("SET SESSION innodb_strict_mode = " + strict);
@@ -263,7 +266,7 @@ class ChartCopyColumnsIntegrationTest {
                 database.migrate(migration);
 
                 assertThat(database.one(setting)).as(as + ", done").isEqualTo(strict);
-                assertThat(columns(FAKE, "COLUMN_TYPE")).containsEntry(column.getValue(), "varchar(102)").containsEntry("other", "varchar(60)");
+                assertThat(columns(FAKE, "COLUMN_TYPE")).containsEntry(column.getValue(), "varchar(102)").containsEntry("other", "varchar(200)");
                 assertThat(database.one("SELECT " + column.getValue() + " FROM " + FAKE)).isEqualTo("FAKE-Name");
             }
         }
@@ -309,6 +312,14 @@ class ChartCopyColumnsIntegrationTest {
                     Stream.concat(Stream.of(PATIENT, StoreDatabase.PROVIDER), cut.values().stream().map(Answer::text)).toArray());
             database.migrate(migration(table));
             database.tables.forget();
+            if (!database.one("SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", FAKE).equals("InnoDB")) {
+                // The engine never writes to such a table; the original page does.
+                String chosen = "SELECT " + String.join(", ", whole.keySet()) + " FROM " + FAKE + " WHERE ID = ?";
+                assertThat(database.rows(chosen, old).getFirst()).isEqualTo(cut.entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, one -> one.getValue().text())));
+                int added = database.sql("INSERT INTO " + FAKE + " (demographic_no, " + String.join(", ", whole.keySet()) + ") VALUES (?" + ", ?".repeat(whole.size()) + ")", Stream.concat(Stream.of(PATIENT), whole.values().stream()).toArray());
+                assertThat(database.rows(chosen, added).getFirst()).as(table).isEqualTo(whole);
+                continue;
+            }
             database.grant(FakePlans.source("fakeRequisition", FAKE, "append"));
             var plan = plan(Stream.concat(whole.keySet().stream(), Stream.of(other)).toList());
 

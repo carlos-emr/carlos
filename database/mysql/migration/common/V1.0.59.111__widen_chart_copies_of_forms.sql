@@ -22,6 +22,7 @@
 -- length of the longest text that the form writes:
 --    50, 80, 9 and 100  surname or given names, city and postal code of the chart, name of the clinic
 --    62 and 102         "last name, first name" of a clinician and of the patient; 175 has the alias of the patient in brackets as well
+--    61                 first name and last name of a clinician, also when it comes from the list that the form opens
 --    65 and 69          "Dr.", first name and last name of a clinician and of a specialist; 255 is the address of the specialist
 --    174                street, city, province and postal code of the patient in one line
 --    202                "last name,first name" of a contact in the health care team
@@ -100,6 +101,14 @@ BEGIN NOT ATOMIC
                         UNION ALL SELECT 'formConsult', 'doc_name', 65
                         UNION ALL SELECT 'formConsult', 't_name', 69
                         UNION ALL SELECT 'formConsult', 't_address1', 255
+                        UNION ALL SELECT 'formBCAR', 'pg1_priCare', 61
+                        UNION ALL SELECT 'formBCAR', 'c_phyMid', 61
+                        UNION ALL SELECT 'formBCAR2007', 'pg1_priCare', 61
+                        UNION ALL SELECT 'formBCAR2012', 'pg1_priCare', 61
+                        UNION ALL SELECT 'formBCBirthSumMo', 'c_phyMid', 61
+                        UNION ALL SELECT 'formBCBirthSumMo2008', 'c_phyMid', 61
+                        UNION ALL SELECT 'formBCNewBorn', 'c_phyMid', 61
+                        UNION ALL SELECT 'formCounseling', 'doc_name', 61
                         UNION ALL SELECT 'formDischargeSummary', 'providerName', 62
                         UNION ALL SELECT 'formMentalHealth', 'c_referredBy', 62
                         UNION ALL SELECT 'formBPMH', 'familyDrName', 202) wanted
