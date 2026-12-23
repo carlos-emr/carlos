@@ -303,7 +303,7 @@ form composes from the chart (`demographic`, `provider`, `clinic`, `program`; co
 and COR-197). It keeps every other property of these columns, never makes one shorter, changes no
 value and can be repeated. A text that was cut before stays cut.
 
-`common/V1.0.59.111` does the same for 56 columns of 22 other original forms (COR-198). They hold copies
+`common/V1.0.59.111` does the same for 64 columns of 22 other original forms (COR-198). They hold copies
 of the name, address, city or postal code of the patient, or of the names of the clinic and of
 clinicians (for a specialist also the address). Each column gets the length of the longest text that
 the form writes; the header of the file explains the lengths. These columns stay shorter:
@@ -311,7 +311,7 @@ the form writes; the header of the file explains the lengths. These columns stay
 - `formInvoice.patientName`, `c_address2` and `c_phn`, and `formRourke2017.c_pName`: the import of
   OSCAR 19 data copies these two tables only between columns of the same type.
 - the columns of `wcb`: they have the width of the claim.
-- `formWCB`, `formBCClientChartChecklist.patientName`, and `doc_name` and `t_name` of
+- `formWCB`, `formBCClientChartChecklist.patientName`, and `t_name` and `t_address1` of
   `formCounseling`: no program fills them.
 
 A server with `innodb_strict_mode` refuses to rebuild some of the tables of 110 and 111, because a row with
