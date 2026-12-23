@@ -104,9 +104,10 @@ describe('answers in the browser and on the server', () => {
         const texts = cells => Object.fromEntries([...cells].filter(({id, answer}) => id in stores && !model.isRecorded(answer)).map(({id}) => [id, VALUE(stores[id])]));
         const rows = [...form.groups.keys()].map(id => [id, form.rows(id)]);
         const changed = rows.map(([id, list]) => [id, list.map(row => ({key: row.key, values: texts(row.cells.values())})).filter(({values}) => Object.keys(values).length)]);
+        // The page has sent its results, so the reply names only the places of the columns.
+        const places = untouched.map(place => { const [item, row = null] = place.split(' '); return {item, row}; }).filter(({item}) => item in stores);
         return {rowKeys: Object.fromEntries(rows.map(([id, list]) => [id, list.map(({key}) => key)])), waiting: {},
-            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))},
-            untouched: untouched.map(place => { const [item, row = null] = place.split(' '); return {item, row}; })};
+            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))}, untouched: places};
     };
 
     /** Adds, removes and moves rows until these are there in this order. */
@@ -1524,6 +1525,48 @@ describe('results that need chart information which is not available', () => {
             enter(opened, 'dose', null, opened.rows('g')[0]);
             assert.deepEqual([shown(opened, 'sum'), marks(opened)], ['32', [null, null, null]]);
         });
+
+        /** What takes the marked answer of a record away, and what brings it back. */
+        const ways = {
+            'typing another one and the recorded one again': [opened => enter(opened, 'risk', '30'), opened => enter(opened, 'risk', '20')],
+            'a condition that ends and holds again': [opened => enter(opened, 'use', 'false'), opened => enter(opened, 'use', 'true')],
+        };
+        const sum = {item: 'sum', value: {add: [{item: 'risk'}, {item: 'more'}]}};
+        const releases = {
+            'this release no longer calculates it': {calculations: [sum]},
+            'its chart information is still missing': {calculations: [{item: 'risk', value: {mul: [{item: 'a'}, {result: 'factor', field: 'value'}]}, override: 'allowed'}, sum]},
+        };
+        for (const [why, {calculations}] of Object.entries(releases)) for (const [way, [leave, comeBack]] of Object.entries(ways)) {
+            it(`the recorded answer has its mark again after ${way}, when ${why}`, () => {
+                const opened = open({questions: {use: 'boolean', a: 'decimal', risk: 'decimal', more: 'decimal', sum: 'decimal'},
+                    values: {use: VALUE('true'), a: VALUE('3'), risk: VALUE('20'), more: VALUE('1'), sum: VALUE('21')}, outdated: [{item: 'risk', row: null}],
+                    results: {factor: {state: 'failed', rows: []}}, types: {results: {factor: {value: 'decimal'}}},
+                    behaviour: {calculations, dependencies: [{items: ['risk'], when: {item: 'use'}, effect: 'enable', otherwise: 'clear'}]}});
+                const state = () => ['risk', 'sum'].map(id => [shown(opened, id), opened.resultState(opened.cell(id))]);
+                const asIn = (total, mark) => assert.deepEqual([state(), kinds(opened, ['save'])], [[['20', 'stale'], [total, mark]], []]);
+                const goAndComeBack = () => {
+                    leave(opened);
+                    assert.notEqual(opened.resultState(opened.cell('risk')), 'stale', 'the mark is about the recorded answer');
+                    comeBack(opened);
+                };
+                goAndComeBack();
+                asIn('21', null);
+                assert.deepEqual(opened.patch().set, {});
+                enter(opened, 'more', '2');
+                assert.deepEqual([state(), opened.patch().set, kinds(opened, ['save'])], [[['20', 'stale'], ['21', 'stale']], {more: '2'}, ['stale calculation:sum']], 'nothing is calculated from it');
+
+                opened.saved(opened.snapshot(), {...SAVED, outdated: [{item: 'risk', row: null}, {item: 'sum', row: null}]});
+                asIn('21', 'stale');
+                goAndComeBack();
+                asIn('21', 'stale');
+
+                leave(opened);
+                const snapshot = opened.snapshot();
+                comeBack(opened);
+                opened.saved(snapshot, {...SAVED, outdated: []});
+                assert.deepEqual([shown(opened, 'risk'), opened.resultState(opened.cell('risk'))], ['20', null], 'the record has another answer now');
+            });
+        }
 
         it('marks what it names, and nothing else', () => {
             for (const [outdated, stored, expected] of [[both, {}, [['20', 'stale'], ['21', 'stale']]], [[], {risk: VALUE('30')}, [['30', null], ['21', null]]], [[], {risk: VALUE('30'), next: VALUE('31')}, [['30', null], ['31', null]]]]) {

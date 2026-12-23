@@ -248,15 +248,17 @@ class UnfinishedAnswersUnitTest {
         assertThat(site.open(FORM, "1").outdated()).isEmpty();
     }
 
-    /** A later package can give up a calculation. That does not make its last result belong to the answers beside it. */
+    /** A later release that opens the records of this one can give up a calculation. That does not make its last result belong to the answers beside it. */
     @Test
     void shouldStillNameTheResult_whenThePackageCalculatesItNoLonger() throws FormRefusal {
         accepted();
         String twice = "{\"item\": \"twice\", \"value\": {\"mul\": [{\"item\": \"dose\"}, 2]}},";
         assertThat(PACKAGE).contains(twice);
-        site.install(PACKAGE.replace(twice, ""));
+        FormPlan next = site.install(PACKAGE.replace(twice, ""));
+        site.forms.presenters.put(plan.manifest(), next);
 
         OpenedForm later = site.open(FORM, "2");
+        assertThat(later.plan()).isSameAs(next);
         assertThat(later.record().answers().values()).containsEntry("twice", Answer.of("180"));
         assertThat(later.outdated()).containsExactlyInAnyOrder(new Outdated("dose", null), new Outdated("twice", null));
         assertThat(remarks("2", null, null)).containsEntry(new Cell("twice", null), "Not recalculated");

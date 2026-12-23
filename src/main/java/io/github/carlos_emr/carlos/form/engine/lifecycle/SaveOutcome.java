@@ -40,8 +40,8 @@ import java.util.Set;
  * @param stored what the record holds and the window does not show: an answer that has another form there than it was sent, because
  *        a column cannot tell the two apart, and one that the server has calculated, copied or cleared although the request did not
  *        contain it. A row has its stored key, and only the rows and answers that differ are there
- * @param untouched places of {@code stored} whose answer nobody has changed since the window was opened: the column only holds it in
- *        another form. An answer that the server has calculated, copied or cleared is another one than at the opening
+ * @param untouched places of {@code stored} whose answer is still, or again, the one that the window showed when it was opened, also
+ *        where only the column holds it in another form. Every other one is a change since then
  * @param outdated all results of the saved record that do not belong to the answers beside them, as in {@link OpenedForm#outdated}
  * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
  *        of the earlier ones, and everything that is made of them is calculated again

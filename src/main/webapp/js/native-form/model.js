@@ -122,6 +122,8 @@ class Cell {
         this.isStale = false;
         /** The clinician accepted at a save that this result is not the current one. */
         this.isAccepted = false;
+        /** The record says of its own answer, which is `base`, that it is such a result. Another answer is none, and the recorded one is it again. */
+        this.isOldInRecord = false;
         /** Typed instead of a result that could not be calculated. Only an explicit recalculation replaces it. */
         this.isManual = false;
         /** Text that stands in the place of a result without being the calculated one, and one that a result has replaced since the last save. */
@@ -352,7 +354,7 @@ export class FormModel {
             return [group.id, {atOpening: rows, base: rows, now: rows}];
         }));
         // Results that the clinician accepted at an earlier save although they did not belong to the answers beside them.
-        for (const {item, row} of list(data.outdated)) for (const cell of this.cells(item)) if (!cell.row || cell.row.key === String(row)) cell.isStale = cell.isAccepted = true;
+        for (const {item, row} of list(data.outdated)) for (const cell of this.cells(item)) if (!cell.row || cell.row.key === String(row)) cell.isStale = cell.isAccepted = cell.isOldInRecord = true;
         this.derived = new Map();
         this.#readRules(behaviour ?? {});
         this.#derive();
@@ -756,7 +758,7 @@ export class FormModel {
             // Typing the old result again does not make it a current one. Taking away what is recorded is a decision, leaving nothing empty is none.
             cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
             if (cell.isManual) this.#mark(cell, false, seen);
-            else if (node.automatic && this.#isOutdated(node, cell.row)) this.#mark(cell, true, seen);
+            else if (node.automatic) this.#markOld(cell, seen);
         }
         // Typing the prefilled answer again is as good as confirming it.
         cell.isConfirmed = cell.waiting !== null && !cell.isChanged;
@@ -821,8 +823,7 @@ export class FormModel {
         cell.cleared = null;
         this.returned.delete(cell);
         this.#turn.cells.add(cell);
-        // Without a calculation the mark is about the recorded answer only.
-        if (cell.isStale && !this.calculations.has(cell.id)) this.#mark(cell, false, seen);
+        if (!this.calculations.has(cell.id)) this.#markOld(cell, seen);
         if (this.#turn.typed !== cell || next.state !== 'INVALID') this.#tellText(cell, seen);
         const isSame = sameValue(before, cell.value);
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
@@ -1036,14 +1037,14 @@ export class FormModel {
         const canFollow = !this.#isBlocked(node, row) || this.#isUnanswered(node, row);
         if (!always && isUntouched && !(cell.isFollowing && canFollow)) {
             this.#replace(cell, cell.base, seen);
-            this.#mark(cell, this.#isOutdated(node, row) || cell.isStale && cell.isAccepted, seen);
+            this.#markOld(cell, seen);
             return;
         }
         if (!canFollow) {
             // An accepted old result has to be accepted again, and so do the results that are made of it.
             if (cell.isAccepted) this.#touch('item:' + cell.id, seen);
             cell.isAccepted = false;
-            this.#mark(cell, this.#isOutdated(node, row), seen);
+            this.#markOld(cell, seen);
             return;
         }
         this.#mark(cell, false, seen);
@@ -1084,6 +1085,17 @@ export class FormModel {
     /** Whether the shown result, or its absence, is not what the answers give now, and nobody can calculate that. */
     #isOutdated(node, row) {
         return this.#isBlocked(node, row) && !this.#isUnanswered(node, row) && (Boolean(this.data.record.isNew || row?.isNew) || !this.#isUntouched(node.sources, row));
+    }
+
+    /**
+     * Marks a result that is not the current one now. The mark of the record belongs to the recorded answer beside the recorded
+     * ones: it goes with that and comes back with it, accepted as it was, also where this release calculates nothing.
+     */
+    #markOld(cell, seen) {
+        const node = this.calculations.get(cell.id);
+        const isRecordedOne = cell.isOldInRecord && same(cell.answer, cell.base) && (!node || this.#isUntouched(node.sources, cell.row));
+        this.#mark(cell, isRecordedOne || Boolean(node) && this.#isOutdated(node, cell.row), seen);
+        if (isRecordedOne) cell.isAccepted = true;
     }
 
     /** Results that are made of this one follow it, although its value did not change. */
@@ -1537,6 +1549,9 @@ export class FormModel {
                 this.#mark(cell, true, seen);
                 cell.isAccepted = true;
             }
+            for (const cell of snapshot.answers.keys()) if (!leftOut.has(cell)) cell.isOldInRecord = old ? old.has(cell) : cell.isStale && cell.isAccepted;
+            // What was entered meanwhile was compared with the record before this one.
+            for (const [cell] of later) if (!cell.isManual && this.calculations.get(cell.id)?.automatic !== false) this.#markOld(cell, seen);
             this.#followLater(later.map(([cell]) => cell), seen);
             // The save has settled what took the place of a typed value before it, not what did so while it was under way.
             for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {

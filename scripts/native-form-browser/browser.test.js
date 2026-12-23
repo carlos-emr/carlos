@@ -2939,7 +2939,8 @@ describe('saving', () => {
             await page.keyboard.press('Enter');
             await asked('7');
             await saved(page);
-            assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line1: 'FAKE', line2: 'FAKE stamped', gust: '7'}]);
+            // The result that the clinician may type over is sent as the page shows it, also an empty one.
+            assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line1: 'FAKE', line2: 'FAKE stamped', gust: '7', force: null}]);
             assert.deepEqual(await caret(page), [true, 4, 4]);
             await field(page, 'line2').focus();
             await page.waitForTimeout(300);
@@ -2954,6 +2955,7 @@ describe('saving', () => {
             await asked('9');
             await eventually(async () => assert.equal(await focused(page), 'line1'));
             await page.keyboard.type(' more');
+            assert.equal(await field(page, 'line1').inputValue(), 'FAKE more');
             await field(page, 'line2').focus();
             await asked('10');
             assert.equal(await field(page, 'gust').inputValue(), '10');
@@ -4135,6 +4137,52 @@ describe('drafts and timed saves', () => {
         await button(later, 'Save').click();
         await saved(later);
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
+    });
+
+    describe('when an uncertain save is confirmed at its repeat', () => {
+        /** A form whose save was carried out without a word of it, and the later entries of the clinician. */
+        const uncertain = async (mode, later) => {
+            const data = pageData(directory('river-walk'));
+            data.behaviour.lifecycle.autosave = {mode, seconds: 60};
+            const page = await openData(data);
+            await fill(page, {guide: 'FAKE guide'});
+            backend.next('nativeSave', lost, lost);
+            await button(page, 'Save').click();
+            await notice(page, 'did not confirm').waitFor();
+            await fill(page, later);
+            return page;
+        };
+        const again = page => notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+        const sent = () => backend.requests.filter(({kind}) => ['nativeSave', 'nativeDraft'].includes(kind)).map(({kind, body}) => [kind, body.set]);
+        const first = Array(3).fill(['nativeSave', {guide: 'FAKE guide'}]);
+
+        for (const mode of ['draft', 'revision']) it(`keeps what was entered since then before it is examined, drafts ${mode}`, async () => {
+            const page = await uncertain(mode, {guide: 'FAKE later', distance: '7,'});
+            await again(page);
+            await page.locator('.nf-problems').waitFor();
+            assert.deepEqual(sent(), [...first, ['nativeDraft', {guide: 'FAKE later'}]]);
+            assert.deepEqual([backend.bodies('nativeDraft')[0].token, backend.bodies('nativeDraft')[0].action], ['token-1', 'keep']);
+        });
+
+        it('keeps nothing without a later entry, and nothing where the package has no drafts', async () => {
+            const page = await uncertain('draft', {});
+            await again(page);
+            await saved(page);
+            assert.deepEqual(sent(), first);
+            const without = await uncertain('off', {guide: 'FAKE later'});
+            backend.requests.length = 0;
+            await again(without);
+            await saved(without);
+            assert.deepEqual(sent(), [first[0], ['nativeSave', {guide: 'FAKE later'}]]);
+        });
+
+        it('saves the later entry also when it cannot be kept', async () => {
+            const page = await uncertain('draft', {guide: 'FAKE later'});
+            backend.next('nativeDraft', () => [503, {}]);
+            await again(page);
+            await saved(page);
+            assert.deepEqual(sent(), [...first, ['nativeDraft', {guide: 'FAKE later'}], ['nativeSave', {guide: 'FAKE later'}]]);
+        });
     });
 
     it('names the question whose text has a character that cannot be saved, and keeps that text until it is corrected', async () => {
