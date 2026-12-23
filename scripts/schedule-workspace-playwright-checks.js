@@ -170,6 +170,23 @@ function awaitedLater(wait) {
   return wait;
 }
 
+/**
+ * The addresses that other windows ask for from now on, until stop(). A request is known at once; the
+ * context's page event waits for the window's first answer, which a slow form gives too late to be counted.
+ */
+function windowsAsked(context, page) {
+  const asked = [];
+  const count = request => {
+    if (!request.isNavigationRequest() || request.redirectedFrom()) return;
+    let own = false;
+    // A new window has no frame yet when it asks for its first page.
+    try { own = request.frame().page() === page; } catch { own = false; }
+    if (!own) asked.push(new URL(request.url()).pathname);
+  };
+  context.on('request', count);
+  return { asked, stop: () => context.off('request', count) };
+}
+
 function isApi(response, route, method) {
   return response.request().method() === method && new URL(response.url()).pathname.endsWith(route);
 }
@@ -511,12 +528,13 @@ async function workflow(s) {
         // The copy that followed the pointer slides back first.
         await page.waitForFunction(id => document.querySelectorAll(`[data-sw-appointment="${id}"]`).length === 1, left.id);
         h.assert(await drawn.evaluate(node => !node.isConnected), 'The drag did not draw the line again');
-        const windows = context.pages().length;
+        const windows = windowsAsked(context, page);
         await cell(left.id).locator('.sw-appt-more').click();
         await page.waitForTimeout(500);
+        windows.stop();
         h.assert(await cell(left.id).evaluate(node => node.classList.contains('sw-appt-open')),
           '"..." does not open the line after a drag');
-        h.assert(context.pages().length === windows, 'After a drag, "..." opened the edit form');
+        h.assert(windows.asked.length === 0, `After a drag, "..." opened ${windows.asked}`);
         await page.mouse.move(left.box.x + 30, left.box.y + 200);
       } finally {
         await page.setViewportSize(VIEWPORT);
@@ -568,14 +586,15 @@ async function workflow(s) {
         await h.screenshot(page, config.screenshotDir, 'schedule-workspace-moved-unread');
         h.assert(await encounter.getAttribute('aria-disabled') === 'true' && !await startTime(),
           `The E link of the moved visit still says ${await startTime()}`);
-        const windows = context.pages().length;
+        const windows = windowsAsked(context, page);
         const box = await encounter.boundingBox();
         for (const button of ['left', 'middle']) {
           await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { button });
         }
         await page.locator('[data-sw-notice="rangeLoading"]').waitFor({ state: 'visible' });
         await page.waitForTimeout(500);
-        h.assert(context.pages().length === windows, 'A press on the E link of the moved visit opened a window');
+        windows.stop();
+        h.assert(windows.asked.length === 0, `A press on the E link of the moved visit opened ${windows.asked}`);
         const [chart] = await Promise.all([context.waitForEvent('page', { timeout: 15000 }), visit.locator('.sw-link-master').click()]);
         await chart.waitForURL(/\/demographic\/DemographicEdit\?/, { waitUntil: 'domcontentloaded' });
         await chart.close();
@@ -730,22 +749,24 @@ async function workflow(s) {
     await s.step(STEP.slipped, async () => {
       const column = await event(seeded.first).boundingBox();
       const slot = await page.locator('[title^="11:00am - "]').first().boundingBox();
-      const forms = [];
-      const collect = popup => forms.push(popup);
-      context.on('page', collect);
+      const windows = windowsAsked(context, page);
+      const opened = awaitedLater(context.waitForEvent('page', { timeout: 20000 }));
       try {
         await page.mouse.move(column.x + column.width / 2, slot.y + 4);
         await page.mouse.down();
         await page.mouse.move(column.x + column.width / 2 + 14, slot.y + 8, { steps: 4 });
         await page.mouse.up();
-        await page.waitForTimeout(1500);
-        h.assert(forms.length === 1, `The click opened ${forms.length} booking forms`);
-        await forms[0].waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'));
-        h.assert(new URL(forms[0].url()).searchParams.get('start_time') === '11:00', 'The form is not for 11:00');
-        await forms[0].waitForLoadState('domcontentloaded');
+        const form = await opened;
+        try {
+          await form.waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'));
+          h.assert(new URL(form.url()).searchParams.get('start_time') === '11:00', 'The form is not for 11:00');
+          await form.waitForLoadState('domcontentloaded');
+        } finally {
+          await form.close().catch(() => {});
+        }
+        h.assert(windows.asked.length === 1, `The click opened ${windows.asked.length} windows: ${windows.asked}`);
       } finally {
-        context.off('page', collect);
-        for (const form of forms) await form.close().catch(() => {});
+        windows.stop();
       }
     });
 
@@ -1096,13 +1117,11 @@ async function workflow(s) {
       h.assert(await headings.count() === 2, `The group shows ${await headings.count()} provider(s), not its two`);
 
       const time = page.locator('[title^="11:15am - "]').first();
-      const forms = [];
-      const opened = popup => forms.push(popup);
-      context.on('page', opened);
+      const windows = windowsAsked(context, page);
       await time.click();
       await page.waitForTimeout(500);
-      h.assert(forms.length === 0, 'A click on the time beside two providers opened a booking form for one of them');
-      context.off('page', opened);
+      windows.stop();
+      h.assert(windows.asked.length === 0, `A click on the time beside two providers opened ${windows.asked}`);
 
       const marked = () => page.locator('.sw-heading-chosen').evaluateAll(nodes => nodes.map(node => node.textContent));
       const book = async () => {

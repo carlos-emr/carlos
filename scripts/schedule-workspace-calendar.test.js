@@ -1838,14 +1838,30 @@ test('the focus stays on the same control of the same visit when the schedule is
   assert.equal(page.doc.activeElement, page.doc.body, 'nothing else takes the focus of a visit that has gone');
 });
 
+/**
+ * A heading's cell in the page, as FullCalendar keeps one: draw(nodes) puts new content in it in place
+ * of the old, and gives back the content's button.
+ */
+function headingCell(page, buttonClass) {
+  const cell = page.byId('sw-calendar').appendChild(element('th'));
+  return {
+    cell,
+    draw({domNodes}) {
+      cell.childNodes.slice().forEach((node) => cell.removeChild(node));
+      domNodes.forEach((node) => cell.appendChild(node));
+      return all(cell, (node) => node.className === buttonClass)[0];
+    }
+  };
+}
+
 test('a provider heading drawn again keeps the focus on the same button', async () => {
   const page = await shown();
-  const heading = () => {
-    const nodes = page.calendar.options.resourceDayHeaderContent(
-      {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes;
-    return all({childNodes: nodes}, (node) => node.className === 'sw-resource-name')[0];
-  };
-  heading().focus();
+  const {draw} = headingCell(page, 'sw-resource-name');
+  const heading = () => draw(page.calendar.options.resourceDayHeaderContent(
+    {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(Date.UTC(2026, 11, 21))}));
+  const first = heading();
+  first.focus();
+  assert.equal(page.doc.activeElement, first);
   let again = null;
   // FullCalendar asks for the heading again within the batch, when the provider's count has changed.
   page.calendar.setOption = function (name, value) {
@@ -1856,12 +1872,13 @@ test('a provider heading drawn again keeps the focus on the same button', async 
   const answer = rangeAnswer({appointments: [appointment()]});
   answer.resources[0].days[0].count = 2;
   await page.answer(answer);
+  assert.notEqual(again, first, 'the heading was drawn again');
   assert.equal(page.doc.activeElement, again);
 });
 
 test('a refresh leaves the focus alone when it is not on a visit', async () => {
   const page = await shown();
-  const search = element('input');
+  const search = page.doc.body.appendChild(element('input'));
   search.focus();
   page.controller.refresh();
   await page.answer(rangeAnswer({appointments: [appointment()]}));
@@ -2676,67 +2693,70 @@ test('focusin on a visit whose content is momentarily absent does not fail', asy
   });
 });
 
-test('stale provider and week day headings are dropped when unmounted or replaced by another view', async () => {
-  const page = await shown();
-  const firstHeading = page.calendar.options.resourceDayHeaderContent(
-    {resource: {extendedProps: {sw: rangeAnswer().resources[0]}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes[0];
-  const firstButton = all(firstHeading, (node) => node.className === 'sw-resource-name')[0];
-  firstButton.focus();
+/** The day the headings of these tests are for. */
+const headingDay = () => new Date(Date.UTC(2026, 11, 21));
 
-  // As a browser does with a focused heading that FullCalendar takes out of the page.
+test('a heading takes the focus back only while its provider is shown', async () => {
+  const page = await shown();
+  const drawHeading = (cell, resource) => cell.draw(page.calendar.options.resourceDayHeaderContent(
+    {resource: {extendedProps: {sw: resource}}, date: headingDay()}));
+  const first = headingCell(page, 'sw-resource-name');
+  const firstButton = drawHeading(first, rangeAnswer().resources[0]);
+  firstButton.focus();
   const setOption = page.calendar.setOption;
+  let redrawn = null;
   page.calendar.setOption = function (name, value) {
     setOption.call(this, name, value);
-    if (name === 'resources') {
-      page.doc.body.focus();
-    }
+    if (name !== 'resources') return;
+    const still = value.filter((resource) => resource.id === '999998')[0];
+    if (still) redrawn = drawHeading(first, still.extendedProps.sw);
+    // The heading of a provider who has gone loses the focus, and its cell may leave the page a little later.
+    else page.doc.body.focus();
   };
-  const renamed = rangeAnswer().resources.map((resource) => Object.assign({}, resource, {title: 'FAKE-RENAMED'}));
   page.controller.refresh();
-  await page.answer(rangeAnswer({resources: renamed}));
-  assert.equal(page.doc.activeElement, firstButton, 'a provider still shown gets the focus back');
+  await page.answer(rangeAnswer({
+    resources: rangeAnswer().resources.map((resource) => Object.assign({}, resource, {title: 'FAKE-RENAMED'}))
+  }));
+  assert.notEqual(redrawn, firstButton, 'the heading was drawn again');
+  assert.equal(page.doc.activeElement, redrawn, 'a provider still shown gets the focus back');
 
-  // Switch to a different provider: the previous provider heading is pruned from drawn.
-  const otherResource = {id: '101', title: 'FAKE-OTHER', order: 0, self: false,
-    days: [{date: '2026-12-21', count: 0, scheduled: true}]};
   page.controller.refresh();
-  await page.answer(rangeAnswer({resources: [otherResource], appointments: []}));
+  await page.answer(rangeAnswer({
+    resources: [{id: '101', title: 'FAKE-OTHER', order: 0, self: false, days: [{date: '2026-12-21', count: 0, scheduled: true}]}],
+    appointments: []
+  }));
   assert.equal(page.doc.activeElement, page.doc.body, 'a provider no longer shown does not');
-
-  const otherHeading = page.calendar.options.resourceDayHeaderContent(
-    {resource: {extendedProps: {sw: otherResource}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes[0];
-  const wrapper = element('th');
-  wrapper.appendChild(otherHeading);
-  const otherButton = all(otherHeading, (node) => node.className === 'sw-resource-name')[0];
-  otherButton.focus();
-  // Unmounting the heading drops it from drawn so a subsequent refresh does not restore focus to it.
-  page.calendar.options.resourceDayHeaderWillUnmount({resource: {id: '101'}, el: wrapper});
-  let replaced = null;
-  page.calendar.setOption = function (name, value) {
-    this.options[name] = value;
-    if (name === 'resources') {
-      const nodes = page.calendar.options.resourceDayHeaderContent(
-        {resource: {extendedProps: {sw: otherResource}}, date: new Date(Date.UTC(2026, 11, 21))}).domNodes;
-      replaced = all({childNodes: nodes}, (node) => node.className === 'sw-resource-name')[0];
-    }
-  };
-  page.controller.refresh();
-  const nextOther = Object.assign({}, otherResource, {title: 'FAKE-OTHER-2'});
-  await page.answer(rangeAnswer({resources: [nextOther], appointments: []}));
-  assert.notEqual(page.doc.activeElement, replaced, 'unmounted heading is no longer tracked for focus restore');
-
-  const weekPage = startCalendar({config: {mode: 'week', date: '2026-12-21'}});
-  await weekPage.answer(rangeAnswer({mode: 'week', start: '2026-12-21', end: '2026-12-28'}));
-  const dayHolder = weekPage.calendar.options.dayHeaderContent({date: new Date(Date.UTC(2026, 11, 21)), text: 'Mon 21'}).domNodes[0];
-  const dayWrapper = element('th');
-  dayWrapper.appendChild(dayHolder);
-  const dayButton = all(dayHolder, (node) => node.className === 'sw-week-day-link')[0];
-  dayButton.focus();
-  weekPage.calendar.options.dayHeaderWillUnmount({date: new Date(Date.UTC(2026, 11, 21)), el: dayWrapper});
-  // A fresh day header rendered on refresh does not receive restored focus because the unmounted one was dropped.
-  const freshDayHolder = weekPage.calendar.options.dayHeaderContent({date: new Date(Date.UTC(2026, 11, 21)), text: 'Mon 21'}).domNodes[0];
-  const freshDayButton = all(freshDayHolder, (node) => node.className === 'sw-week-day-link')[0];
-  weekPage.controller.refresh();
-  await weekPage.answer(rangeAnswer({mode: 'week', start: '2026-12-21', end: '2026-12-28'}));
-  assert.notEqual(weekPage.doc.activeElement, freshDayButton, 'unmounted day heading is dropped from drawn');
 });
+
+// The day sheet's headings, the timeline's and those of the week's days: each kind tells its own unmounting.
+for (const [kind, mode, content, unmount, buttonClass] of [
+  ['day sheet', 'day', 'resourceDayHeaderContent', 'resourceDayHeaderWillUnmount', 'sw-resource-name'],
+  ['timeline', 'timeline', 'resourceCellContent', 'resourceCellWillUnmount', 'sw-resource-name'],
+  ['week day', 'week', 'dayHeaderContent', 'dayHeaderWillUnmount', 'sw-week-day-link']
+]) {
+  test(`a ${kind} heading that was unmounted no longer holds the focus for the next one`, async () => {
+    const held = async (told) => {
+      const page = startCalendar({config: {mode, date: '2026-12-21'}});
+      const range = () => rangeAnswer({mode, start: '2026-12-21', end: mode === 'week' ? '2026-12-28' : '2026-12-22'});
+      await page.answer(range());
+      const arg = {resource: {id: '999998', extendedProps: {sw: rangeAnswer().resources[0]}}, date: headingDay(), text: 'Mon 21'};
+      const old = headingCell(page, buttonClass);
+      const button = old.draw(page.calendar.options[content](arg));
+      button.focus();
+      assert.equal(page.doc.activeElement, button);
+      if (told) page.calendar.options[unmount](Object.assign({el: old.cell}, arg));
+      let next = null;
+      const removeAll = page.calendar.removeAllEventSources;
+      page.calendar.removeAllEventSources = function () {
+        removeAll.call(this);
+        next = headingCell(page, buttonClass).draw(page.calendar.options[content](arg));
+      };
+      page.controller.refresh();
+      await page.answer(range());
+      assert.ok(next, 'the heading was drawn again');
+      return page.doc.activeElement === next;
+    };
+    assert.equal(await held(false), true, 'while it is mounted, the focus follows it');
+    assert.equal(await held(true), false, 'once it is unmounted, it does not');
+  });
+}

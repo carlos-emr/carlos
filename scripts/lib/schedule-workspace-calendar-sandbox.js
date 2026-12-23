@@ -22,8 +22,11 @@ const api = require(path.join(moduleDir, 'workspace-api.js'));
 const render = require(path.join(moduleDir, 'workspace-renderers.js'));
 const toolbar = require(path.join(moduleDir, 'workspace-toolbar.js'));
 
-/** The element with the focus, and whether the keyboard put it there; startCalendar starts it afresh. */
-const focused = {node: null, keyboard: true};
+/**
+ * The page's body, the element in it with the focus, and whether the keyboard put it there;
+ * startCalendar starts it afresh.
+ */
+const focused = {body: null, node: null, keyboard: true};
 
 /** Elements with just what the calendar and the renderers touch. */
 function element(tag) {
@@ -61,8 +64,9 @@ function element(tag) {
       }
       return false;
     },
-    /** As the browser's: whatever had the focus loses it, and says so. */
+    /** As the browser's: an element outside the page gets no focus, and one in it takes it and says so. */
     focus() {
+      if (!focused.body.contains(node)) return;
       focused.node = node;
       for (let at = node; at; at = at.parentNode) if (at.fire) at.fire('focusin', {target: node});
     },
@@ -215,6 +219,7 @@ function startCalendar(options = {}) {
     if (!ids[id]) {
       ids[id] = element('div');
       ids[id].id = id;
+      doc.body.appendChild(ids[id]);
     }
     return ids[id];
   };
@@ -235,6 +240,8 @@ function startCalendar(options = {}) {
     get activeElement() { return focused.node || doc.body; },
     addEventListener(type, listener) { pageListeners.push({type, listener}); }
   };
+  focused.body = doc.body;
+  if (options.groups) doc.body.appendChild(ids.mygroup_no);
   const requests = [];
   const posts = [];
   const popups = [];
