@@ -69,13 +69,16 @@ public class DraftService {
      * @param base revision from which the draft was started, null for a new record
      * @param patch what can still be used of it, empty when that is nothing. It is offered all the same: only the clinician
      *        throws unsaved work away
+     * @param isPartly something of it is left out of the patch
      * @param notice what is different, null when it continues exactly the opened record
      */
-    record Offer(RecordRef base, AnswerPatch patch, LocalDateTime saved, String notice) { }
+    record Offer(RecordRef base, AnswerPatch patch, LocalDateTime saved, boolean isPartly, String notice) { }
 
     /**
-     * Keeps the changes of an open editor, or removes them when the patch is empty. The draft of another window of the same
-     * user is neither replaced nor removed.
+     * Keeps the changes of an open editor, or removes them when the patch is empty. The new draft takes the place of every other
+     * one of the window: of an older one that it went on with, and of one that a confirmed repeat has left. Its answers are in
+     * the new one, or saved, or taken back, and would be offered again. The draft of another window of the same user is neither
+     * replaced nor removed.
      *
      * @return the drafts of this window from now on
      */
@@ -103,21 +106,31 @@ public class DraftService {
         if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), draft, before == null ? null : before.kept())) {
             throw new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft"));
         }
-        var own = new ArrayList<>(opening.drafts());
-        own.remove(before);
-        own.add(new KeptDraft(base, now));
+        var own = new ArrayList<KeptDraft>();
+        for (KeptDraft other : opening.drafts()) {
+            if (other.equals(before)) continue;
+            // The clinician was told what is left out of it, and may still want it. A save removes it, as the offer has said.
+            if (other.isPartly()) own.add(other);
+            else discard(drafts, editor, other);
+        }
+        own.add(new KeptDraft(base, now, false));
         return own;
     }
 
     /** Removes the drafts of one window, after its answers were saved or thrown away. */
     static void discard(DraftStore drafts, Editor editor) {
+        editor.opening().drafts().forEach(own -> discard(drafts, editor, own));
+    }
+
+    private static void discard(DraftStore drafts, Editor editor, KeptDraft own) {
         Opening opening = editor.opening();
-        opening.drafts().forEach(own -> drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), own.base(), own.kept()));
+        drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), own.base(), own.kept());
     }
 
     /**
      * Removes the drafts of one window after a repeated request found its answers saved. While nobody knew whether they are, the
-     * clinician can have gone on and the page can have kept a newer draft. It then holds answers that no record has, and stays.
+     * clinician can have gone on and the page can have kept a newer draft. It then holds answers that no record has, and stays
+     * until the page has said what is still unsaved.
      *
      * @return the drafts that this window still has
      */
@@ -128,11 +141,11 @@ public class DraftService {
         request.refreshItems().forEach(item -> saved.putIfAbsent(item, opening.refresh().get(item)));
         var left = new ArrayList<KeptDraft>();
         for (Draft draft : drafts.find(editor.securityNo(), opening.demographicNo(), opening.plan().id())) {
-            var kept = new KeptDraft(draft.base(), draft.kept());
-            if (!opening.drafts().contains(kept)) continue;
+            KeptDraft kept = opening.drafts().stream().filter(own -> Objects.equals(own.base(), draft.base()) && own.kept().equals(draft.kept())).findFirst().orElse(null);
+            if (kept == null) continue;
             boolean isSaved = saved.entrySet().containsAll(draft.patch().values().entrySet())
                     && request.patch().rows().entrySet().containsAll(draft.patch().rows().entrySet());
-            if (isSaved) drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), kept.base(), kept.kept());
+            if (isSaved) discard(drafts, editor, kept);
             else left.add(kept);
         }
         return left;
@@ -145,9 +158,9 @@ public class DraftService {
             boolean own = Objects.equals(draft.base(), opened);
             if (!own && !isEarlier(plan, demographicNo, draft.base(), record)) continue;
             boolean exact = own && draft.manifest().equals(plan.manifest()) && (record == null || record.fingerprint().equals(draft.fingerprint()));
-            if (exact) return new Offer(draft.base(), draft.patch(), draft.kept(), null);
+            if (exact) return new Offer(draft.base(), draft.patch(), draft.kept(), false, null);
             AnswerPatch usable = usable(plan, draft.patch(), own);
-            return new Offer(draft.base(), usable, draft.kept(), notice(plan, language, draft, usable));
+            return new Offer(draft.base(), usable, draft.kept(), !usable.equals(draft.patch()), notice(plan, language, draft, usable));
         }
         return null;
     }

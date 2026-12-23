@@ -394,10 +394,32 @@ class FormLifecycleIntegrationTest {
 
         SaveOutcome confirmed = site.save(submission);
 
-        assertThat(confirmed.replayed()).isTrue();
+        assertThat(confirmed).returns(true, SaveOutcome::replayed).returns(isLater, SaveOutcome::hasDraft);
         assertThat(count("native_form_draft")).isEqualTo(isLater ? 1 : 0);
-        site.save(edit(confirmed.token()).set("edgeLeft", "7"));
+        assertThat(site.save(edit(confirmed.token()).set("edgeLeft", "7")).hasDraft()).isFalse();
         assertThat(count("native_form_draft")).isZero();
+    }
+
+    /** The page is told of the draft that was left. It puts what is unsaved now in its place, or removes it when that is nothing. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldOfferNoSavedAnswerInANewForm_whenThePageHasSettledTheDraft(boolean isUnsaved) throws Exception {
+        Edit submission = start().set("edgeTop", "3");
+        isReplyLost = true;
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.save(submission)).code()).isEqualTo(Code.UNCERTAIN);
+        AnswerPatch sent = submission.request().patch();
+        var typed = new LinkedHashMap<>(sent.values());
+        typed.put("edgeLeft", Answer.of("7"));
+        site.lifecycle.draft(site.user, site.session, submission.request().token(), new AnswerPatch(typed, sent.rows()));
+        SaveOutcome confirmed = site.save(submission);
+        assertThat(confirmed).returns(true, SaveOutcome::replayed).returns(true, SaveOutcome::hasDraft);
+        AnswerPatch unsaved = isUnsaved ? new AnswerPatch(Map.of("edgeLeft", Answer.of("8")), Map.of()) : AnswerPatch.NONE;
+
+        site.lifecycle.draft(site.user, site.session, confirmed.token(), unsaved);
+
+        assertThat(open(0).draft()).isNull();
+        assertThat(count("native_form_draft")).isEqualTo(isUnsaved ? 1 : 0);
+        if (isUnsaved) assertThat(open(confirmed.record().ref().id()).draft()).returns(unsaved, OpenedForm.OfferedDraft::patch).returns(false, OpenedForm.OfferedDraft::isOlder);
     }
 
     /** The transaction of the caller has the isolation that the engine needs, so without a guard everything would work, until the caller rolls it back. */

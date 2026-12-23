@@ -98,7 +98,7 @@ class UncertainSaveUnitTest {
         site.lifecycle.draft(site.user, site.session, edit.request().token(), edit.request().patch());
         assertThat(site.drafts()).hasSize(1);
 
-        assertThat(site.save(edit).replayed()).isTrue();
+        assertThat(site.save(edit)).returns(true, SaveOutcome::replayed).returns(false, SaveOutcome::hasDraft);
 
         assertThat(site.drafts()).isEmpty();
         assertThat(site.open(FORM, "new").draft()).isNull();
@@ -120,10 +120,40 @@ class UncertainSaveUnitTest {
 
         SaveOutcome repeated = site.save(edit);
 
-        assertThat(repeated.replayed()).isTrue();
+        assertThat(repeated).returns(true, SaveOutcome::replayed).returns(true, SaveOutcome::hasDraft);
         assertThat(site.open(FORM, "new").draft().patch()).isEqualTo(later);
         // It is a draft of the window that goes on, so the save of the later answers removes it.
-        site.save(edit(repeated.token()).set("remark", "FAKE later"));
+        assertThat(site.save(edit(repeated.token()).set("remark", "FAKE later")).hasDraft()).isFalse();
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    /** What the page does then. The draft that was left has answers that are saved by now, and a new form would offer them again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotOfferTheLeftDraftInANewForm_whenThePageHasSettledIt(boolean isUnsaved) throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+        lost(edit, true);
+        site.lifecycle.draft(site.user, site.session, edit.request().token(), new AnswerPatch(values("note", "FAKE", "remark", "FAKE taken back"), Map.of()));
+        SaveOutcome repeated = site.save(edit);
+        AnswerPatch unsaved = isUnsaved ? new AnswerPatch(values("remark", "FAKE later"), Map.of()) : AnswerPatch.NONE;
+
+        site.lifecycle.draft(site.user, site.session, repeated.token(), unsaved);
+
+        assertThat(site.open(FORM, "new").draft()).isNull();
+        assertThat(site.drafts()).hasSize(isUnsaved ? 1 : 0);
+        if (isUnsaved) assertThat(site.open(FORM, "1").draft()).returns(unsaved, OpenedForm.OfferedDraft::patch).returns(false, OpenedForm.OfferedDraft::isOlder);
+    }
+
+    /** The page has no editor any more with which it could remove the draft. It shows what was entered after the save. */
+    @Test
+    void shouldLeaveNoDraft_whenTheConfirmedSaveHasClosedTheRecord() throws FormRefusal {
+        site.install(FORM_WITH.formatted("fake-signed").replace("\"behaviour\": {", "\"behaviour\": {\"lifecycle\": {\"submissions\": {\"sign\": {\"readOnlyAfter\": true}}}, "));
+        Edit edit = edit(site.open("fake-signed", "new").token()).set("note", "FAKE").submission("sign");
+        lost(edit, true);
+        site.lifecycle.draft(site.user, site.session, edit.request().token(), new AnswerPatch(values("note", "FAKE", "remark", "FAKE later"), Map.of()));
+
+        assertThat(site.save(edit)).returns(true, SaveOutcome::replayed).returns(null, SaveOutcome::token).returns(false, SaveOutcome::hasDraft);
+
         assertThat(site.drafts()).isEmpty();
     }
 
@@ -148,7 +178,7 @@ class UncertainSaveUnitTest {
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE").keepDraft();
         lost(edit, true);
 
-        assertThat(site.save(edit).replayed()).isTrue();
+        assertThat(site.save(edit)).returns(true, SaveOutcome::replayed).returns(true, SaveOutcome::hasDraft);
 
         assertThat(site.open(FORM, "new").draft().patch().values()).isEqualTo(values("note", "FAKE yesterday"));
     }
