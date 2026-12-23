@@ -54,6 +54,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 
 <%
@@ -162,9 +163,9 @@
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
 
     <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -209,7 +210,7 @@
                                         <td width="20%"><fmt:message key="form.costQuestionnaire.numberOfVisits"/></td>
                                         <td width="20%"><input type="text" name="familyPhyVisits"
                                                                size="5" class="textbox"
-                                                               value="<%= props.getProperty("familyPhyVisits", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("familyPhyVisits", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -218,7 +219,7 @@
                                         <td width="20%"><fmt:message key="form.costQuestionnaire.numberOfVisits"/></td>
                                         <td width="20%"><input type="text" name="specialistVisits"
                                                                size="5" class="textbox"
-                                                               value="<%= props.getProperty("specialistVisits", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("specialistVisits", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -252,14 +253,14 @@
                                                     <td><fmt:message key="form.costQuestionnaire.visitingNurse"/></td>
                                                     <td align="center"><input type="text" name="visitNurse"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("visitNurse", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("visitNurse", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.homeMaker"/></td>
                                                     <td align="center"><input type="text" name="homeMaker"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("homeMaker", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("homeMaker", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
@@ -267,49 +268,49 @@
                                                     <td align="center"><input type="text"
                                                                               name="physiotherapist" size="5"
                                                                               class="textbox"
-                                                                              value="<%= props.getProperty("physiotherapist", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("physiotherapist", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.occupationalTherapist"/></td>
                                                     <td align="center"><input type="text" name="therapist"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("therapist", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("therapist", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td>Psychologist</td>
                                                     <td align="center"><input type="text" name="psychologist"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("psychologist", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("psychologist", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.socialWorker"/></td>
                                                     <td align="center"><input type="text" name="socialWorker"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("socialWorker", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("socialWorker", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.supportGroup"/></td>
                                                     <td align="center"><input type="text" name="supportGroup"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("supportGroup", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("supportGroup", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.costQuestionnaire.mealOnWheels"/></td>
                                                     <td align="center"><input type="text" name="mealOnWheels"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("mealOnWheels", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("mealOnWheels", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td>Other</td>
                                                     <td align="center"><input type="text" name="other"
                                                                               size="5" class="textbox"
-                                                                              value="<%= props.getProperty("other", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("other", "")) %>"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -331,50 +332,50 @@
                                                 <tr>
                                                     <td width="40%"><input type="text" name="paidService1"
                                                                            size="40" class="textbox"
-                                                                           value="<%= props.getProperty("paidService1", "") %>"/>
+                                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidService1", "")) %>"/>
                                                     </td>
                                                     <td width="25%"><fmt:message key="form.costQuestionnaire.numberOfHours"/> <input type="text"
                                                                                       name="paidServiceHour1" size="5"
                                                                                       class="textbox"
-                                                                                      value="<%= props.getProperty("paidServiceHour1", "") %>"/>
+                                                                                      value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceHour1", "")) %>"/>
                                                     </td>
                                                     <td width="35%"><fmt:message key="form.costQuestionnaire.label.cost"/> $<input type="text"
                                                                                  onchange="javascript:roundCost('23')"
                                                                                  name="paidServiceCost1"
                                                                                  size="20" class="textbox"
-                                                                                 value="<%= props.getProperty("paidServiceCost1", "") %>"/>
+                                                                                 value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceCost1", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="paidService2" size="40"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("paidService2", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidService2", "")) %>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.numberOfHours"/> <input type="text" name="paidServiceHour2"
                                                                           size="5" class="textbox"
-                                                                          value="<%= props.getProperty("paidServiceHour2", "") %>"/>
+                                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceHour2", "")) %>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.label.cost"/> $<input type="text"
                                                                      onchange="javascript:roundCost('26')"
                                                                      name="paidServiceCost2"
                                                                      size="20" class="textbox"
-                                                                     value="<%= props.getProperty("paidServiceCost2", "") %>"/>
+                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceCost2", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="paidService3" size="40"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("paidService3", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidService3", "")) %>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.numberOfHours"/> <input type="text" name="paidServiceHour3"
                                                                           size="5" class="textbox"
-                                                                          value="<%= props.getProperty("paidServiceHour3", "") %>"/>
+                                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceHour3", "")) %>"/>
                                                     </td>
                                                     <td><fmt:message key="form.costQuestionnaire.label.cost"/> $<input type="text"
                                                                      onchange="javascript:roundCost('29')"
                                                                      name="paidServiceCost3"
                                                                      size="20" class="textbox"
-                                                                     value="<%= props.getProperty("paidServiceCost3", "") %>"/>
+                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("paidServiceCost3", "")) %>"/>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -427,7 +428,7 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.howManyTimesAdmitted"/></td>
                                         <td width="25%"><input type="text"
                                                                name="plannedHospAdmitted" size="5" class="textbox"
-                                                               value="<%= props.getProperty("plannedHospAdmitted", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("plannedHospAdmitted", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -435,7 +436,7 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.totalDaysInHospital"/></td>
                                         <td width="25%"><input type="text" name="plannedHospDays"
                                                                size="5" class="textbox"
-                                                               value="<%= props.getProperty("plannedHospDays", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("plannedHospDays", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -459,7 +460,7 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.totalDays"/></td>
                                         <td width="25%"><input type="text" name="nursingHomeDays"
                                                                size="5" class="textbox"
-                                                               value="<%= props.getProperty("nursingHomeDays", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nursingHomeDays", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -483,7 +484,7 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.howManyTimesCall911"/></td>
                                         <td width="25%"><input type="text" name="emergency911"
                                                                size="5" class="textbox"
-                                                               value="<%= props.getProperty("emergency911", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emergency911", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -491,14 +492,14 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.howManyTimesEmergency"/></td>
                                         <td width="25%"><input type="text" name="emergency" size="5"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("emergency", "") %>"/></td>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emergency", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="4"></td>
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.question.ambulanceCount"/></td>
                                         <td width="25%"><input type="text" name="emergencyAmbulance"
                                                                size="5" class="textbox"
-                                                               value="<%= props.getProperty("emergencyAmbulance", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("emergencyAmbulance", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -522,7 +523,7 @@
                                         <td width="45%"><fmt:message key="form.costQuestionnaire.totalDays"/></td>
                                         <td width="25%"><input type="text" name="walkin" size="5"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("walkin", "") %>"/></td>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("walkin", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="6">&nbsp;</td>
@@ -547,29 +548,29 @@
                                                 <tr>
                                                     <td><input type="text" name="itemPurchased1" size="40"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("itemPurchased1", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemPurchased1", "")) %>"/>
                                                     </td>
                                                     <td>$<input type="text" name="itemCost1" size="10"
                                                                 class="textbox"
-                                                                value="<%= props.getProperty("itemCost1", "") %>"/></td>
+                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemCost1", "")) %>"/></td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="itemPurchased2" size="40"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("itemPurchased2", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemPurchased2", "")) %>"/>
                                                     </td>
                                                     <td>$<input type="text" name="itemCost2" size="10"
                                                                 class="textbox"
-                                                                value="<%= props.getProperty("itemCost2", "") %>"/></td>
+                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemCost2", "")) %>"/></td>
                                                 </tr>
                                                 <tr>
                                                     <td><input type="text" name="itemPurchased3" size="40"
                                                                class="textbox"
-                                                               value="<%= props.getProperty("itemPurchased3", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemPurchased3", "")) %>"/>
                                                     </td>
                                                     <td>$<input type="text" name="itemCost3" size="10"
                                                                 class="textbox"
-                                                                value="<%= props.getProperty("itemCost3", "") %>"/></td>
+                                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("itemCost3", "")) %>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -725,9 +726,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right"><fmt:message key="form.costQuestionnaire.studyId"/>: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right"><fmt:message key="form.costQuestionnaire.studyId"/>: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                         <tr>
                             <td><font style="font-size: 70%">Adapted from SLU cost

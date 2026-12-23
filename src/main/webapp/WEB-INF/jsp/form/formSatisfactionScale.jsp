@@ -50,6 +50,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -146,9 +147,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -278,7 +279,7 @@
                                         <td width="5%">&nbsp;</dh>
                                         <td colspan="3"><input type="text" name="otTreats4" size="5"
                                                                maxLength="2"
-                                                               value="<%= props.getProperty("otTreats4", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("otTreats4", "")) %>"/>
                                             Occupational therapy
                                         </td>
                                     </tr>
@@ -286,7 +287,7 @@
                                         <td width="5%">&nbsp;</dh>
                                         <td colspan="3"><input type="text" name="ptTreats4" size="5"
                                                                maxLength="2"
-                                                               value="<%= props.getProperty("ptTreats4", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ptTreats4", "")) %>"/>
                                             Physiotherapy
                                         </td>
                                     </tr>
@@ -388,7 +389,7 @@
                                         </td>
                                         <td valign="top" align="center" width="5%"><input
                                                 type="text" name="explaining1" size="5" maxLength="2"
-                                                value="<%= props.getProperty("explaining1", "") %>"/></td>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("explaining1", "")) %>"/></td>
                                     </tr>
 
                                     <tr bgcolor="white">
@@ -400,7 +401,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="everythingNeeded2" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("everythingNeeded2", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("everythingNeeded2", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -412,7 +413,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="perfect3" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("perfect3", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("perfect3", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -425,7 +426,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="wonder4" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("wonder4", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("wonder4", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -436,7 +437,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="confident5" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("confident5", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("confident5", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -448,7 +449,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="careful6" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("careful6", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("careful6", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -460,7 +461,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="afford7" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("afford7", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("afford7", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -472,7 +473,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="easyaccess8" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("easyaccess8", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("easyaccess8", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -484,7 +485,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="toolong9" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("toolong9", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("toolong9", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -570,7 +571,7 @@
                                         </td>
                                         <td valign="top" align="center" width="5%"><input
                                                 type="text" name="businesslike10" size="5" maxLength="2"
-                                                value="<%= props.getProperty("businesslike10", "") %>"/></td>
+                                                value="<%= SafeEncode.forHtmlAttribute(props.getProperty("businesslike10", "")) %>"/></td>
                                     </tr>
 
                                     <tr bgcolor="white">
@@ -581,7 +582,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="veryfriendly11" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("veryfriendly11", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("veryfriendly11", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -594,7 +595,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="hurrytoomuch12" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("hurrytoomuch12", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("hurrytoomuch12", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -605,7 +606,7 @@
                                         </td>
                                         <td valign="top" align="center"><input type="text"
                                                                                name="ignore13" size="5" maxLength="2"
-                                                                               value="<%= props.getProperty("ignore13", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ignore13", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -617,7 +618,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="doubtability14" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("doubtability14", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doubtability14", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -629,7 +630,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="plentyoftime15" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("plentyoftime15", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("plentyoftime15", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -641,7 +642,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="hardtogetanappointment16" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("hardtogetanappointment16", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("hardtogetanappointment16", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -653,7 +654,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="dissatisfied17" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("dissatisfied17", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dissatisfied17", "")) %>"/>
                                         </td>
                                     </tr>
 
@@ -665,7 +666,7 @@
                                         <td valign="top" align="center"><input type="text"
                                                                                name="abletogetrehabilitation18" size="5"
                                                                                maxLength="2"
-                                                                               value="<%= props.getProperty("abletogetrehabilitation18", "") %>"/>
+                                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("abletogetrehabilitation18", "")) %>"/>
                                         </td>
                                     </tr>
                                     <!--27-->
@@ -709,9 +710,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right">Study ID: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

@@ -51,6 +51,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -211,9 +212,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -246,25 +247,25 @@
                                     <tr>
                                         <th class="question">Sex:</th>
                                         <td><input type="text" name="sex" readonly="true"
-                                                   value="<%=props.getProperty("sex","")%>"/></td>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("sex",""))%>"/></td>
                                         <th class="question">Date of Birth:</th>
                                         <td><input type="text" name="dob" readonly="true"
-                                                   value="<%=props.getProperty("dob","")%>"/></td>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("dob",""))%>"/></td>
                                     </tr>
                                     <tr>
                                         <th class="question">Phone Number:</th>
                                         <td><input type="text" name="phone" readonly="true"
-                                                   value="<%=props.getProperty("phone","")%>"/></td>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("phone",""))%>"/></td>
                                         <th class="question">Contact Number:</th>
                                         <td><input type="text" name="contact"
-                                                   value="<%=props.getProperty("contact","")%>"/></td>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("contact",""))%>"/></td>
                                     </tr>
                                     <tr>
                                         <th colspan="3" class="question">What ethno-cultural group
                                             do you most identify with:
                                         </th>
                                         <td><input type="text" name="ethnoCulturalGr"
-                                                   value="<%=props.getProperty("ethnoCulturalGr","")%>"</td>
+                                                   value="<%=SafeEncode.forHtmlAttribute(props.getProperty("ethnoCulturalGr",""))%>"</td>
                                     </tr>
                                 </table>
                             </td>
@@ -358,7 +359,7 @@
                                         </th>
                                         <td colspan="2"><input type="text" name="nbpplInHousehold"
                                                                style="background-color: #FFFFFF"
-                                                               value="<%=props.getProperty("nbpplInHousehold", "")%>"/>
+                                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("nbpplInHousehold", ""))%>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -659,14 +660,14 @@
                                                 <tr bgcolor="white">
                                                     <td>Paid work</td>
                                                     <td align="center"><input type="text" name="ActPaidWk"
-                                                                              value="<%= props.getProperty("ActPaidWk", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActPaidWk", "")) %>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td>Unpaid work</td>
                                                     <td align="center"><input type="text" name="ActUnpaidWk"
-                                                                              value="<%= props.getProperty("ActUnpaidWk", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActUnpaidWk", "")) %>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
@@ -674,14 +675,14 @@
                                                     <td>Volunteering</td>
                                                     <td align="center"><input type="text"
                                                                               name="ActVolunteering"
-                                                                              value="<%= props.getProperty("ActVolunteering", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActVolunteering", "")) %>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
                                                 <tr bgcolor="white">
                                                     <td>Caregiving</td>
                                                     <td align="center"><input type="text" name="ActCaregiving"
-                                                                              value="<%= props.getProperty("ActCaregiving", "") %>"/>
+                                                                              value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ActCaregiving", "")) %>"/>
                                                     </td>
                                                     <td width="40%"></td>
                                                 </tr>
@@ -713,7 +714,7 @@
                                     <tr bgcolor="white">
                                         <td colspan="4"><input type="text" name="anyHealthPb"
                                                                size="100"
-                                                               value="<%= props.getProperty("anyHealthPb", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("anyHealthPb", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -733,13 +734,13 @@
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.cigarettesPerDay"/></td>
                                                     <td><input type="text" name="nbCigarettes"
-                                                               value="<%= props.getProperty("nbCigarettes", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("nbCigarettes", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.smokedHowLong"/></td>
                                                     <td><input type="text" name="howLongSmk"
-                                                               value="<%=props.getProperty("howLongSmk","")%>"/></td>
+                                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("howLongSmk",""))%>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -762,13 +763,13 @@
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.cigarettesPerDay"/></td>
                                                     <td><input type="text" name="didNbCigarettes"
-                                                               value="<%= props.getProperty("didNbCigarettes", "") %>"/>
+                                                               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("didNbCigarettes", "")) %>"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td><fmt:message key="form.intakeInfo.smokedHowLong"/></td>
                                                     <td><input type="text" name="didHowLongSmk"
-                                                               value="<%=props.getProperty("didHowLongSmk","")%>"/></td>
+                                                               value="<%=SafeEncode.forHtmlAttribute(props.getProperty("didHowLongSmk",""))%>"/></td>
                                                 </tr>
                                             </table>
                                         </td>
@@ -1385,11 +1386,11 @@
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
                                         <td>Weight: <input type="text" size="10" name="weight"
-                                                           value="<%= props.getProperty("weight", "") %>"/> Kg
+                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("weight", "")) %>"/> Kg
                                         </td>
                                         <td width="5%" align="right"></td>
                                         <td>Height: <input type="text" size="10" name="height"
-                                                           value="<%= props.getProperty("height", "") %>"/> meter
+                                                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("height", "")) %>"/> meter
                                         </td>
                                     </tr>
                                 </table>
@@ -1421,9 +1422,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right">Study ID: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>

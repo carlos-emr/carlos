@@ -49,6 +49,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -117,9 +118,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -291,7 +292,7 @@
                         </tr>
                         <tr>
                             <td align="right" valign="top">6.</td>
-                            <td><fmt:message key="form.selfAdministered.stable.q6"/>: <%= props.getProperty("sex", "") %>
+                            <td><fmt:message key="form.selfAdministered.stable.q6"/>: <%= SafeEncode.forHtmlContent(props.getProperty("sex", "")) %>
                             </td>
                         </tr>
                         <tr bgcolor="white">
@@ -317,7 +318,7 @@
                         </tr>
                         <tr>
                             <td align="right" valign="top">8.</td>
-                            <td><fmt:message key="form.selfAdministered.stable.q8"/>: <%= props.getProperty("dob", "") %>
+                            <td><fmt:message key="form.selfAdministered.stable.q8"/>: <%= SafeEncode.forHtmlContent(props.getProperty("dob", "")) %>
                             </td>
                         </tr>
                     </table>
@@ -339,12 +340,12 @@
                               onclick="javascript:return onExit();"/> <input type="button"
                                                                              value="<fmt:message key='global.btnPrint'/>"
                                                                              onclick="javascript:window.print();"/></td>
-                <td align="right"><fmt:message key="form.common.studyId"/>: <%= props.getProperty("studyID", "N/A") %>
+                <td align="right"><fmt:message key="form.common.studyId"/>: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                     <input type="hidden" name="studyID"
-                           value="<%= props.getProperty("studyID", "N/A") %>"/> <input
-                            type="hidden" name="sex" value="<%= props.getProperty("sex", "") %>"/>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/> <input
+                            type="hidden" name="sex" value="<%= SafeEncode.forHtmlAttribute(props.getProperty("sex", "")) %>"/>
                     <input type="hidden" name="dob"
-                           value="<%= props.getProperty("dob", "") %>"/></td>
+                           value="<%= SafeEncode.forHtmlAttribute(props.getProperty("dob", "")) %>"/></td>
             </tr>
         </table>
     </form>

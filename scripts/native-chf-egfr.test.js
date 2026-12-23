@@ -71,6 +71,6 @@ test('missing inputs, an unsupported sex or zero do not generate a clinical esti
 });
 
 test('all creatinine inputs display the units used by the 88.4 conversion', () => {
-  const labels = jsp.match(/props\.getProperty\("creat[1-3]", ""\) %>"\/> &micro;mol\/L/g);
+  const labels = jsp.match(/SafeEncode\.forHtmlAttribute\(props\.getProperty\("creat[1-3]", ""\)\) %>"\/> &micro;mol\/L/g);
   assert.equal(labels?.length, 3);
 });

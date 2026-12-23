@@ -49,6 +49,7 @@
 <%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%
@@ -353,9 +354,9 @@
     -->
     <form action="${pageContext.request.contextPath}/form/formname" method="post">
         <input type="hidden" name="demographic_no"
-               value="<%= props.getProperty("demographic_no", "0") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("demographic_no", "0")) %>"/>
         <input type="hidden" name="formCreated"
-               value="<%= props.getProperty("formCreated", "") %>"/>
+               value="<%= SafeEncode.forHtmlAttribute(props.getProperty("formCreated", "")) %>"/>
         <input type="hidden" name="form_class" value="<%=formClass%>"/>
         <input type="hidden" name="form_link" value="<%=formLink%>"/>
         <input type="hidden" name="formId" value="<%=formId%>"/>
@@ -433,7 +434,7 @@
                                         <td align="center"><input type="text" name="ex1" size="5"
                                                                   onchange="javascript:calExerScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("ex1", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex1", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="11">
@@ -450,7 +451,7 @@
                                         <td align="center"><input type="text" name="ex2" size="5"
                                                                   onchange="javascript:calExerScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("ex2", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex2", "")) %>"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td colspan="11">
@@ -466,7 +467,7 @@
                                         <td align="center"><input type="text" name="ex3" size="5"
                                                                   onchange="javascript:calExerScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("ex3", "") %>"/></td>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("ex3", "")) %>"/></td>
                                     </tr>
                                     <tr>
                                         <td colspan="12" class="score">Scoring: Score is the mean
@@ -478,7 +479,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text" name="exerScore"
                                                                        readonly="true"
-                                                                       value="<%= props.getProperty("exerScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("exerScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -533,7 +534,7 @@
                                                                   size="5" onchange="javascript:calDiseaseScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("disease1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("disease1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -545,7 +546,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="diseaseScore" readonly="true"
-                                                                       value="<%= props.getProperty("diseaseScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("diseaseScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -627,7 +628,7 @@
                                         <td align="center"><input type="text" name="help1" size="5"
                                                                   onchange="javascript:calHelpScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("help1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("help1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -645,7 +646,7 @@
                                         <td align="center"><input type="text" name="help2" size="5"
                                                                   onchange="javascript:calHelpScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("help2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("help2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -662,7 +663,7 @@
                                         <td align="center"><input type="text" name="help3" size="5"
                                                                   onchange="javascript:calHelpScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("help3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("help3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -681,7 +682,7 @@
                                         <td align="center"><input type="text" name="help4" size="5"
                                                                   onchange="javascript:calHelpScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("help4", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("help4", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -697,7 +698,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text" name="helpScore"
                                                                        readonly="true"
-                                                                       value="<%= props.getProperty("helpScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("helpScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -781,7 +782,7 @@
                                                                   name="communicateWithPhy1" size="5"
                                                                   onchange="javascript: calCommScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("communicateWithPhy1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicateWithPhy1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -800,7 +801,7 @@
                                                                   name="communicateWithPhy2" size="5"
                                                                   onchange="javascript: calCommScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("communicateWithPhy2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicateWithPhy2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -818,7 +819,7 @@
                                                                   name="communicateWithPhy3" size="5"
                                                                   onchange="javascript: calCommScore()" maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("communicateWithPhy3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("communicateWithPhy3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -834,7 +835,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text" name="commScore"
                                                                        readonly="true"
-                                                                       value="<%= props.getProperty("commScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("commScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -916,7 +917,7 @@
                                         <td align="center"><input type="text" name="manageDisease1"
                                                                   size="5" onchange="javascript: calManDiseaseScore()"
                                                                   maxLength="2" class="textbox"
-                                                                  value="<%= props.getProperty("manageDisease1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageDisease1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -933,7 +934,7 @@
                                         <td align="center"><input type="text" name="manageDisease2"
                                                                   size="5" onchange="javascript: calManDiseaseScore()"
                                                                   maxLength="2" class="textbox"
-                                                                  value="<%= props.getProperty("manageDisease2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageDisease2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -951,7 +952,7 @@
                                         <td align="center"><input type="text" name="manageDisease3"
                                                                   size="5" onchange="javascript: calManDiseaseScore()"
                                                                   maxLength="2" class="textbox"
-                                                                  value="<%= props.getProperty("manageDisease3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageDisease3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -969,7 +970,7 @@
                                         <td align="center"><input type="text" name="manageDisease4"
                                                                   size="5" onchange="javascript: calManDiseaseScore()"
                                                                   maxLength="2" class="textbox"
-                                                                  value="<%= props.getProperty("manageDisease4", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageDisease4", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -987,7 +988,7 @@
                                         <td align="center"><input type="text" name="manageDisease5"
                                                                   size="5" onchange="javascript: calManDiseaseScore()"
                                                                   maxLength="2" class="textbox"
-                                                                  value="<%= props.getProperty("manageDisease5", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageDisease5", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1003,7 +1004,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="manDiseaseScore" readonly="true"
-                                                                       value="<%= props.getProperty("manDiseaseScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manDiseaseScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1088,7 +1089,7 @@
                                                                   size="5" onchange="javascript:calChoresScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("doChore1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doChore1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1106,7 +1107,7 @@
                                                                   size="5" onchange="javascript:calChoresScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("doChore2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doChore2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1124,7 +1125,7 @@
                                                                   size="5" onchange="javascript:calChoresScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("doChore3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("doChore3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1140,7 +1141,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="choresScore" readonly="true"
-                                                                       value="<%= props.getProperty("choresScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("choresScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1221,7 +1222,7 @@
                                                                   size="5" onchange="javascript:calSocialScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("social1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("social1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1240,7 +1241,7 @@
                                                                   size="5" onchange="javascript:calSocialScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("social2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("social2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1256,7 +1257,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="socialScore" readonly="true"
-                                                                       value="<%= props.getProperty("socialScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("socialScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1311,7 +1312,7 @@
                                                                   size="5" onchange="javascript:calBreathScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("shortBreath1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("shortBreath1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1326,7 +1327,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="breathScore" readonly="true"
-                                                                       value="<%= props.getProperty("breathScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("breathScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1407,7 +1408,7 @@
                                                                   size="5" onchange="javascript: calManSymScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("manageSymptoms1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageSymptoms1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1425,7 +1426,7 @@
                                                                   size="5" onchange="javascript: calManSymScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("manageSymptoms2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageSymptoms2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1444,7 +1445,7 @@
                                                                   size="5" onchange="javascript: calManSymScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("manageSymptoms3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageSymptoms3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1463,7 +1464,7 @@
                                                                   size="5" onchange="javascript: calManSymScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("manageSymptoms4", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageSymptoms4", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1482,7 +1483,7 @@
                                                                   size="5" onchange="javascript: calManSymScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("manageSymptoms5", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manageSymptoms5", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1498,7 +1499,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="manSymScore" readonly="true"
-                                                                       value="<%= props.getProperty("manSymScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manSymScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1582,7 +1583,7 @@
                                                                   size="5" onchange="javascript:calManDprScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("controlDepress1", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("controlDepress1", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1600,7 +1601,7 @@
                                                                   size="5" onchange="javascript:calManDprScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("controlDepress2", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("controlDepress2", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1618,7 +1619,7 @@
                                                                   size="5" onchange="javascript:calManDprScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("controlDepress3", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("controlDepress3", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1636,7 +1637,7 @@
                                                                   size="5" onchange="javascript:calManDprScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("controlDepress4", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("controlDepress4", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1654,7 +1655,7 @@
                                                                   size="5" onchange="javascript:calManDprScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("controlDepress5", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("controlDepress5", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -1672,7 +1673,7 @@
                                                                   size="5" onchange="javascript:calManDprScore()"
                                                                   maxLength="2"
                                                                   class="textbox"
-                                                                  value="<%= props.getProperty("controlDepress6", "") %>"/>
+                                                                  value="<%= SafeEncode.forHtmlAttribute(props.getProperty("controlDepress6", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1688,7 +1689,7 @@
                                     <tr>
                                         <td colspan="12">Score: <input type="text"
                                                                        name="manDprScore" readonly="true"
-                                                                       value="<%= props.getProperty("manDprScore", "") %>"/>
+                                                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("manDprScore", "")) %>"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -1732,9 +1733,9 @@
                                                                                          value="<fmt:message key='global.btnPrint'/>"
                                                                                          onclick="javascript:window.print();"/>
                             </td>
-                            <td align="right">Study ID: <%= props.getProperty("studyID", "N/A") %>
+                            <td align="right">Study ID: <%= SafeEncode.forHtmlContent(props.getProperty("studyID", "N/A")) %>
                                 <input type="hidden" name="studyID"
-                                       value="<%= props.getProperty("studyID", "N/A") %>"/></td>
+                                       value="<%= SafeEncode.forHtmlAttribute(props.getProperty("studyID", "N/A")) %>"/></td>
                         </tr>
                     </table>
                 </td>
