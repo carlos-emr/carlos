@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "52f10dec5bf510b57434eeaa863407e13daef785",
+  "comparisonSha256": "2c0055ffd60abf68a5a1363a43144d58e5dcdada637650ed1da2a9f7d8fa734c",
+  "baselineCommit": "63eb8b4de2786c1c5b559ffe847d3cb22e012367",
+  "baselineSourceTree": "52f10dec5bf510b57434eeaa863407e13daef785",
+  "baselineReportSha256": "c5d01f48f6c519d73fb97c5e0a63f3ac2d388e6bccf24a7ab7bcfa85ae2f6cbf",
+  "baselineLane": "Focused schedule workspace unit and integration tests on H2",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImpl.java": {
+      "executableLines": 74,
+      "lines": 78.37837837837837,
+      "instructions": 76.39344262295081,
+      "branches": 92.3076923076923,
+      "sourceBlob": "61f5dd2e4f583743135aba21c79c204baae3d2d3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java": {
+      "executableLines": 58,
+      "lines": 100.0,
+      "instructions": 98.48484848484848,
+      "branches": 93.93939393939394,
+      "sourceBlob": "56f76cd59daba0a174ec83ef653673eb42194f10"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java": {
+      "executableLines": 171,
+      "lines": 99.41520467836257,
+      "instructions": 99.69040247678019,
+      "branches": 93.125,
+      "sourceBlob": "682a36f99c0a0cc3ad9ae8b042cf2ea36d66a6f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 119,
+      "lines": 95.7983193277311,
+      "instructions": 99.17879805897724,
+      "branches": 95.08196721311475,
+      "sourceBlob": "feda547025f3373df86e75a1f440bcdabd2f5d66"
+    }
+  }
+}
