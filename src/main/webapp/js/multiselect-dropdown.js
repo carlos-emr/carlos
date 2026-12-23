@@ -1,3 +1,7 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
 /**
  * Vanilla JS multi-select dropdown component.
  * Replaces bootstrap-select for checkbox-style multi-select dropdowns.
