@@ -328,6 +328,17 @@ had 1 to 255 characters there, so a longer text could not be saved, and one such
 
 It keeps every other property of these columns, never makes one shorter, changes no value and can be repeated.
 
+An index that a clinic made itself can stop `common/V1.0.59.112`. This happens when the index covers one of the new
+`MEDIUMTEXT` columns together with another column (error 1071, `Specified key was too long`), or when it covers any
+column that this migration widens and the table has the row format `COMPACT` or `REDUNDANT` (error 1709,
+`Index column size too large`). The migration then fails and changes no value. Keep the service stopped and look at `SHOW CREATE TABLE`
+for the five tables: CARLOS and OSCAR 19 index only `ID` and `demographic_no` there. Note the definition of any other
+index and remove it with `ALTER TABLE <table> DROP INDEX <name>`. Check that only `1.0.59.112` is recorded as failed, then
+run `sudo carlos-ctl db-repair`, `sudo carlos-ctl db-migrate` and `sudo carlos-ctl db-validate`. A clinic that needs the
+index can make it again afterwards with a length for each text column, such as `c_surname(50)`. An index on one text
+column alone, in the default row format, does not stop the migration: MariaDB keeps it and limits it to the first 768
+characters.
+
 A server with `innodb_strict_mode` refuses to rebuild some of the tables of 110 to 112, because a row with
 every column full would not fit into a page. These migrations switch it off while they run
 and give the session its value back, also when they fail. The rows that are stored fit as before.
