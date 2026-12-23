@@ -124,9 +124,13 @@ export function showDialog({title, body = [], buttons, at, wide, mayClose, opene
             }
             open--;
             dialog.remove();
+            // The browser gives the focus back to a box, but not the caret, and then nothing that is typed there arrives.
+            if (typeof caret[0] === 'number' && document.activeElement === before) before.setSelectionRange(...caret);
             if (failure) reject(failure.error);
             else resolve(result);
         });
+        const before = document.activeElement;
+        const caret = [before?.selectionStart, before?.selectionEnd, before?.selectionDirection];
         document.body.append(dialog);
         open++;
         dialog.showModal();

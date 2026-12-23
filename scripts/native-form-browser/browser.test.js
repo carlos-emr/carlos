@@ -2954,6 +2954,7 @@ describe('saving', () => {
             await asked('9');
             await eventually(async () => assert.equal(await focused(page), 'line1'));
             await page.keyboard.type(' more');
+            assert.equal(await field(page, 'line1').inputValue(), 'FAKE more');
             await field(page, 'line2').focus();
             await asked('10');
             assert.equal(await field(page, 'gust').inputValue(), '10');
