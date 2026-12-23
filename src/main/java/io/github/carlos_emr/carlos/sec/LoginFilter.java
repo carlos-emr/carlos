@@ -335,6 +335,9 @@ public class LoginFilter implements Filter {
             "/status/SessionHeartbeat"
     };
 
+    /** Of those, the ones that start the timer of a session that has none; they never move it. */
+    private static final String[] STARTS_INACTIVITY_TIMER = {"/schedule/workspace/poll"};
+
     /**
      * URLs exempt from inactivity timeout redirect.
      *
@@ -564,8 +567,13 @@ public class LoginFilter implements Filter {
                 }
 
                 // Background polls still pass authentication and expiry checks above.
-                if (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
-                        && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh")))) {
+                // The workspace's poll never moves the timer, but starts it in a session that has none: a
+                // session that only polls must end as well. The other exempt paths are left as they were;
+                // a client that only uses /ws/ would otherwise be signed out while it is working.
+                boolean startedByPoll = lastRequestDate == null
+                        && matchesExemption(requestURI, contextPath, STARTS_INACTIVITY_TIMER);
+                if (startedByPoll || (!inListOfExemptions(requestURI, contextPath, EXEMPT_URLS_FOR_REQUEST_TIMEOUT)
+                        && (lastRequestDate == null || !Boolean.parseBoolean(httpRequest.getParameter("autoRefresh"))))) {
                     logger.debug("reseting timer list uri {}", LogSafe.sanitizeUri(httpRequest.getRequestURI()));
                     // nosemgrep: tainted-session-from-http-request -- thisRequestDate is a server-generated Date object (new Date()), not user input
                     session.setAttribute("last_request_time", thisRequestDate);

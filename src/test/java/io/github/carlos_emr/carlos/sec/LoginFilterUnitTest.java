@@ -599,6 +599,42 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
             }
         }
 
+        @ParameterizedTest
+        @CsvSource({"/schedule/workspace/poll,true", "/schedule/workspace/pollEvil,true", "/ws/rs/status,false",
+                "/provider/ViewTabAlertsRefresh,false"})
+        @DisplayName("a session whose first request is the workspace's refresh starts its inactivity timer there; the other ignored addresses start none")
+        void shouldStartTimer_forFirstWorkspacePoll(String path, boolean started) throws Exception {
+            var request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + path);
+            assertThat(filteredTimer(request)).isEqualTo(started);
+        }
+
+        @Test
+        @DisplayName("a later refresh of the workspace leaves the timer where the user's own last request put it")
+        void shouldLeaveTimer_forLaterWorkspacePoll() throws Exception {
+            var request = authenticatedRequest();
+            request.setRequestURI(CONTEXT_PATH + "/schedule/workspace/poll");
+            var previous = new Date(System.currentTimeMillis() - 30_000);
+            request.getSession(false).setAttribute("last_request_time", previous);
+
+            assertThat(filteredTimer(request)).isTrue();
+
+            assertThat(request.getSession(false).getAttribute("last_request_time")).isSameAs(previous);
+        }
+
+        /** Runs an authenticated request through the filter, and tells whether its session has a timer after it. */
+        private boolean filteredTimer(MockHttpServletRequest request) throws Exception {
+            var chain = new MockFilterChain();
+            try (var statics = mockStatic(CarlosProperties.class)) {
+                var properties = mock(CarlosProperties.class);
+                statics.when(CarlosProperties::getInstance).thenReturn(properties);
+                when(properties.getProperty("INACTIVITY_LIMIT_MINS")).thenReturn("60");
+                filter.doFilter(request, new MockHttpServletResponse(), chain);
+            }
+            assertThat(chain.getRequest()).isNotNull();
+            return request.getSession(false).getAttribute("last_request_time") instanceof Date;
+        }
+
         @ParameterizedTest @ValueSource(strings = {"cdsImportStatus", "cdsExportStatus"})
         void shouldRejectExpiredCdsBackgroundRequests_beforeAnyTimerReset(String route) throws Exception {
             var request=authenticatedRequest();
