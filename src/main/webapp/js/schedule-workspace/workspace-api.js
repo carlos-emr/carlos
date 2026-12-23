@@ -171,14 +171,22 @@
       try {
         body = await response.json();
       } catch (malformed) {
-        throw new WorkspaceError('failed', response.status);
+        if (malformed && malformed.name === 'AbortError') {
+          throw malformed;
+        }
+        if (response.status >= 200 && response.status < 300) {
+          throw new WorkspaceError('failed', response.status);
+        }
       }
     } else {
       // Read it in any case: an unread body is reported by the browser as an aborted request. The
       // one thing looked for is the permission page's marker (WEB-INF/jsp/error/securityError.jsp).
       try {
         denied = (await response.text()).indexOf('id="carlos-permission-denied"') !== -1;
-      } catch (ignored) {
+      } catch (failure) {
+        if (failure && failure.name === 'AbortError') {
+          throw failure;
+        }
         // The status already says what happened.
       }
     }

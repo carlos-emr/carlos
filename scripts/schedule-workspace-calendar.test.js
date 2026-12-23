@@ -1950,3 +1950,86 @@ test('paper says what the schedule on the screen lacks, and nothing of a move th
   await lacking.answer(rangeAnswer({appointments: [appointment()], warnings: ['other']}));
   assert.deepEqual(onPaper(lacking), {note: 'Some schedule details could not be loaded.', table: true, rows: ['09:00']});
 });
+
+test('an accepted move updates the tooltip and spoken time even when the range reload fails', async () => {
+  const dto = appointment({
+    tooltip: [
+      {kind: 'name', text: 'FAKE-PATIENT, Whole Name'},
+      {kind: 'time', text: '9:00-9:14'}
+    ]
+  });
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [dto]}));
+  const visit = page.visit('aa-1');
+  page.calendar.options.eventDrop({
+    event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
+    newResource: {id: '999998'}, revert() { throw new Error('not reverted'); }
+  });
+  page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  await page.refuse({kind: 'network', status: 0});
+
+  assert.equal(dto.tooltip.find((line) => line.kind === 'time').text, '10:00-10:14');
+  assert.match(visit.querySelectorAll('[data-sw-spoken]')[0].textContent, /^10:00-10:14 FAKE-PATIENT, Whole Name/);
+  page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}}, el: visit});
+  assert.match(page.byId('sw-tooltip').textContent, /10:00-10:14/);
+  assert.doesNotMatch(page.byId('sw-tooltip').textContent, /9:00-9:14/);
+});
+
+test('an accepted move disables encounter and billing links until reload while edit keeps working', async () => {
+  const oldEncounter = '/carlos/encounter/IncomingEncounter?appointmentNo=1&appointmentDate=2026-12-21&startTime=09:00:00';
+  const oldBilling = '/carlos/billing?appointment_no=1&appointment_date=2026-12-21&start_time=09:00:00';
+  const editUrl = '/carlos/appointment/editappointment?appointment_no=1';
+  const dto = appointment({
+    links: [
+      {kind: 'edit', url: editUrl, label: 'Edit', window: 'edit'},
+      {kind: 'encounter', url: oldEncounter, label: 'E', window: 'encounter'},
+      {kind: 'billing', url: oldBilling, label: 'B', window: 'billing'}
+    ]
+  });
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [dto]}));
+  const visit = page.visit('aa-1');
+  const encounter = visit.querySelectorAll('[data-sw-control]').find((n) => n.getAttribute('data-sw-control') === 'encounter E');
+  const billing = visit.querySelectorAll('[data-sw-control]').find((n) => n.getAttribute('data-sw-control') === 'billing B');
+  assert.equal(encounter.href, oldEncounter);
+  assert.equal(billing.href, oldBilling);
+
+  page.calendar.options.eventDrop({
+    event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
+    newResource: {id: '999997'}, revert() { throw new Error('not reverted'); }
+  });
+  page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  await page.refuse({kind: 'network', status: 0});
+
+  assert.equal(encounter.getAttribute('aria-disabled'), 'true');
+  assert.equal(billing.getAttribute('aria-disabled'), 'true');
+  assert.equal(encounter.href, undefined);
+  assert.equal(billing.href, undefined);
+  encounter.fire('click');
+  billing.fire('click');
+  assert.deepEqual(page.popups, [], 'stale encounter and billing links must not open before reload succeeds');
+
+  // Edit reads from the stored appointment by appointment_no and remains openable.
+  page.calendar.options.eventClick({event: {extendedProps: {kind: 'appointment', sw: dto}}, jsEvent: {preventDefault() {}}});
+  assert.equal(page.popups.length, 1);
+  assert.equal(page.popups[0].url, editUrl);
+
+  // Once the range reload succeeds, refreshed server links are active again.
+  const freshEncounter = '/carlos/encounter/IncomingEncounter?appointmentNo=1&appointmentDate=2026-12-21&startTime=10:00:00';
+  const freshBilling = '/carlos/billing?appointment_no=1&appointment_date=2026-12-21&start_time=10:00:00';
+  page.controller.refresh();
+  await page.answer(rangeAnswer({appointments: [appointment({
+    resourceId: '999997', start: '2026-12-21T10:00:00', end: '2026-12-21T10:15:00',
+    links: [
+      {kind: 'edit', url: editUrl, label: 'Edit', window: 'edit'},
+      {kind: 'encounter', url: freshEncounter, label: 'E', window: 'encounter'},
+      {kind: 'billing', url: freshBilling, label: 'B', window: 'billing'}
+    ]
+  })]}));
+  const refreshedVisit = page.visit('aa-1');
+  const refreshedEncounter = refreshedVisit.querySelectorAll('[data-sw-control]').find((n) => n.getAttribute('data-sw-control') === 'encounter E');
+  refreshedEncounter.fire('click');
+  assert.equal(page.popups.at(-1).url, freshEncounter);
+});

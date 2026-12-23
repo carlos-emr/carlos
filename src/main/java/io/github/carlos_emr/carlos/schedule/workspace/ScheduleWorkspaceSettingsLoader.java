@@ -57,6 +57,14 @@ public class ScheduleWorkspaceSettingsLoader {
     private final Properties properties;
     private final boolean multisites;
 
+    /**
+     * Builds the loader with Spring-managed DAOs and captures the running clinic's
+     * {@link CarlosProperties} and multisites flag for subsequent loads.
+     *
+     * @param providerPreferenceDao reads per-provider schedule hours, slot length and default group
+     * @param userPropertyDao       reads per-provider schedule display and navigation preferences
+     * @param preferenceResolver    resolves the workspace opt-in preference
+     */
     @Autowired
     public ScheduleWorkspaceSettingsLoader(ProviderPreferenceDao providerPreferenceDao,
                                            UserPropertyDAO userPropertyDao,

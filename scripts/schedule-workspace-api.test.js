@@ -311,3 +311,29 @@ test('CARLOS\'s permission page answers a write as forbidden, any other HTML ref
   await assert.rejects(api.readAnswer(answer(page), true), (failure) => failure.kind === 'forbidden');
   await assert.rejects(api.readAnswer(answer('<html>403</html>'), true), (failure) => failure.kind === 'csrf');
 });
+
+test('getJson preserves AbortError when cancelled while reading a JSON or text response body', async () => {
+  const abort = Object.assign(new Error('aborted'), {name: 'AbortError'});
+  const jsonAbort = {
+    status: 200, redirected: false, url: 'https://clinic.example/carlos/schedule/workspace/events',
+    headers: {get: () => json}, json: () => Promise.reject(abort)
+  };
+  const textAbort = {
+    status: 403, redirected: false, url: 'https://clinic.example/carlos/schedule/workspace/events',
+    headers: {get: () => 'text/html;charset=UTF-8'}, text: () => Promise.reject(abort)
+  };
+  for (const answer of [jsonAbort, textAbort]) {
+    await withGlobals({fetch: async () => answer}, async () => {
+      await assert.rejects(api.getJson('/carlos/x', new AbortController().signal), (error) => error === abort);
+    });
+  }
+});
+
+test('malformed JSON on non-2xx responses preserves status classification while 2xx still fails', async () => {
+  for (const [status, expected] of [[401, 'session'], [409, 'stale'], [403, 'forbidden'], [200, 'failed']]) {
+    await withGlobals({fetch: async () => response(status, json, new SyntaxError('truncated'))}, async () => {
+      await assert.rejects(api.getJson('/carlos/x'), (failure) =>
+        failure instanceof api.WorkspaceError && failure.kind === expected && failure.status === status);
+    });
+  }
+});

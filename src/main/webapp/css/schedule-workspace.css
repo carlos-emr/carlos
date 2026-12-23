@@ -773,6 +773,15 @@ body.sw-page {
     color: #ffffff;
 }
 
+.sw-link-disabled,
+.sw-link-disabled:hover {
+    opacity: 0.45;
+    background-color: transparent;
+    color: inherit;
+    cursor: default;
+    pointer-events: none;
+}
+
 .sw-link-separator {
     color: #555555;
 }

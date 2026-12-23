@@ -306,7 +306,11 @@ function startCalendar(options = {}) {
       sync: {
         install: (installed) => {
           syncOptions = installed;
-          return {mode: () => options.navigationMode || 'popup'};
+          return {
+            mode: () => options.navigationMode || 'popup',
+            openWindow: (height, width, url, name) => popups.push({kind: name, url}),
+            openTab: (url) => popups.push({kind: 'tab', url})
+          };
         },
         features: (height, width) => 'height=' + height + ',width=' + width
       },
