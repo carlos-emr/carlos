@@ -21,18 +21,19 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
-import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMapping;
-import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
@@ -51,7 +52,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 @DisplayName("Vaccines under a name of the vaccine catalogue")
 class PreventionCatalogueTest extends CarlosUnitTestBase {
     private final OperationFixture fixture = new OperationFixture();
-    private final PreventionDao stored = mock(PreventionDao.class);
+    private final StoredPreventionDao stored = mock(StoredPreventionDao.class);
     private final PreventionCatalogue catalogue = new PreventionCatalogue();
     private final FormOperation list = new PreventionListOperation(fixture.security, stored, catalogue, mock(ProviderDao.class), mock(ChartDetailLoader.class));
     private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, catalogue, mock(WorkFlowDao.class), mock(PreventionManager.class));
@@ -93,14 +94,9 @@ class PreventionCatalogueTest extends CarlosUnitTestBase {
     @CsvSource(nullValues = "none", value = {"FAKE general influenza, FAKE-123, true", "FAKE general influenza, FAKE-456, false", "FAKE general influenza, none, false",
             "FAKE other vaccine, FAKE-123, false"})
     void shouldFindVaccine_onlyWhenRecordedNameAndCodeAgree(String name, String code, boolean found) throws Exception {
-        var dose = new Prevention();
-        ReflectionTestUtils.setField(dose, "id", 1);
-        dose.setDemographicId(OperationFixture.PATIENT);
-        dose.setPreventionType(name);
-        dose.setSnomedId(code);
-        dose.setPreventionDate(Row.stored(LocalDate.of(2024, 10, 1)));
-        when(stored.findNotDeletedByDemographicId(OperationFixture.PATIENT)).thenReturn(List.of(dose));
-        when(stored.find(dose.getId())).thenReturn(dose);
+        when(stored.ofPatient(OperationFixture.PATIENT)).thenReturn(List.of(
+                new StoredPreventionDao.Stored(1, name, code, Row.stored(LocalDate.of(2024, 10, 1)), null, null, "0", "0", Map.of())));
+        when(stored.retire(OperationFixture.PATIENT, 1)).thenReturn(true);
         var clinic = clinic();
 
         try (var lists = mockStatic(PreventionDisplayConfig.class)) {
@@ -116,7 +112,7 @@ class PreventionCatalogueTest extends CarlosUnitTestBase {
             } else {
                 fixture.write(retire, Map.of("id", "1", "types", List.of("Flu")));
             }
-            assertThat(dose.isDeleted()).isEqualTo(found);
+            verify(stored, times(found ? 1 : 0)).retire(anyInt(), anyInt());
         }
     }
 }

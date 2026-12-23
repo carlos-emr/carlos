@@ -241,6 +241,21 @@ class LabResultsOperationTest {
         assertThat(column(read(INR), "value")).containsExactly("null", "2.4");
     }
 
+    /** Reports and filed measurements are from laboratories of different kinds, and each kind has its own numbers. */
+    @Test
+    void shouldNotCompareReportsOfTwoKinds_whichHaveTheSameNumber() throws Exception {
+        reported(new Reported("1", "INR", LocalDateTime.parse("2026-02-02T00:00"), "2.4", "ratio", null, null, "F", "500", false));
+        filed(1, "INR", "2.9", "lab_no", "500", "olis_status", "C", "unit", "ratio");
+        filed(2, "INR", "3.3", "lab_no", "501", "olis_status", "W", "unit", "ratio");
+        when(reports.reports(anySet())).thenThrow(new AssertionError("One report has nothing to compare"));
+        when(reports.messages(anySet())).thenReturn(Map.of("500", LocalDateTime.parse("2026-02-02T10:00"), "501", LocalDateTime.parse("2026-02-02T09:00")));
+
+        var rows = read(Map.of("codes", List.of("INR")));
+
+        assertThat(rows).extracting(row -> row.get("origin"), row -> row.get("labId"), row -> row.get("value"), row -> row.get("issue"))
+                .containsExactly(tuple("measurements", "500", "2.9", null), tuple("reports", "500", "2.4", null));
+    }
+
     private static Reported from(int report, int id, String value, String status, boolean shared) {
         return new Reported(Integer.toString(id), "INR", LocalDateTime.parse("2026-02-01T08:30"), value, "ratio", "0.9-1.1", "H", status, Integer.toString(report), shared);
     }

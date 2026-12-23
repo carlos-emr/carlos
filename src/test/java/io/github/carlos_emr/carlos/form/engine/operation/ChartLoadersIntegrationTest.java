@@ -20,12 +20,22 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.mock;
 
+import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.LabRequestReportLinkDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
+import io.github.carlos_emr.carlos.commn.model.LabRequestReportLink;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.time.LocalDate;
@@ -101,7 +111,11 @@ class ChartLoadersIntegrationTest {
         for (var row : List.of(new Object[] {901, "YYYY"}, new Object[] {901, "YYYY-MM"}, new Object[] {902, "YYYY"}, new Object[] {902, null})) {
             sql.update("INSERT INTO partial_date (table_name, table_id, field_name, format) VALUES (?, ?, ?, ?)", PartialDate.DRUGS, row[0], PartialDate.DRUGS_STARTDATE, row[1]);
         }
-        sql.update("INSERT INTO partial_date (table_name, table_id, field_name, format) VALUES (?, 903, ?, 'YYYY')", PartialDate.ALLERGIES, PartialDate.ALLERGIES_STARTDATE);
+        // The number of a row says nothing without its table, and the day of writing is another date of the same medication.
+        for (int number : new int[] {901, 903}) {
+            sql.update("INSERT INTO partial_date (table_name, table_id, field_name, format) VALUES (?, ?, ?, 'YYYY')", PartialDate.ALLERGIES, number, PartialDate.DRUGS_STARTDATE);
+            sql.update("INSERT INTO partial_date (table_name, table_id, field_name, format) VALUES (?, ?, ?, 'YYYY')", PartialDate.DRUGS, number, PartialDate.DRUGS_WRITTENDATE);
+        }
 
         var found = details.partialDates(PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, List.of(901, 902, 903));
 
@@ -124,9 +138,11 @@ class ChartLoadersIntegrationTest {
         reason(802, "icd9", "FAK9", null, 0);
         reason(802, "SnomedCore", "123", " ", 0);
         reason(803, "icd9", "", "FAKE only text", 0);
+        // The same code in another system is another diagnosis.
+        reason(805, "SnomedCore", "FAK1", null, 0);
 
-        assertThat(details.medicationReasons(List.of(801, 802, 803, 804))).containsExactlyInAnyOrderEntriesOf(Map.of(
-                801, "FAKE plain words FAKE note\nFAKE OTHER DIAGNOSIS", 802, "icd9 FAK9\nSnomedCore 123", 803, "FAKE only text"));
+        assertThat(details.medicationReasons(List.of(801, 802, 803, 804, 805))).containsExactlyInAnyOrderEntriesOf(Map.of(
+                801, "FAKE plain words FAKE note\nFAKE OTHER DIAGNOSIS", 802, "icd9 FAK9\nSnomedCore 123", 803, "FAKE only text", 805, "SnomedCore FAK1"));
     }
 
     @Test
@@ -153,8 +169,13 @@ class ChartLoadersIntegrationTest {
         return reading;
     }
 
+    /** @param type kind of laboratory. Each kind has its own numbers */
+    private static void route(JdbcTemplate sql, int report, String type, int patient) {
+        sql.update("INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type, created) VALUES (?, ?, ?, NOW())", patient, report, type);
+    }
+
     private void report(int message, int patient, String identifier, String status, String time, String value) {
-        if (patient > 0) sql.update("INSERT INTO patientLabRouting (demographic_no, lab_no, lab_type, created) VALUES (?, ?, 'BCP', NOW())", patient, message);
+        route(sql, message, "BCP", patient);
         if (identifier == null) return;
         sql.update("INSERT INTO hl7_pid (message_id) VALUES (?)", message);
         sql.update("INSERT INTO hl7_obr (pid_id, requested_date_time, observation_date_time, specimen_received_date_time, results_report_status_change) "
@@ -175,6 +196,9 @@ class ChartLoadersIntegrationTest {
         report(987_007, PATIENT, "X^INR", "F", null, "2.6");
         report(987_008, PATIENT, "X^INR", "C", "2026-01-04 08:00:00", "2.9 corrected");
         report(987_009, PATIENT, "X^INR", "", "2026-01-05 08:00:00", "3.1");
+        // This patient has a report with the same number from a laboratory of another kind.
+        report(987_010, OTHER, "X^INR", "F", "2026-01-06 08:00:00", "9.1");
+        for (var type : List.of("HL7", "CML", "MDS")) route(sql, 987_010, type, PATIENT);
 
         var found = new ReportedLabResults(source).read(PATIENT, List.of("inr"));
 
@@ -209,7 +233,10 @@ class ChartLoadersIntegrationTest {
         assertThat(stored.messages(Set.of("FAKE"))).isEmpty();
         if (isOntario()) return;
 
-        sql.update("INSERT INTO hl7_msh (message_id, date_time_of_message) VALUES (987001, '2026-01-18 09:30:15'), (987002, NULL), (987003, '2026-01-17 08:00:00')");
+        // The first message shares its number with a report of the other kind.
+        sql.update("INSERT INTO hl7_msh (message_id, date_time_of_message) VALUES (987001, '2026-01-18 09:30:15'), (987002, NULL), (987003, '2026-01-17 08:00:00'), (?, '2026-01-16 07:00:00')", first);
+        assertThat(stored.reports(Set.of(Integer.toString(first)))).containsExactlyEntriesOf(Map.of(Integer.toString(first), LocalDateTime.parse("2026-01-16T07:00")));
+        assertThat(stored.messages(Set.of(Integer.toString(first)))).containsExactlyEntriesOf(Map.of(Integer.toString(first), LocalDateTime.parse("2026-01-18T09:30:15")));
         assertThat(stored.reports(Set.of("987001", "987002", "987004"))).containsExactlyEntriesOf(Map.of("987001", LocalDateTime.parse("2026-01-18T09:30:15")));
     }
 
@@ -222,8 +249,45 @@ class ChartLoadersIntegrationTest {
         sql.update("INSERT INTO hl7_pid (message_id) VALUES (987002)");
         report(987_003, PATIENT, "X^INR", "F", "2026-01-04 08:15:00", "2.6");
         report(987_003, PATIENT, null, null, null, null);
+        // Somebody else has a report with the same number, but from a laboratory of another kind.
+        report(987_004, PATIENT, "X^INR", "F", "2026-01-05 08:15:00", "2.7");
+        for (var type : List.of("HL7", "CML", "MDS")) route(sql, 987_004, type, OTHER);
 
-        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("INR"))).extracting(ReportedLabResults.Reported::shared).containsExactly(true, true, false);
+        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("INR"))).extracting(ReportedLabResults.Reported::value, ReportedLabResults.Reported::shared)
+                .containsExactly(tuple("2.4", true), tuple("2.5", true), tuple("2.6", false), tuple("2.7", false));
+    }
+
+    /** A number is only unique together with the kind of laboratory, and in a link together with the name of each table. */
+    @Test
+    void shouldListAndLinkReports_ofThisPatientOnly() throws Exception {
+        var fixture = new OperationFixture();
+        var record = new RecordRef("example", 9);
+        var context = new OperationContext(fixture.user, "example", PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(), record, OperationFixture.RECEIPT);
+        try (var chart = new MappedChart(Hl7TextInfo.class, PatientLabRouting.class, LabRequestReportLink.class)) {
+            for (int report = 987_401; report <= 987_405; report++) {
+                chart.sql.update("INSERT INTO hl7TextInfo (lab_no, discipline, obr_date, report_status, final_result_count) VALUES (?, 'FAKE', '2026-01-05 08:00:00', 'F', 1)", report);
+            }
+            for (int own : new int[] {987_401, 987_402, 987_403}) route(chart.sql, own, "HL7", PATIENT);
+            // The number 987404 is a report of somebody else, and this patient has one of another kind with this number.
+            route(chart.sql, 987_404, "HL7", OTHER);
+            for (var type : List.of("BCP", "CML", "MDS")) route(chart.sql, 987_404, type, PATIENT);
+            route(chart.sql, 987_405, "HL7", OTHER);
+            for (var link : List.of(new Object[] {"fakeOther", 3, "fakeReports", 987_401}, new Object[] {"example", 9, "hl7TextMessage", 987_401}, new Object[] {"fakeOther", 9, "hl7TextMessage", 987_402},
+                    new Object[] {"example", 9, "fakeReports", 987_403})) {
+                chart.sql.update("INSERT INTO labRequestReportLink (request_table, request_id, report_table, report_id) VALUES (?, ?, ?, ?)", link);
+            }
+            var links = chart.connect(new LabRequestReportLinkDaoImpl());
+            var linked = new LinkedReportOperation(fixture.security, chart.connect(new Hl7TextInfoDaoImpl()), links, mock(RecordDirectory.class));
+            var link = new RequisitionLinkOperation(fixture.security, chart.connect(new PatientLabRoutingDaoImpl()), links, mock(RecordDirectory.class));
+
+            assertThat(linked.execute(context, Map.of("kind", "labReport")).rows()).extracting(row -> row.get("id"), row -> row.get("linked"))
+                    .containsExactly(tuple("987403", false), tuple("987402", false), tuple("987401", true));
+            assertThat(OperationFixture.inTransaction(() -> link.execute(context, Map.of("report", "987401", "requested", OperationFixture.TODAY))).rows()).containsExactly(Map.of("id", "987401"));
+            for (var foreign : List.of("987404", "987405")) {
+                OperationFixture.assertRefused(() -> OperationFixture.inTransaction(() -> link.execute(context, Map.of("report", foreign, "requested", OperationFixture.TODAY))), "reportMissing");
+            }
+            OperationFixture.assertRefused(() -> OperationFixture.inTransaction(() -> link.execute(context, Map.of("report", "987402", "requested", OperationFixture.TODAY))), "reportLinked");
+        }
     }
 
     @Test
