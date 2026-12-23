@@ -107,7 +107,8 @@ class BuildInfoUnitTest {
         BuildInfo info = BuildInfo.fromClasspath();
 
         assertThat(info.getVersion()).isNotEmpty().doesNotContain("${");
-        assertThat(info.getBuildDate()).doesNotContain("${");
+        // To the second: the asset token is made of it, and two builds of one version must not share that.
+        assertThat(info.getBuildDate()).matches("\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d .+");
         assertThat(info.getBuildTag()).isNotEqualTo("unknown").doesNotContain("${").startsWith(info.getVersion());
     }
 
@@ -135,6 +136,8 @@ class BuildInfoUnitTest {
         BuildInfo first = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
         BuildInfo same = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
         BuildInfo differentDate = of("2026.08.0", "2026-09-02 10:15 AM", "carlos-emr-deb", "42");
+        BuildInfo oneSecond = of("2026.08.0", "2026-09-01 10:15:42 AM", "", "");
+        BuildInfo nextSecond = of("2026.08.0", "2026-09-01 10:15:43 AM", "", "");
         BuildInfo differentNumber = of("2026.08.0", "2026-09-01 10:15 AM", "carlos-emr-deb", "43");
         BuildInfo differentVersion = of("2026.08.1", "2026-09-01 10:15 AM", "carlos-emr-deb", "42");
 
@@ -143,6 +146,7 @@ class BuildInfoUnitTest {
         assertThat(first.getAssetVersion()).isNotEqualTo(differentDate.getAssetVersion());
         assertThat(first.getAssetVersion()).isNotEqualTo(differentNumber.getAssetVersion());
         assertThat(first.getAssetVersion()).isNotEqualTo(differentVersion.getAssetVersion());
+        assertThat(oneSecond.getAssetVersion()).isNotEqualTo(nextSecond.getAssetVersion());
         assertThat(BuildInfo.assetVersion())
                 .matches("[0-9a-f]{10}")
                 .isEqualTo(BuildInfo.getInstance().getAssetVersion());
